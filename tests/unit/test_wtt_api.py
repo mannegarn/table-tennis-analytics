@@ -229,7 +229,7 @@ async def test_semaphore_caps_in_flight_requests() -> None:
         return httpx.Response(200, json=[{"rows": []}])
 
     async with WttClient(
-        settings=_settings(max_concurrent_requests=2),
+        settings=_settings(wtt_max_concurrent_requests=2),
         transport=httpx.MockTransport(handler),
     ) as client:
         await asyncio.gather(

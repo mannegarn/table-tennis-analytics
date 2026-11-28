@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from tt_stats.core import cli as cli_module
 from tt_stats.core.cli import (
     add_dry_run_argument,
     add_queue_arguments,
@@ -128,6 +129,35 @@ def test_run_with_progress_drives_async_run_and_returns_summaries() -> None:
     )
 
     assert results == items
+
+
+def test_run_with_progress_uses_explicit_concurrency_in_description(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen_descriptions: list[str] = []
+    real_progress_bar = cli_module.progress_bar
+
+    def spy_progress_bar(total: int, *, description: str, **kwargs: Any) -> Any:
+        seen_descriptions.append(description)
+        return real_progress_bar(total, description=description, **kwargs)
+
+    monkeypatch.setattr(cli_module, "progress_bar", spy_progress_bar)
+
+    async def _collect(_advance: Any) -> list[_Summary]:
+        return []
+
+    run_with_progress(
+        1,
+        description="Collecting ttbl",
+        unit="gameday",
+        chunk_size=10,
+        settings=_settings(wtt_max_concurrent_requests=50),
+        message=lambda s: str(s.key),
+        run=_collect,
+        concurrency=5,
+    )
+
+    assert seen_descriptions == ["Collecting ttbl (10/chunk, 5 workers)"]
 
 
 def test_log_chunk_progress_and_report_collect_run_emit_expected_tallies(

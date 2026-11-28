@@ -40,6 +40,9 @@ tt-player-profile-overrides-sync = "tt_stats.players.profile_overrides_sync:main
 tt-update-summary = "tt_stats.summary:main"
 tt-app-export = "tt_stats.analytics.export_app_data:main"
 tt-glicko-build = "tt_stats.analytics.glicko2:main"
+tt-ttbl-discover = "tt_stats.ttbl.discover:main"
+tt-ttbl-schedule-collect = "tt_stats.ttbl.schedule:main"
+tt-ttbl-matches-collect = "tt_stats.ttbl.matches:main"
 
 [dependency-groups]
 dev = [

@@ -1,0 +1,335 @@
+"""Transactional PostgreSQL landers and shared keys for ``ingest_ttbl``."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from psycopg.types.json import Jsonb
+
+from tt_stats.core.logging_config import get_logger
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from psycopg import Connection
+
+    from tt_stats.core.collector import FetchSummary
+
+logger = get_logger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class GamedayTarget:
+    """One discovered TTBL season + gameday row for ``ingest_ttbl.gameday_targets``."""
+
+    season: str
+    gameday_index: int
+    gameday_name: str | None = None
+    gameday_type: str | None = None
+    is_current_season: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class GamedayKey:
+    """Natural key for one TTBL schedule gameday."""
+
+    season: str
+    gameday_index: int
+
+
+def gameday_entity_key(key: GamedayKey) -> str:
+    """Return the ``ingest_runs.entity_key`` representation for a gameday."""
+    return f"{key.season}:{key.gameday_index}"
+
+
+@dataclass(frozen=True, slots=True)
+class MatchKey:
+    """Natural key and metadata for one finished TTBL tie."""
+
+    match_id: str
+    season: str
+    gameday_index: int
+    match_state: str
+
+
+def _validate_non_blank(value: str, *, name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be a non-empty string, got {value!r}")
+    return value
+
+
+def _validate_gameday_index(index: int) -> int:
+    if isinstance(index, bool) or not isinstance(index, int) or index < 1:
+        raise ValueError(f"gameday_index must be a positive integer, got {index!r}")
+    return index
+
+
+def _validate_summary[KeyT](summary: FetchSummary[KeyT], *, what: str) -> None:
+    if summary.error is not None:
+        raise ValueError(f"cannot land a failed {what}: {summary.error}")
+    if summary.status_code is None or summary.payload_sha256 is None:
+        raise ValueError(f"summary for {what} is missing status or payload hash")
+
+
+def _collect_blocked[KeyT](
+    cursor: Any,
+    items: Sequence[tuple[FetchSummary[KeyT], Any]],
+) -> list[FetchSummary[KeyT]]:
+    blocked: list[FetchSummary[KeyT]] = []
+    for index, (summary, _payload) in enumerate(items):
+        if index > 0 and not cursor.nextset():
+            break
+        if cursor.fetchone() is None:
+            blocked.append(summary)
+    return blocked
+
+
+def land_gameday_targets(
+    connection: Connection[Any],
+    targets: Sequence[GamedayTarget],
+    *,
+    current_season: str | None = None,
+) -> int:
+    """Upsert discovered gameday targets and reconcile ``is_current_season``.
+
+    Empty ``targets`` is a safe no-op so a partial/empty call never clears
+    existing ``is_current_season`` rows.
+    """
+    if not targets:
+        return 0
+
+    if current_season is not None:
+        _validate_non_blank(current_season, name="current_season")
+
+    params: list[tuple[Any, ...]] = []
+    for target in targets:
+        _validate_non_blank(target.season, name="season")
+        _validate_gameday_index(target.gameday_index)
+        params.append(
+            (
+                target.season,
+                target.gameday_index,
+                target.gameday_name,
+                target.gameday_type,
+                target.is_current_season,
+            )
+        )
+
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.executemany(
+            """
+            INSERT INTO ingest_ttbl.gameday_targets (
+                season,
+                gameday_index,
+                gameday_name,
+                gameday_type,
+                is_current_season
+            )
+            VALUES (%s, %s, %s, %s, %s)
+            ON CONFLICT (season, gameday_index) DO UPDATE SET
+                gameday_name = EXCLUDED.gameday_name,
+                gameday_type = EXCLUDED.gameday_type,
+                is_current_season = EXCLUDED.is_current_season,
+                last_seen_at = now();
+            """,
+            params,
+        )
+        if current_season is not None:
+            cursor.execute(
+                """
+                UPDATE ingest_ttbl.gameday_targets
+                SET is_current_season = FALSE
+                WHERE is_current_season AND season <> %s;
+                """,
+                (current_season,),
+            )
+
+    logger.info(
+        "ttbl_gameday_targets_landed",
+        extra={"targets": len(targets), "current_season": current_season},
+    )
+    return len(targets)
+
+
+def land_gameday_raw(
+    connection: Connection[Any],
+    summary: FetchSummary[GamedayKey],
+    payload: Any,
+    *,
+    build_id: str,
+) -> None:
+    """Upsert one gameday schedule payload into ``ingest_ttbl.gamedays_raw``."""
+    land_gamedays_chunk(connection, [(summary, payload)], build_id=build_id)
+
+
+def land_gamedays_chunk(
+    connection: Connection[Any],
+    items: Sequence[tuple[FetchSummary[GamedayKey], Any]],
+    *,
+    build_id: str,
+) -> None:
+    """Upsert a chunk of gameday payloads in one transaction.
+
+    Uses a ``received_count`` empty-overwrite guard so an upstream empty
+    response (``matches = []``) cannot clobber a populated gameday row.
+    """
+    if not items:
+        return
+
+    _validate_non_blank(build_id, name="build_id")
+
+    raw_params: list[tuple[Any, ...]] = []
+    for summary, payload in items:
+        _validate_summary(summary, what="gameday")
+        _validate_non_blank(summary.key.season, name="season")
+        _validate_gameday_index(summary.key.gameday_index)
+        raw_params.append(
+            (
+                summary.key.season,
+                summary.key.gameday_index,
+                Jsonb(payload),
+                build_id,
+                summary.status_code,
+                summary.received_count,
+                summary.payload_sha256,
+                summary.fetched_at,
+            )
+        )
+
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.executemany(
+            """
+            INSERT INTO ingest_ttbl.gamedays_raw (
+                season,
+                gameday_index,
+                payload,
+                build_id,
+                http_status,
+                received_count,
+                payload_sha256,
+                fetched_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (season, gameday_index) DO UPDATE SET
+                payload = EXCLUDED.payload,
+                build_id = EXCLUDED.build_id,
+                http_status = EXCLUDED.http_status,
+                received_count = EXCLUDED.received_count,
+                payload_sha256 = EXCLUDED.payload_sha256,
+                fetched_at = EXCLUDED.fetched_at,
+                ingested_at = now()
+            WHERE ingest_ttbl.gamedays_raw.received_count = 0
+               OR EXCLUDED.received_count > 0
+            RETURNING 1;
+            """,
+            raw_params,
+            returning=True,
+        )
+        blocked = _collect_blocked(cursor, items)
+
+    for summary in blocked:
+        logger.warning(
+            "ttbl_gameday_empty_overwrite_blocked",
+            extra={
+                "season": summary.key.season,
+                "gameday_index": summary.key.gameday_index,
+                "http_status": summary.status_code,
+                "reason": summary.reason,
+            },
+        )
+
+    logger.debug(
+        "ttbl_gamedays_chunk_landed",
+        extra={"gamedays": len(items) - len(blocked), "blocked": len(blocked)},
+    )
+
+
+def land_match_raw(
+    connection: Connection[Any],
+    summary: FetchSummary[MatchKey],
+    payload: Any,
+) -> None:
+    """Upsert one TTBL match payload into ``ingest_ttbl.matches_raw``."""
+    land_matches_chunk(connection, [(summary, payload)])
+
+
+def land_matches_chunk(
+    connection: Connection[Any],
+    items: Sequence[tuple[FetchSummary[MatchKey], Any]],
+) -> None:
+    """Upsert a chunk of TTBL match payloads in one transaction."""
+    if not items:
+        return
+
+    raw_params: list[tuple[Any, ...]] = []
+    for summary, payload in items:
+        _validate_summary(summary, what="match")
+        _validate_non_blank(summary.key.match_id, name="match_id")
+        _validate_non_blank(summary.key.season, name="season")
+        _validate_gameday_index(summary.key.gameday_index)
+        _validate_non_blank(summary.key.match_state, name="match_state")
+        raw_params.append(
+            (
+                summary.key.match_id,
+                summary.key.season,
+                summary.key.gameday_index,
+                summary.key.match_state,
+                Jsonb(payload),
+                summary.status_code,
+                summary.received_count,
+                summary.payload_sha256,
+                summary.fetched_at,
+            )
+        )
+
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.executemany(
+            """
+            INSERT INTO ingest_ttbl.matches_raw (
+                match_id,
+                season,
+                gameday_index,
+                match_state,
+                payload,
+                http_status,
+                received_count,
+                payload_sha256,
+                fetched_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (match_id) DO UPDATE SET
+                season = EXCLUDED.season,
+                gameday_index = EXCLUDED.gameday_index,
+                match_state = EXCLUDED.match_state,
+                payload = EXCLUDED.payload,
+                http_status = EXCLUDED.http_status,
+                received_count = EXCLUDED.received_count,
+                payload_sha256 = EXCLUDED.payload_sha256,
+                fetched_at = EXCLUDED.fetched_at,
+                ingested_at = now()
+            WHERE ingest_ttbl.matches_raw.received_count = 0
+               OR EXCLUDED.received_count > 0
+            RETURNING 1;
+            """,
+            raw_params,
+            returning=True,
+        )
+        blocked = _collect_blocked(cursor, items)
+
+    for summary in blocked:
+        logger.warning(
+            "ttbl_match_empty_overwrite_blocked",
+            extra={
+                "match_id": summary.key.match_id,
+                "season": summary.key.season,
+                "gameday_index": summary.key.gameday_index,
+                "http_status": summary.status_code,
+                "reason": summary.reason,
+            },
+        )
+
+    logger.debug(
+        "ttbl_matches_chunk_landed",
+        extra={"matches": len(items) - len(blocked), "blocked": len(blocked)},
+    )

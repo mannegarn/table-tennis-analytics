@@ -1,0 +1,277 @@
+"""Unit tests for TTBL schedule discovery and gameday schedule collection."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import httpx
+import pytest
+
+from tt_stats.core.clients.http import ApiPayloadError
+from tt_stats.core.clients.ttbl_api import TtblClient
+from tt_stats.core.collector import PayloadShapeError, collect
+from tt_stats.core.config import Settings
+from tt_stats.core.ingest_runs import ENDPOINT_TTBL_GAMEDAY, RunRecord
+from tt_stats.ttbl.discover import discover_gamedays, parse_gamedays, parse_seasons
+from tt_stats.ttbl.land import GamedayKey, GamedayTarget
+from tt_stats.ttbl.schedule import GAMEDAYS, check_payload
+from tt_stats.ttbl.schedule import main as schedule_main
+
+
+def _settings(**overrides: Any) -> Settings:
+    values: dict[str, Any] = {
+        "postgres_password": "test",
+        "retry_wait_min_seconds": 0.001,
+        "retry_wait_max_seconds": 0.001,
+        "request_jitter_seconds": 0.0,
+        "max_retry_attempts": 2,
+    }
+    values.update(overrides)
+    return Settings(**values)
+
+
+def _html(next_data: dict[str, Any]) -> bytes:
+    encoded = json.dumps(next_data)
+    return (
+        '<html><script id="__NEXT_DATA__" type="application/json">'
+        f"{encoded}</script></html>"
+    ).encode()
+
+
+# --- discover parsers & client flow -----------------------------------------
+
+
+def test_parse_seasons_extracts_slugs_and_single_current_season() -> None:
+    next_data = {
+        "props": {
+            "pageProps": {
+                "seasons": [
+                    {
+                        "startYear": 2026,
+                        "endYear": 2027,
+                        "isCurrentSeason": True,
+                        "bundesliga": {"status": "Preseason"},
+                    },
+                    {
+                        "startYear": 2025,
+                        "endYear": 2026,
+                        "isCurrentSeason": False,
+                        "bundesliga": {"status": "Preseason"},
+                    },
+                ]
+            }
+        }
+    }
+    slugs, current = parse_seasons(next_data)
+    assert slugs == ["2026-2027", "2025-2026"]
+    assert current == "2026-2027"
+
+
+@pytest.mark.parametrize(
+    "seasons",
+    [
+        [],
+        [{"startYear": 2026, "endYear": 2027, "isCurrentSeason": False}],
+        [
+            {"startYear": 2026, "endYear": 2027, "isCurrentSeason": True},
+            {"startYear": 2025, "endYear": 2026, "isCurrentSeason": True},
+        ],
+        [{"startYear": True, "endYear": 2027, "isCurrentSeason": True}],
+    ],
+)
+def test_parse_seasons_rejects_invalid_or_ambiguous_seasons(
+    seasons: list[dict[str, Any]],
+) -> None:
+    next_data = {"props": {"pageProps": {"seasons": seasons}}}
+    with pytest.raises(ApiPayloadError):
+        parse_seasons(next_data)
+
+
+def test_parse_gamedays_handles_normal_and_playoffs_and_rejects_duplicates() -> None:
+    next_data = {
+        "props": {
+            "pageProps": {
+                "gamedays": [
+                    {"index": 24, "name": "Finale", "type": "Finals"},
+                    {"index": 1, "name": "1. Spieltag", "type": "Normal"},
+                    {"index": 23, "name": "Halbfinale", "type": "SemiFinals"},
+                ]
+            }
+        }
+    }
+    targets = parse_gamedays(next_data, season="2025-2026", is_current_season=False)
+    assert targets == [
+        GamedayTarget("2025-2026", 1, "1. Spieltag", "Normal", False),
+        GamedayTarget("2025-2026", 23, "Halbfinale", "SemiFinals", False),
+        GamedayTarget("2025-2026", 24, "Finale", "Finals", False),
+    ]
+
+    dup_data = {
+        "props": {
+            "pageProps": {
+                "gamedays": [
+                    {"index": 1, "name": "A", "type": "Normal"},
+                    {"index": 1, "name": "B", "type": "Normal"},
+                ]
+            }
+        }
+    }
+    with pytest.raises(ApiPayloadError, match="Duplicate gameday index"):
+        parse_gamedays(dup_data, season="2025-2026", is_current_season=False)
+
+
+async def test_discover_gamedays_reuses_current_page_and_validates_seasons() -> None:
+    seen_paths: list[str] = []
+    seasons_list = [
+        {"startYear": 2026, "endYear": 2027, "isCurrentSeason": True},
+        {"startYear": 2025, "endYear": 2026, "isCurrentSeason": False},
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        if "/2025-2026/" in request.url.path:
+            return httpx.Response(
+                200,
+                content=_html(
+                    {
+                        "buildId": "b1",
+                        "props": {
+                            "pageProps": {
+                                "seasons": seasons_list,
+                                "gamedays": [
+                                    {
+                                        "index": 1,
+                                        "name": "1. Spieltag",
+                                        "type": "Normal",
+                                    }
+                                ],
+                            }
+                        },
+                    }
+                ),
+            )
+        return httpx.Response(
+            200,
+            content=_html(
+                {
+                    "buildId": "b1",
+                    "props": {
+                        "pageProps": {
+                            "seasons": seasons_list,
+                            "gamedays": [
+                                {"index": 1, "name": "1. Spieltag", "type": "Normal"},
+                                {
+                                    "index": 23,
+                                    "name": "Halbfinale",
+                                    "type": "SemiFinals",
+                                },
+                            ],
+                        }
+                    },
+                }
+            ),
+        )
+
+    async with TtblClient(
+        settings=_settings(), transport=httpx.MockTransport(handler)
+    ) as client:
+        targets, current = await discover_gamedays(client)
+        assert current == "2026-2027"
+        assert len(targets) == 3
+        assert seen_paths == [
+            "/en/bundesliga/gameschedule/current/current/all",
+            "/en/bundesliga/gameschedule/2025-2026/current/all",
+        ]
+
+        with pytest.raises(ValueError, match="Unknown TTBL season"):
+            await discover_gamedays(client, seasons=["1999-2000"])
+
+
+# --- schedule check_payload & collect wiring --------------------------------
+
+
+def test_check_payload_validates_matches_and_selected_gameday() -> None:
+    key = GamedayKey("2025-2026", 1)
+
+    ok = check_payload(
+        key,
+        {
+            "pageProps": {
+                "selectedGameday": {"index": 1},
+                "matches": [
+                    {"id": "m-1", "matchState": "Finished"},
+                    {"id": "m-2", "matchState": "Inactive"},
+                ],
+            }
+        },
+    )
+    assert (ok.received_count, ok.error) == (2, None)
+
+    empty = check_payload(key, {"pageProps": {"matches": []}})
+    assert (empty.received_count, empty.error) == (0, None)
+
+    with pytest.raises(PayloadShapeError, match="pageProps"):
+        check_payload(key, {"wrong": {}})
+
+    with pytest.raises(PayloadShapeError, match="match rows"):
+        check_payload(key, {"pageProps": {"matches": None}})
+
+    bad_row = check_payload(
+        key, {"pageProps": {"matches": [{"id": "", "matchState": "Finished"}]}}
+    )
+    assert bad_row.error is not None
+    assert "missing non-empty 'id'" in bad_row.error
+
+    wrong_gd = check_payload(
+        key,
+        {"pageProps": {"selectedGameday": {"index": 2}, "matches": []}},
+    )
+    assert wrong_gd.error is not None
+    assert "selectedGameday.index" in wrong_gd.error
+
+
+async def test_schedule_collect_bootstraps_build_id_once_and_uses_entity_key() -> None:
+    html_calls = 0
+    seen_paths: list[str] = []
+    recorded: list[RunRecord] = []
+    landed: list[tuple[GamedayKey, int]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal html_calls
+        seen_paths.append(request.url.path)
+        if request.url.path == "/en/bundesliga/gameschedule/current/current/all":
+            html_calls += 1
+            return httpx.Response(200, content=_html({"buildId": "fresh-id-9"}))
+        return httpx.Response(
+            200,
+            json={"pageProps": {"matches": [{"id": "m-1", "matchState": "Finished"}]}},
+        )
+
+    keys = [GamedayKey("2025-2026", 1), GamedayKey("2025-2026", 2)]
+    async with TtblClient(
+        settings=_settings(), transport=httpx.MockTransport(handler)
+    ) as client:
+        results = await collect(
+            GAMEDAYS,
+            keys,
+            client=client,
+            land_chunk=lambda items: landed.extend(
+                (s.key, s.received_count) for s, _ in items
+            ),
+            record=recorded.extend,
+        )
+
+    assert html_calls == 1
+    assert all(r.error is None for r in results)
+    assert landed == [(GamedayKey("2025-2026", 1), 1), (GamedayKey("2025-2026", 2), 1)]
+    assert [(r.endpoint, r.entity_key, r.status) for r in recorded] == [
+        (ENDPOINT_TTBL_GAMEDAY, "2025-2026:1", "succeeded"),
+        (ENDPOINT_TTBL_GAMEDAY, "2025-2026:2", "succeeded"),
+    ]
+
+
+def test_schedule_main_rejects_non_positive_limit_before_db_or_settings() -> None:
+    with pytest.raises(SystemExit) as caught:
+        schedule_main(["--limit", "0"])
+    assert caught.value.code == 2

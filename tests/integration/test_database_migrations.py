@@ -78,7 +78,7 @@ def test_migrations_create_the_raw_table(
         """
         SELECT schema_name
         FROM information_schema.schemata
-        WHERE schema_name IN ('ingest_ittf', 'ingest_wtt')
+        WHERE schema_name IN ('ingest_ittf', 'ingest_ttbl', 'ingest_wtt')
         ORDER BY schema_name;
         """
     ).fetchall()
@@ -111,22 +111,29 @@ def test_migrations_create_the_raw_table(
         "019_analytics_glicko2",
         "020_analytics_table_types",
         "021_butterfly_asian_table",
+        "022_ingest_ttbl",
         "023_analytics_glicko2_sets",
         "024_analytics_glicko2_points",
     }
-    assert [row["schema_name"] for row in schemas] == ["ingest_ittf", "ingest_wtt"]
+    assert [row["schema_name"] for row in schemas] == [
+        "ingest_ittf",
+        "ingest_ttbl",
+        "ingest_wtt",
+    ]
 
 
-def _columns(connection: Connection[Any], table: str) -> dict[str, Any]:
-    """Return ``column_name -> row`` for one ``ingest_wtt`` table."""
+def _columns(
+    connection: Connection[Any], table: str, *, schema: str = "ingest_wtt"
+) -> dict[str, Any]:
+    """Return ``column_name -> row`` for one table in ``schema``."""
     rows = connection.execute(
         """
         SELECT column_name, data_type, is_nullable
         FROM information_schema.columns
-        WHERE table_schema = 'ingest_wtt' AND table_name = %s
+        WHERE table_schema = %s AND table_name = %s
         ORDER BY ordinal_position;
         """,
-        (table,),
+        (schema, table),
     ).fetchall()
     return {row["column_name"]: row for row in rows}
 
@@ -210,3 +217,90 @@ def test_migrations_create_the_event_sponsors_table(
         """
     ).fetchall()
     assert [row["column_name"] for row in raw_key] == ["event_id"]
+
+
+def _primary_key(connection: Connection[Any], schema: str, table: str) -> list[str]:
+    rows = connection.execute(
+        """
+        SELECT kcu.column_name
+        FROM information_schema.table_constraints AS tc
+        JOIN information_schema.key_column_usage AS kcu
+          ON kcu.constraint_name = tc.constraint_name
+         AND kcu.table_schema = tc.table_schema
+        WHERE tc.table_schema = %s
+          AND tc.table_name = %s
+          AND tc.constraint_type = 'PRIMARY KEY'
+        ORDER BY kcu.ordinal_position;
+        """,
+        (schema, table),
+    ).fetchall()
+    return [row["column_name"] for row in rows]
+
+
+def test_migrations_create_the_ttbl_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """The ``ingest_ttbl`` tables exist with expected columns and primary keys."""
+    targets = _columns(db_connection, "gameday_targets", schema="ingest_ttbl")
+    gamedays = _columns(db_connection, "gamedays_raw", schema="ingest_ttbl")
+    matches = _columns(db_connection, "matches_raw", schema="ingest_ttbl")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_ttbl")
+
+    assert set(targets) == {
+        "season",
+        "gameday_index",
+        "gameday_name",
+        "gameday_type",
+        "is_current_season",
+        "first_seen_at",
+        "last_seen_at",
+    }
+    assert set(gamedays) == {
+        "season",
+        "gameday_index",
+        "payload",
+        "build_id",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(matches) == {
+        "match_id",
+        "season",
+        "gameday_index",
+        "match_state",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(runs) == {
+        "run_id",
+        "endpoint",
+        "entity_key",
+        "status",
+        "started_at",
+        "finished_at",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "error",
+    }
+
+    assert targets["gameday_index"]["data_type"] == "integer"
+    assert gamedays["payload"]["data_type"] == "jsonb"
+    assert matches["payload"]["data_type"] == "jsonb"
+    assert _primary_key(db_connection, "ingest_ttbl", "gameday_targets") == [
+        "season",
+        "gameday_index",
+    ]
+    assert _primary_key(db_connection, "ingest_ttbl", "gamedays_raw") == [
+        "season",
+        "gameday_index",
+    ]
+    assert _primary_key(db_connection, "ingest_ttbl", "matches_raw") == ["match_id"]
+    assert _primary_key(db_connection, "ingest_ttbl", "ingest_runs") == ["run_id"]

@@ -16,12 +16,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from tt_stats.core.clients.wtt_api import WttPayloadError, WttRequestError
+from tt_stats.core.clients.http import ApiPayloadError, ApiRequestError
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping, Sequence
 
-    from tt_stats.core.clients.wtt_api import WttResponse
+    from tt_stats.core.clients.http import ApiResponse
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +31,7 @@ class FetchedItem[KeyT]:
     key: KeyT
     started_at: datetime
     fetched_at: datetime
-    response: WttResponse | None
+    response: ApiResponse | None
     error: str | None
     status_code: int | None
     reason: str | None
@@ -58,15 +58,15 @@ def chunks[T](items: Sequence[T], size: int) -> list[list[T]]:
 async def _fetch_one[KeyT](
     key: KeyT,
     *,
-    fetch: Callable[[KeyT], Awaitable[WttResponse]],
+    fetch: Callable[[KeyT], Awaitable[ApiResponse]],
     reason: str | None,
 ) -> FetchedItem[KeyT]:
-    """Run one async fetch and convert WTT errors into a failed item."""
+    """Run one async fetch and convert API errors into a failed item."""
     started_at = datetime.now(tz=UTC)
 
     try:
         response = await fetch(key)
-    except WttRequestError as error:
+    except ApiRequestError as error:
         return FetchedItem(
             key=key,
             started_at=started_at,
@@ -76,7 +76,7 @@ async def _fetch_one[KeyT](
             status_code=error.status_code,
             reason=reason,
         )
-    except WttPayloadError as error:
+    except ApiPayloadError as error:
         return FetchedItem(
             key=key,
             started_at=started_at,
@@ -101,7 +101,7 @@ async def _fetch_one[KeyT](
 async def collect_in_chunks[KeyT, SummaryT](
     items: Sequence[KeyT],
     *,
-    fetch: Callable[[KeyT], Awaitable[WttResponse]],
+    fetch: Callable[[KeyT], Awaitable[ApiResponse]],
     settle: Callable[[FetchedItem[KeyT]], SummaryT],
     on_chunk: Callable[[int, int, list[SummaryT], datetime], None] | None = None,
     progress: Callable[[SummaryT], None] | None = None,

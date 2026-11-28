@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 import logging
+from contextlib import nullcontext
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+from psycopg import sql
 
 from tt_stats.core.ingest_runs import (
     ENDPOINT_WTT_EVENTCALENDAR,
     STATUS_FAILED,
     STATUS_SUCCEEDED,
     RunRecord,
+    record_run,
+    record_runs,
     safe_record_run,
+    safe_record_runs,
     status_for,
 )
 
@@ -53,3 +59,69 @@ def test_safe_record_run_swallows_and_logs_callback_failures(
     assert len(records) == 1
     assert records[0].__dict__["entity_key"] == "2023"
     assert "disk full" in records[0].__dict__["error"]
+
+
+class _FakeCursor:
+    def __init__(self, executed: list[tuple[Any, list[tuple[Any, ...]]]]) -> None:
+        self._executed = executed
+
+    def __enter__(self) -> _FakeCursor:
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        return None
+
+    def executemany(self, query: Any, params_seq: list[tuple[Any, ...]]) -> None:
+        self._executed.append((query, list(params_seq)))
+
+
+class _FakeConnection:
+    def __init__(self) -> None:
+        self.executed: list[tuple[Any, list[tuple[Any, ...]]]] = []
+
+    def transaction(self) -> Any:
+        return nullcontext()
+
+    def cursor(self) -> _FakeCursor:
+        return _FakeCursor(self.executed)
+
+
+def test_record_runs_targets_requested_schema_safely() -> None:
+    conn = _FakeConnection()
+    run = _sample_run()
+
+    record_runs(conn, [])  # type: ignore[arg-type]
+    assert conn.executed == []
+
+    record_run(conn, run)  # type: ignore[arg-type]
+    record_runs(conn, [run], schema="ingest_ttbl")  # type: ignore[arg-type]
+
+    assert len(conn.executed) == 2
+    default_query, default_params = conn.executed[0]
+    ttbl_query, ttbl_params = conn.executed[1]
+    assert isinstance(default_query, sql.Composed)
+    assert isinstance(ttbl_query, sql.Composed)
+    assert 'INSERT INTO "ingest_wtt".ingest_runs' in default_query.as_string(None)
+    assert 'INSERT INTO "ingest_ttbl".ingest_runs' in ttbl_query.as_string(None)
+    assert len(default_params) == 1
+    assert len(ttbl_params) == 1
+    assert ttbl_params[0][:3] == (ENDPOINT_WTT_EVENTCALENDAR, "2023", STATUS_SUCCEEDED)
+
+
+def test_safe_record_runs_noop_and_swallows_errors(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.WARNING, logger="tt_stats.core.ingest_runs")
+    safe_record_runs(None, [_sample_run()])
+    safe_record_runs(lambda _runs: None, [])
+
+    def broken(_runs: Any) -> None:
+        raise RuntimeError("db unavailable")
+
+    safe_record_runs(broken, [_sample_run()])
+    records = [
+        r for r in caplog.records if r.getMessage() == "ingest_runs_not_recorded"
+    ]
+    assert len(records) == 1
+    assert records[0].__dict__["count"] == 1
+    assert "db unavailable" in records[0].__dict__["error"]
