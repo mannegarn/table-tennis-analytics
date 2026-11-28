@@ -704,6 +704,8 @@ def build_exact_score_chart(
     exact_scores: list[ExactScoreOutcome],
     p1_name: str,
     p2_name: str,
+    *,
+    show_title: bool = True,
 ) -> go.Figure:
     """Build a bar chart of predicted exact match score probabilities."""
     labels = [o.score_label for o in exact_scores]
@@ -733,22 +735,36 @@ def build_exact_score_chart(
                 marker_color=colors,
                 text=[f"{p:.1f}%" for p in probs_pct],
                 textposition="outside",
+                textfont={"size": 11},
+                cliponaxis=False,
                 hovertext=hover_texts,
                 hoverinfo="text",
                 showlegend=False,
             )
         ]
     )
-    fig.update_layout(
-        title=f"Exact Score Probabilities ({p1_name} vs {p2_name})",
-        xaxis_title=f"Final Score ({p1_name} - {p2_name})",
-        yaxis_title="Probability (%)",
-        yaxis_range=[0, max(probs_pct, default=10.0) * 1.22],
+    layout_kwargs: dict[str, object] = {
+        "xaxis_title": f"Final Score ({p1_name} - {p2_name})",
+        "yaxis_title": "Probability (%)",
+        "yaxis_range": [0, max(probs_pct, default=10.0) * 1.25],
+        "yaxis_ticksuffix": "%",
+    }
+    if show_title:
+        layout_kwargs["title"] = f"Exact Score Probabilities ({p1_name} vs {p2_name})"
+    fig.update_layout(**layout_kwargs)
+    return style_figure(
+        fig,
+        height=340,
+        legend_bottom=False,
+        compact_top=not show_title,
     )
-    return style_figure(fig, height=340, legend_bottom=False)
 
 
-def build_calibration_chart(calibration_df: pl.DataFrame) -> go.Figure:
+def build_calibration_chart(
+    calibration_df: pl.DataFrame,
+    *,
+    show_title: bool = True,
+) -> go.Figure:
     """Plot predicted vs actual favorite win rate against the y=x diagonal."""
     fig = go.Figure()
     fig.add_trace(
@@ -794,26 +810,44 @@ def build_calibration_chart(calibration_df: pl.DataFrame) -> go.Figure:
             )
         )
 
-    fig.update_layout(
-        title="Favorite Win-Probability Calibration (5% Bins)",
-        xaxis_title="Predicted Favorite Win Probability (%)",
-        yaxis_title="Observed Favorite Win Rate (%)",
-        xaxis_range=[48.0, 101.0],
-        yaxis_range=[45.0, 101.0],
+    layout_kwargs: dict[str, object] = {
+        "xaxis_title": "Predicted Favorite Win Probability (%)",
+        "yaxis_title": "Observed Favorite Win Rate (%)",
+        "xaxis_range": [48.0, 101.0],
+        "yaxis_range": [45.0, 101.0],
+        "xaxis_ticksuffix": "%",
+        "yaxis_ticksuffix": "%",
+    }
+    if show_title:
+        layout_kwargs["title"] = "Favorite Win-Probability Calibration (5% Bins)"
+    fig.update_layout(**layout_kwargs)
+    return style_figure(
+        fig,
+        height=380,
+        legend_bottom=True,
+        compact_top=not show_title,
     )
-    return style_figure(fig, height=380, legend_bottom=True)
 
 
 def build_score_distribution_chart(
     score_dist_df: pl.DataFrame,
     format_label: str,
+    *,
+    predicted_label: str = "Sets Binomial Predicted",
+    show_title: bool = True,
 ) -> go.Figure:
     """Plot predicted vs observed scoreline frequency for Bo5 or Bo7."""
     sub = score_dist_df.filter(pl.col("format_label") == format_label)
     fig = go.Figure()
     if sub.is_empty():
-        fig.update_layout(title=f"{format_label}: No matches in slice")
-        return style_figure(fig, height=330, legend_bottom=True)
+        if show_title:
+            fig.update_layout(title=f"{format_label}: No matches in slice")
+        return style_figure(
+            fig,
+            height=330,
+            legend_bottom=True,
+            compact_top=not show_title,
+        )
 
     scores = sub["score_label"].to_list()
     pred_pct = sub["predicted_pct"].to_list()
@@ -824,11 +858,13 @@ def build_score_distribution_chart(
         go.Bar(
             x=scores,
             y=pred_pct,
-            name="Sets Binomial Predicted",
+            name=predicted_label,
             marker_color=ACCENT_ORANGE,
             text=[f"{v:.1f}%" for v in pred_pct],
             textposition="outside",
-            hovertemplate="<b>%{x}</b><br>Predicted: %{y:.1f}%<extra></extra>",
+            textfont={"size": 11},
+            cliponaxis=False,
+            hovertemplate="%{y:.1f}%",
         )
     )
     fig.add_trace(
@@ -839,20 +875,30 @@ def build_score_distribution_chart(
             marker_color=TABLE_BLUE,
             text=[f"{v:.1f}%" for v in act_pct],
             textposition="outside",
+            textfont={"size": 11},
+            cliponaxis=False,
             customdata=act_cnt,
-            hovertemplate=(
-                "<b>%{x}</b><br>"
-                "Observed: %{y:.1f}% (%{customdata:,} matches)<extra></extra>"
-            ),
+            hovertemplate="%{y:.1f}% (%{customdata:,} matches)",
         )
     )
 
     max_y = max([*pred_pct, *act_pct, 10.0])
-    fig.update_layout(
-        barmode="group",
-        title=f"{format_label} Scoreline Distribution",
-        xaxis_title="Winner-Loser Set Score",
-        yaxis_title="Share of Matches (%)",
-        yaxis_range=[0, max_y * 1.22],
+    layout_kwargs: dict[str, object] = {
+        "barmode": "group",
+        "bargap": 0.22,
+        "bargroupgap": 0.08,
+        "xaxis_title": "Winner-Loser Set Score",
+        "yaxis_title": "Share of Matches (%)",
+        "yaxis_range": [0, max_y * 1.28],
+        "yaxis_ticksuffix": "%",
+    }
+    if show_title:
+        layout_kwargs["title"] = f"{format_label} Scoreline Distribution"
+    fig.update_layout(**layout_kwargs)
+    return style_figure(
+        fig,
+        height=340,
+        legend_bottom=True,
+        hovermode="x unified",
+        compact_top=not show_title,
     )
-    return style_figure(fig, height=340, legend_bottom=True)

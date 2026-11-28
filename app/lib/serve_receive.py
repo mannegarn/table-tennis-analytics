@@ -311,6 +311,7 @@ def build_serve_receive_scatter(
     gender_label: str = "All",
     highlight_player: str | None = None,
     height: int = 480,
+    show_title: bool = True,
 ) -> tuple[go.Figure, ServeReceiveChartSummary]:
     """Build a theme-aware Serve/Receive vs Total Point % scatter plot."""
     x_col, y_col, x_label, y_label = COMPARISON_METADATA[comparison]
@@ -405,8 +406,17 @@ def build_serve_receive_scatter(
         )
 
     # 2. y = x parity diagonal line (highlights server advantage above/below parity)
-    x_range = _axis_range(xs, pad=2.5)
-    y_range = _axis_range(np.concatenate([ys, xs]), pad=3.0)
+    visible_styles = {spec.label for spec in STYLE_MARKERS}
+    plotted_mask = pl.col("Style").is_in(visible_styles)
+    if highlight_player:
+        plotted_mask = plotted_mask | (pl.col("Player") == highlight_player)
+    plotted_df = enriched.filter(plotted_mask)
+    range_df = plotted_df if not plotted_df.is_empty() else enriched
+    range_xs = range_df[x_col].to_numpy().astype(np.float64)
+    range_ys = range_df[y_col].to_numpy().astype(np.float64)
+
+    x_range = _axis_range(range_xs, pad=2.5)
+    y_range = _axis_range(np.concatenate([range_ys, range_xs]), pad=3.0)
     diag_lo = max(x_range[0], y_range[0])
     diag_hi = min(x_range[1], y_range[1])
     if diag_hi > diag_lo:
@@ -463,16 +473,24 @@ def build_serve_receive_scatter(
         scope_parts.append(gender_label)
     subtitle = " · ".join(scope_parts)
 
-    fig = style_figure(fig, height=height, legend_bottom=True)
-    fig.update_layout(
-        title={
-            "text": f"<b>{title}</b><br><sup>{subtitle}</sup>",
-            "x": 0.01,
-            "xanchor": "left",
-            "font": {"size": 16},
-        },
-        margin={"l": 52, "r": 18, "t": 68, "b": 122},
+    fig = style_figure(
+        fig,
+        height=height,
+        legend_bottom=True,
+        compact_top=not show_title,
     )
+    if show_title:
+        fig.update_layout(
+            title={
+                "text": f"<b>{title}</b><br><sup>{subtitle}</sup>",
+                "x": 0.01,
+                "xanchor": "left",
+                "font": {"size": 16},
+            },
+            margin={"l": 52, "r": 18, "t": 68, "b": 122},
+        )
+    else:
+        fig.update_layout(margin={"l": 52, "r": 18, "t": 18, "b": 112})
 
     if x_range[0] < 50.0 < x_range[1]:
         fig.add_vline(

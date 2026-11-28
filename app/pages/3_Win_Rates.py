@@ -219,8 +219,22 @@ def _render_plot_section(
         gender_label=gender_choice,
         show_logistic_fit=show_logistic,
         highlight_player=highlight_player,
+        show_title=False,
     )
-    render_chart(fig, key=f"{section_key}_chart")
+    format_scope = (
+        f"Best of {active_best_of}"
+        if active_best_of is not None
+        else "Bo5 + Bo7 combined"
+    )
+    scope_parts = [f"n = {metrics.n_players:,} players", format_scope]
+    if gender_choice != "All":
+        scope_parts.append(gender_choice)
+    render_chart(
+        fig,
+        key=f"{section_key}_chart",
+        title=chart_title,
+        subtitle=" · ".join(scope_parts),
+    )
     _render_metrics_caption(metrics)
     _render_extremes_expander(filtered, mode=mode, best_of=active_best_of)
 
@@ -588,8 +602,17 @@ fig_match, match_metrics = build_match_point_share_chart(
     won_at_50=won_at_50,
     gender_label=match_gender,
     show_logistic_fit=show_match_logistic,
+    show_title=False,
 )
-render_chart(fig_match, key="match_pt_share_chart")
+match_scope_parts = [f"n = {n_matches:,} matches", f"Best of {match_best_of}"]
+if match_gender != "All":
+    match_scope_parts.append(match_gender)
+render_chart(
+    fig_match,
+    key="match_pt_share_chart",
+    title="Match Win Probability vs Match Point Share",
+    subtitle=" · ".join(match_scope_parts),
+)
 _render_match_share_caption(match_metrics)
 
 if not bins_df.is_empty():

@@ -675,7 +675,11 @@ def evaluate_point_vs_match_accuracy(
     )
 
 
-def build_point_calibration_chart(calibration_df: pl.DataFrame) -> go.Figure:
+def build_point_calibration_chart(
+    calibration_df: pl.DataFrame,
+    *,
+    show_title: bool = True,
+) -> go.Figure:
     """Plot predicted vs actual favorite win rate against the y=x diagonal."""
     fig = go.Figure()
     fig.add_trace(
@@ -721,11 +725,20 @@ def build_point_calibration_chart(calibration_df: pl.DataFrame) -> go.Figure:
             )
         )
 
-    fig.update_layout(
-        title="Favorite Win-Probability Calibration (5% Bins)",
-        xaxis_title="Predicted Favorite Win Probability (%)",
-        yaxis_title="Observed Favorite Win Rate (%)",
-        xaxis_range=[48.0, 101.0],
-        yaxis_range=[45.0, 101.0],
+    layout_kwargs: dict[str, object] = {
+        "xaxis_title": "Predicted Favorite Win Probability (%)",
+        "yaxis_title": "Observed Favorite Win Rate (%)",
+        "xaxis_range": [48.0, 101.0],
+        "yaxis_range": [45.0, 101.0],
+        "xaxis_ticksuffix": "%",
+        "yaxis_ticksuffix": "%",
+    }
+    if show_title:
+        layout_kwargs["title"] = "Favorite Win-Probability Calibration (5% Bins)"
+    fig.update_layout(**layout_kwargs)
+    return style_figure(
+        fig,
+        height=380,
+        legend_bottom=True,
+        compact_top=not show_title,
     )
-    return style_figure(fig, height=380, legend_bottom=True)

@@ -406,3 +406,63 @@ def test_student_t_and_welch_t_test() -> None:
     assert same_p == pytest.approx(1.0)
 
     assert welch_t_test([1.0], [2.0, 3.0]) == (None, None, None)
+
+
+def test_table_type_plots_hide_other_surface_but_keep_data() -> None:
+    players = _sample_players()
+    events = _sample_events()
+    brands = _sample_brands()
+    base_ratings = _sample_ratings()
+    other_ratings = pl.DataFrame(
+        [
+            {
+                "match_sk": 9001,
+                "event_sk": 12,
+                "gender_category": "men",
+                "rating_date": date(2024, 9, 1),
+                "p1_player_sk": 1,
+                "p2_player_sk": 3,
+                "p1_pre_rating": 1600.0,
+                "p2_pre_rating": 1750.0,
+                "p1_expected_win_prob": 0.30,
+                "p1_actual_score": 1.0,
+            }
+        ]
+    )
+    ratings = pl.concat([base_ratings, other_ratings])
+
+    sm = prepare_surface_matches(
+        ratings,
+        events,
+        players,
+        brands,
+        gender="men",
+        min_prior_matches=0,
+    )
+    pm = unpivot_surface_player_matches(sm, players)
+
+    # Underlying data retains Other / Unclassified
+    cohorts = build_cohort_residuals(pm, grouping="surface", min_matches=1)
+    assert SURFACE_OTHER in cohorts["group_label"].to_list()
+    matrix = build_brand_summary_matrix(sm, pm, min_matches=1, grouping="surface")
+    assert SURFACE_OTHER in matrix["group_name"].to_list()
+
+    # Plots hide Other / Unclassified
+    fig_forest = build_residual_forest_plot(cohorts, show_title=False)
+    assert "Other Tables" not in list(fig_forest.layout.yaxis.ticktext)
+    assert "Asian Tables (Grippy)" in list(fig_forest.layout.yaxis.ticktext)
+
+    fig_upset = build_upset_residual_chart(matrix, show_title=False)
+    trace_names = [trace.name for trace in fig_upset.data]
+    assert "Other Tables" not in trace_names
+    assert "Other Tables" not in list(fig_upset.layout.yaxis.categoryarray)
+
+    # Tilt comparison charts place bar labels as annotations (not trace.text)
+    tilt = build_player_tilt_analysis(
+        pm, min_matches_per_surface=2, dead_zone_pp=0.0, chn_h2h_only=True
+    )
+    fig_share, fig_diff = build_tilt_comparison_charts(tilt, show_title=False)
+    assert fig_share.data[0].text is None
+    assert len(fig_share.layout.annotations) == len(tilt.contingency_df)
+    assert fig_diff.data[0].text is None
+    assert len(fig_diff.layout.annotations) >= 1

@@ -530,8 +530,14 @@ def _render_predictor_tab(
         col_chart, col_tbl = st.columns([1.35, 1.0], gap="large")
         with col_chart:
             render_chart(
-                build_exact_score_chart(pred.exact_scores, pred.p1_name, pred.p2_name),
+                build_exact_score_chart(
+                    pred.exact_scores,
+                    pred.p1_name,
+                    pred.p2_name,
+                    show_title=False,
+                ),
                 key=f"points_exact_chart_{gender}_{p1_sk}_{p2_sk}_{best_of}",
+                title=f"Exact Score Probabilities ({pred.p1_name} vs {pred.p2_name})",
             )
         with col_tbl:
             score_df = pl.DataFrame(
@@ -724,8 +730,9 @@ def _render_accuracy_tab(
         )
 
     render_chart(
-        build_point_calibration_chart(res.calibration_df),
+        build_point_calibration_chart(res.calibration_df, show_title=False),
         key=f"points_calibration_{gender}_{best_of_filter}_{min_prior}",
+        title="Favorite Win-Probability Calibration (5% Bins)",
     )
 
     present_formats = [
@@ -738,8 +745,14 @@ def _render_accuracy_tab(
         for col, fmt_name in zip(cols, present_formats, strict=True):
             with col:
                 render_chart(
-                    build_score_distribution_chart(res.score_dist_df, fmt_name),
+                    build_score_distribution_chart(
+                        res.score_dist_df,
+                        fmt_name,
+                        predicted_label="Points Binomial Predicted",
+                        show_title=False,
+                    ),
                     key=f"points_score_dist_{gender}_{fmt_name}_{min_prior}",
+                    title=f"{fmt_name} Scoreline Distribution",
                 )
 
 

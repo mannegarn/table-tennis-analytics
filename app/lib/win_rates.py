@@ -526,6 +526,7 @@ def build_win_rate_scatter(
     show_logistic_fit: bool = False,
     highlight_player: str | None = None,
     height: int = 490,
+    show_title: bool = True,
 ) -> tuple[go.Figure, PlotSummaryMetrics]:
     """Build a polished, theme-aware Win Rates scatter plot with binomial baseline."""
     x_col, y_col, x_label, y_label = AXIS_METADATA[mode]
@@ -623,7 +624,16 @@ def build_win_rate_scatter(
         )
 
     # 2. Exact Binomial reference curve over observed x-domain (padded slightly)
-    x_range = _axis_range(xs, pad=2.5)
+    visible_styles = {spec.label for spec in STYLE_MARKERS}
+    plotted_mask = pl.col("Style").is_in(visible_styles)
+    if highlight_player:
+        plotted_mask = plotted_mask | (pl.col("Player") == highlight_player)
+    plotted_df = enriched.filter(plotted_mask)
+    range_df = plotted_df if not plotted_df.is_empty() else enriched
+    range_xs = range_df[x_col].to_numpy().astype(np.float64)
+    range_ys = range_df[y_col].to_numpy().astype(np.float64)
+
+    x_range = _axis_range(range_xs, pad=2.5)
     curve_x = np.linspace(x_range[0], x_range[1], 180, dtype=np.float64)
     curve_y = compute_binomial_expected(curve_x, mode=mode, best_of=best_of)
     binom_label = _binomial_curve_label(mode, best_of)
@@ -711,18 +721,26 @@ def build_win_rate_scatter(
         scope_parts.append(gender_label)
     subtitle = " · ".join(scope_parts)
 
-    fig = style_figure(fig, height=height, legend_bottom=True)
-    fig.update_layout(
-        title={
-            "text": f"<b>{title}</b><br><sup>{subtitle}</sup>",
-            "x": 0.01,
-            "xanchor": "left",
-            "font": {"size": 16},
-        },
-        margin={"l": 52, "r": 18, "t": 68, "b": 122},
+    fig = style_figure(
+        fig,
+        height=height,
+        legend_bottom=True,
+        compact_top=not show_title,
     )
+    if show_title:
+        fig.update_layout(
+            title={
+                "text": f"<b>{title}</b><br><sup>{subtitle}</sup>",
+                "x": 0.01,
+                "xanchor": "left",
+                "font": {"size": 16},
+            },
+            margin={"l": 52, "r": 18, "t": 68, "b": 122},
+        )
+    else:
+        fig.update_layout(margin={"l": 52, "r": 18, "t": 18, "b": 112})
 
-    y_all = np.concatenate([ys, curve_y])
+    y_all = np.concatenate([range_ys, curve_y])
     y_range = _axis_range(y_all, pad=3.5)
 
     # Subtle 50% break-even crosshairs anchor the S-curve center visually
@@ -921,6 +939,7 @@ def build_match_point_share_chart(
     gender_label: str = "All",
     show_logistic_fit: bool = True,
     height: int = 490,
+    show_title: bool = True,
 ) -> tuple[go.Figure, MatchPointShareMetrics]:
     """Build a 1%-binned match point-share histogram with Binomial & Logistic curves."""
     if bins_df.is_empty():
@@ -1080,20 +1099,31 @@ def build_match_point_share_chart(
         scope_parts.append(gender_label)
     subtitle = " · ".join(scope_parts)
 
-    fig = style_figure(fig, height=height, legend_bottom=True)
-    fig.update_layout(
-        barmode="overlay",
-        title={
-            "text": (
-                "<b>Match Win Probability vs Match Point Share</b>"
-                f"<br><sup>{subtitle}</sup>"
-            ),
-            "x": 0.01,
-            "xanchor": "left",
-            "font": {"size": 16},
-        },
-        margin={"l": 52, "r": 18, "t": 68, "b": 122},
+    fig = style_figure(
+        fig,
+        height=height,
+        legend_bottom=True,
+        compact_top=not show_title,
     )
+    if show_title:
+        fig.update_layout(
+            barmode="overlay",
+            title={
+                "text": (
+                    "<b>Match Win Probability vs Match Point Share</b>"
+                    f"<br><sup>{subtitle}</sup>"
+                ),
+                "x": 0.01,
+                "xanchor": "left",
+                "font": {"size": 16},
+            },
+            margin={"l": 52, "r": 18, "t": 68, "b": 122},
+        )
+    else:
+        fig.update_layout(
+            barmode="overlay",
+            margin={"l": 52, "r": 18, "t": 18, "b": 112},
+        )
 
     fig.add_vline(
         x=50.0,

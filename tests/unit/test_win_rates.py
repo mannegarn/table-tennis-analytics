@@ -143,6 +143,7 @@ def test_aggregations_exclude_walkovers_and_separate_formats() -> None:
     assert metrics.n_players == 2
     assert metrics.n_defenders == 1
     assert len(fig.data) >= 3
+    assert not any("Unknown" in (trace.name or "") for trace in fig.data)
 
     above, below = build_delta_extremes(
         filtered, mode="set_to_match", best_of=5, top_n=1

@@ -213,13 +213,26 @@ with col_gender:
         color="Category",
         color_discrete_map=GENDER_COLORS,
         text="Matches",
+    )
+    fig_gender.update_traces(
+        texttemplate="%{text:,}",
+        textposition="outside",
+        textfont={"size": 11},
+        cliponaxis=False,
+    )
+    fig_gender.update_layout(showlegend=False)
+    fig_gender.update_yaxes(range=[0, gender_max * 1.18])
+    fig_gender = style_figure(
+        fig_gender,
+        height=320,
+        legend_bottom=False,
+        compact_top=True,
+    )
+    render_chart(
+        fig_gender,
+        key="overview_gender_chart",
         title="Men's vs Women's Matches",
     )
-    fig_gender.update_traces(texttemplate="%{text:,}", textposition="outside")
-    fig_gender.update_layout(showlegend=False)
-    fig_gender.update_yaxes(range=[0, gender_max * 1.15])
-    fig_gender = style_figure(fig_gender, height=340)
-    render_chart(fig_gender, key="overview_gender_chart")
 
 with col_format:
     format_df = pl.DataFrame(
@@ -250,13 +263,26 @@ with col_format:
         color="Format",
         color_discrete_map=FORMAT_COLORS,
         text="Matches",
+    )
+    fig_format.update_traces(
+        texttemplate="%{text:,}",
+        textposition="outside",
+        textfont={"size": 11},
+        cliponaxis=False,
+    )
+    fig_format.update_layout(showlegend=False)
+    fig_format.update_yaxes(range=[0, format_max * 1.18])
+    fig_format = style_figure(
+        fig_format,
+        height=320,
+        legend_bottom=False,
+        compact_top=True,
+    )
+    render_chart(
+        fig_format,
+        key="overview_format_chart",
         title=format_title,
     )
-    fig_format.update_traces(texttemplate="%{text:,}", textposition="outside")
-    fig_format.update_layout(showlegend=False)
-    fig_format.update_yaxes(range=[0, format_max * 1.15])
-    fig_format = style_figure(fig_format, height=340)
-    render_chart(fig_format, key="overview_format_chart")
 
 st.divider()
 
@@ -276,11 +302,20 @@ else:
         color="Gender",
         color_discrete_map=GENDER_COLORS,
         barmode="stack",
-        title="Senior Singles Matches per Year",
         labels={"event_year": "Year"},
     )
-    fig_yearly = style_figure(fig_yearly, height=380)
-    render_chart(fig_yearly, key="overview_yearly_chart")
+    fig_yearly = style_figure(
+        fig_yearly,
+        height=360,
+        legend_bottom=True,
+        hovermode="x unified",
+        compact_top=True,
+    )
+    render_chart(
+        fig_yearly,
+        key="overview_yearly_chart",
+        title="Senior Singles Matches per Year",
+    )
 
 st.divider()
 

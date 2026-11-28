@@ -492,8 +492,17 @@ fig, chart_summary = build_serve_receive_scatter(
     title=chart_title,
     gender_label=chart_gender,
     highlight_player=sr_highlight_player,
+    show_title=False,
 )
-render_chart(fig, key="sr_scatter_chart")
+sr_scope_parts = [f"n = {chart_summary.n_players:,} players", "Bo5 + Bo7 combined"]
+if chart_gender != "All":
+    sr_scope_parts.append(chart_gender)
+render_chart(
+    fig,
+    key="sr_scatter_chart",
+    title=chart_title,
+    subtitle=" · ".join(sr_scope_parts),
+)
 _render_chart_caption(chart_summary)
 
 st.divider()

@@ -41,16 +41,8 @@ class StyleMarkerSpec:
 
 
 # Ordered back-to-front so Defenders render prominently on top of Attackers.
+# "Unknown" style players stay in the underlying data/metrics but are hidden on plots.
 STYLE_MARKERS: tuple[StyleMarkerSpec, ...] = (
-    StyleMarkerSpec(
-        label="Unknown",
-        color="#64748B",
-        symbol="square",
-        size=6.5,
-        opacity=0.55,
-        line_width=0.8,
-        line_color="rgba(100, 116, 139, 0.75)",
-    ),
     StyleMarkerSpec(
         label="Attacker",
         color=TABLE_BLUE,
@@ -78,14 +70,8 @@ HIGHLIGHT_MARKER_COLOR = "#E5484D"
 MOBILE_PLOTLY_CONFIG: dict[str, Any] = {
     "responsive": True,
     "scrollZoom": False,
-    "displayModeBar": "hover",
+    "displayModeBar": False,
     "displaylogo": False,
-    "modeBarButtonsToRemove": [
-        "select2d",
-        "lasso2d",
-        "autoScale2d",
-        "pan2d",
-    ],
 }
 
 
@@ -94,6 +80,8 @@ def style_figure(
     *,
     height: int = 360,
     legend_bottom: bool = True,
+    hovermode: str = "closest",
+    compact_top: bool = False,
 ) -> go.Figure:
     """Apply clean layout settings that adapt to Light/Dark mode and mobile widths."""
     legend_cfg: dict[str, Any]
@@ -120,29 +108,52 @@ def style_figure(
         }
         bottom_margin = 45
 
+    top_margin = (16 if legend_bottom else 34) if compact_top else 62
+
     fig.update_layout(
         height=height,
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font={"size": 13},
+        font={"family": "Inter, system-ui, -apple-system, sans-serif", "size": 13},
         title={"x": 0.01, "xanchor": "left", "font": {"size": 15}},
         legend=legend_cfg,
-        margin={"l": 48, "r": 20, "t": 62, "b": bottom_margin},
-        hovermode="closest",
+        margin={"l": 48, "r": 20, "t": top_margin, "b": bottom_margin},
+        hovermode=hovermode,
+        hoverlabel={
+            "bgcolor": "rgba(22, 27, 38, 0.94)",
+            "bordercolor": "rgba(255, 255, 255, 0.16)",
+            "font": {
+                "color": "#F1F5F9",
+                "size": 12,
+                "family": "Inter, system-ui, -apple-system, sans-serif",
+            },
+        },
     )
     fig.update_xaxes(
         gridcolor="rgba(128, 128, 128, 0.14)",
         zerolinecolor="rgba(128, 128, 128, 0.22)",
+        automargin=True,
     )
     fig.update_yaxes(
         gridcolor="rgba(128, 128, 128, 0.14)",
         zerolinecolor="rgba(128, 128, 128, 0.22)",
+        automargin=True,
     )
     return fig
 
 
-def render_chart(fig: go.Figure, *, key: str | None = None) -> None:
+def render_chart(
+    fig: go.Figure,
+    *,
+    key: str | None = None,
+    title: str | None = None,
+    subtitle: str | None = None,
+) -> None:
     """Render a responsive, mobile-scroll-friendly Plotly figure in Streamlit."""
+    if title:
+        st.markdown(f"**{title}**")
+    if subtitle:
+        st.caption(subtitle)
     st.plotly_chart(
         fig,
         width="stretch",

@@ -1487,14 +1487,32 @@ def build_residual_forest_plot(
     *,
     title: str = "Do Chinese Players Win More Often Than Expected?",
     pool_label: str = "",
+    show_title: bool = True,
 ) -> go.Figure:
     """Build horizontal dot-and-whisker forest plot comparing China vs Non-China."""
     fig = go.Figure()
     if cohort_df.is_empty():
-        return style_figure(fig, height=360, legend_bottom=True)
+        return style_figure(
+            fig,
+            height=360,
+            legend_bottom=True,
+            compact_top=not show_title,
+        )
+
+    plot_mask = pl.col("group_label") != SURFACE_OTHER
+    if "surface_profile" in cohort_df.columns:
+        plot_mask = plot_mask & (pl.col("surface_profile") != SURFACE_OTHER)
+    plot_df = cohort_df.filter(plot_mask)
+    if plot_df.is_empty():
+        return style_figure(
+            fig,
+            height=360,
+            legend_bottom=True,
+            compact_top=not show_title,
+        )
 
     groups_ordered: list[str] = []
-    for g in cohort_df["group_label"].to_list():
+    for g in plot_df["group_label"].to_list():
         if g not in groups_ordered:
             groups_ordered.append(g)
     # Reverse so highest volume / primary surface sits at the top of the horizontal plot
@@ -1502,7 +1520,7 @@ def build_residual_forest_plot(
     y_idx = {lbl: float(i) for i, lbl in enumerate(y_labels)}
 
     cohorts: list[str] = []
-    for c in cohort_df["cohort"].to_list():
+    for c in plot_df["cohort"].to_list():
         if c not in cohorts:
             cohorts.append(c)
 
@@ -1516,7 +1534,7 @@ def build_residual_forest_plot(
     right_annotations: list[tuple[float, str]] = []
 
     for cohort_name in cohorts:
-        sub = cohort_df.filter(pl.col("cohort") == cohort_name)
+        sub = plot_df.filter(pl.col("cohort") == cohort_name)
         is_chn_cohort = cohort_name.startswith("China")
         color = COLOR_CHN if is_chn_cohort else COLOR_NON_CHN
         display_cohort = _friendly_cohort_name(cohort_name)
@@ -1607,22 +1625,31 @@ def build_residual_forest_plot(
         else title
     )
     height = max(320, 72 * len(y_labels) + 120)
-    fig.update_layout(
-        title=full_title,
-        xaxis_title=(
-            "Win Rate vs. Expected  "
-            "(\u2190 Worse than expected  |  Better than expected \u2192)"
-        ),
-        xaxis={"range": [min(-5.0, x_min), max(5.0, x_right_pad)], "ticksuffix": "%"},
-        yaxis={
+    layout_kwargs: dict[str, object] = {
+        "xaxis_title": "Win Rate vs. Expected  (\u2190 Worse  |  Better \u2192)",
+        "xaxis": {
+            "range": [min(-5.0, x_min), max(5.0, x_right_pad)],
+            "ticksuffix": "%",
+        },
+        "yaxis": {
             "tickmode": "array",
             "tickvals": list(range(len(y_labels))),
             "ticktext": [_friendly_surface_label(lbl) for lbl in y_labels],
             "range": [-0.55, len(y_labels) - 0.45],
         },
+    }
+    if show_title:
+        layout_kwargs["title"] = full_title
+    fig.update_layout(**layout_kwargs)
+    styled = style_figure(
+        fig,
+        height=height,
+        legend_bottom=True,
+        compact_top=not show_title,
     )
-    styled = style_figure(fig, height=height, legend_bottom=True)
-    styled.update_layout(margin={"l": 155, "r": 78, "t": 60, "b": 95})
+    styled.update_layout(
+        margin={"l": 155, "r": 78, "t": 60 if show_title else 16, "b": 95}
+    )
     return styled
 
 
@@ -1630,6 +1657,7 @@ def build_tilt_comparison_charts(
     tilt: TiltAnalysisResult,
     *,
     pool_label: str = "",
+    show_title: bool = True,
 ) -> tuple[go.Figure, go.Figure]:
     """Build (1) % CHN by Player Tilt Group and (2) Mean Tilt CHN vs Non-CHN."""
     fig_share = go.Figure()
@@ -1637,8 +1665,18 @@ def build_tilt_comparison_charts(
 
     if tilt.contingency_df.is_empty():
         return (
-            style_figure(fig_share, height=340, legend_bottom=False),
-            style_figure(fig_diff, height=340, legend_bottom=False),
+            style_figure(
+                fig_share,
+                height=340,
+                legend_bottom=False,
+                compact_top=not show_title,
+            ),
+            style_figure(
+                fig_diff,
+                height=340,
+                legend_bottom=False,
+                compact_top=not show_title,
+            ),
         )
 
     prefix = f"{pool_label}: " if pool_label else ""
@@ -1669,21 +1707,31 @@ def build_tilt_comparison_charts(
                 "visible": True,
             },
             marker_color=colors,
-            text=[
-                f"{p:.1f}% ({int(r['chn_players'])}/{int(r['total_players'])})"
-                for p, r in zip(pcts, c_rows, strict=True)
-            ],
-            textposition="outside",
             showlegend=False,
             hovertemplate=("%{x}<br>Share from China: <b>%{y:.1f}%</b><extra></extra>"),
         )
     )
+    for x_lbl, p, ep, r in zip(x_lbls, pcts, err_plus, c_rows, strict=True):
+        fig_share.add_annotation(
+            x=x_lbl,
+            y=p + ep,
+            yshift=8,
+            yanchor="bottom",
+            text=f"{p:.1f}% ({int(r['chn_players'])}/{int(r['total_players'])})",
+            showarrow=False,
+            font={"size": 11},
+        )
     y_top_share = max([p + ep for p, ep in zip(pcts, err_plus, strict=True)] + [10.0])
-    fig_share.update_layout(
-        title=f"{prefix}% of Players Who Are Chinese",
-        yaxis_title="% of Group from China",
-        yaxis={"range": [0.0, min(100.0, y_top_share * 1.28 + 2.0)], "ticksuffix": "%"},
-    )
+    share_layout: dict[str, object] = {
+        "yaxis_title": "% of Group from China",
+        "yaxis": {
+            "range": [0.0, min(108.0, y_top_share * 1.32 + 3.0)],
+            "ticksuffix": "%",
+        },
+    }
+    if show_title:
+        share_layout["title"] = f"{prefix}% of Players Who Are Chinese"
+    fig_share.update_layout(**share_layout)
 
     # Chart 2: Mean (Grippy - Skiddy) boost for CHN vs Non-CHN
     groups = [
@@ -1713,8 +1761,6 @@ def build_tilt_comparison_charts(
                 y=g_y,
                 error_y={"type": "data", "array": g_ci, "visible": True},
                 marker_color=g_col,
-                text=[f"{v:+.1f}%" for v in g_y],
-                textposition="outside",
                 showlegend=False,
                 hovertemplate=(
                     "%{x}<br>Average Asian-table boost: <b>%{y:+.1f}%</b>"
@@ -1722,22 +1768,55 @@ def build_tilt_comparison_charts(
                 ),
             )
         )
+        for lbl, val, ci in zip(g_x, g_y, g_ci, strict=True):
+            if val >= 0:
+                fig_diff.add_annotation(
+                    x=lbl,
+                    y=val + ci,
+                    yshift=8,
+                    yanchor="bottom",
+                    text=f"{val:+.1f}%",
+                    showarrow=False,
+                    font={"size": 11},
+                )
+            else:
+                fig_diff.add_annotation(
+                    x=lbl,
+                    y=val - ci,
+                    yshift=-8,
+                    yanchor="top",
+                    text=f"{val:+.1f}%",
+                    showarrow=False,
+                    font={"size": 11},
+                )
         fig_diff.add_hline(y=0.0, line_width=1.2, line_color="rgba(128,128,128,0.6)")
         lo_b = min(m - c for m, c in zip(g_y, g_ci, strict=True))
         hi_b = max(m + c for m, c in zip(g_y, g_ci, strict=True))
-        pad = max(1.5, 0.3 * max(abs(lo_b), abs(hi_b), 1.0))
-        fig_diff.update_layout(
-            title=f"{prefix}Average Boost on Asian vs. European Tables",
-            yaxis_title="Extra Win % on Asian Tables",
-            yaxis={
+        pad = max(2.2, 0.35 * max(abs(lo_b), abs(hi_b), 1.0))
+        diff_layout: dict[str, object] = {
+            "yaxis_title": "Extra Win % on Asian Tables",
+            "yaxis": {
                 "range": [min(0.0, lo_b) - pad, max(0.0, hi_b) + pad],
                 "ticksuffix": "%",
             },
-        )
+        }
+        if show_title:
+            diff_layout["title"] = f"{prefix}Average Boost on Asian vs. European Tables"
+        fig_diff.update_layout(**diff_layout)
 
     return (
-        style_figure(fig_share, height=350, legend_bottom=False),
-        style_figure(fig_diff, height=350, legend_bottom=False),
+        style_figure(
+            fig_share,
+            height=350,
+            legend_bottom=False,
+            compact_top=not show_title,
+        ),
+        style_figure(
+            fig_diff,
+            height=350,
+            legend_bottom=False,
+            compact_top=not show_title,
+        ),
     )
 
 
@@ -1746,12 +1825,22 @@ def build_upset_residual_chart(
     *,
     title: str = "Are Upsets More or Less Common Than Expected?",
     pool_label: str = "",
+    show_title: bool = True,
 ) -> go.Figure:
     """Build horizontal dot-and-whisker chart of upset residuals by brand/surface."""
     fig = go.Figure()
-    valid = matrix_df.filter(pl.col("upset_residual_pp").is_not_null())
+    valid = matrix_df.filter(
+        pl.col("upset_residual_pp").is_not_null()
+        & (pl.col("surface_profile") != SURFACE_OTHER)
+        & (pl.col("group_name") != SURFACE_OTHER)
+    )
     if valid.is_empty():
-        return style_figure(fig, height=340, legend_bottom=True)
+        return style_figure(
+            fig,
+            height=340,
+            legend_bottom=True,
+            compact_top=not show_title,
+        )
 
     rows = list(reversed(valid.to_dicts()))
     all_bounds: list[float] = [0.0]
@@ -1835,14 +1924,23 @@ def build_upset_residual_chart(
     x_min = min(all_bounds) - 1.5
     x_max = max(all_bounds) + 1.5
     height = max(300, 44 * len(rows) + 120)
-    fig.update_layout(
-        title=full_title,
-        xaxis_title=(
+    layout_kwargs: dict[str, object] = {
+        "xaxis_title": (
             "Upset Rate vs. Expected  (\u2190 Fewer upsets  |  More upsets \u2192)"
         ),
-        xaxis={"range": [min(-4.0, x_min), max(4.0, x_max)], "ticksuffix": "%"},
-        yaxis={"categoryorder": "array", "categoryarray": y_order},
+        "xaxis": {"range": [min(-4.0, x_min), max(4.0, x_max)], "ticksuffix": "%"},
+        "yaxis": {"categoryorder": "array", "categoryarray": y_order},
+    }
+    if show_title:
+        layout_kwargs["title"] = full_title
+    fig.update_layout(**layout_kwargs)
+    styled = style_figure(
+        fig,
+        height=height,
+        legend_bottom=True,
+        compact_top=not show_title,
     )
-    styled = style_figure(fig, height=height, legend_bottom=True)
-    styled.update_layout(margin={"l": 155, "r": 78, "t": 60, "b": 95})
+    styled.update_layout(
+        margin={"l": 155, "r": 78, "t": 60 if show_title else 16, "b": 95}
+    )
     return styled

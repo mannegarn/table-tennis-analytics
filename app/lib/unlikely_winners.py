@@ -518,11 +518,11 @@ def build_unlikely_winners_chart(
     """Plot tournament date vs champion Glicko-2 tournament win probability."""
     fig = go.Figure()
     if df.is_empty():
-        return style_figure(fig, height=400, legend_bottom=True)
+        return style_figure(fig, height=400, legend_bottom=True, compact_top=True)
 
     dated = df.filter(pl.col("final_date").is_not_null()).sort("final_date")
     if dated.is_empty():
-        return style_figure(fig, height=400, legend_bottom=True)
+        return style_figure(fig, height=400, legend_bottom=True, compact_top=True)
 
     for gender_key, label in (("men", "Men"), ("women", "Women")):
         sub = dated.filter(pl.col("gender_category") == gender_key)
@@ -582,4 +582,4 @@ def build_unlikely_winners_chart(
         type="log" if log_scale else "linear",
         ticksuffix="%",
     )
-    return style_figure(fig, height=400, legend_bottom=True)
+    return style_figure(fig, height=400, legend_bottom=True, compact_top=True)

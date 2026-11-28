@@ -594,13 +594,16 @@ def _render_page() -> None:
             if grouping == "surface"
             else "Win Rate vs. Expected by Table Brand"
         )
+        forest_fig = build_residual_forest_plot(
+            cohort_df,
+            title=forest_title,
+            pool_label=pool_label,
+            show_title=False,
+        )
         render_chart(
-            build_residual_forest_plot(
-                cohort_df,
-                title=forest_title,
-                pool_label=pool_label,
-            ),
+            forest_fig,
             key="ttv2_forest_plot",
+            title=f"{pool_label}: {forest_title}",
         )
 
     with st.expander(
@@ -715,12 +718,21 @@ def _render_page() -> None:
         fig_share, fig_diff = build_tilt_comparison_charts(
             tilt_res,
             pool_label=pool_label,
+            show_title=False,
         )
         tc1, tc2 = st.columns(2, gap="large")
         with tc1:
-            render_chart(fig_share, key="ttv2_tilt_share_chart")
+            render_chart(
+                fig_share,
+                key="ttv2_tilt_share_chart",
+                title=f"{pool_label}: % of Players Who Are Chinese",
+            )
         with tc2:
-            render_chart(fig_diff, key="ttv2_tilt_diff_chart")
+            render_chart(
+                fig_diff,
+                key="ttv2_tilt_diff_chart",
+                title=f"{pool_label}: Average Boost on Asian vs. European Tables",
+            )
 
         with st.expander(
             f"Technical details, 2x2 table & {pool_label} player list",
@@ -834,8 +846,13 @@ def _render_page() -> None:
         st.info(f"No table brands meet the minimum {pool_label} match threshold.")
     else:
         render_chart(
-            build_upset_residual_chart(brand_matrix, pool_label=pool_label),
+            build_upset_residual_chart(
+                brand_matrix,
+                pool_label=pool_label,
+                show_title=False,
+            ),
             key="ttv2_upset_residual_chart",
+            title=f"{pool_label}: Are Upsets More or Less Common Than Expected?",
         )
 
         with st.expander(

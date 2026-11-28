@@ -157,6 +157,7 @@ def test_scatter_builder_handles_comparisons_and_empty() -> None:
     assert summary_srv.mean_delta_pp is not None
     assert summary_srv.mean_delta_pp > 0
     assert len(fig_srv.data) >= 4
+    assert not any("Unknown" in (trace.name or "") for trace in fig_srv.data)
 
     fig_rcv, summary_rcv = build_serve_receive_scatter(
         enriched,

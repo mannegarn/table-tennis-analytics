@@ -7,6 +7,7 @@ from typing import Literal
 
 import polars as pl
 import pytest
+from app.lib.charts import MOBILE_PLOTLY_CONFIG
 from app.lib.points_glicko import (
     build_point_calibration_chart,
     build_point_glicko_leaderboard,
@@ -210,10 +211,17 @@ def test_evaluate_point_vs_match_accuracy_and_charts() -> None:
     assert not res.calibration_df.is_empty()
     assert not res.score_dist_df.is_empty()
 
-    cal_fig = build_point_calibration_chart(res.calibration_df)
+    cal_fig = build_point_calibration_chart(res.calibration_df, show_title=False)
     assert len(cal_fig.data) >= 2
-    dist_fig = build_score_distribution_chart(res.score_dist_df, "Best of 5")
+    dist_fig = build_score_distribution_chart(
+        res.score_dist_df,
+        "Best of 5",
+        predicted_label="Points Binomial Predicted",
+        show_title=False,
+    )
     assert len(dist_fig.data) == 2
+    assert dist_fig.data[0].name == "Points Binomial Predicted"
+    assert MOBILE_PLOTLY_CONFIG["displayModeBar"] is False
 
 
 def test_points_glicko_smoke_on_real_parquet() -> None:

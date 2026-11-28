@@ -471,7 +471,7 @@ def build_calibration_chart(
     )
 
     fig.update_xaxes(
-        title_text="Glicko-2 Pre-Match Favorite Win Chance (1% buckets)",
+        title_text="Favorite Win Chance (1% buckets)",
         range=[49, 101],
         ticksuffix="%",
     )
@@ -480,4 +480,4 @@ def build_calibration_chart(
         range=[45, 103],
         ticksuffix="%",
     )
-    return style_figure(fig, height=380, legend_bottom=True)
+    return style_figure(fig, height=380, legend_bottom=True, compact_top=True)
