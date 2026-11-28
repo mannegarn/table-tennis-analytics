@@ -909,6 +909,9 @@ def render_sidebar_nav(
     overview_pages: Sequence[Any],
     analytics_pages: Sequence[Any],
     snapshot_timestamp: str | None,
+    *,
+    experimental_pages: Sequence[Any] = (),
+    active_page: Any | None = None,
 ) -> None:
     """Render grouped left-sidebar navigation with brand mark and section headers."""
     with st.sidebar:
@@ -953,6 +956,15 @@ def render_sidebar_nav(
         with st.expander("Analytics", icon=":material/analytics:", expanded=True):
             for page in analytics_pages:
                 st.page_link(page, label=page.title, icon=page.icon)
+
+        if experimental_pages:
+            with st.expander(
+                "Experimental Analysis",
+                icon=":material/science:",
+                expanded=(active_page in experimental_pages),
+            ):
+                for page in experimental_pages:
+                    st.page_link(page, label=page.title, icon=page.icon)
 
         st.divider()
     render_sidebar_footer(snapshot_timestamp)

@@ -239,6 +239,72 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
             match_sk asc
         """,
     ),
+    ExportQuery(
+        filename="fct_glicko_set_ratings.parquet",
+        sql="""
+        select
+            match_sk,
+            event_sk,
+            gender_category,
+            rating_date,
+            p1_player_sk,
+            p2_player_sk,
+            games_won_p1::smallint as games_won_p1,
+            games_won_p2::smallint as games_won_p2,
+            round(p1_pre_rating::numeric, 2)::real as p1_pre_rating,
+            round(p1_pre_rd::numeric, 2)::real as p1_pre_rd,
+            round(p1_pre_vol::numeric, 5)::real as p1_pre_vol,
+            round(p1_post_rating::numeric, 2)::real as p1_post_rating,
+            round(p1_post_rd::numeric, 2)::real as p1_post_rd,
+            round(p1_post_vol::numeric, 5)::real as p1_post_vol,
+            round(p2_pre_rating::numeric, 2)::real as p2_pre_rating,
+            round(p2_pre_rd::numeric, 2)::real as p2_pre_rd,
+            round(p2_pre_vol::numeric, 5)::real as p2_pre_vol,
+            round(p2_post_rating::numeric, 2)::real as p2_post_rating,
+            round(p2_post_rd::numeric, 2)::real as p2_post_rd,
+            round(p2_post_vol::numeric, 5)::real as p2_post_vol,
+            round(p1_expected_win_prob::numeric, 4)::real as p1_expected_win_prob,
+            round(p1_actual_score::numeric, 4)::real as p1_actual_score
+        from analytics.fct_glicko_set_ratings
+        order by
+            gender_category asc,
+            rating_date asc nulls last,
+            match_sk asc
+        """,
+    ),
+    ExportQuery(
+        filename="fct_glicko_point_ratings.parquet",
+        sql="""
+        select
+            match_sk,
+            event_sk,
+            gender_category,
+            rating_date,
+            p1_player_sk,
+            p2_player_sk,
+            points_won_p1::smallint as points_won_p1,
+            points_won_p2::smallint as points_won_p2,
+            round(p1_pre_rating::numeric, 2)::real as p1_pre_rating,
+            round(p1_pre_rd::numeric, 2)::real as p1_pre_rd,
+            round(p1_pre_vol::numeric, 5)::real as p1_pre_vol,
+            round(p1_post_rating::numeric, 2)::real as p1_post_rating,
+            round(p1_post_rd::numeric, 2)::real as p1_post_rd,
+            round(p1_post_vol::numeric, 5)::real as p1_post_vol,
+            round(p2_pre_rating::numeric, 2)::real as p2_pre_rating,
+            round(p2_pre_rd::numeric, 2)::real as p2_pre_rd,
+            round(p2_pre_vol::numeric, 5)::real as p2_pre_vol,
+            round(p2_post_rating::numeric, 2)::real as p2_post_rating,
+            round(p2_post_rd::numeric, 2)::real as p2_post_rd,
+            round(p2_post_vol::numeric, 5)::real as p2_post_vol,
+            round(p1_expected_win_prob::numeric, 4)::real as p1_expected_win_prob,
+            round(p1_actual_score::numeric, 4)::real as p1_actual_score
+        from analytics.fct_glicko_point_ratings
+        order by
+            gender_category asc,
+            rating_date asc nulls last,
+            match_sk asc
+        """,
+    ),
 )
 
 

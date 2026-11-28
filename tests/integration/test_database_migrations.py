@@ -111,6 +111,8 @@ def test_migrations_create_the_raw_table(
         "019_analytics_glicko2",
         "020_analytics_table_types",
         "021_butterfly_asian_table",
+        "023_analytics_glicko2_sets",
+        "024_analytics_glicko2_points",
     }
     assert [row["schema_name"] for row in schemas] == ["ingest_ittf", "ingest_wtt"]
 

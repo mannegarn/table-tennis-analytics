@@ -169,6 +169,82 @@ def test_exported_table_type_glicko_match_ratings_parquet_exists_and_valid() -> 
     assert groups == {"Asian", "European"}
 
 
+def test_set_glicko_export_query_defined_and_parquet_valid() -> None:
+    queries_by_file = {q.filename: q.sql.lower() for q in EXPORT_QUERIES}
+    assert "fct_glicko_set_ratings.parquet" in queries_by_file
+    set_sql = queries_by_file["fct_glicko_set_ratings.parquet"]
+    assert "analytics.fct_glicko_set_ratings" in set_sql
+    assert "games_won_p1" in set_sql
+    assert "games_won_p2" in set_sql
+
+    set_path = default_output_dir() / "fct_glicko_set_ratings.parquet"
+    assert set_path.exists()
+    set_ratings = pl.read_parquet(set_path)
+    assert set_ratings.height > 0
+    for col in (
+        "match_sk",
+        "event_sk",
+        "gender_category",
+        "rating_date",
+        "p1_player_sk",
+        "p2_player_sk",
+        "games_won_p1",
+        "games_won_p2",
+        "p1_pre_rating",
+        "p1_post_rating",
+        "p2_pre_rating",
+        "p2_post_rating",
+        "p1_expected_win_prob",
+        "p1_actual_score",
+    ):
+        assert col in set_ratings.columns
+
+    invalid_scores = set_ratings.filter(
+        (pl.col("p1_actual_score") < 0.0)
+        | (pl.col("p1_actual_score") > 1.0)
+        | ((pl.col("games_won_p1") + pl.col("games_won_p2")) <= 0)
+    )
+    assert invalid_scores.is_empty()
+
+
+def test_point_glicko_export_query_defined_and_parquet_valid() -> None:
+    queries_by_file = {q.filename: q.sql.lower() for q in EXPORT_QUERIES}
+    assert "fct_glicko_point_ratings.parquet" in queries_by_file
+    pt_sql = queries_by_file["fct_glicko_point_ratings.parquet"]
+    assert "analytics.fct_glicko_point_ratings" in pt_sql
+    assert "points_won_p1" in pt_sql
+    assert "points_won_p2" in pt_sql
+
+    pt_path = default_output_dir() / "fct_glicko_point_ratings.parquet"
+    assert pt_path.exists()
+    pt_ratings = pl.read_parquet(pt_path)
+    assert pt_ratings.height > 0
+    for col in (
+        "match_sk",
+        "event_sk",
+        "gender_category",
+        "rating_date",
+        "p1_player_sk",
+        "p2_player_sk",
+        "points_won_p1",
+        "points_won_p2",
+        "p1_pre_rating",
+        "p1_post_rating",
+        "p2_pre_rating",
+        "p2_post_rating",
+        "p1_expected_win_prob",
+        "p1_actual_score",
+    ):
+        assert col in pt_ratings.columns
+
+    invalid_scores = pt_ratings.filter(
+        (pl.col("p1_actual_score") < 0.0)
+        | (pl.col("p1_actual_score") > 1.0)
+        | ((pl.col("points_won_p1") + pl.col("points_won_p2")) <= 0)
+    )
+    assert invalid_scores.is_empty()
+
+
 def _default_dim_players_rows() -> list[dict[str, Any]]:
     return [
         {

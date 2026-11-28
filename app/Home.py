@@ -299,6 +299,18 @@ table_types_page = st.Page(
     icon=":material/layers:",
     url_path="table-types",
 )
+sets_glicko_page = st.Page(
+    "pages/9_Sets_Glicko_Ratings.py",
+    title="Sets Glicko-2",
+    icon=":material/science:",
+    url_path="sets-glicko-ratings",
+)
+points_glicko_page = st.Page(
+    "pages/10_Points_Glicko_Ratings.py",
+    title="Points Glicko-2",
+    icon=":material/grain:",
+    url_path="points-glicko-ratings",
+)
 
 
 def _home_entry() -> None:
@@ -325,11 +337,12 @@ analytics_pages = [
     service_win_rate_page,
     table_types_page,
 ]
+experimental_pages = [sets_glicko_page, points_glicko_page]
 
 # Register routes with st.navigation first so deep links (/win-rates, etc.)
 # resolve cleanly before rendering sidebar page links.
 active_page = st.navigation(
-    overview_pages + analytics_pages,
+    overview_pages + analytics_pages + experimental_pages,
     position="hidden",
 )
 
@@ -339,6 +352,8 @@ render_sidebar_nav(
     overview_pages=overview_pages,
     analytics_pages=analytics_pages,
     snapshot_timestamp=load_snapshot_timestamp(),
+    experimental_pages=experimental_pages,
+    active_page=active_page,
 )
 
 active_page.run()

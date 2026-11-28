@@ -18,10 +18,10 @@ import json
 import math
 import time
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date
-from typing import Literal, cast
+from typing import Literal, Protocol, cast
 
 import psycopg
 from psycopg.rows import dict_row
@@ -90,6 +90,62 @@ order by
     m.match_sk asc
 """
 
+FETCH_SET_MATCHES_SQL = """
+select
+    m.match_sk,
+    m.event_sk,
+    m.gender_category,
+    coalesce(m.start_date_utc::date, e.start_date) as rating_date,
+    m.p1_player_sk,
+    m.p2_player_sk,
+    m.games_won_p1,
+    m.games_won_p2
+from marts.fct_senior_singles_matches as m
+left join marts.dim_events as e
+    on m.event_sk = e.event_sk
+where
+    m.is_rating_eligible
+    and m.has_result
+    and m.p1_player_sk is not null
+    and m.p2_player_sk is not null
+    and m.games_won_p1 is not null
+    and m.games_won_p2 is not null
+    and (m.games_won_p1 + m.games_won_p2) > 0
+order by
+    coalesce(m.start_date_utc, e.start_date::timestamptz) asc nulls last,
+    m.event_sk asc,
+    m.round_order asc nulls last,
+    m.match_sk asc
+"""
+
+FETCH_POINT_MATCHES_SQL = """
+select
+    m.match_sk,
+    m.event_sk,
+    m.gender_category,
+    coalesce(m.start_date_utc::date, e.start_date) as rating_date,
+    m.p1_player_sk,
+    m.p2_player_sk,
+    m.points_won_p1,
+    m.points_won_p2
+from marts.fct_senior_singles_matches as m
+left join marts.dim_events as e
+    on m.event_sk = e.event_sk
+where
+    m.is_rating_eligible
+    and m.has_result
+    and m.p1_player_sk is not null
+    and m.p2_player_sk is not null
+    and m.points_won_p1 is not null
+    and m.points_won_p2 is not null
+    and (m.points_won_p1 + m.points_won_p2) > 0
+order by
+    coalesce(m.start_date_utc, e.start_date::timestamptz) asc nulls last,
+    m.event_sk asc,
+    m.round_order asc nulls last,
+    m.match_sk asc
+"""
+
 COPY_MATCH_RATINGS_SQL = """
 copy analytics.fct_glicko_match_ratings (
     match_sk,
@@ -124,6 +180,60 @@ copy analytics.fct_table_type_glicko_match_ratings (
     rating_date,
     p1_player_sk,
     p2_player_sk,
+    p1_pre_rating,
+    p1_pre_rd,
+    p1_pre_vol,
+    p1_post_rating,
+    p1_post_rd,
+    p1_post_vol,
+    p2_pre_rating,
+    p2_pre_rd,
+    p2_pre_vol,
+    p2_post_rating,
+    p2_post_rd,
+    p2_post_vol,
+    p1_expected_win_prob,
+    p1_actual_score
+) from stdin
+"""
+
+COPY_SET_RATINGS_SQL = """
+copy analytics.fct_glicko_set_ratings (
+    match_sk,
+    event_sk,
+    gender_category,
+    rating_date,
+    p1_player_sk,
+    p2_player_sk,
+    games_won_p1,
+    games_won_p2,
+    p1_pre_rating,
+    p1_pre_rd,
+    p1_pre_vol,
+    p1_post_rating,
+    p1_post_rd,
+    p1_post_vol,
+    p2_pre_rating,
+    p2_pre_rd,
+    p2_pre_vol,
+    p2_post_rating,
+    p2_post_rd,
+    p2_post_vol,
+    p1_expected_win_prob,
+    p1_actual_score
+) from stdin
+"""
+
+COPY_POINT_RATINGS_SQL = """
+copy analytics.fct_glicko_point_ratings (
+    match_sk,
+    event_sk,
+    gender_category,
+    rating_date,
+    p1_player_sk,
+    p2_player_sk,
+    points_won_p1,
+    points_won_p2,
     p1_pre_rating,
     p1_pre_rd,
     p1_pre_vol,
@@ -328,6 +438,144 @@ class TableTypeMatchRatingRow:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class SetMatchInput:
+    """Minimal match record with set counts needed to replay fractional set ratings."""
+
+    match_sk: int
+    event_sk: int
+    gender_category: str
+    rating_date: date | None
+    p1_player_sk: int
+    p2_player_sk: int
+    games_won_p1: int
+    games_won_p2: int
+
+
+@dataclass(frozen=True, slots=True)
+class SetMatchRatingRow:
+    """Computed pre- and post-match fractional set-share Glicko-2 ratings."""
+
+    match_sk: int
+    event_sk: int
+    gender_category: str
+    rating_date: date | None
+    p1_player_sk: int
+    p2_player_sk: int
+    games_won_p1: int
+    games_won_p2: int
+    p1_pre_rating: float
+    p1_pre_rd: float
+    p1_pre_vol: float
+    p1_post_rating: float
+    p1_post_rd: float
+    p1_post_vol: float
+    p2_pre_rating: float
+    p2_pre_rd: float
+    p2_pre_vol: float
+    p2_post_rating: float
+    p2_post_rd: float
+    p2_post_vol: float
+    p1_expected_win_prob: float
+    p1_actual_score: float
+
+    def as_tuple(self) -> tuple[object, ...]:
+        """Return fields in COPY column order."""
+        return (
+            self.match_sk,
+            self.event_sk,
+            self.gender_category,
+            self.rating_date,
+            self.p1_player_sk,
+            self.p2_player_sk,
+            self.games_won_p1,
+            self.games_won_p2,
+            self.p1_pre_rating,
+            self.p1_pre_rd,
+            self.p1_pre_vol,
+            self.p1_post_rating,
+            self.p1_post_rd,
+            self.p1_post_vol,
+            self.p2_pre_rating,
+            self.p2_pre_rd,
+            self.p2_pre_vol,
+            self.p2_post_rating,
+            self.p2_post_rd,
+            self.p2_post_vol,
+            self.p1_expected_win_prob,
+            self.p1_actual_score,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class PointMatchInput:
+    """Minimal match record with point counts for fractional point ratings."""
+
+    match_sk: int
+    event_sk: int
+    gender_category: str
+    rating_date: date | None
+    p1_player_sk: int
+    p2_player_sk: int
+    points_won_p1: int
+    points_won_p2: int
+
+
+@dataclass(frozen=True, slots=True)
+class PointMatchRatingRow:
+    """Computed pre- and post-match fractional point-share Glicko-2 ratings."""
+
+    match_sk: int
+    event_sk: int
+    gender_category: str
+    rating_date: date | None
+    p1_player_sk: int
+    p2_player_sk: int
+    points_won_p1: int
+    points_won_p2: int
+    p1_pre_rating: float
+    p1_pre_rd: float
+    p1_pre_vol: float
+    p1_post_rating: float
+    p1_post_rd: float
+    p1_post_vol: float
+    p2_pre_rating: float
+    p2_pre_rd: float
+    p2_pre_vol: float
+    p2_post_rating: float
+    p2_post_rd: float
+    p2_post_vol: float
+    p1_expected_win_prob: float
+    p1_actual_score: float
+
+    def as_tuple(self) -> tuple[object, ...]:
+        """Return fields in COPY column order."""
+        return (
+            self.match_sk,
+            self.event_sk,
+            self.gender_category,
+            self.rating_date,
+            self.p1_player_sk,
+            self.p2_player_sk,
+            self.points_won_p1,
+            self.points_won_p2,
+            self.p1_pre_rating,
+            self.p1_pre_rd,
+            self.p1_pre_vol,
+            self.p1_post_rating,
+            self.p1_post_rd,
+            self.p1_post_vol,
+            self.p2_pre_rating,
+            self.p2_pre_rd,
+            self.p2_pre_vol,
+            self.p2_post_rating,
+            self.p2_post_rd,
+            self.p2_post_vol,
+            self.p1_expected_win_prob,
+            self.p1_actual_score,
+        )
+
+
 def _g(phi: float) -> float:
     return 1.0 / math.sqrt(1.0 + 3.0 * phi * phi / (math.pi * math.pi))
 
@@ -483,7 +731,47 @@ def _match_score_for_p1(winner_side: int | None) -> float:
     return 0.5
 
 
-def _period_key(match: MatchInput, mode: UpdateMode) -> tuple[object, ...]:
+def _fractional_share_score_for_p1(won_p1: int, won_p2: int) -> float:
+    """Return Player 1's fractional share ``won_p1 / (won_p1 + won_p2)``."""
+    if won_p1 < 0 or won_p2 < 0:
+        raise ValueError("counts must be non-negative")
+    total = won_p1 + won_p2
+    if total <= 0:
+        raise ValueError("total played must be positive")
+    return won_p1 / total
+
+
+def _set_share_score_for_p1(games_won_p1: int, games_won_p2: int) -> float:
+    """Return Player 1's fractional set share ``games_won_p1 / total_sets``."""
+    return _fractional_share_score_for_p1(games_won_p1, games_won_p2)
+
+
+def _point_share_score_for_p1(points_won_p1: int, points_won_p2: int) -> float:
+    """Return Player 1's fractional point share ``points_won_p1 / total_points``."""
+    return _fractional_share_score_for_p1(points_won_p1, points_won_p2)
+
+
+class _ReplayableMatch(Protocol):
+    @property
+    def match_sk(self) -> int: ...
+
+    @property
+    def event_sk(self) -> int: ...
+
+    @property
+    def gender_category(self) -> str: ...
+
+    @property
+    def rating_date(self) -> date | None: ...
+
+    @property
+    def p1_player_sk(self) -> int: ...
+
+    @property
+    def p2_player_sk(self) -> int: ...
+
+
+def _period_key(match: _ReplayableMatch, mode: UpdateMode) -> tuple[object, ...]:
     if mode == "match":
         return ("match", match.match_sk)
     if mode == "event":
@@ -494,14 +782,16 @@ def _period_key(match: MatchInput, mode: UpdateMode) -> tuple[object, ...]:
     return ("week_event_fallback", match.event_sk)
 
 
-def compute_glicko2_ratings(
-    matches: Sequence[MatchInput],
+def _replay_glicko2_ratings[M: _ReplayableMatch, R](
+    matches: Sequence[M],
     config: Glicko2Config,
-) -> tuple[list[MatchRatingRow], int]:
-    """Replay matches chronologically and return per-match rating rows.
-
-    Returns ``(rows, distinct_players_rated)``.
-    """
+    *,
+    score_fn: Callable[[M], float],
+    row_builder: Callable[
+        [M, PlayerState, PlayerState, PlayerState, PlayerState, float, float], R
+    ],
+) -> tuple[list[R], int]:
+    """Replay chronological matches through Glicko-2 using ``score_fn``."""
     if not matches:
         return [], 0
 
@@ -515,9 +805,9 @@ def compute_glicko2_ratings(
     # Keyed by (pool_name, player_sk) so men's and women's pools stay isolated.
     states: dict[tuple[str, int], PlayerState] = {}
     rated_players: set[int] = set()
-    output: list[MatchRatingRow] = []
+    output: list[R] = []
 
-    def _pool_for(match: MatchInput) -> str:
+    def _pool_for(match: _ReplayableMatch) -> str:
         return match.gender_category if config.separate_gender_pools else "all"
 
     idx = 0
@@ -526,7 +816,7 @@ def compute_glicko2_ratings(
         first = matches[idx]
         pool = _pool_for(first)
         batch_key = (pool, _period_key(first, config.update_mode))
-        batch: list[MatchInput] = []
+        batch: list[M] = []
         while idx < total:
             candidate = matches[idx]
             cand_key = (
@@ -554,7 +844,7 @@ def compute_glicko2_ratings(
                         latest_date_in_batch[pid] = m.rating_date
 
         for m in batch:
-            p1_score = _match_score_for_p1(m.winner_side)
+            p1_score = score_fn(m)
             p2_score = 1.0 - p1_score
             p1_pre = pre_states[m.p1_player_sk]
             p2_pre = pre_states[m.p2_player_sk]
@@ -579,38 +869,176 @@ def compute_glicko2_ratings(
             p2_pre = pre_states[m.p2_player_sk]
             p1_post = post_states[m.p1_player_sk]
             p2_post = post_states[m.p2_player_sk]
-            p1_score = _match_score_for_p1(m.winner_side)
+            p1_score = score_fn(m)
             win_prob = expected_win_probability(
                 p1_pre,
                 p2_pre,
                 base_rating=config.initial_rating,
             )
             output.append(
-                MatchRatingRow(
-                    match_sk=m.match_sk,
-                    event_sk=m.event_sk,
-                    gender_category=m.gender_category,
-                    rating_date=m.rating_date,
-                    p1_player_sk=m.p1_player_sk,
-                    p2_player_sk=m.p2_player_sk,
-                    p1_pre_rating=p1_pre.rating,
-                    p1_pre_rd=p1_pre.rd,
-                    p1_pre_vol=p1_pre.vol,
-                    p1_post_rating=p1_post.rating,
-                    p1_post_rd=p1_post.rd,
-                    p1_post_vol=p1_post.vol,
-                    p2_pre_rating=p2_pre.rating,
-                    p2_pre_rd=p2_pre.rd,
-                    p2_pre_vol=p2_pre.vol,
-                    p2_post_rating=p2_post.rating,
-                    p2_post_rd=p2_post.rd,
-                    p2_post_vol=p2_post.vol,
-                    p1_expected_win_prob=win_prob,
-                    p1_actual_score=p1_score,
+                row_builder(
+                    m,
+                    p1_pre,
+                    p1_post,
+                    p2_pre,
+                    p2_post,
+                    win_prob,
+                    p1_score,
                 )
             )
 
     return output, len(rated_players)
+
+
+def _build_match_rating_row(
+    m: MatchInput,
+    p1_pre: PlayerState,
+    p1_post: PlayerState,
+    p2_pre: PlayerState,
+    p2_post: PlayerState,
+    win_prob: float,
+    p1_score: float,
+) -> MatchRatingRow:
+    return MatchRatingRow(
+        match_sk=m.match_sk,
+        event_sk=m.event_sk,
+        gender_category=m.gender_category,
+        rating_date=m.rating_date,
+        p1_player_sk=m.p1_player_sk,
+        p2_player_sk=m.p2_player_sk,
+        p1_pre_rating=p1_pre.rating,
+        p1_pre_rd=p1_pre.rd,
+        p1_pre_vol=p1_pre.vol,
+        p1_post_rating=p1_post.rating,
+        p1_post_rd=p1_post.rd,
+        p1_post_vol=p1_post.vol,
+        p2_pre_rating=p2_pre.rating,
+        p2_pre_rd=p2_pre.rd,
+        p2_pre_vol=p2_pre.vol,
+        p2_post_rating=p2_post.rating,
+        p2_post_rd=p2_post.rd,
+        p2_post_vol=p2_post.vol,
+        p1_expected_win_prob=win_prob,
+        p1_actual_score=p1_score,
+    )
+
+
+def _build_set_rating_row(
+    m: SetMatchInput,
+    p1_pre: PlayerState,
+    p1_post: PlayerState,
+    p2_pre: PlayerState,
+    p2_post: PlayerState,
+    win_prob: float,
+    p1_score: float,
+) -> SetMatchRatingRow:
+    return SetMatchRatingRow(
+        match_sk=m.match_sk,
+        event_sk=m.event_sk,
+        gender_category=m.gender_category,
+        rating_date=m.rating_date,
+        p1_player_sk=m.p1_player_sk,
+        p2_player_sk=m.p2_player_sk,
+        games_won_p1=m.games_won_p1,
+        games_won_p2=m.games_won_p2,
+        p1_pre_rating=p1_pre.rating,
+        p1_pre_rd=p1_pre.rd,
+        p1_pre_vol=p1_pre.vol,
+        p1_post_rating=p1_post.rating,
+        p1_post_rd=p1_post.rd,
+        p1_post_vol=p1_post.vol,
+        p2_pre_rating=p2_pre.rating,
+        p2_pre_rd=p2_pre.rd,
+        p2_pre_vol=p2_pre.vol,
+        p2_post_rating=p2_post.rating,
+        p2_post_rd=p2_post.rd,
+        p2_post_vol=p2_post.vol,
+        p1_expected_win_prob=win_prob,
+        p1_actual_score=p1_score,
+    )
+
+
+def _build_point_rating_row(
+    m: PointMatchInput,
+    p1_pre: PlayerState,
+    p1_post: PlayerState,
+    p2_pre: PlayerState,
+    p2_post: PlayerState,
+    win_prob: float,
+    p1_score: float,
+) -> PointMatchRatingRow:
+    return PointMatchRatingRow(
+        match_sk=m.match_sk,
+        event_sk=m.event_sk,
+        gender_category=m.gender_category,
+        rating_date=m.rating_date,
+        p1_player_sk=m.p1_player_sk,
+        p2_player_sk=m.p2_player_sk,
+        points_won_p1=m.points_won_p1,
+        points_won_p2=m.points_won_p2,
+        p1_pre_rating=p1_pre.rating,
+        p1_pre_rd=p1_pre.rd,
+        p1_pre_vol=p1_pre.vol,
+        p1_post_rating=p1_post.rating,
+        p1_post_rd=p1_post.rd,
+        p1_post_vol=p1_post.vol,
+        p2_pre_rating=p2_pre.rating,
+        p2_pre_rd=p2_pre.rd,
+        p2_pre_vol=p2_pre.vol,
+        p2_post_rating=p2_post.rating,
+        p2_post_rd=p2_post.rd,
+        p2_post_vol=p2_post.vol,
+        p1_expected_win_prob=win_prob,
+        p1_actual_score=p1_score,
+    )
+
+
+def compute_glicko2_ratings(
+    matches: Sequence[MatchInput],
+    config: Glicko2Config,
+) -> tuple[list[MatchRatingRow], int]:
+    """Replay matches chronologically and return per-match rating rows.
+
+    Returns ``(rows, distinct_players_rated)``.
+    """
+    return _replay_glicko2_ratings(
+        matches,
+        config,
+        score_fn=lambda m: _match_score_for_p1(m.winner_side),
+        row_builder=_build_match_rating_row,
+    )
+
+
+def compute_set_glicko2_ratings(
+    matches: Sequence[SetMatchInput],
+    config: Glicko2Config,
+) -> tuple[list[SetMatchRatingRow], int]:
+    """Replay matches chronologically using fractional set-share scores.
+
+    Returns ``(rows, distinct_players_rated)``.
+    """
+    return _replay_glicko2_ratings(
+        matches,
+        config,
+        score_fn=lambda m: _set_share_score_for_p1(m.games_won_p1, m.games_won_p2),
+        row_builder=_build_set_rating_row,
+    )
+
+
+def compute_point_glicko2_ratings(
+    matches: Sequence[PointMatchInput],
+    config: Glicko2Config,
+) -> tuple[list[PointMatchRatingRow], int]:
+    """Replay matches chronologically using fractional point-share scores.
+
+    Returns ``(rows, distinct_players_rated)``.
+    """
+    return _replay_glicko2_ratings(
+        matches,
+        config,
+        score_fn=lambda m: _point_share_score_for_p1(m.points_won_p1, m.points_won_p2),
+        row_builder=_build_point_rating_row,
+    )
 
 
 def compute_table_type_glicko2_ratings(
@@ -730,6 +1158,56 @@ def fetch_table_type_matches(
     return result
 
 
+def fetch_set_rating_eligible_matches(
+    conn: psycopg.Connection[dict[str, object]],
+) -> list[SetMatchInput]:
+    """Load rating-eligible senior singles matches with valid set counts."""
+    rows = conn.execute(FETCH_SET_MATCHES_SQL).fetchall()
+    result: list[SetMatchInput] = []
+    for row in rows:
+        rating_date_raw = row["rating_date"]
+        result.append(
+            SetMatchInput(
+                match_sk=int(cast(int, row["match_sk"])),
+                event_sk=int(cast(int, row["event_sk"])),
+                gender_category=str(row["gender_category"]),
+                rating_date=(
+                    rating_date_raw if isinstance(rating_date_raw, date) else None
+                ),
+                p1_player_sk=int(cast(int, row["p1_player_sk"])),
+                p2_player_sk=int(cast(int, row["p2_player_sk"])),
+                games_won_p1=int(cast(int, row["games_won_p1"])),
+                games_won_p2=int(cast(int, row["games_won_p2"])),
+            )
+        )
+    return result
+
+
+def fetch_point_rating_eligible_matches(
+    conn: psycopg.Connection[dict[str, object]],
+) -> list[PointMatchInput]:
+    """Load rating-eligible senior singles matches with valid point counts."""
+    rows = conn.execute(FETCH_POINT_MATCHES_SQL).fetchall()
+    result: list[PointMatchInput] = []
+    for row in rows:
+        rating_date_raw = row["rating_date"]
+        result.append(
+            PointMatchInput(
+                match_sk=int(cast(int, row["match_sk"])),
+                event_sk=int(cast(int, row["event_sk"])),
+                gender_category=str(row["gender_category"]),
+                rating_date=(
+                    rating_date_raw if isinstance(rating_date_raw, date) else None
+                ),
+                p1_player_sk=int(cast(int, row["p1_player_sk"])),
+                p2_player_sk=int(cast(int, row["p2_player_sk"])),
+                points_won_p1=int(cast(int, row["points_won_p1"])),
+                points_won_p2=int(cast(int, row["points_won_p2"])),
+            )
+        )
+    return result
+
+
 def write_glicko2_ratings(
     conn: psycopg.Connection[dict[str, object]],
     rows: Sequence[MatchRatingRow],
@@ -756,6 +1234,30 @@ def write_table_type_glicko2_ratings(
     with conn.transaction(), conn.cursor() as cur:
         cur.execute("truncate table analytics.fct_table_type_glicko_match_ratings;")
         with cur.copy(COPY_TABLE_TYPE_MATCH_RATINGS_SQL) as copy:
+            for item in rows:
+                copy.write_row(item.as_tuple())
+
+
+def write_set_glicko2_ratings(
+    conn: psycopg.Connection[dict[str, object]],
+    rows: Sequence[SetMatchRatingRow],
+) -> None:
+    """Replace ``analytics.fct_glicko_set_ratings`` atomically."""
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("truncate table analytics.fct_glicko_set_ratings;")
+        with cur.copy(COPY_SET_RATINGS_SQL) as copy:
+            for item in rows:
+                copy.write_row(item.as_tuple())
+
+
+def write_point_glicko2_ratings(
+    conn: psycopg.Connection[dict[str, object]],
+    rows: Sequence[PointMatchRatingRow],
+) -> None:
+    """Replace ``analytics.fct_glicko_point_ratings`` atomically."""
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("truncate table analytics.fct_glicko_point_ratings;")
+        with cur.copy(COPY_POINT_RATINGS_SQL) as copy:
             for item in rows:
                 copy.write_row(item.as_tuple())
 
@@ -791,9 +1293,31 @@ def build_and_store_ratings(
             table_type_matches, active_config
         )
 
+        set_matches = fetch_set_rating_eligible_matches(conn)
+        if not set_matches:
+            raise RuntimeError(
+                "No rating-eligible set matches found in "
+                "marts.fct_senior_singles_matches"
+            )
+        set_rows, set_players_rated = compute_set_glicko2_ratings(
+            set_matches, active_config
+        )
+
+        point_matches = fetch_point_rating_eligible_matches(conn)
+        if not point_matches:
+            raise RuntimeError(
+                "No rating-eligible point matches found in "
+                "marts.fct_senior_singles_matches"
+            )
+        point_rows, point_players_rated = compute_point_glicko2_ratings(
+            point_matches, active_config
+        )
+
         if not dry_run:
             write_glicko2_ratings(conn, rated_rows, players_rated, active_config)
             write_table_type_glicko2_ratings(conn, table_type_rows)
+            write_set_glicko2_ratings(conn, set_rows)
+            write_point_glicko2_ratings(conn, point_rows)
 
     elapsed = time.perf_counter() - started
     logger.info(
@@ -803,6 +1327,10 @@ def build_and_store_ratings(
             "players_rated": players_rated,
             "table_type_matches_rated": len(table_type_rows),
             "table_type_players_rated": table_type_players_rated,
+            "set_matches_rated": len(set_rows),
+            "set_players_rated": set_players_rated,
+            "point_matches_rated": len(point_rows),
+            "point_players_rated": point_players_rated,
             "elapsed_seconds": round(elapsed, 3),
             "dry_run": dry_run,
             "config": asdict(active_config),

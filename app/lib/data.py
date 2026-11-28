@@ -97,6 +97,8 @@ def data_files_exist() -> bool:
         "catalog_matches_by_event_gender.parquet",
         "player_serve_receive_stats.parquet",
         "fct_glicko_match_ratings.parquet",
+        "fct_glicko_set_ratings.parquet",
+        "fct_glicko_point_ratings.parquet",
         "dim_table_brands.parquet",
     )
     return all((DATA_DIR / name).exists() for name in required)
@@ -194,6 +196,18 @@ def load_serve_receive_stats() -> pl.DataFrame:
 def load_glicko_match_ratings() -> pl.DataFrame:
     """Load pre- and post-match Glicko-2 ratings from Parquet."""
     filename = "fct_glicko_match_ratings.parquet"
+    return _read_parquet_cached(filename, _file_version(DATA_DIR / filename))
+
+
+def load_glicko_set_ratings() -> pl.DataFrame:
+    """Load pre- and post-match fractional set-share Glicko-2 ratings from Parquet."""
+    filename = "fct_glicko_set_ratings.parquet"
+    return _read_parquet_cached(filename, _file_version(DATA_DIR / filename))
+
+
+def load_glicko_point_ratings() -> pl.DataFrame:
+    """Load pre- and post-match fractional point-share Glicko-2 ratings."""
+    filename = "fct_glicko_point_ratings.parquet"
     return _read_parquet_cached(filename, _file_version(DATA_DIR / filename))
 
 

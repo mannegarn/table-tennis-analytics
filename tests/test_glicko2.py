@@ -10,9 +10,15 @@ from tt_stats.analytics.glicko2 import (
     Glicko2Config,
     MatchInput,
     PlayerState,
+    PointMatchInput,
+    SetMatchInput,
     TableTypeMatchInput,
+    _point_share_score_for_p1,
+    _set_share_score_for_p1,
     apply_inactivity_decay,
     compute_glicko2_ratings,
+    compute_point_glicko2_ratings,
+    compute_set_glicko2_ratings,
     compute_table_type_glicko2_ratings,
     expected_win_probability,
     update_player_state,
@@ -253,3 +259,171 @@ def test_table_type_glicko2_isolates_gender_within_table_group() -> None:
     assert rows[0].p1_post_rating > 1500.0
     assert rows[1].p1_pre_rating == pytest.approx(1500.0)
     assert rows[1].p1_pre_rd == pytest.approx(350.0)
+
+
+def test_set_share_score_validation_and_values() -> None:
+    """Fractional set score computes sets_won / total and rejects invalid counts."""
+    assert _set_share_score_for_p1(3, 2) == pytest.approx(0.6)
+    assert _set_share_score_for_p1(2, 3) == pytest.approx(0.4)
+    assert _set_share_score_for_p1(3, 0) == pytest.approx(1.0)
+    assert _set_share_score_for_p1(2, 2) == pytest.approx(0.5)
+
+    with pytest.raises(ValueError, match="non-negative"):
+        _set_share_score_for_p1(-1, 3)
+    with pytest.raises(ValueError, match="positive"):
+        _set_share_score_for_p1(0, 0)
+
+
+def test_compute_set_glicko2_ratings_fractional_scaling_and_draws() -> None:
+    """3-0 shifts ratings more than 3-2, 2-2 keeps 1500, and pools stay isolated."""
+    config = Glicko2Config(separate_gender_pools=True)
+    matches = [
+        SetMatchInput(
+            match_sk=1,
+            event_sk=10,
+            gender_category="men",
+            rating_date=date(2025, 1, 1),
+            p1_player_sk=1,
+            p2_player_sk=2,
+            games_won_p1=3,
+            games_won_p2=0,
+        ),
+        SetMatchInput(
+            match_sk=2,
+            event_sk=10,
+            gender_category="men",
+            rating_date=date(2025, 1, 2),
+            p1_player_sk=3,
+            p2_player_sk=4,
+            games_won_p1=3,
+            games_won_p2=2,
+        ),
+        SetMatchInput(
+            match_sk=3,
+            event_sk=10,
+            gender_category="men",
+            rating_date=date(2025, 1, 3),
+            p1_player_sk=5,
+            p2_player_sk=6,
+            games_won_p1=2,
+            games_won_p2=2,
+        ),
+        SetMatchInput(
+            match_sk=4,
+            event_sk=10,
+            gender_category="women",
+            rating_date=date(2025, 1, 4),
+            p1_player_sk=1,
+            p2_player_sk=7,
+            games_won_p1=1,
+            games_won_p2=3,
+        ),
+    ]
+
+    rows, players_rated = compute_set_glicko2_ratings(matches, config)
+
+    assert len(rows) == 4
+    assert players_rated == 7
+    assert len(rows[0].as_tuple()) == 22
+
+    sweep, close, draw, women = rows
+    assert sweep.p1_actual_score == pytest.approx(1.0)
+    assert close.p1_actual_score == pytest.approx(0.6)
+    assert sweep.p1_post_rating > close.p1_post_rating > 1500.0
+    assert (sweep.p1_post_rating - 1500.0) == pytest.approx(
+        1500.0 - sweep.p2_post_rating
+    )
+    assert (close.p1_post_rating - 1500.0) == pytest.approx(
+        1500.0 - close.p2_post_rating
+    )
+
+    assert draw.p1_actual_score == pytest.approx(0.5)
+    assert draw.p1_post_rating == pytest.approx(1500.0)
+    assert draw.p2_post_rating == pytest.approx(1500.0)
+    assert draw.p1_post_rd < 350.0
+
+    # Player 1 in women's pool starts fresh at 1500 / 350.
+    assert women.p1_pre_rating == pytest.approx(1500.0)
+    assert women.p1_pre_rd == pytest.approx(350.0)
+    assert women.p1_actual_score == pytest.approx(0.25)
+
+
+def test_point_share_score_validation_and_values() -> None:
+    """Fractional point score computes points_won / total and rejects bad inputs."""
+    assert _point_share_score_for_p1(33, 22) == pytest.approx(0.6)
+    assert _point_share_score_for_p1(25, 25) == pytest.approx(0.5)
+
+    with pytest.raises(ValueError, match="non-negative"):
+        _point_share_score_for_p1(-1, 30)
+    with pytest.raises(ValueError, match="positive"):
+        _point_share_score_for_p1(0, 0)
+
+
+def test_compute_point_glicko2_ratings_scaling_draws_and_isolation() -> None:
+    """Bigger point margin shifts ratings more; equal points keeps 1500."""
+    config = Glicko2Config(separate_gender_pools=True)
+    matches = [
+        PointMatchInput(
+            match_sk=1,
+            event_sk=10,
+            gender_category="men",
+            rating_date=date(2025, 1, 1),
+            p1_player_sk=1,
+            p2_player_sk=2,
+            points_won_p1=33,
+            points_won_p2=15,
+        ),
+        PointMatchInput(
+            match_sk=2,
+            event_sk=10,
+            gender_category="men",
+            rating_date=date(2025, 1, 2),
+            p1_player_sk=3,
+            p2_player_sk=4,
+            points_won_p1=45,
+            points_won_p2=43,
+        ),
+        PointMatchInput(
+            match_sk=3,
+            event_sk=10,
+            gender_category="men",
+            rating_date=date(2025, 1, 3),
+            p1_player_sk=5,
+            p2_player_sk=6,
+            points_won_p1=40,
+            points_won_p2=40,
+        ),
+        PointMatchInput(
+            match_sk=4,
+            event_sk=10,
+            gender_category="women",
+            rating_date=date(2025, 1, 4),
+            p1_player_sk=1,
+            p2_player_sk=7,
+            points_won_p1=20,
+            points_won_p2=33,
+        ),
+    ]
+
+    rows, players_rated = compute_point_glicko2_ratings(matches, config)
+
+    assert len(rows) == 4
+    assert players_rated == 7
+    assert len(rows[0].as_tuple()) == 22
+
+    blowout, close, tie_pts, women = rows
+    assert blowout.p1_actual_score == pytest.approx(33.0 / 48.0)
+    assert close.p1_actual_score == pytest.approx(45.0 / 88.0)
+    assert blowout.p1_post_rating > close.p1_post_rating > 1500.0
+    assert (blowout.p1_post_rating - 1500.0) == pytest.approx(
+        1500.0 - blowout.p2_post_rating
+    )
+
+    assert tie_pts.p1_actual_score == pytest.approx(0.5)
+    assert tie_pts.p1_post_rating == pytest.approx(1500.0)
+    assert tie_pts.p2_post_rating == pytest.approx(1500.0)
+    assert tie_pts.p1_post_rd < 350.0
+
+    assert women.p1_pre_rating == pytest.approx(1500.0)
+    assert women.p1_pre_rd == pytest.approx(350.0)
+    assert women.p1_actual_score == pytest.approx(20.0 / 53.0)
