@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any
 
+from tt_stats.core.clients.http import ApiRequestError
 from tt_stats.core.clients.ttbl_api import TtblClient
 from tt_stats.core.collector import (
     Checked,
@@ -98,7 +99,17 @@ def check_payload(key: GamedayKey, payload: object) -> Checked:
 
 async def _fetch_gameday(client: TtblClient, key: GamedayKey) -> ApiResponse:
     build_id = await client.get_build_id()
-    return await client.fetch_gameday(build_id, key.season, key.gameday_index)
+    try:
+        return await client.fetch_gameday(build_id, key.season, key.gameday_index)
+    except ApiRequestError as error:
+        if error.status_code != 404:
+            raise
+        # A mid-run Next.js deployment rotates buildId and makes old _next/data
+        # URLs 404; refresh once and retry if the upstream buildId changed.
+        fresh_build_id = await client.refresh_build_id(failed_build_id=build_id)
+        if fresh_build_id == build_id:
+            raise
+        return await client.fetch_gameday(fresh_build_id, key.season, key.gameday_index)
 
 
 GAMEDAYS = Endpoint[GamedayKey, TtblClient](
@@ -123,21 +134,22 @@ def _queue(
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Console entry point used by ``tt-ttbl-schedule-collect``."""
-    active_build_id: list[str] = []
+    active_client: list[TtblClient] = []
 
     @asynccontextmanager
     async def _client_factory() -> AsyncIterator[TtblClient]:
         async with TtblClient() as client:
-            # Bootstrap fresh buildId once per run before fetching gamedays.
-            build_id = await client.get_build_id()
-            active_build_id[:] = [build_id]
+            active_client[:] = [client]
             yield client
 
     def _land_chunk(
         connection: Connection[Any],
         items: Sequence[tuple[FetchSummary[GamedayKey], Any]],
     ) -> None:
-        land_gamedays_chunk(connection, items, build_id=active_build_id[0])
+        build_id = active_client[0].build_id if active_client else None
+        if build_id is None:
+            raise RuntimeError("Cannot land gameday chunk without an active buildId")
+        land_gamedays_chunk(connection, items, build_id=build_id)
 
     return collector_main(
         GAMEDAYS,

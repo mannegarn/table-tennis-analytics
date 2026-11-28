@@ -65,6 +65,20 @@ class SummaryStats:
 
 
 @dataclass(frozen=True)
+class AboutStats:
+    """Lightweight scale metrics displayed on the About page."""
+
+    senior_total_matches: int
+    total_players: int
+    distinct_countries: int
+    events_with_senior_singles: int
+    senior_year_min: int | None
+    senior_year_max: int | None
+    commentary_matches: int
+    commentary_points: int
+
+
+@dataclass(frozen=True)
 class HomeInsights:
     """Dynamic headline scale & discovery metrics rendered on the Home page."""
 
@@ -413,6 +427,40 @@ def _mean_defender_delta_pp(
     plot_mode: PlotMode = "point_to_set" if mode == "point_to_set" else "point_to_match"
     expected = compute_binomial_expected(xs, mode=plot_mode, best_of=best_of)
     return round(float(np.mean(ys - expected)), 2)
+
+
+def compute_about_stats(
+    events: pl.DataFrame,
+    players: pl.DataFrame,
+    senior_matches: pl.DataFrame,
+    catalog_rollup: pl.DataFrame,
+    serve_receive_raw: pl.DataFrame,
+) -> AboutStats:
+    """Compute lightweight headline scale metrics for the About page."""
+    from .serve_receive import compute_global_kpis, enrich_serve_receive_stats
+
+    summary = compute_summary_stats(events, players, senior_matches, catalog_rollup)
+    yearly = build_yearly_matches_table(events, senior_matches)
+    if not yearly.is_empty():
+        yr_min_raw = yearly["event_year"].min()
+        yr_max_raw = yearly["event_year"].max()
+        senior_year_min = int(yr_min_raw) if isinstance(yr_min_raw, int) else None
+        senior_year_max = int(yr_max_raw) if isinstance(yr_max_raw, int) else None
+    else:
+        senior_year_min = None
+        senior_year_max = None
+
+    sr_kpis = compute_global_kpis(enrich_serve_receive_stats(serve_receive_raw))
+    return AboutStats(
+        senior_total_matches=summary.senior_total_matches,
+        total_players=summary.total_players,
+        distinct_countries=summary.distinct_countries,
+        events_with_senior_singles=summary.events_with_senior_singles,
+        senior_year_min=senior_year_min,
+        senior_year_max=senior_year_max,
+        commentary_matches=sr_kpis.total_matches,
+        commentary_points=sr_kpis.total_points,
+    )
 
 
 def compute_home_insights(

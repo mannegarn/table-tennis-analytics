@@ -22,12 +22,14 @@ DEFAULT_OUTPUT_PATH = project_root() / "docs" / "data-summary.md"
 WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_wtt",
     "ingest_ittf",
+    "ingest_ttbl",
     "staging_wtt",
     "staging_ittf",
     "intermediate_wtt",
     "marts_wtt",
     "marts_ittf",
     "marts",
+    "analytics",
     "seeds",
 )
 

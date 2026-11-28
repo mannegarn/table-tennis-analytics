@@ -79,6 +79,15 @@ def test_land_gameday_targets_upserts_preserves_first_seen_and_flips_current(
 
     # Empty call must never clear existing current_season flags.
     assert land_gameday_targets(db_connection, [], current_season="2026-2027") == 0
+    # Partial historical discovery must not clear existing current_season flags either.
+    assert (
+        land_gameday_targets(
+            db_connection,
+            [GamedayTarget("2024-2025", 2, "2. Spieltag", "Normal", False)],
+            current_season="2027-2028",
+        )
+        == 1
+    )
     still_current = db_connection.execute(
         """
         SELECT season

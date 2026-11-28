@@ -43,7 +43,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-collect-all ittf-players-seed player-profile-overrides-sync update-summary glicko-run app-refresh app-run notebook test test-integration ttbl-test dbt-debug dbt-run dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-all ttbl-collect-all ittf-players-seed player-profile-overrides-sync update-summary glicko-run app-refresh app-run notebook test test-integration dbt-debug dbt-run dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -172,19 +172,10 @@ collect-all: ## Run every collector (details + commentary in parallel); report f
 	fi; \
 	printf '\nAll collectors finished.\n'
 
-ttbl-discover: ## Discover TTBL seasons and gamedays into ingest_ttbl.gameday_targets
-	uv run tt-ttbl-discover $(ARGS_seasons)
-
-ttbl-schedule-collect: ## Collect pending TTBL gameday JSON schedules into ingest_ttbl.gamedays_raw
-	uv run tt-ttbl-schedule-collect $(strip $(ARGS_seasons) $(ARGS_limit))
-
-ttbl-matches-collect: ## Collect pending finished TTBL match payloads into ingest_ttbl.matches_raw
-	uv run tt-ttbl-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))
-
 ttbl-collect-all: ## Run the full TTBL raw ingestion pipeline (discover -> schedule -> matches)
-	$(MAKE) --no-print-directory ttbl-discover SEASONS="$(SEASONS)"
-	$(MAKE) --no-print-directory ttbl-schedule-collect SEASONS="$(SEASONS)" LIMIT="$(LIMIT)"
-	$(MAKE) --no-print-directory ttbl-matches-collect SEASONS="$(SEASONS)" LIMIT="$(LIMIT)"
+	uv run tt-ttbl-discover $(ARGS_seasons)
+	uv run tt-ttbl-schedule-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+	uv run tt-ttbl-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))
 
 ittf-players-seed: ## Seed ingest_ittf.ittf_player_profiles from data/20260615_master_players.csv
 	uv run tt-ittf-players-seed
@@ -203,9 +194,6 @@ test: ## Run the test suite
 
 test-integration: ## Run only integration tests
 	uv run pytest -m integration
-
-ttbl-test: ## Run all TTBL unit and integration tests
-	uv run pytest -k ttbl
 
 dbt-debug: ## Verify dbt can reach the warehouse
 	uv run dbt debug --project-dir dbt --profiles-dir dbt
@@ -238,8 +226,9 @@ lint: ## Lint with ruff
 format: ## Format with ruff
 	uv run ruff format .
 
-typecheck: ## Type check with mypy
+typecheck: ## Type check src, tests, and the Streamlit app with mypy
 	uv run mypy
+	MYPYPATH=app uv run mypy --explicit-package-bases --no-warn-unused-configs app
 
 lint-sql: ## Lint SQL with sqlfluff (dbt + db as jinja, src as psycopg placeholders)
 	uv run sqlfluff lint dbt/models dbt/tests dbt/macros db
@@ -248,7 +237,7 @@ lint-sql: ## Lint SQL with sqlfluff (dbt + db as jinja, src as psycopg placehold
 check: ## Run lint and type checks (same tools as pre-commit)
 	uv run ruff check .
 	uv run ruff format --check .
-	uv run mypy
+	$(MAKE) --no-print-directory typecheck
 	$(MAKE) --no-print-directory lint-sql
 
 hooks-install: ## Install git hooks, then run them once (requires git init)

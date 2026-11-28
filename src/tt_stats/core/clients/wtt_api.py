@@ -41,13 +41,16 @@ class WttClient(RetryingHttpClient):
             max_concurrent_requests=resolved_settings.wtt_max_concurrent_requests,
             verify=resolved_settings.verify_ssl,
         )
+        self._user_agent = (
+            resolved_settings.user_agent or resolved_settings.wtt_user_agent
+        )
 
     async def fetch_events_by_year(self, year: int) -> WttResponse:
         """Fetch one year of the event calendar."""
         route = get_events_year_route(
             year,
             api_key=self._settings.wtt_api_key,
-            user_agent=self._settings.user_agent,
+            user_agent=self._user_agent,
         )
         return await self.post_json(
             url=route["url"],
@@ -66,7 +69,7 @@ class WttClient(RetryingHttpClient):
         route = get_match_entries_route(
             event_id,
             api_key=self._settings.wtt_api_key,
-            user_agent=self._settings.user_agent,
+            user_agent=self._user_agent,
         )
         return await self.get_json(
             url=route["url"],
@@ -83,7 +86,7 @@ class WttClient(RetryingHttpClient):
         route = get_event_sponsors_route(
             event_id,
             api_key=self._settings.wtt_api_key,
-            user_agent=self._settings.user_agent,
+            user_agent=self._user_agent,
         )
         return await self.get_json(
             url=route["url"],
@@ -98,7 +101,7 @@ class WttClient(RetryingHttpClient):
             event_id,
             document_code,
             api_key=self._settings.wtt_api_key,
-            user_agent=self._settings.user_agent,
+            user_agent=self._user_agent,
         )
         return await self.get_json(
             url=route["url"],
@@ -113,7 +116,7 @@ class WttClient(RetryingHttpClient):
             event_id,
             document_code,
             api_key=self._settings.wtt_api_key,
-            user_agent=self._settings.user_agent,
+            user_agent=self._user_agent,
         )
         return await self.get_json(
             url=route["url"],
@@ -126,7 +129,7 @@ class WttClient(RetryingHttpClient):
             player_id,
             api_key=self._settings.wtt_api_key,
             ttu_api_key=self._settings.wtt_ttu_api_key,
-            user_agent=self._settings.user_agent,
+            user_agent=self._user_agent,
         )
         return await self.get_json(
             url=route["url"],

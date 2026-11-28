@@ -12,6 +12,7 @@ import pytest
 
 from tt_stats.core.clients.http import ApiPayloadError, ApiRequestError
 from tt_stats.core.clients.ttbl_api import TtblClient, extract_next_data
+from tt_stats.core.clients.ttbl_routes import DEFAULT_TTBL_USER_AGENT
 from tt_stats.core.config import Settings
 
 
@@ -90,6 +91,22 @@ def test_client_defaults_to_ttbl_concurrency_and_allows_override() -> None:
 
     override_client = TtblClient(settings=_settings(), max_concurrent_requests=2)
     assert override_client.max_concurrent_requests == 2
+
+
+async def test_client_sends_ttbl_default_user_agent_unless_overridden() -> None:
+    seen_ua: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_ua.append(request.headers["user-agent"])
+        return httpx.Response(200, json={"id": "m-1"})
+
+    async with TtblClient(
+        settings=_settings(),
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        await client.fetch_match("m-1")
+
+    assert seen_ua == [DEFAULT_TTBL_USER_AGENT]
 
 
 async def test_client_caps_concurrent_requests_to_ttbl_limit() -> None:

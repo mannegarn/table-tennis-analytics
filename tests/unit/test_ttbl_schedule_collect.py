@@ -275,3 +275,35 @@ def test_schedule_main_rejects_non_positive_limit_before_db_or_settings() -> Non
     with pytest.raises(SystemExit) as caught:
         schedule_main(["--limit", "0"])
     assert caught.value.code == 2
+
+
+async def test_schedule_collect_refreshes_build_id_on_mid_deploy_404() -> None:
+    html_calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal html_calls
+        if request.url.path == "/en/bundesliga/gameschedule/current/current/all":
+            html_calls += 1
+            bid = "stale-id" if html_calls == 1 else "rotated-id"
+            return httpx.Response(200, content=_html({"buildId": bid}))
+        if "/_next/data/stale-id/" in request.url.path:
+            return httpx.Response(404, text="Not Found")
+        if "/_next/data/rotated-id/" in request.url.path:
+            return httpx.Response(
+                200,
+                json={
+                    "pageProps": {"matches": [{"id": "m-1", "matchState": "Finished"}]}
+                },
+            )
+        return httpx.Response(500)
+
+    async with TtblClient(
+        settings=_settings(), transport=httpx.MockTransport(handler)
+    ) as client:
+        results = await collect(GAMEDAYS, [GamedayKey("2025-2026", 1)], client=client)
+        assert client.build_id == "rotated-id"
+
+    assert html_calls == 2
+    assert len(results) == 1
+    assert results[0].error is None
+    assert results[0].received_count == 1

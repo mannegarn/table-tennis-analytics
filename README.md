@@ -235,10 +235,11 @@ substantial from 2021.
 | `make event-sponsors-sync` | Sync new senior match-detail events into `dbt/seeds/event_sponsors_manual.csv` |
 | `make event-sponsors-identify` | Identify missing `table_sponsor` values via YouTube (`yt-dlp` + `ffmpeg`) and Gemini Vision |
 | `make collect-all` | Run every collector, unpacker, seed, and sponsor sync in dependency order |
+| `make ttbl-collect-all` | Run the full TTBL raw ingestion pipeline (`discover` -> `schedule` -> `matches`) |
 | `make player-profile-overrides-sync` | Sync senior players missing hand/grip/style into `dbt/seeds/player_profile_overrides.csv` |
 | `make update-summary` | Regenerate `docs/data-summary.md` from live warehouse counts |
-| `make glicko-run` | Apply migrations and recompute Glicko-2 ratings into `analytics.fct_glicko_match_ratings` |
-| `make app-refresh` | Export warehouse marts and collection metadata to `app/data/*.parquet` |
+| `make glicko-run` | Apply migrations and recompute Glicko-2 ratings (`match`, `table_type`, `sets`, `points`) into `analytics.*` |
+| `make app-refresh` | Export warehouse marts, Glicko-2 ratings, and collection metadata to `app/data/*.parquet` |
 | `make app-run` | Launch the Streamlit dashboard locally (`app/Home.py`) |
 | `make notebook` | Start JupyterLab in the browser against `notebooks/` |
 | `make test` | Run the test suite |
@@ -317,13 +318,14 @@ the pending queue, the payload check, and the landing SQL. The fetch, land and
 record loop every collector runs is `src/tt_stats/core/collector.py`.
 
 ```
-src/tt_stats/analytics/       export_app_data.py: Parquet snapshot exporter for Streamlit
+src/tt_stats/analytics/       glicko2.py & export_app_data.py: ratings & Parquet exporter
 src/tt_stats/core/            shared config, database, logging, run history,
                               clients, and the collector loop
 src/tt_stats/events/          collect.py, land.py, unpack.py, sql/
 src/tt_stats/event_sponsors/  collect.py, land.py, manual_sync.py, video_identify.py
 src/tt_stats/matches/         collect/ and land/: entries, details, commentary
 src/tt_stats/players/         collect.py, land.py, ittf_seed.py, profile_overrides_sync.py
+src/tt_stats/ttbl/            discover.py, schedule.py, matches.py, land.py (German TTBL)
 db/init/                  one-time SQL on first database start
 db/migrations/            versioned tables, unpack SQL, views, control tables
 dbt/models/               staging/, intermediate/, and marts/ models
@@ -339,19 +341,22 @@ airflow/dags/             orchestration (later)
 Schemas follow `level_source` (layer first, source second; see ADR 0012 and
 `docs/database-design.md`). Raw WTT payloads land in `ingest_wtt` as JSONB and
 unpack narrow queue keys in the same transaction; ITTF player profiles land in
-`ingest_ittf`. Migrations are tracked database-wide in `public.schema_version`.
-dbt reads `ingest_*` tables as sources and writes models into per-layer schemas.
+`ingest_ittf`; TTBL raw schedules and match payloads land in `ingest_ttbl`.
+Migrations are tracked database-wide in `public.schema_version`.
+dbt reads `ingest_*` tables as sources and writes models into per-layer schemas,
+while sequential Glicko-2 rating replays populate `analytics.*` downstream of dbt.
 
 | Level | Schema | Naming | Example | Owner |
 | --- | --- | --- | --- | --- |
-| Raw | `ingest_wtt`, `ingest_ittf` | `<entity>_raw` | `ingest_wtt.events_by_year_raw` | ingestion |
+| Raw | `ingest_wtt`, `ingest_ittf`, `ingest_ttbl` | `<entity>_raw` | `ingest_wtt.events_by_year_raw` | ingestion |
 | Unpacked | `ingest_wtt` | `<entity>_unpacked` | `ingest_wtt.events_unpacked` | ingestion, in SQL |
-| Control | `ingest_wtt`, `public` | `ingest_runs`, `schema_version` | `ingest_wtt.ingest_runs`, `public.schema_version` | ingestion |
+| Control | `ingest_wtt`, `ingest_ttbl`, `public` | `ingest_runs`, `schema_version` | `ingest_wtt.ingest_runs`, `public.schema_version` | ingestion |
 | Seeds | `seeds` | `<reference>` | `seeds.action_types` | dbt |
 | Staging | `staging_wtt`, `staging_ittf` | `stg_<entity>` | `staging_wtt.stg_events` | dbt |
 | Intermediate | `intermediate_wtt` | `int_<entity>` | `intermediate_wtt.int_event_equipment_sponsors` | dbt |
 | Source Marts | `marts_wtt`, `marts_ittf` | `dim_*` / `fct_*` | `marts_wtt.fct_senior_singles_matches` | dbt |
 | Unified Marts | `marts` | `dim_*` / `fct_*` | `marts.fct_senior_singles_matches` | dbt |
+| Analytics | `analytics` | `dim_*` / `fct_*` | `analytics.fct_glicko_match_ratings` | `tt-glicko-build` |
 | App Snapshots | `app/data/` (files) | `*.parquet` | `app/data/fct_senior_singles_matches.parquet` | `tt-app-export` |
 
 Container tables describe the request grain, for example

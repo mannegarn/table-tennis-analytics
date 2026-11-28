@@ -101,6 +101,9 @@ class TtblClient(RetryingHttpClient):
             follow_redirects=True,
             verify=resolved_settings.verify_ssl,
         )
+        self._user_agent = (
+            resolved_settings.user_agent or resolved_settings.ttbl_user_agent
+        )
         self._build_id: str | None = None
         self._build_id_lock = asyncio.Lock()
 
@@ -115,7 +118,7 @@ class TtblClient(RetryingHttpClient):
         Exact raw HTML bytes are preserved in ``response.content`` for SHA-256
         hashing, while ``response.data`` holds the parsed ``__NEXT_DATA__`` dict.
         """
-        route = get_ttbl_schedule_route(season, user_agent=self._settings.user_agent)
+        route = get_ttbl_schedule_route(season, user_agent=self._user_agent)
         response = await self.get_text(url=route["url"], headers=route["headers"])
         next_data = extract_next_data(response.data)
         return ApiResponse(
@@ -150,6 +153,18 @@ class TtblClient(RetryingHttpClient):
                 self._build_id = await self.fetch_build_id()
             return self._build_id
 
+    async def refresh_build_id(self, *, failed_build_id: str | None = None) -> str:
+        """Refresh ``buildId`` after a stale ``_next/data`` 404 mid-deployment."""
+        async with self._build_id_lock:
+            if (
+                failed_build_id is not None
+                and self._build_id is not None
+                and self._build_id != failed_build_id
+            ):
+                return self._build_id
+            self._build_id = await self.fetch_build_id()
+            return self._build_id
+
     async def fetch_gameday(
         self,
         build_id: str,
@@ -163,11 +178,11 @@ class TtblClient(RetryingHttpClient):
             season,
             gameday,
             team=team,
-            user_agent=self._settings.user_agent,
+            user_agent=self._user_agent,
         )
         return await self.get_json(url=route["url"], headers=route["headers"])
 
     async def fetch_match(self, match_id: str) -> ApiResponse:
         """Fetch one TTBL tie's full match payload from ``/api/internal/match``."""
-        route = get_ttbl_match_route(match_id, user_agent=self._settings.user_agent)
+        route = get_ttbl_match_route(match_id, user_agent=self._user_agent)
         return await self.get_json(url=route["url"], headers=route["headers"])

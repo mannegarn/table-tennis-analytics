@@ -290,6 +290,8 @@ def _render_page() -> None:
             "Men's Glicko-2 Accuracy (All)",
             _format_acc_pct(m_all),
             f"{m_all.correct_predictions:,} / {m_all.decisive_matches:,} matches",
+            delta_color="off",
+            delta_arrow="off",
         )
     with k2:
         w_all = all_acc["women"]
@@ -297,23 +299,29 @@ def _render_page() -> None:
             "Women's Glicko-2 Accuracy (All)",
             _format_acc_pct(w_all),
             f"{w_all.correct_predictions:,} / {w_all.decisive_matches:,} matches",
+            delta_color="off",
+            delta_arrow="off",
         )
     with k3:
         st.metric(
             f"{active_label} Accuracy ({min_prior_matches}+ prior)",
             _format_acc_pct(active_est),
             f"{active_est.correct_predictions:,} / {active_est.decisive_matches:,}",
+            delta_color="off",
+            delta_arrow="off",
         )
     with k4:
         upset_rate_str = (
             f"{active_est.upset_rate_pct:.1f}% upset rate"
             if active_est.upset_rate_pct is not None
-            else "—"
+            else None
         )
         st.metric(
             f"{active_label} Upsets ({min_prior_matches}+ prior)",
             f"{active_est.upsets:,}",
             upset_rate_str,
+            delta_color="off",
+            delta_arrow="off",
         )
 
     upsets_df = _cached_upsets_table(

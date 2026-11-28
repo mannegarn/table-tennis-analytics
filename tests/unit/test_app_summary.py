@@ -151,6 +151,16 @@ def test_streamlit_pages_render_without_error() -> None:
     ).run(timeout=30)
     assert not unlikely_winners.exception
 
+    sets_glicko = AppTest.from_file(app_dir / "pages" / "9_Sets_Glicko_Ratings.py").run(
+        timeout=30
+    )
+    assert not sets_glicko.exception
+
+    points_glicko = AppTest.from_file(
+        app_dir / "pages" / "10_Points_Glicko_Ratings.py"
+    ).run(timeout=30)
+    assert not points_glicko.exception
+
 
 def test_compute_home_insights() -> None:
     events = pl.DataFrame(

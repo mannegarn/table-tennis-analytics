@@ -37,6 +37,13 @@ def test_dim_players_export_query_uses_age_and_filters_senior_singles() -> None:
     assert "p.dob" not in projected_lines
 
 
+def test_all_export_queries_have_deterministic_order_by() -> None:
+    for item in EXPORT_QUERIES:
+        assert "order by" in item.sql.lower(), (
+            f"{item.filename} is missing a deterministic ORDER BY clause"
+        )
+
+
 def test_exported_dim_players_parquet_has_no_dob_and_only_senior_players() -> None:
     data_dir = default_output_dir()
     players_path = data_dir / "dim_players.parquet"
@@ -356,8 +363,8 @@ def test_export_all_writes_parquets_and_marts_built_metadata(
     out_dir = tmp_path / "data"
     conn = _mock_conn()
     monkeypatch.setattr(
-        "tt_stats.analytics.export_app_data.psycopg.connect",
-        lambda *_a, **_kw: conn,
+        "tt_stats.analytics.export_app_data.get_connection",
+        lambda **_kw: conn,
     )
 
     counts = export_all(_dummy_settings(), output_dir=out_dir)
@@ -386,8 +393,8 @@ def test_export_all_refuses_empty_frame_and_preserves_existing_files(
 
     conn = _mock_conn(query_rows={"dim_players.parquet": []})
     monkeypatch.setattr(
-        "tt_stats.analytics.export_app_data.psycopg.connect",
-        lambda *_a, **_kw: conn,
+        "tt_stats.analytics.export_app_data.get_connection",
+        lambda **_kw: conn,
     )
 
     with pytest.raises(RuntimeError, match="returned 0 rows"):
@@ -409,8 +416,8 @@ def test_export_all_is_atomic_on_mid_export_failure(
 
     conn = _mock_conn(fail_on_filename="fct_senior_singles_matches.parquet")
     monkeypatch.setattr(
-        "tt_stats.analytics.export_app_data.psycopg.connect",
-        lambda *_a, **_kw: conn,
+        "tt_stats.analytics.export_app_data.get_connection",
+        lambda **_kw: conn,
     )
 
     with pytest.raises(RuntimeError, match="boom"):

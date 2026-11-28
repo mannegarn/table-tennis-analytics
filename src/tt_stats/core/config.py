@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from tt_stats.core.clients.ttbl_routes import DEFAULT_TTBL_USER_AGENT
 from tt_stats.core.clients.wtt_routes import (
     DEFAULT_WTT_API_KEY,
     DEFAULT_WTT_TTU_API_KEY,
@@ -83,10 +84,13 @@ class Settings(BaseSettings):
     # current year are never fetched again, so this only affects a cold start.
     events_start_year: int = 1926
 
-    # WTT API client.
+    # Upstream HTTP client defaults. ``user_agent`` overrides both sources when
+    # explicitly set; otherwise each client uses its own upstream default.
     wtt_api_key: str = DEFAULT_WTT_API_KEY
     wtt_ttu_api_key: str = DEFAULT_WTT_TTU_API_KEY
-    user_agent: str = DEFAULT_WTT_USER_AGENT
+    wtt_user_agent: str = DEFAULT_WTT_USER_AGENT
+    ttbl_user_agent: str = DEFAULT_TTBL_USER_AGENT
+    user_agent: str | None = None
     verify_ssl: bool = True
 
     # Gemini Vision API (optional; required only by tt-event-sponsors-identify).

@@ -135,7 +135,9 @@ def land_gameday_targets(
             """,
             params,
         )
-        if current_season is not None:
+        if current_season is not None and any(
+            target.season == current_season for target in targets
+        ):
             cursor.execute(
                 """
                 UPDATE ingest_ttbl.gameday_targets

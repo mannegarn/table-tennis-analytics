@@ -250,7 +250,7 @@ class RetryingHttpClient:
         the server is stating exactly how long the client must stay away.
         """
         exponential = wait_exponential_jitter(
-            initial=self._settings.retry_wait_min_seconds,
+            multiplier=self._settings.retry_wait_min_seconds,
             max=self._settings.retry_wait_max_seconds,
             jitter=self._settings.request_jitter_seconds,
         )

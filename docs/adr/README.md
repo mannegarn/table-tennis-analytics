@@ -22,3 +22,4 @@ Format: Status, Context, Decision, Consequences. Kept deliberately brief.
 | [0012](0012-level-source-schemas.md) | Layer-and-source (`level_source`) schemas, local run history, and `public` migration ledger | Accepted |
 | [0013](0013-match-cleaning-and-senior-singles-marts.md) | Match cleaning, team-tie rubber unification, and senior singles marts | Accepted |
 | [0014](0014-parquet-snapshots-for-streamlit-deployment.md) | Pre-computed Parquet snapshots for the Streamlit dashboard | Accepted |
+| [0015](0015-glicko2-match-ratings.md) | Glicko-2 match ratings in a decoupled `analytics` schema | Accepted |

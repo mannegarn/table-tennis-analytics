@@ -129,16 +129,20 @@ async def discover_gamedays(
     else:
         target_seasons = available_seasons
 
+    other_seasons = [slug for slug in target_seasons if slug != current_season]
+    fetched_pages = await asyncio.gather(
+        *(client.fetch_schedule_page(season=slug) for slug in other_seasons)
+    )
+    pages_by_season: dict[str, Mapping[str, Any]] = {
+        slug: resp.data for slug, resp in zip(other_seasons, fetched_pages, strict=True)
+    }
+    pages_by_season[current_season] = root.data
+
     targets: list[GamedayTarget] = []
     for slug in target_seasons:
-        if slug == current_season:
-            next_data = root.data
-        else:
-            page = await client.fetch_schedule_page(season=slug)
-            next_data = page.data
         targets.extend(
             parse_gamedays(
-                next_data,
+                pages_by_season[slug],
                 season=slug,
                 is_current_season=(slug == current_season),
             )
