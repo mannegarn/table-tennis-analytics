@@ -11,10 +11,13 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable, Sequence
+from contextlib import contextmanager
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
+from tt_stats.core import collector as collector_mod
 from tt_stats.core.clients.wtt_api import WttClient, WttRequestError, WttResponse
 from tt_stats.core.collector import (
     EMPTY_SHA256,
@@ -23,6 +26,7 @@ from tt_stats.core.collector import (
     FetchSummary,
     PayloadShapeError,
     collect,
+    collector_main,
     object_rows,
     rows_error,
 )
@@ -467,3 +471,76 @@ def test_every_collector_rejects_non_positive_numbers(
         main([flag, "0"])
 
     assert caught.value.code == 2
+
+
+def test_collector_main_handles_empty_limit_and_failures(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = Settings(postgres_password="test")  # noqa: S106
+    conn = MagicMock()
+
+    @contextmanager
+    def fake_get_connection(**_kwargs: Any) -> Any:
+        yield conn
+
+    class FakeWttClient:
+        async def __aenter__(self) -> WttClient:
+            return _client()
+
+        async def __aexit__(self, *_args: Any) -> None:
+            return None
+
+    monkeypatch.setattr(collector_mod, "configure_logging", lambda: None)
+    monkeypatch.setattr(collector_mod, "get_settings", lambda: settings)
+    monkeypatch.setattr(collector_mod, "quiet_http_logs", lambda _s: None)
+    monkeypatch.setattr(collector_mod, "get_connection", fake_get_connection)
+    monkeypatch.setattr(collector_mod, "WttClient", FakeWttClient)
+
+    recorded: list[Any] = []
+    monkeypatch.setattr(
+        collector_mod,
+        "record_runs",
+        lambda _conn, runs: recorded.extend(runs),
+    )
+
+    # 1. Empty queue short-circuits cleanly
+    empty_code = collector_main(
+        _endpoint(),
+        [],
+        description="test",
+        ids_flag="--ids",
+        ids_help="ids",
+        queue=lambda _c, _s, _ids: [],
+    )
+    assert empty_code == 0
+    assert "Nothing pending" in capsys.readouterr().out
+
+    # 2. --limit slices queue, lands chunk, and returns 0 when all succeed
+    landed_chunks: list[list[int]] = []
+    ok_code = collector_main(
+        _endpoint(),
+        ["--limit", "2", "--chunk-size", "2"],
+        description="test",
+        ids_flag="--ids",
+        ids_help="ids",
+        queue=lambda _c, _s, _ids: [(1, "new"), (2, "new"), (3, "new")],
+        land_chunk=lambda _c, items: landed_chunks.append([s.key for s, _ in items]),
+    )
+    assert ok_code == 0
+    assert landed_chunks == [[1, 2]]
+    assert len(recorded) == 2
+
+    # 3. Any failed key causes non-zero exit code 1
+    recorded.clear()
+    fail_code = collector_main(
+        _endpoint(),
+        ["--ids", "500"],
+        description="test",
+        ids_flag="--ids",
+        ids_help="ids",
+        queue=lambda _c, _s, ids: [(k, "retry") for k in (ids or [])],
+    )
+    assert fail_code == 1
+    assert len(recorded) == 1
+    assert recorded[0].status == "failed"

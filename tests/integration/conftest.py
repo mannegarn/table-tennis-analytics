@@ -32,7 +32,19 @@ INGEST_TABLES = (
     "ingest_wtt.ingest_runs",
 )
 
-TRUNCATE_SQL = f"TRUNCATE {', '.join(INGEST_TABLES)} RESTART IDENTITY CASCADE;"
+# Writable analytics tables only; analytics.dim_table_brands is migration-seeded.
+ANALYTICS_TABLES = (
+    "analytics.fct_glicko_match_ratings",
+    "analytics.fct_table_type_glicko_match_ratings",
+    "analytics.fct_glicko_set_ratings",
+    "analytics.fct_glicko_point_ratings",
+    "analytics.glicko_run_metadata",
+)
+
+TRUNCATE_SQL = (
+    f"TRUNCATE {', '.join((*INGEST_TABLES, *ANALYTICS_TABLES))} "
+    "RESTART IDENTITY CASCADE;"
+)
 
 
 @pytest.fixture(scope="session", autouse=True)

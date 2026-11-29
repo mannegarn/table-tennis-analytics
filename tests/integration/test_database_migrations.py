@@ -5,11 +5,14 @@ migrated by the session fixture, so the second ``apply_migrations`` call below
 is the assertion: nothing is pending.
 """
 
+from pathlib import Path
 from typing import Any
 
+import psycopg
 import pytest
 from psycopg import Connection
 
+from tt_stats.core import migrations
 from tt_stats.core.migrations import apply_migrations
 
 pytestmark = pytest.mark.integration
@@ -210,3 +213,59 @@ def test_migrations_create_the_event_sponsors_table(
         """
     ).fetchall()
     assert [row["column_name"] for row in raw_key] == ["event_id"]
+
+
+def test_apply_migrations_executes_new_sql_rolls_back_bad_sql_and_detects_tamper(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """New migrations apply cleanly, tampered checksums fail, bad SQL rolls back."""
+    good_sql = "CREATE TABLE public._test_migration_probe (id integer PRIMARY KEY);\n"
+    probe_file = tmp_path / "999_test_probe.sql"
+    probe_file.write_text(good_sql, encoding="utf-8")
+
+    try:
+        assert apply_migrations(tmp_path) == ["999_test_probe"]
+        assert apply_migrations(tmp_path) == []
+        exists_row = db_connection.execute(
+            "SELECT to_regclass('public._test_migration_probe') AS reg;"
+        ).fetchone()
+        assert exists_row == {"reg": "_test_migration_probe"}
+
+        # Checksum tamper detection
+        probe_file.write_text("-- tampered\n" + good_sql, encoding="utf-8")
+        with pytest.raises(RuntimeError, match="changed after it was applied"):
+            apply_migrations(tmp_path)
+
+        # Restore original good migration and add a failing migration
+        probe_file.write_text(good_sql, encoding="utf-8")
+        bad_file = tmp_path / "999_test_broken.sql"
+        bad_file.write_text(
+            "CREATE TABLE public._broken_tbl (bad syntax;", encoding="utf-8"
+        )
+        with pytest.raises(psycopg.Error):
+            apply_migrations(tmp_path)
+
+        recorded_bad = db_connection.execute(
+            "SELECT 1 FROM public.schema_version WHERE version = '999_test_broken';"
+        ).fetchone()
+        assert recorded_bad is None
+
+        # CLI main exit codes
+        monkeypatch.setattr(migrations, "configure_logging", lambda: None)
+        monkeypatch.setattr(migrations, "apply_migrations", lambda: ["999_test_probe"])
+        assert migrations.main() == 0
+        assert "1 applied" in capsys.readouterr().out
+
+        def _boom() -> list[str]:
+            raise RuntimeError("migration failed")
+
+        monkeypatch.setattr(migrations, "apply_migrations", _boom)
+        assert migrations.main() == 1
+    finally:
+        db_connection.execute("DROP TABLE IF EXISTS public._test_migration_probe;")
+        db_connection.execute(
+            "DELETE FROM public.schema_version WHERE version LIKE '999_test_%';"
+        )

@@ -41,7 +41,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-all ittf-players-seed player-profile-overrides-sync update-summary glicko-run app-refresh app-run notebook test test-integration dbt-debug dbt-run dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-all ittf-players-seed player-profile-overrides-sync update-summary glicko-run app-refresh app-run notebook test test-cov test-integration dbt-debug dbt-run dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -184,6 +184,9 @@ notebook: ## Start JupyterLab in the browser (workspace venv as the kernel)
 
 test: ## Run the test suite
 	uv run pytest
+
+test-cov: ## Run the test suite with branch coverage report
+	uv run pytest --cov --cov-report=term-missing
 
 test-integration: ## Run only integration tests
 	uv run pytest -m integration

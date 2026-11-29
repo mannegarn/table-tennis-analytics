@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import importlib
+import sys
 from datetime import date
+from pathlib import Path
 
+import app.lib.data as app_data
 import polars as pl
+import pytest
 from app.lib.data import (
     build_yearly_matches_table,
     compute_home_insights,
@@ -150,6 +155,80 @@ def test_streamlit_pages_render_without_error() -> None:
         app_dir / "pages" / "8_Unlikely_Winners.py"
     ).run(timeout=30)
     assert not unlikely_winners.exception
+
+    sets_glicko = AppTest.from_file(app_dir / "pages" / "9_Sets_Glicko_Ratings.py").run(
+        timeout=30
+    )
+    assert not sets_glicko.exception
+
+    points_glicko = AppTest.from_file(
+        app_dir / "pages" / "10_Points_Glicko_Ratings.py"
+    ).run(timeout=30)
+    assert not points_glicko.exception
+
+
+def test_pages_handle_missing_parquet_snapshots_gracefully(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app_dir = project_root() / "app"
+    if str(app_dir) not in sys.path:
+        sys.path.insert(0, str(app_dir))
+    runtime_data = importlib.import_module("lib.data")
+
+    monkeypatch.setattr(runtime_data, "DATA_DIR", tmp_path)
+    runtime_data._load_snapshot_timestamp_cached.clear()
+    try:
+        for rel_path, expect_warning in (
+            ("Home.py", True),
+            ("pages/2_Data_Overview.py", False),
+            ("pages/9_Sets_Glicko_Ratings.py", True),
+        ):
+            page = AppTest.from_file(app_dir / rel_path).run(timeout=30)
+            assert not page.exception
+            if expect_warning:
+                assert len(page.warning) == 1
+            else:
+                assert len(page.error) == 1
+    finally:
+        runtime_data._load_snapshot_timestamp_cached.clear()
+
+
+def test_load_snapshot_timestamp_fallbacks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(app_data, "DATA_DIR", tmp_path)
+    app_data._load_snapshot_timestamp_cached.clear()
+    try:
+        assert app_data.load_snapshot_timestamp() is None
+
+        meta_path = tmp_path / "snapshot_metadata.json"
+        meta_path.write_text(
+            '{"marts_built_at_utc": "2026-11-28 10:00 UTC"}',
+            encoding="utf-8",
+        )
+        assert app_data.load_snapshot_timestamp() == "2026-11-28 10:00 UTC"
+
+        meta_path.write_text(
+            '{"last_collected_at_utc": "2026-11-28 09:00 UTC"}',
+            encoding="utf-8",
+        )
+        assert app_data.load_snapshot_timestamp() == "2026-11-28 09:00 UTC"
+
+        meta_path.write_text(
+            '{"exported_at_utc": "2026-11-28 08:00 UTC"}',
+            encoding="utf-8",
+        )
+        assert app_data.load_snapshot_timestamp() == "2026-11-28 08:00 UTC"
+
+        meta_path.write_text("{not valid json", encoding="utf-8")
+        (tmp_path / "dim_events.parquet").write_bytes(b"placeholder")
+        fallback_ts = app_data.load_snapshot_timestamp()
+        assert fallback_ts is not None
+        assert fallback_ts.endswith(" UTC")
+    finally:
+        app_data._load_snapshot_timestamp_cached.clear()
 
 
 def test_compute_home_insights() -> None:

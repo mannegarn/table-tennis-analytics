@@ -3,16 +3,159 @@ version: 2
 models:
   - name: dim_events
     description: Unified events dimension view (currently backed by wtt__dim_events).
+    columns:
+      - name: event_sk
+        description: Deterministic 60-bit surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: source_system
+        description: Source system identifier.
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Natural event identifier in the source system.
+        data_tests:
+          - not_null
+      - name: event_name
+        description: Event display name.
+        data_tests:
+          - not_null
+      - name: start_date
+        description: Event start date.
+        data_tests:
+          - not_null
   - name: dim_players
     description: Unified players dimension view (currently backed by wtt__dim_players).
+    columns:
+      - name: player_sk
+        description: Deterministic 60-bit surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: player_name
+        description: Full player display name.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender (M, F, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
   - name: dim_matches
     description: Unified match catalog dimension view (currently backed by wtt__dim_matches).
+    columns:
+      - name: match_sk
+        description: Deterministic 60-bit surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: event_sk
+        description: Foreign key to marts.dim_events.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_events')
+                field: event_sk
+      - name: source_system
+        description: Source system identifier.
+        data_tests:
+          - not_null
+      - name: document_code
+        description: Natural match document code within the event.
+        data_tests:
+          - not_null
   - name: fct_senior_singles_matches
     description: Unified senior able-bodied singles matches fact view (currently backed by wtt__fct_senior_singles_matches).
+    columns:
+      - name: match_sk
+        description: Primary key and foreign key to marts.dim_matches.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_matches')
+                field: match_sk
+      - name: event_sk
+        description: Foreign key to marts.dim_events.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_events')
+                field: event_sk
+      - name: p1_player_sk
+        description: Foreign key to marts.dim_players for competitor 1.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_players')
+                field: player_sk
+      - name: p2_player_sk
+        description: Foreign key to marts.dim_players for competitor 2.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_players')
+                field: player_sk
+      - name: gender_category
+        description: Match gender category (men or women).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: is_rating_eligible
+        description: True when eligible for rating models.
+        data_tests:
+          - not_null
   - name: fct_senior_singles_games
     description: Unified senior able-bodied singles per-game fact view (currently backed by wtt__fct_senior_singles_games).
+    columns:
+      - name: match_sk
+        description: Foreign key to marts.fct_senior_singles_matches.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_senior_singles_matches')
+                field: match_sk
+      - name: game_number
+        description: 1-based game number within the match.
+        data_tests:
+          - not_null
+      - name: p1_points
+        description: Points scored by competitor 1.
+        data_tests:
+          - not_null
+      - name: p2_points
+        description: Points scored by competitor 2.
+        data_tests:
+          - not_null
   - name: fct_match_commentary
     description: Unified match commentary fact view (currently backed by wtt__fct_match_commentary).
+    columns:
+      - name: match_sk
+        description: Foreign key to marts.dim_matches.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_matches')
+                field: match_sk
+      - name: sequence_number
+        description: Action sequence number within the match.
+        data_tests:
+          - not_null
+      - name: action_type
+        description: Raw commentary action code.
+        data_tests:
+          - not_null
   - name: mart_metadata
     description: Single-row build metadata table stamped whenever dbt builds the marts layer.
     columns:

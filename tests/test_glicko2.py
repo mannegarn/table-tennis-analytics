@@ -6,6 +6,7 @@ from datetime import date
 
 import pytest
 
+from tt_stats.analytics import glicko2
 from tt_stats.analytics.glicko2 import (
     Glicko2Config,
     MatchInput,
@@ -23,6 +24,7 @@ from tt_stats.analytics.glicko2 import (
     expected_win_probability,
     update_player_state,
 )
+from tt_stats.core.config import Settings
 
 
 def test_glickman_paper_worked_example() -> None:
@@ -427,3 +429,97 @@ def test_compute_point_glicko2_ratings_scaling_draws_and_isolation() -> None:
     assert women.p1_pre_rating == pytest.approx(1500.0)
     assert women.p1_pre_rd == pytest.approx(350.0)
     assert women.p1_actual_score == pytest.approx(20.0 / 53.0)
+
+
+def test_week_mode_batches_iso_week_and_falls_back_on_null_date() -> None:
+    """In week mode, matches in the same ISO week share pre-week ratings."""
+    config = Glicko2Config(update_mode="week")
+    matches = [
+        MatchInput(
+            match_sk=1,
+            event_sk=10,
+            gender_category="men",
+            rating_date=date(2025, 1, 6),  # ISO week 2
+            p1_player_sk=1,
+            p2_player_sk=2,
+            winner_side=1,
+        ),
+        MatchInput(
+            match_sk=2,
+            event_sk=11,
+            gender_category="men",
+            rating_date=date(2025, 1, 8),  # Same ISO week 2, different event
+            p1_player_sk=1,
+            p2_player_sk=3,
+            winner_side=1,
+        ),
+        MatchInput(
+            match_sk=3,
+            event_sk=12,
+            gender_category="men",
+            rating_date=date(2025, 1, 13),  # Next ISO week 3
+            p1_player_sk=1,
+            p2_player_sk=4,
+            winner_side=1,
+        ),
+        MatchInput(
+            match_sk=4,
+            event_sk=13,
+            gender_category="men",
+            rating_date=None,  # Falls back to event_sk period key
+            p1_player_sk=1,
+            p2_player_sk=5,
+            winner_side=2,
+        ),
+    ]
+
+    rows, players_rated = compute_glicko2_ratings(matches, config)
+
+    assert len(rows) == 4
+    assert players_rated == 5
+    # Both week-2 matches see initial pre-week rating 1500.0 for player 1.
+    assert rows[0].p1_pre_rating == pytest.approx(1500.0)
+    assert rows[1].p1_pre_rating == pytest.approx(1500.0)
+    # Both share the combined post-week rating after week 2 updates together.
+    assert rows[0].p1_post_rating == pytest.approx(rows[1].p1_post_rating)
+    # Week 3 starts from post-week-2 rating; undated match follows week 3.
+    assert rows[2].p1_pre_rating == pytest.approx(rows[1].p1_post_rating)
+    assert rows[3].p1_pre_rating == pytest.approx(rows[2].p1_post_rating)
+
+
+def test_glicko2_config_from_settings_and_cli_main(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """from_settings reads defaults and CLI main forwards flags and decay=0."""
+    settings = Settings(postgres_password="test")  # noqa: S106
+    cfg = Glicko2Config.from_settings(settings)
+    assert cfg.initial_rating == settings.glicko_initial_rating
+    assert cfg.update_mode == settings.glicko_update_mode
+
+    captured: dict[str, object] = {}
+
+    def fake_build(
+        _settings: Settings,
+        config: Glicko2Config | None = None,
+        *,
+        dry_run: bool = False,
+    ) -> tuple[int, int, float]:
+        captured["config"] = config
+        captured["dry_run"] = dry_run
+        return 12, 6, 0.25
+
+    monkeypatch.setattr(glicko2, "configure_logging", lambda: None)
+    monkeypatch.setattr(glicko2, "get_settings", lambda: settings)
+    monkeypatch.setattr(glicko2, "build_and_store_ratings", fake_build)
+
+    exit_code = glicko2.main(
+        ["--dry-run", "--update-mode", "week", "--rd-decay-days", "0"]
+    )
+    assert exit_code == 0
+    assert captured["dry_run"] is True
+    cli_cfg = captured["config"]
+    assert isinstance(cli_cfg, Glicko2Config)
+    assert cli_cfg.update_mode == "week"
+    assert cli_cfg.rd_decay_days is None
+    assert "dry-run, mode=week, decay=off" in capsys.readouterr().out

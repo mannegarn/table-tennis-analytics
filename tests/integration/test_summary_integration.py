@@ -1,0 +1,90 @@
+"""Integration tests for ``tt_stats.summary`` against PostgreSQL."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from psycopg import Connection
+
+from tt_stats import summary
+from tt_stats.summary import build_summary_markdown, write_summary
+
+pytestmark = pytest.mark.integration
+
+
+def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -> None:
+    """Summary SQL queries run cleanly even on a freshly migrated empty database."""
+    md = build_summary_markdown(db_connection)
+    assert "# Database Data Summary" in md
+    assert "## Executive Data Overview" in md
+    assert "## High-Level Data Coverage" in md
+    assert "## Table Inventory" in md
+    assert "`ingest_wtt.events_by_year_raw`" in md
+
+
+def test_write_summary_and_cli_with_seeded_rows(
+    test_settings: Any,
+    db_connection: Connection[Any],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Summary reports seeded ingest/ITTF/run counts and CLI writes output file."""
+    _ = test_settings
+    now = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
+    db_connection.execute(
+        """
+        INSERT INTO ingest_wtt.events_by_year_raw (
+            year, payload, http_status, source_final_count, source_original_count,
+            received_count, payload_sha256, source, fetched_at
+        )
+        VALUES (
+            2025, '[]'::jsonb, 200, 1, 1, 1, repeat('a', 64), 'wtt_api', %s
+        );
+        """,
+        (now,),
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_wtt.events_unpacked (
+            source_year, event_id, event_name, start_date, end_date
+        )
+        VALUES (2025, 2501, 'Test Summary Open', %s, %s);
+        """,
+        (date(2025, 4, 1), date(2025, 4, 5)),
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_ittf.ittf_player_profiles (
+            player_id, style, grip, hand, source, http_status, fetched_at
+        )
+        VALUES (10001, 'Attacker', 'Shakehand', 'Right', 'master_players.csv', 200, %s);
+        """,
+        (now,),
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_wtt.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at, http_status,
+            received_count
+        )
+        VALUES ('wtt_events', '2025', 'succeeded', %s, %s, 200, 1);
+        """,
+        (now, now),
+    )
+
+    out_path = tmp_path / "data-summary.md"
+    written = write_summary(out_path)
+    assert written == out_path
+    text = out_path.read_text(encoding="utf-8")
+    assert "## Ingestion Run History" in text
+    assert "wtt_events" in text
+    assert "### ITTF Profiles by Source" in text
+    assert "master_players.csv" in text
+
+    cli_path = tmp_path / "cli-summary.md"
+    assert summary.main(["--output", str(cli_path)]) == 0
+    assert cli_path.exists()
+    assert "Summary written to" in capsys.readouterr().out

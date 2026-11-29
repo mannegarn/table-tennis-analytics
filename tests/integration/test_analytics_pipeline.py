@@ -1,0 +1,374 @@
+"""Integration tests: Glicko-2 SQL/COPY pipeline and Parquet export against Postgres."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import polars as pl
+import pytest
+from psycopg import Connection
+
+from tt_stats.analytics.export_app_data import (
+    EXPORT_QUERIES,
+    SERVE_RECEIVE_FILENAME,
+    export_all,
+)
+from tt_stats.analytics.glicko2 import Glicko2Config, build_and_store_ratings
+from tt_stats.core.config import Settings
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture
+def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
+    """Create minimal ``marts.*`` fixture tables in ``tt_stats_test``."""
+    db_connection.execute("DROP SCHEMA IF EXISTS marts CASCADE;")
+    db_connection.execute("CREATE SCHEMA marts;")
+
+    db_connection.execute(
+        """
+        CREATE TABLE marts.dim_events (
+            event_sk bigint PRIMARY KEY,
+            source_event_id integer NOT NULL,
+            event_name text NOT NULL,
+            event_type text NOT NULL,
+            event_tier_name text,
+            event_year integer NOT NULL,
+            start_date date NOT NULL,
+            end_date date NOT NULL,
+            duration_days integer,
+            country text NOT NULL,
+            city text,
+            continent_code text NOT NULL,
+            ball_sponsor text,
+            table_sponsor text,
+            has_matches boolean NOT NULL,
+            has_match_details boolean NOT NULL,
+            has_commentary boolean NOT NULL,
+            has_sponsors boolean NOT NULL
+        );
+        """
+    )
+    db_connection.execute(
+        """
+        CREATE TABLE marts.dim_players (
+            player_sk bigint PRIMARY KEY,
+            ittf_id text NOT NULL,
+            player_name text NOT NULL,
+            player_family_name text NOT NULL,
+            player_given_name text NOT NULL,
+            country_code text,
+            country_name text,
+            organization_code text,
+            organization_name text,
+            dob date,
+            gender text,
+            hand text,
+            grip text,
+            style text,
+            head_shot text,
+            has_wtt_profile boolean NOT NULL
+        );
+        """
+    )
+    db_connection.execute(
+        """
+        CREATE TABLE marts.dim_matches (
+            match_sk bigint PRIMARY KEY,
+            event_sk bigint NOT NULL,
+            gender_category text,
+            discipline text NOT NULL,
+            is_youth boolean NOT NULL,
+            is_para boolean NOT NULL
+        );
+        """
+    )
+    db_connection.execute(
+        """
+        CREATE TABLE marts.fct_senior_singles_matches (
+            match_sk bigint PRIMARY KEY,
+            event_sk bigint NOT NULL,
+            is_team_rubber boolean NOT NULL,
+            p1_player_sk bigint NOT NULL,
+            p2_player_sk bigint NOT NULL,
+            winner_player_sk bigint,
+            loser_player_sk bigint,
+            winner_side integer,
+            gender_category text NOT NULL,
+            round_code text NOT NULL,
+            round_stage text NOT NULL,
+            round_order integer NOT NULL,
+            start_date_utc timestamptz,
+            start_date_local timestamp,
+            match_format text NOT NULL,
+            best_of integer,
+            scheduled_games integer,
+            result_type text NOT NULL,
+            is_default_result boolean NOT NULL,
+            is_rating_eligible boolean NOT NULL,
+            has_result boolean NOT NULL,
+            has_score_anomaly boolean NOT NULL,
+            games_won_p1 integer,
+            games_won_p2 integer,
+            points_won_p1 integer,
+            points_won_p2 integer
+        );
+        """
+    )
+    db_connection.execute(
+        """
+        CREATE TABLE marts.fct_senior_singles_games (
+            match_sk bigint NOT NULL,
+            game_number integer NOT NULL,
+            p1_points integer NOT NULL,
+            p2_points integer NOT NULL,
+            point_margin integer NOT NULL,
+            winner_side integer,
+            is_valid_game_score boolean NOT NULL,
+            PRIMARY KEY (match_sk, game_number)
+        );
+        """
+    )
+    db_connection.execute(
+        """
+        CREATE TABLE marts.fct_match_commentary (
+            match_sk bigint NOT NULL,
+            sequence_number integer NOT NULL,
+            action_type text NOT NULL,
+            commentary_text text,
+            PRIMARY KEY (match_sk, sequence_number)
+        );
+        """
+    )
+    db_connection.execute(
+        """
+        CREATE TABLE marts.mart_metadata (
+            built_at_utc timestamptz NOT NULL
+        );
+        """
+    )
+
+    db_connection.execute(
+        """
+        INSERT INTO marts.dim_events VALUES
+            (
+                10, 2001, 'Tokyo Open', 'WTT Star Contender', 'Star Contender',
+                2025, '2025-01-10', '2025-01-14', 5, 'Japan', 'Tokyo', 'asia',
+                'DHS', 'Butterfly', true, true, true, true
+            ),
+            (
+                20, 2002, 'Berlin Open', 'WTT Contender', 'Contender',
+                2025, '2025-02-10', '2025-02-14', 5, 'Germany', 'Berlin', 'europe',
+                'DHS', 'Stiga', true, true, true, true
+            );
+        """
+    )
+    db_connection.execute(
+        """
+        INSERT INTO marts.dim_players VALUES
+            (
+                101, '100101', 'CHEN Alice', 'CHEN', 'Alice',
+                'CHN', 'China', 'CHN', 'China', '2000-03-15', 'F',
+                'Left', 'Shakehand', 'Attacker', NULL, true
+            ),
+            (
+                102, '100102', 'SATO Cara', 'SATO', 'Cara',
+                'JPN', 'Japan', 'JPN', 'Japan', '1999-07-20', 'F',
+                'Right', 'Shakehand', 'Defender', NULL, true
+            );
+        """
+    )
+    db_connection.execute(
+        """
+        INSERT INTO marts.dim_matches VALUES
+            (1001, 10, 'women', 'singles', false, false),
+            (1002, 20, 'women', 'singles', false, false);
+        """
+    )
+    db_connection.execute(
+        """
+        INSERT INTO marts.fct_senior_singles_matches VALUES
+            (
+                1001, 10, false, 101, 102, 101, 102, 1, 'women', 'SF', 'knockout', 5,
+                '2025-01-12 10:00:00+00', '2025-01-12 19:00:00',
+                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                3, 1, 41, 30
+            ),
+            (
+                1002, 20, false, 102, 101, 102, 101, 1, 'women', 'F', 'knockout', 6,
+                '2025-02-12 12:00:00+00', '2025-02-12 13:00:00',
+                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                3, 2, 49, 44
+            );
+        """
+    )
+    db_connection.execute(
+        """
+        INSERT INTO marts.fct_senior_singles_games VALUES
+            (1001, 1, 11, 7, 4, 1, true),
+            (1001, 2, 11, 9, 2, 1, true),
+            (1001, 3, 8, 11, 3, 2, true),
+            (1001, 4, 11, 3, 8, 1, true),
+            (1002, 1, 11, 9, 2, 1, true),
+            (1002, 2, 7, 11, 4, 2, true),
+            (1002, 3, 11, 8, 3, 1, true),
+            (1002, 4, 9, 11, 2, 2, true),
+            (1002, 5, 11, 5, 6, 1, true);
+        """
+    )
+    db_connection.execute(
+        """
+        INSERT INTO marts.fct_match_commentary VALUES
+            (1001, 1, 'PT', 'Point won by CHEN Alice, 1-0'),
+            (1001, 2, 'SSR', 'Service change: SATO Cara to serve'),
+            (1001, 3, 'PT', 'Point won by SATO Cara, 1-1'),
+            (1001, 4, 'PT', 'Point won by CHEN Alice, 2-1'),
+            (1001, 5, 'DPT', 'Deleted point');
+        """
+    )
+    db_connection.execute(
+        "INSERT INTO marts.mart_metadata VALUES ('2026-11-28 18:00:00+00');"
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_wtt.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at, http_status,
+            received_count
+        )
+        VALUES (
+            'wtt_events', '2025', 'succeeded',
+            %s, %s, 200, 1
+        );
+        """,
+        (
+            datetime(2026, 11, 28, 17, 50, tzinfo=UTC),
+            datetime(2026, 11, 28, 17, 55, tzinfo=UTC),
+        ),
+    )
+
+    try:
+        yield
+    finally:
+        db_connection.execute("DROP SCHEMA IF EXISTS marts CASCADE;")
+
+
+@pytest.mark.usefixtures("_marts_fixture")
+def test_glicko_build_and_export_roundtrip_against_postgres(
+    test_settings: Settings,
+    db_connection: Connection[Any],
+    tmp_path: Path,
+) -> None:
+    """Verify Glicko-2 COPY column order and real Postgres Parquet export."""
+    dry_matches, dry_players, _ = build_and_store_ratings(
+        test_settings,
+        Glicko2Config(),
+        dry_run=True,
+    )
+    assert (dry_matches, dry_players) == (2, 2)
+    count_after_dry = db_connection.execute(
+        "SELECT count(*) AS cnt FROM analytics.fct_glicko_match_ratings;"
+    ).fetchone()
+    assert count_after_dry == {"cnt": 0}
+
+    matches_rated, players_rated, _ = build_and_store_ratings(
+        test_settings,
+        Glicko2Config(),
+        dry_run=False,
+    )
+    assert (matches_rated, players_rated) == (2, 2)
+
+    match_rows = db_connection.execute(
+        """
+        SELECT *
+        FROM analytics.fct_glicko_match_ratings
+        ORDER BY match_sk ASC;
+        """
+    ).fetchall()
+    assert len(match_rows) == 2
+    first_match = match_rows[0]
+    assert first_match["match_sk"] == 1001
+    assert first_match["p1_pre_rating"] == pytest.approx(1500.0)
+    assert first_match["p1_pre_rd"] == pytest.approx(350.0)
+    assert first_match["p1_pre_vol"] == pytest.approx(0.06)
+    assert first_match["p1_post_rating"] > 1500.0
+    assert first_match["p1_post_rd"] < 350.0
+    assert first_match["p1_expected_win_prob"] == pytest.approx(0.5)
+    assert first_match["p1_actual_score"] == pytest.approx(1.0)
+
+    table_rows = db_connection.execute(
+        """
+        SELECT match_sk, table_group, p1_actual_score
+        FROM analytics.fct_table_type_glicko_match_ratings
+        ORDER BY match_sk ASC;
+        """
+    ).fetchall()
+    assert [row["table_group"] for row in table_rows] == ["Asian", "European"]
+
+    set_rows = db_connection.execute(
+        """
+        SELECT match_sk, games_won_p1, games_won_p2, p1_actual_score
+        FROM analytics.fct_glicko_set_ratings
+        ORDER BY match_sk ASC;
+        """
+    ).fetchall()
+    assert len(set_rows) == 2
+    assert set_rows[0]["games_won_p1"] == 3
+    assert set_rows[0]["games_won_p2"] == 1
+    assert set_rows[0]["p1_actual_score"] == pytest.approx(0.75)
+
+    point_rows = db_connection.execute(
+        """
+        SELECT match_sk, points_won_p1, points_won_p2, p1_actual_score
+        FROM analytics.fct_glicko_point_ratings
+        ORDER BY match_sk ASC;
+        """
+    ).fetchall()
+    assert len(point_rows) == 2
+    assert point_rows[0]["points_won_p1"] == 41
+    assert point_rows[0]["points_won_p2"] == 30
+    assert point_rows[0]["p1_actual_score"] == pytest.approx(41.0 / 71.0)
+
+    meta_rows = db_connection.execute(
+        """
+        SELECT matches_rated, players_rated, config
+        FROM analytics.glicko_run_metadata;
+        """
+    ).fetchall()
+    assert len(meta_rows) == 1
+    assert meta_rows[0]["matches_rated"] == 2
+    assert meta_rows[0]["players_rated"] == 2
+    assert meta_rows[0]["config"]["update_mode"] == "match"
+
+    # Exercise every SQL export query against real PostgreSQL tables.
+    counts = export_all(test_settings, output_dir=tmp_path)
+    expected_files = {q.filename for q in EXPORT_QUERIES} | {SERVE_RECEIVE_FILENAME}
+    assert set(counts) == expected_files
+    for filename in expected_files:
+        path = tmp_path / filename
+        assert path.exists()
+        assert pl.read_parquet(path).height == counts[filename]
+
+    exported_players = pl.read_parquet(tmp_path / "dim_players.parquet")
+    assert "dob" not in exported_players.columns
+    assert "age" in exported_players.columns
+    assert exported_players.height == 2
+
+    sr_stats = pl.read_parquet(tmp_path / SERVE_RECEIVE_FILENAME)
+    alice_sr = sr_stats.filter(pl.col("player_sk") == 101).row(0, named=True)
+    # DPT cancelled sequence 4 (CHEN Alice PT), leaving seq 1 (Alice serve won)
+    # and seq 3 (Cara serve won against Alice).
+    assert alice_sr["Matches"] == 1
+    assert alice_sr["Points Played"] == 2
+    assert alice_sr["Serve Points"] == 1
+    assert alice_sr["Serve Won"] == 1
+    assert alice_sr["Receive Points"] == 1
+    assert alice_sr["Receive Won"] == 0
+
+    meta = json.loads((tmp_path / "snapshot_metadata.json").read_text(encoding="utf-8"))
+    assert meta["marts_built_at_utc"] == "2026-11-28 18:00 UTC"
+    assert meta["last_collected_at_utc"] == "2026-11-28 17:55 UTC"
+    assert meta["exported_at_utc"]
