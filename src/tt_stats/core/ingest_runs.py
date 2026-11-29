@@ -32,6 +32,7 @@ ENDPOINT_WTT_EVENT_SPONSORS = "wtt_geteventequipmentwithlogo"
 ENDPOINT_WTT_PLAYER_DETAILS = "wtt_player_details"
 ENDPOINT_TTBL_GAMEDAY = "ttbl_gameday"
 ENDPOINT_TTBL_MATCH = "ttbl_match"
+ENDPOINT_TTBL_PLAYER = "ttbl_player"
 
 STATUS_SUCCEEDED = "succeeded"
 STATUS_FAILED = "failed"

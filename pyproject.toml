@@ -35,6 +35,7 @@ tt-glicko-build = "tt_stats.analytics.glicko2:main"
 tt-ttbl-discover = "tt_stats.ttbl.discover:main"
 tt-ttbl-schedule-collect = "tt_stats.ttbl.schedule:main"
 tt-ttbl-matches-collect = "tt_stats.ttbl.matches:main"
+tt-ttbl-players-collect = "tt_stats.ttbl.players:main"
 
 [dependency-groups]
 pipeline = [

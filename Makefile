@@ -43,7 +43,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-all ttbl-collect-all ittf-players-seed player-profile-overrides-sync update-summary glicko-run app-refresh app-run notebook test test-integration dbt-debug dbt-run dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-all ttbl-players-collect ttbl-collect-all ittf-players-seed player-profile-overrides-sync update-summary glicko-run app-refresh app-run notebook test test-integration dbt-debug dbt-run dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -172,10 +172,14 @@ collect-all: ## Run every collector (details + commentary in parallel); report f
 	fi; \
 	printf '\nAll collectors finished.\n'
 
-ttbl-collect-all: ## Run the full TTBL raw ingestion pipeline (discover -> schedule -> matches)
+ttbl-players-collect: ## Collect pending TTBL player profiles into ingest_ttbl.players_raw
+	uv run tt-ttbl-players-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+ttbl-collect-all: ## Run the full TTBL raw ingestion pipeline (discover -> schedule -> matches -> players)
 	uv run tt-ttbl-discover $(ARGS_seasons)
 	uv run tt-ttbl-schedule-collect $(strip $(ARGS_seasons) $(ARGS_limit))
 	uv run tt-ttbl-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+	uv run tt-ttbl-players-collect $(strip $(ARGS_seasons) $(ARGS_limit))
 
 ittf-players-seed: ## Seed ingest_ittf.ittf_player_profiles from data/20260615_master_players.csv
 	uv run tt-ittf-players-seed

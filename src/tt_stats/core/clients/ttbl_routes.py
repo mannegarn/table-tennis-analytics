@@ -114,3 +114,26 @@ def get_ttbl_match_route(
             "user-agent": user_agent,
         },
     }
+
+
+def get_ttbl_player_route(
+    build_id: str,
+    league_player_id: str,
+    *,
+    user_agent: str = DEFAULT_TTBL_USER_AGENT,
+) -> dict[str, Any]:
+    """Build the GET request for one TTBL player's ``_next/data`` JSON payload."""
+    encoded_build_id = _encode_path_segment(build_id, name="build_id")
+    encoded_player_id = _encode_path_segment(league_player_id, name="league_player_id")
+    url = (
+        f"{TTBL_BASE_URL}/_next/data/{encoded_build_id}"
+        f"/en/bundesliga/players/{encoded_player_id}.json"
+    )
+    return {
+        "method": "GET",
+        "url": url,
+        "headers": {
+            **_JSON_HEADERS,
+            "user-agent": user_agent,
+        },
+    }

@@ -277,3 +277,87 @@ def test_ttbl_tables_enforce_check_constraints(
             );
             """
         )
+
+
+def test_players_pending_extracts_games_and_lineup_subs_with_cooldowns(
+    db_connection: Connection[Any],
+) -> None:
+    now = datetime.now(tz=UTC)
+    db_connection.execute(
+        """
+        INSERT INTO ingest_ttbl.matches_raw (
+            match_id, season, gameday_index, match_state,
+            payload, http_status, received_count, payload_sha256, fetched_at
+        )
+        VALUES (
+            'm-players-1',
+            '2025-2026',
+            1,
+            'Finished',
+            %s::jsonb,
+            200,
+            1,
+            %s,
+            %s
+        );
+        """,
+        (
+            json.dumps(
+                {
+                    "id": "m-players-1",
+                    "homeSubstitutePlayerOne": {"id": "lp-sub-1"},
+                    "games": [
+                        {
+                            "index": 1,
+                            "homePlayer": {"id": "lp-game-1"},
+                            "awayPlayer": {"id": "lp-game-2"},
+                        },
+                        {
+                            "index": 5,
+                            "homeDouble": {
+                                "leaguePlayerOne": {"id": "lp-game-1"},
+                                "leaguePlayerTwo": {"id": "lp-dbl-2"},
+                            },
+                            "awayDouble": {
+                                "leaguePlayerOne": {"id": "lp-landed"},
+                                "leaguePlayerTwo": {"id": "lp-cooldown"},
+                            },
+                        },
+                    ],
+                }
+            ),
+            _SHA256,
+            now,
+        ),
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_ttbl.players_raw (
+            league_player_id, season, payload, build_id,
+            http_status, received_count, payload_sha256, fetched_at
+        )
+        VALUES ('lp-landed', '2025-2026', '{}'::jsonb, 'b1', 200, 1, %s, %s);
+        """,
+        (_SHA256, now),
+    )
+    _insert_run(
+        db_connection,
+        "ttbl_player",
+        "lp-cooldown",
+        "failed",
+        now - timedelta(minutes=10),
+    )
+
+    rows = db_connection.execute(
+        """
+        SELECT league_player_id, season, reason
+        FROM ingest_ttbl.players_pending
+        ORDER BY league_player_id;
+        """
+    ).fetchall()
+    assert rows == [
+        {"league_player_id": "lp-dbl-2", "season": "2025-2026", "reason": "new"},
+        {"league_player_id": "lp-game-1", "season": "2025-2026", "reason": "new"},
+        {"league_player_id": "lp-game-2", "season": "2025-2026", "reason": "new"},
+        {"league_player_id": "lp-sub-1", "season": "2025-2026", "reason": "new"},
+    ]

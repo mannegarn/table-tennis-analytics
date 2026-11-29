@@ -15,12 +15,15 @@ from tt_stats.ttbl.land import (
     GamedayKey,
     GamedayTarget,
     MatchKey,
+    PlayerKey,
     land_gameday_raw,
     land_gameday_targets,
     land_gamedays_chunk,
     land_matches_chunk,
+    land_players_chunk,
 )
 from tt_stats.ttbl.matches import pending_matches
+from tt_stats.ttbl.players import pending_players
 from tt_stats.ttbl.schedule import pending_gamedays
 
 pytestmark = pytest.mark.integration
@@ -324,4 +327,110 @@ def test_pending_matches_orders_filters_by_season_and_clears_after_landing(
         "m-26-2",
         "m-25-a",
         "m-25-b",
+    ]
+
+
+def test_land_players_chunk_guard_and_pending_players_clearing(
+    db_connection: Connection[Any],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.WARNING, logger="tt_stats.ttbl.land")
+    now = datetime.now(tz=UTC)
+
+    for mid, season, pids in [
+        ("m-26", "2026-2027", ("lp-26-b", "lp-26-a")),
+        ("m-25", "2025-2026", ("lp-25-a", "lp-25-b")),
+    ]:
+        land_matches_chunk(
+            db_connection,
+            [
+                (
+                    FetchSummary(
+                        key=MatchKey(mid, season, 1, "Finished"),
+                        status_code=200,
+                        received_count=1,
+                        payload_sha256=_SHA_A,
+                        fetched_at=now,
+                        error=None,
+                    ),
+                    {
+                        "id": mid,
+                        "games": [
+                            {
+                                "index": 1,
+                                "homePlayer": {"id": pids[0]},
+                                "awayPlayer": {"id": pids[1]},
+                            }
+                        ],
+                    },
+                )
+            ],
+        )
+
+    assert [k.league_player_id for k, _ in pending_players(db_connection)] == [
+        "lp-26-a",
+        "lp-26-b",
+        "lp-25-a",
+        "lp-25-b",
+    ]
+    assert [
+        k.league_player_id
+        for k, _ in pending_players(db_connection, seasons=["2025-2026"], limit=1)
+    ] == ["lp-25-a"]
+
+    key = PlayerKey("lp-26-a", "2026-2027")
+    land_players_chunk(
+        db_connection,
+        [
+            (
+                FetchSummary(
+                    key=key,
+                    status_code=200,
+                    received_count=1,
+                    payload_sha256=_SHA_A,
+                    fetched_at=now - timedelta(minutes=1),
+                    error=None,
+                ),
+                {"pageProps": {"player": {"id": "lp-26-a"}}},
+            )
+        ],
+        build_id="b-1",
+    )
+    land_players_chunk(
+        db_connection,
+        [
+            (
+                FetchSummary(
+                    key=key,
+                    status_code=200,
+                    received_count=0,
+                    payload_sha256=_SHA_B,
+                    fetched_at=now,
+                    error=None,
+                ),
+                {"pageProps": {}},
+            )
+        ],
+        build_id="b-2",
+    )
+
+    stored = db_connection.execute(
+        """
+        SELECT build_id, received_count, payload_sha256
+        FROM ingest_ttbl.players_raw
+        WHERE league_player_id = 'lp-26-a';
+        """
+    ).fetchone()
+    assert stored == {
+        "build_id": "b-1",
+        "received_count": 1,
+        "payload_sha256": _SHA_A,
+    }
+    assert any(
+        r.getMessage() == "ttbl_player_empty_overwrite_blocked" for r in caplog.records
+    )
+    assert [k.league_player_id for k, _ in pending_players(db_connection)] == [
+        "lp-26-b",
+        "lp-25-a",
+        "lp-25-b",
     ]

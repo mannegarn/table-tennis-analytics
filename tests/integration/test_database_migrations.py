@@ -114,6 +114,7 @@ def test_migrations_create_the_raw_table(
         "022_ingest_ttbl",
         "023_analytics_glicko2_sets",
         "024_analytics_glicko2_points",
+        "025_ingest_ttbl_players",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_ittf",
@@ -244,6 +245,7 @@ def test_migrations_create_the_ttbl_tables(
     targets = _columns(db_connection, "gameday_targets", schema="ingest_ttbl")
     gamedays = _columns(db_connection, "gamedays_raw", schema="ingest_ttbl")
     matches = _columns(db_connection, "matches_raw", schema="ingest_ttbl")
+    players = _columns(db_connection, "players_raw", schema="ingest_ttbl")
     runs = _columns(db_connection, "ingest_runs", schema="ingest_ttbl")
 
     assert set(targets) == {
@@ -278,6 +280,17 @@ def test_migrations_create_the_ttbl_tables(
         "fetched_at",
         "ingested_at",
     }
+    assert set(players) == {
+        "league_player_id",
+        "season",
+        "payload",
+        "build_id",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
     assert set(runs) == {
         "run_id",
         "endpoint",
@@ -303,4 +316,7 @@ def test_migrations_create_the_ttbl_tables(
         "gameday_index",
     ]
     assert _primary_key(db_connection, "ingest_ttbl", "matches_raw") == ["match_id"]
+    assert _primary_key(db_connection, "ingest_ttbl", "players_raw") == [
+        "league_player_id"
+    ]
     assert _primary_key(db_connection, "ingest_ttbl", "ingest_runs") == ["run_id"]

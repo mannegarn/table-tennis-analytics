@@ -7,6 +7,7 @@ from tt_stats.core.clients.ttbl_routes import (
     TTBL_SCHEDULE_CURRENT_URL,
     get_ttbl_gameday_route,
     get_ttbl_match_route,
+    get_ttbl_player_route,
     get_ttbl_schedule_route,
     get_ttbl_season_url,
 )
@@ -88,6 +89,24 @@ def test_match_route_targets_internal_match_endpoint() -> None:
     assert route["headers"]["user-agent"] == "test-agent"
 
 
+def test_player_route_targets_next_data_player_endpoint() -> None:
+    player_id = "e56805d7-8a10-450b-89ea-838a86a98975"
+    route = get_ttbl_player_route(
+        "hc7kBATE-_DwLE4jGFy68", player_id, user_agent="test-agent"
+    )
+
+    assert route["method"] == "GET"
+    assert route["url"] == (
+        f"{TTBL_BASE_URL}/_next/data/hc7kBATE-_DwLE4jGFy68"
+        f"/en/bundesliga/players/{player_id}.json"
+    )
+    assert "params" not in route
+    assert "json_payload" not in route
+    assert route["headers"]["accept"] == "application/json, text/plain, */*"
+    assert route["headers"]["referer"] == f"{TTBL_BASE_URL}/"
+    assert route["headers"]["user-agent"] == "test-agent"
+
+
 @pytest.mark.parametrize(
     "bad_segment",
     ["", "   ", " 2025-2026", "2025 2026", ".", "..", "a/b", "a\\b", "a?x=1", "a#b"],
@@ -104,6 +123,9 @@ def test_route_builders_reject_invalid_path_segments(bad_segment: str) -> None:
 
     with pytest.raises(ValueError, match="Invalid match_id path segment"):
         get_ttbl_match_route(bad_segment)
+
+    with pytest.raises(ValueError, match="Invalid league_player_id path segment"):
+        get_ttbl_player_route("build-1", bad_segment)
 
 
 @pytest.mark.parametrize("bad_gameday", [0, -1, True, False])

@@ -15,6 +15,7 @@ from tt_stats.core.clients.http import (
 from tt_stats.core.clients.ttbl_routes import (
     get_ttbl_gameday_route,
     get_ttbl_match_route,
+    get_ttbl_player_route,
     get_ttbl_schedule_route,
 )
 from tt_stats.core.config import Settings, get_settings
@@ -185,4 +186,13 @@ class TtblClient(RetryingHttpClient):
     async def fetch_match(self, match_id: str) -> ApiResponse:
         """Fetch one TTBL tie's full match payload from ``/api/internal/match``."""
         route = get_ttbl_match_route(match_id, user_agent=self._user_agent)
+        return await self.get_json(url=route["url"], headers=route["headers"])
+
+    async def fetch_player(self, build_id: str, league_player_id: str) -> ApiResponse:
+        """Fetch one player's ``_next/data`` JSON profile payload."""
+        route = get_ttbl_player_route(
+            build_id,
+            league_player_id,
+            user_agent=self._user_agent,
+        )
         return await self.get_json(url=route["url"], headers=route["headers"])

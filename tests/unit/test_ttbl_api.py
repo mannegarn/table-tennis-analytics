@@ -266,6 +266,8 @@ async def test_fetch_gameday_and_match_preserve_bytes_and_fail_fast_on_4xx() -> 
         if request.url.path == "/api/internal/match/bad-id":
             seen_400_calls += 1
             return httpx.Response(400, json={"error": "Incorrect MatchId"})
+        if request.url.path == "/_next/data/b1/en/bundesliga/players/p-1.json":
+            return httpx.Response(200, json={"pageProps": {"player": {"id": "p-1"}}})
         return httpx.Response(500)
 
     async with TtblClient(
@@ -274,6 +276,7 @@ async def test_fetch_gameday_and_match_preserve_bytes_and_fail_fast_on_4xx() -> 
     ) as client:
         gd_resp = await client.fetch_gameday("b1", "2026-2027", 23)
         match_resp = await client.fetch_match("m-1")
+        player_resp = await client.fetch_player("b1", "p-1")
 
         with pytest.raises(ApiRequestError) as gd_err:
             await client.fetch_gameday("stale", "2026-2027", 1)
@@ -284,6 +287,7 @@ async def test_fetch_gameday_and_match_preserve_bytes_and_fail_fast_on_4xx() -> 
     assert gd_resp.data == {"pageProps": {"matches": []}, "__N_SSP": True}
     assert match_resp.content == match_raw
     assert match_resp.data == {"id": "m-1", "games": []}
+    assert player_resp.data == {"pageProps": {"player": {"id": "p-1"}}}
     assert gd_err.value.status_code == 404
     assert match_err.value.status_code == 400
     assert seen_404_calls == 1

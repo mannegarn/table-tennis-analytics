@@ -53,6 +53,14 @@ class MatchKey:
     match_state: str
 
 
+@dataclass(frozen=True, slots=True)
+class PlayerKey:
+    """Natural key for one TTBL per-season player profile."""
+
+    league_player_id: str
+    season: str
+
+
 def _validate_non_blank(value: str, *, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{name} must be a non-empty string, got {value!r}")
@@ -334,4 +342,94 @@ def land_matches_chunk(
     logger.debug(
         "ttbl_matches_chunk_landed",
         extra={"matches": len(items) - len(blocked), "blocked": len(blocked)},
+    )
+
+
+def land_player_raw(
+    connection: Connection[Any],
+    summary: FetchSummary[PlayerKey],
+    payload: Any,
+    *,
+    build_id: str,
+) -> None:
+    """Upsert one TTBL player profile payload into ``ingest_ttbl.players_raw``."""
+    land_players_chunk(connection, [(summary, payload)], build_id=build_id)
+
+
+def land_players_chunk(
+    connection: Connection[Any],
+    items: Sequence[tuple[FetchSummary[PlayerKey], Any]],
+    *,
+    build_id: str,
+) -> None:
+    """Upsert a chunk of TTBL player profile payloads in one transaction."""
+    if not items:
+        return
+
+    _validate_non_blank(build_id, name="build_id")
+
+    raw_params: list[tuple[Any, ...]] = []
+    for summary, payload in items:
+        _validate_summary(summary, what="player")
+        _validate_non_blank(summary.key.league_player_id, name="league_player_id")
+        _validate_non_blank(summary.key.season, name="season")
+        raw_params.append(
+            (
+                summary.key.league_player_id,
+                summary.key.season,
+                Jsonb(payload),
+                build_id,
+                summary.status_code,
+                summary.received_count,
+                summary.payload_sha256,
+                summary.fetched_at,
+            )
+        )
+
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.executemany(
+            """
+            INSERT INTO ingest_ttbl.players_raw (
+                league_player_id,
+                season,
+                payload,
+                build_id,
+                http_status,
+                received_count,
+                payload_sha256,
+                fetched_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (league_player_id) DO UPDATE SET
+                season = EXCLUDED.season,
+                payload = EXCLUDED.payload,
+                build_id = EXCLUDED.build_id,
+                http_status = EXCLUDED.http_status,
+                received_count = EXCLUDED.received_count,
+                payload_sha256 = EXCLUDED.payload_sha256,
+                fetched_at = EXCLUDED.fetched_at,
+                ingested_at = now()
+            WHERE ingest_ttbl.players_raw.received_count = 0
+               OR EXCLUDED.received_count > 0
+            RETURNING 1;
+            """,
+            raw_params,
+            returning=True,
+        )
+        blocked = _collect_blocked(cursor, items)
+
+    for summary in blocked:
+        logger.warning(
+            "ttbl_player_empty_overwrite_blocked",
+            extra={
+                "league_player_id": summary.key.league_player_id,
+                "season": summary.key.season,
+                "http_status": summary.status_code,
+                "reason": summary.reason,
+            },
+        )
+
+    logger.debug(
+        "ttbl_players_chunk_landed",
+        extra={"players": len(items) - len(blocked), "blocked": len(blocked)},
     )
