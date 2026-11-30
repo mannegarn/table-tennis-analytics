@@ -86,8 +86,8 @@ def test_extract_next_data_rejects_invalid_html_or_json(
 
 
 def test_client_defaults_to_ttbl_concurrency_and_allows_override() -> None:
-    default_client = TtblClient(settings=_settings(wtt_max_concurrent_requests=50))
-    assert default_client.max_concurrent_requests == 5
+    default_client = TtblClient(settings=_settings(wtt_max_concurrent_requests=25))
+    assert default_client.max_concurrent_requests == 50
 
     override_client = TtblClient(settings=_settings(), max_concurrent_requests=2)
     assert override_client.max_concurrent_requests == 2

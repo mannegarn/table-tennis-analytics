@@ -70,7 +70,7 @@ class Settings(BaseSettings):
     # bounds how much unlanded work one crash can lose and how often the run
     # reports progress.
     wtt_max_concurrent_requests: int = 50
-    ttbl_max_concurrent_requests: int = 5
+    ttbl_max_concurrent_requests: int = 50
     request_timeout_seconds: float = 40.0
     chunk_size: int = 50
     max_retry_attempts: int = 6

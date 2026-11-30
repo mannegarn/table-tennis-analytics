@@ -191,7 +191,7 @@ def test_settings_max_concurrent_requests_defaults_and_env_overrides(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     assert _settings().wtt_max_concurrent_requests == 50
-    assert _settings().ttbl_max_concurrent_requests == 5
+    assert _settings().ttbl_max_concurrent_requests == 50
     monkeypatch.setenv("POSTGRES_PASSWORD", "test")
     monkeypatch.setenv("WTT_MAX_CONCURRENT_REQUESTS", "25")
     monkeypatch.setenv("TTBL_MAX_CONCURRENT_REQUESTS", "3")
