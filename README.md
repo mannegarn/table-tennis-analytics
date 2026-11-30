@@ -2,7 +2,19 @@
 
 Table tennis skill ratings and match analytics.
 
-> Status: ongoing. Initial Streamlit dashboard live at [pingpongstats.streamlit.app](https://pingpongstats.streamlit.app/).
+> Live dashboard: [pingpongstats.streamlit.app](https://pingpongstats.streamlit.app/) — interactive analytics built from precomputed Parquet snapshots.
+
+## What it shows
+
+- **Data funnel:** **202,000+ WTT match entries** ingested across 2,970 tournaments (1926–2027), including **51,800+** matches with detailed stats and **6.78M+** point-by-point commentary rows — filtered and modeled in dbt down to **34,248 senior singles matches** (133,556 games, 3,255 players across 158 associations, 2021–2026) and **937,000+ senior singles point-by-point plays** in the dashboard.
+- **Table Types (headline finding):** Compares player win rates against pre-match Glicko-2 expectations across Asian/grippy vs. European/skiddy tables (table brands identified via YouTube footage and Gemini Vision). Against non-Chinese opponents, Chinese men outperform rating expectations by **+4.8%** on Asian tables vs. **−0.4%** on European tables (+5.3 pp gap; paired within-player `p = 0.004`), while clear underdogs (<40% win probability) pull off **+3.8 pp** more upsets on European tables. Women's singles shows the same direction (+8.2% vs. +4.2%, paired `p = 0.016`).
+- **Glicko-2 Skill Ratings:** Match-level ratings alongside experimental Sets-based and Points-based Glicko-2 models.
+- **Upsets & Unlikely Winners:** Calibration of pre-match win probabilities and lowest-probability tournament champions.
+- **Win Rates & Service Win Rate:** Match/game win-rate curves and serve vs. receive point efficiency.
+
+![Win rate vs. expected on Asian vs. European tables](docs/assets/table-types-win-rate.png)
+
+*Table Types page: Men's Singles win rate vs. Glicko-2 expectation across Asian/grippy and European/skiddy table surfaces.*
 
 ## Stack
 
@@ -13,7 +25,7 @@ Table tennis skill ratings and match analytics.
 | Ingestion | Python 3.13, httpx, psycopg 3, uv |
 | Analytics | Polars, Jupyter |
 | Dashboard | Streamlit (Polars + Parquet snapshots) |
-| Orchestration | Plain Python now, Apache Airflow later |
+| Orchestration | Plain Python (`make collect-all`) |
 | Quality | ruff, mypy, pytest, pre-commit |
 
 ## Prerequisites
@@ -250,7 +262,7 @@ substantial from 2021.
 | `make format` | Format with ruff |
 | `make typecheck` | Type check with mypy |
 | `make check` | Lint, format check and type check (same tools as pre-commit) |
-| `make hooks-install` | Install git hooks and run them once (requires `git init`) |
+| `make hooks-install` | Install git hooks and run them once |
 | `make hooks-run` | Run every hook against every file |
 
 ## Code quality
@@ -271,9 +283,6 @@ make check          # ruff check, ruff format --check, mypy
 make hooks-install  # install git hooks, then run them once
 make hooks-run      # run every hook against every file
 ```
-
-Note: `make hooks-install` needs this folder to be a git repository, so run
-`git init` first. Until then, use `make check` and `make test` directly.
 
 ## Configuration
 
@@ -328,10 +337,10 @@ db/init/                  one-time SQL on first database start
 db/migrations/            versioned tables, unpack SQL, views, control tables
 dbt/models/               staging/, intermediate/, and marts/ models
 docs/adr/                 architecture decision records
+docs/assets/              README screenshots and visual assets
 logs/                     rotating run log, git-ignored
 notebooks/                local Polars scratchpads, git-ignored
 app/                      Streamlit dashboard: Home.py, pages/, lib/, and app/data/*.parquet snapshots
-airflow/dags/             orchestration (later)
 ```
 
 ## Data layers
@@ -389,12 +398,19 @@ The code is public; the data is not. This is deliberate:
 
 ## Dashboard (Streamlit)
 
-`make app-refresh` (`uv run tt-app-export`) queries `marts.*` and
-`ingest_wtt.ingest_runs` to write Zstandard-compressed Parquet snapshots
-(`dim_events`, `dim_players`, `fct_senior_singles_matches`,
-`fct_senior_singles_games`, `catalog_matches_by_event_gender`) plus
-`snapshot_metadata.json` into `app/data/`. `dim_players.parquet` exports only
-senior-singles players and integer `age` at export time (no `dob`).
+`make app-refresh` (`uv run tt-app-export`) queries `marts.*`, `analytics.*`,
+and `ingest_wtt.ingest_runs` to write 11 Zstandard-compressed Parquet snapshots
+into `app/data/` alongside `snapshot_metadata.json`:
+
+- **Dimensions:** `dim_events`, `dim_players`, `dim_table_brands`
+- **Matches, games & serve/receive:** `fct_senior_singles_matches`,
+  `fct_senior_singles_games`, `catalog_matches_by_event_gender`,
+  `player_serve_receive_stats`
+- **Glicko-2 ratings:** `fct_glicko_match_ratings`, `fct_glicko_set_ratings`,
+  `fct_glicko_point_ratings`, `fct_table_type_glicko_match_ratings`
+
+`dim_players.parquet` exports only senior-singles players and integer `age` at
+export time (no `dob`).
 
 Run `make app-run` (`uv run streamlit run app/Home.py`) for a local preview.
 `.streamlit/config.toml` configures the Light and Dark purple palettes.
@@ -417,3 +433,8 @@ Cloud to deploy `app/Home.py` with zero live database dependency (see ADR 0014).
 
 See `docs/` for architecture notes and ADRs. Local planning notes live outside
 this repository.
+
+## License
+
+Code is licensed under the [MIT License](LICENSE). Warehouse raw payloads and
+private reference seeds are not included (see [Data availability](#data-availability)).
