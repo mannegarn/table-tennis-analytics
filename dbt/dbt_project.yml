@@ -1,7 +1,7 @@
 # dbt project configuration (`level_source` folder and schema layout).
 #
 # Models are organized layer-first, then source-second:
-#   models/staging/wtt, models/staging/ittf
+#   models/staging/wtt, models/staging/ittf, models/staging/ttbl
 #   models/intermediate
 #   models/marts/wtt, models/marts/ittf, models/marts/core
 #
@@ -30,6 +30,9 @@ models:
       ittf:
         +schema: staging_ittf
         +materialized: view
+      ttbl:
+        +schema: staging_ttbl
+        +materialized: table
     intermediate:
       +schema: intermediate_wtt
       +materialized: table
