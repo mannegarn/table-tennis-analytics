@@ -1,0 +1,174 @@
+version: 2
+
+models:
+  - name: int_ttbl_player_id_map
+    description: >
+      Tall intra-TTBL player identity crosswalk (1 row per raw league_player_id)
+      resolving per-season IDs, redirected profiles, and duplicate upstream
+      permanent_player_ids into one canonical_ttbl_player_id and ttbl_player_sk
+      per human using seeds.player_identity_overrides.
+    columns:
+      - name: league_player_id
+        description: Raw per-season TTBL league_player_id referenced in matches (primary key).
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl__players')
+                field: league_player_id
+      - name: resolved_league_player_id
+        description: Redirect-resolved league_player_id from stg_ttbl__players.
+        data_tests:
+          - not_null
+      - name: season_player_id
+        description: Per-season seasonPlayer UUID from stg_ttbl__players.
+        data_tests:
+          - not_null
+      - name: permanent_player_id
+        description: Upstream seasonPlayer.playerId before intra-TTBL deduplication.
+        data_tests:
+          - not_null
+      - name: canonical_ttbl_player_id
+        description: Canonical intra-TTBL person UUID after applying manual TTBL merges.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_players')
+                field: canonical_ttbl_player_id
+      - name: ttbl_player_sk
+        description: Deterministic 60-bit surrogate key hashed from ('ttbl', canonical_ttbl_player_id).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_players')
+                field: ttbl_player_sk
+      - name: season
+        description: Season label for this league_player_id.
+        data_tests:
+          - not_null
+      - name: league_team_id
+        description: Per-season club ID for this league_player_id.
+        data_tests:
+          - not_null
+      - name: permanent_team_id
+        description: Cross-season permanent club UUID.
+        data_tests:
+          - not_null
+      - name: role
+        description: Roster role on this season profile (Player or Coach).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Player", "Coach"]
+      - name: is_redirected_profile
+        description: True when raw league_player_id redirected upstream to another league_player_id.
+        data_tests:
+          - not_null
+      - name: is_merged_permanent_id
+        description: True when permanent_player_id was merged via seeds.player_identity_overrides.
+        data_tests:
+          - not_null
+      - name: resolution_method
+        description: How canonical_ttbl_player_id was resolved (direct or manual_override).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["direct", "manual_override"]
+
+  - name: int_ttbl_players
+    description: >
+      Compiled intra-TTBL player profile table (1 row per unique human in TTBL),
+      consolidating latest non-null biographical and club attributes across all
+      merged TTBL IDs. Strictly scalar; ready for later WTT/ITTF reconciliation.
+    columns:
+      - name: canonical_ttbl_player_id
+        description: Canonical intra-TTBL person UUID (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: ttbl_player_sk
+        description: Deterministic 60-bit surrogate key hashed from ('ttbl', canonical_ttbl_player_id).
+        data_tests:
+          - not_null
+          - unique
+      - name: first_name
+        description: Given name from the latest season profile.
+        data_tests:
+          - not_null
+      - name: last_name
+        description: Family name from the latest season profile.
+        data_tests:
+          - not_null
+      - name: full_name
+        description: Full display name from the latest season profile.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Competition gender ('M' for men's TTBL Bundesliga).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M"]
+      - name: dob
+        description: Latest non-null UTC date of birth across all merged TTBL profiles.
+      - name: nationality
+        description: Latest non-null primary ISO-3166 alpha-3 nationality code from TTBL.
+        data_tests:
+          - not_null
+      - name: nationality_secondary
+        description: Latest non-null secondary ISO-3166 alpha-3 nationality code from TTBL.
+      - name: hand
+        description: Latest non-null playing hand (Right or Left).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Right", "Left"]
+      - name: grip
+        description: Latest non-null racket grip (Shakehand or Penhold).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Shakehand", "Penhold"]
+      - name: latest_role
+        description: Roster role on the player's latest season profile (Player or Coach).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Player", "Coach"]
+      - name: height_cm
+        description: Latest non-null height in centimetres.
+      - name: weight_kg
+        description: Latest non-null weight in kilograms.
+      - name: latest_qttr_value
+        description: Latest non-null German QTTR rating across TTBL profiles.
+      - name: best_world_rank
+        description: Best (minimum) world rank recorded across TTBL season profiles.
+      - name: wtt_id
+        description: Latest non-null upstream WTT player ID string when populated.
+      - name: latest_league_team_id
+        description: Club league_team_id from the player's latest season profile.
+        data_tests:
+          - not_null
+      - name: latest_permanent_team_id
+        description: Cross-season club permanent_team_id from the player's latest season profile.
+        data_tests:
+          - not_null
+      - name: latest_team_name
+        description: Club display name from the player's latest season profile.
+      - name: latest_outfitter_company
+        description: Latest non-null equipment sponsor brand across TTBL profiles.
+      - name: image_url
+        description: Latest non-null player portrait image URL.
+      - name: permanent_id_count
+        description: Number of distinct upstream TTBL permanent_player_ids compiled into this person.
+        data_tests:
+          - not_null
+      - name: league_id_count
+        description: Number of distinct per-season TTBL league_player_ids compiled into this person.
+        data_tests:
+          - not_null
