@@ -112,6 +112,11 @@ seeds:
         target_source_system: varchar
         target_source_player_id: varchar
         notes: varchar
+    iso3_to_ioc_country_codes:
+      +column_types:
+        iso3_code: varchar
+        ioc_code: varchar
+        country_name: varchar
     player_profile_overrides:
       +column_types:
         ittf_id: varchar

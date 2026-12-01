@@ -172,3 +172,74 @@ models:
         description: Number of distinct per-season TTBL league_player_ids compiled into this person.
         data_tests:
           - not_null
+
+  - name: int_ttbl_player_identity
+    description: >
+      Cross-source identity crosswalk reconciling each compiled intra-TTBL player
+      (1 row per canonical_ttbl_player_id) against marts_wtt.dim_players. Produces
+      the unified player_sk (matching WTT's player_sk when reconciled to an ittf_id,
+      or falling back to source_player_sk for TTBL-only players).
+    columns:
+      - name: canonical_ttbl_player_id
+        description: Canonical intra-TTBL person UUID referencing int_ttbl_players (primary key).
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_players')
+                field: canonical_ttbl_player_id
+      - name: source_player_sk
+        description: Permanent deterministic TTBL surrogate key hashed from ('ttbl', canonical_ttbl_player_id).
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_players')
+                field: ttbl_player_sk
+      - name: player_sk
+        description: Unified warehouse player surrogate key (ITTF-based when matched, TTBL source_player_sk otherwise).
+        data_tests:
+          - not_null
+          - unique
+      - name: ittf_id
+        description: Matched canonical ITTF/WTT player ID (NULL for TTBL-only players).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('wtt__dim_players')
+                field: ittf_id
+      - name: match_method
+        description: Provenance of cross-source identity resolution.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["manual_override", "ittf_id", "exact_name_country_dob", "source_only"]
+      - name: is_wtt_matched
+        description: True when the TTBL player reconciled to an existing WTT/ITTF player record.
+        data_tests:
+          - not_null
+      - name: ttbl_full_name
+        description: Compiled display name from int_ttbl_players.
+        data_tests:
+          - not_null
+      - name: ttbl_dob
+        description: Compiled date of birth from int_ttbl_players (nullable).
+      - name: ttbl_nationality_iso3
+        description: Raw ISO-3166 alpha-3 nationality code from TTBL.
+        data_tests:
+          - not_null
+      - name: ttbl_country_code_ioc
+        description: TTBL nationality mapped to IOC/ITTF 3-letter country code via seeds.iso3_to_ioc_country_codes.
+        data_tests:
+          - not_null
+      - name: wtt_player_name
+        description: Matched display name from marts_wtt.dim_players (NULL when source_only).
+      - name: wtt_dob
+        description: Matched date of birth from marts_wtt.dim_players (NULL when source_only).
+      - name: wtt_country_code
+        description: Matched birth country code from marts_wtt.dim_players (NULL when source_only).
+      - name: wtt_organization_code
+        description: Matched represented association code from marts_wtt.dim_players (NULL when source_only).

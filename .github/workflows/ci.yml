@@ -84,6 +84,7 @@ jobs:
           }
           stub_seed dbt/seeds/action_types.csv "action_type,action_name,action_category"
           stub_seed dbt/seeds/event_sponsors_manual.csv "event_id,ball_sponsor,table_sponsor,start_date,event_name,table_sponsor_source"
+          stub_seed dbt/seeds/iso3_to_ioc_country_codes.csv "iso3_code,ioc_code,country_name"
           stub_seed dbt/seeds/match_format_overrides.csv "override_id,event_id,discipline,is_team_rubber,round_code,document_code,match_format,best_of,scheduled_games,scoring_rule,notes"
           stub_seed dbt/seeds/match_score_overrides.csv "event_id,document_code,overall_scores,results_game_scores,notes"
           stub_seed dbt/seeds/player_identity_overrides.csv "source_system,source_player_id,target_ittf_id,target_source_system,target_source_player_id,notes"

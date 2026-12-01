@@ -59,6 +59,26 @@ seeds:
       - name: table_sponsor_source
         description: Optional provenance flag indicating how table_sponsor was populated (e.g. gemini_youtube when filled automatically).
 
+  - name: iso3_to_ioc_country_codes
+    description: >
+      Reference mapping from ISO-3166 alpha-3 nationality codes (used by national
+      leagues like TTBL, e.g. DEU, TWN, PRT) to IOC/ITTF 3-letter country codes
+      (GER, TPE, POR). Codes identical in both standards pass through unchanged.
+    columns:
+      - name: iso3_code
+        description: ISO-3166 alpha-3 country code (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: ioc_code
+        description: IOC/ITTF 3-letter country code.
+        data_tests:
+          - not_null
+      - name: country_name
+        description: Human-readable country or territory name.
+        data_tests:
+          - not_null
+
   - name: player_identity_overrides
     description: >
       User-maintained manual cross-source player identity links. Points at
