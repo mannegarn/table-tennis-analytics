@@ -167,7 +167,7 @@ models:
       - name: style
         description: Playing style (NULL in TTBL source; merged from ITTF/overrides in unified marts).
       - name: head_shot
-        description: Relative player portrait URL from TTBL profile.
+        description: NULL in TTBL source (TTBL stores relative paths); unified marts retain WTT head_shot for reconciled players.
       - name: has_wtt_profile
         description: True when reconciled to a marts_wtt.dim_players record.
         data_tests:

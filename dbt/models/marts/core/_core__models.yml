@@ -2,17 +2,215 @@ version: 2
 
 models:
   - name: dim_events
-    description: Unified events dimension view (currently backed by wtt__dim_events).
+    description: Unified events dimension view combining wtt__dim_events and ttbl__dim_events.
+    columns:
+      - name: event_sk
+        description: Deterministic 60-bit surrogate key unique across all source systems.
+        data_tests:
+          - unique
+          - not_null
+      - name: source_system
+        description: Source system identifier (wtt or ttbl).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["wtt", "ttbl"]
+      - name: source_event_id
+        description: Natural event identifier cast to text across sources.
+        data_tests:
+          - not_null
+
   - name: dim_players
-    description: Unified players dimension view (currently backed by wtt__dim_players).
+    description: >
+      Unified players dimension view deduplicated on player_sk across WTT and
+      TTBL. Reconciled players retain WTT canonical names/metadata while
+      backfilling NULL dob/hand/grip from TTBL; TTBL-only players appear with
+      their deterministic TTBL player_sk and IOC country/organization names.
+    columns:
+      - name: player_sk
+        description: Unified deterministic 60-bit player surrogate key (primary key).
+        data_tests:
+          - unique
+          - not_null
+      - name: ittf_id
+        description: Canonical ITTF/WTT player ID (nullable for league-only players).
+        data_tests:
+          - unique:
+              config:
+                where: "ittf_id is not null"
+      - name: player_name
+        description: Canonical player display name.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender (M or F; nullable for rare WTT match-derived stubs).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: hand
+        description: Playing hand (Left, Right, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Left", "Right"]
+      - name: grip
+        description: Playing grip (Shakehand, Penhold, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Shakehand", "Penhold"]
+      - name: style
+        description: Playing style (Attacker, Defender, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Attacker", "Defender"]
+      - name: has_wtt_profile
+        description: True when backed by a WTT GetPlayers profile.
+        data_tests:
+          - not_null
+
   - name: dim_matches
-    description: Unified match catalog dimension view (currently backed by wtt__dim_matches).
+    description: Unified match catalog dimension view combining wtt__dim_matches and ttbl__dim_matches.
+    columns:
+      - name: match_sk
+        description: Deterministic 60-bit match surrogate key unique across all source systems.
+        data_tests:
+          - unique
+          - not_null
+      - name: event_sk
+        description: Foreign key referencing marts.dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_events')
+                field: event_sk
+      - name: source_system
+        description: Source system identifier (wtt or ttbl).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["wtt", "ttbl"]
+
   - name: fct_senior_singles_matches
-    description: Unified senior able-bodied singles matches fact view (currently backed by wtt__fct_senior_singles_matches).
+    description: >
+      Unified senior able-bodied singles matches fact view combining
+      wtt__fct_senior_singles_matches and ttbl__fct_senior_singles_matches.
+    columns:
+      - name: match_sk
+        description: Foreign key referencing marts.dim_matches.match_sk (primary key).
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_matches')
+                field: match_sk
+      - name: event_sk
+        description: Foreign key referencing marts.dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_events')
+                field: event_sk
+      - name: source_system
+        description: Source system identifier (wtt or ttbl).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["wtt", "ttbl"]
+      - name: p1_player_sk
+        description: Unified surrogate key for player 1 referencing marts.dim_players.player_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_players')
+                field: player_sk
+      - name: p1_source_player_sk
+        description: Permanent source-scoped surrogate key for player 1.
+        data_tests:
+          - not_null
+      - name: p2_player_sk
+        description: Unified surrogate key for player 2 referencing marts.dim_players.player_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_players')
+                field: player_sk
+      - name: p2_source_player_sk
+        description: Permanent source-scoped surrogate key for player 2.
+        data_tests:
+          - not_null
+      - name: winner_player_sk
+        description: Unified surrogate key for winning player (nullable on draws/no_score).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_players')
+                field: player_sk
+      - name: loser_player_sk
+        description: Unified surrogate key for losing player (nullable on draws/no_score).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_players')
+                field: player_sk
+      - name: defaulting_player_sk
+        description: Unified surrogate key for defaulting player on WO/RET/INJ/DSQ/DNS matches.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_players')
+                field: player_sk
+      - name: gender_category
+        description: Competition gender category (men or women).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: result_type
+        description: Canonical match result classification from seeds.result_types.
+        data_tests:
+          - not_null
+      - name: is_rating_eligible
+        description: True when match is eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null
+      - name: has_result
+        description: True when match has a usable outcome.
+        data_tests:
+          - not_null
+
   - name: fct_senior_singles_games
-    description: Unified senior able-bodied singles per-game fact view (currently backed by wtt__fct_senior_singles_games).
+    description: >
+      Unified senior able-bodied singles per-game fact view combining
+      wtt__fct_senior_singles_games and ttbl__fct_senior_singles_games.
+    columns:
+      - name: match_sk
+        description: Foreign key referencing marts.fct_senior_singles_matches.match_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_senior_singles_matches')
+                field: match_sk
+      - name: game_number
+        description: 1-based game/set slot number within the match.
+        data_tests:
+          - not_null
+
   - name: fct_match_commentary
     description: Unified match commentary fact view (currently backed by wtt__fct_match_commentary).
+
   - name: mart_metadata
     description: Single-row build metadata table stamped whenever dbt builds the marts layer.
     columns:

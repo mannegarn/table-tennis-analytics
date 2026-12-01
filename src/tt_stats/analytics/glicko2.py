@@ -60,9 +60,13 @@ WHERE
     AND m.p1_player_sk IS NOT NULL
     AND m.p2_player_sk IS NOT NULL
 ORDER BY
-    COALESCE(m.start_date_utc, e.start_date::timestamptz) ASC NULLS LAST,
+    COALESCE(
+        m.start_date_utc, e.start_date::timestamp AT TIME ZONE 'UTC'
+    ) ASC NULLS LAST,
     m.event_sk ASC,
     m.round_order ASC NULLS LAST,
+    m.parent_document_code ASC NULLS LAST,
+    COALESCE(m.rubber_number, 0) ASC,
     m.match_sk ASC
 """
 
@@ -88,9 +92,13 @@ WHERE
     AND m.p2_player_sk IS NOT NULL
     AND tb.table_group IN ('Asian', 'European')
 ORDER BY
-    COALESCE(m.start_date_utc, e.start_date::timestamptz) ASC NULLS LAST,
+    COALESCE(
+        m.start_date_utc, e.start_date::timestamp AT TIME ZONE 'UTC'
+    ) ASC NULLS LAST,
     m.event_sk ASC,
     m.round_order ASC NULLS LAST,
+    m.parent_document_code ASC NULLS LAST,
+    COALESCE(m.rubber_number, 0) ASC,
     m.match_sk ASC
 """
 
@@ -116,9 +124,13 @@ WHERE
     AND m.games_won_p2 IS NOT NULL
     AND (m.games_won_p1 + m.games_won_p2) > 0
 ORDER BY
-    COALESCE(m.start_date_utc, e.start_date::timestamptz) ASC NULLS LAST,
+    COALESCE(
+        m.start_date_utc, e.start_date::timestamp AT TIME ZONE 'UTC'
+    ) ASC NULLS LAST,
     m.event_sk ASC,
     m.round_order ASC NULLS LAST,
+    m.parent_document_code ASC NULLS LAST,
+    COALESCE(m.rubber_number, 0) ASC,
     m.match_sk ASC
 """
 
@@ -144,9 +156,13 @@ WHERE
     AND m.points_won_p2 IS NOT NULL
     AND (m.points_won_p1 + m.points_won_p2) > 0
 ORDER BY
-    COALESCE(m.start_date_utc, e.start_date::timestamptz) ASC NULLS LAST,
+    COALESCE(
+        m.start_date_utc, e.start_date::timestamp AT TIME ZONE 'UTC'
+    ) ASC NULLS LAST,
     m.event_sk ASC,
     m.round_order ASC NULLS LAST,
+    m.parent_document_code ASC NULLS LAST,
+    COALESCE(m.rubber_number, 0) ASC,
     m.match_sk ASC
 """
 
