@@ -98,6 +98,7 @@ def _render_showcase_list(
     mode: Literal["rated", "matches"],
     gender: Literal["men", "women"],
     theme: Literal["dark", "light"],
+    container_key: str | None = None,
 ) -> None:
     """Render Top 5 players with big rank numbers, circular photos, flags, and stats."""
     fallback_uri = html.escape(
@@ -174,10 +175,12 @@ def _render_showcase_list(
             "</div>"
         )
 
-    st.markdown(
-        f'<div class="tt-top5-list">{"".join(rows_html)}</div>',
-        unsafe_allow_html=True,
-    )
+    html_block = f'<div class="tt-top5-list">{"".join(rows_html)}</div>'
+    if container_key is not None:
+        with st.container(key=container_key):
+            st.markdown(html_block, unsafe_allow_html=True)
+    else:
+        st.markdown(html_block, unsafe_allow_html=True)
 
 
 def _render_home(
@@ -266,13 +269,26 @@ def _render_home(
         f"Current Glicko-2 leaders across senior singles ({window_note}"
         "minimum 5 rated matches)."
     )
+    filter_key = f"{active_years or 'all'}"
     col_m, col_w = st.columns(2, gap="large")
     with col_m:
         st.markdown("#### Men's Singles")
-        _render_showcase_list(men_rated, mode="rated", gender="men", theme=theme)
+        _render_showcase_list(
+            men_rated,
+            mode="rated",
+            gender="men",
+            theme=theme,
+            container_key=f"home_rated_men_{filter_key}",
+        )
     with col_w:
         st.markdown("#### Women's Singles")
-        _render_showcase_list(women_rated, mode="rated", gender="women", theme=theme)
+        _render_showcase_list(
+            women_rated,
+            mode="rated",
+            gender="women",
+            theme=theme,
+            container_key=f"home_rated_women_{filter_key}",
+        )
 
     st.markdown("<div style='height: 1.25rem;'></div>", unsafe_allow_html=True)
     st.markdown("### Most Matches Played (Top 5)")
