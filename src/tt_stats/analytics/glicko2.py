@@ -1300,7 +1300,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--rd-decay-days",
         type=float,
         default=None,
-        help="Days per inactivity decay period (omit or <=0 for zero decay).",
+        help="Days per inactivity decay period (<=0 disables decay).",
     )
     parser.add_argument(
         "--update-mode",

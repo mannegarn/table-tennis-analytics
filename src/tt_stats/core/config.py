@@ -98,14 +98,14 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.8-flash"
 
     # Glicko-2 rating engine defaults (used by tt-glicko-build / make glicko-run).
-    # ``glicko_rd_decay_days`` defaults to None (zero inactivity decay) because
-    # players compete in domestic/non-WTT leagues that are not yet ingested, so
-    # missing WTT appearances must not penalize or inflate their RD.
+    # ``glicko_rd_decay_days`` defaults to 30.0 (one monthly rating period per
+    # 30 inactive days, growing RD toward initial_rd via Glicko-2 Step 6; set
+    # to None or pass --rd-decay-days 0 to disable inactivity decay).
     glicko_initial_rating: float = 1500.0
     glicko_initial_rd: float = 350.0
     glicko_initial_vol: float = 0.06
     glicko_tau: float = 0.5
-    glicko_rd_decay_days: float | None = None
+    glicko_rd_decay_days: float | None = 30.0
     glicko_update_mode: Literal["match", "event", "week"] = "match"
     glicko_separate_gender_pools: bool = True
 
