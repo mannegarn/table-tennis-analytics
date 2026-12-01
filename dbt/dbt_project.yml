@@ -104,6 +104,15 @@ seeds:
         overall_scores: varchar
         results_game_scores: varchar
         notes: varchar
+    ttbl_match_score_overrides:
+      +column_types:
+        rubber_id: varchar
+        match_id: varchar
+        rubber_index: smallint
+        overall_scores: varchar
+        results_game_scores: varchar
+        result_code: varchar
+        notes: varchar
     player_identity_overrides:
       +column_types:
         source_system: varchar

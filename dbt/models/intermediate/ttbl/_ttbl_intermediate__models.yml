@@ -243,3 +243,349 @@ models:
         description: Matched birth country code from marts_wtt.dim_players (NULL when source_only).
       - name: wtt_organization_code
         description: Matched represented association code from marts_wtt.dim_players (NULL when source_only).
+
+  - name: int_ttbl_senior_singles_games
+    description: >
+      Unpacked per-set scores for Finished played TTBL senior singles rubbers
+      (1 row per rubber_id, game_number). Excludes default results (WO/RET) and
+      unverified 2022-2023 rubbers marked OMIT in seeds.ttbl_match_score_overrides,
+      while applying verified EventSetEnd fixes.
+    columns:
+      - name: rubber_id
+        description: Parent TTBL rubber UUID referencing int_ttbl_senior_singles.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_senior_singles')
+                field: rubber_id
+      - name: match_id
+        description: Parent TTBL tie UUID referencing stg_ttbl__ties.match_id.
+        data_tests:
+          - not_null
+      - name: season
+        description: TTBL season label (e.g. 2024-2025).
+        data_tests:
+          - not_null
+      - name: gameday_index
+        description: Integer gameday index (1..24).
+        data_tests:
+          - not_null
+      - name: rubber_index
+        description: Singles rubber slot order within the tie (1..4).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4]
+                quote: false
+      - name: game_number
+        description: 1-based set number within the rubber (1..5).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+      - name: p1_points
+        description: Points scored by the home player (p1) in the set.
+        data_tests:
+          - not_null
+      - name: p2_points
+        description: Points scored by the away player (p2) in the set.
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Unsigned absolute point margin in the set.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Winning side for the set (1 = Home/p1, 2 = Away/p2).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: is_valid_game_score
+        description: True when set score obeys standard 11-point win-by-2 rules.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true]
+                quote: false
+
+  - name: int_ttbl_senior_singles
+    description: >
+      Clean, rating-ready TTBL senior singles rubbers (1 row per Finished singles
+      rubber), mirroring int_wtt_senior_singles per ADR 0013. Resolves both players
+      through int_ttbl_player_id_map -> int_ttbl_player_identity and applies
+      verified overrides from seeds.ttbl_match_score_overrides.
+    columns:
+      - name: rubber_id
+        description: Upstream TTBL rubber UUID (primary key).
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl__rubbers')
+                field: rubber_id
+      - name: match_id
+        description: Parent TTBL tie UUID referencing stg_ttbl__ties.match_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl__ties')
+                field: match_id
+      - name: season
+        description: TTBL season label (e.g. 2025-2026).
+        data_tests:
+          - not_null
+      - name: gameday_index
+        description: Integer gameday index (1..24).
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: Singles rubber slot order within the tie (1..4).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4]
+                quote: false
+      - name: is_team_rubber
+        description: Always true for TTBL Bundesliga club-tie rubbers.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true]
+                quote: false
+      - name: gender_category
+        description: Competition gender category ('men' for men's TTBL Bundesliga).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men"]
+      - name: gameday_name
+        description: Upstream TTBL gameday name (e.g. '1. Spieltag', 'Play-offs').
+      - name: gameday_type
+        description: Upstream TTBL gameday stage type (Normal, SemiFinals, Finals).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Normal", "SemiFinals", "Finals"]
+      - name: raw_round_token
+        description: Normalized raw round token (GD01..GD22 for regular season, SFNL, FNL-).
+        data_tests:
+          - not_null
+      - name: round_code
+        description: Canonical round code (LEAGUE, SF, or F).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["LEAGUE", "SF", "F"]
+      - name: round_stage
+        description: Canonical round stage (league or knockout).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["league", "knockout"]
+      - name: round_order
+        description: Numeric progression order (20 = league, 80 = SF, 90 = F).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [20, 80, 90]
+                quote: false
+      - name: start_date_utc
+        description: Tie start timestamp in UTC (timestamptz).
+        data_tests:
+          - not_null
+      - name: start_date_local
+        description: Tie start wall-clock timestamp in Europe/Berlin.
+        data_tests:
+          - not_null
+      - name: home_team_name
+        description: Home club display name.
+      - name: away_team_name
+        description: Away club display name.
+      - name: match_format
+        description: Canonical match format (best_of_5 for all TTBL rubbers).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5"]
+      - name: best_of
+        description: Best-of game count (5).
+        data_tests:
+          - not_null
+      - name: scheduled_games
+        description: Fixed game count (NULL for best-of formats).
+      - name: scoring_rule
+        description: Match winner scoring rule (games_won).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["games_won"]
+      - name: max_points_per_game
+        description: Standard target points per game (11).
+        data_tests:
+          - not_null
+      - name: advantage_per_game
+        description: Minimum winning margin in deuce (2).
+        data_tests:
+          - not_null
+      - name: sudden_death_point
+        description: Sudden-death tie point sentinel (99 = none).
+        data_tests:
+          - not_null
+      - name: p1_league_player_id
+        description: Raw home player league_player_id.
+        data_tests:
+          - not_null
+      - name: p1_canonical_ttbl_player_id
+        description: Canonical intra-TTBL person UUID for home player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_player_identity')
+                field: canonical_ttbl_player_id
+      - name: p1_source_player_sk
+        description: Permanent TTBL surrogate key for home player.
+        data_tests:
+          - not_null
+      - name: p1_player_sk
+        description: Unified warehouse player surrogate key for home player.
+        data_tests:
+          - not_null
+      - name: p1_ittf_id
+        description: Reconciled ITTF/WTT player ID for home player (NULL when TTBL-only).
+      - name: p1_player_name
+        description: Display name for home player (WTT canonical name when matched, else TTBL).
+        data_tests:
+          - not_null
+      - name: p1_country_code
+        description: IOC/ITTF 3-letter country code for home player.
+        data_tests:
+          - not_null
+      - name: p2_league_player_id
+        description: Raw away player league_player_id.
+        data_tests:
+          - not_null
+      - name: p2_canonical_ttbl_player_id
+        description: Canonical intra-TTBL person UUID for away player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_player_identity')
+                field: canonical_ttbl_player_id
+      - name: p2_source_player_sk
+        description: Permanent TTBL surrogate key for away player.
+        data_tests:
+          - not_null
+      - name: p2_player_sk
+        description: Unified warehouse player surrogate key for away player.
+        data_tests:
+          - not_null
+      - name: p2_ittf_id
+        description: Reconciled ITTF/WTT player ID for away player (NULL when TTBL-only).
+      - name: p2_player_name
+        description: Display name for away player (WTT canonical name when matched, else TTBL).
+        data_tests:
+          - not_null
+      - name: p2_country_code
+        description: IOC/ITTF 3-letter country code for away player.
+        data_tests:
+          - not_null
+      - name: result_code
+        description: Resolved result code referencing seeds.result_types.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('result_types')
+                field: result_code
+      - name: result_type
+        description: Canonical match result classification from seeds.result_types.
+        data_tests:
+          - not_null
+      - name: is_default_result
+        description: True when rubber ended via walkover or retirement (WO/RET).
+        data_tests:
+          - not_null
+      - name: has_result
+        description: True when result_type is not no_score.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Winning side (1 = Home/p1, 2 = Away/p2).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: defaulting_side
+        description: Defaulting side (1 or 2) when is_default_result is true (NULL otherwise).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: has_score_anomaly
+        description: True when a played rubber has an overall-vs-game score mismatch or format violation.
+        data_tests:
+          - not_null
+      - name: has_invalid_game_score
+        description: True when at least one unpacked game row has is_valid_game_score = false.
+        data_tests:
+          - not_null
+      - name: is_rating_eligible
+        description: True when the rubber is eligible for Glicko-2 ratings (played without anomalies).
+        data_tests:
+          - not_null
+      - name: overall_score_raw
+        description: Raw upstream home_sets-away_sets string before overrides.
+        data_tests:
+          - not_null
+      - name: games_won_p1
+        description: Sets won by home player on played rubbers (NULL on defaults).
+      - name: games_won_p2
+        description: Sets won by away player on played rubbers (NULL on defaults).
+      - name: points_won_p1
+        description: Total points won by home player summed from int_ttbl_senior_singles_games (NULL on defaults or omitted sets).
+      - name: points_won_p2
+        description: Total points won by away player summed from int_ttbl_senior_singles_games (NULL on defaults or omitted sets).
+      - name: derived_games_p1
+        description: Sets won by home player derived from int_ttbl_senior_singles_games (nullable).
+      - name: derived_games_p2
+        description: Sets won by away player derived from int_ttbl_senior_singles_games (nullable).
+      - name: p1_timeout
+        description: Home timeout count from stg_ttbl__rubbers.
+      - name: p2_timeout
+        description: Away timeout count from stg_ttbl__rubbers.
+      - name: p1_card_y
+        description: Home yellow card count from stg_ttbl__rubbers.
+      - name: p2_card_y
+        description: Away yellow card count from stg_ttbl__rubbers.
+      - name: p1_card_yr1
+        description: Home first yellow-red card count (0 or 1).
+      - name: p2_card_yr1
+        description: Away first yellow-red card count (0 or 1).
+      - name: p1_card_yr2
+        description: Home second yellow-red card count (0 or more).
+      - name: p2_card_yr2
+        description: Away second yellow-red card count (0 or more).
