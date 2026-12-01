@@ -100,7 +100,7 @@ models:
       - name: dob
         description: Date of birth decoded in UTC from Unix-second birthday (supports pre-1970).
       - name: nationality
-        description: Primary 3-letter country code (e.g. GER, SWE).
+        description: Primary ISO-3166 alpha-3 country code from TTBL (e.g. DEU, SWE).
         data_tests:
           - not_null
       - name: nationality_secondary

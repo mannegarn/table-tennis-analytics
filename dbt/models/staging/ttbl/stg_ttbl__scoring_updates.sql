@@ -25,7 +25,9 @@ with deduped_games as (
             end
         ) with ordinality as gm (value, ord)
     inner join {{ ref('stg_ttbl__rubbers') }} as r
-        on r.rubber_id = nullif(btrim(gm.value ->> 'id'), '')
+        on
+            m.match_id = r.match_id
+            and nullif(btrim(gm.value ->> 'id'), '') = r.rubber_id
     where jsonb_typeof(gm.value) = 'object'
     order by
         r.rubber_id asc,

@@ -54,12 +54,12 @@ base as (
         t.home_team_name,
         t.away_team_name,
         'best_of_5'::text as match_format,
-        5::smallint as best_of,
-        null::smallint as scheduled_games,
+        5::integer as best_of,
+        null::integer as scheduled_games,
         'games_won'::text as scoring_rule,
-        11::smallint as max_points_per_game,
-        2::smallint as advantage_per_game,
-        99::smallint as sudden_death_point,
+        11::integer as max_points_per_game,
+        2::integer as advantage_per_game,
+        99::integer as sudden_death_point,
         r.home_player_1_id as p1_league_player_id,
         p1m.canonical_ttbl_player_id as p1_canonical_ttbl_player_id,
         p1i.source_player_sk as p1_source_player_sk,
@@ -133,6 +133,7 @@ classified as (
         rt.is_rating_eligible as result_type_rating_eligible,
         (rt.result_type <> 'no_score') as has_result,
         case
+            when rt.result_type in ('draw', 'no_score') then null::smallint
             when b.resolved_games_p1 > b.resolved_games_p2 then 1::smallint
             when b.resolved_games_p2 > b.resolved_games_p1 then 2::smallint
         end as winner_side,

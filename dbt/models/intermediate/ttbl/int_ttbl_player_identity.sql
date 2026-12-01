@@ -69,7 +69,9 @@ direct_ittf_matches as (
         w.ittf_id
     from ttbl_players as t
     inner join {{ ref('wtt__dim_players') }} as w
-        on t.wtt_id = w.ittf_id
+        on
+            t.wtt_id = w.ittf_id
+            and coalesce(w.gender, 'M') = 'M'
 ),
 
 exact_auto_matches as (

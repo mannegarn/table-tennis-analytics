@@ -1,0 +1,36 @@
+{{ config(
+    alias='dim_players',
+    materialized='table',
+    post_hook="analyze {{ this }}",
+) }}
+
+-- TTBL players dimension (1 row per compiled TTBL human, 156 rows), keyed on
+-- unified player_sk (matching WTT's player_sk when reconciled to ittf_id, or
+-- falling back to source_player_sk for TTBL-only players).
+select
+    i.player_sk,
+    i.source_player_sk,
+    p.canonical_ttbl_player_id,
+    i.ittf_id,
+    coalesce(i.wtt_player_name, p.full_name) as player_name,
+    p.first_name as player_given_name,
+    p.last_name as player_family_name,
+    coalesce(i.wtt_country_code, i.ttbl_country_code_ioc) as country_code,
+    null::text as country_name,
+    coalesce(i.wtt_organization_code, i.ttbl_country_code_ioc) as organization_code,
+    null::text as organization_name,
+    coalesce(i.wtt_dob, p.dob) as dob,
+    p.gender,
+    p.hand,
+    p.grip,
+    null::text as style,
+    null::text as head_shot,
+    i.is_wtt_matched as has_wtt_profile,
+    i.match_method,
+    p.latest_role,
+    p.latest_team_name,
+    p.latest_qttr_value,
+    p.latest_outfitter_company
+from {{ ref('int_ttbl_players') }} as p
+inner join {{ ref('int_ttbl_player_identity') }} as i
+    on p.canonical_ttbl_player_id = i.canonical_ttbl_player_id

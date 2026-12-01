@@ -2,19 +2,14 @@
 
 -- Surface any new intra-TTBL duplicate permanent_player_ids introduced in future
 -- seasons by flagging distinct canonical_ttbl_player_ids that share either the
--- same sorted lowercase name tokens or the same (dob, nationality).
+-- same folded sorted name tokens or the same (dob, nationality).
 with normalized as (
     select
         canonical_ttbl_player_id,
         full_name,
         dob,
         nationality,
-        (
-            select string_agg(tok, ' ' order by tok asc)
-            from unnest(
-                regexp_split_to_array(lower(btrim(full_name)), '\s+')
-            ) as tok
-        ) as sorted_name_tokens
+        {{ normalize_player_name_tokens('full_name') }} as sorted_name_tokens
     from {{ ref('int_ttbl_players') }}
 )
 

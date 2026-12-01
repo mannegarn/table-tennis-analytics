@@ -144,7 +144,7 @@ deduped_rubbers as (
     order by
         r.match_id asc,
         r.rubber_index asc,
-        (r.game_state = 'Finished') desc,
+        coalesce(r.game_state = 'Finished', false) desc,
         (coalesce(r.home_sets, 0) + coalesce(r.away_sets, 0)) desc,
         r.scoring_updates_count desc,
         r.game_ord asc

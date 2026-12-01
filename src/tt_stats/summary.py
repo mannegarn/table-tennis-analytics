@@ -30,6 +30,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "intermediate_ttbl",
     "marts_wtt",
     "marts_ittf",
+    "marts_ttbl",
     "marts",
     "analytics",
     "seeds",

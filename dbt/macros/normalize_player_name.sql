@@ -6,11 +6,11 @@
                 btrim(
                     regexp_replace(
                         translate(
-                            lower(btrim({{ expr }})),
-                            'áàâãäåāăąçćčďéèêëēĕėęěğíìîïĩīĭįıłńñňóòôõöøōŏőŕřśšşťúùûüũūŭůűųýÿźżž',
-                            'aaaaaaaaacccdeeeeeeeeegiiiiiiiiilnnnooooooooorrssstuuuuuuuuuuyyzzz'
+                            replace(lower(btrim({{ expr }})), 'ß', 'ss'),
+                            'áàâãäåāăąçćčďđéèêëēĕėęěğíìîïĩīĭįıłńñňóòôõöøōŏőŕřśšşșťțúùûüũūŭůűųýÿźżž',
+                            'aaaaaaaaacccddeeeeeeeeegiiiiiiiiilnnnooooooooorrssssttuuuuuuuuuuyyzzz'
                         ),
-                        '[-''.]',
+                        '[-''.–—’‘]',
                         ' ',
                         'g'
                     )

@@ -54,6 +54,7 @@ latest_row as (
     order by
         canonical_ttbl_player_id asc,
         season desc,
+        (permanent_player_id = canonical_ttbl_player_id) desc,
         is_redirected_profile asc,
         fetched_at desc,
         league_player_id asc

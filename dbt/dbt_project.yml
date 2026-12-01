@@ -3,7 +3,7 @@
 # Models are organized layer-first, then source-second:
 #   models/staging/wtt, models/staging/ittf, models/staging/ttbl
 #   models/intermediate, models/intermediate/ttbl
-#   models/marts/wtt, models/marts/ittf, models/marts/core
+#   models/marts/wtt, models/marts/ittf, models/marts/ttbl, models/marts/core
 #
 # Heavy WTT JSONB staging models stay materialized as tables.
 
@@ -46,6 +46,9 @@ models:
       ittf:
         +schema: marts_ittf
         +materialized: view
+      ttbl:
+        +schema: marts_ttbl
+        +materialized: table
       core:
         +schema: marts
         +materialized: view

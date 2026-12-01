@@ -1,0 +1,435 @@
+version: 2
+
+models:
+  - name: ttbl__dim_events
+    description: >
+      TTBL season-level events dimension (1 row per TTBL season, 2022-2023
+      through 2026-2027), mirroring marts_wtt.dim_events for unified marts.
+    columns:
+      - name: event_sk
+        description: Deterministic 60-bit surrogate key hashed from 'ttbl' and season.
+        data_tests:
+          - unique
+          - not_null
+      - name: source_system
+        description: Source system identifier ('ttbl').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ttbl"]
+      - name: source_event_id
+        description: Natural TTBL season identifier (e.g. 2024-2025).
+        data_tests:
+          - unique
+          - not_null
+      - name: event_name
+        description: Display name for the TTBL season (e.g. 'TTBL 2024-2025').
+        data_tests:
+          - not_null
+      - name: event_type
+        description: Competition category ('National League').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["National League"]
+      - name: event_tier_name
+        description: League division tier ('1. Bundesliga').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["1. Bundesliga"]
+      - name: event_year
+        description: Calendar start year of the season (e.g. 2024 for 2024-2025).
+        data_tests:
+          - not_null
+      - name: start_date
+        description: First scheduled tie date in the season.
+        data_tests:
+          - not_null
+      - name: end_date
+        description: Last scheduled tie date in the season.
+        data_tests:
+          - not_null
+      - name: duration_days
+        description: Inclusive season duration in days.
+        data_tests:
+          - not_null
+      - name: country
+        description: Host country ('Germany').
+        data_tests:
+          - not_null
+      - name: city
+        description: Host city (NULL for multi-city national league).
+      - name: continent_code
+        description: Host continent slug ('europe').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["europe"]
+      - name: ball_sponsor
+        description: Season official ball sponsor (NULL until tracked).
+      - name: table_sponsor
+        description: Season official table sponsor (NULL until tracked).
+      - name: has_matches
+        description: True when ties/matches exist for the season.
+        data_tests:
+          - not_null
+      - name: has_match_details
+        description: True when at least one tie has a matches_raw detail payload.
+        data_tests:
+          - not_null
+      - name: has_commentary
+        description: False (TTBL uses scoring_updates rather than WTT commentary).
+        data_tests:
+          - not_null
+      - name: has_sponsors
+        description: False until TTBL season equipment sponsors are tracked.
+        data_tests:
+          - not_null
+
+  - name: ttbl__dim_players
+    description: >
+      TTBL players dimension (1 row per compiled TTBL human, 156 rows), keyed on
+      unified player_sk (matching WTT player_sk when reconciled to ittf_id, else
+      TTBL source_player_sk).
+    columns:
+      - name: player_sk
+        description: Unified deterministic 60-bit player surrogate key (primary key).
+        data_tests:
+          - unique
+          - not_null
+      - name: source_player_sk
+        description: Permanent deterministic TTBL surrogate key hashed from ('ttbl', canonical_ttbl_player_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: canonical_ttbl_player_id
+        description: Canonical intra-TTBL person UUID.
+        data_tests:
+          - unique
+          - not_null
+      - name: ittf_id
+        description: Reconciled ITTF/WTT player ID (NULL for TTBL-only players).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('wtt__dim_players')
+                field: ittf_id
+      - name: player_name
+        description: Canonical display name (WTT name when matched, else TTBL full_name).
+        data_tests:
+          - not_null
+      - name: player_given_name
+        description: Given name from latest TTBL profile.
+        data_tests:
+          - not_null
+      - name: player_family_name
+        description: Family name from latest TTBL profile.
+        data_tests:
+          - not_null
+      - name: country_code
+        description: IOC/ITTF 3-letter country code (WTT country_code when matched, else mapped TTBL IOC code).
+        data_tests:
+          - not_null
+      - name: country_name
+        description: Country display name (populated on unified marts merge).
+      - name: organization_code
+        description: Represented association 3-letter IOC/ITTF code.
+        data_tests:
+          - not_null
+      - name: organization_name
+        description: Represented association display name (populated on unified marts merge).
+      - name: dob
+        description: Date of birth (WTT DOB when matched, else latest non-null TTBL DOB).
+      - name: gender
+        description: Player gender ('M' for men's TTBL Bundesliga).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M"]
+      - name: hand
+        description: Playing hand from TTBL profile (Right, Left, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Right", "Left"]
+      - name: grip
+        description: Normalized racket grip from TTBL profile (Shakehand, Penhold, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Shakehand", "Penhold"]
+      - name: style
+        description: Playing style (NULL in TTBL source; merged from ITTF/overrides in unified marts).
+      - name: head_shot
+        description: Relative player portrait URL from TTBL profile.
+      - name: has_wtt_profile
+        description: True when reconciled to a marts_wtt.dim_players record.
+        data_tests:
+          - not_null
+      - name: match_method
+        description: Cross-source reconciliation provenance from int_ttbl_player_identity.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["manual_override", "ittf_id", "exact_name_country_dob", "source_only"]
+      - name: latest_role
+        description: Latest TTBL roster role (Player or Coach).
+      - name: latest_team_name
+        description: Latest TTBL club display name.
+      - name: latest_qttr_value
+        description: Latest non-null German QTTR rating.
+      - name: latest_outfitter_company
+        description: Latest non-null equipment sponsor brand.
+
+  - name: ttbl__dim_matches
+    description: >
+      Master TTBL match dimension covering all deduplicated TTBL rubbers (singles
+      and doubles, Finished and Inactive), mirroring marts_wtt.dim_matches.
+    columns:
+      - name: match_sk
+        description: Deterministic 60-bit surrogate key hashed from ('ttbl', season, rubber_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: event_sk
+        description: Foreign key to ttbl__dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ttbl__dim_events')
+                field: event_sk
+      - name: source_system
+        description: Source system identifier ('ttbl').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ttbl"]
+      - name: source_event_id
+        description: TTBL season identifier (e.g. 2024-2025).
+        data_tests:
+          - not_null
+      - name: document_code
+        description: Upstream TTBL rubber UUID (rubber_id).
+        data_tests:
+          - not_null
+      - name: parent_document_code
+        description: Parent TTBL team-tie UUID (match_id).
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: Rubber slot order within the team tie (1..5).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+      - name: discipline
+        description: Rubber discipline (singles or doubles).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles"]
+      - name: is_team_rubber
+        description: Always true for TTBL club-tie rubbers.
+        data_tests:
+          - not_null
+      - name: gender_category
+        description: Competition gender category ('men').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men"]
+      - name: age_category
+        description: Age category ('senior').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["senior"]
+      - name: raw_round_token
+        description: Normalized raw round token (GD01..GD22, SFNL, FNL-).
+        data_tests:
+          - not_null
+      - name: round_code
+        description: Canonical round code (LEAGUE, SF, or F).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["LEAGUE", "SF", "F"]
+      - name: round_stage
+        description: Canonical round stage (league or knockout).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["league", "knockout"]
+      - name: round_order
+        description: Numeric progression order (20, 80, 90).
+        data_tests:
+          - not_null
+      - name: start_date_utc
+        description: Tie start timestamp in UTC.
+        data_tests:
+          - not_null
+      - name: start_date_local
+        description: Tie start timestamp in Europe/Berlin.
+        data_tests:
+          - not_null
+      - name: result_status
+        description: Match status (OFFICIAL for Finished rubbers, INACTIVE for unplayed dead rubbers).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["OFFICIAL", "INACTIVE"]
+
+  - name: ttbl__fct_senior_singles_matches
+    description: >
+      Clean TTBL senior singles match fact table (1 row per Finished singles rubber,
+      2,134 rows), mirroring marts_wtt.fct_senior_singles_matches per ADR 0013.
+    columns:
+      - name: match_sk
+        description: Foreign key to ttbl__dim_matches.match_sk (primary key).
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ttbl__dim_matches')
+                field: match_sk
+      - name: event_sk
+        description: Foreign key to ttbl__dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ttbl__dim_events')
+                field: event_sk
+      - name: source_system
+        description: Source system identifier ('ttbl').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ttbl"]
+      - name: p1_player_sk
+        description: Unified surrogate key for home player referencing ttbl__dim_players.player_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ttbl__dim_players')
+                field: player_sk
+      - name: p1_source_player_sk
+        description: Permanent TTBL surrogate key for home player.
+        data_tests:
+          - not_null
+      - name: p2_player_sk
+        description: Unified surrogate key for away player referencing ttbl__dim_players.player_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ttbl__dim_players')
+                field: player_sk
+      - name: p2_source_player_sk
+        description: Permanent TTBL surrogate key for away player.
+        data_tests:
+          - not_null
+      - name: winner_player_sk
+        description: Unified surrogate key for winning player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ttbl__dim_players')
+                field: player_sk
+      - name: loser_player_sk
+        description: Unified surrogate key for losing player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ttbl__dim_players')
+                field: player_sk
+      - name: defaulting_player_sk
+        description: Unified surrogate key for defaulting player on WO/RET rubbers (NULL otherwise).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('ttbl__dim_players')
+                field: player_sk
+      - name: result_type
+        description: Canonical result classification (played, walkover, retired).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["played", "walkover", "retired"]
+      - name: is_rating_eligible
+        description: True when match is eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null
+
+  - name: ttbl__fct_senior_singles_games
+    description: >
+      Clean TTBL senior singles per-set fact table (1 row per played set, 8,284 rows),
+      mirroring marts_wtt.fct_senior_singles_games per ADR 0013.
+    columns:
+      - name: match_sk
+        description: Foreign key to ttbl__fct_senior_singles_matches.match_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ttbl__fct_senior_singles_matches')
+                field: match_sk
+      - name: game_number
+        description: 1-based set number within the rubber (1..5).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+      - name: p1_points
+        description: Home player points in the set.
+        data_tests:
+          - not_null
+      - name: p2_points
+        description: Away player points in the set.
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Unsigned point margin in the set.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Set winner (1 = Home/p1, 2 = Away/p2).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: is_valid_game_score
+        description: Always true (100% standard 11-point win-by-2 scores).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true]
+                quote: false
