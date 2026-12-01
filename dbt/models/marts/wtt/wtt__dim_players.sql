@@ -146,7 +146,7 @@ select
     p.country_name,
     p.organization_code,
     p.organization_name,
-    p.dob,
+    coalesce(p.dob, o.dob) as dob,
     p.gender,
     coalesce(nullif(btrim(o.hand), ''), p.normalized_hand, i.hand) as hand,
     coalesce(nullif(btrim(o.grip), ''), p.normalized_grip, i.grip) as grip,
@@ -157,4 +157,6 @@ from all_players as p
 left join {{ ref('ittf__dim_player_profiles') }} as i
     on p.player_id = i.player_id
 left join {{ ref('player_profile_overrides') }} as o
-    on p.player_id::text = o.ittf_id
+    on
+        p.player_id::text = nullif(btrim(o.ittf_id), '')
+        and nullif(btrim(o.ittf_id), '') is not null

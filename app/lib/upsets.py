@@ -38,12 +38,17 @@ def attach_prior_match_counts(ratings: pl.DataFrame) -> pl.DataFrame:
             pl.lit(0, dtype=pl.Int64).alias("p2_prior_matches"),
         )
 
+    has_seq = "rating_seq" in ratings.columns
+    seq_expr: list[pl.Expr] = [pl.col("rating_seq").cast(pl.Int64)] if has_seq else []
+    sort_cols = ["rating_seq", "match_sk"] if has_seq else ["rating_date", "match_sk"]
+
     appearances = pl.concat(
         [
             ratings.select(
                 pl.col("match_sk").cast(pl.Int64),
                 pl.col("gender_category").cast(pl.String),
                 pl.col("rating_date").cast(pl.Date),
+                *seq_expr,
                 pl.col("p1_player_sk").cast(pl.Int64).alias("player_sk"),
                 pl.lit(1, dtype=pl.Int8).alias("_side"),
             ),
@@ -51,12 +56,13 @@ def attach_prior_match_counts(ratings: pl.DataFrame) -> pl.DataFrame:
                 pl.col("match_sk").cast(pl.Int64),
                 pl.col("gender_category").cast(pl.String),
                 pl.col("rating_date").cast(pl.Date),
+                *seq_expr,
                 pl.col("p2_player_sk").cast(pl.Int64).alias("player_sk"),
                 pl.lit(2, dtype=pl.Int8).alias("_side"),
             ),
         ],
         how="vertical",
-    ).sort(["rating_date", "match_sk"], nulls_last=False)
+    ).sort(sort_cols, nulls_last=False)
 
     counted = appearances.with_columns(
         pl.int_range(0, pl.len(), dtype=pl.Int64)

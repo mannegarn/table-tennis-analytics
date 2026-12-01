@@ -333,3 +333,58 @@ def test_all_dim_players_org_codes_map_to_continent() -> None:
 
     lb = build_glicko_leaderboard(_sample_ratings(), _sample_players(), gender="women")
     assert lb["continent"].to_list() == ["Asia", "Asia"]
+    assert flag_url_for_code("COM") == "https://flagcdn.com/w40/km.png"
+    assert continent_for_code("COM") == "Africa"
+
+
+def test_rating_seq_breaks_same_day_match_sk_ties() -> None:
+    """When two same-day matches have inverted match_sk, rating_seq determines order."""
+    same_day = date(2025, 11, 9)
+    ratings = pl.DataFrame(
+        {
+            "match_sk": [900, 100],
+            "event_sk": [10, 10],
+            "gender_category": ["women", "women"],
+            "rating_date": [same_day, same_day],
+            "rating_seq": [1, 2],
+            "p1_player_sk": [1, 1],
+            "p2_player_sk": [3, 3],
+            "p1_pre_rating": [1500.0, 1650.0],
+            "p1_pre_rd": [350.0, 220.0],
+            "p1_pre_vol": [0.06, 0.06],
+            "p1_post_rating": [1650.0, 1580.0],
+            "p1_post_rd": [220.0, 190.0],
+            "p1_post_vol": [0.06, 0.06],
+            "p2_pre_rating": [1500.0, 1350.0],
+            "p2_pre_rd": [350.0, 220.0],
+            "p2_pre_vol": [0.06, 0.06],
+            "p2_post_rating": [1350.0, 1420.0],
+            "p2_post_rd": [220.0, 190.0],
+            "p2_post_vol": [0.06, 0.06],
+            "p1_expected_win_prob": [0.50, 0.78],
+            "p1_actual_score": [1.0, 0.0],
+        }
+    )
+    players = _sample_players()
+    events = pl.DataFrame({"event_sk": [10], "event_name": ["TTBL 2025-26"]})
+    matches = pl.DataFrame(
+        {
+            "match_sk": [900, 100],
+            "round_code": ["LEAGUE", "LEAGUE"],
+            "games_won_p1": [3, 1],
+            "games_won_p2": [1, 3],
+        }
+    )
+
+    lb = build_glicko_leaderboard(ratings, players, gender="women")
+    alice = lb.filter(pl.col("player_sk") == 1).row(0, named=True)
+    # Match 100 (rating_seq=2) is chronologically last even though match_sk 100 < 900.
+    assert alice["rating"] == pytest.approx(1580.0)
+    assert alice["rd"] == pytest.approx(190.0)
+
+    hist = build_player_rating_history(ratings, players, events, matches, [1])
+    assert hist["match_sk"].to_list() == [900, 100]
+
+    h2h = build_head_to_head(ratings, players, events, matches, 1, 3)
+    assert h2h.p1_rating == pytest.approx(1580.0)
+    assert h2h.matches_df["match_sk"].to_list() == [100, 900]

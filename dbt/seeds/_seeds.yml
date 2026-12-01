@@ -130,19 +130,28 @@ seeds:
 
   - name: player_profile_overrides
     description: >
-      User-maintained manual overrides for players missing hand, grip, or style
-      in marts_wtt.dim_players. Synced from the warehouse via
+      Unified user-maintained manual overrides for players missing hand, grip,
+      or style across WTT, TTBL, and future leagues. ITTF-registered players key
+      on ittf_id; non-ITTF league-only players leave ittf_id blank and key on
+      (source_system, source_player_id). Synced from the warehouse via
       tt-player-profile-overrides-sync without overwriting manual edits.
     columns:
       - name: ittf_id
-        description: Natural ITTF/WTT player identifier stored as text.
+        description: Natural ITTF/WTT player identifier stored as text (nullable for non-ITTF league-only players).
         data_tests:
-          - not_null
-          - unique
+          - unique:
+              config:
+                where: "ittf_id is not null"
+      - name: source_system
+        description: Source system key for non-ITTF league-only players (e.g. ttbl); NULL for ITTF-keyed rows.
+      - name: source_player_id
+        description: Canonical player identifier within source_system for non-ITTF league-only players; NULL for ITTF-keyed rows.
       - name: player_name
-        description: Full player display name from marts_wtt.dim_players for reference while editing.
+        description: Full player display name from marts.dim_players for reference while editing.
+      - name: country_code
+        description: IOC/ITTF 3-letter country or association code for reference while editing (nullable).
       - name: dob
-        description: Player date of birth from marts_wtt.dim_players for reference while editing (nullable).
+        description: Player date of birth for reference while editing and backfilling missing warehouse DOBs (nullable).
       - name: hand
         description: Manual playing hand override (Left, Right, or NULL).
         data_tests:

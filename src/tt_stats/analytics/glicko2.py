@@ -176,25 +176,27 @@ _RATING_VALUE_COLUMNS = (
 
 COPY_MATCH_RATINGS_SQL = (
     "COPY analytics.fct_glicko_match_ratings ("
-    "match_sk, event_sk, gender_category, rating_date, p1_player_sk, p2_player_sk, "
-    f"{_RATING_VALUE_COLUMNS}) FROM STDIN"
+    "match_sk, event_sk, gender_category, rating_date, rating_seq, "
+    f"p1_player_sk, p2_player_sk, {_RATING_VALUE_COLUMNS}) FROM STDIN"
 )
 
 COPY_TABLE_TYPE_MATCH_RATINGS_SQL = (
     "COPY analytics.fct_table_type_glicko_match_ratings ("
-    "match_sk, event_sk, gender_category, table_group, rating_date, "
+    "match_sk, event_sk, gender_category, table_group, rating_date, rating_seq, "
     f"p1_player_sk, p2_player_sk, {_RATING_VALUE_COLUMNS}) FROM STDIN"
 )
 
 COPY_SET_RATINGS_SQL = (
     "COPY analytics.fct_glicko_set_ratings ("
-    "match_sk, event_sk, gender_category, rating_date, p1_player_sk, p2_player_sk, "
+    "match_sk, event_sk, gender_category, rating_date, rating_seq, "
+    "p1_player_sk, p2_player_sk, "
     f"games_won_p1, games_won_p2, {_RATING_VALUE_COLUMNS}) FROM STDIN"
 )
 
 COPY_POINT_RATINGS_SQL = (
     "COPY analytics.fct_glicko_point_ratings ("
-    "match_sk, event_sk, gender_category, rating_date, p1_player_sk, p2_player_sk, "
+    "match_sk, event_sk, gender_category, rating_date, rating_seq, "
+    "p1_player_sk, p2_player_sk, "
     f"points_won_p1, points_won_p2, {_RATING_VALUE_COLUMNS}) FROM STDIN"
 )
 
@@ -355,6 +357,7 @@ class MatchRatingRow:
     event_sk: int
     gender_category: str
     rating_date: date | None
+    rating_seq: int
     p1_player_sk: int
     p2_player_sk: int
     p1_pre_rating: float
@@ -379,6 +382,7 @@ class MatchRatingRow:
             self.event_sk,
             self.gender_category,
             self.rating_date,
+            self.rating_seq,
             self.p1_player_sk,
             self.p2_player_sk,
             *_rating_tail_tuple(self),
@@ -408,6 +412,7 @@ class TableTypeMatchRatingRow:
     gender_category: str
     table_group: str
     rating_date: date | None
+    rating_seq: int
     p1_player_sk: int
     p2_player_sk: int
     p1_pre_rating: float
@@ -433,6 +438,7 @@ class TableTypeMatchRatingRow:
             self.gender_category,
             self.table_group,
             self.rating_date,
+            self.rating_seq,
             self.p1_player_sk,
             self.p2_player_sk,
             *_rating_tail_tuple(self),
@@ -461,6 +467,7 @@ class SetMatchRatingRow:
     event_sk: int
     gender_category: str
     rating_date: date | None
+    rating_seq: int
     p1_player_sk: int
     p2_player_sk: int
     games_won_p1: int
@@ -487,6 +494,7 @@ class SetMatchRatingRow:
             self.event_sk,
             self.gender_category,
             self.rating_date,
+            self.rating_seq,
             self.p1_player_sk,
             self.p2_player_sk,
             self.games_won_p1,
@@ -517,6 +525,7 @@ class PointMatchRatingRow:
     event_sk: int
     gender_category: str
     rating_date: date | None
+    rating_seq: int
     p1_player_sk: int
     p2_player_sk: int
     points_won_p1: int
@@ -543,6 +552,7 @@ class PointMatchRatingRow:
             self.event_sk,
             self.gender_category,
             self.rating_date,
+            self.rating_seq,
             self.p1_player_sk,
             self.p2_player_sk,
             self.points_won_p1,
@@ -750,7 +760,7 @@ def _replay_glicko2_ratings[M: _ReplayableMatch, R](
     *,
     score_fn: Callable[[M], float],
     row_builder: Callable[
-        [M, PlayerState, PlayerState, PlayerState, PlayerState, float, float], R
+        [M, int, PlayerState, PlayerState, PlayerState, PlayerState, float, float], R
     ],
 ) -> tuple[list[R], int]:
     """Replay chronological matches through Glicko-2 using ``score_fn``."""
@@ -772,6 +782,7 @@ def _replay_glicko2_ratings[M: _ReplayableMatch, R](
         return match.gender_category if config.separate_gender_pools else "all"
 
     idx = 0
+    seq = 0
     total = len(matches)
     while idx < total:
         first = matches[idx]
@@ -824,6 +835,7 @@ def _replay_glicko2_ratings[M: _ReplayableMatch, R](
             rated_players.add(pid)
 
         for m in batch:
+            seq += 1
             p1_pre = pre_states[m.p1_player_sk]
             p2_pre = pre_states[m.p2_player_sk]
             p1_post = post_states[m.p1_player_sk]
@@ -837,6 +849,7 @@ def _replay_glicko2_ratings[M: _ReplayableMatch, R](
             output.append(
                 row_builder(
                     m,
+                    seq,
                     p1_pre,
                     p1_post,
                     p2_pre,
@@ -851,6 +864,7 @@ def _replay_glicko2_ratings[M: _ReplayableMatch, R](
 
 def _build_match_rating_row(
     m: MatchInput,
+    rating_seq: int,
     p1_pre: PlayerState,
     p1_post: PlayerState,
     p2_pre: PlayerState,
@@ -863,6 +877,7 @@ def _build_match_rating_row(
         event_sk=m.event_sk,
         gender_category=m.gender_category,
         rating_date=m.rating_date,
+        rating_seq=rating_seq,
         p1_player_sk=m.p1_player_sk,
         p2_player_sk=m.p2_player_sk,
         **_rating_kwargs(p1_pre, p1_post, p2_pre, p2_post, win_prob, p1_score),
@@ -871,6 +886,7 @@ def _build_match_rating_row(
 
 def _build_set_rating_row(
     m: SetMatchInput,
+    rating_seq: int,
     p1_pre: PlayerState,
     p1_post: PlayerState,
     p2_pre: PlayerState,
@@ -883,6 +899,7 @@ def _build_set_rating_row(
         event_sk=m.event_sk,
         gender_category=m.gender_category,
         rating_date=m.rating_date,
+        rating_seq=rating_seq,
         p1_player_sk=m.p1_player_sk,
         p2_player_sk=m.p2_player_sk,
         games_won_p1=m.games_won_p1,
@@ -893,6 +910,7 @@ def _build_set_rating_row(
 
 def _build_point_rating_row(
     m: PointMatchInput,
+    rating_seq: int,
     p1_pre: PlayerState,
     p1_post: PlayerState,
     p2_pre: PlayerState,
@@ -905,6 +923,7 @@ def _build_point_rating_row(
         event_sk=m.event_sk,
         gender_category=m.gender_category,
         rating_date=m.rating_date,
+        rating_seq=rating_seq,
         p1_player_sk=m.p1_player_sk,
         p2_player_sk=m.p2_player_sk,
         points_won_p1=m.points_won_p1,
@@ -990,6 +1009,7 @@ def compute_table_type_glicko2_ratings(
                     gender_category=row.gender_category,
                     table_group=group,
                     rating_date=row.rating_date,
+                    rating_seq=row.rating_seq,
                     p1_player_sk=row.p1_player_sk,
                     p2_player_sk=row.p2_player_sk,
                     p1_pre_rating=row.p1_pre_rating,

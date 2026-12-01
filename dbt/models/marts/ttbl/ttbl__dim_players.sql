@@ -6,7 +6,8 @@
 
 -- TTBL players dimension (1 row per compiled TTBL human, 156 rows), keyed on
 -- unified player_sk (matching WTT's player_sk when reconciled to ittf_id, or
--- falling back to source_player_sk for TTBL-only players).
+-- falling back to source_player_sk for TTBL-only players). Applies TTBL-keyed
+-- manual overrides from seeds.player_profile_overrides cleanly.
 select
     i.player_sk,
     i.source_player_sk,
@@ -19,11 +20,11 @@ select
     null::text as country_name,
     coalesce(i.wtt_organization_code, i.ttbl_country_code_ioc) as organization_code,
     null::text as organization_name,
-    coalesce(i.wtt_dob, p.dob) as dob,
+    coalesce(i.wtt_dob, p.dob, o.dob) as dob,
     p.gender,
-    p.hand,
-    p.grip,
-    null::text as style,
+    coalesce(nullif(btrim(o.hand), ''), p.hand) as hand,
+    coalesce(nullif(btrim(o.grip), ''), p.grip) as grip,
+    nullif(btrim(o.style), '') as style,
     null::text as head_shot,
     i.is_wtt_matched as has_wtt_profile,
     i.match_method,
@@ -34,3 +35,8 @@ select
 from {{ ref('int_ttbl_players') }} as p
 inner join {{ ref('int_ttbl_player_identity') }} as i
     on p.canonical_ttbl_player_id = i.canonical_ttbl_player_id
+left join {{ ref('player_profile_overrides') }} as o
+    on
+        nullif(btrim(o.ittf_id), '') is null
+        and lower(nullif(btrim(o.source_system), '')) = 'ttbl'
+        and nullif(btrim(o.source_player_id), '') = p.canonical_ttbl_player_id

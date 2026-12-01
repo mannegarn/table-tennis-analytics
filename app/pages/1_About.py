@@ -146,7 +146,9 @@ st.markdown(
     "[worldtabletennis.com](https://www.worldtabletennis.com)\n"
     "- **ITTF (International Table Tennis Federation):** "
     "[results.ittf.com](https://results.ittf.com)\n"
-    "- **Other leagues:** Coming soon."
+    "- **TTBL (German 1. Bundesliga):** "
+    "[ttbl.de](https://www.ttbl.de)\n"
+    "- **Other domestic leagues:** Coming soon."
 )
 
 

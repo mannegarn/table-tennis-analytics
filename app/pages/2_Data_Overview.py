@@ -35,8 +35,9 @@ st.title("Data Overview")
 st.caption(
     "Summary of the tournaments, matches, and players in this app. All analytics "
     "pages cover senior singles matches (including singles matches inside team "
-    "events) from WTT and ITTF tournaments. Doubles, youth, and para events are "
-    "not included yet, and domestic leagues are planned."
+    "events) from WTT, ITTF, and TTBL (German 1. Bundesliga) competitions. "
+    "Doubles, youth, and para events are not included yet, and additional "
+    "domestic leagues are planned."
 )
 
 if not data_files_exist():
@@ -140,9 +141,9 @@ if unknown_gender_players > 0:
         "unspecified gender, so Men + Women is slightly less than Total."
     )
 st.caption(
-    "Men's match counts are higher because open-entry tournaments (especially "
-    "WTT Feeder and Contender events) attract larger men's fields, so there "
-    "are more qualifying and group-stage matches."
+    "Men's match counts are higher because open-entry WTT events attract larger "
+    "men's fields (more qualifying and group-stage matches) and TTBL (German 1. "
+    "Bundesliga) is a men's league."
 )
 
 st.divider()

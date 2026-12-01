@@ -370,14 +370,28 @@ def build_yearly_matches_table(
     events: pl.DataFrame,
     senior_matches: pl.DataFrame,
 ) -> pl.DataFrame:
-    """Join senior singles matches to events and aggregate by year and gender."""
-    return (
-        senior_matches.join(
-            events.select("event_sk", "event_year"),
-            on="event_sk",
-            how="inner",
+    """Join senior singles matches to events and aggregate by match year and gender.
+
+    Uses ``start_date_utc`` year when available (so multi-year league seasons such
+    as TTBL 2024-25 bucket Jan-Jul matches under 2025), falling back to
+    ``events.event_year``.
+    """
+    joined = senior_matches.join(
+        events.select("event_sk", "event_year"),
+        on="event_sk",
+        how="inner",
+    )
+    if "start_date_utc" in joined.columns:
+        joined = joined.with_columns(
+            pl.coalesce(
+                [
+                    pl.col("start_date_utc").dt.year().cast(pl.Int64),
+                    pl.col("event_year").cast(pl.Int64),
+                ]
+            ).alias("event_year")
         )
-        .filter(pl.col("event_year").is_not_null())
+    return (
+        joined.filter(pl.col("event_year").is_not_null())
         .with_columns(
             pl.when(pl.col("gender_category") == "men")
             .then(pl.lit("Men"))

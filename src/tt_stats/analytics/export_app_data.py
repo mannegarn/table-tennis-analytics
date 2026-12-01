@@ -51,6 +51,7 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
         SELECT
             event_sk,
             source_event_id,
+            source_system,
             event_name,
             event_type,
             event_tier_name,
@@ -116,6 +117,7 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
         SELECT
             match_sk,
             event_sk,
+            source_system,
             is_team_rubber,
             p1_player_sk,
             p2_player_sk,
@@ -184,6 +186,7 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
             event_sk,
             gender_category,
             rating_date,
+            rating_seq,
             p1_player_sk,
             p2_player_sk,
             ROUND(p1_pre_rating::numeric, 2)::real AS p1_pre_rating,
@@ -203,7 +206,7 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
         FROM analytics.fct_glicko_match_ratings
         ORDER BY
             gender_category ASC,
-            rating_date ASC NULLS LAST,
+            rating_seq ASC,
             match_sk ASC
         """,
     ),
@@ -229,6 +232,7 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
             gender_category,
             table_group,
             rating_date,
+            rating_seq,
             p1_player_sk,
             p2_player_sk,
             ROUND(p1_pre_rating::numeric, 2)::real AS p1_pre_rating,
@@ -249,7 +253,7 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
         ORDER BY
             gender_category ASC,
             table_group ASC,
-            rating_date ASC NULLS LAST,
+            rating_seq ASC,
             match_sk ASC
         """,
     ),
@@ -261,6 +265,7 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
             event_sk,
             gender_category,
             rating_date,
+            rating_seq,
             p1_player_sk,
             p2_player_sk,
             games_won_p1::smallint AS games_won_p1,
@@ -282,7 +287,7 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
         FROM analytics.fct_glicko_set_ratings
         ORDER BY
             gender_category ASC,
-            rating_date ASC NULLS LAST,
+            rating_seq ASC,
             match_sk ASC
         """,
     ),
@@ -294,6 +299,7 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
             event_sk,
             gender_category,
             rating_date,
+            rating_seq,
             p1_player_sk,
             p2_player_sk,
             points_won_p1::smallint AS points_won_p1,
@@ -315,7 +321,7 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
         FROM analytics.fct_glicko_point_ratings
         ORDER BY
             gender_category ASC,
-            rating_date ASC NULLS LAST,
+            rating_seq ASC,
             match_sk ASC
         """,
     ),
@@ -324,8 +330,15 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
 
 LAST_COLLECTED_SQL = """
 SELECT MAX(finished_at) AS last_collected_at
-FROM ingest_wtt.ingest_runs
-WHERE status = 'succeeded'
+FROM (
+    SELECT finished_at
+    FROM ingest_wtt.ingest_runs
+    WHERE status = 'succeeded'
+    UNION ALL
+    SELECT finished_at
+    FROM ingest_ttbl.ingest_runs
+    WHERE status = 'succeeded'
+) AS runs
 """
 
 MARTS_BUILT_SQL = """
@@ -682,7 +695,7 @@ def export_all(settings: Settings, output_dir: Path | None = None) -> dict[str, 
                 logger.info(
                     "app_snapshot_exported",
                     extra={
-                        "filename": item.filename,
+                        "snapshot_filename": item.filename,
                         "rows": df.height,
                         "size_kb": round(size_kb, 1),
                     },
@@ -714,7 +727,7 @@ def export_all(settings: Settings, output_dir: Path | None = None) -> dict[str, 
             logger.info(
                 "app_snapshot_exported",
                 extra={
-                    "filename": SERVE_RECEIVE_FILENAME,
+                    "snapshot_filename": SERVE_RECEIVE_FILENAME,
                     "rows": sr_df.height,
                     "size_kb": round(sr_staged_path.stat().st_size / 1024, 1),
                 },

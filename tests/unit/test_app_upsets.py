@@ -184,3 +184,23 @@ def test_upsets_and_accuracy_smoke_on_real_parquet() -> None:
     )
     assert men_upsets.height > 100
     assert men_upsets["loser_win_prob_pct"].is_sorted(descending=True)
+
+
+def test_attach_prior_match_counts_uses_rating_seq_on_same_day() -> None:
+    same_day = date(2025, 11, 9)
+    ratings = pl.DataFrame(
+        {
+            "match_sk": [900, 100],
+            "event_sk": [10, 10],
+            "gender_category": ["men", "men"],
+            "rating_date": [same_day, same_day],
+            "rating_seq": [1, 2],
+            "p1_player_sk": [100, 100],
+            "p2_player_sk": [200, 300],
+        }
+    )
+    with_prior = attach_prior_match_counts(ratings)
+    by_match = {
+        int(r["match_sk"]): int(r["p1_prior_matches"]) for r in with_prior.to_dicts()
+    }
+    assert by_match == {900: 0, 100: 1}

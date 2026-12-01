@@ -88,7 +88,7 @@ jobs:
           stub_seed dbt/seeds/match_format_overrides.csv "override_id,event_id,discipline,is_team_rubber,round_code,document_code,match_format,best_of,scheduled_games,scoring_rule,notes"
           stub_seed dbt/seeds/match_score_overrides.csv "event_id,document_code,overall_scores,results_game_scores,notes"
           stub_seed dbt/seeds/player_identity_overrides.csv "source_system,source_player_id,target_ittf_id,target_source_system,target_source_player_id,notes"
-          stub_seed dbt/seeds/player_profile_overrides.csv "ittf_id,player_name,dob,hand,grip,style,notes"
+          stub_seed dbt/seeds/player_profile_overrides.csv "ittf_id,source_system,source_player_id,player_name,country_code,dob,hand,grip,style,notes"
           stub_seed dbt/seeds/result_types.csv "result_code,result_type,is_default_result,is_rating_eligible,description"
           stub_seed dbt/seeds/round_codes.csv "raw_round_token,round_code,round_name,round_stage,round_order"
           stub_seed dbt/seeds/sponsor_domains.csv "domain,sponsor_name"

@@ -115,12 +115,23 @@ def test_migrations_create_the_raw_table(
         "023_analytics_glicko2_sets",
         "024_analytics_glicko2_points",
         "025_ingest_ttbl_players",
+        "026_analytics_glicko2_rating_seq",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_ittf",
         "ingest_ttbl",
         "ingest_wtt",
     ]
+    for glicko_table in (
+        "fct_glicko_match_ratings",
+        "fct_table_type_glicko_match_ratings",
+        "fct_glicko_set_ratings",
+        "fct_glicko_point_ratings",
+    ):
+        g_cols = _columns(db_connection, glicko_table, schema="analytics")
+        assert "rating_seq" in g_cols
+        assert g_cols["rating_seq"]["data_type"] == "integer"
+        assert g_cols["rating_seq"]["is_nullable"] == "NO"
 
 
 def _columns(

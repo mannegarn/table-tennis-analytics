@@ -132,7 +132,10 @@ seeds:
     player_profile_overrides:
       +column_types:
         ittf_id: varchar
+        source_system: varchar
+        source_player_id: varchar
         player_name: varchar
+        country_code: varchar
         dob: date
         hand: varchar
         grip: varchar
