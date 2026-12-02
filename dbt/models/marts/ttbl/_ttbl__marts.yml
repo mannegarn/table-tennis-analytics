@@ -167,7 +167,7 @@ models:
       - name: style
         description: Playing style (NULL in TTBL source; merged from ITTF/overrides in unified marts).
       - name: head_shot
-        description: NULL in TTBL source (TTBL stores relative paths); unified marts retain WTT head_shot for reconciled players.
+        description: Full public HTTPS URL to the player's TTBL headshot PNG (https://www.ttbl.de/uploads/...); used as fallback in unified marts when WTT head_shot is NULL.
       - name: has_wtt_profile
         description: True when reconciled to a marts_wtt.dim_players record.
         data_tests:
@@ -179,14 +179,42 @@ models:
           - accepted_values:
               arguments:
                 values: ["manual_override", "ittf_id", "exact_name_country_dob", "source_only"]
+      - name: height_cm
+        description: Latest non-null player height in centimetres from TTBL profile.
+      - name: weight_kg
+        description: Latest non-null player weight in kilograms from TTBL profile.
+      - name: nationality_secondary
+        description: Latest non-null secondary ISO-3166 alpha-3 nationality code from TTBL profile.
       - name: latest_role
         description: Latest TTBL roster role (Player or Coach).
+      - name: latest_league_team_id
+        description: Club league_team_id from the player's latest TTBL season profile.
+        data_tests:
+          - not_null
+      - name: latest_permanent_team_id
+        description: Cross-season permanent club UUID from the player's latest TTBL season profile.
+        data_tests:
+          - not_null
       - name: latest_team_name
         description: Latest TTBL club display name.
       - name: latest_qttr_value
         description: Latest non-null German QTTR rating.
+      - name: best_world_rank
+        description: Best (minimum) world rank recorded across TTBL season profiles.
       - name: latest_outfitter_company
         description: Latest non-null equipment sponsor brand.
+      - name: latest_outfitter_website
+        description: Latest non-null equipment sponsor website URL.
+      - name: latest_outfitter_link
+        description: Latest non-null player-specific equipment sponsor URL.
+      - name: action_image_url
+        description: Full public HTTPS URL to the player's TTBL action photo when available.
+      - name: instagram_link
+        description: Latest non-null player Instagram profile URL.
+      - name: youtube_link
+        description: Latest non-null player YouTube channel URL.
+      - name: website_link
+        description: Latest non-null player personal website URL.
 
   - name: ttbl__dim_matches
     description: >

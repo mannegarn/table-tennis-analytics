@@ -33,7 +33,13 @@ with joined as (
         p.permanent_team_id,
         p.team_name,
         p.outfitter_company,
-        p.image_url
+        p.outfitter_website,
+        p.outfitter_link,
+        p.image_url,
+        p.action_image_url,
+        p.instagram_link,
+        p.youtube_link,
+        p.website_link
     from {{ ref('int_ttbl_player_id_map') }} as m
     inner join {{ ref('stg_ttbl__players') }} as p
         on m.league_player_id = p.league_player_id
@@ -166,6 +172,26 @@ consolidated as (
         )[1] as latest_outfitter_company,
         (
             array_agg(
+                outfitter_website
+                order by
+                    season desc,
+                    is_redirected_profile asc,
+                    fetched_at desc,
+                    league_player_id asc
+            ) filter (where outfitter_website is not null)
+        )[1] as latest_outfitter_website,
+        (
+            array_agg(
+                outfitter_link
+                order by
+                    season desc,
+                    is_redirected_profile asc,
+                    fetched_at desc,
+                    league_player_id asc
+            ) filter (where outfitter_link is not null)
+        )[1] as latest_outfitter_link,
+        (
+            array_agg(
                 image_url
                 order by
                     season desc,
@@ -174,6 +200,46 @@ consolidated as (
                     league_player_id asc
             ) filter (where image_url is not null)
         )[1] as image_url,
+        (
+            array_agg(
+                action_image_url
+                order by
+                    season desc,
+                    is_redirected_profile asc,
+                    fetched_at desc,
+                    league_player_id asc
+            ) filter (where action_image_url is not null)
+        )[1] as action_image_url,
+        (
+            array_agg(
+                instagram_link
+                order by
+                    season desc,
+                    is_redirected_profile asc,
+                    fetched_at desc,
+                    league_player_id asc
+            ) filter (where instagram_link is not null)
+        )[1] as instagram_link,
+        (
+            array_agg(
+                youtube_link
+                order by
+                    season desc,
+                    is_redirected_profile asc,
+                    fetched_at desc,
+                    league_player_id asc
+            ) filter (where youtube_link is not null)
+        )[1] as youtube_link,
+        (
+            array_agg(
+                website_link
+                order by
+                    season desc,
+                    is_redirected_profile asc,
+                    fetched_at desc,
+                    league_player_id asc
+            ) filter (where website_link is not null)
+        )[1] as website_link,
         count(distinct permanent_player_id)::integer as permanent_id_count,
         count(distinct league_player_id)::integer as league_id_count
     from joined
@@ -202,7 +268,13 @@ select
     lr.latest_permanent_team_id,
     lr.latest_team_name,
     c.latest_outfitter_company,
+    c.latest_outfitter_website,
+    c.latest_outfitter_link,
     c.image_url,
+    c.action_image_url,
+    c.instagram_link,
+    c.youtube_link,
+    c.website_link,
     c.permanent_id_count,
     c.league_id_count
 from latest_row as lr

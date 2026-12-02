@@ -162,8 +162,20 @@ models:
         description: Club display name from the player's latest season profile.
       - name: latest_outfitter_company
         description: Latest non-null equipment sponsor brand across TTBL profiles.
+      - name: latest_outfitter_website
+        description: Latest non-null equipment sponsor website URL across TTBL profiles.
+      - name: latest_outfitter_link
+        description: Latest non-null player-specific equipment sponsor URL across TTBL profiles.
       - name: image_url
         description: Latest non-null player portrait image URL.
+      - name: action_image_url
+        description: Latest non-null player action image URL across TTBL profiles.
+      - name: instagram_link
+        description: Latest non-null player Instagram profile URL across TTBL profiles.
+      - name: youtube_link
+        description: Latest non-null player YouTube channel URL across TTBL profiles.
+      - name: website_link
+        description: Latest non-null player personal website URL across TTBL profiles.
       - name: permanent_id_count
         description: Number of distinct upstream TTBL permanent_player_ids compiled into this person.
         data_tests:

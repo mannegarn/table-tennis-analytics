@@ -25,8 +25,9 @@ models:
     description: >
       Unified players dimension view deduplicated on player_sk across WTT and
       TTBL. Reconciled players retain WTT canonical names/metadata while
-      backfilling NULL dob/hand/grip from TTBL; TTBL-only players appear with
-      their deterministic TTBL player_sk and IOC country/organization names.
+      backfilling NULL dob/hand/grip/head_shot from TTBL and attaching TTBL
+      physical, sponsor, club, and QTTR attributes; TTBL-only players appear
+      with their deterministic TTBL player_sk and IOC country/organization names.
     columns:
       - name: player_sk
         description: Unified deterministic 60-bit player surrogate key (primary key).
@@ -71,6 +72,16 @@ models:
         description: True when backed by a WTT GetPlayers profile.
         data_tests:
           - not_null
+      - name: height_cm
+        description: Player height in centimetres (populated from TTBL profiles when available).
+      - name: weight_kg
+        description: Player weight in kilograms (populated from TTBL profiles when available).
+      - name: equipment_sponsor
+        description: Latest known player equipment sponsor brand (from TTBL profiles when available).
+      - name: ttbl_team_name
+        description: Latest TTBL Bundesliga club name for players with TTBL history.
+      - name: ttbl_qttr_value
+        description: Latest non-null German QTTR rating for players with TTBL history.
 
   - name: dim_matches
     description: Unified match catalog dimension view combining wtt__dim_matches and ttbl__dim_matches.

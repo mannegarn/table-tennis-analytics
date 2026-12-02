@@ -25,13 +25,31 @@ select
     coalesce(nullif(btrim(o.hand), ''), p.hand) as hand,
     coalesce(nullif(btrim(o.grip), ''), p.grip) as grip,
     nullif(btrim(o.style), '') as style,
-    null::text as head_shot,
+    case
+        when p.image_url ~* '^https?://' then p.image_url
+        when p.image_url like '/%' then 'https://www.ttbl.de' || p.image_url
+    end as head_shot,
     i.is_wtt_matched as has_wtt_profile,
     i.match_method,
+    p.height_cm,
+    p.weight_kg,
+    p.nationality_secondary,
     p.latest_role,
+    p.latest_league_team_id,
+    p.latest_permanent_team_id,
     p.latest_team_name,
     p.latest_qttr_value,
-    p.latest_outfitter_company
+    p.best_world_rank,
+    p.latest_outfitter_company,
+    p.latest_outfitter_website,
+    p.latest_outfitter_link,
+    case
+        when p.action_image_url ~* '^https?://' then p.action_image_url
+        when p.action_image_url like '/%' then 'https://www.ttbl.de' || p.action_image_url
+    end as action_image_url,
+    p.instagram_link,
+    p.youtube_link,
+    p.website_link
 from {{ ref('int_ttbl_players') }} as p
 inner join {{ ref('int_ttbl_player_identity') }} as i
     on p.canonical_ttbl_player_id = i.canonical_ttbl_player_id
