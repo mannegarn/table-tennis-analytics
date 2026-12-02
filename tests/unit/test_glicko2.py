@@ -218,7 +218,8 @@ def test_table_type_glicko2_isolates_pools_and_ignores_other() -> None:
     assert euro_row.p1_pre_rd == pytest.approx(350.0)
     assert euro_row.p1_post_rating == pytest.approx(asian_row.p1_post_rating)
     assert euro_row.as_tuple()[3] == "European"
-    assert len(euro_row.as_tuple()) == 21
+    assert euro_row.as_tuple()[5] == 1
+    assert len(euro_row.as_tuple()) == 22
 
     empty_rows, empty_players = compute_table_type_glicko2_ratings(
         [matches[2]],
@@ -326,7 +327,8 @@ def test_compute_set_glicko2_ratings_fractional_scaling_and_draws() -> None:
 
     assert len(rows) == 4
     assert players_rated == 7
-    assert len(rows[0].as_tuple()) == 22
+    assert len(rows[0].as_tuple()) == 23
+    assert [r.rating_seq for r in rows] == [1, 2, 3, 4]
 
     sweep, close, draw, women = rows
     assert sweep.p1_actual_score == pytest.approx(1.0)
@@ -411,7 +413,8 @@ def test_compute_point_glicko2_ratings_scaling_draws_and_isolation() -> None:
 
     assert len(rows) == 4
     assert players_rated == 7
-    assert len(rows[0].as_tuple()) == 22
+    assert len(rows[0].as_tuple()) == 23
+    assert [r.rating_seq for r in rows] == [1, 2, 3, 4]
 
     blowout, close, tie_pts, women = rows
     assert blowout.p1_actual_score == pytest.approx(33.0 / 48.0)
@@ -523,3 +526,34 @@ def test_glicko2_config_from_settings_and_cli_main(
     assert cli_cfg.update_mode == "week"
     assert cli_cfg.rd_decay_days is None
     assert "dry-run, mode=week, decay=off" in capsys.readouterr().out
+
+
+def test_rating_seq_tracks_same_day_replay_order() -> None:
+    """rating_seq increments in replay order even when match_sk is out of order."""
+    config = Glicko2Config()
+    same_day = date(2025, 11, 9)
+    matches = [
+        MatchInput(
+            match_sk=900,
+            event_sk=1,
+            gender_category="men",
+            rating_date=same_day,
+            p1_player_sk=1,
+            p2_player_sk=2,
+            winner_side=1,
+        ),
+        MatchInput(
+            match_sk=100,
+            event_sk=1,
+            gender_category="men",
+            rating_date=same_day,
+            p1_player_sk=1,
+            p2_player_sk=3,
+            winner_side=2,
+        ),
+    ]
+
+    rows, _ = compute_glicko2_ratings(matches, config)
+    assert [r.match_sk for r in rows] == [900, 100]
+    assert [r.rating_seq for r in rows] == [1, 2]
+    assert rows[1].p1_pre_rating == pytest.approx(rows[0].p1_post_rating)

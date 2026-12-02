@@ -33,7 +33,8 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
         """
         CREATE TABLE marts.dim_events (
             event_sk bigint PRIMARY KEY,
-            source_event_id integer NOT NULL,
+            source_event_id text NOT NULL,
+            source_system text NOT NULL,
             event_name text NOT NULL,
             event_type text NOT NULL,
             event_tier_name text,
@@ -92,7 +93,10 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
         CREATE TABLE marts.fct_senior_singles_matches (
             match_sk bigint PRIMARY KEY,
             event_sk bigint NOT NULL,
+            source_system text NOT NULL,
             is_team_rubber boolean NOT NULL,
+            parent_document_code text,
+            rubber_number integer,
             p1_player_sk bigint NOT NULL,
             p2_player_sk bigint NOT NULL,
             winner_player_sk bigint,
@@ -156,12 +160,12 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
         """
         INSERT INTO marts.dim_events VALUES
             (
-                10, 2001, 'Tokyo Open', 'WTT Star Contender', 'Star Contender',
+                10, '2001', 'wtt', 'Tokyo Open', 'WTT Star Contender', 'Star Contender',
                 2025, '2025-01-10', '2025-01-14', 5, 'Japan', 'Tokyo', 'asia',
                 'DHS', 'Butterfly', true, true, true, true
             ),
             (
-                20, 2002, 'Berlin Open', 'WTT Contender', 'Contender',
+                20, '2002', 'wtt', 'Berlin Open', 'WTT Contender', 'Contender',
                 2025, '2025-02-10', '2025-02-14', 5, 'Germany', 'Berlin', 'europe',
                 'DHS', 'Stiga', true, true, true, true
             );
@@ -193,13 +197,15 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
         """
         INSERT INTO marts.fct_senior_singles_matches VALUES
             (
-                1001, 10, false, 101, 102, 101, 102, 1, 'women', 'SF', 'knockout', 5,
+                1001, 10, 'wtt', false, NULL, NULL, 101, 102, 101, 102, 1, 'women',
+                'SF', 'knockout', 5,
                 '2025-01-12 10:00:00+00', '2025-01-12 19:00:00',
                 'best_of_5', 5, NULL, 'played', false, true, true, false,
                 3, 1, 41, 30
             ),
             (
-                1002, 20, false, 102, 101, 102, 101, 1, 'women', 'F', 'knockout', 6,
+                1002, 20, 'wtt', false, NULL, NULL, 102, 101, 102, 101, 1, 'women',
+                'F', 'knockout', 6,
                 '2025-02-12 12:00:00+00', '2025-02-12 13:00:00',
                 'best_of_5', 5, NULL, 'played', false, true, true, false,
                 3, 2, 49, 44

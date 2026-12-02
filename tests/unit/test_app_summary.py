@@ -116,6 +116,25 @@ def test_build_yearly_matches_table() -> None:
     assert yearly.height == 3
     assert yearly.filter(pl.col("event_year") == 2024)["Matches"].sum() == 2
 
+    # Multi-year league season (e.g. TTBL 2024-25) buckets by start_date_utc year
+    # when present, falling back to events.event_year when start_date_utc is null.
+    from datetime import UTC, datetime
+
+    dated_matches = pl.DataFrame(
+        {
+            "event_sk": [1, 1, 1],
+            "gender_category": ["men", "men", "men"],
+            "start_date_utc": [
+                datetime(2024, 9, 15, 13, 0, tzinfo=UTC),
+                datetime(2025, 2, 10, 13, 0, tzinfo=UTC),
+                None,
+            ],
+        }
+    )
+    dated_yearly = build_yearly_matches_table(events, dated_matches)
+    by_year = {int(r["event_year"]): int(r["Matches"]) for r in dated_yearly.to_dicts()}
+    assert by_year == {2024: 2, 2025: 1}
+
 
 def test_streamlit_pages_render_without_error() -> None:
     app_dir = project_root() / "app"

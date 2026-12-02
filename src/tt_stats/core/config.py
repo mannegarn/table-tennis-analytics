@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from tt_stats.core.clients.ttbl_routes import DEFAULT_TTBL_USER_AGENT
 from tt_stats.core.clients.wtt_routes import (
     DEFAULT_WTT_API_KEY,
     DEFAULT_WTT_TTU_API_KEY,
@@ -64,10 +65,12 @@ class Settings(BaseSettings):
     #
     # ``chunk_size`` is how many units of work (years, events, or matches) are
     # fetched in one batch. It controls commit granularity and progress
-    # reporting, not concurrency: ``max_concurrent_requests`` bounds in-flight
-    # requests, while the chunk bounds how much unlanded work one crash can
-    # lose and how often the run reports progress.
-    max_concurrent_requests: int = 50
+    # reporting, not concurrency: ``wtt_max_concurrent_requests`` /
+    # ``ttbl_max_concurrent_requests`` bound in-flight requests, while the chunk
+    # bounds how much unlanded work one crash can lose and how often the run
+    # reports progress.
+    wtt_max_concurrent_requests: int = 50
+    ttbl_max_concurrent_requests: int = 50
     request_timeout_seconds: float = 40.0
     chunk_size: int = 50
     max_retry_attempts: int = 6
@@ -81,10 +84,13 @@ class Settings(BaseSettings):
     # current year are never fetched again, so this only affects a cold start.
     events_start_year: int = 1926
 
-    # WTT API client.
+    # Upstream HTTP client defaults. ``user_agent`` overrides both sources when
+    # explicitly set; otherwise each client uses its own upstream default.
     wtt_api_key: str = DEFAULT_WTT_API_KEY
     wtt_ttu_api_key: str = DEFAULT_WTT_TTU_API_KEY
-    user_agent: str = DEFAULT_WTT_USER_AGENT
+    wtt_user_agent: str = DEFAULT_WTT_USER_AGENT
+    ttbl_user_agent: str = DEFAULT_TTBL_USER_AGENT
+    user_agent: str | None = None
     verify_ssl: bool = True
 
     # Gemini Vision API (optional; required only by tt-event-sponsors-identify).
@@ -92,14 +98,14 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.8-flash"
 
     # Glicko-2 rating engine defaults (used by tt-glicko-build / make glicko-run).
-    # ``glicko_rd_decay_days`` defaults to None (zero inactivity decay) because
-    # players compete in domestic/non-WTT leagues that are not yet ingested, so
-    # missing WTT appearances must not penalize or inflate their RD.
+    # ``glicko_rd_decay_days`` defaults to 30.0 (one monthly rating period per
+    # 30 inactive days, growing RD toward initial_rd via Glicko-2 Step 6; set
+    # to None or pass --rd-decay-days 0 to disable inactivity decay).
     glicko_initial_rating: float = 1500.0
     glicko_initial_rd: float = 350.0
     glicko_initial_vol: float = 0.06
     glicko_tau: float = 0.5
-    glicko_rd_decay_days: float | None = None
+    glicko_rd_decay_days: float | None = 30.0
     glicko_update_mode: Literal["match", "event", "week"] = "match"
     glicko_separate_gender_pools: bool = True
 

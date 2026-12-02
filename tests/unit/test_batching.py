@@ -12,6 +12,7 @@ from tt_stats.core.batching import (
     chunks,
     collect_in_chunks,
 )
+from tt_stats.core.clients.http import ApiPayloadError, ApiRequestError, ApiResponse
 from tt_stats.core.clients.wtt_api import WttPayloadError, WttRequestError, WttResponse
 
 if TYPE_CHECKING:
@@ -83,3 +84,23 @@ async def test_collect_in_chunks_isolates_request_payload_and_unexpected_errors(
         (1, 2, 2),
         (2, 2, 2),
     ]
+
+
+async def test_collect_in_chunks_works_with_generic_api_types() -> None:
+    async def fetch(key: str) -> ApiResponse:
+        if key == "ok":
+            return ApiResponse(status_code=200, content=b"hi", data="hi")
+        if key == "bad-req":
+            raise ApiRequestError("rate limited", status_code=429)
+        raise ApiPayloadError("bad body")
+
+    results = await collect_in_chunks(
+        ["ok", "bad-req", "bad-body"],
+        fetch=fetch,
+        settle=lambda item: item,
+    )
+
+    assert results[0].response is not None
+    assert results[0].response.data == "hi"
+    assert (results[1].status_code, results[1].error) == (429, "rate limited")
+    assert (results[2].status_code, results[2].error) == (None, "bad body")

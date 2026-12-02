@@ -11,6 +11,7 @@ COMPOSE := docker compose
 
 # Optional filters, forwarded to the collectors as flags only when set.
 YEARS ?=
+SEASONS ?=
 LIMIT ?=
 EVENT_IDS ?=
 PLAYER_IDS ?=
@@ -18,6 +19,7 @@ SELECT ?=
 TEST_DATABASE_NAME ?= tt_stats_test
 
 ARGS_years := $(if $(YEARS),--years $(YEARS))
+ARGS_seasons := $(if $(SEASONS),--seasons $(SEASONS))
 ARGS_limit := $(if $(LIMIT),--limit $(LIMIT))
 ARGS_events := $(if $(EVENT_IDS),--event-ids $(EVENT_IDS))
 ARGS_players := $(if $(PLAYER_IDS),--player-ids $(PLAYER_IDS))
@@ -41,7 +43,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-all ittf-players-seed player-profile-overrides-sync update-summary glicko-run app-refresh app-run notebook test test-cov test-integration dbt-debug dbt-run dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-all ttbl-players-collect ttbl-collect-all ittf-players-seed player-profile-overrides-sync update-summary glicko-run app-refresh app-run notebook test test-cov test-integration dbt-debug dbt-run dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -170,6 +172,15 @@ collect-all: ## Run every collector (details + commentary in parallel); report f
 	fi; \
 	printf '\nAll collectors finished.\n'
 
+ttbl-players-collect: ## Collect pending TTBL player profiles into ingest_ttbl.players_raw
+	uv run tt-ttbl-players-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+ttbl-collect-all: ## Run the full TTBL raw ingestion pipeline (discover -> schedule -> matches -> players)
+	uv run tt-ttbl-discover $(ARGS_seasons)
+	uv run tt-ttbl-schedule-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+	uv run tt-ttbl-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+	uv run tt-ttbl-players-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
 ittf-players-seed: ## Seed ingest_ittf.ittf_player_profiles from data/20260615_master_players.csv
 	uv run tt-ittf-players-seed
 
@@ -222,8 +233,9 @@ lint: ## Lint with ruff
 format: ## Format with ruff
 	uv run ruff format .
 
-typecheck: ## Type check with mypy
+typecheck: ## Type check src, tests, and the Streamlit app with mypy
 	uv run mypy
+	MYPYPATH=app uv run mypy --explicit-package-bases --no-warn-unused-configs app
 
 lint-sql: ## Lint SQL with sqlfluff (dbt + db as jinja, src as psycopg placeholders)
 	uv run sqlfluff lint dbt/models dbt/tests dbt/macros db
@@ -232,7 +244,7 @@ lint-sql: ## Lint SQL with sqlfluff (dbt + db as jinja, src as psycopg placehold
 check: ## Run lint and type checks (same tools as pre-commit)
 	uv run ruff check .
 	uv run ruff format --check .
-	uv run mypy
+	$(MAKE) --no-print-directory typecheck
 	$(MAKE) --no-print-directory lint-sql
 
 hooks-install: ## Install git hooks, then run them once (requires git init)

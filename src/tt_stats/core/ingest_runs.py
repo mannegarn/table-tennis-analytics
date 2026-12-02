@@ -1,4 +1,4 @@
-"""Append-only WTT ingestion run history in ``ingest_wtt.ingest_runs``.
+"""Append-only ingestion run history in ``<schema>.ingest_runs``.
 
 One row per fetch attempt, written once the attempt has settled. This is the
 durable counterpart to the console log: it survives a closed terminal and can
@@ -15,11 +15,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from psycopg import sql
+
 from tt_stats.core.logging_config import get_logger
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from psycopg import Connection
 
 logger = get_logger(__name__)
@@ -30,6 +30,9 @@ ENDPOINT_WTT_MATCH_DETAILS = "wtt_matchcentre"
 ENDPOINT_WTT_MATCH_COMMENTARY = "wtt_match_commentary"
 ENDPOINT_WTT_EVENT_SPONSORS = "wtt_geteventequipmentwithlogo"
 ENDPOINT_WTT_PLAYER_DETAILS = "wtt_player_details"
+ENDPOINT_TTBL_GAMEDAY = "ttbl_gameday"
+ENDPOINT_TTBL_MATCH = "ttbl_match"
+ENDPOINT_TTBL_PLAYER = "ttbl_player"
 
 STATUS_SUCCEEDED = "succeeded"
 STATUS_FAILED = "failed"
@@ -40,9 +43,27 @@ def status_for(error: str | None) -> str:
     return STATUS_SUCCEEDED if error is None else STATUS_FAILED
 
 
+_INSERT_RUNS_SQL = sql.SQL(
+    """
+    INSERT INTO {}.ingest_runs (
+        endpoint,
+        entity_key,
+        status,
+        started_at,
+        finished_at,
+        http_status,
+        received_count,
+        payload_sha256,
+        error
+    )
+    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s);
+    """
+)
+
+
 @dataclass(frozen=True, slots=True)
 class RunRecord:
-    """One settled WTT ingestion attempt.
+    """One settled ingestion attempt.
 
     ``finished_at`` is not part of the record: it is stamped by the insert, so
     the recorded time is the write time rather than a caller's guess.
@@ -58,22 +79,29 @@ class RunRecord:
     error: str | None = None
 
 
-def record_run(connection: Connection[Any], record: RunRecord) -> None:
-    """Insert one attempt into ``ingest_wtt.ingest_runs`` in its own transaction.
+def record_run(
+    connection: Connection[Any],
+    record: RunRecord,
+    *,
+    schema: str = "ingest_wtt",
+) -> None:
+    """Insert one attempt into ``<schema>.ingest_runs`` in its own transaction.
 
     The caller passes a persistent ``autocommit=True`` connection. A run that
     failed mid-landing has already rolled its transaction back on that
     connection before this is called, so this transaction still commits even
     when the landing transaction failed.
     """
-    record_runs(connection, [record])
+    record_runs(connection, [record], schema=schema)
 
 
 def record_runs(
     connection: Connection[Any],
     records: Sequence[RunRecord],
+    *,
+    schema: str = "ingest_wtt",
 ) -> None:
-    """Insert a batch of attempts into ``ingest_wtt.ingest_runs`` in one transaction."""
+    """Insert a batch of attempts into ``<schema>.ingest_runs`` in one transaction."""
     if not records:
         return
 
@@ -92,24 +120,9 @@ def record_runs(
         )
         for record in records
     ]
+    statement = _INSERT_RUNS_SQL.format(sql.Identifier(schema))
     with connection.transaction(), connection.cursor() as cursor:
-        cursor.executemany(
-            """
-            INSERT INTO ingest_wtt.ingest_runs (
-                endpoint,
-                entity_key,
-                status,
-                started_at,
-                finished_at,
-                http_status,
-                received_count,
-                payload_sha256,
-                error
-            )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s);
-            """,
-            params,
-        )
+        cursor.executemany(statement, params)
 
 
 def safe_record_runs(

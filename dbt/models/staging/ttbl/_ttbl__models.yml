@@ -1,0 +1,702 @@
+version: 2
+
+models:
+  - name: stg_ttbl__teams
+    description: >
+      Unpacked TTBL club records per season from ingest_ttbl.gamedays_raw
+      (1 row per league_team_id, linking per-season IDs to permanent_team_id).
+    columns:
+      - name: league_team_id
+        description: Per-season TTBL league team UUID (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: season
+        description: Season label (e.g. 2025-2026).
+        data_tests:
+          - not_null
+      - name: season_team_id
+        description: Per-season team detail UUID (seasonTeam.id).
+        data_tests:
+          - not_null
+      - name: permanent_team_id
+        description: Cross-season permanent club UUID (seasonTeam.teamId).
+        data_tests:
+          - not_null
+      - name: team_name
+        description: Club display name in that season.
+        data_tests:
+          - not_null
+      - name: team_short_name
+        description: Short club abbreviation (e.g. FCB, BOR).
+      - name: city
+        description: Cleaned club city preferring seasonTeam.adressPlace over place.
+      - name: postal_code
+        description: Club postal code.
+      - name: address
+        description: Club street address (upstream seasonTeam.adress).
+      - name: venue_id
+        description: Home venue UUID.
+      - name: founding_year
+        description: Year the club or table tennis section was founded.
+      - name: playing_since
+        description: Year the club started playing in the Bundesliga.
+      - name: logo_png_url
+        description: Relative URL to the club PNG logo.
+      - name: website_link
+        description: Club website URL.
+      - name: outfitter_id
+        description: Primary club equipment sponsor UUID.
+      - name: outfitter_link
+        description: Primary club equipment sponsor URL (dashes normalized to NULL).
+      - name: outfitter_two_id
+        description: Secondary club sponsor UUID.
+      - name: outfitter_two_link
+        description: Secondary club sponsor URL (dashes normalized to NULL).
+
+  - name: stg_ttbl__players
+    description: >
+      Flattened TTBL player season-profile table from ingest_ttbl.players_raw
+      (1 row per raw league_player_id, preserving merged/redirected IDs for 100%
+      FK integrity while exposing resolved_league_player_id and permanent_player_id).
+    columns:
+      - name: league_player_id
+        description: Raw per-season league_player_id referenced in matches_raw (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: resolved_league_player_id
+        description: Canonical player.id returned by ttbl.de (differs when merged upstream).
+        data_tests:
+          - not_null
+      - name: is_redirected_profile
+        description: True when raw league_player_id redirected to a newer merged player ID.
+        data_tests:
+          - not_null
+      - name: season_player_id
+        description: Per-season seasonPlayer UUID.
+        data_tests:
+          - not_null
+      - name: permanent_player_id
+        description: Cross-season permanent TTBL player UUID (seasonPlayer.playerId).
+        data_tests:
+          - not_null
+      - name: season
+        description: Season label associated with this league_player_id.
+        data_tests:
+          - not_null
+      - name: first_name
+        description: Player given name.
+        data_tests:
+          - not_null
+      - name: last_name
+        description: Player family name.
+        data_tests:
+          - not_null
+      - name: full_name
+        description: Trimmed first_name || ' ' || last_name.
+        data_tests:
+          - not_null
+      - name: dob
+        description: Date of birth decoded in UTC from Unix-second birthday (supports pre-1970).
+      - name: nationality
+        description: Primary ISO-3166 alpha-3 country code from TTBL (e.g. DEU, SWE).
+        data_tests:
+          - not_null
+      - name: nationality_secondary
+        description: Optional secondary nationality code.
+      - name: hand
+        description: Playing hand (Right or Left).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Right", "Left"]
+      - name: grip
+        description: Normalized racket grip (Shakehand or Penhold).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Shakehand", "Penhold"]
+      - name: role
+        description: Roster role (Player or Coach).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Player", "Coach"]
+      - name: height_cm
+        description: Player height in centimetres (positive values only).
+      - name: weight_kg
+        description: Player weight in kilograms (positive values only).
+      - name: qttr_value
+        description: German QTTR rating stored on the season profile (positive values only).
+      - name: world_rank
+        description: World ranking stored on the season profile (-1 sentinels coerced to NULL).
+      - name: wtt_id
+        description: Upstream WTT player ID string when populated.
+      - name: league_team_id
+        description: Foreign key to stg_ttbl__teams.league_team_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl__teams')
+                field: league_team_id
+      - name: season_team_id
+        description: Per-season team detail UUID.
+      - name: permanent_team_id
+        description: Cross-season permanent club UUID.
+        data_tests:
+          - not_null
+      - name: team_name
+        description: Club display name from the player profile payload.
+      - name: outfitter_id
+        description: Player equipment sponsor UUID.
+      - name: outfitter_company
+        description: Equipment brand name (empty strings and '-' coerced to NULL).
+      - name: outfitter_website
+        description: Equipment brand website URL ('-' coerced to NULL).
+      - name: outfitter_link
+        description: Player-specific outfitter URL ('-' coerced to NULL).
+      - name: season_rank
+        description: Player league ranking position reported on the profile.
+      - name: game_wins
+        description: Season singles/profile wins aggregate from TTBL.
+      - name: game_losses
+        description: Season singles/profile losses aggregate from TTBL.
+      - name: game_difference
+        description: Signed season rubber difference (nullable if omitted).
+      - name: set_wins
+        description: Season sets won aggregate.
+      - name: set_losses
+        description: Season sets lost aggregate.
+      - name: ball_wins
+        description: Season points won aggregate.
+      - name: ball_losses
+        description: Season points lost aggregate.
+      - name: image_url
+        description: Relative URL to player portrait image.
+      - name: action_image_url
+        description: Relative URL to player action image.
+      - name: card_image_url
+        description: Relative URL to player card image.
+      - name: instagram_link
+        description: Player Instagram profile URL.
+      - name: youtube_link
+        description: Player YouTube URL.
+      - name: website_link
+        description: Player personal website URL.
+      - name: fetched_at
+        description: Timestamp when the raw player payload was collected.
+        data_tests:
+          - not_null
+
+  - name: stg_ttbl__rubbers
+    description: >
+      Deduplicated individual singles (index 1..4) and doubles (index 5) rubbers unpacked
+      from ingest_ttbl.matches_raw.games. Deduplicates 3 upstream 2022-2023 ties with
+      duplicate rubber entries, derives winner_side from home_sets vs away_sets first
+      (fixing 2 upstream winnerSide contradictions and 642 null Finished winnerSide rows),
+      and attributes cards across active, doubles-pair, and tie-bench players.
+    columns:
+      - name: rubber_id
+        description: Upstream rubber UUID (game.id, primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: match_id
+        description: Parent tie UUID referencing stg_ttbl__ties.match_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl__ties')
+                field: match_id
+      - name: season
+        description: Season label (e.g. 2025-2026).
+        data_tests:
+          - not_null
+      - name: gameday_index
+        description: Integer gameday index (1..24).
+        data_tests:
+          - not_null
+      - name: rubber_index
+        description: Slot order of the rubber within the tie (1..5).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+      - name: discipline
+        description: Rubber discipline inferred from rubber_index and doubles payloads.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles"]
+      - name: game_state
+        description: Upstream rubber state (Finished or Inactive for dead rubbers).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Inactive"]
+      - name: home_player_1_id
+        description: Home singles player or first home doubles partner league_player_id.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl__players')
+                field: league_player_id
+      - name: home_player_1_name
+        description: Full display name for home_player_1_id.
+      - name: home_player_2_id
+        description: Second home doubles partner league_player_id (NULL for singles).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl__players')
+                field: league_player_id
+      - name: home_player_2_name
+        description: Full display name for home_player_2_id.
+      - name: away_player_1_id
+        description: Away singles player or first away doubles partner league_player_id.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl__players')
+                field: league_player_id
+      - name: away_player_1_name
+        description: Full display name for away_player_1_id.
+      - name: away_player_2_id
+        description: Second away doubles partner league_player_id (NULL for singles).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl__players')
+                field: league_player_id
+      - name: away_player_2_name
+        description: Full display name for away_player_2_id.
+      - name: home_double_id
+        description: Composite pipe-delimited doubles pair ID for home doubles.
+      - name: away_double_id
+        description: Composite pipe-delimited doubles pair ID for away doubles.
+      - name: winner_side_raw
+        description: Raw upstream winnerSide value (NULL on 642 Finished rubbers, contradicted on 2).
+      - name: winner_side
+        description: Authoritative winner side on Finished rubbers from home_sets vs away_sets.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: home_sets
+        description: Sets won by the home side.
+      - name: away_sets
+        description: Sets won by the away side.
+      - name: set_1_home_score
+        description: Home points in set 1.
+      - name: set_1_away_score
+        description: Away points in set 1.
+      - name: set_2_home_score
+        description: Home points in set 2.
+      - name: set_2_away_score
+        description: Away points in set 2.
+      - name: set_3_home_score
+        description: Home points in set 3.
+      - name: set_3_away_score
+        description: Away points in set 3.
+      - name: set_4_home_score
+        description: Home points in set 4.
+      - name: set_4_away_score
+        description: Away points in set 4.
+      - name: set_5_home_score
+        description: Home points in set 5.
+      - name: set_5_away_score
+        description: Away points in set 5.
+      - name: home_points_on_serve
+        description: Points won by the home side while serving.
+      - name: away_points_on_serve
+        description: Points won by the away side while serving.
+      - name: home_points_on_return
+        description: Points won by the home side while receiving.
+      - name: away_points_on_return
+        description: Points won by the away side while receiving.
+      - name: home_points_in_a_row
+        description: Longest consecutive point streak by the home side.
+      - name: away_points_in_a_row
+        description: Longest consecutive point streak by the away side.
+      - name: home_highest_lead
+        description: Largest point lead achieved by the home side.
+      - name: away_highest_lead
+        description: Largest point lead achieved by the away side.
+      - name: home_lucky_points
+        description: Edge/net lucky points credited to the home side.
+      - name: away_lucky_points
+        description: Edge/net lucky points credited to the away side.
+      - name: home_match_points
+        description: Match points held or converted by the home side.
+      - name: away_match_points
+        description: Match points held or converted by the away side.
+      - name: home_timeout_used
+        description: Number of timeouts taken by the home side.
+      - name: away_timeout_used
+        description: Number of timeouts taken by the away side.
+      - name: cards_total_count
+        description: Total number of disciplinary card events attached to the rubber.
+        data_tests:
+          - not_null
+      - name: home_yellow_cards
+        description: Yellow cards attributed to the home team roster/pair.
+        data_tests:
+          - not_null
+      - name: away_yellow_cards
+        description: Yellow cards attributed to the away team roster/pair.
+        data_tests:
+          - not_null
+      - name: home_yellow_red_cards
+        description: Yellow-red cards attributed to the home team roster/pair.
+        data_tests:
+          - not_null
+      - name: away_yellow_red_cards
+        description: Yellow-red cards attributed to the away team roster/pair.
+        data_tests:
+          - not_null
+      - name: scoring_updates_count
+        description: Number of scoringUpdates objects stored on the rubber.
+        data_tests:
+          - not_null
+
+  - name: stg_ttbl__ties
+    description: >
+      Team-tie schedule and match-level summary table combining ingest_ttbl.gamedays_raw,
+      ingest_ttbl.matches_raw, stg_ttbl__teams, and deduplicated stg_ttbl__rubbers totals
+      (1 row per match_id across Finished and upcoming Inactive ties).
+    columns:
+      - name: match_id
+        description: TTBL team tie UUID (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: season
+        description: Season label (e.g. 2026-2027).
+        data_tests:
+          - not_null
+      - name: gameday_index
+        description: Integer gameday index (1..24).
+        data_tests:
+          - not_null
+      - name: gameday_name
+        description: Upstream gameday name (e.g. '1. Spieltag', 'Play-offs').
+      - name: gameday_type
+        description: Stage type of the gameday (Normal, SemiFinals, or Finals).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Normal", "SemiFinals", "Finals"]
+      - name: match_state
+        description: Current tie state (Finished or Inactive).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Inactive"]
+      - name: has_match_detail
+        description: True when a payload exists in ingest_ttbl.matches_raw.
+        data_tests:
+          - not_null
+      - name: has_rubbers
+        description: True when at least one rubber is present (false for 2023-2024 playoffs).
+        data_tests:
+          - not_null
+      - name: is_flagged_as_broken
+        description: Upstream isFlaggedAsBroken boolean flag.
+        data_tests:
+          - not_null
+      - name: start_unix_seconds
+        description: Scheduled tie start timestamp in Unix seconds.
+        data_tests:
+          - not_null
+      - name: start_date_utc
+        description: Tie start timestamp in UTC (timestamptz).
+        data_tests:
+          - not_null
+      - name: start_date_local
+        description: Tie start wall-clock timestamp in Europe/Berlin (timestamp without tz).
+        data_tests:
+          - not_null
+      - name: is_time_tbd
+        description: True when tie start time is not yet finalized upstream.
+      - name: match_number
+        description: Optional upstream tie match number string.
+      - name: table_number
+        description: Optional court table number string.
+      - name: spectators
+        description: Reported match attendance count.
+      - name: venue_id
+        description: Tie venue UUID.
+      - name: venue_name
+        description: Venue name.
+      - name: venue_city
+        description: Venue city.
+      - name: venue_postal_code
+        description: Venue postal code.
+      - name: venue_address
+        description: Venue street address (upstream venue.adress).
+      - name: livestream_url
+        description: Tie livestream URL.
+      - name: home_league_team_id
+        description: Home team per-season league_team_id referencing stg_ttbl__teams.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl__teams')
+                field: league_team_id
+      - name: home_season_team_id
+        description: Home team seasonTeam UUID.
+      - name: home_permanent_team_id
+        description: Home club cross-season permanent_team_id.
+      - name: home_team_name
+        description: Home club display name.
+      - name: away_league_team_id
+        description: Away team per-season league_team_id referencing stg_ttbl__teams.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl__teams')
+                field: league_team_id
+      - name: away_season_team_id
+        description: Away team seasonTeam UUID.
+      - name: away_permanent_team_id
+        description: Away club cross-season permanent_team_id.
+      - name: away_team_name
+        description: Away club display name.
+      - name: home_player_1_id
+        description: Home nominated starter slot 1 league_player_id.
+      - name: home_player_2_id
+        description: Home nominated starter slot 2 league_player_id.
+      - name: home_player_3_id
+        description: Home nominated starter slot 3 league_player_id.
+      - name: home_sub_player_1_id
+        description: Home substitute slot 1 league_player_id.
+      - name: home_sub_player_2_id
+        description: Home substitute slot 2 league_player_id.
+      - name: home_sub_player_3_id
+        description: Home substitute slot 3 league_player_id.
+      - name: away_player_1_id
+        description: Away nominated starter slot 1 league_player_id (guestPlayerOne upstream).
+      - name: away_player_2_id
+        description: Away nominated starter slot 2 league_player_id (guestPlayerTwo upstream).
+      - name: away_player_3_id
+        description: Away nominated starter slot 3 league_player_id (guestPlayerThree upstream).
+      - name: away_sub_player_1_id
+        description: Away substitute slot 1 league_player_id.
+      - name: away_sub_player_2_id
+        description: Away substitute slot 2 league_player_id.
+      - name: away_sub_player_3_id
+        description: Away substitute slot 3 league_player_id.
+      - name: home_double_id
+        description: Home tie-level composite doubles pair ID.
+      - name: home_double_player_1_id
+        description: Home tie-level doubles partner 1 league_player_id.
+      - name: home_double_player_2_id
+        description: Home tie-level doubles partner 2 league_player_id.
+      - name: away_double_id
+        description: Away tie-level composite doubles pair ID.
+      - name: away_double_player_1_id
+        description: Away tie-level doubles partner 1 league_player_id.
+      - name: away_double_player_2_id
+        description: Away tie-level doubles partner 2 league_player_id.
+      - name: home_trainer_id
+        description: Home team coach/trainer UUID.
+      - name: away_trainer_id
+        description: Away team coach/trainer UUID.
+      - name: home_games_raw
+        description: Raw upstream homeGames count (inflated on 3 duplicate 2022-2023 ties).
+      - name: away_games_raw
+        description: Raw upstream awayGames count (inflated on 3 duplicate 2022-2023 ties).
+      - name: home_sets_raw
+        description: Raw upstream tie-level homeSets aggregate.
+      - name: away_sets_raw
+        description: Raw upstream tie-level awaySets aggregate.
+      - name: home_balls_raw
+        description: Raw upstream tie-level homeBalls aggregate.
+      - name: away_balls_raw
+        description: Raw upstream tie-level awayBalls aggregate.
+      - name: rubber_count
+        description: Number of deduplicated rubber objects attached to the tie.
+        data_tests:
+          - not_null
+      - name: finished_rubber_count
+        description: Number of Finished rubbers attached to the tie.
+        data_tests:
+          - not_null
+      - name: home_rubbers_won
+        description: Count of Finished rubbers won by the home side.
+        data_tests:
+          - not_null
+      - name: away_rubbers_won
+        description: Count of Finished rubbers won by the away side.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Winning team side derived from deduplicated rubbers (NULL when unplayed/empty).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+
+  - name: stg_ttbl__sets
+    description: >
+      Unpivoted played sets (1..5) from Finished rubbers in stg_ttbl__rubbers,
+      stripping unplayed (0, 0) padding while flagging non-standard 11-pt scores.
+    columns:
+      - name: rubber_id
+        description: Parent rubber UUID referencing stg_ttbl__rubbers.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl__rubbers')
+                field: rubber_id
+      - name: match_id
+        description: Parent tie UUID referencing stg_ttbl__ties.match_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl__ties')
+                field: match_id
+      - name: season
+        description: Season label carried from stg_ttbl__rubbers.
+        data_tests:
+          - not_null
+      - name: gameday_index
+        description: Integer gameday index (1..24).
+        data_tests:
+          - not_null
+      - name: rubber_index
+        description: Rubber slot index (1..5).
+        data_tests:
+          - not_null
+      - name: discipline
+        description: Rubber discipline (singles or doubles).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles"]
+      - name: set_number
+        description: 1-based set number within the rubber (1..5).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+      - name: home_points
+        description: Points scored by the home side in the set.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Points scored by the away side in the set.
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Unsigned absolute point margin in the set.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Winning side for the set (nullable when upstream froze on a tied score like 13-13).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: is_standard_11pt_score
+        description: True when set score obeys standard 11-point win-by-2 rules.
+        data_tests:
+          - not_null
+
+  - name: stg_ttbl__scoring_updates
+    description: >
+      Point-by-point and umpire event log unpacked from scoringUpdates on deduplicated
+      rubbers (1 row per scoring_update_id). Omits the 0%-filled point field per ADR 0003.
+    columns:
+      - name: scoring_update_id
+        description: Upstream numeric event ID cast to bigint (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: rubber_id
+        description: Parent rubber UUID referencing stg_ttbl__rubbers.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl__rubbers')
+                field: rubber_id
+      - name: match_id
+        description: Parent tie UUID referencing stg_ttbl__ties.match_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl__ties')
+                field: match_id
+      - name: season
+        description: Season label carried from stg_ttbl__rubbers.
+        data_tests:
+          - not_null
+      - name: sequence_ord
+        description: 1-based array ordinality of the event within the rubber.
+        data_tests:
+          - not_null
+      - name: update_index
+        description: Upstream sequential umpire tablet event counter (NULL on early/metadata rows).
+      - name: event_type
+        description: Upstream event discriminator (e.g. Point, EventSetEnd, EventTimeoutStart).
+        data_tests:
+          - not_null
+      - name: set_number
+        description: Set index on the event (NULL on SwitchDoublesGame/Substitution, 0 on rare edge events, 1..5 in play).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2, 3, 4, 5]
+                quote: false
+      - name: score_text
+        description: Colon-formatted score after the event (e.g. '11:9').
+      - name: event_unix_ms
+        description: Event timestamp in Unix milliseconds.
+        data_tests:
+          - not_null
+      - name: event_ts_utc
+        description: Event timestamp converted from Unix milliseconds to UTC timestamptz.
+        data_tests:
+          - not_null
+      - name: actor_id
+        description: Player UUID (or pipe-delimited doubles pair ID) associated with the event.
+      - name: home_actor_id
+        description: Home player/pair UUID on Create or Substitution events.
+      - name: away_actor_id
+        description: Away player/pair UUID on Create or Substitution events.
+      - name: bw_rating
+        description: Upstream Backhand/Winner or rally quality integer rating when scored.
+      - name: is_ace_point
+        description: True on service ace Point events (NULL on non-Point events).
+      - name: is_edge_ball
+        description: True on edge-ball Point events (NULL on non-Point events).
+      - name: is_lucky_shot
+        description: True on lucky-shot Point events (NULL on non-Point events).
+      - name: is_net_roller
+        description: True on net-roller Point events (NULL on non-Point events).
+      - name: is_server_error_point
+        description: True when point ended via server error (NULL on non-Point events).
+      - name: undo_id
+        description: Upstream undo UUID linking tablet corrections.
+      - name: submission_id
+        description: Upstream umpire tablet submission UUID (submissionID).
+      - name: app_version
+        description: Umpire tablet scoring app version number.

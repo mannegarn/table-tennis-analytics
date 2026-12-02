@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import streamlit as st
 from lib.data import (
-    HomeInsights,
-    compute_home_insights,
+    AboutStats,
+    compute_about_stats,
     data_files_exist,
     load_catalog_rollup,
     load_events,
     load_players,
-    load_senior_games,
     load_senior_matches,
     load_serve_receive_stats,
     load_snapshot_timestamp,
@@ -27,16 +26,14 @@ ensure_standalone_shell(load_snapshot_timestamp())
 @st.cache_data(show_spinner=False)
 def _load_cached_about_insights(
     matches_height: int,
-    games_height: int,
     players_height: int,
     sr_height: int,
-) -> HomeInsights:
-    _ = (matches_height, games_height, players_height, sr_height)
-    return compute_home_insights(
+) -> AboutStats:
+    _ = (matches_height, players_height, sr_height)
+    return compute_about_stats(
         events=load_events(),
         players=load_players(),
         senior_matches=load_senior_matches(),
-        senior_games=load_senior_games(),
         catalog_rollup=load_catalog_rollup(),
         serve_receive_raw=load_serve_receive_stats(),
     )
@@ -61,7 +58,6 @@ st.markdown(
 if data_files_exist():
     insights = _load_cached_about_insights(
         load_senior_matches().height,
-        load_senior_games().height,
         load_players().height,
         load_serve_receive_stats().height,
     )
@@ -150,7 +146,9 @@ st.markdown(
     "[worldtabletennis.com](https://www.worldtabletennis.com)\n"
     "- **ITTF (International Table Tennis Federation):** "
     "[results.ittf.com](https://results.ittf.com)\n"
-    "- **Other leagues:** Coming soon."
+    "- **TTBL (German 1. Bundesliga):** "
+    "[ttbl.de](https://www.ttbl.de)\n"
+    "- **Other domestic leagues:** Coming soon."
 )
 
 

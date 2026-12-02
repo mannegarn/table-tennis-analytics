@@ -7,7 +7,7 @@ with complete point-by-point logs (pooling Best of 5 and Best of 7).
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import polars as pl
 import streamlit as st
@@ -77,8 +77,8 @@ def _table_column_config(metric_view: MetricView) -> dict[str, Any]:
     so all 15 columns fit comfortably on desktop viewports without clipping.
     """
     compact = metric_view == "All"
-    num_w: int | str = 52 if compact else "small"
-    pct_w: int | str = 58 if compact else "small"
+    num_w: int | Literal["small"] = 52 if compact else "small"
+    pct_w: int | Literal["small"] = 58 if compact else "small"
     return {
         "Player": st.column_config.TextColumn(
             "Player",

@@ -60,8 +60,15 @@ repos:
         require_serial: true
 
       - id: mypy
-        name: mypy
+        name: mypy (src, tests)
         entry: uv run mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: mypy-app
+        name: mypy (app)
+        entry: env MYPYPATH=app uv run mypy --explicit-package-bases --no-warn-unused-configs app
         language: system
         types: [python]
         pass_filenames: false

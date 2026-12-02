@@ -216,7 +216,7 @@ def test_evaluate_point_vs_match_accuracy_and_charts() -> None:
     dist_fig = build_score_distribution_chart(
         res.score_dist_df,
         "Best of 5",
-        predicted_label="Points Binomial Predicted",
+        predicted_bar_name="Points Binomial Predicted",
         show_title=False,
     )
     assert len(dist_fig.data) == 2

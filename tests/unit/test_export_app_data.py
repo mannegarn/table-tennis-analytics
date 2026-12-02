@@ -37,6 +37,24 @@ def test_dim_players_export_query_uses_age_and_filters_senior_singles() -> None:
     assert "p.dob" not in projected_lines
 
 
+def test_all_export_queries_have_deterministic_order_by() -> None:
+    for item in EXPORT_QUERIES:
+        assert "order by" in item.sql.lower(), (
+            f"{item.filename} is missing a deterministic ORDER BY clause"
+        )
+    queries_by_file = {q.filename: q.sql.lower() for q in EXPORT_QUERIES}
+    assert "source_system" in queries_by_file["dim_events.parquet"]
+    assert "source_system" in queries_by_file["fct_senior_singles_matches.parquet"]
+    for ratings_file in (
+        "fct_glicko_match_ratings.parquet",
+        "fct_table_type_glicko_match_ratings.parquet",
+        "fct_glicko_set_ratings.parquet",
+        "fct_glicko_point_ratings.parquet",
+    ):
+        assert "rating_seq" in queries_by_file[ratings_file]
+    assert "ingest_ttbl.ingest_runs" in LAST_COLLECTED_SQL.lower()
+
+
 def test_exported_dim_players_parquet_has_no_dob_and_only_senior_players() -> None:
     data_dir = default_output_dir()
     players_path = data_dir / "dim_players.parquet"
@@ -51,6 +69,9 @@ def test_exported_dim_players_parquet_has_no_dob_and_only_senior_players() -> No
     assert "dob" not in players.columns
     assert "age" in players.columns
     assert "is_team_rubber" in matches.columns
+    assert "source_system" in matches.columns
+    events = pl.read_parquet(data_dir / "dim_events.parquet")
+    assert "source_system" in events.columns
     assert players.height > 0
 
     active_player_sks = (
@@ -96,6 +117,7 @@ def test_exported_glicko_match_ratings_parquet_exists_and_has_expected_columns()
         "event_sk",
         "gender_category",
         "rating_date",
+        "rating_seq",
         "p1_player_sk",
         "p2_player_sk",
         "p1_pre_rating",
@@ -154,6 +176,7 @@ def test_exported_table_type_glicko_match_ratings_parquet_exists_and_valid() -> 
         "gender_category",
         "table_group",
         "rating_date",
+        "rating_seq",
         "p1_player_sk",
         "p2_player_sk",
         "p1_pre_rating",
@@ -186,6 +209,7 @@ def test_set_glicko_export_query_defined_and_parquet_valid() -> None:
         "event_sk",
         "gender_category",
         "rating_date",
+        "rating_seq",
         "p1_player_sk",
         "p2_player_sk",
         "games_won_p1",
@@ -224,6 +248,7 @@ def test_point_glicko_export_query_defined_and_parquet_valid() -> None:
         "event_sk",
         "gender_category",
         "rating_date",
+        "rating_seq",
         "p1_player_sk",
         "p2_player_sk",
         "points_won_p1",
@@ -356,8 +381,8 @@ def test_export_all_writes_parquets_and_marts_built_metadata(
     out_dir = tmp_path / "data"
     conn = _mock_conn()
     monkeypatch.setattr(
-        "tt_stats.analytics.export_app_data.psycopg.connect",
-        lambda *_a, **_kw: conn,
+        "tt_stats.analytics.export_app_data.get_connection",
+        lambda **_kw: conn,
     )
 
     counts = export_all(_dummy_settings(), output_dir=out_dir)
@@ -386,8 +411,8 @@ def test_export_all_refuses_empty_frame_and_preserves_existing_files(
 
     conn = _mock_conn(query_rows={"dim_players.parquet": []})
     monkeypatch.setattr(
-        "tt_stats.analytics.export_app_data.psycopg.connect",
-        lambda *_a, **_kw: conn,
+        "tt_stats.analytics.export_app_data.get_connection",
+        lambda **_kw: conn,
     )
 
     with pytest.raises(RuntimeError, match="returned 0 rows"):
@@ -409,8 +434,8 @@ def test_export_all_is_atomic_on_mid_export_failure(
 
     conn = _mock_conn(fail_on_filename="fct_senior_singles_matches.parquet")
     monkeypatch.setattr(
-        "tt_stats.analytics.export_app_data.psycopg.connect",
-        lambda *_a, **_kw: conn,
+        "tt_stats.analytics.export_app_data.get_connection",
+        lambda **_kw: conn,
     )
 
     with pytest.raises(RuntimeError, match="boom"):

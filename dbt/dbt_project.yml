@@ -1,9 +1,9 @@
 # dbt project configuration (`level_source` folder and schema layout).
 #
 # Models are organized layer-first, then source-second:
-#   models/staging/wtt, models/staging/ittf
-#   models/intermediate
-#   models/marts/wtt, models/marts/ittf, models/marts/core
+#   models/staging/wtt, models/staging/ittf, models/staging/ttbl
+#   models/intermediate, models/intermediate/ttbl
+#   models/marts/wtt, models/marts/ittf, models/marts/ttbl, models/marts/core
 #
 # Heavy WTT JSONB staging models stay materialized as tables.
 
@@ -30,9 +30,15 @@ models:
       ittf:
         +schema: staging_ittf
         +materialized: view
+      ttbl:
+        +schema: staging_ttbl
+        +materialized: table
     intermediate:
       +schema: intermediate_wtt
       +materialized: table
+      ttbl:
+        +schema: intermediate_ttbl
+        +materialized: table
     marts:
       wtt:
         +schema: marts_wtt
@@ -40,6 +46,9 @@ models:
       ittf:
         +schema: marts_ittf
         +materialized: view
+      ttbl:
+        +schema: marts_ttbl
+        +materialized: table
       core:
         +schema: marts
         +materialized: view
@@ -98,6 +107,15 @@ seeds:
         overall_scores: varchar
         results_game_scores: varchar
         notes: varchar
+    ttbl_match_score_overrides:
+      +column_types:
+        rubber_id: varchar
+        match_id: varchar
+        rubber_index: smallint
+        overall_scores: varchar
+        results_game_scores: varchar
+        result_code: varchar
+        notes: varchar
     player_identity_overrides:
       +column_types:
         source_system: varchar
@@ -106,10 +124,18 @@ seeds:
         target_source_system: varchar
         target_source_player_id: varchar
         notes: varchar
+    iso3_to_ioc_country_codes:
+      +column_types:
+        iso3_code: varchar
+        ioc_code: varchar
+        country_name: varchar
     player_profile_overrides:
       +column_types:
         ittf_id: varchar
+        source_system: varchar
+        source_player_id: varchar
         player_name: varchar
+        country_code: varchar
         dob: date
         hand: varchar
         grip: varchar

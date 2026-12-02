@@ -59,6 +59,56 @@ seeds:
       - name: table_sponsor_source
         description: Optional provenance flag indicating how table_sponsor was populated (e.g. gemini_youtube when filled automatically).
 
+  - name: ttbl_match_score_overrides
+    description: >
+      User-maintained verified overrides for TTBL singles rubbers with unlabelled
+      walkovers/retirements (WO/RET) or corrupted upstream set scores (fixed from
+      EventSetEnd or nulled when 2022-2023 scoringUpdates are unavailable).
+    columns:
+      - name: rubber_id
+        description: Upstream TTBL rubber UUID (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: match_id
+        description: Parent TTBL tie UUID for readability and cross-checking.
+        data_tests:
+          - not_null
+      - name: rubber_index
+        description: Rubber slot index within the tie (1..4 for singles).
+        data_tests:
+          - not_null
+      - name: overall_scores
+        description: Corrected overall set score (e.g. '3-1'); NULL keeps upstream home_sets/away_sets.
+      - name: results_game_scores
+        description: Corrected comma-separated set scores, 'OMIT' to omit unverified set points, or blank to keep upstream scores.
+      - name: result_code
+        description: Override result_code referencing seeds.result_types (e.g. PLAYED, WO, RET); defaults to PLAYED when blank.
+      - name: notes
+        description: Verification rationale and provenance for the override.
+        data_tests:
+          - not_null
+
+  - name: iso3_to_ioc_country_codes
+    description: >
+      Reference mapping from ISO-3166 alpha-3 nationality codes (used by national
+      leagues like TTBL, e.g. DEU, TWN, PRT) to IOC/ITTF 3-letter country codes
+      (GER, TPE, POR). Codes identical in both standards pass through unchanged.
+    columns:
+      - name: iso3_code
+        description: ISO-3166 alpha-3 country code (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: ioc_code
+        description: IOC/ITTF 3-letter country code.
+        data_tests:
+          - not_null
+      - name: country_name
+        description: Human-readable country or territory name.
+        data_tests:
+          - not_null
+
   - name: player_identity_overrides
     description: >
       User-maintained manual cross-source player identity links. Points at
@@ -80,19 +130,28 @@ seeds:
 
   - name: player_profile_overrides
     description: >
-      User-maintained manual overrides for players missing hand, grip, or style
-      in marts_wtt.dim_players. Synced from the warehouse via
+      Unified user-maintained manual overrides for players missing hand, grip,
+      or style across WTT, TTBL, and future leagues. ITTF-registered players key
+      on ittf_id; non-ITTF league-only players leave ittf_id blank and key on
+      (source_system, source_player_id). Synced from the warehouse via
       tt-player-profile-overrides-sync without overwriting manual edits.
     columns:
       - name: ittf_id
-        description: Natural ITTF/WTT player identifier stored as text.
+        description: Natural ITTF/WTT player identifier stored as text (nullable for non-ITTF league-only players).
         data_tests:
-          - not_null
-          - unique
+          - unique:
+              config:
+                where: "ittf_id is not null"
+      - name: source_system
+        description: Source system key for non-ITTF league-only players (e.g. ttbl); NULL for ITTF-keyed rows.
+      - name: source_player_id
+        description: Canonical player identifier within source_system for non-ITTF league-only players; NULL for ITTF-keyed rows.
       - name: player_name
-        description: Full player display name from marts_wtt.dim_players for reference while editing.
+        description: Full player display name from marts.dim_players for reference while editing.
+      - name: country_code
+        description: IOC/ITTF 3-letter country or association code for reference while editing (nullable).
       - name: dob
-        description: Player date of birth from marts_wtt.dim_players for reference while editing (nullable).
+        description: Player date of birth for reference while editing and backfilling missing warehouse DOBs (nullable).
       - name: hand
         description: Manual playing hand override (Left, Right, or NULL).
         data_tests:

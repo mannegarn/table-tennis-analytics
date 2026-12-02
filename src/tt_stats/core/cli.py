@@ -172,6 +172,7 @@ def run_with_progress[SummaryT](
     message: Callable[[SummaryT], str],
     run: Callable[[Callable[[SummaryT], None]], Coroutine[Any, Any, list[SummaryT]]],
     reasons: Mapping[Any, str] | None = None,
+    concurrency: int | None = None,
 ) -> list[SummaryT]:
     """Drive an async collect under a progress bar and return its summaries.
 
@@ -179,6 +180,9 @@ def run_with_progress[SummaryT](
     execute. The bar owns one stdout line and rewrites it; routine records are
     INFO, so the WARNING-level console handler cannot push it down a line.
     """
+    workers = (
+        concurrency if concurrency is not None else settings.wtt_max_concurrent_requests
+    )
     quiet_console = sys.stderr.isatty() and not settings.log_json
     console_handlers = [
         (h, h.level)
@@ -196,10 +200,7 @@ def run_with_progress[SummaryT](
     try:
         with progress_bar(
             total,
-            description=(
-                f"{description} "
-                f"({chunk_size}/chunk, {settings.max_concurrent_requests} workers)"
-            ),
+            description=f"{description} ({chunk_size}/chunk, {workers} workers)",
             unit=unit,
             disable=settings.log_json,
         ) as bar:

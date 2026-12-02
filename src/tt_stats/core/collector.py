@@ -1,4 +1,4 @@
-"""The one collector loop every WTT endpoint runs through.
+"""The one collector loop every ingestion endpoint runs through.
 
 An endpoint module describes only what is specific to it, as an
 :class:`Endpoint`: which request to make, how to check a payload, and the words
@@ -10,7 +10,7 @@ used in logs. It also supplies its pending queue and landing function to
 2. each result is settled in order: checked, summarised, and either landed at
    once (``land``) or buffered (``land_chunk``);
 3. at the end of the chunk the buffer is landed in one transaction, and every
-   attempt is written to ``ingest_wtt.ingest_runs``.
+   attempt is written to ``<ingest_schema>.ingest_runs``.
 
 A failed item never stops its chunk. A failed chunk landing stops the run: its
 transaction rolled back, and carrying on would only repeat the failure.
@@ -22,10 +22,11 @@ import argparse
 import hashlib
 from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
-from typing import Any
+from typing import Any, overload
 
 from psycopg import Connection
 
@@ -40,7 +41,8 @@ from tt_stats.core.cli import (
     run_with_progress,
     validate_queue_arguments,
 )
-from tt_stats.core.clients.wtt_api import WttClient, WttResponse
+from tt_stats.core.clients.http import ApiResponse
+from tt_stats.core.clients.wtt_api import WttClient
 from tt_stats.core.config import Settings, get_settings
 from tt_stats.core.db import get_connection
 from tt_stats.core.ingest_runs import (
@@ -96,18 +98,18 @@ class FetchSummary[KeyT]:
 
 
 @dataclass(frozen=True, slots=True)
-class Endpoint[KeyT]:
+class Endpoint[KeyT, ClientT = WttClient]:
     """Everything that differs between two collectors' fetch-and-check loops."""
 
     #: Prefix for log events and the progress bar, e.g. ``match_entries``.
     name: str
-    #: The ``ingest_wtt.ingest_runs.endpoint`` value.
+    #: The ``ingest_runs.endpoint`` value.
     endpoint: str
     #: One requested item, singular: ``year``, ``event``, ``match``.
     unit: str
     #: What the items contain, plural: ``events``, ``matches``, ``players``.
     found_label: str
-    fetch: Callable[[WttClient, KeyT], Awaitable[WttResponse]]
+    fetch: Callable[[ClientT, KeyT], Awaitable[ApiResponse]]
     #: Check one payload. Raises ``PayloadShapeError`` for the wrong shape.
     check: Callable[[KeyT, Any], Checked]
     raw_table: str
@@ -141,11 +143,11 @@ def rows_error(problems: Sequence[str]) -> str | None:
     return "row validation failed: " + "; ".join(problems[:5])
 
 
-async def collect[KeyT](
-    endpoint: Endpoint[KeyT],
+async def collect[KeyT, ClientT](
+    endpoint: Endpoint[KeyT, ClientT],
     keys: Sequence[KeyT],
     *,
-    client: WttClient,
+    client: ClientT,
     land: Callable[[FetchSummary[KeyT], Any], None] | None = None,
     land_chunk: (
         Callable[[Sequence[tuple[FetchSummary[KeyT], Any]]], None] | None
@@ -240,7 +242,7 @@ async def collect[KeyT](
 
 
 def _summarise[KeyT](
-    endpoint: Endpoint[KeyT],
+    endpoint: Endpoint[KeyT, Any],
     fetched: FetchedItem[KeyT],
 ) -> tuple[FetchSummary[KeyT], Any]:
     """Turn one fetch into a summary, plus the payload to land if it passed."""
@@ -276,7 +278,7 @@ def _summarise[KeyT](
 
 
 def _mark_unlanded[KeyT](
-    endpoint: Endpoint[KeyT],
+    endpoint: Endpoint[KeyT, Any],
     runs: list[RunRecord],
     unlanded: Sequence[tuple[FetchSummary[KeyT], Any]],
     *,
@@ -294,7 +296,7 @@ def _mark_unlanded[KeyT](
 
 
 def _run_record[KeyT](
-    endpoint: Endpoint[KeyT],
+    endpoint: Endpoint[KeyT, Any],
     summary: FetchSummary[KeyT],
     *,
     started_at: datetime,
@@ -311,7 +313,7 @@ def _run_record[KeyT](
     )
 
 
-def _log_item[KeyT](endpoint: Endpoint[KeyT], summary: FetchSummary[KeyT]) -> None:
+def _log_item[KeyT](endpoint: Endpoint[KeyT, Any], summary: FetchSummary[KeyT]) -> None:
     """One record per item. DEBUG unless it failed: the chunk line counts them."""
     extra: dict[str, Any] = {
         endpoint.unit: endpoint.entity_key(summary.key),
@@ -333,13 +335,14 @@ def _log_item[KeyT](endpoint: Endpoint[KeyT], summary: FetchSummary[KeyT]) -> No
 #: Returns ``(key, reason)`` pairs in priority order. It receives the ids given
 #: on the command line, or None; a None reason marks a key named explicitly.
 QueueFn = Callable[
-    [Connection[Any], Settings, list[int] | None],
+    [Connection[Any], Settings, list[Any] | None],
     Sequence[tuple[Any, str | None]],
 ]
 
 
+@overload
 def collector_main[KeyT](
-    endpoint: Endpoint[KeyT],
+    endpoint: Endpoint[KeyT, WttClient],
     argv: Sequence[str] | None,
     *,
     description: str,
@@ -351,16 +354,61 @@ def collector_main[KeyT](
         Callable[[Connection[Any], Sequence[tuple[FetchSummary[KeyT], Any]]], None]
         | None
     ) = None,
+    ingest_schema: str = "ingest_wtt",
+    ids_type: Callable[[str], Any] = int,
+    concurrency: int | Callable[[Settings], int] | None = None,
+) -> int: ...
+
+
+@overload
+def collector_main[KeyT, ClientT](
+    endpoint: Endpoint[KeyT, ClientT],
+    argv: Sequence[str] | None,
+    *,
+    description: str,
+    ids_flag: str,
+    ids_help: str,
+    queue: QueueFn,
+    client_factory: Callable[[], AbstractAsyncContextManager[ClientT]],
+    land: Callable[[Connection[Any], FetchSummary[KeyT], Any], None] | None = None,
+    land_chunk: (
+        Callable[[Connection[Any], Sequence[tuple[FetchSummary[KeyT], Any]]], None]
+        | None
+    ) = None,
+    ingest_schema: str = "ingest_wtt",
+    ids_type: Callable[[str], Any] = int,
+    concurrency: int | Callable[[Settings], int] | None = None,
+) -> int: ...
+
+
+def collector_main[KeyT](
+    endpoint: Endpoint[KeyT, Any],
+    argv: Sequence[str] | None,
+    *,
+    description: str,
+    ids_flag: str,
+    ids_help: str,
+    queue: QueueFn,
+    client_factory: Callable[[], AbstractAsyncContextManager[Any]] = WttClient,
+    land: Callable[[Connection[Any], FetchSummary[KeyT], Any], None] | None = None,
+    land_chunk: (
+        Callable[[Connection[Any], Sequence[tuple[FetchSummary[KeyT], Any]]], None]
+        | None
+    ) = None,
+    ingest_schema: str = "ingest_wtt",
+    ids_type: Callable[[str], Any] = int,
+    concurrency: int | Callable[[Settings], int] | None = None,
 ) -> int:
     """Console entry point shared by every ``tt-*-collect`` command.
 
-    Parses ``ids_flag`` (integers), ``--limit`` and ``--chunk-size``, builds
-    the queue, runs :func:`collect` under a progress bar, and prints the tally.
-    ``--limit`` takes a prefix of the queue. Returns the process exit code.
+    Parses ``ids_flag`` (parsed via ``ids_type``), ``--limit`` and
+    ``--chunk-size``, builds the queue, runs :func:`collect` under a progress
+    bar, and prints the tally. ``--limit`` takes a prefix of the queue. Returns
+    the process exit code.
     """
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument(
-        ids_flag, dest="ids", nargs="+", type=int, default=None, help=ids_help
+        ids_flag, dest="ids", nargs="+", type=ids_type, default=None, help=ids_help
     )
     add_queue_arguments(parser, unit=endpoint.unit)
     args = parser.parse_args(argv)
@@ -371,6 +419,15 @@ def collector_main[KeyT](
     quiet_http_logs(settings)
 
     chunk_size: int = args.chunk_size or settings.chunk_size
+    effective_concurrency = (
+        concurrency(settings)
+        if callable(concurrency)
+        else (
+            concurrency
+            if concurrency is not None
+            else settings.wtt_max_concurrent_requests
+        )
+    )
     started_at = datetime.now(tz=UTC)
     units = plural(2, endpoint.unit)
 
@@ -402,21 +459,21 @@ def collector_main[KeyT](
                 units: len(keys),
                 "chunk_size": chunk_size,
                 "chunks": chunks_total,
-                "concurrency": settings.max_concurrent_requests,
+                "concurrency": effective_concurrency,
             },
         )
 
         async def run(
             advance: Callable[[FetchSummary[KeyT]], None],
         ) -> list[FetchSummary[KeyT]]:
-            async with WttClient() as client:
+            async with client_factory() as client:
                 return await collect(
                     endpoint,
                     keys,
                     client=client,
                     land=partial(land, connection) if land else None,
                     land_chunk=partial(land_chunk, connection) if land_chunk else None,
-                    record=partial(record_runs, connection),
+                    record=partial(record_runs, connection, schema=ingest_schema),
                     progress=advance,
                     chunk_size=chunk_size,
                     reasons=reasons or None,
@@ -435,6 +492,7 @@ def collector_main[KeyT](
             ),
             run=run,
             reasons=reasons or None,
+            concurrency=effective_concurrency,
         )
 
     return report_collect_run(

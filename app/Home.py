@@ -8,6 +8,7 @@ Analytics menu.
 from __future__ import annotations
 
 import html
+from datetime import date, timedelta
 from typing import Any, Literal
 
 import polars as pl
@@ -48,20 +49,32 @@ def _cached_home_top5(
     players_height: int,
     gender: Literal["men", "women"],
     theme: Literal["dark", "light"],
+    active_years: int | None = None,
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Build Top 5 highest-rated and Top 5 most-matches tables for Home."""
     _ = (ratings_height, players_height)
     ratings = load_glicko_match_ratings()
     players = load_players()
 
-    top_rated = build_glicko_leaderboard(
+    lb = build_glicko_leaderboard(
         ratings,
         players,
         gender=gender,
         min_matches=5,
         trend_days=90,
         theme=theme,
-    ).head(5)
+    )
+    if active_years is not None:
+        max_date = lb["last_match_date"].drop_nulls().max()
+        if isinstance(max_date, date):
+            cutoff = max_date - timedelta(days=365 * active_years)
+            lb = lb.filter(
+                pl.col("last_match_date").is_not_null()
+                & (pl.col("last_match_date") >= cutoff)
+            )
+    top_rated = lb.head(5).with_columns(
+        pl.int_range(1, pl.len() + 1, dtype=pl.Int64).alias("rank")
+    )
 
     most_matches = (
         build_glicko_leaderboard(
@@ -85,6 +98,7 @@ def _render_showcase_list(
     mode: Literal["rated", "matches"],
     gender: Literal["men", "women"],
     theme: Literal["dark", "light"],
+    container_key: str | None = None,
 ) -> None:
     """Render Top 5 players with big rank numbers, circular photos, flags, and stats."""
     fallback_uri = html.escape(
@@ -161,10 +175,12 @@ def _render_showcase_list(
             "</div>"
         )
 
-    st.markdown(
-        f'<div class="tt-top5-list">{"".join(rows_html)}</div>',
-        unsafe_allow_html=True,
-    )
+    html_block = f'<div class="tt-top5-list">{"".join(rows_html)}</div>'
+    if container_key is not None:
+        with st.container(key=container_key):
+            st.markdown(html_block, unsafe_allow_html=True)
+    else:
+        st.markdown(html_block, unsafe_allow_html=True)
 
 
 def _render_home(
@@ -217,25 +233,62 @@ def _render_home(
     ratings = load_glicko_match_ratings()
     players = load_players()
     theme = _active_theme()
-    men_rated, men_matches = _cached_home_top5(
-        ratings.height, players.height, "men", theme
-    )
-    women_rated, women_matches = _cached_home_top5(
-        ratings.height, players.height, "women", theme
-    )
 
     st.divider()
-    st.markdown("### Top 5 Rated Players")
-    st.caption(
-        "Current Glicko-2 leaders across senior singles (minimum 5 rated matches)."
+    hdr_col, toggle_col = st.columns([3, 2], vertical_alignment="bottom")
+    with hdr_col:
+        st.markdown("### Top 5 Rated Players")
+    with toggle_col:
+        activity_choice = st.segmented_control(
+            "Activity window",
+            options=["All-time", "Active (1 yr)", "Active (2 yrs)"],
+            default="All-time",
+            label_visibility="collapsed",
+        )
+    active_years = (
+        1
+        if activity_choice == "Active (1 yr)"
+        else 2
+        if activity_choice == "Active (2 yrs)"
+        else None
     )
+
+    men_rated, men_matches = _cached_home_top5(
+        ratings.height, players.height, "men", theme, active_years
+    )
+    women_rated, women_matches = _cached_home_top5(
+        ratings.height, players.height, "women", theme, active_years
+    )
+
+    window_note = (
+        f"active in the last {active_years} year{'s' if active_years > 1 else ''}, "
+        if active_years is not None
+        else ""
+    )
+    st.caption(
+        f"Current Glicko-2 leaders across senior singles ({window_note}"
+        "minimum 5 rated matches)."
+    )
+    filter_key = f"{active_years or 'all'}"
     col_m, col_w = st.columns(2, gap="large")
     with col_m:
         st.markdown("#### Men's Singles")
-        _render_showcase_list(men_rated, mode="rated", gender="men", theme=theme)
+        _render_showcase_list(
+            men_rated,
+            mode="rated",
+            gender="men",
+            theme=theme,
+            container_key=f"home_rated_men_{filter_key}",
+        )
     with col_w:
         st.markdown("#### Women's Singles")
-        _render_showcase_list(women_rated, mode="rated", gender="women", theme=theme)
+        _render_showcase_list(
+            women_rated,
+            mode="rated",
+            gender="women",
+            theme=theme,
+            container_key=f"home_rated_women_{filter_key}",
+        )
 
     st.markdown("<div style='height: 1.25rem;'></div>", unsafe_allow_html=True)
     st.markdown("### Most Matches Played (Top 5)")

@@ -11,13 +11,14 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
-from tt_stats.core import collector as collector_mod
+from tt_stats.core import collector as collector_module
+from tt_stats.core.clients.http import ApiResponse
 from tt_stats.core.clients.wtt_api import WttClient, WttRequestError, WttResponse
 from tt_stats.core.collector import (
     EMPTY_SHA256,
@@ -491,17 +492,17 @@ def test_collector_main_handles_empty_limit_and_failures(
         async def __aexit__(self, *_args: Any) -> None:
             return None
 
-    monkeypatch.setattr(collector_mod, "configure_logging", lambda: None)
-    monkeypatch.setattr(collector_mod, "get_settings", lambda: settings)
-    monkeypatch.setattr(collector_mod, "quiet_http_logs", lambda _s: None)
-    monkeypatch.setattr(collector_mod, "get_connection", fake_get_connection)
-    monkeypatch.setattr(collector_mod, "WttClient", FakeWttClient)
+    monkeypatch.setattr(collector_module, "configure_logging", lambda: None)
+    monkeypatch.setattr(collector_module, "get_settings", lambda: settings)
+    monkeypatch.setattr(collector_module, "quiet_http_logs", lambda _s: None)
+    monkeypatch.setattr(collector_module, "get_connection", fake_get_connection)
+    monkeypatch.setattr(collector_module, "WttClient", FakeWttClient)
 
     recorded: list[Any] = []
     monkeypatch.setattr(
-        collector_mod,
+        collector_module,
         "record_runs",
-        lambda _conn, runs: recorded.extend(runs),
+        lambda _conn, runs, **_kwargs: recorded.extend(runs),
     )
 
     # 1. Empty queue short-circuits cleanly
@@ -544,3 +545,116 @@ def test_collector_main_handles_empty_limit_and_failures(
     assert fail_code == 1
     assert len(recorded) == 1
     assert recorded[0].status == "failed"
+
+
+class _CustomClient:
+    def __init__(self) -> None:
+        self.closed = False
+
+    async def __aenter__(self) -> "_CustomClient":
+        return self
+
+    async def __aexit__(self, *_args: object) -> None:
+        self.closed = True
+
+    async def fetch_slug(self, slug: str) -> ApiResponse:
+        raw = json.dumps({"slug": slug}).encode()
+        return ApiResponse(status_code=200, content=raw, data={"slug": slug})
+
+
+async def test_collect_supports_custom_client_and_string_keys() -> None:
+    landed: list[tuple[str, Any]] = []
+    endpoint = Endpoint[str, _CustomClient](
+        name="custom",
+        endpoint="custom_endpoint",
+        unit="season",
+        found_label="items",
+        fetch=lambda client, key: client.fetch_slug(key),
+        check=lambda _key, payload: Checked(1, payload=payload),
+        raw_table="ingest_custom.items_raw",
+    )
+
+    async with _CustomClient() as client:
+        results = await collect(
+            endpoint,
+            ["2025-2026"],
+            client=client,
+            land=lambda summary, payload: landed.append((summary.key, payload)),
+        )
+
+    assert len(results) == 1
+    assert results[0].error is None
+    assert landed == [("2025-2026", {"slug": "2025-2026"})]
+
+
+def test_collector_main_supports_custom_client_schema_ids_type_and_concurrency(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="tt_stats.core.collector")
+    settings_values: dict[str, Any] = {"postgres_password": "test", "log_json": True}
+    settings = Settings(**settings_values)
+    recorded_calls: list[tuple[str, list[str]]] = []
+    seen_ids: list[list[str] | None] = []
+    seen_concurrency: list[int | None] = []
+
+    monkeypatch.setattr(collector_module, "configure_logging", lambda: None)
+    monkeypatch.setattr(collector_module, "get_settings", lambda: settings)
+    monkeypatch.setattr(collector_module, "quiet_http_logs", lambda _s: None)
+    monkeypatch.setattr(
+        collector_module,
+        "get_connection",
+        lambda *, autocommit: nullcontext(object()),
+    )
+
+    def fake_record_runs(
+        _conn: Any, runs: Sequence[RunRecord], *, schema: str = "ingest_wtt"
+    ) -> None:
+        recorded_calls.append((schema, [r.entity_key for r in runs]))
+
+    monkeypatch.setattr(collector_module, "record_runs", fake_record_runs)
+
+    real_run_with_progress = collector_module.run_with_progress
+
+    def spy_run_with_progress(total: int, **kwargs: Any) -> Any:
+        seen_concurrency.append(kwargs.get("concurrency"))
+        return real_run_with_progress(total, **kwargs)
+
+    monkeypatch.setattr(collector_module, "run_with_progress", spy_run_with_progress)
+
+    endpoint = Endpoint[str, _CustomClient](
+        name="custom",
+        endpoint="custom_endpoint",
+        unit="season",
+        found_label="items",
+        fetch=lambda client, key: client.fetch_slug(key),
+        check=lambda _key, _payload: Checked(1),
+        raw_table="ingest_custom.items_raw",
+    )
+
+    def queue(
+        _conn: Any, _settings: Settings, ids: list[str] | None
+    ) -> list[tuple[str, str | None]]:
+        seen_ids.append(ids)
+        return [(s, None) for s in (ids or [])]
+
+    code = collector_main(
+        endpoint,
+        ["--seasons", "2025-2026", "2026-2027"],
+        description="Test custom collector",
+        ids_flag="--seasons",
+        ids_help="Seasons",
+        queue=queue,
+        client_factory=_CustomClient,
+        ingest_schema="ingest_ttbl",
+        ids_type=str,
+        concurrency=5,
+    )
+
+    assert code == 0
+    assert seen_ids == [["2025-2026", "2026-2027"]]
+    assert seen_concurrency == [5]
+    assert recorded_calls == [("ingest_ttbl", ["2025-2026", "2026-2027"])]
+    started = [r for r in caplog.records if r.getMessage() == "custom_started"]
+    assert len(started) == 1
+    assert started[0].__dict__["concurrency"] == 5

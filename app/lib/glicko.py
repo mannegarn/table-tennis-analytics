@@ -598,10 +598,24 @@ def _empty_tall_ratings() -> pl.DataFrame:
     )
 
 
+def _chrono_sort_cols(
+    df: pl.DataFrame,
+    *,
+    prefix: Sequence[str] = (),
+) -> list[str]:
+    if "rating_seq" in df.columns:
+        return [*prefix, "rating_seq", "match_sk"]
+    return [*prefix, "rating_date", "match_sk"]
+
+
 def unpivot_player_ratings(ratings: pl.DataFrame) -> pl.DataFrame:
     """Convert 1-row-per-match ratings into a 2-rows-per-match tall DataFrame."""
     if ratings.is_empty():
         return _empty_tall_ratings()
+
+    seq_expr: list[pl.Expr] = (
+        [pl.col("rating_seq").cast(pl.Int64)] if "rating_seq" in ratings.columns else []
+    )
 
     p1 = ratings.select(
         pl.col("p1_player_sk").cast(pl.Int64).alias("player_sk"),
@@ -610,6 +624,7 @@ def unpivot_player_ratings(ratings: pl.DataFrame) -> pl.DataFrame:
         pl.col("event_sk").cast(pl.Int64),
         pl.col("gender_category").cast(pl.String),
         pl.col("rating_date").cast(pl.Date),
+        *seq_expr,
         pl.lit(1, dtype=pl.Int8).alias("player_side"),
         pl.col("p1_pre_rating").cast(pl.Float64).alias("pre_rating"),
         pl.col("p1_pre_rd").cast(pl.Float64).alias("pre_rd"),
@@ -630,6 +645,7 @@ def unpivot_player_ratings(ratings: pl.DataFrame) -> pl.DataFrame:
         pl.col("event_sk").cast(pl.Int64),
         pl.col("gender_category").cast(pl.String),
         pl.col("rating_date").cast(pl.Date),
+        *seq_expr,
         pl.lit(2, dtype=pl.Int8).alias("player_side"),
         pl.col("p2_pre_rating").cast(pl.Float64).alias("pre_rating"),
         pl.col("p2_pre_rd").cast(pl.Float64).alias("pre_rd"),
@@ -714,7 +730,7 @@ def build_glicko_leaderboard(
     if tall.is_empty():
         return _empty_leaderboard()
 
-    tall = tall.sort(["rating_date", "match_sk"], nulls_last=False)
+    tall = tall.sort(_chrono_sort_cols(tall), nulls_last=False)
 
     max_date_raw = tall["rating_date"].drop_nulls().max()
     anchor_date: date | None = as_of_date or (
@@ -725,7 +741,7 @@ def build_glicko_leaderboard(
         pl.col("post_rating").last().alias("rating"),
         pl.col("post_rd").last().alias("rd"),
         pl.col("post_vol").last().alias("vol"),
-        pl.col("rating_date").last().alias("last_match_date"),
+        pl.col("rating_date").drop_nulls().last().alias("last_match_date"),
         pl.col("post_rating").max().alias("peak_rating"),
         pl.col("rating_date")
         .sort_by(["post_rating", "rating_date"], descending=[True, False])
@@ -1116,7 +1132,7 @@ def build_player_rating_history(
             .alias("result"),
             _format_score_expr("player_side", "games_won_p1", "games_won_p2"),
         )
-        .sort(["player_sk", "rating_date", "match_sk"], nulls_last=False)
+        .sort(_chrono_sort_cols(tall, prefix=("player_sk",)), nulls_last=False)
         .select(
             "player_sk",
             "player_name",
@@ -1144,18 +1160,15 @@ def _latest_player_rating(
     ratings: pl.DataFrame,
     player_sk: int,
 ) -> tuple[float, float] | None:
-    tall = (
-        unpivot_player_ratings(
-            ratings.filter(
-                (pl.col("p1_player_sk") == player_sk)
-                | (pl.col("p2_player_sk") == player_sk)
-            )
+    tall = unpivot_player_ratings(
+        ratings.filter(
+            (pl.col("p1_player_sk") == player_sk)
+            | (pl.col("p2_player_sk") == player_sk)
         )
-        .filter(pl.col("player_sk") == player_sk)
-        .sort(["rating_date", "match_sk"], nulls_last=False)
-    )
+    ).filter(pl.col("player_sk") == player_sk)
     if tall.is_empty():
         return None
+    tall = tall.sort(_chrono_sort_cols(tall), nulls_last=False)
     row = tall.row(-1, named=True)
     return float(row["post_rating"]), float(row["post_rd"])
 
@@ -1257,6 +1270,7 @@ def build_head_to_head(
         pl.col("games_won_p2").cast(pl.Int64),
     )
 
+    h2h_sort_cols = _chrono_sort_cols(direct)
     # Normalize every direct match so p1_* columns always refer to p1_player_sk.
     normalized = (
         direct.with_columns(
@@ -1314,7 +1328,11 @@ def build_head_to_head(
             .otherwise(pl.lit("Draw"))
             .alias("winner"),
         )
-        .sort(["rating_date", "match_sk"], descending=[True, True], nulls_last=True)
+        .sort(
+            h2h_sort_cols,
+            descending=[True] * len(h2h_sort_cols),
+            nulls_last=True,
+        )
     )
 
     p1_wins = int(normalized.filter(pl.col("_p1_score") == 1.0).height)

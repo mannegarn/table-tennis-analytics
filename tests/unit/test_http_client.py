@@ -1,0 +1,200 @@
+"""Unit tests for the shared RetryingHttpClient and WTT compatibility aliases."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+from typing import Any
+
+import httpx
+import pytest
+
+from tt_stats.core.clients.http import (
+    ApiError,
+    ApiPayloadError,
+    ApiRequestError,
+    ApiResponse,
+    RetryingHttpClient,
+)
+from tt_stats.core.clients.wtt_api import (
+    WttError,
+    WttPayloadError,
+    WttRequestError,
+    WttResponse,
+)
+from tt_stats.core.config import Settings
+
+
+def _settings(**overrides: Any) -> Settings:
+    values: dict[str, Any] = {
+        "postgres_password": "test",
+        "retry_wait_min_seconds": 0.001,
+        "retry_wait_max_seconds": 0.001,
+        "request_jitter_seconds": 0.0,
+        "max_retry_attempts": 3,
+    }
+    values.update(overrides)
+    return Settings(**values)
+
+
+async def test_get_text_preserves_raw_bytes_and_decoded_text() -> None:
+    raw = "<html><body>Schüco Arena — TTBL</body></html>".encode()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        return httpx.Response(200, content=raw)
+
+    async with RetryingHttpClient(
+        settings=_settings(),
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        response = await client.get_text(url="https://example.test/schedule")
+
+    assert response.status_code == 200
+    assert response.content == raw
+    assert response.data == raw.decode("utf-8")
+    assert (
+        hashlib.sha256(response.content).hexdigest() == hashlib.sha256(raw).hexdigest()
+    )
+
+
+async def test_get_text_retries_transient_errors_and_fails_fast_on_404() -> None:
+    attempts = 0
+
+    def retry_handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            return httpx.Response(503, text="busy")
+        return httpx.Response(200, text="ok")
+
+    async with RetryingHttpClient(
+        settings=_settings(),
+        transport=httpx.MockTransport(retry_handler),
+    ) as client:
+        response = await client.get_text(url="https://example.test/page")
+
+    assert attempts == 3
+    assert response.data == "ok"
+
+    not_found_attempts = 0
+
+    def not_found_handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal not_found_attempts
+        not_found_attempts += 1
+        return httpx.Response(404, text="missing")
+
+    async with RetryingHttpClient(
+        settings=_settings(),
+        transport=httpx.MockTransport(not_found_handler),
+    ) as client:
+        with pytest.raises(ApiRequestError) as caught:
+            await client.get_text(url="https://example.test/missing")
+
+    assert not_found_attempts == 1
+    assert caught.value.status_code == 404
+
+
+async def test_get_json_and_post_json_handle_success_and_invalid_json() -> None:
+    seen_headers: dict[str, str] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            seen_headers.update(dict(request.headers))
+            return httpx.Response(200, json={"posted": True})
+        if request.url.path == "/bad":
+            return httpx.Response(200, content=b"{not json")
+        return httpx.Response(200, json={"ok": 1})
+
+    async with RetryingHttpClient(
+        settings=_settings(),
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        get_resp = await client.get_json(url="https://example.test/good")
+        post_resp = await client.post_json(
+            url="https://example.test/submit",
+            json_payload={"year": 2026},
+            headers={"Content-Type": "text/plain", "X-Test": "1"},
+        )
+        with pytest.raises(ApiPayloadError, match="not valid JSON"):
+            await client.get_json(url="https://example.test/bad")
+
+    assert get_resp.data == {"ok": 1}
+    assert post_resp.data == {"posted": True}
+    assert seen_headers["x-test"] == "1"
+    assert seen_headers["content-type"] == "application/json"
+
+
+async def test_max_concurrent_requests_override_caps_semaphore() -> None:
+    in_flight = 0
+    peak = 0
+
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal in_flight, peak
+        in_flight += 1
+        peak = max(peak, in_flight)
+        await asyncio.sleep(0.01)
+        in_flight -= 1
+        return httpx.Response(200, text="ok")
+
+    async with RetryingHttpClient(
+        settings=_settings(wtt_max_concurrent_requests=50),
+        transport=httpx.MockTransport(handler),
+        max_concurrent_requests=2,
+    ) as client:
+        assert client.max_concurrent_requests == 2
+        await asyncio.gather(
+            *(client.get_text(url=f"https://example.test/{i}") for i in range(6))
+        )
+
+    assert peak == 2
+
+
+def test_max_concurrent_requests_rejects_non_positive() -> None:
+    with pytest.raises(ValueError, match="max_concurrent_requests must be >= 1"):
+        RetryingHttpClient(settings=_settings(), max_concurrent_requests=0)
+
+
+async def test_follow_redirects_option() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/start":
+            return httpx.Response(307, headers={"Location": "/dest"})
+        return httpx.Response(200, text="arrived")
+
+    async with RetryingHttpClient(
+        settings=_settings(),
+        transport=httpx.MockTransport(handler),
+        follow_redirects=False,
+    ) as client:
+        with pytest.raises(ApiRequestError) as caught:
+            await client.get_text(url="https://example.test/start")
+        assert caught.value.status_code == 307
+
+    async with RetryingHttpClient(
+        settings=_settings(),
+        transport=httpx.MockTransport(handler),
+        follow_redirects=True,
+    ) as client:
+        response = await client.get_text(url="https://example.test/start")
+        assert response.status_code == 200
+        assert response.data == "arrived"
+
+
+def test_wtt_aliases_preserve_runtime_identity() -> None:
+    assert WttError is ApiError
+    assert WttRequestError is ApiRequestError
+    assert WttPayloadError is ApiPayloadError
+    assert WttResponse is ApiResponse
+
+
+def test_settings_max_concurrent_requests_defaults_and_env_overrides(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert _settings().wtt_max_concurrent_requests == 50
+    assert _settings().ttbl_max_concurrent_requests == 50
+    monkeypatch.setenv("POSTGRES_PASSWORD", "test")
+    monkeypatch.setenv("WTT_MAX_CONCURRENT_REQUESTS", "25")
+    monkeypatch.setenv("TTBL_MAX_CONCURRENT_REQUESTS", "3")
+    loaded = Settings(_env_file=None)
+    assert loaded.wtt_max_concurrent_requests == 25
+    assert loaded.ttbl_max_concurrent_requests == 3
