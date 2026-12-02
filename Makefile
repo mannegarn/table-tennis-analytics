@@ -25,12 +25,13 @@ ARGS_events := $(if $(EVENT_IDS),--event-ids $(EVENT_IDS))
 ARGS_players := $(if $(PLAYER_IDS),--player-ids $(PLAYER_IDS))
 ARGS_select := $(if $(SELECT),--select $(SELECT))
 
-# Every collector, in dependency order: calendars first, then sponsors and
+# WTT/ITTF collectors, in dependency order: calendars first, then sponsors and
 # match entries, then match details & commentary in parallel (both read
 # match_entries_unpacked), and players last (reads match_details_players_unpacked).
-COLLECT_PRE := events-collect event-sponsors-collect matches-collect
-COLLECT_PARALLEL := match-details-collect match-commentary-collect
-COLLECT_POST := player-details-collect ittf-players-seed event-sponsors-refresh
+COLLECT_WTT_PRE := events-collect event-sponsors-collect matches-collect
+COLLECT_WTT_PARALLEL := match-details-collect match-commentary-collect
+COLLECT_WTT_POST := player-details-collect ittf-players-seed event-sponsors-refresh
+COLLECT_SOURCES := collect-wtt collect-ttbl
 
 # Abort a recipe whose required variable is empty, instead of running it with a
 # blank argument. The value comes from .env or the command line.
@@ -43,7 +44,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-all ttbl-players-collect ttbl-collect-all ittf-players-seed player-profile-overrides-sync update-summary glicko-run app-refresh app-run notebook test test-cov test-integration dbt-debug dbt-run dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-players-collect ttbl-collect-all ittf-players-seed player-profile-overrides-sync update-summary glicko-run app-refresh app-run notebook test test-cov test-integration dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -128,9 +129,9 @@ event-sponsors-collect: ## Collect sponsor details for pending events into inges
 player-details-collect: ## Collect player details for pending players into ingest_wtt.player_details_raw
 	uv run tt-player-details-collect $(strip $(ARGS_players) $(ARGS_limit))
 
-collect-all: ## Run every collector (details + commentary in parallel); report failures at the end
+collect-wtt: ## Run all WTT and ITTF collectors (details + commentary in parallel); report failures at the end
 	@failed=""; \
-	for step in $(COLLECT_PRE); do \
+	for step in $(COLLECT_WTT_PRE); do \
 		printf '\n==> %s\n' "$$step"; \
 		if $(MAKE) --no-print-directory "$$step"; then \
 			printf '    ok\n'; \
@@ -139,10 +140,10 @@ collect-all: ## Run every collector (details + commentary in parallel); report f
 			failed="$$failed $$step"; \
 		fi; \
 	done; \
-	printf '\n==> parallel: %s\n' "$(COLLECT_PARALLEL)"; \
+	printf '\n==> parallel: %s\n' "$(COLLECT_WTT_PARALLEL)"; \
 	pids=""; \
 	names=""; \
-	for step in $(COLLECT_PARALLEL); do \
+	for step in $(COLLECT_WTT_PARALLEL); do \
 		$(MAKE) --no-print-directory "$$step" & \
 		pids="$$pids $$!"; \
 		names="$$names $$step"; \
@@ -157,7 +158,7 @@ collect-all: ## Run every collector (details + commentary in parallel); report f
 			failed="$$failed $$step"; \
 		fi; \
 	done; \
-	for step in $(COLLECT_POST); do \
+	for step in $(COLLECT_WTT_POST); do \
 		printf '\n==> %s\n' "$$step"; \
 		if $(MAKE) --no-print-directory "$$step"; then \
 			printf '    ok\n'; \
@@ -167,19 +168,38 @@ collect-all: ## Run every collector (details + commentary in parallel); report f
 		fi; \
 	done; \
 	if [ -n "$$failed" ]; then \
-		printf '\nSome collectors reported failures:%s (see logs/tt_stats.log)\n' "$$failed" >&2; \
+		printf '\nSome WTT collectors reported failures:%s (see logs/tt_stats.log)\n' "$$failed" >&2; \
 		exit 1; \
 	fi; \
-	printf '\nAll collectors finished.\n'
+	printf '\nAll WTT/ITTF collectors finished.\n'
 
 ttbl-players-collect: ## Collect pending TTBL player profiles into ingest_ttbl.players_raw
 	uv run tt-ttbl-players-collect $(strip $(ARGS_seasons) $(ARGS_limit))
 
-ttbl-collect-all: ## Run the full TTBL raw ingestion pipeline (discover -> schedule -> matches -> players)
+collect-ttbl: ## Run the full TTBL Bundesliga ingestion pipeline (discover -> schedule -> matches -> players)
 	uv run tt-ttbl-discover $(ARGS_seasons)
 	uv run tt-ttbl-schedule-collect $(strip $(ARGS_seasons) $(ARGS_limit))
 	uv run tt-ttbl-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))
 	uv run tt-ttbl-players-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+ttbl-collect-all: collect-ttbl ## Alias for collect-ttbl
+
+collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL); report failures at the end
+	@failed=""; \
+	for source in $(COLLECT_SOURCES); do \
+		printf '\n================ %s ================\n' "$$source"; \
+		if $(MAKE) --no-print-directory "$$source"; then \
+			printf '==> %s ok\n' "$$source"; \
+		else \
+			printf '==> %s failed\n' "$$source" >&2; \
+			failed="$$failed $$source"; \
+		fi; \
+	done; \
+	if [ -n "$$failed" ]; then \
+		printf '\nSome source pipelines reported failures:%s (see logs/tt_stats.log)\n' "$$failed" >&2; \
+		exit 1; \
+	fi; \
+	printf '\nAll source collectors finished.\n'
 
 ittf-players-seed: ## Seed ingest_ittf.ittf_player_profiles from data/20260615_master_players.csv
 	uv run tt-ittf-players-seed
@@ -216,10 +236,21 @@ event-sponsors-refresh: ## Refresh event models, sync new senior events into eve
 	uv run tt-event-sponsors-sync
 	uv run tt-event-sponsors-identify $(strip $(ARGS_events) $(ARGS_limit))
 
-dbt-run: ## Seed, build and test dbt models in dependency order (optional: SELECT=model+; full run also syncs manual override seeds)
+dbt-build: ## Seed, build and test ALL dbt models across all sources into unified marts (optional: SELECT=model+)
 	uv run dbt build --project-dir dbt --profiles-dir dbt $(ARGS_select)
 	$(if $(SELECT),,uv run tt-event-sponsors-sync)
 	$(if $(SELECT),,uv run tt-player-profile-overrides-sync)
+
+dbt-run: dbt-build ## Alias for dbt-build
+
+dbt-wtt: ## Seed, build and test WTT/ITTF dbt models and refresh unified marts
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "+path:models/marts/wtt +path:models/marts/ittf path:models/marts/core"
+	uv run tt-event-sponsors-sync
+	uv run tt-player-profile-overrides-sync
+
+dbt-ttbl: ## Seed, build and test TTBL dbt models and refresh unified marts (skips heavy WTT staging)
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/ttbl+"
+	uv run tt-player-profile-overrides-sync
 
 dbt-test: ## Run dbt data tests (optional: SELECT=model+)
 	uv run dbt test --project-dir dbt --profiles-dir dbt $(ARGS_select)

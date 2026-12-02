@@ -246,9 +246,10 @@ substantial from 2021.
 | `make events-unpack-preview` | Run the unpack for one year, print counts, roll back |
 | `make event-sponsors-sync` | Sync new senior match-detail events into `dbt/seeds/event_sponsors_manual.csv` |
 | `make event-sponsors-identify` | Identify missing `table_sponsor` values via YouTube (`yt-dlp` + `ffmpeg`) and Gemini Vision |
-| `make collect-all` | Run every collector, unpacker, seed, and sponsor sync in dependency order |
+| `make collect-all` | Run collectors for all sources (`collect-wtt` + `collect-ttbl`) |
+| `make collect-wtt` | Run all WTT and ITTF collectors, unpackers, seed, and sponsor refresh |
+| `make collect-ttbl` | Run the full TTBL Bundesliga ingestion pipeline (`discover` -> `schedule` -> `matches` -> `players`) |
 | `make ttbl-players-collect` | Collect pending TTBL player profiles into `ingest_ttbl.players_raw` |
-| `make ttbl-collect-all` | Run the full TTBL raw ingestion pipeline (`discover` -> `schedule` -> `matches` -> `players`) |
 | `make player-profile-overrides-sync` | Sync senior players missing hand/grip/style into `dbt/seeds/player_profile_overrides.csv` |
 | `make update-summary` | Regenerate `docs/data-summary.md` from live warehouse counts |
 | `make glicko-run` | Apply migrations and recompute Glicko-2 ratings (`match`, `table_type`, `sets`, `points`) into `analytics.*` |
@@ -259,7 +260,9 @@ substantial from 2021.
 | `make test-cov` | Run the test suite with branch coverage report |
 | `make test-integration` | Run only integration tests |
 | `make dbt-debug` | Verify dbt can reach the warehouse |
-| `make dbt-run` | Seed, build, and test dbt models (and sync manual override seeds) |
+| `make dbt-build` | Seed, build, and test ALL dbt models across all sources into unified `marts.*` (alias: `make dbt-run`) |
+| `make dbt-wtt` | Seed, build, and test WTT/ITTF dbt models and refresh unified `marts.*` |
+| `make dbt-ttbl` | Seed, build, and test TTBL dbt models and refresh unified `marts.*` (skips heavy WTT staging) |
 | `make dbt-test` | Run dbt data tests |
 | `make lint` | Lint with ruff |
 | `make format` | Format with ruff |
