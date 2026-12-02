@@ -212,7 +212,11 @@ VALUES (%s, %s, %s::jsonb)
 
 @dataclass(frozen=True, slots=True)
 class Glicko2Config:
-    """Configurable parameters for the Glicko-2 rating engine."""
+    """Configurable parameters for the Glicko-2 rating engine.
+
+    ``rd_decay_days`` defaults to ``None`` on direct dataclass construction;
+    ``from_settings()`` defaults it to ``30.0`` via ``GLICKO_RD_DECAY_DAYS``.
+    """
 
     initial_rating: float = 1500.0
     initial_rd: float = 350.0
@@ -1300,7 +1304,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "--rd-decay-days",
         type=float,
         default=None,
-        help="Days per inactivity decay period (<=0 disables decay).",
+        help=(
+            "Days per inactivity decay period "
+            "(defaults to GLICKO_RD_DECAY_DAYS=30.0; <=0 disables decay)."
+        ),
     )
     parser.add_argument(
         "--update-mode",

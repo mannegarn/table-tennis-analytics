@@ -405,7 +405,7 @@ _render_plot_section(
             "predicts <strong>81.9%</strong> in Bo5 (<strong>85.6%</strong> in "
             "Bo7). In practice, players follow a flatter curve: at <strong>55%"
             "</strong> points, the fitted curve lands around <strong>72%-73%"
-            "</strong> instead of 82%-86% (~7 pp below theory in Bo5, ~11 pp in "
+            "</strong> instead of 82%-86% (~9 pp below theory in Bo5, ~14 pp in "
             "Bo7), while players below <strong>48%</strong> sit <strong>6-12 pp "
             "above</strong> theory."
         ),
@@ -417,7 +417,7 @@ _render_plot_section(
         ),
         (
             "<strong>Defenders trail the curve:</strong> Orange <strong>Defender"
-            "</strong> diamonds average <code>&minus;3.0 pp</code> vs. theory "
+            "</strong> diamonds average <code>&minus;3.1 pp</code> vs. theory "
             "in Bo5 and <code>&minus;7.5 pp</code> in Bo7. Defenders often beat "
             "opponents who struggle against chop by wide point margins, then "
             "lose tight tactical matches to top attackers who adjust over "
@@ -449,7 +449,7 @@ _render_plot_section(
             "sets predicts <strong>68.3%</strong> of Bo5 matches and "
             "<strong>71.0%</strong> of Bo7 matches. Counting sets ignores blowout "
             "set scores (<code>11-2</code> counts the same as <code>11-9</code>"
-            "), dropping Binomial RMSE from <code>7.4</code> to <code>4.8 pp"
+            "), dropping Binomial RMSE from <code>7.3</code> to <code>4.7 pp"
             "</code> in Bo5 and from <code>10.5</code> to <code>7.4 pp</code> "
             "in Bo7."
         ),
@@ -457,7 +457,7 @@ _render_plot_section(
             "<strong>Remaining gap:</strong> The fitted curve is still slightly "
             "flatter (~65% at 60% sets) because players mix <code>3-0</code> "
             "sweeps with <code>2-3</code> losses and adapt mid-match, while "
-            "Defenders still sit below the line (<code>&minus;1.5 pp</code> in "
+            "Defenders still sit below the line (<code>&minus;1.6 pp</code> in "
             "Bo5, <code>&minus;5.1 pp</code> in Bo7)."
         ),
         (
@@ -493,10 +493,10 @@ _render_plot_section(
             "</strong>."
         ),
         (
-            "<strong>Attackers and Defenders align:</strong> Across 1,181 players "
-            "(<code>3.09 pp</code> Binomial RMSE; <strong>66.1%</strong> fitted "
+            "<strong>Attackers and Defenders align:</strong> Across 1,194 players "
+            "(<code>3.06 pp</code> Binomial RMSE; <strong>66.1%</strong> fitted "
             "vs. <strong>68.7%</strong> predicted at 55% points), Attackers "
-            "(<code>&minus;0.02 pp</code>) and Defenders (<code>&minus;0.62 pp"
+            "(<code>0.00 pp</code>) and Defenders (<code>&minus;0.66 pp"
             "</code>) sit right on the line. That confirms the Defender gap in "
             "Plots 1 &amp; 2 emerges <em>between</em> sets rather than "
             "<em>within</em> them."
@@ -529,9 +529,9 @@ _render_insight_card(
         (
             "<strong>Winning with fewer points (~3.7% of matches):</strong> "
             "Because matches go by sets (first to 3 or 4) rather than total "
-            "points, <strong>1,094</strong> of 29,396 Bo5 winners "
-            "(<code>3.72%</code>; Men <code>3.80%</code>, Women "
-            "<code>3.63%</code>) and <strong>143</strong> of 3,938 Bo7 winners "
+            "points, <strong>1,197</strong> of 31,816 Bo5 winners "
+            "(<code>3.76%</code>; Men <code>3.86%</code>, Women "
+            "<code>3.62%</code>) and <strong>143</strong> of 3,938 Bo7 winners "
             "(<code>3.63%</code>; Men <code>3.93%</code>, Women "
             "<code>3.30%</code>) won despite scoring &lt;50% of points."
         ),
@@ -543,7 +543,7 @@ _render_insight_card(
             "of points inside a match wins <strong>85.1%</strong> in Bo5 and "
             "<strong>89.0%</strong> in Bo7 (vs. <code>64.2%</code> / "
             "<code>66.5%</code> on the career curve), and the fitted S-curve "
-            "matches the bins within <code>~0.45 pp</code> weighted RMSE."
+            "matches the bins within <code>~0.41-0.45 pp</code> weighted RMSE."
         ),
         (
             "<strong>Why it's steeper:</strong> Plots 1-3 look at a player's "

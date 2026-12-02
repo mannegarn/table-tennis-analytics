@@ -285,7 +285,7 @@ hooks-install: ## Install git hooks, then run them once (requires git init)
 hooks-run: ## Run all pre-commit hooks against every file
 	uv run pre-commit run --all-files
 
-glicko-run: ## Apply migrations and recompute Glicko-2 ratings into analytics.fct_glicko_match_ratings
+glicko-run: ## Apply migrations and recompute Glicko-2 ratings (match, table_type, sets, points) into analytics.*
 	uv run tt-db-migrate
 	uv run tt-glicko-build
 

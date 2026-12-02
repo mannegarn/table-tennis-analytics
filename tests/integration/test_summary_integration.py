@@ -21,8 +21,10 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "# Database Data Summary" in md
     assert "## Executive Data Overview" in md
     assert "## High-Level Data Coverage" in md
+    assert "## TTBL Ingestion Coverage" in md
     assert "## Table Inventory" in md
     assert "`ingest_wtt.events_by_year_raw`" in md
+    assert "`ingest_ttbl.matches_raw`" in md
 
 
 def test_write_summary_and_cli_with_seeded_rows(
@@ -74,6 +76,24 @@ def test_write_summary_and_cli_with_seeded_rows(
         """,
         (now, now),
     )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_ttbl.gameday_targets (
+            season, gameday_index, gameday_name, gameday_type, is_current_season
+        )
+        VALUES ('2025-2026', 1, '1. Spieltag', 'Normal', true);
+        """
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_ttbl.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at, http_status,
+            received_count
+        )
+        VALUES ('ttbl_gameday', '2025-2026:1', 'succeeded', %s, %s, 200, 1);
+        """,
+        (now, now),
+    )
 
     out_path = tmp_path / "data-summary.md"
     written = write_summary(out_path)
@@ -81,6 +101,9 @@ def test_write_summary_and_cli_with_seeded_rows(
     text = out_path.read_text(encoding="utf-8")
     assert "## Ingestion Run History" in text
     assert "wtt_events" in text
+    assert "## TTBL Ingestion Run History" in text
+    assert "ttbl_gameday" in text
+    assert "2025-2026 to 2025-2026" in text
     assert "### ITTF Profiles by Source" in text
     assert "master_players.csv" in text
 

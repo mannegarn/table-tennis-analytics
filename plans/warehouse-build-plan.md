@@ -1,6 +1,8 @@
 # Warehouse Build Plan (`level_source`)
 
-**Status**: Planning only — **do not execute code changes until approved.**
+> **Historical archive (November 2026):** Original WTT + ITTF warehouse build plan. Subsequent TTBL integration, multi-grain Glicko-2, and 30-day RD decay are documented in [docs/database-design.md](../docs/database-design.md), [docs/data-summary.md](../docs/data-summary.md), and [ADR 0016](../docs/adr/0016-ttbl-integration-and-glicko2-rd-decay.md).
+
+**Status**: Historical build plan (implemented in November 2026).
 **Design spec**: `docs/database-design.md` | **Diagram**: `docs/drawdb-warehouse-design.json`
 **Last revised**: 2026-11-18
 

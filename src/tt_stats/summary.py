@@ -128,6 +128,42 @@ def _field_completeness_rows(
     return rows
 
 
+def _format_ingest_run_rows(runs: Sequence[dict[str, Any]]) -> list[list[str]]:
+    """Format ingest_runs rows into Markdown table cells."""
+    run_rows: list[list[str]] = []
+    for r in runs:
+        total = int(r["total_runs"])
+        succ = int(r["succeeded"])
+        fail = int(r["failed"])
+        last_ts = r["last_finished_at"]
+        last_str = (
+            last_ts.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+            if last_ts is not None
+            else "-"
+        )
+        run_rows.append(
+            [
+                str(r["endpoint"]),
+                _fmt_int(total),
+                f"{_fmt_int(succ)} ({_fmt_pct(succ, total)})",
+                f"{_fmt_int(fail)} ({_fmt_pct(fail, total)})",
+                last_str,
+            ]
+        )
+    return run_rows
+
+
+def _regclass_exists(conn: Connection[Any], qualified_name: str) -> bool:
+    """Return True when the named relation exists in PostgreSQL."""
+    row = _fetch_one(
+        conn,
+        sql.SQL("SELECT to_regclass({}) IS NOT NULL AS exists;").format(
+            sql.Literal(qualified_name)
+        ),
+    )
+    return bool(row.get("exists"))
+
+
 def build_summary_markdown(conn: Connection[Any]) -> str:
     """Query PostgreSQL and build the full Markdown data summary."""
     generated_at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -369,6 +405,84 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         ORDER BY total_runs DESC, endpoint;
         """,
     )
+
+    ttbl_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (SELECT COUNT(DISTINCT season) FROM ingest_ttbl.gameday_targets)
+                AS seasons_discovered,
+            (SELECT MIN(season) FROM ingest_ttbl.gameday_targets) AS min_season,
+            (SELECT MAX(season) FROM ingest_ttbl.gameday_targets) AS max_season,
+            (SELECT COUNT(*) FROM ingest_ttbl.gameday_targets) AS gameday_targets,
+            (SELECT COUNT(*) FROM ingest_ttbl.gamedays_raw) AS gamedays_fetched,
+            (SELECT COUNT(*) FROM ingest_ttbl.gamedays_pending) AS gamedays_pending,
+            (SELECT COUNT(*) FROM ingest_ttbl.matches_raw) AS matches_fetched,
+            (SELECT COUNT(*) FROM ingest_ttbl.matches_pending) AS matches_pending,
+            (SELECT COUNT(*) FROM ingest_ttbl.players_raw) AS players_fetched,
+            (SELECT COUNT(*) FROM ingest_ttbl.players_pending) AS players_pending
+        ;
+        """,
+    )
+
+    ttbl_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_ttbl.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
+    marts_summary: dict[str, Any] = {}
+    if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
+        marts_summary = _fetch_one(
+            conn,
+            """
+            SELECT
+                (SELECT COUNT(*) FROM marts.dim_events) AS dim_events,
+                (SELECT COUNT(*) FROM marts.dim_players) AS dim_players,
+                (SELECT COUNT(*) FROM marts.dim_matches) AS dim_matches,
+                (SELECT COUNT(*) FROM marts.fct_senior_singles_matches)
+                    AS senior_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'wtt'
+                ) AS wtt_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'ttbl'
+                ) AS ttbl_singles_matches,
+                (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
+                    AS senior_singles_games
+            ;
+            """,
+        )
+
+    glicko_meta: dict[str, Any] = {}
+    if _regclass_exists(conn, "analytics.glicko_run_metadata"):
+        glicko_meta = _fetch_one(
+            conn,
+            """
+            SELECT
+                run_id,
+                computed_at,
+                matches_rated,
+                players_rated,
+                config
+            FROM analytics.glicko_run_metadata
+            ORDER BY run_id DESC
+            LIMIT 1;
+            """,
+        )
 
     # Field completeness for flat ingest tables
     ittf_fields = _field_completeness_rows(
@@ -624,28 +738,54 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     sections.append("\n".join(player_section))
 
+    # TTBL Ingestion Coverage
+    seasons_discovered = int(ttbl_stats.get("seasons_discovered", 0))
+    gameday_targets = int(ttbl_stats.get("gameday_targets", 0))
+    gamedays_fetched = int(ttbl_stats.get("gamedays_fetched", 0))
+    matches_fetched_ttbl = int(ttbl_stats.get("matches_fetched", 0))
+    players_fetched_ttbl = int(ttbl_stats.get("players_fetched", 0))
+    min_season = ttbl_stats.get("min_season")
+    max_season = ttbl_stats.get("max_season")
+    season_span = (
+        f"{min_season} to {max_season}" if min_season and max_season else "none"
+    )
+    ttbl_rows = [
+        [
+            "Seasons discovered",
+            _fmt_int(seasons_discovered),
+            f"span: {season_span}",
+        ],
+        [
+            "Gameday targets -> schedule fetched",
+            f"{_fmt_int(gamedays_fetched)} / {_fmt_int(gameday_targets)}",
+            f"{_fmt_int(ttbl_stats.get('gamedays_pending'))} pending",
+        ],
+        [
+            "Finished ties -> matches fetched",
+            _fmt_int(matches_fetched_ttbl),
+            f"{_fmt_int(ttbl_stats.get('matches_pending'))} pending",
+        ],
+        [
+            "Seen league players -> profiles fetched",
+            _fmt_int(players_fetched_ttbl),
+            f"{_fmt_int(ttbl_stats.get('players_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## TTBL Ingestion Coverage (`ingest_ttbl`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    ttbl_rows,
+                ),
+            ]
+        )
+    )
+
     # Ingestion runs
     if ingest_runs:
-        run_rows = []
-        for r in ingest_runs:
-            total = int(r["total_runs"])
-            succ = int(r["succeeded"])
-            fail = int(r["failed"])
-            last_ts = r["last_finished_at"]
-            last_str = (
-                last_ts.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
-                if last_ts is not None
-                else "-"
-            )
-            run_rows.append(
-                [
-                    str(r["endpoint"]),
-                    _fmt_int(total),
-                    f"{_fmt_int(succ)} ({_fmt_pct(succ, total)})",
-                    f"{_fmt_int(fail)} ({_fmt_pct(fail, total)})",
-                    last_str,
-                ]
-            )
         sections.append(
             "\n".join(
                 [
@@ -653,11 +793,66 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     "",
                     _md_table(
                         ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
-                        run_rows,
+                        _format_ingest_run_rows(ingest_runs),
                     ),
                 ]
             )
         )
+
+    if ttbl_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## TTBL Ingestion Run History (`ingest_ttbl.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(ttbl_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
+    if marts_summary or glicko_meta:
+        analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
+        if marts_summary:
+            analytics_lines.extend(
+                [
+                    f"- **Unified `marts.dim_events`:** "
+                    f"{_fmt_int(marts_summary.get('dim_events'))}",
+                    f"- **Unified `marts.dim_players`:** "
+                    f"{_fmt_int(marts_summary.get('dim_players'))}",
+                    f"- **Unified `marts.dim_matches`:** "
+                    f"{_fmt_int(marts_summary.get('dim_matches'))}",
+                    f"- **Unified `marts.fct_senior_singles_matches`:** "
+                    f"{_fmt_int(marts_summary.get('senior_singles_matches'))} "
+                    f"(WTT: {_fmt_int(marts_summary.get('wtt_singles_matches'))}, "
+                    f"TTBL: {_fmt_int(marts_summary.get('ttbl_singles_matches'))})",
+                    f"- **Unified `marts.fct_senior_singles_games`:** "
+                    f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
+                ]
+            )
+        if glicko_meta:
+            cfg = glicko_meta.get("config") or {}
+            decay_val = cfg.get("rd_decay_days")
+            decay_str = f"{decay_val} days" if decay_val is not None else "off"
+            computed_at = glicko_meta.get("computed_at")
+            computed_str = (
+                computed_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+                if computed_at is not None
+                else "-"
+            )
+            analytics_lines.extend(
+                [
+                    f"- **Latest Glicko-2 run (`run_id={glicko_meta.get('run_id')}` "
+                    f"at {computed_str}):** "
+                    f"{_fmt_int(glicko_meta.get('matches_rated'))} match ratings, "
+                    f"{_fmt_int(glicko_meta.get('players_rated'))} players rated "
+                    f"(mode=`{cfg.get('update_mode', '-')}`, "
+                    f"rd_decay=`{decay_str}`)",
+                ]
+            )
+        sections.append("\n".join(analytics_lines))
 
     # Physical table inventory
     inv_rows = [

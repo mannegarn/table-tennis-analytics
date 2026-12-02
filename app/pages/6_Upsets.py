@@ -431,9 +431,11 @@ def _render_page() -> None:
             "- **Why filter by prior matches (`10+` default):** New players "
             "start in the rating pool at `1500.0` (`RD = 350.0`), so early "
             "matches often reflect initial calibration rather than true upsets.\n"
-            "- **Match format note:** Pre-match win probabilities come "
-            "directly from match-level Glicko-2 ratings and do not adjust "
-            "separately for Best-of-5 vs. Best-of-7 length."
+            "- **Match format & rating pool note:** Pre-match win probabilities come "
+            "directly from match-level Glicko-2 ratings (including both rating "
+            "difference and RD with 30-day inactivity growth) across the unified "
+            "WTT + TTBL pool, and do not adjust separately for Best-of-5 vs. "
+            "Best-of-7 length."
         )
 
 

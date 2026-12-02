@@ -1,5 +1,7 @@
 # Ingestion progress and decisions
 
+> **Historical archive (November 2026):** Early WTT ingestion design log. For the current multi-source architecture (including TTBL, dbt layers, and Glicko-2), see [README.md](../README.md), [docs/database-design.md](../docs/database-design.md), [docs/data-summary.md](../docs/data-summary.md), and [docs/adr/](../docs/adr/README.md).
+
 Updated: 2026-11-20.
 
 ## Current state

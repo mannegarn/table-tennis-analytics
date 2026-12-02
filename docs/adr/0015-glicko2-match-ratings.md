@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (November 2026).
+Accepted (November 2026). RD inactivity decay default (§2) superseded by [ADR 0016](0016-ttbl-integration-and-glicko2-rd-decay.md) (December 2026).
 
 ## Context
 

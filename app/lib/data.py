@@ -111,6 +111,7 @@ def data_files_exist() -> bool:
         "catalog_matches_by_event_gender.parquet",
         "player_serve_receive_stats.parquet",
         "fct_glicko_match_ratings.parquet",
+        "fct_table_type_glicko_match_ratings.parquet",
         "fct_glicko_set_ratings.parquet",
         "fct_glicko_point_ratings.parquet",
         "dim_table_brands.parquet",

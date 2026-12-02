@@ -324,7 +324,7 @@ with st.expander("Methodology & Data Notes", expanded=False):
     st.markdown(
         f"- **Senior singles vs. full catalog:** Analytics pages use the "
         f"**{stats.senior_total_matches:,}** senior singles matches across "
-        f"**{stats.events_with_senior_singles:,}** events. The broader WTT/ITTF "
+        f"**{stats.events_with_senior_singles:,}** events. The broader WTT/ITTF/TTBL "
         f"catalog holds **{stats.catalog_total_matches:,}** total match records "
         f"across all disciplines ({stats.total_events:,} events total, "
         f"{stats.events_with_catalog_matches:,} with match records).\n"

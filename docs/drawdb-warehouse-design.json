@@ -39,7 +39,7 @@
         {
           "id": "de_source_event_id",
           "name": "source_event_id",
-          "type": "BIGINT",
+          "type": "TEXT",
           "default": "",
           "check": "",
           "primary": false,
@@ -47,18 +47,6 @@
           "notNull": true,
           "increment": false,
           "comment": "Upstream event or season ID"
-        },
-        {
-          "id": "de_source_year",
-          "name": "source_year",
-          "type": "SMALLINT",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": true,
-          "increment": false,
-          "comment": ""
         },
         {
           "id": "de_event_name",
@@ -71,18 +59,6 @@
           "notNull": true,
           "increment": false,
           "comment": "Whitespace-normalized"
-        },
-        {
-          "id": "de_event_type_id",
-          "name": "event_type_id",
-          "type": "INTEGER",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": false,
-          "increment": false,
-          "comment": ""
         },
         {
           "id": "de_event_type",
@@ -112,6 +88,18 @@
           "id": "de_start_date",
           "name": "start_date",
           "type": "DATE",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "de_event_year",
+          "name": "event_year",
+          "type": "INTEGER",
           "default": "",
           "check": "",
           "primary": false,
@@ -181,18 +169,6 @@
           "comment": ""
         },
         {
-          "id": "de_subcontinent",
-          "name": "subcontinent",
-          "type": "TEXT",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": true,
-          "increment": false,
-          "comment": ""
-        },
-        {
           "id": "de_ball_sponsor",
           "name": "ball_sponsor",
           "type": "TEXT",
@@ -251,6 +227,18 @@
           "notNull": true,
           "increment": false,
           "comment": ""
+        },
+        {
+          "id": "de_has_commentary",
+          "name": "has_commentary",
+          "type": "BOOLEAN",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
         }
       ],
       "indices": [
@@ -266,13 +254,13 @@
     },
     {
       "id": "tbl_fct_matches",
-      "name": "marts.fct_singles",
+      "name": "marts.fct_senior_singles_matches",
       "areaId": "area_marts",
       "x": 460,
       "y": 100,
       "width": 300,
       "color": "#1d4ed8",
-      "comment": "Unified singles fact (grain: 1 row per singles match entry; doubles/team excluded; LIVE excluded; default results kept and flagged)",
+      "comment": "Unified senior able-bodied singles match fact view (WTT + TTBL)",
       "fields": [
         {
           "id": "fm_match_sk",
@@ -313,7 +301,7 @@
         {
           "id": "fm_source_event_id",
           "name": "source_event_id",
-          "type": "BIGINT",
+          "type": "TEXT",
           "default": "",
           "check": "",
           "primary": false,
@@ -333,42 +321,6 @@
           "notNull": true,
           "increment": false,
           "comment": "WTT document_code or league source_match_id"
-        },
-        {
-          "id": "fm_sub_event_type",
-          "name": "sub_event_type",
-          "type": "TEXT",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": false,
-          "increment": false,
-          "comment": "e.g. Men Singles, Women Doubles"
-        },
-        {
-          "id": "fm_sub_event_name",
-          "name": "sub_event_name",
-          "type": "TEXT",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": false,
-          "increment": false,
-          "comment": ""
-        },
-        {
-          "id": "fm_discipline",
-          "name": "discipline",
-          "type": "TEXT",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": true,
-          "increment": false,
-          "comment": "singles only in this table (doubles -> fct_doubles later)"
         },
         {
           "id": "fm_match_format",
@@ -429,54 +381,6 @@
           "notNull": false,
           "increment": false,
           "comment": ""
-        },
-        {
-          "id": "fm_duration",
-          "name": "duration",
-          "type": "TEXT",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": false,
-          "increment": false,
-          "comment": ""
-        },
-        {
-          "id": "fm_venue_name",
-          "name": "venue_name",
-          "type": "TEXT",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": false,
-          "increment": false,
-          "comment": ""
-        },
-        {
-          "id": "fm_table_number",
-          "name": "table_number",
-          "type": "TEXT",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": false,
-          "increment": false,
-          "comment": ""
-        },
-        {
-          "id": "fm_result_status",
-          "name": "result_status",
-          "type": "TEXT",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": false,
-          "increment": false,
-          "comment": "OFFICIAL only (LIVE rows excluded)"
         },
         {
           "id": "fm_c1_p1",
@@ -587,30 +491,6 @@
           "comment": "Stable hash of source_system|source_player_id"
         },
         {
-          "id": "fm_age_cat",
-          "name": "age_category",
-          "type": "TEXT",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": true,
-          "increment": false,
-          "comment": "senior, U11, U13, U15, U17, U19, U21 (parsed from document_code)"
-        },
-        {
-          "id": "fm_is_youth",
-          "name": "is_youth",
-          "type": "BOOLEAN",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": true,
-          "increment": false,
-          "comment": ""
-        },
-        {
           "id": "fm_result_type",
           "name": "result_type",
           "type": "TEXT",
@@ -693,30 +573,6 @@
           "notNull": false,
           "increment": false,
           "comment": "Original score text incl. suffix, e.g. \"3-0 WO\""
-        },
-        {
-          "id": "fm_has_commentary",
-          "name": "has_commentary",
-          "type": "BOOLEAN",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": true,
-          "increment": false,
-          "comment": ""
-        },
-        {
-          "id": "fm_commentary_count",
-          "name": "commentary_count",
-          "type": "INTEGER",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": true,
-          "increment": false,
-          "comment": ""
         }
       ],
       "indices": [
@@ -761,7 +617,7 @@
       "y": 100,
       "width": 270,
       "color": "#175e7a",
-      "comment": "Master player dimension (WTT + ITTF + league profiles)",
+      "comment": "Unified player master view (1 row per player_sk across WTT, ITTF, and TTBL)",
       "fields": [
         {
           "id": "dp_player_sk",
@@ -778,7 +634,7 @@
         {
           "id": "dp_ittf_id",
           "name": "ittf_id",
-          "type": "BIGINT",
+          "type": "TEXT",
           "default": "",
           "check": "",
           "primary": false,
@@ -930,6 +786,66 @@
           "notNull": false,
           "increment": false,
           "comment": ""
+        },
+        {
+          "id": "dp_height_cm",
+          "name": "height_cm",
+          "type": "INTEGER",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": "TTBL profile height (cm)"
+        },
+        {
+          "id": "dp_weight_kg",
+          "name": "weight_kg",
+          "type": "INTEGER",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": "TTBL profile weight (kg)"
+        },
+        {
+          "id": "dp_equipment_sponsor",
+          "name": "equipment_sponsor",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": "TTBL profile equipment sponsor"
+        },
+        {
+          "id": "dp_ttbl_team_name",
+          "name": "ttbl_team_name",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": "Latest TTBL Bundesliga club"
+        },
+        {
+          "id": "dp_ttbl_qttr_value",
+          "name": "ttbl_qttr_value",
+          "type": "INTEGER",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": "Latest TTBL German QTTR rating"
         }
       ],
       "indices": [
@@ -944,13 +860,13 @@
     },
     {
       "id": "tbl_fct_match_games",
-      "name": "marts.fct_match_games",
+      "name": "marts.fct_senior_singles_games",
       "areaId": "area_marts",
       "x": 80,
       "y": 920,
       "width": 270,
       "color": "#1d4ed8",
-      "comment": "Per-game/set scores (1 row per match_sk, game_number)",
+      "comment": "Unified senior able-bodied singles per-game fact view (WTT + TTBL)",
       "fields": [
         {
           "id": "fmg_match_sk",
@@ -1180,7 +1096,7 @@
     },
     {
       "id": "tbl_int_sponsors",
-      "name": "int_event_equipment_sponsors",
+      "name": "intermediate_wtt.int_event_equipment_sponsors",
       "areaId": "area_intermediate",
       "x": 80,
       "y": 1700,
@@ -1253,34 +1169,34 @@
     },
     {
       "id": "tbl_int_player_map",
-      "name": "int_player_identity_map",
+      "name": "intermediate_ttbl.int_ttbl_player_identity",
       "areaId": "area_intermediate",
       "x": 470,
       "y": 1700,
       "width": 310,
       "color": "#6b46c1",
-      "comment": "Cross-source player identity crosswalk to master player_sk",
+      "comment": "TTBL -> WTT/ITTF cross-source player identity crosswalk",
       "fields": [
         {
-          "id": "ipm_sys",
-          "name": "source_system",
+          "id": "ipm_canon_id",
+          "name": "canonical_ttbl_player_id",
           "type": "TEXT",
           "default": "",
           "check": "",
           "primary": true,
-          "unique": false,
+          "unique": true,
           "notNull": true,
           "increment": false,
           "comment": ""
         },
         {
-          "id": "ipm_pid",
-          "name": "source_player_id",
-          "type": "TEXT",
+          "id": "ipm_src_psk",
+          "name": "source_player_sk",
+          "type": "BIGINT",
           "default": "",
           "check": "",
-          "primary": true,
-          "unique": false,
+          "primary": false,
+          "unique": true,
           "notNull": true,
           "increment": false,
           "comment": ""
@@ -1292,34 +1208,22 @@
           "default": "",
           "check": "",
           "primary": false,
-          "unique": false,
+          "unique": true,
           "notNull": true,
           "increment": false,
-          "comment": "FK -> dim_players.player_sk"
+          "comment": ""
         },
         {
           "id": "ipm_ittf",
           "name": "ittf_id",
-          "type": "BIGINT",
+          "type": "TEXT",
           "default": "",
           "check": "",
           "primary": false,
           "unique": false,
           "notNull": false,
           "increment": false,
-          "comment": ""
-        },
-        {
-          "id": "ipm_name",
-          "name": "source_player_name",
-          "type": "TEXT",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": true,
-          "increment": false,
-          "comment": ""
+          "comment": "Matched ITTF ID (nullable)"
         },
         {
           "id": "ipm_method",
@@ -1331,17 +1235,17 @@
           "unique": false,
           "notNull": true,
           "increment": false,
-          "comment": "ittf_id, exact_name_country_dob, manual_override, source_only"
+          "comment": "manual_override, ittf_id, exact_name_country_dob, source_only"
         },
         {
-          "id": "ipm_override",
-          "name": "override_id",
-          "type": "TEXT",
+          "id": "ipm_matched",
+          "name": "is_wtt_matched",
+          "type": "BOOLEAN",
           "default": "",
           "check": "",
           "primary": false,
           "unique": false,
-          "notNull": false,
+          "notNull": true,
           "increment": false,
           "comment": ""
         }
@@ -1350,7 +1254,7 @@
     },
     {
       "id": "tbl_seed_action_types",
-      "name": "action_types",
+      "name": "seeds.action_types",
       "areaId": "area_seeds",
       "x": 1000,
       "y": 1700,
@@ -1399,7 +1303,7 @@
     },
     {
       "id": "tbl_seed_sponsor_domains",
-      "name": "sponsor_domains",
+      "name": "seeds.sponsor_domains",
       "areaId": "area_seeds",
       "x": 1320,
       "y": 1700,
@@ -1436,7 +1340,7 @@
     },
     {
       "id": "tbl_seed_sponsors_manual",
-      "name": "event_sponsors_manual",
+      "name": "seeds.event_sponsors_manual",
       "areaId": "area_seeds",
       "x": 1000,
       "y": 1910,
@@ -1497,7 +1401,7 @@
     },
     {
       "id": "tbl_seed_player_overrides",
-      "name": "player_identity_overrides",
+      "name": "seeds.player_identity_overrides",
       "areaId": "area_seeds",
       "x": 1320,
       "y": 1880,
@@ -1511,9 +1415,9 @@
           "type": "TEXT",
           "default": "",
           "check": "",
-          "primary": true,
+          "primary": false,
           "unique": false,
-          "notNull": true,
+          "notNull": false,
           "increment": false,
           "comment": ""
         },
@@ -1523,16 +1427,16 @@
           "type": "TEXT",
           "default": "",
           "check": "",
-          "primary": true,
+          "primary": false,
           "unique": false,
-          "notNull": true,
+          "notNull": false,
           "increment": false,
           "comment": ""
         },
         {
           "id": "spo_ittf",
           "name": "target_ittf_id",
-          "type": "BIGINT",
+          "type": "TEXT",
           "default": "",
           "check": "",
           "primary": false,
@@ -1542,9 +1446,21 @@
           "comment": ""
         },
         {
-          "id": "spo_psk",
-          "name": "target_player_sk",
-          "type": "BIGINT",
+          "id": "spo_tsys",
+          "name": "target_source_system",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "spo_tpid",
+          "name": "target_source_player_id",
+          "type": "TEXT",
           "default": "",
           "check": "",
           "primary": false,
@@ -1948,67 +1864,6 @@
       "indices": []
     },
     {
-      "id": "tbl_raw_future_league",
-      "name": "ingest_<league>.matches_raw",
-      "areaId": "area_ingest",
-      "x": 1720,
-      "y": 790,
-      "width": 270,
-      "color": "#9c4221",
-      "comment": "Template for ingest_pro_a, ingest_ttbl, ingest_tleague, ingest_superliga, ingest_mltt",
-      "fields": [
-        {
-          "id": "rfl_sid",
-          "name": "season_id",
-          "type": "TEXT",
-          "default": "",
-          "check": "",
-          "primary": true,
-          "unique": false,
-          "notNull": true,
-          "increment": false,
-          "comment": ""
-        },
-        {
-          "id": "rfl_mid",
-          "name": "source_match_id",
-          "type": "TEXT",
-          "default": "",
-          "check": "",
-          "primary": true,
-          "unique": false,
-          "notNull": true,
-          "increment": false,
-          "comment": ""
-        },
-        {
-          "id": "rfl_payload",
-          "name": "payload",
-          "type": "JSONB",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": true,
-          "increment": false,
-          "comment": ""
-        },
-        {
-          "id": "rfl_fetched",
-          "name": "fetched_at",
-          "type": "TIMESTAMPTZ",
-          "default": "",
-          "check": "",
-          "primary": false,
-          "unique": false,
-          "notNull": true,
-          "increment": false,
-          "comment": ""
-        }
-      ],
-      "indices": []
-    },
-    {
       "id": "tbl_dim_matches",
       "name": "marts.dim_matches",
       "areaId": "area_marts",
@@ -2075,7 +1930,7 @@
         {
           "id": "dmt_source_event_id",
           "name": "source_event_id",
-          "type": "BIGINT",
+          "type": "TEXT",
           "default": "",
           "check": "",
           "primary": false,
@@ -2130,7 +1985,7 @@
           "unique": false,
           "notNull": true,
           "increment": false,
-          "comment": "True for LIVE rows: excluded from fct_singles / fct_match_games"
+          "comment": "True for LIVE rows: excluded from fct_senior_singles_matches / fct_senior_singles_games"
         }
       ]
     },
@@ -2325,6 +2180,1494 @@
           "comment": ""
         }
       ]
+    },
+    {
+      "id": "tbl_mart_metadata",
+      "name": "marts.mart_metadata",
+      "areaId": "area_marts",
+      "x": 460,
+      "y": 1280,
+      "width": 260,
+      "color": "#175e7a",
+      "comment": "Single-row dbt marts build timestamp",
+      "fields": [
+        {
+          "id": "mm_built_at",
+          "name": "built_at_utc",
+          "type": "TIMESTAMPTZ",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_seed_iso3_ioc",
+      "name": "seeds.iso3_to_ioc_country_codes",
+      "areaId": "area_seeds",
+      "x": 1000,
+      "y": 2080,
+      "width": 280,
+      "color": "#2f855a",
+      "comment": "ISO-3166 alpha-3 to IOC/ITTF 3-letter country mapping",
+      "fields": [
+        {
+          "id": "sii_iso3",
+          "name": "iso3_code",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "sii_ioc",
+          "name": "ioc_code",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "sii_name",
+          "name": "country_name",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_seed_ttbl_score_overrides",
+      "name": "seeds.ttbl_match_score_overrides",
+      "areaId": "area_seeds",
+      "x": 1320,
+      "y": 2080,
+      "width": 290,
+      "color": "#2f855a",
+      "comment": "Verified TTBL rubber WO/RET and set-score overrides",
+      "fields": [
+        {
+          "id": "stso_rid",
+          "name": "rubber_id",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "stso_mid",
+          "name": "match_id",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "stso_ridx",
+          "name": "rubber_index",
+          "type": "SMALLINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "stso_rc",
+          "name": "result_code",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_seed_player_profiles",
+      "name": "seeds.player_profile_overrides",
+      "areaId": "area_seeds",
+      "x": 1000,
+      "y": 2260,
+      "width": 280,
+      "color": "#2f855a",
+      "comment": "Manual hand/grip/style overrides (ITTF and non-ITTF)",
+      "fields": [
+        {
+          "id": "sppo_ittf",
+          "name": "ittf_id",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "sppo_sys",
+          "name": "source_system",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "sppo_pid",
+          "name": "source_player_id",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "sppo_hand",
+          "name": "hand",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "sppo_grip",
+          "name": "grip",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "sppo_style",
+          "name": "style",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_seed_round_codes",
+      "name": "seeds.round_codes",
+      "areaId": "area_seeds",
+      "x": 1320,
+      "y": 2260,
+      "width": 280,
+      "color": "#2f855a",
+      "comment": "Raw round token -> canonical round_code, round_stage, round_order",
+      "fields": [
+        {
+          "id": "src_tok",
+          "name": "raw_round_token",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "src_code",
+          "name": "round_code",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "src_stage",
+          "name": "round_stage",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "src_ord",
+          "name": "round_order",
+          "type": "SMALLINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_seed_result_types",
+      "name": "seeds.result_types",
+      "areaId": "area_seeds",
+      "x": 1000,
+      "y": 2440,
+      "width": 280,
+      "color": "#2f855a",
+      "comment": "Outcome codes -> result_type, is_default_result, is_rating_eligible",
+      "fields": [
+        {
+          "id": "srt_code",
+          "name": "result_code",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "srt_type",
+          "name": "result_type",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "srt_def",
+          "name": "is_default_result",
+          "type": "BOOLEAN",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "srt_rat",
+          "name": "is_rating_eligible",
+          "type": "BOOLEAN",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_seed_format_overrides",
+      "name": "seeds.match_format_overrides",
+      "areaId": "area_seeds",
+      "x": 1320,
+      "y": 2440,
+      "width": 280,
+      "color": "#2f855a",
+      "comment": "Curated tournament/round match_format overrides",
+      "fields": [
+        {
+          "id": "sfo_id",
+          "name": "override_id",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "sfo_eid",
+          "name": "event_id",
+          "type": "INTEGER",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "sfo_fmt",
+          "name": "match_format",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_seed_score_overrides",
+      "name": "seeds.match_score_overrides",
+      "areaId": "area_seeds",
+      "x": 1000,
+      "y": 2620,
+      "width": 280,
+      "color": "#2f855a",
+      "comment": "Verified WTT per-match score overrides",
+      "fields": [
+        {
+          "id": "sso_eid",
+          "name": "event_id",
+          "type": "INTEGER",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "sso_dc",
+          "name": "document_code",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_raw_ttbl_targets",
+      "name": "ingest_ttbl.gameday_targets",
+      "areaId": "area_ingest",
+      "x": 1720,
+      "y": 790,
+      "width": 270,
+      "color": "#b7791f",
+      "comment": "Discovered TTBL season + gameday targets",
+      "fields": [
+        {
+          "id": "rtt_season",
+          "name": "season",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtt_idx",
+          "name": "gameday_index",
+          "type": "INTEGER",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtt_cur",
+          "name": "is_current_season",
+          "type": "BOOLEAN",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_raw_ttbl_gamedays",
+      "name": "ingest_ttbl.gamedays_raw",
+      "areaId": "area_ingest",
+      "x": 1420,
+      "y": 1220,
+      "width": 270,
+      "color": "#b7791f",
+      "comment": "Raw TTBL Next.js _next/data gameday schedule payloads",
+      "fields": [
+        {
+          "id": "rtg_season",
+          "name": "season",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtg_idx",
+          "name": "gameday_index",
+          "type": "INTEGER",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtg_payload",
+          "name": "payload",
+          "type": "JSONB",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtg_fetched",
+          "name": "fetched_at",
+          "type": "TIMESTAMPTZ",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_raw_ttbl_matches",
+      "name": "ingest_ttbl.matches_raw",
+      "areaId": "area_ingest",
+      "x": 1720,
+      "y": 1220,
+      "width": 270,
+      "color": "#b7791f",
+      "comment": "Raw /api/internal/match payloads per finished TTBL tie",
+      "fields": [
+        {
+          "id": "rtm_mid",
+          "name": "match_id",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtm_season",
+          "name": "season",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtm_idx",
+          "name": "gameday_index",
+          "type": "INTEGER",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtm_payload",
+          "name": "payload",
+          "type": "JSONB",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtm_fetched",
+          "name": "fetched_at",
+          "type": "TIMESTAMPTZ",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_raw_ttbl_players",
+      "name": "ingest_ttbl.players_raw",
+      "areaId": "area_ingest",
+      "x": 1420,
+      "y": 1450,
+      "width": 270,
+      "color": "#b7791f",
+      "comment": "Raw TTBL per-season player profile payloads",
+      "fields": [
+        {
+          "id": "rtp_pid",
+          "name": "league_player_id",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtp_season",
+          "name": "season",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtp_payload",
+          "name": "payload",
+          "type": "JSONB",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtp_fetched",
+          "name": "fetched_at",
+          "type": "TIMESTAMPTZ",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_raw_ttbl_ingest_runs",
+      "name": "ingest_ttbl.ingest_runs",
+      "areaId": "area_ingest",
+      "x": 1720,
+      "y": 1450,
+      "width": 270,
+      "color": "#b7791f",
+      "comment": "Append-only TTBL fetch history and cooldown source",
+      "fields": [
+        {
+          "id": "rtir_id",
+          "name": "run_id",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtir_ep",
+          "name": "endpoint",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtir_key",
+          "name": "entity_key",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtir_st",
+          "name": "status",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "rtir_fin",
+          "name": "finished_at",
+          "type": "TIMESTAMPTZ",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_analytics_match_ratings",
+      "name": "analytics.fct_glicko_match_ratings",
+      "areaId": "area_analytics",
+      "x": 2120,
+      "y": 100,
+      "width": 300,
+      "color": "#9b2c2c",
+      "comment": "Match-level Glicko-2 ratings (30d RD decay default, ordered by rating_seq)",
+      "fields": [
+        {
+          "id": "amr_match_sk",
+          "name": "match_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "amr_event_sk",
+          "name": "event_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "amr_gender",
+          "name": "gender_category",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "amr_date",
+          "name": "rating_date",
+          "type": "DATE",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "amr_seq",
+          "name": "rating_seq",
+          "type": "INTEGER",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "amr_p1",
+          "name": "p1_player_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "amr_p2",
+          "name": "p2_player_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "amr_p1_post",
+          "name": "p1_post_rating",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "amr_p2_post",
+          "name": "p2_post_rating",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "amr_prob",
+          "name": "p1_expected_win_prob",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "amr_score",
+          "name": "p1_actual_score",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_analytics_tt_ratings",
+      "name": "analytics.fct_table_type_glicko_match_ratings",
+      "areaId": "area_analytics",
+      "x": 2440,
+      "y": 100,
+      "width": 300,
+      "color": "#9b2c2c",
+      "comment": "Table-surface split Glicko-2 ratings (Asian vs European)",
+      "fields": [
+        {
+          "id": "attr_match_sk",
+          "name": "match_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "attr_event_sk",
+          "name": "event_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "attr_gender",
+          "name": "gender_category",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "attr_date",
+          "name": "rating_date",
+          "type": "DATE",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "attr_seq",
+          "name": "rating_seq",
+          "type": "INTEGER",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "attr_p1",
+          "name": "p1_player_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "attr_p2",
+          "name": "p2_player_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "attr_tgrp",
+          "name": "table_group",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "attr_p1_post",
+          "name": "p1_post_rating",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "attr_p2_post",
+          "name": "p2_post_rating",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "attr_prob",
+          "name": "p1_expected_win_prob",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "attr_score",
+          "name": "p1_actual_score",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_analytics_set_ratings",
+      "name": "analytics.fct_glicko_set_ratings",
+      "areaId": "area_analytics",
+      "x": 2120,
+      "y": 520,
+      "width": 300,
+      "color": "#9b2c2c",
+      "comment": "Experimental fractional set-share Glicko-2 ratings",
+      "fields": [
+        {
+          "id": "asr_match_sk",
+          "name": "match_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "asr_event_sk",
+          "name": "event_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "asr_gender",
+          "name": "gender_category",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "asr_date",
+          "name": "rating_date",
+          "type": "DATE",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "asr_seq",
+          "name": "rating_seq",
+          "type": "INTEGER",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "asr_p1",
+          "name": "p1_player_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "asr_p2",
+          "name": "p2_player_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "asr_gp1",
+          "name": "games_won_p1",
+          "type": "SMALLINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "asr_gp2",
+          "name": "games_won_p2",
+          "type": "SMALLINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "asr_p1_post",
+          "name": "p1_post_rating",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "asr_p2_post",
+          "name": "p2_post_rating",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "asr_prob",
+          "name": "p1_expected_win_prob",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "asr_score",
+          "name": "p1_actual_score",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_analytics_point_ratings",
+      "name": "analytics.fct_glicko_point_ratings",
+      "areaId": "area_analytics",
+      "x": 2440,
+      "y": 520,
+      "width": 300,
+      "color": "#9b2c2c",
+      "comment": "Experimental fractional point-share Glicko-2 ratings",
+      "fields": [
+        {
+          "id": "apr_match_sk",
+          "name": "match_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "apr_event_sk",
+          "name": "event_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "apr_gender",
+          "name": "gender_category",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "apr_date",
+          "name": "rating_date",
+          "type": "DATE",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "apr_seq",
+          "name": "rating_seq",
+          "type": "INTEGER",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "apr_p1",
+          "name": "p1_player_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "apr_p2",
+          "name": "p2_player_sk",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "apr_pp1",
+          "name": "points_won_p1",
+          "type": "SMALLINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "apr_pp2",
+          "name": "points_won_p2",
+          "type": "SMALLINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "apr_p1_post",
+          "name": "p1_post_rating",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "apr_p2_post",
+          "name": "p2_post_rating",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "apr_prob",
+          "name": "p1_expected_win_prob",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "apr_score",
+          "name": "p1_actual_score",
+          "type": "DOUBLE PRECISION",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_analytics_table_brands",
+      "name": "analytics.dim_table_brands",
+      "areaId": "area_analytics",
+      "x": 2120,
+      "y": 960,
+      "width": 300,
+      "color": "#9b2c2c",
+      "comment": "Table brand -> surface classification (Asian, European, Other)",
+      "fields": [
+        {
+          "id": "atb_sponsor",
+          "name": "table_sponsor",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "atb_group",
+          "name": "table_group",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "atb_notes",
+          "name": "notes",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_analytics_run_meta",
+      "name": "analytics.glicko_run_metadata",
+      "areaId": "area_analytics",
+      "x": 2440,
+      "y": 960,
+      "width": 300,
+      "color": "#9b2c2c",
+      "comment": "Audit log of Glicko-2 runs and config parameters",
+      "fields": [
+        {
+          "id": "arm_id",
+          "name": "run_id",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "arm_at",
+          "name": "computed_at",
+          "type": "TIMESTAMPTZ",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "arm_mr",
+          "name": "matches_rated",
+          "type": "INTEGER",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "arm_pr",
+          "name": "players_rated",
+          "type": "INTEGER",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "arm_cfg",
+          "name": "config",
+          "type": "JSONB",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
     }
   ],
   "relationships": [
@@ -2459,47 +3802,91 @@
       "cardinality": "many_to_one",
       "updateConstraint": "No action",
       "deleteConstraint": "No action"
+    },
+    {
+      "id": "rel_amr_match",
+      "name": "fk_amr_match_sk",
+      "startTableId": "tbl_analytics_match_ratings",
+      "startFieldId": "amr_match_sk",
+      "endTableId": "tbl_fct_matches",
+      "endFieldId": "fm_match_sk",
+      "cardinality": "one_to_one",
+      "updateConstraint": "No action",
+      "deleteConstraint": "No action"
+    },
+    {
+      "id": "rel_attr_match",
+      "name": "fk_attr_match_sk",
+      "startTableId": "tbl_analytics_tt_ratings",
+      "startFieldId": "attr_match_sk",
+      "endTableId": "tbl_fct_matches",
+      "endFieldId": "fm_match_sk",
+      "cardinality": "one_to_one",
+      "updateConstraint": "No action",
+      "deleteConstraint": "No action"
+    },
+    {
+      "id": "rel_asr_match",
+      "name": "fk_asr_match_sk",
+      "startTableId": "tbl_analytics_set_ratings",
+      "startFieldId": "asr_match_sk",
+      "endTableId": "tbl_fct_matches",
+      "endFieldId": "fm_match_sk",
+      "cardinality": "one_to_one",
+      "updateConstraint": "No action",
+      "deleteConstraint": "No action"
+    },
+    {
+      "id": "rel_apr_match",
+      "name": "fk_apr_match_sk",
+      "startTableId": "tbl_analytics_point_ratings",
+      "startFieldId": "apr_match_sk",
+      "endTableId": "tbl_fct_matches",
+      "endFieldId": "fm_match_sk",
+      "cardinality": "one_to_one",
+      "updateConstraint": "No action",
+      "deleteConstraint": "No action"
     }
   ],
   "notes": [
     {
       "id": 1,
       "x": 1700,
-      "y": 1640,
+      "y": 1720,
       "width": 320,
       "height": 150,
       "title": "Surrogate Key Formula",
-      "content": "('x' || left(md5(source_system::text || '|' || natural_key::text), 15))::bit(60)::bigint\nImplemented as a macro casting every part to text. WTT player_id is hashed as 'ittf|'||id. Facts carry stable source_player_sk plus resolved player_sk.",
+      "content": "('x' || left(md5(source_system::text || '|' || natural_key::text), 15))::bit(60)::bigint\nImplemented as a macro casting every part to text. WTT player_id hashes as 'ittf|'||id; TTBL-only players hash as 'ttbl|'||canonical_ttbl_player_id until reconciled.",
       "color": "#fcf7ac"
     },
     {
       "id": 2,
       "x": 1700,
-      "y": 1810,
+      "y": 1890,
       "width": 320,
       "height": 160,
       "title": "level_source Schema & Folder Pattern",
-      "content": "Both Postgres schemas and dbt folders use level_source: ingest_<src> -> staging_<src> (tables for JSONB, views for thin models) -> marts_<src> -> unified marts (views, UNION ALL). Run history is local (ingest_wtt.ingest_runs); the migration ledger is public.schema_version; dbt_default stays empty.",
+      "content": "Postgres schemas and dbt folders use level_source: ingest_<src> -> staging_<src> -> intermediate_<src> -> marts_<src> -> unified marts (views, UNION ALL WTT + TTBL) -> analytics (tt-glicko-build). Run history is per-source (ingest_wtt.ingest_runs, ingest_ttbl.ingest_runs); migration ledger is public.schema_version.",
       "color": "#fcf7ac"
     },
     {
       "id": 3,
       "x": 1700,
-      "y": 1990,
+      "y": 2070,
       "width": 320,
       "height": 170,
-      "title": "fct_singles scope & result types",
-      "content": "fct_singles is strictly 1v1: sub_event_type like '%Singles' AND no second player on either side (NOT NULL alone also passes doubles). Team ties and LIVE matches are excluded. Walkovers/injury/retirement/DSQ are KEPT, flagged via result_type, is_default_result, defaulting_side and is_rating_eligible; their game scores are fabricated upstream so games/points are NULL. MLTT uses match_format='fixed_3_sets', scoring_rule='points_won'.",
+      "title": "fct_senior_singles_matches & Glicko-2",
+      "content": "Unified senior able-bodied singles (WTT standalone + WTT team rubbers + TTBL club-tie rubbers). Default results (WO/INJ/RET/DSQ/DNS) are kept with is_rating_eligible=false. Downstream analytics.* runs Match, Table-Type, Sets, and Points Glicko-2 with 30-day RD inactivity decay and monotonic rating_seq.",
       "color": "#fcf7ac"
     },
     {
       "id": 4,
       "x": 1700,
-      "y": 2190,
+      "y": 2260,
       "width": 320,
-      "height": 200,
-      "title": "Match cleaning rules",
-      "content": "See docs/database-design.md section 10. Only ~11% of entries have scores. 82% of singles are youth (age_category parsed from document_code). LIVE excluded. comp_x_scores unreliable: use results_game_scores. Competitor 1 wins ~62% (side order not random).",
+      "height": 180,
+      "title": "See ADRs & Docs",
+      "content": "See docs/database-design.md and docs/adr/0012-0016 for schema layout, match cleaning, Parquet snapshots (11 files in app/data/), TTBL integration, and Glicko-2 RD decay.",
       "color": "#fcf7ac"
     }
   ],
@@ -2528,7 +3915,7 @@
       "x": 960,
       "y": 1640,
       "width": 680,
-      "height": 560,
+      "height": 1140,
       "color": "#2f855a"
     },
     {
@@ -2537,8 +3924,17 @@
       "x": 1380,
       "y": 40,
       "width": 640,
-      "height": 1440,
+      "height": 1660,
       "color": "#b7791f"
+    },
+    {
+      "id": "area_analytics",
+      "name": "Analytics (Glicko-2 Ratings & Table Brands)",
+      "x": 2080,
+      "y": 40,
+      "width": 680,
+      "height": 1440,
+      "color": "#9b2c2c"
     }
   ],
   "types": [],

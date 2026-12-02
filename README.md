@@ -6,9 +6,9 @@ Table tennis skill ratings and match analytics.
 
 ## What it shows
 
-- **Data funnel:** **202,000+ WTT match entries** ingested across 2,970 tournaments (1926–2027), including **51,800+** matches with detailed stats and **6.78M+** point-by-point commentary rows — filtered and modeled in dbt down to **34,248 senior singles matches** (133,556 games, 3,255 players across 158 associations, 2021–2026) and **937,000+ senior singles point-by-point plays** in the dashboard.
-- **Table Types (headline finding):** Compares player win rates against pre-match Glicko-2 expectations across Asian/grippy vs. European/skiddy tables (table brands identified via YouTube footage and Gemini Vision). Against non-Chinese opponents, Chinese men outperform rating expectations by **+4.8%** on Asian tables vs. **−0.4%** on European tables (+5.3 pp gap; paired within-player `p = 0.004`), while clear underdogs (<40% win probability) pull off **+3.8 pp** more upsets on European tables. Women's singles shows the same direction (+8.2% vs. +4.2%, paired `p = 0.016`).
-- **Glicko-2 Skill Ratings:** Match-level ratings alongside experimental Sets-based and Points-based Glicko-2 models.
+- **Data funnel:** **202,978 WTT match entries** across 2,970 tournaments (1926–2027), including **52,584** matches with detailed stats and **6.92M+** point-by-point commentary rows, combined with **German TTBL (1. Bundesliga)** data (**5** seasons `2022-2023`–`2026-2027`, **578** team ties, **2,720** rubbers, **156** compiled players) — filtered and modeled in dbt down to **36,752 senior singles matches** (`34,618` WTT + `2,134` TTBL; **143,166** games, **3,293** players across **160** associations, 2021–2026) and **954,878 senior singles point-by-point plays** across **13,454** matches in the dashboard.
+- **Table Types (headline finding):** Compares player win rates against pre-match Glicko-2 expectations across Asian/grippy vs. European/skiddy tables (table brands identified via YouTube footage and Gemini Vision). Against non-Chinese opponents, Chinese men outperform rating expectations by **+4.8%** on Asian tables vs. **−0.6%** on European tables (**+5.5 pp** gap; paired within-player `p = 0.003`), while clear underdogs (<40% win probability) pull off **+3.4 pp** more upsets on European tables. Women's singles shows the same direction (**+8.0%** vs. **+4.2%**, paired `p = 0.020`).
+- **Glicko-2 Skill Ratings:** Unified WTT + TTBL match-level ratings with **30-day inactivity RD decay** (`GLICKO_RD_DECAY_DAYS=30.0`), deterministic `rating_seq` ordering, Home Top 5 activity filtering (`All-time` / `Active (1 yr)` / `Active (2 yrs)`), and experimental Sets-based and Points-based Glicko-2 models with binomial fair-odds predictors.
 - **Upsets & Unlikely Winners:** Calibration of pre-match win probabilities and lowest-probability tournament champions.
 - **Win Rates & Service Win Rate:** Match/game win-rate curves and serve vs. receive point efficiency.
 
@@ -26,7 +26,7 @@ Table tennis skill ratings and match analytics.
 | Analytics | Polars, Jupyter |
 | Dashboard | Streamlit (Polars + Parquet snapshots) |
 | Orchestration | Plain Python (`make collect-all`) |
-| Quality | ruff, mypy, pytest, pre-commit |
+| Quality | ruff, mypy, sqlfluff, pytest, pre-commit |
 
 ## Prerequisites
 
@@ -64,10 +64,11 @@ uv run tt-db-check
 - `uv run tt-db-check` prints `Connected to PostgreSQL: PostgreSQL 16.4 ...`
 - `make db-migrate` applies `db/migrations` and records versions in
   `public.schema_version`. Re-running it is a no-op.
-- `make db-psql` opens a shell; run `\dt ingest_wtt.*` and `\dt ingest_ittf.*`
-  to list ingestion tables.
-- `SELECT * FROM ingest_wtt.ingest_runs ORDER BY run_id DESC LIMIT 10;` shows
-  the most recent attempts, including failures that never landed a payload.
+- `make db-psql` opens a shell; run `\dt ingest_wtt.*`, `\dt ingest_ittf.*`, and
+  `\dt ingest_ttbl.*` to list ingestion tables.
+- `SELECT * FROM ingest_wtt.ingest_runs ORDER BY run_id DESC LIMIT 10;` (and
+  `ingest_ttbl.ingest_runs` for TTBL) shows the most recent attempts, including
+  failures that never landed a payload.
 - `ls logs/` shows the run log written alongside the console output.
 - `make dbt-debug` ends with `All checks passed!`
 - `make test` runs the suite; the integration test skips automatically when the database is down.
@@ -209,7 +210,7 @@ stored:
 | finished, fetched after its final day | no | - |
 
 Events are fetched in chunks of `CHUNK_SIZE` (default 50), concurrently within a
-chunk (default `MAX_CONCURRENT_REQUESTS=50`), and landed one transaction at a
+chunk (default `WTT_MAX_CONCURRENT_REQUESTS=50`), and landed one transaction at a
 time. An empty answer is `[]` and is stored with `received_count = 0` when the
 row is new or already empty, so "WTT has no matches for this event" is a
 recorded fact rather than a question asked every run. Existing non-empty
@@ -224,6 +225,34 @@ Measured on 2026-11-10: **2838 events fetched, 2307 empty answers, 531 events
 with matches, 200,879 match rows, 2.7 MB of payload.** No match data exists
 before 2012, and only sample traces in 2012 and 2019; the archive becomes
 substantial from 2021.
+
+## TTBL collection
+
+German 1. Bundesliga (TTBL) data is collected via a four-stage raw pipeline
+into `ingest_ttbl`:
+
+```sh
+make collect-ttbl                         # discover -> schedule -> matches -> players
+make collect-ttbl SEASONS="2025-2026"     # scope to specific season(s)
+make ttbl-players-collect                 # only pending TTBL player profiles
+```
+
+1. **Discover (`tt-ttbl-discover`):** Scrapes `ttbl.de` season/gameday metadata
+   into `ingest_ttbl.gameday_targets`.
+2. **Schedule (`tt-ttbl-schedule-collect`):** Fetches Next.js `_next/data`
+   gameday payloads from `ingest_ttbl.gamedays_pending` into
+   `ingest_ttbl.gamedays_raw`.
+3. **Matches (`tt-ttbl-matches-collect`):** Fetches finished team-tie payloads
+   from `ingest_ttbl.matches_pending` into `ingest_ttbl.matches_raw`.
+4. **Players (`tt-ttbl-players-collect`):** Fetches per-season player profiles
+   for all players seen in `matches_raw` from `ingest_ttbl.players_pending`
+   into `ingest_ttbl.players_raw`.
+
+Concurrency is bounded by `TTBL_MAX_CONCURRENT_REQUESTS` (default `50`). Every
+fetch attempt writes to `ingest_ttbl.ingest_runs`, and `ingest_ttbl.ingest_run_cooldowns`
+applies exponential backoff (`1h` -> `4h` -> `24h` -> `7d`) on recent failures.
+Measured warehouse coverage: **5 seasons (`2022-2023`–`2026-2027`), 120 gamedays,
+578 ties, and 379 season player profiles.**
 
 ## Command surface
 
@@ -242,13 +271,22 @@ substantial from 2021.
 | `make db-migrate` | Apply versioned SQL migrations |
 | `make events-collect` | Collect event calendars and land them in `ingest_wtt.events_by_year_raw` |
 | `make events-unpack` | Backfill-unpack landed calendars into `ingest_wtt.events_unpacked` |
-| `make matches-collect` | Collect match lists and land them in `ingest_wtt.match_entries_payloads_raw` |
 | `make events-unpack-preview` | Run the unpack for one year, print counts, roll back |
-| `make event-sponsors-sync` | Sync new senior match-detail events into `dbt/seeds/event_sponsors_manual.csv` |
+| `make matches-collect` | Collect match lists and land them in `ingest_wtt.match_entries_payloads_raw` |
+| `make matches-unpack` | Backfill-unpack landed match lists into `ingest_wtt.match_entries_unpacked` |
+| `make matches-unpack-preview` | Run the match unpack for `EVENT_IDS`, print counts, roll back |
+| `make match-details-collect` | Collect matchcentre details into `ingest_wtt.match_details_raw` |
+| `make match-details-seed` | Seed `ingest_wtt.match_details_raw` from local backup captures |
+| `make match-commentary-collect` | Collect point-by-point commentary into `ingest_wtt.match_commentary_raw` |
+| `make event-sponsors-collect` | Collect event equipment sponsors into `ingest_wtt.event_sponsors_raw` |
+| `make event-sponsors-sync` | Sync senior match-detail events into `dbt/seeds/event_sponsors_manual.csv` |
 | `make event-sponsors-identify` | Identify missing `table_sponsor` values via YouTube (`yt-dlp` + `ffmpeg`) and Gemini Vision |
+| `make event-sponsors-refresh` | Build event models, sync new senior events, and identify missing table sponsors |
+| `make player-details-collect` | Collect WTT player details into `ingest_wtt.player_details_raw` |
+| `make ittf-players-seed` | Seed `ingest_ittf.ittf_player_profiles` from local ITTF CSV |
 | `make collect-all` | Run collectors for all sources (`collect-wtt` + `collect-ttbl`) |
 | `make collect-wtt` | Run all WTT and ITTF collectors, unpackers, seed, and sponsor refresh |
-| `make collect-ttbl` | Run the full TTBL Bundesliga ingestion pipeline (`discover` -> `schedule` -> `matches` -> `players`) |
+| `make collect-ttbl` | Run the full TTBL Bundesliga ingestion pipeline (`discover` -> `schedule` -> `matches` -> `players`; alias: `ttbl-collect-all`) |
 | `make ttbl-players-collect` | Collect pending TTBL player profiles into `ingest_ttbl.players_raw` |
 | `make player-profile-overrides-sync` | Sync senior players missing hand/grip/style into `dbt/seeds/player_profile_overrides.csv` |
 | `make update-summary` | Regenerate `docs/data-summary.md` from live warehouse counts |
@@ -264,10 +302,12 @@ substantial from 2021.
 | `make dbt-wtt` | Seed, build, and test WTT/ITTF dbt models and refresh unified `marts.*` |
 | `make dbt-ttbl` | Seed, build, and test TTBL dbt models and refresh unified `marts.*` (skips heavy WTT staging) |
 | `make dbt-test` | Run dbt data tests |
-| `make lint` | Lint with ruff |
-| `make format` | Format with ruff |
-| `make typecheck` | Type check with mypy |
-| `make check` | Lint, format check and type check (same tools as pre-commit) |
+| `make dbt-clean` | Remove dbt compiled artifacts and logs (`dbt/target`, `dbt/logs`) |
+| `make lint` | Lint Python with ruff |
+| `make lint-sql` | Lint SQL with sqlfluff (`dbt/` + `db/` as jinja, `src/` as placeholders) |
+| `make format` | Format Python with ruff |
+| `make typecheck` | Type check `src/`, `tests/`, and `app/` with mypy |
+| `make check` | Lint, format check, type check, and SQL lint (same tools as pre-commit) |
 | `make hooks-install` | Install git hooks and run them once |
 | `make hooks-run` | Run every hook against every file |
 
@@ -275,17 +315,18 @@ substantial from 2021.
 
 The same checks run locally and in pre-commit:
 
-- **ruff** for linting and formatting.
-- **mypy** for static type checking, including the `pydantic.mypy` plugin.
-- **pytest** for tests.
+- **ruff** for Python linting and formatting.
+- **mypy** for static type checking across `src/`, `tests/`, and `app/` (including the `pydantic.mypy` plugin).
+- **sqlfluff** for SQL linting across `dbt/models`, `dbt/tests`, `dbt/macros`, `db/`, and `src/`.
+- **pytest** for unit and database integration tests.
 - **pre-commit** for file hygiene: trailing whitespace, end-of-file newlines,
   line endings, large files, private keys, merge conflicts, and YAML/TOML validity.
 
-Hooks fire on commit (ruff check, ruff format, mypy) and on push (pytest), so a
+Hooks fire on commit (`ruff check`, `ruff format`, `mypy`, `sqlfluff`) and on push (pytest), so a
 push cannot be made with failing tests.
 
 ```sh
-make check          # ruff check, ruff format --check, mypy
+make check          # ruff check, ruff format --check, mypy, sqlfluff
 make hooks-install  # install git hooks, then run them once
 make hooks-run      # run every hook against every file
 ```
@@ -317,6 +358,17 @@ git-ignored. `.env.example` is committed and mirrors it.
 | `LOG_FILE_BACKUP_COUNT` | Rotated files kept; defaults to 3 |
 | `GEMINI_API_KEY` | Optional Google AI Studio key for `make event-sponsors-identify` |
 | `GEMINI_MODEL` | Gemini model for `make event-sponsors-identify`; defaults to `gemini-3.8-flash` |
+| `WTT_MAX_CONCURRENT_REQUESTS` | Max concurrent WTT HTTP requests in flight; defaults to `50` |
+| `TTBL_MAX_CONCURRENT_REQUESTS` | Max concurrent TTBL HTTP requests in flight; defaults to `50` |
+| `CHUNK_SIZE` | Items fetched per collector chunk; defaults to `50` |
+| `EVENTS_START_YEAR` | Backfill start year for WTT event calendars; defaults to `1926` |
+| `GLICKO_INITIAL_RATING` | Starting Glicko-2 rating; defaults to `1500.0` |
+| `GLICKO_INITIAL_RD` | Starting and maximum Glicko-2 Rating Deviation; defaults to `350.0` |
+| `GLICKO_INITIAL_VOL` | Starting Glicko-2 volatility; defaults to `0.06` |
+| `GLICKO_TAU` | Glicko-2 volatility constraint `τ`; defaults to `0.5` |
+| `GLICKO_RD_DECAY_DAYS` | Days per inactivity RD decay period; defaults to `30.0` (pass `--rd-decay-days 0` to disable) |
+| `GLICKO_UPDATE_MODE` | Glicko-2 rating period granularity (`match`, `event`, or `week`); defaults to `match` |
+| `GLICKO_SEPARATE_GENDER_POOLS` | Rate Men's and Women's Singles in separate pools; defaults to `true` |
 
 `DATABASE_URL` is optional and, when set, overrides the individual parts.
 
@@ -345,6 +397,7 @@ db/migrations/            versioned tables, unpack SQL, views, control tables
 dbt/models/               staging/, intermediate/, and marts/ models
 docs/adr/                 architecture decision records
 docs/assets/              README screenshots and visual assets
+plans/                    historical November 2026 build logs
 logs/                     rotating run log, git-ignored
 notebooks/                local Polars scratchpads, git-ignored
 app/                      Streamlit dashboard: Home.py, pages/, lib/, and app/data/*.parquet snapshots
@@ -355,7 +408,8 @@ app/                      Streamlit dashboard: Home.py, pages/, lib/, and app/da
 Schemas follow `level_source` (layer first, source second; see ADR 0012 and
 `docs/database-design.md`). Raw WTT payloads land in `ingest_wtt` as JSONB and
 unpack narrow queue keys in the same transaction; ITTF player profiles land in
-`ingest_ittf`; TTBL raw schedules and match payloads land in `ingest_ttbl`.
+`ingest_ittf`; TTBL raw schedules, match payloads, and player profiles land in
+`ingest_ttbl`.
 Migrations are tracked database-wide in `public.schema_version`.
 dbt reads `ingest_*` tables as sources and writes models into per-layer schemas,
 while sequential Glicko-2 rating replays populate `analytics.*` downstream of dbt.
@@ -396,7 +450,8 @@ The code is public; the data is not. This is deliberate:
 - **Raw payloads** (`ingest_wtt`, `ingest_ittf`, `ingest_ttbl`) live only in the local
   PostgreSQL warehouse and are never committed.
 - **Curated reference data** (`dbt/seeds/*.csv`: result types, round codes,
-  score, format, sponsor and player-profile overrides) is hand-maintained,
+  ISO3-to-IOC country codes, score and format overrides, TTBL score overrides,
+  sponsor, player-identity, and player-profile overrides) is hand-maintained,
   kept out of Git, and backed up privately outside this repository.
 - **Consequence:** a fresh clone can run the pipeline and collect its own
   data, but cannot reproduce the marts exactly without the private seeds.
@@ -409,8 +464,8 @@ The code is public; the data is not. This is deliberate:
 ## Dashboard (Streamlit)
 
 `make app-refresh` (`uv run tt-app-export`) queries `marts.*`, `analytics.*`,
-and `ingest_wtt.ingest_runs` to write 11 Zstandard-compressed Parquet snapshots
-into `app/data/` alongside `snapshot_metadata.json`:
+`ingest_wtt.ingest_runs`, and `ingest_ttbl.ingest_runs` to write 11 Zstandard-compressed
+Parquet snapshots into `app/data/` alongside `snapshot_metadata.json`:
 
 - **Dimensions:** `dim_events`, `dim_players`, `dim_table_brands`
 - **Matches, games & serve/receive:** `fct_senior_singles_matches`,
@@ -441,8 +496,9 @@ Cloud to deploy `app/Home.py` with zero live database dependency (see ADR 0014).
 
 ## Documentation
 
-See `docs/` for architecture notes and ADRs. Local planning notes live outside
-this repository.
+See `docs/` for architecture notes (`docs/database-design.md`), live warehouse
+counts (`docs/data-summary.md`), and Architecture Decision Records (`docs/adr/`).
+Historical November 2026 build logs are archived in `plans/`.
 
 ## License
 
