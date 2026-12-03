@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (November 2026).
+Superseded by ADR 0009 (November 2026).
 
 ## Context
 

@@ -22,10 +22,13 @@ a Python to dbt to Python dependency loop.
 
 The queue is exposed as read-only Postgres views owned by ingestion:
 
-`v_years_pending`, `v_events_pending_entries`, `v_matches_pending_details`,
-`v_matches_pending_logs`.
+`events_years_pending`, `match_entries_pending`, `match_details_pending`,
+`match_commentary_pending`, and similar `*_pending` views for other data.
 
 dbt reads one way only: raw and unpacked tables in, marts out.
+
+Two helper steps do read dbt tables: the event sponsor sync and the player profile
+sync. They only write seed files. They never feed the `*_pending` queues.
 
 ## Consequences
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (September 2026).
+Accepted (September 2026). The deferral of match logs is superseded by ADR 0009.
 
 ## Context
 

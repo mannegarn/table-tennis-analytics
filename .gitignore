@@ -46,10 +46,13 @@ notebooks/
 
 # Personal Notes
 Guidance_files
+/study_guide.html
 
 # AI agent & Claude local configs/skills
 .agents/
 .claude/
+/AGENTS.md
+/CLAUDE.md
 
 #Lock files for csv etc
 .~lock.*#

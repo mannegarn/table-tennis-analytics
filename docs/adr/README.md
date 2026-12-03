@@ -1,8 +1,9 @@
 # Architecture Decision Records
 
 Short records of decisions that shape this project, why they were taken, and what
-they cost. One file per decision, numbered, never edited after acceptance. If a
-decision changes, add a new ADR that supersedes the old one.
+they cost. One file per decision, numbered. An ADR may be edited to stay correct,
+for example when a table is renamed. If the decision itself changes, add a new ADR
+that supersedes the old one.
 
 Format: Status, Context, Decision, Consequences. Kept deliberately brief.
 
@@ -13,7 +14,7 @@ Format: Status, Context, Decision, Consequences. Kept deliberately brief.
 | [0003](0003-unpack-in-sql-at-land-time.md) | Unpack raw payloads in SQL at land time, owned by ingestion | Accepted |
 | [0004](0004-ingestion-never-reads-dbt-output.md) | Ingestion never reads dbt output; queues derive from raw | Accepted |
 | [0005](0005-derive-scrape-eligibility-never-store-it.md) | Derive scrape eligibility, never store a scrape flag | Accepted |
-| [0006](0006-fetch-all-match-details-defer-match-logs.md) | Fetch all match details; defer match logs | Accepted |
+| [0006](0006-fetch-all-match-details-defer-match-logs.md) | Fetch all match details; defer match logs | Accepted (log deferral superseded by 0009) |
 | [0007](0007-ingest-and-analytics-schemas.md) | Separate ingest and analytics schemas | Superseded by 0012 |
 | [0008](0008-match-details-from-the-uncached-matchdata-route.md) | Match details from the uncached matchdata route; logs stay deferred | Superseded by 0009 |
 | [0009](0009-fetch-match-logs-alongside-match-details.md) | Fetch match logs alongside match details for serve and deuce analysis | Accepted |

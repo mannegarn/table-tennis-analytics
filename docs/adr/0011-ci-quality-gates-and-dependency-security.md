@@ -21,7 +21,8 @@ Split quality and security checks into concentric layers:
 2. **GitHub Actions CI (`.github/workflows/ci.yml`)**: Runs on every push to `main` and
    every pull request with three jobs:
    - `quality`: `make check` (`ruff`, `mypy`, `sqlfluff`) plus `uv export --no-hashes --no-emit-project | uvx pip-audit -r /dev/stdin`.
-   - `test`: `pytest` against a PostgreSQL 16 service container, followed by `dbt parse`.
+   - `test`: `pytest` against a PostgreSQL 16 service container, followed by `dbt build`
+     on empty tables.
    - `secrets`: Full-history `gitleaks` scan.
 3. **Dependabot (`.github/dependabot.yml`)**: Weekly grouped update PRs for `uv`
    (`python-dependencies`) and `github-actions`, paired with GitHub Dependabot security

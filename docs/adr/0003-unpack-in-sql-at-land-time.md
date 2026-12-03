@@ -16,12 +16,12 @@ migrations and dbt staging.
 
 Split the responsibility cleanly:
 
-1. **Ingestion (`ingest` schema)** stores the raw JSONB payload (`*_raw`) and unpacks **only
+1. **Ingestion (`ingest_wtt` schema)** stores the raw JSONB payload (`*_raw`) and unpacks **only
    the narrow identity/date columns required by `_pending` scraper queue views**:
    `events_unpacked`, `match_entries_unpacked`, and `match_details_players_unpacked`.
    Sources whose pending views read `*_raw` directly (`event_sponsors_raw`,
-   `match_commentary_raw`, `player_details_raw`) have no `_unpacked` table in `ingest`.
-2. **dbt staging (`analytics.stg_*`, materialized as `table`)** owns the full analytical
+   `match_commentary_raw`, `player_details_raw`) have no `_unpacked` table in `ingest_wtt`.
+2. **dbt staging (`staging_wtt.stg_*`, materialized as `table`)** owns the full analytical
    JSONB unpack: turning raw JSON into every column needed downstream, properly typed and
    trimmed, one-to-one with its source, and guarded by `not_null` and uniqueness tests.
 

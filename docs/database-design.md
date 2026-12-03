@@ -1,8 +1,8 @@
 # Database & Multi-Source Warehouse Design
 
-This document defines the target schema layout, surrogate key strategy, match data quality rules, and multi-source integration pattern for `table-tennis-analytics`. Current production sources are **WTT + ITTF enrichment + German TTBL (1. Bundesliga)**, while keeping every mart ready for future national/team leagues (France Pro A, Japan T.League, Poland Superliga, MLTT).
+This document describes the schema layout, surrogate keys, match data rules, and how sources are combined. Current sources are **WTT + ITTF enrichment + German TTBL (1. Bundesliga)**, and every mart is ready for future national/team leagues (France Pro A, Japan T.League, Poland Superliga, MLTT).
 
-Implementation history is recorded in `docs/adr/` (ADRs 0012–0016) and historical build logs in `plans/`. Where this document and code disagree, update the docs to match the live warehouse.
+The reasons for big choices are in [`docs/adr/`](adr/README.md). If this document and the code disagree, check which is right before changing either.
 
 ---
 
@@ -45,7 +45,7 @@ Both **Postgres schemas** and **dbt model folders** strictly follow **`level_sou
 - **Natural Key**: The ID(s) that an upstream website or API gives you (e.g., WTT's `event_id` + 34–42-char `document_code`, or an `ittf_id`). Natural keys differ across leagues, can be long strings, and can collide (e.g., WTT event `100` vs. Pro A event `100`).
 - **Surrogate Key (`_sk`)**: Your **own warehouse-generated ID** (`event_sk`, `match_sk`, `player_sk`) used as the primary key and foreign key across all marts. Raw natural keys are still kept as normal columns for debugging/traceability.
 - **Deterministic Hash**: Instead of an auto-increment counter (`1, 2, 3...`, which changes whenever you rebuild tables), we hash `source_system || '|' || natural_key` with `md5` into a 60-bit positive `BIGINT`. The **exact same input always produces the exact same number** on every `dbt run`.
-- **Why no backfilling is needed**: Because `marts_wtt` and unified `marts` both compute `_sk` using the same dbt macro, the IDs automatically match everywhere—you **never** write `_sk` back into `ingest_*` (raw stays untouched per ADR 0004).
+- **Why no backfilling is needed**: Because `marts_wtt` and unified `marts` both compute `_sk` using the same dbt macro, the IDs automatically match everywhere—you **never** write `_sk` back into `ingest_*` (ingestion and dbt stay separate, ADR 0004).
 
 Recommended Postgres expression (positive 60-bit `bigint` — 8 bytes, fast to index & join, reproducible across `dbt run`s). Verified to return a positive value; collision probability at 1M keys is about 4×10⁻⁷:
 
@@ -87,7 +87,7 @@ National leagues (such as German TTBL) include players without an `ittf_id` and 
 2. **`intermediate_ttbl.int_ttbl_player_identity`** (cross-source crosswalk): maps each compiled TTBL player -> unified `player_sk` (matching WTT's `'ittf|' || ittf_id` key when matched, else keeping `source_player_sk`) with `match_method`:
    - `manual_override` (from user-editable `dbt/seeds/player_identity_overrides.csv`)
    - `ittf_id` (exact WTT/ITTF ID match)
-   - `exact_name_country_dob` (exact normalized name + IOC country via `seeds.iso3_to_ioc_country_codes` + DOB; never auto-merges on name alone)
+   - `exact_name_country_dob` (exact normalized name + IOC country via `seeds.iso3_to_ioc_country_codes` + DOB; never auto-merges on name alone, or on name and country without a birth date)
    - `source_only` (unmatched league-only player)
 3. **`marts.dim_players`** (unified master list, 1 row per `player_sk`):
    - `ittf_id` is **nullable** (not the PK).
@@ -97,10 +97,10 @@ National leagues (such as German TTBL) include players without an `ittf_id` and 
 - **Name collisions & duplicate ITTF IDs (`assert_wtt_dim_players_name_collisions`)**: 11 exact `(player_name, country_code)` collisions are surfaced as a dbt warning in `marts_wtt.dim_players`:
   - **7 distinct-player groups (different DOBs)**: `LEE Yubin`, `LEE Daeun` (3 rows), `LEE Junho` (KOR); `Juan GONZALEZ`, `Boris VILLAVICENCIO` (ECU); `Francisco LOPEZ` (VEN); `Sara STOJANOVSKA` (MKD).
   - **4 likely duplicate ITTF IDs (left unmerged for now; ITTF site heavily rate-limits manual ID lookups)**: `Anja HANDEN` (SWE: `202486`, `218792`, matching DOB), `Luca KUMAHARA` (BRA: `113418` F / `206781` M, matching DOB), `Natalia PARTYKA` (POL: `107177`, `214830`, matching DOB), and `Merve DEMIR` (TUR: `131677` vs `217412`, possible DD/MM swap in DOB).
-- League data often has no date of birth, so `exact_name_country_dob` will rarely match league players. Expect many `source_only` rows and rely on overrides.
+- TTBL profiles often include a date of birth. Of 156 TTBL players, 80 match by `exact_name_country_dob`, 38 by `manual_override`, and 38 stay `source_only`. A league without birth dates gets no automatic matches: name and country only suggest a pair, and each one is confirmed in `player_identity_overrides.csv`.
 - Expect romanisation variants (`Yun-Ju` / `Yunju`), family-name-first ordering, accents, players changing association, and married-name changes.
 - Use `pg_trgm` (already installed) to **suggest** candidate pairs for the overrides CSV, never to merge automatically.
-- 3,426 WTT players have no ITTF profile: `hand`, `grip`, `style` are legitimately NULL for them.
+- 3,538 of 6,469 players in `marts_wtt.dim_players` have no row in `ingest_ittf.ittf_player_profiles`. For many of them `hand`, `grip` and `style` are NULL because no source has the value.
 - `player_identity_overrides.csv` points at `target_ittf_id` or a target `(source_system, source_player_id)`, never at a pasted `_sk` hash.
 
 ---
@@ -108,7 +108,7 @@ National leagues (such as German TTBL) include players without an `ittf_id` and 
 ## 4. Handling Different Match Formats (e.g. MLTT)
 
 To support best-of-5/7 (WTT/leagues) alongside fixed-set/point formats (MLTT) in one `fct_senior_singles_matches` table:
-- Add `match_format` (`'best_of_5'`, `'best_of_7'`, `'fixed_3_sets'`, etc.) and `scoring_rule` (`'games_won'`, `'points_won'`).
+- Add `match_format` (`'best_of_5'`, `'best_of_7'`, `'fixed_3_games'`, etc.) and `scoring_rule` (`'games_won'`, `'points_won'`).
 - Derive WTT's `match_format` from `matchConfig.bestOfXGames` (not `bestOf`, which does not exist upstream), and record `max_points_per_game`, `advantage_per_game` and `sudden_death_point` from the same object.
 - Store `games_won_p1` / `games_won_p2`, `points_won_p1` / `points_won_p2`, and `winner_side` (`1`, `2`, or `null` for draw).
 - A draw gives `winner_side = NULL`, which looks the same as "no result". Distinguish them with `result_type` and `has_result`, and only apply `not_null` tests where a result is expected.
@@ -193,7 +193,7 @@ erDiagram
         bigint p2_source_player_sk
         text match_format
         text scoring_rule
-        text result_type "played, walkover, injury, retired, disqualified, no_score"
+        text result_type "see section 10.2"
         boolean is_default_result
         smallint defaulting_side "1, 2 or null"
         bigint defaulting_player_sk FK
@@ -260,7 +260,7 @@ Downstream of `marts.*`, `tt-glicko-build` (`make glicko-run`) writes four ratin
 
 - **Separate tables, not nullable partner columns**: `fct_senior_singles_matches` is **singles only** (`p1_player_sk` and `p2_player_sk`, both `NOT NULL`), keeping 1v1 ratings (Glicko-2) and head-to-head queries clean.
 - **`NOT NULL` alone does not separate singles from doubles**, because player 1 is populated on both sides of a doubles match. The filter is `sub_event_type like '%Singles'` **and** both second-player IDs are NULL. `competitorType` is `H` on every row and is no help. Add a test asserting no `fct_senior_singles_matches` row has a second player.
-- **Team events are not matches**: the 1,414 "Men's/Women's/Mixed/U15 Team" entries are whole ties with no match details. They stay in `dim_matches` (`discipline = 'team'`) but never appear in `fct_senior_singles_matches`.
+- **Team ties are not matches, but their rubbers are**: the 1,522 team entries are whole ties. They stay in `dim_matches` (`discipline = 'team'`) and never appear in `fct_senior_singles_matches`. Where a tie has details, its rubbers are unpacked (`stg_team_match_rubbers`), and the senior singles rubbers do appear there (`is_team_rubber = true`, 2,630 rows).
 - **Doubles deferred**: Doubles and mixed doubles will live in a separate `fct_doubles` table later when needed, sharing `dim_events`, `dim_players`, `dim_matches` and `match_sk` conventions without complicating `fct_senior_singles_matches`.
 
 ---
@@ -276,86 +276,94 @@ Downstream of `marts.*`, `tt-glicko-build` (`make glicko-run`) writes four ratin
 
 ## 10. Match Data Quality Rules
 
-Match data is the hardest part to clean. These rules come from querying the live warehouse on 2026-11-18 (201,856 match entries, 22,600 non-empty match-detail payloads). Counts will drift as ingestion continues. Re-check them when a rule looks wrong.
+Match data is the hardest part to clean. The counts below were read from the warehouse on 2026-12-03 and will grow. Re-check them when a rule looks wrong.
 
 ### 10.1 Coverage: most matches have no score
 
 | Fact | Value |
 |---|---|
-| Match entries | 201,856 |
-| Match-detail rows in raw | 201,847 |
-| Non-empty detail payloads (`!= '{}'`) | 22,600 (about 11%) |
-| Singles entries with details, by group | about 11% in every age group, including senior |
-| Matches with commentary | 67,953 |
+| Match entries | 202,978 |
+| Match-detail rows in raw | 202,969 |
+| Non-empty detail payloads (`!= '{}'`) | 52,584 (25.9%) |
+| Senior singles entries with details | 32,050 of 32,502 (98.6%) |
+| Youth singles entries with details | 16,786 of 146,756 (11.4%) |
+| Matches with commentary | 69,011 (34.0%) |
 
-- `fct_senior_singles_matches` takes **`stg_match_entries` as its grain** and **left-joins** details. An inner join would lose about 89% of matches.
+- `dim_matches` keeps **every** match entry and left-joins the details, so nothing is lost.
+- `fct_senior_singles_matches` holds only matches with details. `int_wtt_senior_singles` inner-joins details to entries, keeps `OFFICIAL` senior able-bodied singles, and adds senior singles rubbers from team ties. Dead rubbers, BYEs and the corrupted rubbers 4 and 5 of event 2615 are left out.
 - `has_result` is true only when a usable result exists. Rating and head-to-head queries filter on it.
 - Match entries carry no scores (`full_results` is always `OFFICIAL` and means nothing).
-- Commentary covers 3x as many matches as details. Deriving results from point-won (`PT`) actions could close the gap later. Not in scope yet.
+- Commentary covers about 1.3x as many matches as details. Working out results from point-won (`PT`) actions could close the gap later. Not in scope yet.
 
 ### 10.2 Result types (default results are kept, never dropped)
 
-The overall score is `"<games>-<games>"` optionally followed by a suffix. Parse the suffix into `result_type`:
+The overall score is `"<games>-<games>"`, sometimes followed by a suffix. `dbt/seeds/result_types.csv` maps the suffix to a `result_type`. Score fixes come from `match_score_overrides.csv` and `ttbl_match_score_overrides.csv`.
 
-| Suffix | `result_type` | Count (as of check) | Notes |
-|---|---|---|---|
-| *(none)* | `played` | 22,065 | Normal result. Includes the 11 `LIVE` and 12 `0-0` rows, which are reclassified (see below and §10.3) |
-| `WO` | `walkover` | 524 | Upstream fabricates `11-0,11-0,11-0` game scores |
-| `INJ` | `injury` | 8 | Mixed: some have real partial scores, some fabricated `11-0` |
-| `RET` | `retired` | 1 | Real partial scores |
-| `DSQ` | `disqualified` | 2 | Fabricated `0-11` games |
-| *(none, `0-0`)* | `no_score` | 12 | `OFFICIAL` but `0-0`; no usable result |
+| Suffix | `result_type` | WTT rows | TTBL rows | Notes |
+|---|---|---|---|---|
+| *(none)* | `played` | 34,136 | 2,124 | Normal result |
+| *(none)* | `draw` | 31 | 0 | Fixed-games format that ended level. Rating eligible, no winner |
+| `WO` | `walkover` | 359 | 4 | Upstream fabricates `11-0,11-0,11-0` game scores |
+| `INJ` | `injury` | 78 | 0 | Mixed: some real partial scores, some fabricated `11-0` |
+| `RET` | `retired` | 12 | 6 | Real partial scores |
+| `DSQ` | `disqualified` | 1 | 0 | Fabricated `0-11` games |
+| `DNS` | `did_not_start` | 1 | 0 | Player never started |
+| *(none, `0-0`)* | `no_score` | 0 | 0 | `OFFICIAL` but `0-0`. No usable result |
+
+Row counts are from `marts_wtt` and `marts_ttbl` `fct_senior_singles_matches` (34,618 and 2,134 rows).
 
 **All default results stay in `fct_senior_singles_matches`** so they can be analysed (who receives or causes the most walkovers, injuries, retirements and disqualifications). Columns:
 
-- `result_type` — as above.
-- `is_default_result` — true for `walkover`, `injury`, `retired`, `disqualified`.
-- `defaulting_side` (`1` or `2`) and `defaulting_player_sk` — the **loser** of a default result. *For:* count a player's wins by default. *Against:* count a player's `defaulting_player_sk` rows. **Assumption to verify with a sample before trusting it:** the loser is the player who withdrew, was injured or was disqualified.
-- `is_rating_eligible` — false for every default result and for `no_score`. This is a **flag, not a filter**, so Glicko-2 selects on it and the other analyses can ignore it.
-- `overall_score_raw` — the original score text, kept verbatim, including the suffix.
+- `result_type`: as above.
+- `is_default_result`: true for `walkover`, `injury`, `retired`, `disqualified` and `did_not_start`.
+- `defaulting_side` (`1` or `2`) and `defaulting_player_sk`: the **loser** of a default result. **Assumption to verify with a sample before trusting it:** the loser is the player who withdrew, was injured or was disqualified. 10 WTT double walkovers (`0-0`) have no winner, so they have no defaulting side.
+- `is_rating_eligible`: the flag from `result_types.csv`, and no score anomaly. False for every default result and for `no_score`. This is a **flag, not a filter**, so Glicko-2 selects on it and other analyses can ignore it.
+- `overall_score_raw`: the original score text, kept as sent, including the suffix.
 
 **Defaults have no trustworthy game or point scores:**
-- `games_won_p1/p2` and `points_won_p1/p2` are **NULL** for default results; `winner_side` is still set from the numeric score.
-- `fct_senior_singles_games` contains `played` matches only. The 9 `INJ`/`RET` matches with partial real scores are deferred.
+- `games_won_p1/p2` and `points_won_p1/p2` are **NULL** for default results. `winner_side` is still set when the score has a winner.
+- `fct_senior_singles_games` contains `played` and `draw` matches only. Partial real scores of `INJ`/`RET` matches are deferred.
 - **`comp_1_scores` / `comp_2_scores` must not be used.** They disagree with `results_game_scores` on defaults (e.g. `0-3 INJ` has comp scores `5,0,0` and game scores `5-11,7-11,0-11`). `results_game_scores` is the single source of truth.
 - Strip the `0-0` padding games (every match is padded to 5 game slots).
 
 ### 10.3 `LIVE` matches are excluded
 
-- 11 rows in `match_details_raw` have `resultStatus = 'LIVE'`, captured mid-match (e.g. `2-3` in game 5), so their scores are incomplete.
+- 15 rows in `match_details_raw` have `resultStatus = 'LIVE'`. They were saved mid-match (e.g. `2-3` in game 5), so their scores are incomplete.
 - **Excluded** from `fct_senior_singles_matches` and `fct_senior_singles_games`.
 - **Kept in `dim_matches`** with `is_live = true`, so `fct_match_commentary.match_sk` still resolves.
-- A **warn-level** dbt test reports the `LIVE` count, so a growing number is visible.
-- Ingestion follow-up (ADR 0004: queues derive from raw, never from dbt): re-fetch `LIVE` payloads so they flip to `OFFICIAL`.
+- A **warn-level** dbt test (`assert_wtt_dim_matches_live_count`) reports the count, so a growing number is visible.
+- **Known gap:** `match_details_pending` downloads a match again only while `window_end` has not passed, or if the last download was no later than `window_end`. It does not check `resultStatus`. 14 of the 15 were saved after `window_end` while still `LIVE`, so they stay stuck. Fixing this needs a new migration (ADR 0004: queues derive from raw, never from dbt).
 
 ### 10.4 Age category
 
-Singles are not all senior. 82% of singles entries (146,632 of 178,555) are youth. Age is only reliably encoded in the fixed-width `document_code`, since details exist for just 11% of matches.
+Singles are not all senior. 81% of the singles rows in `dim_matches`, team rubbers included, are youth (146,984 of 182,244). The age is read from the fixed-width `document_code`, because only about a quarter of matches have details.
 
-- Regex: `^TTE[MWX](SINGLES|DOUBLES|TEAM)-+U([0-9]{2})` → `U` + group 2 (`U11`, `U13`, `U15`, `U17`, `U19`, `U21`). No match → `senior`.
+- Regex: `^TTE[MWX](SINGLES|DOUBLES|TEAM)-+U([0-9]{2})` -> `U` + group 2 (`U11`, `U13`, `U15`, `U17`, `U19`, `U21`). No match -> `senior`.
 - The trailing `8` in `U158FNL`, `U198FNL`, `U218FNL` is part of the round code, not the age.
-- Columns: `age_category` (never NULL) and `is_youth`. Filter ratings by `age_category` deliberately: only about 20k singles matches have scores in total, and about 83% of them are youth.
-- `sub_event_name` from details (e.g. `U19 Boys' Singles`) can cross-check the parsed value for the 11% that have it.
+- Columns: `age_category` (never NULL) and `is_youth`. Ratings use senior singles only.
+- `sub_event_name` from details (e.g. `U19 Boys' Singles`) can cross-check the age where details exist.
 
 ### 10.5 Other match edge cases
 
-- **Side order is not random.** Competitor 1 wins about 62% (13,926 vs 8,651 non-default official matches), because the listed order tracks seeding/draw. `p1`/`p2` are ordered, not exchangeable. Rating code must use both orderings, or randomise, or model the order explicitly.
-- **Game-level validity**: in a `played` match each game winner needs at least `max_points_per_game` (usually 11) and a lead of at least `advantage_per_game` (2). Pre-2001 games went to 21. Sudden-death sets (`suddenDeathPoint`, usually 99, meaning "none") may be capped. Start the test at `warn`.
-- **Best-of consistency**: the winner's games-won must equal `ceil(best_of / 2)` for `played` matches.
+- **Side order is not random.** In played senior WTT singles, competitor 1 wins 52.7% (17,976 vs 16,160). Across every official result without a default suffix, all ages and disciplines, it is 56.5% (29,143 vs 22,455), because the listed order tracks seeding and draw. `p1`/`p2` are ordered, not exchangeable.
+- **Game-level validity**: in a `played` match each game winner needs at least `max_points_per_game` (usually 11) and a lead of at least `advantage_per_game` (2). Pre-2001 games went to 21. Sudden-death sets (`suddenDeathPoint`, usually 99, meaning "none") may be capped.
+- **Best-of consistency**: the winner's games-won must equal `ceil(best_of / 2)` for `played` matches in best-of formats.
 - **Duplicate events**: events 2226 and 2227 are listed in both 2020 and 2021 payloads. Dedupe on `event_id`, latest `source_year`.
-- **Event dates**: events range from 1926-12-06 to 2027-12-07. Future events have no matches (`has_matches = false`); guard `duration_days` when `start_date > end_date`.
+- **Event dates**: events range from 1926-12-06 to 2027-12-12. Future events have no matches (`has_matches = false`); guard `duration_days` when `start_date > end_date`.
 - **`start_date_local` sentinel**: `0001-01-01T00:00:00` is already mapped to NULL in `stg_match_entries`.
-- **Match IDs**: `id`/`iD` spelling variants exist upstream (1,641 rows use `iD`); `match_id` is not unique (ADR 0010). Identity is `(event_id, document_code)`.
+- **Match IDs**: `id`/`iD` spelling variants exist upstream (1,842 rows use `iD`); `match_id` is not unique (ADR 0010). Identity is `(event_id, document_code)`.
 
 ### 10.6 Tests that guard these rules
 
-| Test | Severity |
-|---|---|
-| `fct_senior_singles_matches` has no row with a second player on either side | error |
-| `age_category` is never NULL | error |
-| `match_sk`, `event_sk`, `player_sk` unique and not null | error |
-| Derived games-won from `results_game_scores` equals numeric `overall_scores` for `played` | error |
-| Winner reaches `ceil(best_of / 2)` games for `played` | error |
-| Per-game score validity for `played` | warn first, then error |
-| `LIVE` row count | warn |
-| `result_type` in the allowed set | error |
+| Rule | Test | Severity |
+|---|---|---|
+| Only senior able-bodied official singles | `assert_wtt_fct_senior_singles_matches_scope` | error |
+| Winner, loser and default fields agree | `assert_wtt_fct_senior_singles_matches_result_consistency` | error |
+| `age_category` is never NULL | schema test on `dim_matches` | error |
+| `match_sk`, `event_sk`, `player_sk` unique and not null | schema tests | error |
+| `result_type` in the allowed set | schema test | error |
+| Derived games-won equals `overall_scores` | `assert_wtt_fct_senior_singles_matches_overall_vs_derived_games` | warn |
+| Winner reaches `ceil(best_of / 2)` games | `assert_wtt_fct_senior_singles_matches_format_consistency` | warn |
+| Per-game score validity | `assert_wtt_fct_senior_singles_games_score_validity` | warn |
+| `LIVE` row count | `assert_wtt_dim_matches_live_count` | warn |
+| Name collisions | `assert_wtt_dim_players_name_collisions` | warn |

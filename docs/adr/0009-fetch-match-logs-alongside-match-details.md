@@ -49,8 +49,8 @@ Fetch **both** documents per match and store both raw:
 - **commentary** (`…/primary/api/match/commentary/<eventId>/<documentCode>`),
   because it is the point stream that serve and deuce analysis depends on.
 
-Point-by-point data is therefore **back in scope**, as `match_logs_raw` and later
-`match_logs_unpacked`, sibling to `match_details` exactly as ADR 0003 named them.
+Point-by-point data is therefore **back in scope**, stored in
+`ingest_wtt.match_commentary_raw` and unpacked in dbt staging (ADR 0003).
 
 ## Consequences
 

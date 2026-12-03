@@ -1,6 +1,6 @@
 # Database Data Summary
 
-- **Generated at**: 2026-12-02 22:19:52 UTC
+- **Generated at**: 2026-12-03 19:40:22 UTC
 - **Database**: `tt_stats` (6217 MB)
 - **Applied migrations**: 26
 
@@ -21,7 +21,7 @@
 | Tournaments -> have matches (>0) | 2,970 | 538 (18.1%) | 2,432 (81.9%) | remaining fetched events returned [] or are pending |
 | Tournaments -> sponsors fetched | 2,970 | 2,846 (95.8%) | 124 (4.2%) | 2 pending |
 | Tournaments -> have sponsors (>0) | 2,970 | 511 (17.2%) | 2,459 (82.8%) | remaining fetched events had 0 sponsors or are pending |
-| Matches -> match details fetched | 202,978 | 202,969 (100.0%) | 9 (0.0%) | 380 pending |
+| Matches -> match details fetched | 202,978 | 202,969 (100.0%) | 9 (0.0%) | 389 pending |
 | Matches -> have non-empty details | 202,978 | 52,584 (25.9%) | 150,394 (74.1%) | 150,385 fetched rows returned empty {} |
 | Matches -> have unpacked players | 202,978 | 52,583 (25.9%) | 150,395 (74.1%) | from match_details_players_unpacked |
 | Matches -> commentary fetched | 202,978 | 202,978 (100.0%) | 0 (0.0%) | 380 pending |
@@ -145,7 +145,7 @@
 | `seeds.player_identity_overrides` | 65 | 48 kB |
 | `seeds.action_types` | 23 | 16 kB |
 | `seeds.iso3_to_ioc_country_codes` | 37 | 16 kB |
-| `seeds.match_format_overrides` | 18 | 16 kB |
+| `seeds.match_format_overrides` | 24 | 16 kB |
 | `seeds.result_types` | 8 | 16 kB |
 | `seeds.round_codes` | 34 | 16 kB |
 | `seeds.sponsor_domains` | 17 | 16 kB |

@@ -7,7 +7,7 @@ which was amended in place the same day while the database was still disposable.
 
 ## Context
 
-Migration 005 keyed `ingest.match_entries_unpacked` on `match_id`, on the
+Migration 005 keyed `match_entries_unpacked` (now in `ingest_wtt`) on `match_id`, on the
 reasonable assumption that WTT's `id` field is a global match identifier. No
 unpack existed yet, so nothing had tested that assumption.
 

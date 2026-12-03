@@ -1,9 +1,10 @@
 # Pre-commit configuration.
 #
-# Hooks are split into two groups:
+# Hooks are split into four groups:
 #   1. Generic file hygiene, from the official pre-commit-hooks repo.
 #   2. gitleaks, scanning staged changes for secrets.
-#   3. Python and SQL tooling via `uv run`, so ruff, mypy and sqlfluff use
+#   3. A block on local-only files, in case one is force-added past .gitignore.
+#   4. Python and SQL tooling via `uv run`, so ruff, mypy and sqlfluff use
 #      exactly the versions locked in the project rather than a separate pinned
 #      copy.
 #
@@ -42,7 +43,16 @@ repos:
     hooks:
       - id: gitleaks
 
-  # 3. Python and SQL linting, formatting and type checking
+  # 3. Local-only files that must never be committed
+  - repo: local
+    hooks:
+      - id: block-local-only-files
+        name: block local-only files
+        entry: "Local-only file. Unstage it with: git restore --staged <file>"
+        language: fail
+        files: ^(Guidance_files/.*|AGENTS\.md|CLAUDE\.md|study_guide\.html)$
+
+  # 4. Python and SQL linting, formatting and type checking
   - repo: local
     hooks:
       - id: ruff-check
