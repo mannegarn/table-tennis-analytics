@@ -64,7 +64,25 @@ team_rubbers as (
         r.rubber_number,
         null::bigint as source_match_id,
         r.discipline,
-        r.gender_category,
+        coalesce(
+            r.gender_category,
+            case
+                when
+                    coalesce(p1a.gender, p1b.gender, p2a.gender, p2b.gender) = 'M'
+                    and coalesce(p1a.gender, 'M') = 'M'
+                    and coalesce(p1b.gender, 'M') = 'M'
+                    and coalesce(p2a.gender, 'M') = 'M'
+                    and coalesce(p2b.gender, 'M') = 'M'
+                    then 'men'
+                when
+                    coalesce(p1a.gender, p1b.gender, p2a.gender, p2b.gender) = 'F'
+                    and coalesce(p1a.gender, 'F') = 'F'
+                    and coalesce(p1b.gender, 'F') = 'F'
+                    and coalesce(p2a.gender, 'F') = 'F'
+                    and coalesce(p2b.gender, 'F') = 'F'
+                    then 'women'
+            end
+        ) as gender_category,
         pe.sub_event_type,
         r.sub_event_name,
         r.sub_event_description,
@@ -90,6 +108,14 @@ team_rubbers as (
         on
             r.event_id = pe.event_id
             and r.parent_document_code = pe.document_code
+    left join {{ ref('wtt__dim_players') }} as p1a
+        on r.comp_1_player_1_id::text = p1a.ittf_id
+    left join {{ ref('wtt__dim_players') }} as p1b
+        on r.comp_1_player_2_id::text = p1b.ittf_id
+    left join {{ ref('wtt__dim_players') }} as p2a
+        on r.comp_2_player_1_id::text = p2a.ittf_id
+    left join {{ ref('wtt__dim_players') }} as p2b
+        on r.comp_2_player_2_id::text = p2b.ittf_id
 ),
 
 all_matches as (

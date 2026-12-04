@@ -67,7 +67,19 @@ with senior_singles_union as (
         true as is_team_rubber,
         r.parent_document_code,
         r.rubber_number,
-        r.gender_category,
+        coalesce(
+            r.gender_category,
+            case
+                when
+                    coalesce(p1.gender, p2.gender) = 'M'
+                    and coalesce(p2.gender, p1.gender) = 'M'
+                    then 'men'
+                when
+                    coalesce(p1.gender, p2.gender) = 'F'
+                    and coalesce(p2.gender, p1.gender) = 'F'
+                    then 'women'
+            end
+        ) as gender_category,
         r.raw_round_token,
         r.start_date_utc,
         r.start_date_local,
@@ -92,6 +104,10 @@ with senior_singles_union as (
         r.comp_1_card_yr2 as p1_card_yr2,
         r.comp_2_card_yr2 as p2_card_yr2
     from {{ ref('stg_team_match_rubbers') }} as r
+    left join {{ ref('wtt__dim_players') }} as p1
+        on r.comp_1_player_1_id::text = p1.ittf_id
+    left join {{ ref('wtt__dim_players') }} as p2
+        on r.comp_2_player_1_id::text = p2.ittf_id
     where
         r.discipline = 'singles'
         and not r.is_youth

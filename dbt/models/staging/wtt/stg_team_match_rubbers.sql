@@ -304,8 +304,6 @@ select
         when team_category = 'men' then 'men'
         when team_category = 'women' then 'women'
         when team_category = 'mixed' and rubber_number = 1 then 'mixed'
-        when team_category = 'mixed' and rubber_number = 2 then 'women'
-        when team_category = 'mixed' and rubber_number = 3 then 'men'
     end as gender_category,
     case
         when comp_1_player_2_id is null and comp_2_player_2_id is null then 'singles'
