@@ -19,6 +19,9 @@ export function avatar(player: Player, gender: Gender, size = 52): HTMLImageElem
       width: String(size),
       height: String(size),
       decoding: "async",
+      // CORS request, so the image cache (public/sw.js) gets a readable
+      // response and can check it loaded fine before keeping it.
+      crossorigin: "anonymous",
       "data-ph": gender,
     },
   });
@@ -38,7 +41,7 @@ export function flag(player: Player): HTMLImageElement | null {
   if (!player.flag_url) return null;
   const img = el("img", {
     className: "flag",
-    attrs: { alt: "", width: "20", height: "15", decoding: "async" },
+    attrs: { alt: "", width: "20", height: "15", decoding: "async", crossorigin: "anonymous" },
   });
   img.dataset.src = player.flag_url;
   if (player.flag_url.includes("/w40/")) {
@@ -50,6 +53,40 @@ export function flag(player: Player): HTMLImageElement | null {
   return img;
 }
 
+// Fixed line icons (no data in them), so innerHTML is safe below.
+const SWORD_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+  '<path d="M20 4v3L9.6 17.4l-3-3L17 4z"/>' + // Blade.
+  '<path d="M5 12.9l6.1 6.1M8.1 15.9l-4 4"/>' + // Cross-guard and grip.
+  '<circle cx="3.6" cy="20.4" r="0.9"/>' + // Pommel.
+  "</svg>";
+const SHIELD_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+  '<path d="M12 3l7.5 2.8v5.7c0 4.5-3.2 8.1-7.5 9.5-4.3-1.4-7.5-5-7.5-9.5V5.8z"/>' +
+  '<path d="M12 3v18"/>' +
+  "</svg>";
+
+/** Sword or shield icon for a style name, or null for any other style. */
+export function styleIcon(style: string): HTMLElement | null {
+  const key = style.toLowerCase();
+  if (key !== "attacker" && key !== "defender") return null;
+  const label = key === "attacker" ? "Attacker" : "Defender";
+  const badge = el("span", {
+    className: `style-badge style-${key}`,
+    attrs: { role: "img", "aria-label": label, title: label },
+  });
+  badge.innerHTML = key === "attacker" ? SWORD_SVG : SHIELD_SVG;
+  return badge;
+}
+
+/**
+ * Sword for attackers, shield for defenders. Null when the style is unknown,
+ * so nothing is shown rather than a guess.
+ */
+export function styleBadge(player: Player): HTMLElement | null {
+  return styleIcon(player.style);
+}
+
 /** Swap placeholder photos inside root to the new theme's colours. */
 export function keepPlaceholdersInTheme(root: ParentNode): void {
   onThemeChange((theme) => {
@@ -57,6 +94,14 @@ export function keepPlaceholdersInTheme(root: ParentNode): void {
       const gender = img.dataset.ph === "women" ? "women" : "men";
       img.src = placeholderUrl(gender, theme);
     }
+  });
+}
+
+/** "CHINESE TAIPEI" -> "Chinese Taipei". Names already in mixed case stay as they are. */
+export function titleCase(name: string): string {
+  if (name !== name.toUpperCase()) return name;
+  return name.toLowerCase().replace(/(^|[\s\-(/])(\p{L})/gu, (_, before: string, letter: string) => {
+    return before + letter.toUpperCase();
   });
 }
 

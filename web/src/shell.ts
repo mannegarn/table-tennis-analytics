@@ -1,4 +1,5 @@
 import { el } from "./dom";
+import { registerImageCache } from "./image-cache";
 import { currentTheme, onThemeChange, setTheme, type Theme } from "./theme";
 
 type PageId = "ratings" | "graphs";
@@ -8,12 +9,64 @@ const PAGES: { id: PageId; label: string; href: string }[] = [
   { id: "graphs", label: "Graphs", href: `${import.meta.env.BASE_URL}graphs.html` },
 ];
 
-function themeButtonLabel(theme: Theme): string {
-  return theme === "dark" ? "☀ Light" : "☾ Dark";
+// Fixed icons (no data in them), so innerHTML is safe here.
+const SUN_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.6"/>' +
+  '<path fill="none" stroke-width="2.2" stroke-linecap="round" d="M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3' +
+  'M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>';
+const MOON_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z"/></svg>';
+
+function icon(className: string, svg: string): HTMLElement {
+  const span = el("span", { className: `ts-icon ${className}` });
+  span.innerHTML = svg;
+  return span;
 }
 
-/** Add the shared top bar (brand, page links, theme button) to the page. */
-export function mountShell(active: PageId): void {
+/** Sliding light/dark switch: sun on the left, moon on the right. */
+function themeSwitch(): HTMLButtonElement {
+  const button = el(
+    "button",
+    {
+      className: "theme-switch",
+      attrs: { type: "button", role: "switch", "aria-label": "Dark mode" },
+    },
+    [el("span", { className: "ts-thumb" }), icon("ts-sun", SUN_SVG), icon("ts-moon", MOON_SVG)],
+  );
+  const show = (theme: Theme): void => {
+    button.setAttribute("aria-checked", String(theme === "dark"));
+    button.title = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
+  };
+  show(currentTheme());
+  button.addEventListener("click", () => {
+    const flip = (): void => setTheme(currentTheme() === "dark" ? "light" : "dark");
+    // Crossfade the whole page between themes where the browser can.
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if ("startViewTransition" in document && !calm) {
+      document.startViewTransition(flip);
+    } else {
+      flip();
+    }
+  });
+  onThemeChange(show);
+  return button;
+}
+
+/** "Loading…" line with a bouncing ball (styled in tt-theme.css). */
+export function loadingMessage(text: string): HTMLElement {
+  return el("p", { className: "lead loading", attrs: { role: "status" } }, [
+    el("span", { className: "bounce-ball", attrs: { "aria-hidden": "true" } }),
+    el("span", { text }),
+  ]);
+}
+
+/**
+ * Add the shared top bar (brand, page links, theme switch) to the page.
+ * Returns the bar's inner row, so a page can add its own control to it.
+ */
+export function mountShell(active: PageId): HTMLElement {
+  registerImageCache();
+
   const nav = el(
     "nav",
     { className: "topnav", attrs: { "aria-label": "Pages" } },
@@ -28,25 +81,18 @@ export function mountShell(active: PageId): void {
     ),
   );
 
-  const themeButton = el("button", {
-    className: "themebtn",
-    text: themeButtonLabel(currentTheme()),
-    attrs: { type: "button", "aria-label": "Switch colour theme" },
-  });
-  themeButton.addEventListener("click", () => {
-    setTheme(currentTheme() === "dark" ? "light" : "dark");
-  });
-  onThemeChange((theme) => {
-    themeButton.textContent = themeButtonLabel(theme);
-  });
-
   const brand = el("a", { className: "brand", attrs: { href: PAGES[0]?.href ?? "/" } }, [
     el("i", { attrs: { "aria-hidden": "true" } }),
     el("span", { text: "PingPongStats" }),
   ]);
 
-  const header = el("header", { className: "topbar" }, [
-    el("div", { className: "topbar-inner" }, [brand, nav, themeButton]),
-  ]);
+  const inner = el("div", { className: "topbar-inner" }, [brand, nav, themeSwitch()]);
+  const header = el("header", { className: "topbar" }, [inner]);
   document.body.prepend(header);
+  // The bar can grow (a page control may wrap to a second row on a phone).
+  // --bar-h tells sticky parts of the page where the bar ends.
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty("--bar-h", `${header.offsetHeight}px`);
+  }).observe(header);
+  return inner;
 }

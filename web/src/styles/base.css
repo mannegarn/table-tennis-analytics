@@ -1,59 +1,105 @@
-/* Shared look for every page. Colours and fonts follow the study guide. */
+/* Shared look for every page.
+   Colours: purple, black and red, after the purple table and the black and
+   red rubbers on a bat. Fonts follow the study guide. */
 
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f5f6f4;
+  /* Off-white page with white panels on it, so the panels stand out. */
+  --bg: #ebe8e1;
   --surface: #ffffff;
-  --sunken: #eceff0;
-  --ink: #16233a;
-  --soft: #3f4c60;
-  --muted: #5d6879;
-  --line: #d9dee2;
-  --line-strong: #b9c2ca;
-  --table: #12335c;
-  --on-table: #ffffff;
-  --on-table-soft: #c9d8ea;
-  --ball: #e8671b;
-  --ball-ink: #b34a0c;
-  --focus: #1f66c7;
+  --sunken: #e6e1ec;
+  --ink: #140e1e;
+  --soft: #362c48;
+  --muted: #564b6b;
+  --line: #d3cbdd;
+  --line-strong: #a596ba;
+  /* Top bar: near-black in both themes. */
+  --bar: #160f22;
+  --on-bar: #ffffff;
+  --on-bar-soft: #cbbfe0;
+  /* Purple is the main accent; red is for highlights and losses. */
+  --accent: #6d28d9;
+  --accent-soft: #efe7fd;
+  --red: #d62839;
+  --red-ink: #b81d2e;
+  --focus: #6d28d9;
   --good: #0b7f62;
   --warn-bg: #fff4d6;
   --warn-line: #e0b33a;
   --warn-ink: #6b4d00;
-  --shadow: 0 1px 2px rgba(16, 30, 54, 0.06), 0 4px 14px rgba(16, 30, 54, 0.05);
+  --shadow: 0 1px 2px rgba(27, 20, 38, 0.1), 0 6px 18px rgba(27, 20, 38, 0.1);
+  /* Glass: see-through panels with a bright top edge. Light mode keeps
+     them fairly solid, so text stays easy to read. */
+  /* The dark top bar over a pale page: less see-through, or it turns grey. */
+  --bar-glass: rgba(22, 15, 34, 0.9);
+  --glass: rgba(255, 255, 255, 0.78);
+  --glass-strong: rgba(255, 255, 255, 0.86);
+  --glass-border: rgba(255, 255, 255, 0.9);
+  --glass-edge: rgba(255, 255, 255, 1);
+  --row-line: rgba(27, 20, 38, 0.08);
+  --glow-1: rgba(124, 58, 237, 0.2);
+  --glow-2: rgba(214, 40, 57, 0.1);
+  --glow-3: rgba(109, 40, 217, 0.14);
   /* Chart line colours: player 1, player 2. */
-  --series-1: #1f66c7;
-  --series-2: #d9561a;
+  --series-1: #6d28d9;
+  --series-2: #d62839;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0f1722;
-  --surface: #172231;
-  --sunken: #1e2b3c;
-  --ink: #edf2f8;
-  --soft: #cbd5e2;
-  --muted: #9aa8ba;
-  --line: #2a394c;
-  --line-strong: #44566d;
-  --table: #0d2747;
-  --on-table: #ffffff;
-  --on-table-soft: #bcd0e8;
-  --ball: #ff8a3d;
-  --ball-ink: #ffab73;
-  --focus: #78aef5;
-  --good: #47c9a3;
+  --bg: #0d0a12;
+  --surface: #17121f;
+  --sunken: #211a2c;
+  --ink: #f3eff9;
+  --soft: #d4cbe2;
+  --muted: #a194b6;
+  --line: #2d2440;
+  --line-strong: #4a3c63;
+  --bar: #08060c;
+  --on-bar: #ffffff;
+  --on-bar-soft: #b9acd0;
+  --accent: #a78bfa;
+  --accent-soft: #241a3a;
+  --red: #f0444f;
+  --red-ink: #ff6b74;
+  --focus: #b79cff;
+  --good: #4ccf9f;
   --warn-bg: #362c12;
   --warn-line: #8a6d1d;
   --warn-ink: #f2d98c;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.25);
-  --series-1: #78aef5;
-  --series-2: #ff8a3d;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --bar-glass: rgba(8, 6, 12, 0.7);
+  --glass: rgba(26, 20, 36, 0.62);
+  --glass-strong: rgba(24, 18, 33, 0.74);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-edge: rgba(255, 255, 255, 0.1);
+  --row-line: rgba(255, 255, 255, 0.06);
+  --glow-1: rgba(124, 58, 237, 0.3);
+  --glow-2: rgba(214, 40, 57, 0.16);
+  --glow-3: rgba(109, 40, 217, 0.2);
+  --series-1: #a78bfa;
+  --series-2: #f0444f;
+}
+
+/* Table tennis kit colours, the same in both themes (used by tt-theme.css). */
+:root {
+  --table-top: #2e1760;
+  --table-line: rgba(255, 255, 255, 0.92);
+  --rubber-red: #c8102e;
+  --rubber-black: #141016;
+  --wood: #c99a62;
+  --ball-white: #fbfaf7;
+  --ball-orange: #ff8a1f;
 }
 
 :root {
   --topbar-h: 58px;
+  --radius: 20px;
+  --blur: blur(20px) saturate(170%);
+  /* Motion: a soft spring that overshoots a little, and a gentle ease-out. */
+  --spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --font-text: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --font-display: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
 }
@@ -64,6 +110,9 @@
 
 html {
   scrollbar-color: var(--line-strong) var(--bg);
+  /* Keep room for the scrollbar, so the page does not jump sideways when
+     the filter sheet hides it. */
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -71,6 +120,20 @@ body {
   background: var(--bg);
   color: var(--ink);
   font: 400 16px/1.5 var(--font-text);
+}
+
+/* Soft purple and red glow behind everything, so the glass panels have
+   colour to show through. Fixed, so it stays put while the page scrolls. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60vw 55vh at 8% -8%, var(--glow-1), transparent 70%),
+    radial-gradient(45vw 50vh at 100% 35%, var(--glow-2), transparent 70%),
+    radial-gradient(60vw 55vh at 25% 105%, var(--glow-3), transparent 70%);
 }
 
 h1,
@@ -98,6 +161,24 @@ button {
   cursor: pointer;
 }
 
+/* Every button presses in a little when tapped, then springs back. */
+button:not(:disabled) {
+  transition: transform 0.2s var(--spring);
+}
+
+button:not(:disabled):active {
+  transform: scale(0.95);
+  transition-duration: 0.06s;
+}
+
+/* Fade and rise in: used by rows, boards and cards as they appear. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
@@ -120,11 +201,17 @@ main {
   margin: 0 0 24px;
 }
 
+/* Glass panel. No backdrop blur here on purpose: behind a panel there is
+   only the smooth glow, so blurring it would change nothing and would make
+   scrolling slower. Blur is used only where content slides underneath
+   (top bar, sticky board headers, search list). */
 .panel {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: var(--shadow);
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    var(--shadow);
 }
 
 .note {
@@ -166,15 +253,56 @@ main {
   flex: none;
 }
 
+/* Playing style icon (styleBadge in src/player-ui.ts): a sword for
+   attackers in red, a shield for defenders in purple. */
+.style-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--badge-ink);
+  background: color-mix(in srgb, var(--badge-ink) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--badge-ink) 34%, transparent);
+}
+
+.style-badge svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.style-badge circle {
+  fill: currentColor;
+}
+
+.style-attacker {
+  --badge-ink: var(--red-ink);
+}
+
+.style-defender {
+  --badge-ink: var(--accent);
+}
+
 /* ---------- Top bar ---------- */
 
 .topbar {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--table);
-  color: var(--on-table);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
+  /* Frosted glass: the page scrolls under it, blurred. */
+  background: var(--bar-glass);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  color: var(--on-bar);
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 255, 255, 0.07),
+    0 8px 24px rgba(0, 0, 0, 0.18);
 }
 
 .topbar-inner {
@@ -191,7 +319,7 @@ main {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: var(--on-table);
+  color: var(--on-bar);
   text-decoration: none;
   font: 600 20px var(--font-display);
 }
@@ -200,46 +328,127 @@ main {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--ball);
+  background: var(--ball-orange);
 }
 
+/* Page links in a floating glass pill; the current page is a brighter
+   pill inside it, with a small red dot. */
 .topnav {
   display: flex;
-  gap: 4px;
-  flex: 1;
+  gap: 2px;
+  padding: 3px;
+  margin-right: auto;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .topnav a {
-  color: var(--on-table-soft);
+  position: relative;
+  color: var(--on-bar-soft);
   text-decoration: none;
-  padding: 6px 12px;
-  border-radius: 8px;
-  border-bottom: 3px solid transparent;
+  padding: 5px 16px;
+  border-radius: 999px;
+  font-size: 15px;
+  transition:
+    background 0.2s,
+    color 0.2s;
 }
 
 .topnav a:hover {
-  background: rgba(255, 255, 255, 0.09);
-  color: var(--on-table);
+  color: var(--on-bar);
+  background: rgba(255, 255, 255, 0.07);
 }
 
 .topnav a[aria-current="page"] {
-  color: var(--on-table);
+  color: var(--on-bar);
   font-weight: 600;
-  border-bottom-color: var(--ball);
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 2px 8px rgba(0, 0, 0, 0.25);
 }
 
-.themebtn {
-  background: none;
+.topnav a[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--red);
+}
+
+/* Light/dark switch (src/shell.ts). The white thumb slides under the
+   active icon: sun on the left for light, moon on the right for dark. */
+.theme-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  width: 68px;
+  height: 34px;
+  padding: 0 8px;
   border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 8px;
-  color: var(--on-table);
-  padding: 5px 11px;
-  font-size: 14px;
-  white-space: nowrap;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.1);
 }
 
-.themebtn:hover {
-  background: rgba(255, 255, 255, 0.1);
+.theme-switch:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.ts-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition: transform 0.45s var(--spring);
+}
+
+.theme-switch[aria-checked="true"] .ts-thumb {
+  transform: translateX(34px);
+}
+
+.ts-icon {
+  position: relative; /* Above the thumb. */
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--on-bar-soft);
+  opacity: 0.75;
+  transition: color 0.22s, opacity 0.22s;
+}
+
+.ts-icon svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  stroke: currentColor;
+}
+
+.ts-moon svg {
+  stroke: none;
+}
+
+.theme-switch[aria-checked="false"] .ts-sun {
+  color: #e8671b; /* Sun orange, on the white thumb. */
+  opacity: 1;
+}
+
+.theme-switch[aria-checked="true"] .ts-moon {
+  color: #4c1d95; /* Deep purple moon, on the white thumb. */
+  opacity: 1;
 }
 
 .topbar :focus-visible {
@@ -249,12 +458,40 @@ main {
 /* ---------- Controls ---------- */
 
 .seg {
+  position: relative; /* The sliding pill is measured from here. */
+  isolation: isolate; /* Keeps the pill behind the labels, inside the bar. */
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
   background: var(--sunken);
   padding: 4px;
   border-radius: 10px;
+}
+
+/* Sliding pill (src/sliding-pill.ts): sits behind the chosen button and
+   glides to the next one. Until the script places it, the chosen button
+   draws its own background (rule below), so nothing looks broken. */
+.seg.has-pill::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  top: 0;
+  width: var(--pill-w);
+  height: var(--pill-h);
+  transform: translate(var(--pill-x), var(--pill-y));
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transition:
+    transform 0.45s var(--spring),
+    width 0.45s var(--spring),
+    height 0.45s var(--spring);
+}
+
+.seg.has-pill button[aria-pressed="true"] {
+  background: none;
+  box-shadow: none;
 }
 
 .seg button {
@@ -313,11 +550,11 @@ main {
   height: 16px;
   border-radius: 50%;
   background: #fff;
-  transition: transform 0.15s;
+  transition: transform 0.4s var(--spring);
 }
 
 .switch input:checked + .switch-track {
-  background: var(--ball);
+  background: var(--accent);
 }
 
 .switch input:checked + .switch-track::after {
@@ -327,6 +564,28 @@ main {
 .switch input:focus-visible + .switch-track {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* Narrow screens: tighten the top bar so the theme switch stays visible. */
+@media (max-width: 520px) {
+  .topbar-inner {
+    gap: 10px;
+  }
+
+  .brand {
+    font-size: 17px;
+    gap: 8px;
+  }
+
+  .topnav a {
+    padding: 5px 11px;
+  }
+}
+
+@media (max-width: 400px) {
+  .brand span {
+    display: none; /* Keep only the orange ball. */
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

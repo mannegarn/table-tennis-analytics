@@ -1,0 +1,387 @@
+/* Player pop-up (src/player-popup.ts): a glass window over the blurred
+   ratings page. Centred on a computer, a bottom sheet on a phone. It grows
+   out of the tapped photo; that animation is in src/morph.ts. */
+
+/* Rows open the pop-up, so they look tappable. */
+.row {
+  cursor: pointer;
+}
+
+html:has(.player-pop[open]) {
+  overflow: hidden;
+}
+
+.player-pop {
+  width: min(760px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(880px, calc(100dvh - 48px));
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 26px;
+  color: var(--ink);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    0 30px 80px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.player-pop[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The page behind goes soft and dim, so the window floats above it. */
+.player-pop::backdrop {
+  background: rgba(8, 6, 12, 0.38);
+  -webkit-backdrop-filter: blur(10px) saturate(120%);
+  backdrop-filter: blur(10px) saturate(120%);
+}
+
+/* Everything inside; it fades while the window grows. */
+.pop-inner {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.pop-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+}
+
+.pop-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 26px 28px 22px;
+}
+
+/* ---------- Header: photo, name, country ---------- */
+
+.pop-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-right: 40px; /* Room for the close button. */
+}
+
+.pop-head .avatar {
+  width: 88px;
+  height: 88px;
+  box-shadow:
+    0 0 0 3px var(--glass-edge),
+    0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.pop-who {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.pop-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.15;
+}
+
+.pop-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.pop-traits {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* ---------- Stat tiles ---------- */
+
+.pop-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 22px 0 6px;
+}
+
+.pop-stat {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+  box-shadow: inset 0 1px 0 var(--glass-edge);
+  animation: rise-in 0.4s var(--ease-out) both;
+}
+
+.pop-stat:nth-child(2) {
+  animation-delay: 0.03s;
+}
+
+.pop-stat:nth-child(3) {
+  animation-delay: 0.06s;
+}
+
+.pop-stat:nth-child(4) {
+  animation-delay: 0.09s;
+}
+
+.pop-stat:nth-child(5) {
+  animation-delay: 0.12s;
+}
+
+.pop-stat:nth-child(6) {
+  animation-delay: 0.15s;
+}
+
+.pop-stat-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.pop-stat-value {
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pop-stat-note {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Form tile: the arrow and number take the up or down colour. */
+.pop-stat-value.up {
+  color: var(--good);
+}
+
+.pop-stat-value.down {
+  color: var(--red-ink);
+}
+
+/* ---------- Chart and latest matches ---------- */
+
+.pop-section {
+  padding-top: 18px;
+}
+
+.pop-section h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.pop-chart-box {
+  position: relative;
+}
+
+.pop-chart {
+  height: clamp(240px, 38vh, 340px);
+  transition: opacity 0.2s;
+}
+
+.pop-chart.is-loading {
+  opacity: 0.35;
+}
+
+/* "Loading..." sits over the middle of the chart. */
+.pop-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.pop-status:empty {
+  display: none;
+}
+
+.player-pop .chart-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.pop-matches {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pop-match {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--row-line);
+}
+
+.pop-match:first-child {
+  border-top: 0;
+}
+
+/* W or L in a small round badge. */
+.pop-result {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--muted);
+}
+
+.pop-result.result-W {
+  background: var(--good);
+}
+
+.pop-result.result-L {
+  background: var(--red-ink);
+}
+
+.pop-match-main {
+  min-width: 0;
+  display: grid;
+}
+
+.pop-match-who {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pop-match-event {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pop-delta {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pop-delta.up {
+  color: var(--good);
+}
+
+.pop-delta.down {
+  color: var(--red-ink);
+}
+
+.pop-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 16px;
+}
+
+.pop-link {
+  padding: 9px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pop-link:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* ---------- Phones: a bottom sheet ---------- */
+
+@media (max-width: 600px) {
+  .player-pop {
+    inset: auto 0 0 0;
+    width: 100vw;
+    max-height: 92dvh;
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: 24px 24px 0 0;
+  }
+
+  /* Grab handle, like the filter sheet. */
+  .player-pop::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 40px;
+    height: 5px;
+    margin-left: -20px;
+    border-radius: 3px;
+    background: var(--line-strong);
+  }
+
+  .pop-scroll {
+    padding: 24px 18px calc(18px + env(safe-area-inset-bottom));
+  }
+
+  .pop-head {
+    gap: 14px;
+  }
+
+  .pop-head .avatar {
+    width: 68px;
+    height: 68px;
+  }
+
+  .pop-name {
+    font-size: 22px;
+  }
+
+  .pop-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .pop-stat {
+    padding: 10px 12px;
+  }
+
+  .pop-stat-value {
+    font-size: 20px;
+  }
+
+  .pop-foot {
+    justify-content: stretch;
+  }
+
+  .pop-link {
+    flex: 1;
+    text-align: center;
+  }
+}

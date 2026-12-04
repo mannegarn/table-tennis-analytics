@@ -3,14 +3,16 @@
 // Images: an <img> starts with a small local src (a placeholder, or nothing)
 // and keeps the real URL in data-src. One shared observer swaps in the real
 // URL when the image comes within IMAGE_MARGIN of the screen, so photos far
-// down the list are never downloaded unless you scroll to them.
+// down the list are never downloaded unless you scroll towards them.
+// The margin is generous (about two screens) so photos are usually ready
+// before you reach them. Once downloaded, public/sw.js keeps a copy.
 //
 // Lists: renderInChunks() draws the first chunk of rows, then watches an
 // empty "sentinel" element under the list. When it comes near the screen,
 // the next chunk is added. This is the infinite scroll for "All".
 
-const IMAGE_MARGIN = "300px 0px";
-const LIST_MARGIN = "800px 0px";
+const IMAGE_MARGIN = "1500px 0px";
+const LIST_MARGIN = "1500px 0px";
 
 let imageObserver: IntersectionObserver | null = null;
 const errorHandlers = new WeakMap<HTMLImageElement, () => void>();

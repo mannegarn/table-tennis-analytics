@@ -9,6 +9,8 @@ export interface Player {
   name: string;
   org: string | null;
   country: string;
+  /** e.g. "Asia", "Europe", "Neutral / Other" or "Unknown". */
+  continent: string;
   flag_url: string | null;
   /** null when the player has no photo. The page shows a placeholder instead. */
   photo_url: string | null;

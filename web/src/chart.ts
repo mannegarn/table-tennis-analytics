@@ -20,6 +20,7 @@ import {
 import { type ComposeOption, type ECharts, init, use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 
+import "./styles/chart.css";
 import { formatDate, formatRating } from "./player-ui";
 import type { HistoryPoint, PlayerEntry } from "./types";
 
@@ -123,7 +124,15 @@ function buildOption(lines: ChartLine[]): ChartOption {
       textStyle: { color: ink, fontSize: 14 },
       icon: "roundRect",
     },
-    grid: { left: 8, right: 16, top: 40, bottom: 64, containLabel: true },
+    // Keep the axis labels inside the box (ECharts 6 name for `containLabel`).
+    grid: {
+      left: 8,
+      right: 16,
+      top: 40,
+      bottom: 64,
+      outerBoundsMode: "same",
+      outerBoundsContain: "axisLabel",
+    },
     xAxis: {
       type: "time",
       axisLine: { lineStyle: { color: line } },

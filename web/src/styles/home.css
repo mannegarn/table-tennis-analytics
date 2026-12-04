@@ -8,35 +8,172 @@
   margin-bottom: 20px;
 }
 
+/* "Details" and "Hide inactive" side by side, stacking when short of room. */
+.switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+}
+
+/* "Show" and "Sort" labels in front of their button groups. */
+.control-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.control-label {
+  min-width: 2.6rem;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.table-hero .control-label {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* Phones: label above its buttons, and the buttons stay on one line that
+   scrolls sideways, like chip rows in phone apps. */
+@media (max-width: 520px) {
+  .control-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .control-row .seg {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .control-row .seg::-webkit-scrollbar {
+    display: none;
+  }
+
+  .control-row .seg button {
+    flex: none;
+    padding: 6px 12px;
+  }
+}
+
+/* Arrow on the chosen sort button: ↓ high to low, ↑ low to high. */
+.sort-dir {
+  display: inline-block;
+  margin-left: 5px;
+  font-weight: 700;
+}
+
 .boards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+  gap: 22px;
   align-items: start;
+}
+
+/* Only one board (Men or Women picked in the top bar): it sits in the
+   middle, no wider than a comfortable list. */
+.boards[data-show="men"] > .board-women,
+.boards[data-show="women"] > .board-men {
+  display: none;
+}
+
+.boards[data-show="men"],
+.boards[data-show="women"] {
+  grid-template-columns: minmax(0, 860px);
+  justify-content: center;
+}
+
+/* ---------- Both / Men / Women in the top bar (src/main.ts) ---------- */
+
+/* Same glass pill as the page links next to it. The chosen option is the
+   red rubber pill that slides, like the other toggles. */
+.topbar .seg {
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.topbar .seg button {
+  padding: 5px 16px;
+  border-radius: 999px;
+  color: var(--on-bar-soft);
+}
+
+.topbar .seg button:hover,
+.topbar .seg button[aria-pressed="true"] {
+  color: #fff;
+}
+
+.topbar .seg.has-pill::before {
+  border-radius: 999px;
+}
+
+/* Narrow screens: the toggle gets its own full-width row under the links,
+   like tabs under an app bar. */
+@media (max-width: 699px) {
+  .topbar-inner:has(.show-toggle) {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    height: auto;
+    padding-top: 12px;
+    padding-bottom: 10px;
+  }
+
+  .show-toggle {
+    order: 5;
+    flex: 1 0 100%;
+  }
+
+  .show-toggle .seg {
+    display: flex;
+  }
+
+  .show-toggle .seg button {
+    flex: 1;
+  }
 }
 
 .board {
   /* No overflow: hidden here, or the sticky header stops working. */
   min-width: 0;
+  animation: rise-in 0.5s var(--ease-out) both;
+}
+
+.board + .board {
+  animation-delay: 0.07s;
 }
 
 .board-head {
   position: sticky;
-  top: var(--topbar-h);
+  top: var(--bar-h, var(--topbar-h)); /* --bar-h: measured in src/shell.ts. */
   z-index: 1;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 18px 12px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-  border-radius: 12px 12px 0 0;
+  padding: 16px 22px 14px;
+  /* Frosted glass: rows slide under it, blurred, when it sticks. */
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  border-bottom: 1px solid var(--row-line);
+  border-radius: var(--radius) var(--radius) 0 0;
 }
 
 .board-head h2 {
   margin: 0;
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 600;
 }
 
@@ -53,54 +190,69 @@
 
 .row {
   display: grid;
-  grid-template-columns: 2.4rem 52px minmax(0, 1fr) auto;
+  grid-template-columns: 2.4rem 72px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
-  padding: 10px 18px;
-  border-top: 1px solid var(--line);
+  gap: 18px;
+  padding: 14px 22px;
+  /* Faint divider, inset from the edges like an app list. */
+  background: linear-gradient(var(--row-line), var(--row-line)) top / calc(100% - 44px) 1px no-repeat;
+  /* Rows ripple in, each a little after the one above (--i from main.ts). */
+  animation: rise-in 0.42s var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 28ms);
 }
 
 .row:first-child {
-  border-top: 0;
+  background-image: none;
 }
 
 .row:hover {
-  background: var(--sunken);
+  background-color: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 
 .row:last-child {
-  border-radius: 0 0 12px 12px;
+  border-radius: 0 0 var(--radius) var(--radius);
 }
 
 .rank {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 600;
   color: var(--muted);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-.row:nth-child(-n + 3) .rank {
-  color: var(--ball-ink);
+/* Top 3 by rating (class set in main.ts), wherever the sort puts them. */
+.row.podium .rank {
+  color: var(--red-ink);
 }
 
 .row .avatar {
-  width: 52px;
-  height: 52px;
+  width: 72px;
+  height: 72px;
 }
 
 .who {
   min-width: 0;
+  overflow: hidden; /* Long text never runs into the rating column. */
+  display: grid;
+  gap: 2px;
 }
 
 .name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 18px;
   font-weight: 600;
+}
+
+/* A long name is cut with "…", but the style icon after it stays. */
+.name a {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.name a {
   color: inherit;
   text-decoration: none;
 }
@@ -111,13 +263,38 @@
   text-underline-offset: 3px;
 }
 
-.meta {
+.meta,
+.record {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   color: var(--muted);
   font-size: 14px;
   white-space: nowrap;
+}
+
+.record {
+  flex-wrap: wrap; /* On narrow screens "208 matches" moves to its own line. */
+  gap: 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "(180 W / 27 L)" sits close to "208 matches". The pull is on the right of
+   "matches", not the left of the W/L, so a W/L that wraps to its own line
+   is not cut at the edge. */
+.record .matches {
+  margin-right: -7px;
+}
+
+.win-pct {
+  color: var(--soft);
+  font-weight: 600;
+}
+
+/* "JPN · Age 23". */
+.meta .age::before {
+  content: "·";
+  margin-right: 8px;
 }
 
 .score {
@@ -125,7 +302,7 @@
 }
 
 .rating {
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -134,7 +311,7 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -145,26 +322,115 @@
 }
 
 .trend.down {
-  color: var(--ball-ink);
+  color: var(--red-ink);
 }
 
 .scroll-sentinel {
   height: 1px;
 }
 
+/* ---------- Details off (class set in main.ts): smaller rows ---------- */
+
+/* Photo and row height ease between the two sizes when the switch flips. */
+.row {
+  transition:
+    background-color 0.18s,
+    padding 0.3s var(--ease-out),
+    grid-template-columns 0.3s var(--ease-out);
+}
+
+.row .avatar {
+  transition:
+    width 0.3s var(--ease-out),
+    height 0.3s var(--ease-out);
+}
+
+.boards.compact .row {
+  grid-template-columns: 2.4rem 48px minmax(0, 1fr) auto;
+  padding-block: 9px;
+}
+
+.boards.compact .row .avatar {
+  width: 48px;
+  height: 48px;
+}
+
+.boards.compact .rating {
+  font-size: 23px;
+}
+
+.boards.compact .meta,
+.boards.compact .record > :not(.win-pct),
+.boards.compact .score .sub {
+  display: none;
+}
+
+/* The number the list is sorted by always stays on the row. */
+.boards.compact[data-sort="age"] .meta {
+  display: flex;
+}
+
+.boards.compact[data-sort="age"] .meta > :not(.age) {
+  display: none;
+}
+
+.boards.compact[data-sort="age"] .meta .age::before {
+  content: none;
+}
+
+.boards.compact[data-sort="matches"] .record .matches {
+  display: inline;
+}
+
+.boards.compact[data-sort="trend"] .score .sub {
+  display: flex;
+}
+
+.boards.compact[data-sort="trend"] .score .rd {
+  display: none;
+}
+
 @media (max-width: 520px) {
   .row {
-    grid-template-columns: 1.8rem 44px minmax(0, 1fr) auto;
+    grid-template-columns: 1.5rem 52px minmax(0, 1fr) auto;
     gap: 10px;
-    padding: 9px 12px;
+    padding: 11px 12px;
+    background-size: calc(100% - 24px) 1px;
   }
 
   .row .avatar {
-    width: 44px;
-    height: 44px;
+    width: 52px;
+    height: 52px;
+  }
+
+  .boards.compact .row {
+    grid-template-columns: 1.9rem 40px minmax(0, 1fr) auto;
+    padding-block: 8px;
+  }
+
+  .boards.compact .row .avatar {
+    width: 40px;
+    height: 40px;
+  }
+
+  .boards.compact .rating {
+    font-size: 19px;
+  }
+
+  .rank {
+    font-size: 18px;
+  }
+
+  .meta,
+  .record {
+    font-size: 13px;
+  }
+
+  .name {
+    font-size: 16px;
   }
 
   .rating {
-    font-size: 19px;
+    font-size: 21px;
   }
 }

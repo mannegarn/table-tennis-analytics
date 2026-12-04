@@ -77,18 +77,28 @@ docs/             database design and decision records
 
 ## Web demo
 
-A second front end, built from scratch, sits in `web/`. It has a ratings page
-(men and women side by side, with photos) and a rating-history chart for any
-listed player. It needs **Node.js** and reads JSON files made from `app/data/`,
-never the database.
+A second front end, built from scratch, sits in `web/`. It needs **Node.js**
+and reads JSON files made from `app/data/`, never the database.
+
+- **Ratings page:** men and women side by side, with photos and flags, or one
+  list at a time. Show the top 10 to all, sort by rating, win %, matches, age
+  or form, and filter by style, hand, grip, age, matches, continent and
+  country. A Details switch adds age, matches, wins and losses. The view is
+  kept in the address, so a link opens the same list.
+- **Player pop-up:** tap a player for their stats, rating history chart and
+  latest matches.
+- **Graph page:** compare the rating history of two players.
 
 ```sh
 make web-data                          # writes web/public/data/ from app/data/
 cd web && npm install && npm run dev   # opens on http://localhost:5173
 ```
 
-`npm run typecheck` checks the TypeScript. `npm run build` writes a static site
-to `web/dist/`.
+| Command (in `web/`) | What it does |
+|---|---|
+| `npm run typecheck` | Check the TypeScript |
+| `npm test` | Unit tests (Vitest) for the list, sort and filter logic |
+| `npm run build` | Type check, then write a static site to `web/dist/` |
 
 ## Data availability
 

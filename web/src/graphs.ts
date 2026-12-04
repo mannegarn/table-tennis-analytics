@@ -3,13 +3,21 @@
 
 import "./styles/base.css";
 import "./styles/graphs.css";
+import "./styles/tt-theme.css";
 
 import { RatingChart } from "./chart";
 import { allPlayers, graphUrl, loadHistory, loadLeaderboard } from "./data";
 import { el } from "./dom";
-import { avatar, flag, formatDate, formatRating, keepPlaceholdersInTheme } from "./player-ui";
+import {
+  avatar,
+  flag,
+  formatDate,
+  formatRating,
+  keepPlaceholdersInTheme,
+  styleBadge,
+} from "./player-ui";
 import { createPlayerSearch, type PlayerSearch } from "./search";
-import { mountShell } from "./shell";
+import { loadingMessage, mountShell } from "./shell";
 import { onThemeChange } from "./theme";
 import type { LeaderboardData, PlayerEntry } from "./types";
 
@@ -41,7 +49,7 @@ function playerCard(page: Page, player: PlayerEntry, index: number): HTMLElement
   return el("article", { className: `card series-${index + 1}` }, [
     avatar(player, player.gender, 56),
     el("div", { className: "card-body" }, [
-      el("div", { className: "card-name", text: player.name }),
+      el("div", { className: "card-name" }, [document.createTextNode(player.name), styleBadge(player)]),
       el("div", { className: "card-meta" }, [
         flag(player),
         el("span", {
@@ -137,18 +145,24 @@ function renderPage(app: HTMLElement, data: LeaderboardData): void {
   const empty = quickPicks(players, data, pick);
   const chartCanvas = el("div", { className: "chart" });
   const status = el("p", { className: "status", attrs: { "aria-live": "polite" } });
-  const chartBox = el("div", { className: "chart-panel panel" }, [chartCanvas, status]);
+  const hint = el("p", {
+    className: "chart-hint",
+    text: "To zoom, drag the slider under the chart or hold Ctrl and scroll.",
+  });
+  const chartBox = el("div", { className: "chart-panel panel" }, [chartCanvas, status, hint]);
 
   app.replaceChildren(
-    el("h1", { text: "Rating history" }),
-    el("p", {
-      className: "lead",
-      text:
-        "Glicko-2 rating after every match, with the shaded ±RD band showing how sure the rating is. " +
-        "To zoom, drag the slider under the chart or hold Ctrl and scroll. " +
-        "Men and women are rated in separate pools.",
-    }),
-    search.element,
+    // The table-hero wrapper draws the header as a table (tt-theme.css part 3).
+    el("section", { className: "table-hero" }, [
+      el("h1", { text: "Rating history" }),
+      el("p", {
+        className: "lead",
+        text:
+          "Glicko-2 rating after every match, with the shaded ±RD band showing how sure the rating is. " +
+          "Men and women are rated in separate pools.",
+      }),
+      search.element,
+    ]),
     cards,
     empty,
     chartBox,
@@ -181,7 +195,7 @@ async function start(): Promise<void> {
   mountShell("graphs");
   const app = document.querySelector<HTMLElement>("#app");
   if (!app) return;
-  app.replaceChildren(el("p", { className: "lead", text: "Loading players…" }));
+  app.replaceChildren(loadingMessage("Loading players…"));
   try {
     renderPage(app, await loadLeaderboard());
   } catch (error) {

@@ -86,6 +86,7 @@ def test_leaderboard_rows_are_json_safe() -> None:
     assert top["rating"] == 1662.3
     assert top["last_match_date"] == "2025-01-10"
     assert top["flag_url"] == "https://flagcdn.com/w40/cn.png"
+    assert top["continent"] == "Asia"
     # Missing photo: the leaderboard gives a data URI, the export gives None.
     assert second["photo_url"] is None
     json.dumps(rows)

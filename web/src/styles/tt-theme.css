@@ -1,0 +1,352 @@
+/* Table tennis touches, in three parts you can remove one at a time.
+
+   1. Balls        CSS below, plus loadingMessage() in src/shell.ts.
+   2. Rubber       CSS below.
+   3. Table, net   CSS below, plus the <section class="table-hero"> wrapper
+                   in src/main.ts and src/graphs.ts.
+
+   Deleting a CSS section is enough to switch that part off: the markup it
+   styles is plain and looks normal without it. */
+
+/* ======================================================================
+   1. BALLS: switch thumbs, top 3 ranks, logo and loading are table tennis
+   balls (white or orange, with a soft 3D shine and a seam).
+   ====================================================================== */
+
+:root {
+  --ball-white-3d: radial-gradient(circle at 32% 28%, #ffffff 0 16%, var(--ball-white) 42%, #cfc8bd 100%);
+  --ball-orange-3d: radial-gradient(circle at 32% 28%, #ffd9b0 0 14%, var(--ball-orange) 46%, #b95300 100%);
+}
+
+/* The seam round the middle of a ball. */
+.ts-thumb::after,
+.row.podium .rank::after {
+  content: "";
+  position: absolute;
+  inset: 12% 6% 38% 6%;
+  border-radius: 50%;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.13);
+  transform: rotate(-18deg);
+  pointer-events: none;
+}
+
+.brand i {
+  width: 17px;
+  height: 17px;
+  background: var(--ball-orange-3d);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.ts-thumb {
+  background: var(--ball-white-3d);
+}
+
+.switch-track::after {
+  background: var(--ball-white-3d);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.switch input:checked + .switch-track::after {
+  background: var(--ball-orange-3d);
+}
+
+/* Top 3 ranks sit in balls: orange for #1, white for #2 and #3. The
+   podium classes follow the rating rank, not the row position, so the balls
+   stay with the right players in any sort. */
+.row.podium .rank {
+  position: relative;
+  display: grid;
+  place-items: center;
+  justify-self: end;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 18px;
+  color: #2a1d3b;
+  background: var(--ball-white-3d);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+
+.row.rank-1 .rank {
+  color: #3d1700;
+  background: var(--ball-orange-3d);
+}
+
+/* Bouncing ball while data loads. */
+.loading {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.bounce-ball {
+  width: 16px;
+  height: 16px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--ball-orange-3d);
+  animation: ball-bounce 0.45s cubic-bezier(0.4, 0, 0.6, 1) infinite alternate;
+}
+
+@keyframes ball-bounce {
+  from {
+    transform: translateY(-22px);
+  }
+  to {
+    transform: translateY(0) scale(1.12, 0.88);
+  }
+}
+
+@media (max-width: 520px) {
+  .row {
+    grid-template-columns: 1.9rem 52px minmax(0, 1fr) auto;
+  }
+
+  .row.podium .rank {
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
+  }
+}
+
+/* ======================================================================
+   2. RUBBER: the Top 10/20/... bar is black rubber with a wooden edge, the
+   chosen button is red rubber. Pimples come from a dot pattern.
+   ====================================================================== */
+
+:root {
+  --pimples-light: radial-gradient(rgba(255, 255, 255, 0.17) 1px, transparent 1.6px);
+  --pimples-dark: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.6px);
+}
+
+.seg {
+  background-color: var(--rubber-black);
+  background-image: var(--pimples-dark);
+  background-size: 5px 5px;
+  border: 2px solid var(--wood);
+  padding: 4px;
+  border-radius: 12px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.seg button {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.seg button:hover {
+  color: #fff;
+}
+
+.seg button[aria-pressed="true"],
+.btn {
+  color: #fff;
+  background-color: var(--rubber-red);
+  background-image: var(--pimples-light);
+  background-size: 5px 5px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+/* The sliding pill (see base.css) is the red rubber, so the rubber glides
+   from one choice to the next. */
+.seg.has-pill::before {
+  background-color: var(--rubber-red);
+  background-image: var(--pimples-light);
+  background-size: 5px 5px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.btn {
+  border: 2px solid var(--wood);
+  border-radius: 999px;
+}
+
+.btn:hover {
+  border-color: #fff;
+}
+
+/* ======================================================================
+   3. TABLE AND NET: the page header is a purple table seen from above,
+   with white edge lines, a centre line and a net.
+   ====================================================================== */
+
+.table-hero {
+  --hero-pad: clamp(18px, 4vw, 40px);
+  --hero-gap: 72px;
+  position: relative;
+  margin: 0 0 26px;
+  padding: 30px var(--hero-pad) 28px;
+  color: #fff;
+  background:
+    radial-gradient(ellipse at 30% 0%, rgba(255, 255, 255, 0.09), transparent 60%),
+    var(--table-top);
+  border: 4px solid var(--table-line);
+  border-radius: 6px;
+  outline: 1px solid var(--line-strong);
+  box-shadow: var(--shadow);
+}
+
+/* The net across the middle. */
+.table-hero::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  top: -12px;
+  bottom: -12px;
+  left: 50%;
+  width: 8px;
+  transform: translateX(-50%);
+  border-top: 5px solid #fff;
+  border-bottom: 5px solid #fff;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.35) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.35) 0 1px, transparent 1px 4px),
+    rgba(8, 6, 12, 0.35);
+}
+
+.table-hero > * {
+  position: relative;
+  z-index: 1; /* Text above the lines. */
+}
+
+.table-hero h1 {
+  color: #fff;
+}
+
+.table-hero .lead {
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.table-hero .controls,
+.table-hero .search {
+  margin-bottom: 0;
+}
+
+/* The controls sit together on a dark scoreboard on the table, so they read
+   as one group and the table lines pass behind them, not between them. */
+.table-hero .controls {
+  flex-direction: column;
+  /* Rows fill the board and never grow past it, so phone chip rows scroll. */
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 14px;
+  padding: 14px 16px;
+  background: rgba(8, 6, 12, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+/* The graph page search box gets the same dark scoreboard look. It is
+   solid, so the table lines never show through it. */
+.table-hero .search-input {
+  color: #fff;
+  background: #120d1a;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.table-hero .search-input::placeholder {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* The suggestion list hangs below, off the table: normal page colours. */
+.table-hero .suggestions {
+  color: var(--ink);
+}
+
+.table-hero .search-input:disabled {
+  opacity: 1;
+}
+
+.table-hero .search-input:disabled::placeholder {
+  color: rgba(255, 255, 255, 0.38);
+}
+
+/* On the scoreboard the rubber bar needs no wooden frame. */
+.table-hero .seg {
+  border-color: rgba(255, 255, 255, 0.1);
+  border-width: 1px;
+}
+
+.table-hero .switch {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* Switch off: dim track. On: red rubber, like the chosen Top N button. */
+.table-hero .switch-track {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.table-hero .switch input:checked + .switch-track {
+  background-color: var(--rubber-red);
+  background-image: var(--pimples-light);
+  background-size: 5px 5px;
+}
+
+.table-hero .switch input:checked + .switch-track::after {
+  background: var(--ball-white-3d);
+}
+
+/* Wide screens: title and text on one side of the net, controls on the
+   other, like the two halves of the table. */
+@media (min-width: 900px) {
+  .table-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "title tools"
+      "lead tools";
+    column-gap: var(--hero-gap);
+    row-gap: 14px;
+    align-items: center;
+  }
+
+  .table-hero h1 {
+    grid-area: title;
+    align-self: end;
+    margin: 0;
+  }
+
+  /* Centre line along the table. It hangs off the title and runs the full
+     width, so it always sits in the gap between title and text. The
+     controls are drawn after it, so it passes behind them. */
+  .table-hero h1::after {
+    content: "";
+    position: absolute;
+    left: calc(-1 * var(--hero-pad));
+    right: calc(-100% - var(--hero-gap) - var(--hero-pad));
+    bottom: -8px;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.28);
+    pointer-events: none;
+  }
+
+  .table-hero .lead {
+    grid-area: lead;
+    align-self: start;
+    margin: 0;
+  }
+
+  .table-hero .controls,
+  .table-hero .search {
+    grid-area: tools;
+  }
+
+  /* The scoreboard is only as wide as its buttons. Wide screens only: on a
+     phone this would let it grow past the screen edge. */
+  .table-hero .controls {
+    justify-self: start;
+  }
+}
+
+/* Narrow screens: no room for two halves, so leave the net and centre
+   line out (the centre line only exists in the wide layout above). */
+@media (max-width: 899px) {
+  .table-hero::after {
+    display: none;
+  }
+}

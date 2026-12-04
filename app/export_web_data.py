@@ -66,6 +66,7 @@ def leaderboard_rows(leaderboard: pl.DataFrame) -> list[dict[str, Any]]:
                 "name": row["player_name"],
                 "org": row["org"] or None,
                 "country": row["country_name"],
+                "continent": row["continent"],
                 "flag_url": row["flag_url"],
                 "photo_url": None if not photo or photo.startswith("data:") else photo,
                 "rating": _round(row["rating"]),
