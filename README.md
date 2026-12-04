@@ -56,6 +56,7 @@ make db-check    # prints "Database connection OK"
 | `make glicko-run` | Work out all the ratings again |
 | `make app-refresh` | Export the Parquet files for the dashboard |
 | `make app-run` | Run the dashboard on your computer |
+| `make web-data` | Write the JSON files for the web demo from `app/data/` |
 | `make check` | Style, type and SQL checks |
 | `make test` | Tests. Database tests skip themselves when the database is off |
 
@@ -69,9 +70,25 @@ src/tt_stats/     collectors, ratings and the Parquet exporter
 db/               database setup scripts and numbered migrations
 dbt/models/       staging, intermediate and marts
 app/              Streamlit dashboard and its Parquet files
+web/              web demo: TypeScript, Vite and ECharts, no framework
 tests/            unit and database tests
 docs/             database design and decision records
 ```
+
+## Web demo
+
+A second front end, built from scratch, sits in `web/`. It has a ratings page
+(men and women side by side, with photos) and a rating-history chart for any
+listed player. It needs **Node.js** and reads JSON files made from `app/data/`,
+never the database.
+
+```sh
+make web-data                          # writes web/public/data/ from app/data/
+cd web && npm install && npm run dev   # opens on http://localhost:5173
+```
+
+`npm run typecheck` checks the TypeScript. `npm run build` writes a static site
+to `web/dist/`.
 
 ## Data availability
 

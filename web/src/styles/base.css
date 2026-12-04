@@ -1,0 +1,339 @@
+/* Shared look for every page. Colours and fonts follow the study guide. */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f6f4;
+  --surface: #ffffff;
+  --sunken: #eceff0;
+  --ink: #16233a;
+  --soft: #3f4c60;
+  --muted: #5d6879;
+  --line: #d9dee2;
+  --line-strong: #b9c2ca;
+  --table: #12335c;
+  --on-table: #ffffff;
+  --on-table-soft: #c9d8ea;
+  --ball: #e8671b;
+  --ball-ink: #b34a0c;
+  --focus: #1f66c7;
+  --good: #0b7f62;
+  --warn-bg: #fff4d6;
+  --warn-line: #e0b33a;
+  --warn-ink: #6b4d00;
+  --shadow: 0 1px 2px rgba(16, 30, 54, 0.06), 0 4px 14px rgba(16, 30, 54, 0.05);
+  /* Chart line colours: player 1, player 2. */
+  --series-1: #1f66c7;
+  --series-2: #d9561a;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1722;
+  --surface: #172231;
+  --sunken: #1e2b3c;
+  --ink: #edf2f8;
+  --soft: #cbd5e2;
+  --muted: #9aa8ba;
+  --line: #2a394c;
+  --line-strong: #44566d;
+  --table: #0d2747;
+  --on-table: #ffffff;
+  --on-table-soft: #bcd0e8;
+  --ball: #ff8a3d;
+  --ball-ink: #ffab73;
+  --focus: #78aef5;
+  --good: #47c9a3;
+  --warn-bg: #362c12;
+  --warn-line: #8a6d1d;
+  --warn-ink: #f2d98c;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.25);
+  --series-1: #78aef5;
+  --series-2: #ff8a3d;
+}
+
+:root {
+  --topbar-h: 58px;
+  --font-text: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --font-display: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scrollbar-color: var(--line-strong) var(--bg);
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 16px/1.5 var(--font-text);
+}
+
+h1,
+h2,
+h3,
+.num {
+  font-family: var(--font-display);
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 600;
+  margin: 0 0 8px;
+  letter-spacing: -0.01em;
+}
+
+a {
+  color: var(--focus);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+main {
+  padding: 32px clamp(16px, 4vw, 48px) 96px;
+  max-width: 1340px;
+  margin: 0 auto;
+}
+
+.lead {
+  font-size: 18px;
+  color: var(--soft);
+  margin: 0 0 24px;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+.note {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-line);
+  color: var(--warn-ink);
+  border-radius: 10px;
+  padding: 14px 18px;
+  max-width: 78ch;
+}
+
+/* ---------- Player photo and flag (src/player-ui.ts) ---------- */
+
+.avatar {
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center top;
+  background: var(--sunken);
+  box-shadow: 0 0 0 2px var(--line);
+  flex: none;
+}
+
+.avatar.is-loaded {
+  animation: fade-in 0.3s ease-out;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0.2;
+  }
+}
+
+.flag {
+  width: 20px;
+  height: 15px;
+  border-radius: 2px;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px var(--line);
+  flex: none;
+}
+
+/* ---------- Top bar ---------- */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--table);
+  color: var(--on-table);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: var(--topbar-h);
+  max-width: 1340px;
+  margin: 0 auto;
+  padding: 0 clamp(16px, 4vw, 48px);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--on-table);
+  text-decoration: none;
+  font: 600 20px var(--font-display);
+}
+
+.brand i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ball);
+}
+
+.topnav {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+}
+
+.topnav a {
+  color: var(--on-table-soft);
+  text-decoration: none;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border-bottom: 3px solid transparent;
+}
+
+.topnav a:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--on-table);
+}
+
+.topnav a[aria-current="page"] {
+  color: var(--on-table);
+  font-weight: 600;
+  border-bottom-color: var(--ball);
+}
+
+.themebtn {
+  background: none;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+  color: var(--on-table);
+  padding: 5px 11px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.themebtn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.topbar :focus-visible {
+  outline-color: #fff;
+}
+
+/* ---------- Controls ---------- */
+
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: var(--sunken);
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.seg button {
+  border: 0;
+  background: none;
+  padding: 6px 14px;
+  border-radius: 7px;
+  font-size: 15px;
+  color: var(--soft);
+}
+
+.seg button:hover {
+  color: var(--ink);
+}
+
+.seg button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: var(--shadow);
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  color: var(--soft);
+  font-size: 15px;
+  user-select: none;
+}
+
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.switch-track {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 99px;
+  background: var(--line-strong);
+  transition: background 0.15s;
+  flex: none;
+}
+
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.switch input:checked + .switch-track {
+  background: var(--ball);
+}
+
+.switch input:checked + .switch-track::after {
+  transform: translateX(18px);
+}
+
+.switch input:focus-visible + .switch-track {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

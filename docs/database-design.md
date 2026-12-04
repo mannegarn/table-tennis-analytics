@@ -36,6 +36,8 @@ Both **Postgres schemas** and **dbt model folders** strictly follow **`level_sou
 - **`public.schema_version`** — the migration ledger (version, checksum, applied_at). Migrations are one numbered sequence for the whole database, so there is one ledger, and it belongs to no source. Migrations create `ingest_wtt`, `ingest_ittf`, `ingest_ttbl`, and `analytics` themselves, so a freshly created test database needs no bootstrap script.
 
 > **Presentation layer:** The Streamlit presentation layer reads 11 Zstandard-compressed Parquet snapshots + `snapshot_metadata.json` in `app/data/` exported from `marts.*`, `analytics.*`, and `ingest_*.ingest_runs` via `make app-refresh` (see [ADR 0014](adr/0014-parquet-snapshots-for-streamlit-deployment.md) and [ADR 0016](adr/0016-ttbl-integration-and-glicko2-rd-decay.md)), never querying `ingest_*` or `staging_*` directly.
+>
+> **Web demo:** The web demo in `web/` (TypeScript, no database access) reads JSON files that `make web-data` builds from the `app/data/` Parquet snapshots with `app/export_web_data.py`: `leaderboard.json` plus one `history/<player_sk>.json` per listed player, written to `web/public/data/` (gitignored). `player_sk` is written as text, because it can exceed what JavaScript numbers hold exactly. Like the Parquet snapshots, the JSON holds ages but no birth dates.
 
 ---
 

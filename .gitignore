@@ -21,6 +21,11 @@ dbt/.user.yml
 *.parquet
 !app/data/*.parquet
 
+# Web demo (web/). Packages and built files are made locally.
+# The JSON data is made from app/data/ by `make web-data`.
+web/node_modules/
+web/public/data/
+
 # Local scratch scripts and their captured payloads. API probes are throwaway
 # tooling, so the whole directory stays out of the repository.
 scripts/
