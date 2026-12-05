@@ -7,9 +7,11 @@ import contextlib
 import csv
 import json
 import os
+import re
 import tempfile
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -24,6 +26,7 @@ logger = get_logger(__name__)
 
 DEFAULT_OUTPUT_PATH = project_root() / "logs" / "health-report.md"
 DEFAULT_RUN_RESULTS_PATH = project_root() / "dbt" / "target" / "run_results.json"
+DEFAULT_MANIFEST_PATH = project_root() / "dbt" / "target" / "manifest.json"
 DEFAULT_SPONSORS_CSV_PATH = (
     project_root() / "dbt" / "seeds" / "event_sponsors_manual.csv"
 )
@@ -31,6 +34,7 @@ DEFAULT_PROFILES_CSV_PATH = (
     project_root() / "dbt" / "seeds" / "player_profile_overrides.csv"
 )
 DEFAULT_MAX_ROWS = 50
+DEFAULT_MAX_SAMPLE_ROWS = 5
 DEFAULT_ERROR_MAX_LEN = 160
 
 INGEST_SOURCES: tuple[tuple[str, str], ...] = (
@@ -45,6 +49,17 @@ _NODE_PREFIXES: tuple[str, ...] = (
     "snapshot.tt_stats.",
 )
 _SEVERITY_ORDER: dict[str, int] = {"error": 0, "fail": 1, "warn": 2}
+_SENSITIVE_SAMPLE_COLUMNS: frozenset[str] = frozenset(
+    {"dob", "date_of_birth", "birth_date", "birthdate"}
+)
+_TRAILING_HASH_RE = re.compile(r"\.[0-9a-f]{10}$")
+_REF_RE = re.compile(r"ref\(\s*['\"]([^'\"]+)['\"]\s*\)")
+_SOURCE_RE = re.compile(
+    r"source\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"]([^'\"]+)['\"]\s*\)"
+)
+_URL_RE = re.compile(r"https?://\S+")
+_PIPE_ESCAPE_RE = re.compile(r"(\\*)\|")
+_READONLY_SQL_START_RE = re.compile(r"^(?:select|with)(?:$|\s|\()", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +96,13 @@ class DbtResultItem:
     node: str
     failures: int | None
     message: str
+    unique_id: str = ""
+    summary: str = ""
+    compiled_code: str | None = None
+    compiled_path: str | None = None
+    sample_columns: tuple[str, ...] = ()
+    sample_rows: tuple[tuple[str, ...], ...] = ()
+    sample_error: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,8 +212,11 @@ def _md_cell(value: object, *, max_len: int | None = None) -> str:
         return "-"
     if max_len is not None and len(text) > max_len:
         text = text[:max_len] if max_len <= 3 else text[: max_len - 3].rstrip() + "..."
-    # Escape pipes after truncation so a trailing backslash is never left alone.
-    return text.replace("|", "\\|")
+    # Escape unescaped pipes after truncation; keep already-escaped \| intact.
+    return _PIPE_ESCAPE_RE.sub(
+        lambda m: m.group(1) + ("|" if len(m.group(1)) % 2 else "\\|"),
+        text,
+    )
 
 
 def _md_table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
@@ -203,21 +228,148 @@ def _md_table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
 
 
 def _shorten_dbt_node(unique_id: str) -> str:
-    """Strip common dbt ``tt_stats`` prefixes from a node unique_id."""
+    """Strip common dbt prefixes and trailing schema-test hash from a node ID."""
+    shortened = unique_id
     for prefix in _NODE_PREFIXES:
-        if unique_id.startswith(prefix):
-            return unique_id[len(prefix) :]
-    return unique_id
+        if shortened.startswith(prefix):
+            shortened = shortened[len(prefix) :]
+            break
+    return _TRAILING_HASH_RE.sub("", shortened)
 
 
-def load_dbt_run_results(path: Path = DEFAULT_RUN_RESULTS_PATH) -> DbtRunSummary:
+def load_dbt_manifest_info(
+    path: Path = DEFAULT_MANIFEST_PATH,
+) -> tuple[dict[str, dict[str, Any]], frozenset[str]]:
+    """Load dbt node metadata and seed names from ``manifest.json`` if present."""
+    if not path.exists():
+        return {}, frozenset()
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}, frozenset()
+    if not isinstance(raw, dict):
+        return {}, frozenset()
+
+    raw_nodes = raw.get("nodes")
+    if not isinstance(raw_nodes, dict):
+        return {}, frozenset()
+
+    nodes: dict[str, dict[str, Any]] = {}
+    seed_names: set[str] = set()
+    for uid, node in raw_nodes.items():
+        if not isinstance(uid, str) or not isinstance(node, dict):
+            continue
+        nodes[uid] = node
+        if node.get("resource_type") == "seed":
+            seed_name = node.get("name")
+            if isinstance(seed_name, str) and seed_name.strip():
+                seed_names.add(seed_name.strip())
+    return nodes, frozenset(seed_names)
+
+
+def _extract_leading_sql_comment(compiled_code: str | None) -> str:
+    """Extract consecutive leading ``--`` comment lines from compiled SQL."""
+    if not compiled_code:
+        return ""
+    comment_parts: list[str] = []
+    started = False
+    for line in compiled_code.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            if started:
+                break
+            continue
+        if stripped.startswith("--"):
+            started = True
+            text = stripped[2:].strip()
+            if text:
+                comment_parts.append(text)
+            continue
+        break
+    return " ".join(comment_parts)
+
+
+def _extract_model_label(raw_expr: str | None) -> str:
+    """Extract a readable model or source name from a dbt ref/source expression."""
+    text = (raw_expr or "").strip()
+    if not text:
+        return ""
+    ref_match = _REF_RE.search(text)
+    if ref_match:
+        return ref_match.group(1)
+    source_match = _SOURCE_RE.search(text)
+    if source_match:
+        return f"{source_match.group(1)}.{source_match.group(2)}"
+    return text
+
+
+def _explain_dbt_item(
+    status: str,
+    node: str,
+    message: str,
+    compiled_code: str | None,
+    manifest_node: Mapping[str, Any] | None,
+    seed_names: frozenset[str],
+) -> str:
+    """Build a plain-English summary for one dbt warning, failure, or error."""
+    if status == "error":
+        cleaned_msg = " ".join(message.split())
+        return cleaned_msg or "dbt compilation or execution error"
+
+    if manifest_node is not None:
+        raw_meta = manifest_node.get("test_metadata")
+        if isinstance(raw_meta, Mapping):
+            test_name = str(raw_meta.get("name") or "").strip()
+            raw_kwargs = raw_meta.get("kwargs")
+            kwargs = raw_kwargs if isinstance(raw_kwargs, Mapping) else {}
+            model = _extract_model_label(str(kwargs.get("model") or ""))
+            col = str(
+                kwargs.get("column_name") or manifest_node.get("column_name") or ""
+            ).strip()
+            target = f"{model}.{col}" if model and col else (model or col or node)
+
+            if test_name == "relationships":
+                parent = _extract_model_label(str(kwargs.get("to") or ""))
+                field = str(kwargs.get("field") or "").strip()
+                parent_target = f"{parent}.{field}" if parent and field else parent
+                base = f"Values in `{target}` are missing from `{parent_target}`"
+                if parent in seed_names:
+                    return f"{base} (check `dbt/seeds/{parent}.csv`)."
+                return f"{base}."
+            if test_name == "not_null":
+                return f"NULL values found in `{target}`."
+            if test_name == "unique":
+                return f"Duplicate values found in `{target}`."
+            if test_name == "accepted_values":
+                vals = kwargs.get("values")
+                if isinstance(vals, list) and 1 <= len(vals) <= 6:
+                    allowed = ", ".join(str(v) for v in vals)
+                    return f"Unexpected values in `{target}` (allowed: {allowed})."
+                return f"Unexpected values in `{target}`."
+
+        raw_desc = manifest_node.get("description")
+        if isinstance(raw_desc, str) and raw_desc.strip():
+            return " ".join(raw_desc.split())
+
+    comment = _extract_leading_sql_comment(compiled_code)
+    if comment:
+        return comment
+
+    return " ".join(message.split())
+
+
+def load_dbt_run_results(
+    path: Path = DEFAULT_RUN_RESULTS_PATH,
+    *,
+    manifest_path: Path | None = DEFAULT_MANIFEST_PATH,
+) -> DbtRunSummary:
     """Read dbt ``run_results.json`` and return warning/failure details."""
     if not path.exists():
         return DbtRunSummary(state="missing")
 
     try:
         raw_data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return DbtRunSummary(state="invalid", error=str(exc))
 
     if not isinstance(raw_data, dict):
@@ -232,6 +384,11 @@ def load_dbt_run_results(path: Path = DEFAULT_RUN_RESULTS_PATH) -> DbtRunSummary
             state="invalid",
             error="run_results.json is missing a 'results' list",
         )
+
+    manifest_nodes: dict[str, dict[str, Any]] = {}
+    seed_names: frozenset[str] = frozenset()
+    if manifest_path is not None:
+        manifest_nodes, seed_names = load_dbt_manifest_info(manifest_path)
 
     metadata = raw_data.get("metadata")
     generated_at: str | None = None
@@ -272,14 +429,51 @@ def load_dbt_run_results(path: Path = DEFAULT_RUN_RESULTS_PATH) -> DbtRunSummary
                 if isinstance(raw_failures, int) and not isinstance(raw_failures, bool)
                 else None
             )
-            node = _shorten_dbt_node(str(entry.get("unique_id") or "unknown"))
+            unique_id = str(entry.get("unique_id") or "unknown")
+            node = _shorten_dbt_node(unique_id)
             message = str(entry.get("message") or "")
+            manifest_node = manifest_nodes.get(unique_id)
+
+            raw_compiled = entry.get("compiled_code")
+            compiled_code: str | None = (
+                raw_compiled
+                if isinstance(raw_compiled, str) and raw_compiled.strip()
+                else None
+            )
+            if compiled_code is None and manifest_node is not None:
+                manifest_sql = manifest_node.get("compiled_code")
+                if isinstance(manifest_sql, str) and manifest_sql.strip():
+                    compiled_code = manifest_sql
+
+            compiled_path: str | None = None
+            if manifest_node is not None:
+                raw_path = manifest_node.get("compiled_path")
+                if isinstance(raw_path, str) and raw_path.strip():
+                    cleaned_path = raw_path.strip()
+                    compiled_path = (
+                        f"dbt/{cleaned_path}"
+                        if cleaned_path.startswith("target/")
+                        else cleaned_path
+                    )
+
+            summary = _explain_dbt_item(
+                status,
+                node,
+                message,
+                compiled_code,
+                manifest_node,
+                seed_names,
+            )
             items.append(
                 DbtResultItem(
                     status=status,
                     node=node,
                     failures=failures,
                     message=message,
+                    unique_id=unique_id,
+                    summary=summary,
+                    compiled_code=compiled_code,
+                    compiled_path=compiled_path,
                 )
             )
 
@@ -582,12 +776,108 @@ def _fetch_missing_sponsor_events(
     return True, events
 
 
+def _clean_readonly_select(compiled_code: str | None) -> str | None:
+    """Return stripped SQL if it starts with ``SELECT`` or ``WITH``, else None."""
+    if not compiled_code:
+        return None
+    stripped = compiled_code.strip().rstrip(";").strip()
+    if not stripped:
+        return None
+    first_code_lines: list[str] = []
+    for line in stripped.splitlines():
+        line_str = line.strip()
+        if not line_str or line_str.startswith("--"):
+            continue
+        first_code_lines.append(line_str)
+        break
+    if not first_code_lines:
+        return None
+    if not _READONLY_SQL_START_RE.match(first_code_lines[0]):
+        return None
+    return stripped
+
+
+def _is_sensitive_column(col_name: str) -> bool:
+    """Return True for birth-date columns (including aliased ``*_dob``)."""
+    lowered = col_name.strip().lower()
+    return (
+        lowered in _SENSITIVE_SAMPLE_COLUMNS
+        or lowered.endswith("_dob")
+        or "birth_date" in lowered
+        or "date_of_birth" in lowered
+        or "birthdate" in lowered
+    )
+
+
+def _sample_dbt_test_rows(
+    conn: Connection[Any],
+    compiled_code: str | None,
+    *,
+    sample_limit: int,
+) -> tuple[tuple[str, ...], tuple[tuple[str, ...], ...], str | None]:
+    """Run a read-only ``LIMIT`` sample of one failing/warning dbt test."""
+    if sample_limit <= 0:
+        return (), (), None
+    cleaned = _clean_readonly_select(compiled_code)
+    if cleaned is None:
+        return (), (), None
+
+    # Embed LIMIT with sql.Literal and pass no params so SQL LIKE '%' stays untouched.
+    query = sql.SQL(
+        "SELECT * FROM (\n{subquery}\n) AS _health_sample LIMIT {limit};"
+    ).format(
+        subquery=sql.SQL(cleaned),
+        limit=sql.Literal(int(sample_limit)),
+    )
+    try:
+        with conn.transaction():
+            conn.execute("SET TRANSACTION READ ONLY;")
+            conn.execute("SET LOCAL statement_timeout = '3000ms';")
+            raw_rows = conn.execute(query).fetchall()
+    except Exception as exc:
+        return (), (), str(exc)
+
+    if not raw_rows:
+        return (), (), None
+
+    raw_cols = tuple(str(col) for col in raw_rows[0])
+    sanitized_rows = tuple(
+        tuple(
+            "[redacted]"
+            if _is_sensitive_column(col)
+            else _md_cell(row.get(col), max_len=120)
+            for col in raw_cols
+        )
+        for row in raw_rows
+    )
+    return raw_cols, sanitized_rows, None
+
+
+def _normalize_failure_reason(error: str | None, http_status: int | None) -> str:
+    """Group noisy fetch error strings into a short human-readable bucket."""
+    if error is None or not error.strip():
+        return f"HTTP {http_status}" if http_status is not None else "Unknown error"
+    text = " ".join(error.split())
+    if text.startswith("HTTP request failed:") and http_status is not None:
+        return f"HTTP {http_status}"
+    if text.startswith("Response was not valid JSON"):
+        return "Response was not valid JSON"
+    cleaned = _URL_RE.sub("", text).strip(" :;-")
+    if not cleaned:
+        return f"HTTP {http_status}" if http_status is not None else "Request failed"
+    if len(cleaned) > 80:
+        return cleaned[:77].rstrip() + "..."
+    return cleaned
+
+
 def collect_health_report_data(
     conn: Connection[Any],
     *,
     run_results_path: Path = DEFAULT_RUN_RESULTS_PATH,
+    manifest_path: Path = DEFAULT_MANIFEST_PATH,
     sponsors_csv_path: Path = DEFAULT_SPONSORS_CSV_PATH,
     profiles_csv_path: Path = DEFAULT_PROFILES_CSV_PATH,
+    max_sample_rows: int = DEFAULT_MAX_SAMPLE_ROWS,
     now: datetime | None = None,
 ) -> HealthReportData:
     """Query Postgres and local files for all pipeline health checks."""
@@ -617,7 +907,28 @@ def collect_health_report_data(
     )
 
     live_matches = _fetch_live_matches(conn)
-    dbt_summary = load_dbt_run_results(run_results_path)
+    dbt_summary = load_dbt_run_results(run_results_path, manifest_path=manifest_path)
+    if dbt_summary.state == "ok" and max_sample_rows > 0 and dbt_summary.items:
+        enriched_items: list[DbtResultItem] = []
+        for item in dbt_summary.items:
+            if item.status in ("fail", "warn") and item.compiled_code:
+                cols, rows, err = _sample_dbt_test_rows(
+                    conn,
+                    item.compiled_code,
+                    sample_limit=max_sample_rows,
+                )
+                enriched_items.append(
+                    replace(
+                        item,
+                        sample_columns=cols,
+                        sample_rows=rows,
+                        sample_error=err,
+                    )
+                )
+            else:
+                enriched_items.append(item)
+        dbt_summary = replace(dbt_summary, items=tuple(enriched_items))
+
     seed_summary = read_seed_pending_summary(sponsors_csv_path, profiles_csv_path)
     manual_ids = (
         seed_summary.sponsors_event_ids if seed_summary.sponsors_csv_exists else None
@@ -758,6 +1069,21 @@ def render_health_report(
     if not data.active_failures:
         failure_lines.append("No active failed fetches (latest attempt succeeded).")
     else:
+        reason_counts = Counter(
+            (f.source, f.endpoint, _normalize_failure_reason(f.error, f.http_status))
+            for f in data.active_failures
+        )
+        grouped = sorted(
+            reason_counts.items(),
+            key=lambda kv: (-kv[1], kv[0][0], kv[0][1], kv[0][2]),
+        )
+        grouped_parts = [
+            f"{count} x {_md_cell(src)} `{_md_cell(ep)}` ({_md_cell(reason)})"
+            for (src, ep, reason), count in grouped
+        ]
+        failure_lines.append(f"- **Summary by issue:** {'; '.join(grouped_parts)}.")
+        failure_lines.append("")
+
         shown_failures = data.active_failures[:max_rows]
         failure_rows = [
             [
@@ -875,16 +1201,80 @@ def render_health_report(
                     _md_cell(item.status),
                     f"`{_md_cell(item.node)}`",
                     _fmt_int(item.failures),
-                    _md_cell(item.message, max_len=DEFAULT_ERROR_MAX_LEN),
+                    _md_cell(
+                        item.summary or item.message,
+                        max_len=DEFAULT_ERROR_MAX_LEN,
+                    ),
                 ]
                 for item in shown_items
             ]
-            dbt_lines.append(_md_table(["Status", "Node", "Rows", "Message"], dbt_rows))
+            dbt_lines.append(_md_table(["Status", "Test", "Rows", "Summary"], dbt_rows))
             if len(dbt.items) > max_rows:
                 dbt_lines.append("")
                 dbt_lines.append(
                     f"_Showing {max_rows} of {len(dbt.items)} dbt warnings/failures._"
                 )
+            for item in shown_items:
+                has_detail = bool(
+                    item.sample_rows
+                    or item.sample_error
+                    or item.compiled_path
+                    or (item.unique_id and item.unique_id != item.node)
+                    or item.status in ("fail", "error", "warn")
+                )
+                if not has_detail:
+                    continue
+                rows_label = (
+                    f"{_fmt_int(item.failures)} rows"
+                    if item.failures is not None
+                    else "no row count"
+                )
+                dbt_lines.append("")
+                dbt_lines.append(
+                    f"### Details: `{_md_cell(item.node)}` "
+                    f"({_md_cell(item.status)}, {rows_label})"
+                )
+                dbt_lines.append("")
+                node_id_display = _md_cell(item.unique_id or item.node)
+                dbt_lines.append(f"- **Node ID:** `{node_id_display}`")
+                if item.compiled_path:
+                    dbt_lines.append(
+                        f"- **Compiled SQL:** `{_md_cell(item.compiled_path)}`"
+                    )
+                summary_norm = _md_cell(item.summary)
+                message_norm = _md_cell(item.message)
+                if item.message.strip() and (
+                    item.status == "error" or summary_norm != message_norm
+                ):
+                    dbt_lines.append(
+                        "- **Message:** "
+                        + _md_cell(item.message, max_len=DEFAULT_ERROR_MAX_LEN)
+                    )
+                if item.sample_error:
+                    dbt_lines.append(
+                        "- **Sample rows:** unavailable ("
+                        + _md_cell(item.sample_error, max_len=DEFAULT_ERROR_MAX_LEN)
+                        + ")."
+                    )
+                elif item.sample_rows:
+                    dbt_lines.append("")
+                    dbt_lines.append(
+                        _md_table(
+                            [_md_cell(col) for col in item.sample_columns],
+                            [
+                                [_md_cell(cell) for cell in row]
+                                for row in item.sample_rows
+                            ],
+                        )
+                    )
+                    if item.failures is not None and item.failures > len(
+                        item.sample_rows
+                    ):
+                        dbt_lines.append("")
+                        dbt_lines.append(
+                            f"_Showing {len(item.sample_rows)} of "
+                            f"{_fmt_int(item.failures)} matching rows._"
+                        )
     sections.append("\n".join(dbt_lines))
 
     # 5. Pending Manual Items
@@ -989,17 +1379,21 @@ def build_health_report_markdown(
     conn: Connection[Any],
     *,
     run_results_path: Path = DEFAULT_RUN_RESULTS_PATH,
+    manifest_path: Path = DEFAULT_MANIFEST_PATH,
     sponsors_csv_path: Path = DEFAULT_SPONSORS_CSV_PATH,
     profiles_csv_path: Path = DEFAULT_PROFILES_CSV_PATH,
     max_rows: int = DEFAULT_MAX_ROWS,
+    max_sample_rows: int = DEFAULT_MAX_SAMPLE_ROWS,
     now: datetime | None = None,
 ) -> str:
     """Query Postgres and local files and render the health report Markdown."""
     data = collect_health_report_data(
         conn,
         run_results_path=run_results_path,
+        manifest_path=manifest_path,
         sponsors_csv_path=sponsors_csv_path,
         profiles_csv_path=profiles_csv_path,
+        max_sample_rows=max_sample_rows,
         now=now,
     )
     return render_health_report(data, max_rows=max_rows)
@@ -1029,9 +1423,11 @@ def write_health_report(
     output_path: Path = DEFAULT_OUTPUT_PATH,
     *,
     run_results_path: Path = DEFAULT_RUN_RESULTS_PATH,
+    manifest_path: Path = DEFAULT_MANIFEST_PATH,
     sponsors_csv_path: Path = DEFAULT_SPONSORS_CSV_PATH,
     profiles_csv_path: Path = DEFAULT_PROFILES_CSV_PATH,
     max_rows: int = DEFAULT_MAX_ROWS,
+    max_sample_rows: int = DEFAULT_MAX_SAMPLE_ROWS,
     now: datetime | None = None,
 ) -> Path:
     """Build the pipeline health report and write it atomically to ``output_path``."""
@@ -1039,9 +1435,11 @@ def write_health_report(
         markdown = build_health_report_markdown(
             conn,
             run_results_path=run_results_path,
+            manifest_path=manifest_path,
             sponsors_csv_path=sponsors_csv_path,
             profiles_csv_path=profiles_csv_path,
             max_rows=max_rows,
+            max_sample_rows=max_sample_rows,
             now=now,
         )
     _write_text_atomic(output_path, markdown)
@@ -1070,6 +1468,12 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help=f"Path to dbt run_results.json (default: {DEFAULT_RUN_RESULTS_PATH})",
     )
     parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=DEFAULT_MANIFEST_PATH,
+        help=f"Path to dbt manifest.json (default: {DEFAULT_MANIFEST_PATH})",
+    )
+    parser.add_argument(
         "--sponsors-csv",
         type=Path,
         default=DEFAULT_SPONSORS_CSV_PATH,
@@ -1092,9 +1496,20 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=DEFAULT_MAX_ROWS,
         help=f"Maximum rows shown per detail table (default: {DEFAULT_MAX_ROWS})",
     )
+    parser.add_argument(
+        "--max-sample-rows",
+        type=int,
+        default=DEFAULT_MAX_SAMPLE_ROWS,
+        help=(
+            f"Maximum failing/warning rows sampled per dbt test "
+            f"(default: {DEFAULT_MAX_SAMPLE_ROWS})"
+        ),
+    )
     args = parser.parse_args(argv)
     if args.max_rows < 1:
         parser.error("--max-rows must be a positive integer")
+    if args.max_sample_rows < 0:
+        parser.error("--max-sample-rows must be 0 or greater")
     return args
 
 
@@ -1105,9 +1520,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     write_health_report(
         args.output,
         run_results_path=args.run_results,
+        manifest_path=args.manifest,
         sponsors_csv_path=args.sponsors_csv,
         profiles_csv_path=args.profiles_csv,
         max_rows=args.max_rows,
+        max_sample_rows=args.max_sample_rows,
     )
     return 0
 

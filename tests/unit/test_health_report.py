@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -21,10 +22,12 @@ from tt_stats.health_report import (
     LiveMatch,
     MissingSponsorEvent,
     SeedPendingSummary,
+    _clean_readonly_select,
     _fmt_retry_after,
     _fmt_ts,
     _md_cell,
     _parse_args,
+    _sample_dbt_test_rows,
     load_dbt_run_results,
     read_seed_pending_summary,
     render_health_report,
@@ -46,6 +49,8 @@ def test_md_cell_normalizes_whitespace_escapes_pipes_and_truncates() -> None:
 
     assert _md_cell("abcdef", max_len=3) == "abc"
     assert _md_cell("a|b", max_len=2) == r"a\|"
+    assert _md_cell(r"already\|escaped|pipe") == r"already\|escaped\|pipe"
+    assert _md_cell(r"backslash\\|pipe") == r"backslash\\\|pipe"
 
 
 def test_fmt_ts_and_retry_after() -> None:
@@ -74,6 +79,10 @@ def test_load_dbt_run_results_handles_missing_invalid_and_valid(tmp_path: Path) 
     list_json = tmp_path / "list.json"
     list_json.write_text("[]", encoding="utf-8")
     assert load_dbt_run_results(list_json).state == "invalid"
+
+    non_utf8 = tmp_path / "non_utf8.json"
+    non_utf8.write_bytes(b"\xff\xfe")
+    assert load_dbt_run_results(non_utf8).state == "invalid"
 
     valid_json = tmp_path / "run_results.json"
     valid_json.write_text(
@@ -267,6 +276,11 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
             node="not_null_id",
             failures=2,
             message="Got 2 results | bad",
+            unique_id="test.tt_stats.not_null_id.0123456789",
+            summary="NULL values found in `dim_events.id`.",
+            compiled_path="dbt/target/compiled/tt_stats/not_null_id.sql",
+            sample_columns=("id", "event_name"),
+            sample_rows=(("10", "Open | A"),),
         ),
         DbtResultItem(
             status="warn",
@@ -326,6 +340,12 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
     rendered = render_health_report(data, max_rows=1)
     assert "\u2014" not in rendered
     assert r"HTTP 500 Internal \| Error See docs" in rendered
+    assert "**Summary by issue:**" in rendered
+    assert "1 x WTT `wtt_getofficialresult`" in rendered
+    assert "### Details: `not_null_id` (fail, 2 rows)" in rendered
+    assert "`test.tt_stats.not_null_id.0123456789`" in rendered
+    assert "`dbt/target/compiled/tt_stats/not_null_id.sql`" in rendered
+    assert "_Showing 1 of 2 matching rows._" in rendered
     assert "1 stuck (not queued)" in rendered
     assert "_Showing 1 of 2 active failures._" in rendered
     assert "_Showing 1 of 2 LIVE matches._" in rendered
@@ -363,3 +383,205 @@ def test_write_health_report_atomic_in_nested_dir(
 def test_parse_args_rejects_non_positive_max_rows() -> None:
     with pytest.raises(SystemExit):
         _parse_args(["--max-rows", "0"])
+    with pytest.raises(SystemExit):
+        _parse_args(["--max-sample-rows", "-1"])
+    parsed = _parse_args(["--max-sample-rows", "0"])
+    assert parsed.max_sample_rows == 0
+
+
+def test_load_dbt_run_results_enriches_with_manifest_and_strips_hash(
+    tmp_path: Path,
+) -> None:
+    rel_uid = (
+        "test.tt_stats.relationships_stg_match_entries_raw_round_token__"
+        "raw_round_token__ref_round_codes_.379e627462"
+    )
+    not_null_uid = "test.tt_stats.not_null_dim_events_event_sk.abcdef1234"
+    unique_uid = "test.tt_stats.unique_dim_events_event_sk.1234567890"
+    accepted_uid = "test.tt_stats.accepted_values_dim_matches_status__A__B.0011223344"
+    singular_uid = "test.tt_stats.warn_stg_ttbl_sets_non_standard_scores"
+
+    manifest = {
+        "nodes": {
+            "seed.tt_stats.round_codes": {
+                "resource_type": "seed",
+                "name": "round_codes",
+            },
+            rel_uid: {
+                "compiled_path": "target/compiled/tt_stats/rel_round.sql",
+                "test_metadata": {
+                    "name": "relationships",
+                    "kwargs": {
+                        "column_name": "raw_round_token",
+                        "to": "ref('round_codes')",
+                        "field": "raw_round_token",
+                        "model": "{{ get_where_subquery(ref('stg_match_entries')) }}",
+                    },
+                },
+            },
+            not_null_uid: {
+                "test_metadata": {
+                    "name": "not_null",
+                    "kwargs": {
+                        "column_name": "event_sk",
+                        "model": "ref('dim_events')",
+                    },
+                },
+            },
+            unique_uid: {
+                "test_metadata": {
+                    "name": "unique",
+                    "kwargs": {
+                        "column_name": "event_sk",
+                        "model": "ref('dim_events')",
+                    },
+                },
+            },
+            accepted_uid: {
+                "test_metadata": {
+                    "name": "accepted_values",
+                    "kwargs": {
+                        "column_name": "status",
+                        "model": "ref('dim_matches')",
+                        "values": ["A", "B"],
+                    },
+                },
+            },
+            singular_uid: {},
+        }
+    }
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    run_results = {
+        "results": [
+            {
+                "unique_id": rel_uid,
+                "status": "fail",
+                "failures": 2,
+                "message": "Got 2 results",
+                "compiled_code": "select 1",
+            },
+            {
+                "unique_id": not_null_uid,
+                "status": "fail",
+                "failures": 1,
+                "message": "Got 1 result",
+            },
+            {
+                "unique_id": unique_uid,
+                "status": "fail",
+                "failures": 1,
+                "message": "Got 1 result",
+            },
+            {
+                "unique_id": accepted_uid,
+                "status": "fail",
+                "failures": 1,
+                "message": "Got 1 result",
+            },
+            {
+                "unique_id": singular_uid,
+                "status": "warn",
+                "failures": 8,
+                "message": "Got 8 results",
+                "compiled_code": (
+                    "-- Surface upstream umpire set-score typos.\nselect 1;"
+                ),
+            },
+        ]
+    }
+    rr_path = tmp_path / "run_results.json"
+    rr_path.write_text(json.dumps(run_results), encoding="utf-8")
+
+    summary = load_dbt_run_results(rr_path, manifest_path=manifest_path)
+    by_uid = {item.unique_id: item for item in summary.items}
+
+    assert by_uid[rel_uid].node == (
+        "relationships_stg_match_entries_raw_round_token__"
+        "raw_round_token__ref_round_codes_"
+    )
+    assert by_uid[rel_uid].compiled_path == "dbt/target/compiled/tt_stats/rel_round.sql"
+    assert (
+        by_uid[rel_uid].summary
+        == "Values in `stg_match_entries.raw_round_token` are missing from "
+        "`round_codes.raw_round_token` (check `dbt/seeds/round_codes.csv`)."
+    )
+    assert by_uid[not_null_uid].summary == "NULL values found in `dim_events.event_sk`."
+    assert (
+        by_uid[unique_uid].summary == "Duplicate values found in `dim_events.event_sk`."
+    )
+    assert (
+        by_uid[accepted_uid].summary
+        == "Unexpected values in `dim_matches.status` (allowed: A, B)."
+    )
+    assert by_uid[singular_uid].summary == "Surface upstream umpire set-score typos."
+
+    # Corrupt manifest falls back gracefully to SQL comments / messages.
+    manifest_path.write_bytes(b"\xff\xfe")
+    fallback = load_dbt_run_results(rr_path, manifest_path=manifest_path)
+    fallback_by_uid = {item.unique_id: item for item in fallback.items}
+    assert fallback_by_uid[rel_uid].summary == "Got 2 results"
+    assert (
+        fallback_by_uid[singular_uid].summary
+        == "Surface upstream umpire set-score typos."
+    )
+
+
+def test_clean_readonly_select_and_sample_dbt_test_rows() -> None:
+    assert _clean_readonly_select("DELETE FROM t;") is None
+    assert _clean_readonly_select("DROP TABLE t;") is None
+    assert _clean_readonly_select("-- only comment") is None
+    assert _clean_readonly_select("-- header\nselect\n  1 as col\n;") is not None
+
+    like_sql = (
+        "-- check singles\n"
+        "WITH x AS (SELECT 1) SELECT * FROM x WHERE s LIKE '%Singles';"
+    )
+    cleaned = _clean_readonly_select(like_sql)
+    assert cleaned is not None
+    assert not cleaned.endswith(";")
+
+    conn = MagicMock()
+    tx_cm = MagicMock()
+    conn.transaction.return_value = tx_cm
+    sample_cur = MagicMock()
+    sample_cur.fetchall.return_value = [
+        {
+            "event_id": 3378,
+            "dob": "1999-04-15",
+            "ttbl_dob": "1998-03-10",
+            "player_1_dob": "1997-02-05",
+            "birth_date": "2000-01-01",
+            "note": "a|b",
+        }
+    ]
+    conn.execute.side_effect = [MagicMock(), MagicMock(), sample_cur]
+
+    cols, rows, err = _sample_dbt_test_rows(conn, like_sql, sample_limit=5)
+    assert err is None
+    assert cols == (
+        "event_id",
+        "dob",
+        "ttbl_dob",
+        "player_1_dob",
+        "birth_date",
+        "note",
+    )
+    assert rows == (
+        ("3378", "[redacted]", "[redacted]", "[redacted]", "[redacted]", r"a\|b"),
+    )
+    assert conn.execute.call_args_list[0].args == ("SET TRANSACTION READ ONLY;",)
+    assert conn.execute.call_args_list[1].args == (
+        "SET LOCAL statement_timeout = '3000ms';",
+    )
+    # Must pass only 1 arg (no params tuple) so LIKE '%' does not fail.
+    assert len(conn.execute.call_args_list[2].args) == 1
+
+    # DB errors are returned cleanly as sample_error.
+    conn_err = MagicMock()
+    conn_err.transaction.return_value = MagicMock()
+    conn_err.execute.side_effect = RuntimeError("timeout")
+    cols_e, rows_e, err_e = _sample_dbt_test_rows(conn_err, "SELECT 1", sample_limit=5)
+    assert (cols_e, rows_e) == ((), ())
+    assert err_e == "timeout"
