@@ -44,7 +44,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-players-collect ttbl-collect-all ittf-players-seed player-profile-overrides-sync update-summary glicko-run app-refresh app-run web-data notebook test test-cov test-integration dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-players-collect ttbl-collect-all ittf-players-seed player-profile-overrides-sync update-summary glicko-run app-refresh app-run web-data web-run notebook test test-cov test-integration dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -297,3 +297,8 @@ app-run: ## Run the Streamlit dashboard locally
 
 web-data: ## Write web/public/data/ JSON for the web demo from app/data/
 	uv run python app/export_web_data.py
+
+web-run: ## Run the web demo locally (http://localhost:5173)
+	@test -d web/node_modules || { echo "missing web/node_modules; run: cd web && npm install" >&2; exit 1; }
+	@test -f web/public/data/leaderboard.json || { echo "missing web/public/data/; run: make web-data" >&2; exit 1; }
+	cd web && npm run dev

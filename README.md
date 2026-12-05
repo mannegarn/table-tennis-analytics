@@ -57,6 +57,7 @@ make db-check    # prints "Database connection OK"
 | `make app-refresh` | Export the Parquet files for the dashboard |
 | `make app-run` | Run the dashboard on your computer |
 | `make web-data` | Write the JSON files for the web demo from `app/data/` |
+| `make web-run` | Run the web demo on your computer |
 | `make check` | Style, type and SQL checks |
 | `make test` | Tests. Database tests skip themselves when the database is off |
 
@@ -90,8 +91,9 @@ and reads JSON files made from `app/data/`, never the database.
 - **Graph page:** compare the rating history of two players.
 
 ```sh
-make web-data                          # writes web/public/data/ from app/data/
-cd web && npm install && npm run dev   # opens on http://localhost:5173
+make web-data             # writes web/public/data/ from app/data/
+cd web && npm install     # first time only
+make web-run              # opens on http://localhost:5173
 ```
 
 | Command (in `web/`) | What it does |
