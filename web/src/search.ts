@@ -29,6 +29,8 @@ export interface PlayerSearch {
   setDisabled: (disabled: boolean, placeholder: string) => void;
   /** Offer only players of this gender; null offers everyone. */
   setGender: (gender: Gender | null) => void;
+  /** Move keyboard focus to the search box. */
+  focus: () => void;
 }
 
 export function createPlayerSearch(
@@ -178,6 +180,9 @@ export function createPlayerSearch(
     },
     setGender(gender) {
       onlyGender = gender;
+    },
+    focus() {
+      input.focus();
     },
   };
 }

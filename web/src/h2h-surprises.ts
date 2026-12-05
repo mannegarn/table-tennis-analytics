@@ -35,17 +35,10 @@ function surpriseRow(
 ): HTMLLIElement {
   const a = players.get(row.a_sk);
   const b = players.get(row.b_sk);
-  const nameA = a?.name ?? row.a_name;
-  const nameB = b?.name ?? row.b_name;
+  // No aria-label: screen readers read the visible text, chance included.
   const button = el(
     "button",
-    {
-      className: "sp-row",
-      attrs: {
-        type: "button",
-        "aria-label": `Number ${row.rank}: ${nameA} ${row.wins_a}, ${nameB} ${row.wins_b}. Show this pair.`,
-      },
-    },
+    { className: "sp-row", attrs: { type: "button" } },
     [
       el("span", { className: "sp-rank num", text: String(row.rank) }),
       el("span", { className: "sp-main" }, [

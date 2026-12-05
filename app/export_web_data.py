@@ -229,7 +229,7 @@ def write_histories(histories: dict[str, list[dict[str, Any]]]) -> None:
 
 
 def main() -> None:
-    """Read app/data/, write leaderboard.json, history files and placeholders."""
+    """Read app/data/ and write every file listed at the top of this module."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
     ratings = pl.read_parquet(DATA_DIR / "fct_glicko_match_ratings.parquet")

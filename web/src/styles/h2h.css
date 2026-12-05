@@ -1,6 +1,268 @@
-/* Head to head page: win chance, record and the match list (src/h2h-view.ts),
-   and the surprise list (src/h2h-surprises.ts).
-   The search, player cards and chart are styled in graphs.css. */
+/* Head to head page (src/h2h.ts): player search, player cards, the rating
+   chart, win chance, record and the match list (src/h2h-view.ts), and the
+   surprise list (src/h2h-surprises.ts). */
+
+/* ---------- Search ---------- */
+
+.search {
+  position: relative;
+  max-width: 560px;
+  margin-bottom: 16px;
+}
+
+.search-input {
+  width: 100%;
+  font: inherit;
+  font-size: 17px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  padding: 11px 14px;
+}
+
+.search-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.suggestions {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  max-height: 420px;
+  overflow-y: auto;
+  /* Frosted glass, so the cards and chart below blur behind the list. */
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+}
+
+.suggestion {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "photo name rating"
+    "photo meta rating";
+  column-gap: 12px;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.suggestion .avatar {
+  grid-area: photo;
+  width: 32px;
+  height: 32px;
+}
+
+.suggestion[aria-selected="true"] {
+  background: var(--sunken);
+}
+
+.s-name {
+  grid-area: name;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.s-meta {
+  grid-area: meta;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.s-rating {
+  grid-area: rating;
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.no-match {
+  padding: 10px;
+  color: var(--muted);
+}
+
+/* ---------- Player cards ---------- */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.cards:empty {
+  display: none;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 44px 14px 20px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    var(--shadow);
+  overflow: hidden;
+  animation: rise-in 0.42s var(--ease-out) both;
+}
+
+/* The player's chart colour as a glowing bar on the left edge. */
+.card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background: var(--card-colour);
+  box-shadow: 0 0 14px var(--card-colour);
+}
+
+.card.series-1 {
+  --card-colour: var(--series-1);
+}
+
+.card.series-2 {
+  --card-colour: var(--series-2);
+}
+
+.card-body {
+  min-width: 0;
+}
+
+.card-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 20px var(--font-display);
+}
+
+.card-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-top: 4px;
+  color: var(--soft);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-rating {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--card-colour);
+}
+
+.card-remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.card-remove:hover {
+  background: var(--sunken);
+  color: var(--ink);
+}
+
+/* ---------- Empty state ---------- */
+
+.empty {
+  padding: 28px;
+  color: var(--soft);
+}
+
+.empty p {
+  margin: 0 0 14px;
+  font-size: 18px;
+}
+
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  padding: 7px 14px;
+  font-weight: 600;
+}
+
+.btn:hover {
+  border-color: var(--ink);
+}
+
+/* ---------- Chart ---------- */
+
+.chart-panel {
+  padding: 16px 12px 8px;
+  transition: opacity 0.2s;
+  animation: rise-in 0.5s var(--ease-out) both;
+}
+
+.chart-panel.is-loading {
+  opacity: 0.55;
+}
+
+.chart {
+  height: clamp(340px, 58vh, 560px);
+}
+
+.status {
+  margin: 0;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 14px;
+  min-height: 1.5em;
+}
+
+.chart-hint {
+  margin: 0;
+  padding: 0 8px 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Chart tooltip styles: styles/chart.css, loaded with src/chart.ts. */
+
+/* ---------- Win chance, record and matches ---------- */
 
 .versus-slot:empty,
 .matches-slot:empty {

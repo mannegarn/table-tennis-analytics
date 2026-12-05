@@ -3,7 +3,6 @@
 // Men and women are rated in separate pools, so both players are of one gender.
 
 import "./styles/base.css";
-import "./styles/graphs.css";
 import "./styles/h2h.css";
 import "./styles/tt-theme.css";
 
@@ -56,7 +55,9 @@ function playerCard(page: Page, player: PlayerEntry, index: number): HTMLElement
     attrs: { type: "button", "aria-label": `Remove ${player.name}` },
   });
   remove.addEventListener("click", () => {
-    setSelection(page, page.selected.filter((p) => p.player_sk !== player.player_sk));
+    void setSelection(page, page.selected.filter((p) => p.player_sk !== player.player_sk));
+    // The button is gone now, so keep keyboard focus on the page: back to search.
+    page.search.focus();
   });
 
   const peak = `Peak ${formatRating(player.peak_rating)} (${formatDate(player.peak_date)})`;
@@ -118,13 +119,14 @@ async function setSelection(page: Page, selected: PlayerEntry[]): Promise<void> 
     first?.gender ?? null,
   );
 
+  // A newer selection may finish first; only the latest one draws.
+  // Counted before the early return, so clearing also cancels older loads.
+  const requestId = ++page.requestId;
   const hasPlayers = page.selected.length > 0;
   page.empty.hidden = hasPlayers;
   page.chartBox.hidden = !hasPlayers;
   if (!hasPlayers) return;
 
-  // A newer selection may finish first; only the latest one draws.
-  const requestId = ++page.requestId;
   page.status.textContent = "Loading rating history…";
   page.chartBox.classList.add("is-loading");
   try {

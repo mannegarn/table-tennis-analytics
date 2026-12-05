@@ -105,7 +105,10 @@ function recordBlock(
 
   return el("section", { className: "record" }, [
     label,
-    el("div", { className: "record-score", attrs: { "aria-label": `${a.name} ${record.winsA}, ${b.name} ${record.winsB}` } }, [
+    el("div", {
+      className: "record-score",
+      attrs: { role: "img", "aria-label": `${a.name} ${record.winsA}, ${b.name} ${record.winsB}` },
+    }, [
       el("span", { className: "record-wins num series-1", text: String(record.winsA) }),
       el("span", { className: "record-dash", text: "–" }),
       el("span", { className: "record-wins num series-2", text: String(record.winsB) }),

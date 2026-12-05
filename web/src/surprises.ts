@@ -31,6 +31,9 @@ export function indexSurprises(data: SurprisesData): Map<string, SurpriseEntry> 
  * once it is more common than 1 in 10.
  */
 export function chanceText(chance: number): string {
-  if (chance >= 0.1) return `a ${Math.round(chance * 100)}% chance`;
+  // surprises.json keeps 6 decimals, so anything rarer than that arrives as 0.
+  if (chance < 1e-6) return "less than 1 in a million";
+  // Never "100%": the record was not certain, only very likely.
+  if (chance >= 0.1) return `a ${Math.min(Math.round(chance * 100), 99)}% chance`;
   return `about 1 in ${Math.round(1 / chance).toLocaleString("en-GB")}`;
 }

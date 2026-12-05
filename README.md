@@ -89,7 +89,10 @@ and reads JSON files made from `app/data/`, never the database.
 - **Player pop-up:** tap a player for their stats, rating history chart and
   latest matches.
 - **Head to head page:** pick two men or two women and compare their rating
-  history on one chart. Old `graphs.html` links forward here.
+  history on one chart. It shows each player's Glicko-2 win chance if they met
+  now, their record against each other and every match between them. A list
+  of the most surprising match-ups (pairs whose record Glicko-2 found least
+  likely) loads a pair with one tap. Old `graphs.html` links forward here.
 
 ```sh
 make web-data             # writes web/public/data/ from app/data/
@@ -100,7 +103,7 @@ make web-run              # opens on http://localhost:5173
 | Command (in `web/`) | What it does |
 |---|---|
 | `npm run typecheck` | Check the TypeScript |
-| `npm test` | Unit tests (Vitest) for the list, sort and filter logic |
+| `npm test` | Unit tests (Vitest) for the list, sort, filter and head to head logic |
 | `npm run build` | Type check, then write a static site to `web/dist/` |
 
 ## Data availability
