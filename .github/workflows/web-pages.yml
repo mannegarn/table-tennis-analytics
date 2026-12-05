@@ -9,13 +9,14 @@
 #
 # One-time setup on GitHub:
 #   Settings -> Pages -> Source: GitHub Actions
-#   Settings -> Environments -> github-pages: allow the branch below to deploy
+# The github-pages environment lets the default branch (main) deploy, so it
+# needs no change.
 
 name: Web demo on GitHub Pages
 
 on:
   push:
-    branches: [feat/web-demo]
+    branches: [main]
     paths:
       - "web/**"
       - "app/data/**"
