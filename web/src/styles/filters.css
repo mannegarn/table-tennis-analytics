@@ -219,7 +219,7 @@ html:has(.filter-sheet[open]) {
     background-color 0.2s,
     border-color 0.2s,
     color 0.2s,
-    transform 0.2s var(--spring);
+    transform 0.12s var(--ease-out);
 }
 
 .chip .style-badge {

@@ -6,19 +6,33 @@
 // starts exactly over the tapped element, and animated to its real size.
 // Its content fades in once it has some size, so the squashed start is
 // never seen. Closing runs the same steps backwards, then closes.
+//
+// Speed: while the dialog moves it has the class "is-moving", which turns
+// off its backdrop blur (base.css). Redrawing a blur on every frame is what
+// made the old pop-out stutter on phones. The blur fades in once it lands.
 
-const OPEN_MS = 460;
-const CLOSE_MS = 300;
-// Android's "emphasized" curves: a quick start that settles slowly when
-// opening, a gentle start that speeds up into the icon when closing.
+const OPEN_MS = 320;
+// Closing is about 60% of opening: leaving should feel quicker than arriving.
+const CLOSE_MS = 200;
+// Opening: Android's "emphasized decelerate", a quick start that settles.
+// Closing: a plain accelerate that starts moving at once, so a tap on the
+// close button never feels ignored.
 const OPEN_EASE = "cubic-bezier(0.05, 0.7, 0.1, 1)";
-const CLOSE_EASE = "cubic-bezier(0.3, 0, 0.8, 0.15)";
+const CLOSE_EASE = "cubic-bezier(0.3, 0, 1, 1)";
+const MOVING = "is-moving";
 
 export interface MorphDialog {
   /** Show the dialog, growing out of origin (or a plain fade-in without one). */
   open: (origin: Element | null) => void;
   /** Shrink back into the origin, then close. Safe to call twice. */
   close: () => void;
+  /**
+   * Resolves once the opening animation has ended: true if the window
+   * landed open, false if it was cut short by a close. Wait for it before
+   * heavy work such as drawing a chart, so that work does not make the
+   * animation stutter, and skip the work on false.
+   */
+  settled: () => Promise<boolean>;
 }
 
 function calm(): boolean {
@@ -56,6 +70,7 @@ export function morphDialog(dialog: HTMLDialogElement, content: HTMLElement): Mo
   let closing = false;
   // Only the animations made here, so CSS animations inside are left alone.
   let running: Animation[] = [];
+  let opened: Promise<boolean> = Promise.resolve(true);
 
   const stopAll = (): void => {
     for (const a of running) a.cancel();
@@ -67,8 +82,15 @@ export function morphDialog(dialog: HTMLDialogElement, content: HTMLElement): Mo
     origin = from;
     closing = false;
     stopAll();
+    if (calm()) {
+      dialog.classList.remove(MOVING);
+      dialog.showModal();
+      opened = Promise.resolve(true);
+      return;
+    }
+    // Before showModal, so the blur is never drawn at the small start size.
+    dialog.classList.add(MOVING);
     dialog.showModal();
-    if (calm()) return;
 
     const to = dialog.getBoundingClientRect();
     const start = from?.getBoundingClientRect();
@@ -88,6 +110,15 @@ export function morphDialog(dialog: HTMLDialogElement, content: HTMLElement): Mo
       content.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], timing),
       dialog.animate([{ opacity: 0 }, { opacity: 1 }], { duration: OPEN_MS * 0.7, pseudoElement: "::backdrop" }),
     ];
+    opened = grow.finished.then(
+      () => {
+        // Landed: let the blur fade in, unless a close() has already begun.
+        if (closing) return false;
+        dialog.classList.remove(MOVING);
+        return true;
+      },
+      () => false, // Cancelled by close() or a new open(): that one decides.
+    );
   }
 
   function close(): void {
@@ -98,6 +129,7 @@ export function morphDialog(dialog: HTMLDialogElement, content: HTMLElement): Mo
     }
     closing = true;
     stopAll();
+    dialog.classList.add(MOVING);
     const to = dialog.getBoundingClientRect();
     const end = origin?.isConnected ? origin.getBoundingClientRect() : null;
     const timing: KeyframeAnimationOptions = { duration: CLOSE_MS, easing: CLOSE_EASE, fill: "forwards" };
@@ -132,5 +164,5 @@ export function morphDialog(dialog: HTMLDialogElement, content: HTMLElement): Mo
     close();
   });
 
-  return { open, close };
+  return { open, close, settled: () => opened };
 }

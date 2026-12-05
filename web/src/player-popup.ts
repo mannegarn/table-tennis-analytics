@@ -140,12 +140,15 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
 
   async function showHistory(player: PlayerEntry): Promise<void> {
     const id = ++requestId;
-    status.textContent = "Loading rating history…";
-    chartCanvas.classList.add("is-loading");
-    matchesBox.hidden = true;
     try {
-      // First open: fetch the chart code and the history at the same time.
-      const [chartModule, history] = await Promise.all([import("./chart"), loadHistory(player.player_sk)]);
+      // The history downloads while the window grows. The chart code is only
+      // loaded and drawn once the window has landed: running ECharts during
+      // the pop-out made it stutter. After the first open it is cached.
+      const historyRequest = loadHistory(player.player_sk);
+      // Closed before it landed: skip the chart, so it cannot make the
+      // closing animation stutter. The next open starts a fresh request.
+      if (!(await morph.settled()) || id !== requestId) return;
+      const [chartModule, history] = await Promise.all([import("./chart"), historyRequest]);
       if (id !== requestId) return; // A newer player was opened meanwhile.
       if (!chart) {
         chart = new chartModule.RatingChart(chartCanvas);
@@ -182,6 +185,12 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
     );
     statsBox.replaceChildren(stats(player, entry, trendDays));
     compareLink.href = graphUrl(player.player_sk);
+    // Loading state for the chart and matches (showHistory fills them).
+    // Set here, before the window is measured for the pop-out, so its size
+    // does not change while it grows.
+    status.textContent = "Loading rating history…";
+    chartCanvas.classList.add("is-loading");
+    matchesBox.hidden = true;
     scroller.scrollTop = 0;
   }
 
@@ -222,9 +231,11 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
   return {
     open: (entry, origin) => {
       fill(entry);
+      const alreadyOpen = dialog.open;
+      // Start the pop-out first, so showHistory waits for this opening.
+      if (!alreadyOpen) morph.open(origin);
       void showHistory(entry.player);
-      if (dialog.open) return;
-      morph.open(origin);
+      if (alreadyOpen) return;
       void (goingBack ?? Promise.resolve()).then(() => {
         if (dialog.open) history.pushState({ popup: HISTORY_STATE }, "", location.href);
       });

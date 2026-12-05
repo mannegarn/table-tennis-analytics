@@ -97,8 +97,9 @@
   --topbar-h: 58px;
   --radius: 20px;
   --blur: blur(20px) saturate(170%);
-  /* Motion: a soft spring that overshoots a little, and a gentle ease-out. */
-  --spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  /* Motion: one ease-out for everything that moves into place. No bounce:
+     an overshoot made the controls feel like a toy. Keep moves short:
+     about 120ms for a press, 200 to 250ms for a slide or switch. */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --font-text: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --font-display: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
@@ -161,13 +162,13 @@ button {
   cursor: pointer;
 }
 
-/* Every button presses in a little when tapped, then springs back. */
+/* Every button presses in a little when tapped, then eases back. */
 button:not(:disabled) {
-  transition: transform 0.2s var(--spring);
+  transition: transform 0.12s var(--ease-out);
 }
 
 button:not(:disabled):active {
-  transform: scale(0.95);
+  transform: scale(0.96);
   transition-duration: 0.06s;
 }
 
@@ -412,7 +413,7 @@ main {
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-  transition: transform 0.45s var(--spring);
+  transition: transform 0.22s var(--ease-out);
 }
 
 .theme-switch[aria-checked="true"] .ts-thumb {
@@ -483,10 +484,12 @@ main {
   border-radius: 7px;
   background: var(--surface);
   box-shadow: var(--shadow);
+  /* Width and height animate too, as choices differ in size. That is cheap
+     here: the pill is position: absolute, so nothing else is laid out again. */
   transition:
-    transform 0.45s var(--spring),
-    width 0.45s var(--spring),
-    height 0.45s var(--spring);
+    transform 0.24s var(--ease-out),
+    width 0.24s var(--ease-out),
+    height 0.24s var(--ease-out);
 }
 
 .seg.has-pill button[aria-pressed="true"] {
@@ -550,7 +553,7 @@ main {
   height: 16px;
   border-radius: 50%;
   background: #fff;
-  transition: transform 0.4s var(--spring);
+  transition: transform 0.2s var(--ease-out);
 }
 
 .switch input:checked + .switch-track {
@@ -588,10 +591,27 @@ main {
   }
 }
 
+/* Pop-outs (src/morph.ts): no blur while the window grows or shrinks, as
+   redrawing it on every frame made the motion stutter. Once it lands the
+   blur fades in. */
+dialog.is-moving,
+dialog.is-moving::backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+dialog:not(.is-moving),
+dialog:not(.is-moving)::backdrop {
+  transition:
+    -webkit-backdrop-filter 0.2s var(--ease-out),
+    backdrop-filter 0.2s var(--ease-out);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  *::backdrop {
     transition: none !important;
     animation: none !important;
   }
