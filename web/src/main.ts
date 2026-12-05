@@ -23,7 +23,7 @@ import { createFilterSheet, filterOptions } from "./filter-sheet";
 import { createPlayerPopup, type PopupPlayer } from "./player-popup";
 import { viewFromQuery, viewToQuery } from "./view-url";
 import { forgetImagesIn, renderInChunks } from "./lazy";
-import { avatar, flag, formatRating, keepPlaceholdersInTheme, styleBadge } from "./player-ui";
+import { avatar, flag, formatDate, formatRating, keepPlaceholdersInTheme, styleBadge } from "./player-ui";
 import { loadingMessage, mountShell } from "./shell";
 import { slidingPill } from "./sliding-pill";
 import type { Gender, GenderBoard, LeaderboardData } from "./types";
@@ -34,6 +34,7 @@ const PHOTO_SIZE = 72;
 
 const SORTS: { key: SortKey; label: string }[] = [
   { key: "rating", label: "Rating" },
+  { key: "peak_rating", label: "Peak" },
   { key: "win_pct", label: "Win %" },
   { key: "matches", label: "Matches" },
   { key: "age", label: "Age" },
@@ -43,6 +44,7 @@ const SORTS: { key: SortKey; label: string }[] = [
 /** How each sort reads in words, for each direction. */
 const ORDER_TEXT: Record<SortKey, Record<SortDir, string>> = {
   rating: { desc: "highest rated first", asc: "lowest rated first" },
+  peak_rating: { desc: "highest peak first", asc: "lowest peak first" },
   win_pct: { desc: "highest win % first", asc: "lowest win % first" },
   matches: { desc: "most matches first", asc: "fewest matches first" },
   age: { desc: "oldest first", asc: "youngest first" },
@@ -155,6 +157,11 @@ function playerRow(
       el("div", { className: "meta" }, [
         el("span", { className: "org", text: player.org ?? player.country, attrs: { title: player.country } }),
         player.age === null ? null : el("span", { className: "age", text: `Age ${player.age}` }),
+        el("span", {
+          className: "peak",
+          text: `Peak ${formatRating(player.peak_rating)}${player.peak_date ? ` (${formatDate(player.peak_date)})` : ""}`,
+          attrs: { title: "Highest rating the player has reached" },
+        }),
       ]),
       el(
         "div",

@@ -291,10 +291,44 @@
   font-weight: 600;
 }
 
-/* "JPN · Age 23". */
-.meta .age::before {
+/* "JPN · Age 23 · Peak 2,503.4 (12 Mar 2026)". When the line is too long,
+   the peak wraps to its own line. Each dot hangs in the gap to the left of
+   its item, outside the item's box. An item that starts a new line has its
+   dot outside .meta, where overflow: hidden cuts it off, so a line never
+   starts with a dot. */
+.meta {
+  flex-wrap: wrap;
+  gap: 0 18px;
+  overflow: hidden;
+}
+
+.meta .age,
+.meta .peak {
+  position: relative;
+}
+
+.meta .age::before,
+.meta .peak::before {
   content: "·";
-  margin-right: 8px;
+  position: absolute;
+  left: -11px;
+}
+
+.peak {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Phones: the peak always gets its own line, and its date may wrap. */
+@media (max-width: 520px) {
+  .meta .peak {
+    flex-basis: 100%;
+    white-space: normal;
+  }
+
+  /* Details off: keep the short rows to one line. */
+  .boards.compact .meta .peak {
+    white-space: nowrap;
+  }
 }
 
 .score {
@@ -366,15 +400,18 @@
 }
 
 /* The number the list is sorted by always stays on the row. */
-.boards.compact[data-sort="age"] .meta {
+.boards.compact[data-sort="age"] .meta,
+.boards.compact[data-sort="peak_rating"] .meta {
   display: flex;
 }
 
-.boards.compact[data-sort="age"] .meta > :not(.age) {
+.boards.compact[data-sort="age"] .meta > :not(.age),
+.boards.compact[data-sort="peak_rating"] .meta > :not(.peak) {
   display: none;
 }
 
-.boards.compact[data-sort="age"] .meta .age::before {
+.boards.compact[data-sort="age"] .meta .age::before,
+.boards.compact[data-sort="peak_rating"] .meta .peak::before {
   content: none;
 }
 

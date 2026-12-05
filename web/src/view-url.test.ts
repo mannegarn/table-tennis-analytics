@@ -40,6 +40,14 @@ describe("view in the address bar", () => {
     expect(viewFromQuery(query).dir).toBe("asc");
   });
 
+  it("keeps the peak rating sort in the address", () => {
+    const query = viewToQuery({ ...DEFAULT_VIEW, sort: "peak_rating", dir: "desc" });
+    expect(query).toBe("sort=peak_rating");
+    const view = viewFromQuery(`?${query}`);
+    expect(view.sort).toBe("peak_rating");
+    expect(view.dir).toBe("desc");
+  });
+
   it("ignores broken values", () => {
     const view = viewFromQuery("?show=kids&top=7&sort=height&age=old&min=-3&hand=,,");
     expect(view).toEqual(DEFAULT_VIEW);

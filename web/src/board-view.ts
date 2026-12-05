@@ -7,7 +7,7 @@
 import type { GenderBoard, Player } from "./types";
 
 export type Limit = 10 | 20 | 50 | 100 | "all";
-export type SortKey = "rating" | "win_pct" | "matches" | "age" | "trend";
+export type SortKey = "rating" | "peak_rating" | "win_pct" | "matches" | "age" | "trend";
 export type SortDir = "asc" | "desc";
 
 /**
@@ -89,6 +89,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** The order each sort starts in: youngest first for age, highest first otherwise. */
 export const DEFAULT_DIR: Record<SortKey, SortDir> = {
   rating: "desc",
+  peak_rating: "desc",
   win_pct: "desc",
   matches: "desc",
   age: "asc",

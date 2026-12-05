@@ -98,6 +98,17 @@ describe("boardView", () => {
     expect(shown.map((s) => s.ratingRank)).toEqual([3, 1, 2, 4]);
   });
 
+  it("sorts by peak rating, highest first, keeping the rating rank", () => {
+    // A, B, Old (inactive), C, D: the peak order differs from the rating order.
+    const peakOf = [2450, 2500, 2600, 2300, 2480];
+    const peaks = { ...board, players: board.players.map((p, i) => ({ ...p, peak_rating: peakOf[i] ?? 0 })) };
+    const { shown } = boardView(peaks, view({ sort: "peak_rating", dir: "desc" }));
+    expect(names(shown)).toEqual(["B", "D", "A", "C"]);
+    expect(shown.map((s) => s.ratingRank)).toEqual([2, 4, 1, 3]);
+    const low = boardView(peaks, view({ sort: "peak_rating", dir: "asc" })).shown;
+    expect(names(low)).toEqual(["C", "A", "D", "B"]);
+  });
+
   it("sorts first, then cuts to Top N", () => {
     const { poolSize, shown } = boardView(board, view({ limit: 10, sort: "win_pct", dir: "desc" }));
     expect(poolSize).toBe(4);

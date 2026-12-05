@@ -25,7 +25,7 @@ export const DEFAULT_VIEW: ViewState = {
 
 const SHOWS: readonly BoardShow[] = ["both", "men", "women"];
 const LIMITS: readonly Limit[] = [10, 20, 50, 100, "all"];
-const SORTS: readonly SortKey[] = ["rating", "win_pct", "matches", "age", "trend"];
+const SORTS: readonly SortKey[] = ["rating", "peak_rating", "win_pct", "matches", "age", "trend"];
 
 /** Address bar query (without "?") for a view. Empty for the default view. */
 export function viewToQuery(view: ViewState): string {
