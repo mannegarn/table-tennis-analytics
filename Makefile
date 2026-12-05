@@ -17,6 +17,7 @@ EVENT_IDS ?=
 PLAYER_IDS ?=
 SELECT ?=
 TEST_DATABASE_NAME ?= tt_stats_test
+TEST_API ?=
 
 ARGS_years := $(if $(YEARS),--years $(YEARS))
 ARGS_seasons := $(if $(SEASONS),--seasons $(SEASONS))
@@ -24,6 +25,7 @@ ARGS_limit := $(if $(LIMIT),--limit $(LIMIT))
 ARGS_events := $(if $(EVENT_IDS),--event-ids $(EVENT_IDS))
 ARGS_players := $(if $(PLAYER_IDS),--player-ids $(PLAYER_IDS))
 ARGS_select := $(if $(SELECT),--select $(SELECT))
+ENV_test_api := $(if $(TEST_API),TEST_API=$(TEST_API))
 
 # WTT/ITTF collectors, in dependency order: calendars first, then sponsors and
 # match entries, then match details & commentary in parallel (both read
@@ -44,7 +46,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-players-collect ttbl-collect-all ittf-players-seed player-profile-overrides-sync update-summary glicko-run app-refresh app-run web-data web-run notebook test test-cov test-integration dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-players-collect ttbl-collect-all ittf-players-seed player-profile-overrides-sync update-summary health-report glicko-run app-refresh app-run web-data web-run notebook test test-cov test-integration dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -195,8 +197,9 @@ collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL); report failure
 			failed="$$failed $$source"; \
 		fi; \
 	done; \
+	$(MAKE) --no-print-directory health-report || printf 'Warning: failed to refresh logs/health-report.md\n' >&2; \
 	if [ -n "$$failed" ]; then \
-		printf '\nSome source pipelines reported failures:%s (see logs/tt_stats.log)\n' "$$failed" >&2; \
+		printf '\nSome source pipelines reported failures:%s (see logs/tt_stats.log and logs/health-report.md)\n' "$$failed" >&2; \
 		exit 1; \
 	fi; \
 	printf '\nAll source collectors finished.\n'
@@ -210,17 +213,21 @@ player-profile-overrides-sync: ## Sync players missing hand/grip/style into dbt/
 update-summary: ## Generate docs/data-summary.md from the PostgreSQL database
 	uv run tt-update-summary
 
+health-report: ## Generate a readable failure and warning report in logs/health-report.md
+	uv run tt-health-report
+	@printf 'Health report written to logs/health-report.md\n'
+
 notebook: ## Start JupyterLab in the browser (workspace venv as the kernel)
 	uv run jupyter lab --notebook-dir notebooks
 
-test: ## Run the test suite
-	uv run pytest
+test: ## Run the test suite (optional: TEST_API=1 for live WTT and TTBL API tests)
+	$(ENV_test_api) uv run pytest
 
-test-cov: ## Run the test suite with branch coverage report
-	uv run pytest --cov --cov-report=term-missing
+test-cov: ## Run the test suite with branch coverage report (optional: TEST_API=1)
+	$(ENV_test_api) uv run pytest --cov --cov-report=term-missing
 
-test-integration: ## Run only integration tests
-	uv run pytest -m integration
+test-integration: ## Run only integration tests (optional: TEST_API=1)
+	$(ENV_test_api) uv run pytest -m integration
 
 dbt-debug: ## Verify dbt can reach the warehouse
 	uv run dbt debug --project-dir dbt --profiles-dir dbt
@@ -237,9 +244,18 @@ event-sponsors-refresh: ## Refresh event models, sync new senior events into eve
 	uv run tt-event-sponsors-identify $(strip $(ARGS_events) $(ARGS_limit))
 
 dbt-build: ## Seed, build and test ALL dbt models across all sources into unified marts (optional: SELECT=model+)
-	uv run dbt build --project-dir dbt --profiles-dir dbt $(ARGS_select)
-	$(if $(SELECT),,uv run tt-event-sponsors-sync)
-	$(if $(SELECT),,uv run tt-player-profile-overrides-sync)
+	@rc=0; \
+	uv run dbt build --project-dir dbt --profiles-dir dbt $(ARGS_select) || rc=$$?; \
+	if [ "$$rc" -eq 0 ]; then \
+		uv run tt-event-sponsors-sync || rc=$$?; \
+		if [ "$$rc" -eq 0 ] && [ -z "$(SELECT)" ]; then \
+			uv run tt-player-profile-overrides-sync || rc=$$?; \
+		fi; \
+	fi; \
+	if [ -z "$(SELECT)" ] || [ "$$rc" -ne 0 ]; then \
+		uv run tt-health-report || printf 'Warning: failed to refresh logs/health-report.md\n' >&2; \
+	fi; \
+	exit "$$rc"
 
 dbt-run: dbt-build ## Alias for dbt-build
 

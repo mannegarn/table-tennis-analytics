@@ -282,7 +282,10 @@ models:
         data_tests:
           - not_null
       - name: gender_category
-        description: Normalized gender category (men, women, mixed; NULL on 99 Mixed Team WC doubles rubbers).
+        description: >
+          Normalized gender category (men, women, mixed). Mixed Team World Cup
+          rubbers 2-5 are resolved from wtt__dim_players.gender and stay NULL
+          only if player genders are missing or mixed.
         data_tests:
           - accepted_values:
               arguments:

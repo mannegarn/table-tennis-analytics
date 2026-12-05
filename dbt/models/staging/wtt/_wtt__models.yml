@@ -238,9 +238,10 @@ models:
       - name: gender_category
         description: >
           Per-rubber gender category (men, women, mixed). For Mixed Team World
-          Cup rubbers, rubber 1 is mixed, rubber 2 is women's singles, rubber 3
-          is men's singles, and rubbers 4-5 (team-choice doubles) are NULL until
-          resolved via dim_players.gender in downstream marts.
+          Cup rubbers, rubber 1 is mixed and rubbers 2-5 are NULL because the
+          raw payload carries no per-rubber gender label and singles/doubles
+          order can vary by tie; downstream models resolve them via
+          wtt__dim_players.gender.
         data_tests:
           - accepted_values:
               arguments:

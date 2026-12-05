@@ -30,13 +30,17 @@ CSV_FIELDNAMES: tuple[str, ...] = (
     "table_sponsor_source",
 )
 
-# Senior Men's or Women's matches in stg_match_details (excludes U11..U21 youth
-# codes and Mixed-only codes, matching docs/database-design.md §10.4).
-_SENIOR_MW_DETAIL_QUERY = """
-with senior_mw_events as (
+_SENIOR_INCLUDE_REGEX = r"^TTE(?:[MW](?:SINGLES|DOUBLES|TEAM)|XTEAM)"
+_YOUTH_EXCLUDE_REGEX = r"^TTE[MWX](?:SINGLES|DOUBLES|TEAM)-+U[0-9]{2}"
+
+# Senior Men's, Women's, or Mixed Team events in stg_match_details (excludes
+# U11..U21 youth codes and standalone Mixed Doubles, matching
+# docs/database-design.md §10.4).
+_SENIOR_DETAIL_QUERY = """
+with senior_events as (
     select distinct d.event_id
     from staging_wtt.stg_match_details as d
-    where d.document_code ~ '^TTE[MW](?:SINGLES|DOUBLES|TEAM)'
+    where d.document_code ~ '^TTE(?:[MW](?:SINGLES|DOUBLES|TEAM)|XTEAM)'
       and d.document_code !~ '^TTE[MWX](?:SINGLES|DOUBLES|TEAM)-+U[0-9]{2}'
 )
 select
@@ -45,7 +49,34 @@ select
     e.event_name,
     (s.event_id is not null) as is_senior_mw_detail
 from marts_wtt.dim_events as e
-left join senior_mw_events as s
+left join senior_events as s
+    on e.source_event_id = s.event_id
+where s.event_id is not null
+   or e.source_event_id = any(%s)
+order by e.source_event_id asc
+"""
+
+# Same query plus any event already present in marts_wtt.fct_senior_singles_matches,
+# so rated tournaments cannot be skipped when new discipline codes appear.
+_SENIOR_DETAIL_AND_MART_QUERY = """
+with senior_events as (
+    select distinct d.event_id
+    from staging_wtt.stg_match_details as d
+    where d.document_code ~ '^TTE(?:[MW](?:SINGLES|DOUBLES|TEAM)|XTEAM)'
+      and d.document_code !~ '^TTE[MWX](?:SINGLES|DOUBLES|TEAM)-+U[0-9]{2}'
+    union
+    select distinct e_m.source_event_id as event_id
+    from marts_wtt.fct_senior_singles_matches as f
+    inner join marts_wtt.dim_events as e_m
+        on e_m.event_sk = f.event_sk
+)
+select
+    e.source_event_id as event_id,
+    e.start_date,
+    e.event_name,
+    (s.event_id is not null) as is_senior_mw_detail
+from marts_wtt.dim_events as e
+left join senior_events as s
     on e.source_event_id = s.event_id
 where s.event_id is not null
    or e.source_event_id = any(%s)
@@ -93,7 +124,7 @@ def merge_manual_sponsor_rows(
     existing_rows: Sequence[Mapping[str, str]],
     warehouse_events: Iterable[EventMetadata],
 ) -> tuple[list[dict[str, str]], int, int]:
-    """Merge existing manual rows with newly discovered senior M/W detail events.
+    """Merge existing manual rows with newly discovered senior events.
 
     Rules:
     - Never drop an existing row from the CSV.
@@ -167,32 +198,40 @@ def render_manual_sponsors_csv(rows: Sequence[Mapping[str, str]]) -> str:
     return buf.getvalue()
 
 
-def _required_tables_exist(conn: Connection[Any]) -> bool:
-    """Return True when both dbt tables needed for sync exist."""
+def _table_availability(conn: Connection[Any]) -> tuple[bool, bool]:
+    """Return ``(has_required_tables, has_senior_matches_mart)``."""
     row = conn.execute(
         """
         select
             to_regclass('marts_wtt.dim_events') is not null as has_dim_events,
-            to_regclass('staging_wtt.stg_match_details') is not null as has_details
+            to_regclass('staging_wtt.stg_match_details') is not null as has_details,
+            to_regclass('marts_wtt.fct_senior_singles_matches') is not null
+                as has_senior_matches
         """
     ).fetchone()
     if row is None:
-        return False
-    return bool(row["has_dim_events"] and row["has_details"])
+        return False, False
+    has_required = bool(row["has_dim_events"] and row["has_details"])
+    has_senior_matches = bool(row.get("has_senior_matches", False))
+    return has_required, has_senior_matches
 
 
 def fetch_event_metadata(
     conn: Connection[Any],
     existing_event_ids: Sequence[int],
 ) -> list[EventMetadata] | None:
-    """Fetch senior M/W detail events plus metadata for existing CSV event_ids.
+    """Fetch senior events plus metadata for existing CSV event_ids.
 
     Returns ``None`` if the required dbt tables have not been built yet.
     """
-    if not _required_tables_exist(conn):
+    has_required, has_senior_matches = _table_availability(conn)
+    if not has_required:
         return None
+    query = (
+        _SENIOR_DETAIL_AND_MART_QUERY if has_senior_matches else _SENIOR_DETAIL_QUERY
+    )
     rows = conn.execute(
-        _SENIOR_MW_DETAIL_QUERY,
+        query,
         (list(existing_event_ids),),
     ).fetchall()
     return [
@@ -210,7 +249,7 @@ def sync_manual_sponsors_csv(
     csv_path: Path = DEFAULT_CSV_PATH,
     conn: Connection[Any] | None = None,
 ) -> SyncResult:
-    """Sync senior M/W match-detail events into ``event_sponsors_manual.csv``."""
+    """Sync senior Men's, Women's, and Mixed Team events into manual CSV."""
     existing_rows = read_manual_sponsors_csv(csv_path)
     existing_ids = [int(r["event_id"]) for r in existing_rows]
 
@@ -273,8 +312,9 @@ def sync_manual_sponsors_csv(
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Append senior Men's/Women's match-detail events to "
-            "dbt/seeds/event_sponsors_manual.csv without overwriting manual edits."
+            "Append senior Men's, Women's, and Mixed Team match-detail events "
+            "to dbt/seeds/event_sponsors_manual.csv without overwriting manual "
+            "edits."
         )
     )
     parser.add_argument(

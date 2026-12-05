@@ -361,6 +361,7 @@ Singles are not all senior. 81% of the singles rows in `dim_matches`, team rubbe
 |---|---|---|
 | Only senior able-bodied official singles | `assert_wtt_fct_senior_singles_matches_scope` | error |
 | Winner, loser and default fields agree | `assert_wtt_fct_senior_singles_matches_result_consistency` | error |
+| Match `gender_category` matches both players' gender | `assert_wtt_fct_senior_singles_matches_gender_consistency` | error |
 | `age_category` is never NULL | schema test on `dim_matches` | error |
 | `match_sk`, `event_sk`, `player_sk` unique and not null | schema tests | error |
 | `result_type` in the allowed set | schema test | error |
