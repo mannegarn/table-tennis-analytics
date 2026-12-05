@@ -8,8 +8,10 @@ web/public/data/:
   ``build_glicko_leaderboard`` and the same settings as the Streamlit Glicko
   page, so both sites show the same rankings.
 - history/<player_sk>.json: one file per listed player with their rating
-  after every match, built with ``build_player_rating_history``. The graph
-  page downloads a file only when you pick that player.
+  after every match, built with ``build_player_rating_history``. The head
+  to head page downloads a file only when you pick that player.
+- surprises.json: the pairs whose record is furthest from what Glicko-2
+  expected, built with ``pair_surprises`` (app/lib/surprises.py).
 
 Run it with ``make web-data``.
 """
@@ -25,6 +27,7 @@ from typing import Any, Literal
 
 import polars as pl
 from lib.glicko import build_glicko_leaderboard, build_player_rating_history
+from lib.surprises import MIN_MEETINGS, pair_surprises
 
 logger = logging.getLogger(__name__)
 
@@ -149,6 +152,58 @@ def build_histories(
     return histories
 
 
+def surprise_rows(
+    surprises: pl.DataFrame, players: pl.DataFrame
+) -> list[dict[str, Any]]:
+    """Turn ``pair_surprises`` rows into JSON-ready rows, in the same order.
+
+    Each row is turned so that player A is the one who did better than
+    Glicko-2 expected, so the page can say "A beat B 5-0, expected 2.4".
+    """
+    names = dict(
+        zip(
+            players["player_sk"].cast(pl.Int64).to_list(),
+            players["player_name"].to_list(),
+            strict=True,
+        )
+    )
+    rows: list[dict[str, Any]] = []
+    for row in surprises.iter_rows(named=True):
+        flip = row["wins_a"] < row["expected_a"]
+        a, b = ("b", "a") if flip else ("a", "b")
+        z = row["z"]
+        rows.append(
+            {
+                "rank": row["surprise_rank"],
+                "a_sk": str(row[f"player_{a}_sk"]),
+                "a_name": names.get(row[f"player_{a}_sk"]) or "Unknown Player",
+                "b_sk": str(row[f"player_{b}_sk"]),
+                "b_name": names.get(row[f"player_{b}_sk"]) or "Unknown Player",
+                "meetings": row["meetings"],
+                "wins_a": row[f"wins_{a}"],
+                "wins_b": row[f"wins_{b}"],
+                "no_winner": row["no_winner"],
+                "expected_a": _round(row[f"expected_{a}"], 2),
+                "expected_b": _round(row[f"expected_{b}"], 2),
+                "chance": _round(row["chance"], 6),
+                "z": None if z is None else _round(-z if flip else z, 2),
+                "last_meeting": _iso(row["last_meeting_date"]),
+            }
+        )
+    return rows
+
+
+def build_surprises(ratings: pl.DataFrame, players: pl.DataFrame) -> dict[str, Any]:
+    """Build the surprises.json payload: rarest records first, per gender."""
+    surprises = pair_surprises(ratings, min_meetings=MIN_MEETINGS)
+    payload: dict[str, Any] = {"min_meetings": MIN_MEETINGS}
+    for gender in GENDERS:
+        payload[gender] = surprise_rows(
+            surprises.filter(pl.col("gender_category") == gender), players
+        )
+    return payload
+
+
 def write_histories(histories: dict[str, list[dict[str, Any]]]) -> None:
     """Write one history/<player_sk>.json file per player."""
     history_dir = OUTPUT_DIR / "history"
@@ -206,6 +261,20 @@ def main() -> None:
         len(payload["men"]["players"]),
         len(payload["women"]["players"]),
         out_path.stat().st_size / 1024,
+    )
+
+    surprises = build_surprises(ratings, players)
+    surprises_path = OUTPUT_DIR / "surprises.json"
+    surprises_path.write_text(
+        json.dumps(surprises, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    logger.info(
+        "Wrote %s (%d men's pairs, %d women's pairs, %.0f KB)",
+        surprises_path.relative_to(APP_DIR.parent),
+        len(surprises["men"]),
+        len(surprises["women"]),
+        surprises_path.stat().st_size / 1024,
     )
 
     placeholder_dir = OUTPUT_DIR / "placeholders"

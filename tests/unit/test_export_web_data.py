@@ -123,6 +123,58 @@ def test_build_histories_gives_each_player_their_matches() -> None:
     json.dumps(histories)
 
 
+def _series(
+    gender: str, p1: int, p2: int, p1_chance: float, p1_score: float
+) -> pl.DataFrame:
+    """Five matches between p1 and p2 with the same chance and result."""
+    return pl.DataFrame(
+        {
+            "gender_category": [gender] * 5,
+            "rating_date": [date(2025, 1, day) for day in range(1, 6)],
+            "p1_player_sk": [p1] * 5,
+            "p2_player_sk": [p2] * 5,
+            "p1_expected_win_prob": [p1_chance] * 5,
+            "p1_actual_score": [p1_score] * 5,
+        }
+    )
+
+
+def test_build_surprises_puts_the_overachiever_first() -> None:
+    export = _export_module()
+    players = pl.DataFrame(
+        {
+            "player_sk": [BIG_SK, 2, 3, 4],
+            "player_name": ["Alice CHEN", "Cara SATO", "Dan LI", "Eli KO"],
+        }
+    )
+    ratings = pl.concat(
+        [
+            # Alice had a 30% chance each time and won all 5. Her ID is the
+            # larger one, so the row has to be turned to put her first.
+            _series("women", 2, BIG_SK, 0.7, 0.0),
+            # Dan won all 5 at 50%; his ID is already the smaller one.
+            _series("men", 3, 4, 0.5, 1.0),
+        ]
+    )
+
+    payload = export.build_surprises(ratings, players)
+
+    assert payload["min_meetings"] == 5
+    (women,) = payload["women"]
+    assert women["rank"] == 1
+    assert women["a_sk"] == str(BIG_SK)
+    assert women["a_name"] == "Alice CHEN"
+    assert women["b_name"] == "Cara SATO"
+    assert (women["wins_a"], women["wins_b"]) == (5, 0)
+    assert (women["expected_a"], women["expected_b"]) == (1.5, 3.5)
+    assert women["chance"] == round(0.3**5, 6)
+    assert women["z"] > 0
+    assert women["last_meeting"] == "2025-01-05"
+    (men,) = payload["men"]
+    assert (men["a_name"], men["wins_a"], men["chance"]) == ("Dan LI", 5, 0.03125)
+    json.dumps(payload)
+
+
 def test_build_payload_uses_min_matches() -> None:
     export = _export_module()
 

@@ -1,4 +1,5 @@
-/* Head to head page: win chance, record and the match list (src/h2h-view.ts).
+/* Head to head page: win chance, record and the match list (src/h2h-view.ts),
+   and the surprise list (src/h2h-surprises.ts).
    The search, player cards and chart are styled in graphs.css. */
 
 .versus-slot:empty,
@@ -115,6 +116,14 @@
   color: var(--soft);
 }
 
+/* The pair is on the surprise list (src/h2h-view.ts surpriseNote). */
+.record-surprise {
+  margin: 10px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
 /* ---------- Matches between them ---------- */
 
 .h2h-matches {
@@ -199,6 +208,116 @@
   font-weight: 700;
 }
 
+/* ---------- Most surprising match-ups (src/h2h-surprises.ts) ---------- */
+
+.surprises {
+  margin-top: 16px;
+  padding: 18px 22px;
+  animation: rise-in 0.55s var(--ease-out) both;
+}
+
+.sp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 6px;
+}
+
+.sp-head .versus-label {
+  margin: 0;
+}
+
+.sp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sp-list li + li .sp-row {
+  border-top: 1px solid var(--row-line);
+}
+
+/* Each row is a button that loads the pair. */
+.sp-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease-out);
+}
+
+.sp-row:hover {
+  background: var(--sunken);
+}
+
+.sp-row:disabled {
+  cursor: default;
+  background: none;
+}
+
+/* The pair now shown at the top of the page. */
+.sp-row[aria-current] {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.sp-rank {
+  color: var(--muted);
+  font-weight: 700;
+  text-align: right;
+}
+
+.sp-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sp-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-weight: 600;
+}
+
+.sp-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sp-score {
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-detail {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-row {
+    transition: none;
+  }
+}
+
 @media (max-width: 700px) {
   .versus {
     grid-template-columns: minmax(0, 1fr);
@@ -207,8 +326,15 @@
 
 @media (max-width: 520px) {
   .versus,
-  .h2h-matches {
+  .h2h-matches,
+  .surprises {
     padding: 16px;
+  }
+
+  .sp-row {
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 8px;
+    padding: 10px 4px;
   }
 
   /* One match per small card: winner and score, then event, then chance. */

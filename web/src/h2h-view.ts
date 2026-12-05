@@ -6,6 +6,7 @@ import { el } from "./dom";
 import { winChance } from "./glicko";
 import type { H2HMatch, H2HRecord } from "./h2h-record";
 import { formatDate } from "./player-ui";
+import { chanceText, type SurpriseEntry } from "./surprises";
 import type { PlayerEntry } from "./types";
 
 const oneDecimal = new Intl.NumberFormat("en-GB", {
@@ -64,7 +65,22 @@ function chanceBar(a: PlayerEntry, b: PlayerEntry): HTMLElement {
   ]);
 }
 
-function recordBlock(a: PlayerEntry, b: PlayerEntry, record: H2HRecord): HTMLElement {
+function surpriseNote(surprise: SurpriseEntry): HTMLElement {
+  const list = surprise.gender === "men" ? "men's" : "women's";
+  return el("p", {
+    className: "record-surprise",
+    text:
+      `Number ${surprise.row.rank} of ${surprise.listSize} on the ${list} surprise list: ` +
+      `${chanceText(surprise.row.chance)} if Glicko-2 were right.`,
+  });
+}
+
+function recordBlock(
+  a: PlayerEntry,
+  b: PlayerEntry,
+  record: H2HRecord,
+  surprise: SurpriseEntry | undefined,
+): HTMLElement {
   const label = el("h2", { className: "versus-label", text: "Record against each other" });
   if (record.matches.length === 0) {
     return el("section", { className: "record" }, [
@@ -95,12 +111,21 @@ function recordBlock(a: PlayerEntry, b: PlayerEntry, record: H2HRecord): HTMLEle
       el("span", { className: "record-wins num series-2", text: String(record.winsB) }),
     ]),
     notes.length > 0 ? el("p", { className: "versus-note", text: notes.join(" ") }) : null,
+    surprise ? surpriseNote(surprise) : null,
   ]);
 }
 
 /** Win chance and record side by side (stacked on a phone). */
-export function versusPanel(a: PlayerEntry, b: PlayerEntry, record: H2HRecord): HTMLElement {
-  return el("div", { className: "versus panel" }, [chanceBar(a, b), recordBlock(a, b, record)]);
+export function versusPanel(
+  a: PlayerEntry,
+  b: PlayerEntry,
+  record: H2HRecord,
+  surprise?: SurpriseEntry,
+): HTMLElement {
+  return el("div", { className: "versus panel" }, [
+    chanceBar(a, b),
+    recordBlock(a, b, record, surprise),
+  ]);
 }
 
 function matchRow(a: PlayerEntry, b: PlayerEntry, match: H2HMatch): HTMLElement {

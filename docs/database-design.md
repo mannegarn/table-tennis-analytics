@@ -37,7 +37,7 @@ Both **Postgres schemas** and **dbt model folders** strictly follow **`level_sou
 
 > **Presentation layer:** The Streamlit presentation layer reads 11 Zstandard-compressed Parquet snapshots + `snapshot_metadata.json` in `app/data/` exported from `marts.*`, `analytics.*`, and `ingest_*.ingest_runs` via `make app-refresh` (see [ADR 0014](adr/0014-parquet-snapshots-for-streamlit-deployment.md) and [ADR 0016](adr/0016-ttbl-integration-and-glicko2-rd-decay.md)), never querying `ingest_*` or `staging_*` directly.
 >
-> **Web demo:** The web demo in `web/` (TypeScript, no database access) reads JSON files that `make web-data` builds from the `app/data/` Parquet snapshots with `app/export_web_data.py`: `leaderboard.json` plus one `history/<player_sk>.json` per listed player, written to `web/public/data/` (gitignored). `player_sk` is written as text, because it can exceed what JavaScript numbers hold exactly. Like the Parquet snapshots, the JSON holds ages but no birth dates.
+> **Web demo:** The web demo in `web/` (TypeScript, no database access) reads JSON files that `make web-data` builds from the `app/data/` Parquet snapshots with `app/export_web_data.py`: `leaderboard.json`, one `history/<player_sk>.json` per listed player, and `surprises.json` (pairs with 5+ decided meetings, ranked by how far their record is from what Glicko-2 expected; `app/lib/surprises.py`), written to `web/public/data/` (gitignored). `player_sk` is written as text, because it can exceed what JavaScript numbers hold exactly. Like the Parquet snapshots, the JSON holds ages but no birth dates.
 
 ---
 

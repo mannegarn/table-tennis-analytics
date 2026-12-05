@@ -1,4 +1,4 @@
-import type { HistoryFile, LeaderboardData, PlayerEntry } from "./types";
+import type { HistoryFile, LeaderboardData, PlayerEntry, SurprisesData } from "./types";
 
 /** URL of a file in web/public/data/, which `make web-data` writes. */
 export function dataUrl(file: string): string {
@@ -13,6 +13,17 @@ export async function loadLeaderboard(): Promise<LeaderboardData> {
     );
   }
   return (await response.json()) as LeaderboardData;
+}
+
+/** The most surprising head-to-head records (head to head page). */
+export async function loadSurprises(): Promise<SurprisesData> {
+  const response = await fetch(dataUrl("surprises.json"));
+  if (!response.ok) {
+    throw new Error(
+      `Could not load surprises.json (HTTP ${response.status}). Run "make web-data" first.`,
+    );
+  }
+  return (await response.json()) as SurprisesData;
 }
 
 /** Men and women in one list, each tagged with their gender. */

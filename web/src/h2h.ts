@@ -8,9 +8,10 @@ import "./styles/h2h.css";
 import "./styles/tt-theme.css";
 
 import { RatingChart } from "./chart";
-import { allPlayers, h2hUrl, loadHistory, loadLeaderboard } from "./data";
+import { allPlayers, h2hUrl, loadHistory, loadLeaderboard, loadSurprises } from "./data";
 import { el } from "./dom";
 import { headToHead } from "./h2h-record";
+import { surprisePanel, type SurprisePanel } from "./h2h-surprises";
 import { matchesPanel, versusPanel } from "./h2h-view";
 import {
   avatar,
@@ -22,8 +23,9 @@ import {
 } from "./player-ui";
 import { createPlayerSearch, type PlayerSearch } from "./search";
 import { loadingMessage, mountShell } from "./shell";
+import { indexSurprises, pairKey, type SurpriseEntry } from "./surprises";
 import { onThemeChange } from "./theme";
-import type { LeaderboardData, PlayerEntry } from "./types";
+import type { LeaderboardData, PlayerEntry, SurprisesData } from "./types";
 
 const MAX_PLAYERS = 2;
 const SEARCH_HINT = "Search a player, e.g. Calderano, Sun Yingsha, JPN";
@@ -42,6 +44,9 @@ interface Page {
   status: HTMLElement;
   chart: RatingChart;
   requestId: number;
+  /** Listed pairs by pairKey(); empty if surprises.json did not load. */
+  surprises: Map<string, SurpriseEntry>;
+  surpriseList: SurprisePanel | null;
 }
 
 function playerCard(page: Page, player: PlayerEntry, index: number): HTMLElement {
@@ -106,6 +111,12 @@ async function setSelection(page: Page, selected: PlayerEntry[]): Promise<void> 
   // Filled again below, once both histories are in.
   page.versus.replaceChildren();
   page.matches.replaceChildren();
+  const [first, second] = page.selected;
+  page.surpriseList?.showPair(
+    first?.player_sk ?? null,
+    second?.player_sk ?? null,
+    first?.gender ?? null,
+  );
 
   const hasPlayers = page.selected.length > 0;
   page.empty.hidden = hasPlayers;
@@ -126,7 +137,8 @@ async function setSelection(page: Page, selected: PlayerEntry[]): Promise<void> 
     if (a && b) {
       // A's file holds every match A played, so it has all matches against B.
       const record = headToHead(files[0]?.points ?? [], b.player_sk);
-      page.versus.replaceChildren(versusPanel(a, b, record));
+      const surprise = page.surprises.get(pairKey(a.player_sk, b.player_sk));
+      page.versus.replaceChildren(versusPanel(a, b, record, surprise));
       if (record.matches.length > 0) page.matches.replaceChildren(matchesPanel(a, b, record));
     }
   } catch (error) {
@@ -156,12 +168,36 @@ function quickPicks(
     return button;
   });
   return el("div", { className: "empty panel" }, [
-    el("p", { text: "Pick two players to compare their rating after every match." }),
+    el("p", {
+      text: "Pick two players to compare them, or tap one of the surprising match-ups below.",
+    }),
     el("div", { className: "quick" }, [el("span", { text: "Try the number ones:" }), ...buttons]),
   ]);
 }
 
-function renderPage(app: HTMLElement, data: LeaderboardData): void {
+/** The surprise list, or a short note if surprises.json did not load. */
+function surpriseSection(
+  page: Page,
+  surprises: SurprisesData | Error,
+): HTMLElement {
+  if (surprises instanceof Error) {
+    return el("p", { className: "note", text: surprises.message });
+  }
+  page.surprises = indexSurprises(surprises);
+  page.surpriseList = surprisePanel(surprises, page.players, (a, b) => {
+    void setSelection(page, [a, b]);
+    // Back up to the cards, chart and record of the pair just picked.
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" });
+  });
+  return page.surpriseList.element;
+}
+
+function renderPage(
+  app: HTMLElement,
+  data: LeaderboardData,
+  surprises: SurprisesData | Error,
+): void {
   const entries = allPlayers(data);
   const players = new Map(entries.map((p) => [p.player_sk, p]));
   // The callbacks below run after `page` is set, when someone picks a player.
@@ -212,7 +248,11 @@ function renderPage(app: HTMLElement, data: LeaderboardData): void {
     status,
     chart: new RatingChart(chartCanvas),
     requestId: 0,
+    surprises: new Map(),
+    surpriseList: null,
   };
+  // Last on the page: under the chart and matches, or under the empty state.
+  app.append(surpriseSection(page, surprises));
   keepPlaceholdersInTheme(app);
   onThemeChange(() => page.chart.refreshTheme());
 
@@ -229,8 +269,13 @@ async function start(): Promise<void> {
   const app = document.querySelector<HTMLElement>("#app");
   if (!app) return;
   app.replaceChildren(loadingMessage("Loading players…"));
+  // The page still works without the surprise list, so its error is kept
+  // for a note instead of stopping the page.
+  const surprises = loadSurprises().catch((error: unknown) =>
+    error instanceof Error ? error : new Error(String(error)),
+  );
   try {
-    renderPage(app, await loadLeaderboard());
+    renderPage(app, await loadLeaderboard(), await surprises);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     app.replaceChildren(el("p", { className: "note", text: message }));

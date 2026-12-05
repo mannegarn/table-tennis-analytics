@@ -69,6 +69,37 @@ export interface HistoryFile {
   points: HistoryPoint[];
 }
 
+/**
+ * One pair on the surprise list (surprises.json). Player A is the one who did
+ * better than Glicko-2 expected, even if they lost more matches.
+ */
+export interface SurpriseRow {
+  /** 1 is the rarest record on that gender's list. */
+  rank: number;
+  a_sk: string;
+  a_name: string;
+  b_sk: string;
+  b_name: string;
+  /** Matches with a winner. */
+  meetings: number;
+  wins_a: number;
+  wins_b: number;
+  /** Matches with no winner, left out of the sums. */
+  no_winner: number;
+  expected_a: number;
+  expected_b: number;
+  /** If Glicko-2 were right, the chance of a record at least this one-sided. */
+  chance: number;
+  z: number | null;
+  last_meeting: string | null;
+}
+
+export interface SurprisesData {
+  min_meetings: number;
+  men: SurpriseRow[];
+  women: SurpriseRow[];
+}
+
 export interface LeaderboardData {
   snapshot: Snapshot;
   min_matches: number;
