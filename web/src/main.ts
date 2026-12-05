@@ -454,7 +454,8 @@ function renderPage(app: HTMLElement, bar: HTMLElement, data: LeaderboardData): 
   const boardsBox = el("div", { className: "boards" }, [men.section, women.section]);
 
   function redraw(): void {
-    // With Details off, the rows still show the number they are sorted by.
+    // Rows show the number they are sorted by in bold, and keep it even with
+    // Details off (home.css).
     boardsBox.dataset.sort = state.sort;
     const [menCount = 0, womenCount = 0] = boards.map((board) => drawBoard(board, data.trend_days));
     filters.update();

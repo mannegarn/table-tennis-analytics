@@ -359,6 +359,21 @@
   color: var(--red-ink);
 }
 
+/* The value the list is sorted by is bold on every row (data-sort is set
+   in main.ts). Rating needs no rule: it is already the big number. Form
+   keeps its green or red. */
+.boards[data-sort="peak_rating"] .peak,
+.boards[data-sort="win_pct"] .win-pct,
+.boards[data-sort="matches"] .matches,
+.boards[data-sort="age"] .age {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.boards[data-sort="trend"] .trend {
+  font-weight: 700;
+}
+
 .scroll-sentinel {
   height: 1px;
 }
