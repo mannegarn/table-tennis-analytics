@@ -1,0 +1,254 @@
+/* Head to head page: win chance, record and the match list (src/h2h-view.ts).
+   The search, player cards and chart are styled in graphs.css. */
+
+.versus-slot:empty,
+.matches-slot:empty {
+  display: none;
+}
+
+/* --pc is the player's chart colour: player A is series 1, player B series 2. */
+.versus .series-1,
+.h2h-match.series-1 {
+  --pc: var(--series-1);
+}
+
+.versus .series-2,
+.h2h-match.series-2 {
+  --pc: var(--series-2);
+}
+
+.versus-label {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.versus-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* ---------- Win chance and record ---------- */
+
+.versus {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 20px 36px;
+  padding: 18px 22px;
+  margin-bottom: 16px;
+  animation: rise-in 0.42s var(--ease-out) both;
+}
+
+.chance-names {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.chance-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chance-name > span:not(.chance-pct) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chance-name.series-2 {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.chance-pct {
+  flex: none;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--pc);
+}
+
+.chance-bar {
+  display: flex;
+  gap: 3px;
+  height: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--sunken);
+}
+
+.chance-fill {
+  flex-basis: 0;
+  min-width: 3px;
+  background: var(--pc);
+}
+
+.record-score {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.record-wins {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--pc);
+}
+
+.record-dash {
+  font-size: 28px;
+  color: var(--muted);
+}
+
+.record-none {
+  margin: 0;
+  color: var(--soft);
+}
+
+/* ---------- Matches between them ---------- */
+
+.h2h-matches {
+  margin-top: 16px;
+  padding: 18px 22px;
+  animation: rise-in 0.5s var(--ease-out) both;
+}
+
+.h2h-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.h2h-match {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: 4px 20px;
+  padding: 10px 0;
+  border-top: 1px solid var(--row-line);
+}
+
+.h2h-match:first-child {
+  border-top: 0;
+}
+
+.h2h-winner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.h2h-winner-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.h2h-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pc, var(--muted));
+}
+
+.h2h-score {
+  flex: none;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.h2h-event {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.h2h-chance {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  color: var(--soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The winner had less than a 50% chance before the match. */
+.h2h-upset {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sunken);
+  color: var(--red-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+@media (max-width: 700px) {
+  .versus {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .versus,
+  .h2h-matches {
+    padding: 16px;
+  }
+
+  /* One match per small card: winner and score, then event, then chance. */
+  .h2h-match {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .h2h-event {
+    white-space: normal;
+  }
+
+  .h2h-chance {
+    justify-content: flex-start;
+  }
+
+  /* Two players: small cards side by side, so the chart stays near the top. */
+  .cards.pair {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .cards.pair .card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 12px 36px 12px 16px;
+  }
+
+  .cards.pair .avatar {
+    width: 44px;
+    height: 44px;
+  }
+
+  .cards.pair .card-name {
+    font-size: 16px;
+  }
+
+  /* Keep the flag, rating and ±RD; peak and wins are on the ratings page. */
+  .cards.pair .card-meta span,
+  .cards.pair .card-stats span:nth-child(n + 3) {
+    display: none;
+  }
+}

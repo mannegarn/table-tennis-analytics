@@ -2,7 +2,7 @@
 
 import { el } from "./dom";
 import { avatar, flag, formatRating } from "./player-ui";
-import type { PlayerEntry } from "./types";
+import type { Gender, PlayerEntry } from "./types";
 
 const MAX_SUGGESTIONS = 8;
 
@@ -27,6 +27,8 @@ function matchScore(entry: IndexedPlayer, query: string): number {
 export interface PlayerSearch {
   element: HTMLElement;
   setDisabled: (disabled: boolean, placeholder: string) => void;
+  /** Offer only players of this gender; null offers everyone. */
+  setGender: (gender: Gender | null) => void;
 }
 
 export function createPlayerSearch(
@@ -62,6 +64,7 @@ export function createPlayerSearch(
 
   let results: PlayerEntry[] = [];
   let active = -1;
+  let onlyGender: Gender | null = null;
 
   function close(): void {
     list.hidden = true;
@@ -96,6 +99,7 @@ export function createPlayerSearch(
     }
     const query = words.join(" ");
     results = index
+      .filter((entry) => onlyGender === null || entry.player.gender === onlyGender)
       .filter((entry) => words.every((word) => entry.haystack.includes(word)))
       .sort(
         (a, b) => matchScore(a, query) - matchScore(b, query) || b.player.rating - a.player.rating,
@@ -105,7 +109,15 @@ export function createPlayerSearch(
 
     list.replaceChildren(
       ...(results.length === 0
-        ? [el("li", { className: "no-match", text: "No listed player matches that." })]
+        ? [
+            el("li", {
+              className: "no-match",
+              text:
+                onlyGender === null
+                  ? "No listed player matches that."
+                  : `No player on the ${onlyGender === "men" ? "men's" : "women's"} list matches that.`,
+            }),
+          ]
         : results.map((player, i) =>
             el(
               "li",
@@ -163,6 +175,9 @@ export function createPlayerSearch(
     setDisabled(disabled, placeholder) {
       input.disabled = disabled;
       input.placeholder = placeholder;
+    },
+    setGender(gender) {
+      onlyGender = gender;
     },
   };
 }

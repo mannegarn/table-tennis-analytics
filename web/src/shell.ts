@@ -2,11 +2,11 @@ import { el } from "./dom";
 import { registerImageCache } from "./image-cache";
 import { currentTheme, onThemeChange, setTheme, type Theme } from "./theme";
 
-type PageId = "ratings" | "graphs";
+type PageId = "ratings" | "h2h";
 
 const PAGES: { id: PageId; label: string; href: string }[] = [
   { id: "ratings", label: "Ratings", href: `${import.meta.env.BASE_URL}` },
-  { id: "graphs", label: "Graphs", href: `${import.meta.env.BASE_URL}graphs.html` },
+  { id: "h2h", label: "Head to head", href: `${import.meta.env.BASE_URL}h2h.html` },
 ];
 
 // Fixed icons (no data in them), so innerHTML is safe here.

@@ -3,7 +3,7 @@
    1. Balls        CSS below, plus loadingMessage() in src/shell.ts.
    2. Rubber       CSS below.
    3. Table, net   CSS below, plus the <section class="table-hero"> wrapper
-                   in src/main.ts and src/graphs.ts.
+                   in src/main.ts and src/h2h.ts.
 
    Deleting a CSS section is enough to switch that part off: the markup it
    styles is plain and looks normal without it. */
@@ -240,7 +240,7 @@
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 
-/* The graph page search box gets the same dark scoreboard look. It is
+/* The head to head page search box gets the same dark scoreboard look. It is
    solid, so the table lines never show through it. */
 .table-hero .search-input {
   color: #fff;

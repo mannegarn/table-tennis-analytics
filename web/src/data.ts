@@ -44,9 +44,9 @@ export function loadHistory(playerSk: string): Promise<HistoryFile> {
   return request;
 }
 
-/** Link to the graph page for one or two players. */
-export function graphUrl(playerSk: string, compareSk?: string): string {
+/** Link to the head to head page for one or two players. */
+export function h2hUrl(playerSk: string, compareSk?: string): string {
   const params = new URLSearchParams({ player: playerSk });
   if (compareSk) params.set("compare", compareSk);
-  return `${import.meta.env.BASE_URL}graphs.html?${params.toString()}`;
+  return `${import.meta.env.BASE_URL}h2h.html?${params.toString()}`;
 }

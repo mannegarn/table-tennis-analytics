@@ -88,7 +88,8 @@ and reads JSON files made from `app/data/`, never the database.
   kept in the address, so a link opens the same list.
 - **Player pop-up:** tap a player for their stats, rating history chart and
   latest matches.
-- **Graph page:** compare the rating history of two players.
+- **Head to head page:** pick two men or two women and compare their rating
+  history on one chart. Old `graphs.html` links forward here.
 
 ```sh
 make web-data             # writes web/public/data/ from app/data/

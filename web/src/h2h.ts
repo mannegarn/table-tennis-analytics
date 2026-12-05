@@ -1,0 +1,240 @@
+// Head to head page: pick two players and compare their rating over time.
+// The address keeps the choice (?player=<sk>&compare=<sk>), so it can be shared.
+// Men and women are rated in separate pools, so both players are of one gender.
+
+import "./styles/base.css";
+import "./styles/graphs.css";
+import "./styles/h2h.css";
+import "./styles/tt-theme.css";
+
+import { RatingChart } from "./chart";
+import { allPlayers, h2hUrl, loadHistory, loadLeaderboard } from "./data";
+import { el } from "./dom";
+import { headToHead } from "./h2h-record";
+import { matchesPanel, versusPanel } from "./h2h-view";
+import {
+  avatar,
+  flag,
+  formatDate,
+  formatRating,
+  keepPlaceholdersInTheme,
+  styleBadge,
+} from "./player-ui";
+import { createPlayerSearch, type PlayerSearch } from "./search";
+import { loadingMessage, mountShell } from "./shell";
+import { onThemeChange } from "./theme";
+import type { LeaderboardData, PlayerEntry } from "./types";
+
+const MAX_PLAYERS = 2;
+const SEARCH_HINT = "Search a player, e.g. Calderano, Sun Yingsha, JPN";
+
+interface Page {
+  players: Map<string, PlayerEntry>;
+  selected: PlayerEntry[];
+  search: PlayerSearch;
+  cards: HTMLElement;
+  /** Win chance and record. Filled when two players are picked. */
+  versus: HTMLElement;
+  chartBox: HTMLElement;
+  /** Every match between the two. */
+  matches: HTMLElement;
+  empty: HTMLElement;
+  status: HTMLElement;
+  chart: RatingChart;
+  requestId: number;
+}
+
+function playerCard(page: Page, player: PlayerEntry, index: number): HTMLElement {
+  const remove = el("button", {
+    className: "card-remove",
+    text: "×",
+    attrs: { type: "button", "aria-label": `Remove ${player.name}` },
+  });
+  remove.addEventListener("click", () => {
+    setSelection(page, page.selected.filter((p) => p.player_sk !== player.player_sk));
+  });
+
+  const peak = `Peak ${formatRating(player.peak_rating)} (${formatDate(player.peak_date)})`;
+  return el("article", { className: `card series-${index + 1}` }, [
+    avatar(player, player.gender, 56),
+    el("div", { className: "card-body" }, [
+      el("div", { className: "card-name" }, [document.createTextNode(player.name), styleBadge(player)]),
+      el("div", { className: "card-meta" }, [
+        flag(player),
+        el("span", {
+          text: `${player.country} · ${player.gender === "men" ? "Men" : "Women"} #${player.rank}`,
+        }),
+      ]),
+      el("div", { className: "card-stats" }, [
+        el("span", { className: "num card-rating", text: formatRating(player.rating) }),
+        el("span", { text: `±${Math.round(player.rd)}` }),
+        el("span", { text: peak }),
+        el("span", { text: `${player.wins}–${player.losses} (${player.matches} matches)` }),
+      ]),
+    ]),
+    remove,
+  ]);
+}
+
+function updateUrl(selected: PlayerEntry[]): void {
+  const [first, second] = selected;
+  const url = first ? h2hUrl(first.player_sk, second?.player_sk) : location.pathname;
+  history.replaceState(null, "", url);
+}
+
+/** Keeps at most two players, both of the first player's gender. */
+function validSelection(selected: PlayerEntry[]): PlayerEntry[] {
+  const gender = selected[0]?.gender;
+  return selected.filter((p) => p.gender === gender).slice(0, MAX_PLAYERS);
+}
+
+function searchHint(selected: PlayerEntry[]): string {
+  const [first] = selected;
+  if (selected.length >= MAX_PLAYERS) return "Remove a player to pick another";
+  if (first) return `Add a second player from the ${first.gender === "men" ? "men's" : "women's"} list`;
+  return SEARCH_HINT;
+}
+
+async function setSelection(page: Page, selected: PlayerEntry[]): Promise<void> {
+  page.selected = validSelection(selected);
+  updateUrl(page.selected);
+
+  page.cards.replaceChildren(...page.selected.map((p, i) => playerCard(page, p, i)));
+  page.cards.classList.toggle("pair", page.selected.length === MAX_PLAYERS);
+  page.search.setGender(page.selected[0]?.gender ?? null);
+  page.search.setDisabled(page.selected.length >= MAX_PLAYERS, searchHint(page.selected));
+  // Filled again below, once both histories are in.
+  page.versus.replaceChildren();
+  page.matches.replaceChildren();
+
+  const hasPlayers = page.selected.length > 0;
+  page.empty.hidden = hasPlayers;
+  page.chartBox.hidden = !hasPlayers;
+  if (!hasPlayers) return;
+
+  // A newer selection may finish first; only the latest one draws.
+  const requestId = ++page.requestId;
+  page.status.textContent = "Loading rating history…";
+  page.chartBox.classList.add("is-loading");
+  try {
+    const files = await Promise.all(page.selected.map((p) => loadHistory(p.player_sk)));
+    if (requestId !== page.requestId) return;
+    page.chart.show(page.selected.map((player, i) => ({ player, points: files[i]?.points ?? [] })));
+    page.status.textContent = "";
+
+    const [a, b] = page.selected;
+    if (a && b) {
+      // A's file holds every match A played, so it has all matches against B.
+      const record = headToHead(files[0]?.points ?? [], b.player_sk);
+      page.versus.replaceChildren(versusPanel(a, b, record));
+      if (record.matches.length > 0) page.matches.replaceChildren(matchesPanel(a, b, record));
+    }
+  } catch (error) {
+    if (requestId !== page.requestId) return;
+    page.status.textContent = error instanceof Error ? error.message : String(error);
+  } finally {
+    if (requestId === page.requestId) page.chartBox.classList.remove("is-loading");
+  }
+}
+
+function addPlayer(page: Page, player: PlayerEntry): void {
+  if (page.selected.some((p) => p.player_sk === player.player_sk)) return;
+  void setSelection(page, [...page.selected, player]);
+}
+
+function quickPicks(
+  players: Map<string, PlayerEntry>,
+  data: LeaderboardData,
+  onPick: (player: PlayerEntry) => void,
+): HTMLElement {
+  const tops = [data.men.players[0], data.women.players[0]]
+    .map((p) => (p ? players.get(p.player_sk) : undefined))
+    .filter((p): p is PlayerEntry => p !== undefined);
+  const buttons = tops.map((player) => {
+    const button = el("button", { className: "btn", text: player.name, attrs: { type: "button" } });
+    button.addEventListener("click", () => onPick(player));
+    return button;
+  });
+  return el("div", { className: "empty panel" }, [
+    el("p", { text: "Pick two players to compare their rating after every match." }),
+    el("div", { className: "quick" }, [el("span", { text: "Try the number ones:" }), ...buttons]),
+  ]);
+}
+
+function renderPage(app: HTMLElement, data: LeaderboardData): void {
+  const entries = allPlayers(data);
+  const players = new Map(entries.map((p) => [p.player_sk, p]));
+  // The callbacks below run after `page` is set, when someone picks a player.
+  const pick = (player: PlayerEntry): void => addPlayer(page, player);
+
+  const search = createPlayerSearch(entries, pick);
+  const cards = el("div", { className: "cards" });
+  const versus = el("div", { className: "versus-slot" });
+  const matches = el("div", { className: "matches-slot" });
+  const empty = quickPicks(players, data, pick);
+  const chartCanvas = el("div", { className: "chart" });
+  const status = el("p", { className: "status", attrs: { "aria-live": "polite" } });
+  const hint = el("p", {
+    className: "chart-hint",
+    text: "To zoom, drag the slider under the chart or hold Ctrl and scroll.",
+  });
+  const chartBox = el("div", { className: "chart-panel panel" }, [chartCanvas, status, hint]);
+
+  app.replaceChildren(
+    // The table-hero wrapper draws the header as a table (tt-theme.css part 3).
+    el("section", { className: "table-hero" }, [
+      el("h1", { text: "Head to head" }),
+      el("p", {
+        className: "lead",
+        text:
+          "Two players' Glicko-2 rating after every match, with the shaded ±RD band showing how sure the rating is. " +
+          "Men and women are rated in separate pools, so pick two men or two women.",
+      }),
+      search.element,
+    ]),
+    cards,
+    versus,
+    empty,
+    chartBox,
+    matches,
+  );
+
+  // Create the chart once its box is in the page, so it can measure its size.
+  const page: Page = {
+    players,
+    selected: [],
+    search,
+    cards,
+    versus,
+    chartBox,
+    matches,
+    empty,
+    status,
+    chart: new RatingChart(chartCanvas),
+    requestId: 0,
+  };
+  keepPlaceholdersInTheme(app);
+  onThemeChange(() => page.chart.refreshTheme());
+
+  // Players from the address, e.g. a link from the ratings page.
+  const params = new URLSearchParams(location.search);
+  const fromUrl = [params.get("player"), params.get("compare")]
+    .map((sk) => (sk ? page.players.get(sk) : undefined))
+    .filter((p): p is PlayerEntry => p !== undefined);
+  void setSelection(page, fromUrl);
+}
+
+async function start(): Promise<void> {
+  mountShell("h2h");
+  const app = document.querySelector<HTMLElement>("#app");
+  if (!app) return;
+  app.replaceChildren(loadingMessage("Loading players…"));
+  try {
+    renderPage(app, await loadLeaderboard());
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    app.replaceChildren(el("p", { className: "note", text: message }));
+  }
+}
+
+void start();

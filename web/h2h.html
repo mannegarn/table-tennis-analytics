@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PingPongStats · Head to head</title>
+    <!-- Open the connection to the photo server early, while the page loads. -->
+    <link rel="preconnect" href="https://wttsimfiles.blob.core.windows.net" crossorigin />
+    <link rel="preconnect" href="https://flagcdn.com" crossorigin />
+    <script>
+      // Set the saved theme before the page draws (see src/theme.ts).
+      try {
+        var saved = localStorage.getItem("pps-theme");
+        if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/h2h.ts"></script>
+  </body>
+</html>

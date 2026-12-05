@@ -17,7 +17,7 @@ import {
   type SortDir,
   type SortKey,
 } from "./board-view";
-import { graphUrl, loadLeaderboard } from "./data";
+import { h2hUrl, loadLeaderboard } from "./data";
 import { el } from "./dom";
 import { createFilterSheet, filterOptions } from "./filter-sheet";
 import { createPlayerPopup, type PopupPlayer } from "./player-popup";
@@ -107,7 +107,7 @@ let openPlayer: (entry: PopupPlayer, origin: Element | null) => void = () => {};
 
 /**
  * A tap anywhere on the row opens the pop-up. The name stays a real link to
- * the graph page, so Ctrl+click or a middle click still opens that in a new tab.
+ * the head to head page, so Ctrl+click or a middle click still opens that in a new tab.
  */
 function openOnTap(row: HTMLLIElement, entry: PopupPlayer): void {
   row.addEventListener("click", (event) => {
@@ -147,7 +147,7 @@ function playerRow(
         el("a", {
           text: player.name,
           attrs: {
-            href: graphUrl(player.player_sk),
+            href: h2hUrl(player.player_sk),
             title: `Open ${player.name}'s rating history`,
             "aria-haspopup": "dialog",
           },

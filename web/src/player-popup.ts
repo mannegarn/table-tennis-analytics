@@ -9,7 +9,7 @@
 // pop-up instead of leaving the page.
 
 import type { RatingChart } from "./chart";
-import { graphUrl, loadHistory } from "./data";
+import { h2hUrl, loadHistory } from "./data";
 import { el } from "./dom";
 import { morphDialog } from "./morph";
 import {
@@ -117,7 +117,7 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
   const status = el("p", { className: "pop-status", attrs: { "aria-live": "polite" } });
   const matchList = el("ol", { className: "pop-matches" });
   const matchesBox = el("section", { className: "pop-section" }, [el("h3", { text: "Latest matches" }), matchList]);
-  const compareLink = el("a", { className: "pop-link", text: "Compare on the graph page →" });
+  const compareLink = el("a", { className: "pop-link", text: "Head to head with another player →" });
   const scroller = el("div", { className: "pop-scroll" }, [
     head,
     statsBox,
@@ -184,7 +184,7 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
       ]),
     );
     statsBox.replaceChildren(stats(player, entry, trendDays));
-    compareLink.href = graphUrl(player.player_sk);
+    compareLink.href = h2hUrl(player.player_sk);
     // Loading state for the chart and matches (showHistory fills them).
     // Set here, before the window is measured for the pop-out, so its size
     // does not change while it grows.

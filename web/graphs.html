@@ -1,22 +1,13 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PingPongStats · Rating history</title>
-    <!-- Open the connection to the photo server early, while the page loads. -->
-    <link rel="preconnect" href="https://wttsimfiles.blob.core.windows.net" crossorigin />
-    <link rel="preconnect" href="https://flagcdn.com" crossorigin />
-    <script>
-      // Set the saved theme before the page draws (see src/theme.ts).
-      try {
-        var saved = localStorage.getItem("pps-theme");
-        if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
-      } catch (e) {}
-    </script>
+    <title>PingPongStats · Head to head</title>
   </head>
   <body>
-    <main id="app"></main>
+    <!-- Old address. src/graphs.ts forwards to h2h.html with the same players. -->
+    <p>This page has moved to <a href="h2h.html">Head to head</a>.</p>
     <script type="module" src="/src/graphs.ts"></script>
   </body>
 </html>
