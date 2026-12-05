@@ -1,0 +1,76 @@
+# Publish the web demo (web/) to GitHub Pages.
+#
+#   build   make web-data (JSON from the Parquet files in app/data/),
+#           then npm test and npm run build in web/
+#   deploy  publish web/dist/ to https://<owner>.github.io/<repo>/
+#
+# web/public/data/ is not in git, so it is made here from app/data/, which is.
+# No database is needed.
+#
+# One-time setup on GitHub:
+#   Settings -> Pages -> Source: GitHub Actions
+#   Settings -> Environments -> github-pages: allow the branch below to deploy
+
+name: Web demo on GitHub Pages
+
+on:
+  push:
+    branches: [feat/web-demo]
+    paths:
+      - "web/**"
+      - "app/data/**"
+      - "app/export_web_data.py"
+      - "app/lib/**"
+      - ".github/workflows/web-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time. A newer push waits instead of cutting a deploy short.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Make web/public/data from app/data
+        run: make web-data
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install, test and build
+        working-directory: web
+        # The site lives under /<repo>/, not at the domain root.
+        run: |
+          npm ci
+          npm test
+          npm run build -- --base=/${{ github.event.repository.name }}/
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/dist
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
