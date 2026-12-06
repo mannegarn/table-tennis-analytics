@@ -378,12 +378,16 @@
   color: var(--soft);
 }
 
-/* The pair is on the surprise list (src/h2h-view.ts surpriseNote). */
+/* The pair is on the match-up lists (src/h2h-view.ts). */
 .record-surprise {
   margin: 10px 0 0;
   font-size: 13px;
   font-weight: 600;
   color: var(--accent);
+}
+
+.record-surprise + .record-surprise {
+  margin-top: 4px;
 }
 
 /* ---------- Matches between them ---------- */
@@ -470,7 +474,7 @@
   font-weight: 700;
 }
 
-/* ---------- Most surprising match-ups (src/h2h-surprises.ts) ---------- */
+/* ---------- Notable match-ups (src/h2h-surprises.ts) ---------- */
 
 .surprises {
   margin-top: 16px;
@@ -480,15 +484,21 @@
 
 .sp-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  margin-bottom: 6px;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 10px;
 }
 
 .sp-head .versus-label {
   margin: 0;
+}
+
+.sp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
 }
 
 .sp-list {

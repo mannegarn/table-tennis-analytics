@@ -90,9 +90,11 @@ and reads JSON files made from `app/data/`, never the database.
   latest matches.
 - **Head to head page:** pick two men or two women and compare their rating
   history on one chart. It shows each player's Glicko-2 win chance if they met
-  now, their record against each other and every match between them. A list
-  of the most surprising match-ups (pairs whose record Glicko-2 found least
-  likely) loads a pair with one tap. Old `graphs.html` links forward here.
+  now, their record against each other and every match between them. A match-up
+  panel at the bottom toggles between the most surprising records (least likely
+  under Glicko-2) and the most dominant records (least likely if each match
+  were 50/50), and loads any pair with one tap. Old `graphs.html` links forward
+  here.
 
 ```sh
 make web-data             # writes web/public/data/ from app/data/

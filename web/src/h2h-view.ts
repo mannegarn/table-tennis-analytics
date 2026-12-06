@@ -6,7 +6,7 @@ import { el } from "./dom";
 import { winChance } from "./glicko";
 import type { H2HMatch, H2HRecord } from "./h2h-record";
 import { formatDate } from "./player-ui";
-import { chanceText, type SurpriseEntry } from "./surprises";
+import { chanceText, type DominantEntry, type SurpriseEntry } from "./surprises";
 import type { PlayerEntry } from "./types";
 
 const oneDecimal = new Intl.NumberFormat("en-GB", {
@@ -75,11 +75,22 @@ function surpriseNote(surprise: SurpriseEntry): HTMLElement {
   });
 }
 
+function dominantNote(dominant: DominantEntry): HTMLElement {
+  const list = dominant.gender === "men" ? "men's" : "women's";
+  return el("p", {
+    className: "record-surprise",
+    text:
+      `Number ${dominant.row.rank} of ${dominant.listSize} on the ${list} dominant list: ` +
+      `${chanceText(dominant.row.fairChance)} if 50/50.`,
+  });
+}
+
 function recordBlock(
   a: PlayerEntry,
   b: PlayerEntry,
   record: H2HRecord,
   surprise: SurpriseEntry | undefined,
+  dominant: DominantEntry | undefined,
 ): HTMLElement {
   const label = el("h2", { className: "versus-label", text: "Record against each other" });
   if (record.matches.length === 0) {
@@ -115,6 +126,7 @@ function recordBlock(
     ]),
     notes.length > 0 ? el("p", { className: "versus-note", text: notes.join(" ") }) : null,
     surprise ? surpriseNote(surprise) : null,
+    dominant ? dominantNote(dominant) : null,
   ]);
 }
 
@@ -124,10 +136,11 @@ export function versusPanel(
   b: PlayerEntry,
   record: H2HRecord,
   surprise?: SurpriseEntry,
+  dominant?: DominantEntry,
 ): HTMLElement {
   return el("div", { className: "versus panel" }, [
     chanceBar(a, b),
-    recordBlock(a, b, record, surprise),
+    recordBlock(a, b, record, surprise, dominant),
   ]);
 }
 

@@ -22,7 +22,13 @@ import {
 } from "./player-ui";
 import { createPlayerSearch, type PlayerSearch } from "./search";
 import { loadingMessage, mountShell } from "./shell";
-import { indexSurprises, pairKey, type SurpriseEntry } from "./surprises";
+import {
+  indexDominant,
+  indexSurprises,
+  pairKey,
+  type DominantEntry,
+  type SurpriseEntry,
+} from "./surprises";
 import { onThemeChange } from "./theme";
 import type { LeaderboardData, PlayerEntry, SurprisesData } from "./types";
 
@@ -45,6 +51,7 @@ interface Page {
   requestId: number;
   /** Listed pairs by pairKey(); empty if surprises.json did not load. */
   surprises: Map<string, SurpriseEntry>;
+  dominant: Map<string, DominantEntry>;
   surpriseList: SurprisePanel | null;
 }
 
@@ -139,8 +146,10 @@ async function setSelection(page: Page, selected: PlayerEntry[]): Promise<void> 
     if (a && b) {
       // A's file holds every match A played, so it has all matches against B.
       const record = headToHead(files[0]?.points ?? [], b.player_sk);
-      const surprise = page.surprises.get(pairKey(a.player_sk, b.player_sk));
-      page.versus.replaceChildren(versusPanel(a, b, record, surprise));
+      const key = pairKey(a.player_sk, b.player_sk);
+      const surprise = page.surprises.get(key);
+      const dominant = page.dominant.get(key);
+      page.versus.replaceChildren(versusPanel(a, b, record, surprise, dominant));
       if (record.matches.length > 0) page.matches.replaceChildren(matchesPanel(a, b, record));
     }
   } catch (error) {
@@ -171,7 +180,7 @@ function quickPicks(
   });
   return el("div", { className: "empty panel" }, [
     el("p", {
-      text: "Pick two players to compare them, or tap one of the surprising match-ups below.",
+      text: "Pick two players to compare them, or tap one of the match-ups below.",
     }),
     el("div", { className: "quick" }, [el("span", { text: "Try the number ones:" }), ...buttons]),
   ]);
@@ -186,6 +195,7 @@ function surpriseSection(
     return el("p", { className: "note", text: surprises.message });
   }
   page.surprises = indexSurprises(surprises);
+  page.dominant = indexDominant(surprises);
   page.surpriseList = surprisePanel(surprises, page.players, (a, b) => {
     void setSelection(page, [a, b]);
     // Back up to the cards, chart and record of the pair just picked.
@@ -251,6 +261,7 @@ function renderPage(
     chart: new RatingChart(chartCanvas),
     requestId: 0,
     surprises: new Map(),
+    dominant: new Map(),
     surpriseList: null,
   };
   // Last on the page: under the chart and matches, or under the empty state.
