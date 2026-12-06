@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+  - name: ttbl_damen
+    schema: ingest_ttbl_damen
+    description: >
+      Raw DTTB click-TT targets and mytischtennis.de JSONB schedule and
+      match-report payloads populated by TTBL Damen ingestion.
+    tables:
+      - name: group_targets
+        description: Discovered DTTB Damen league and cup group targets per (season, group_id).
+      - name: groups_raw
+        description: One raw mytischtennis.de group schedule JSONB payload per (season, group_id).
+      - name: matches_raw
+        description: One raw mytischtennis.de spielbericht JSONB payload per finished team tie.
