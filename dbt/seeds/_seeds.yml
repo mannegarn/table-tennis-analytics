@@ -113,7 +113,7 @@ seeds:
       - name: results_game_scores
         description: Corrected comma-separated set scores, 'OMIT' to omit unverified set points, or blank to keep upstream scores.
       - name: result_code
-        description: Override result_code referencing seeds.result_types (e.g. PLAYED, WO, RET, DSQ); defaults to PLAYED when blank.
+        description: Override result_code referencing seeds.result_types (e.g. PLAYED, WO, RET, DSQ); blank falls back to upstream Click-TT WO/DSQ flags or PLAYED.
       - name: notes
         description: Verification rationale and provenance for the override.
         data_tests:

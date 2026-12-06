@@ -40,7 +40,7 @@ def _settings(**overrides: Any) -> Settings:
 # --- merge_championships & discover_groups ----------------------------------
 
 
-def test_merge_championships_preserves_current_and_filters_to_ligen() -> None:
+def test_merge_championships_preserves_current_for_ligen_and_pokal() -> None:
     home = [
         DiscoveredChampionship("2026-2027", 2026, "ligen", "DTTB 26/27", True),
         DiscoveredChampionship(
@@ -49,6 +49,9 @@ def test_merge_championships_preserves_current_and_filters_to_ligen() -> None:
     ]
     archive = [
         DiscoveredChampionship("2026-2027", 2026, "ligen", "DTTB 26/27", False),
+        DiscoveredChampionship(
+            "2026-2027", 2026, "pokalspiele", "DTTB Pokal 26/27", False
+        ),
         DiscoveredChampionship("2025-2026", 2025, "ligen", "DTTB 25/26", False),
         DiscoveredChampionship(
             "2025-2026", 2025, "pokalspiele", "DTTB Pokal 25/26", False
@@ -59,6 +62,17 @@ def test_merge_championships_preserves_current_and_filters_to_ligen() -> None:
     merged = merge_championships(home, archive)
     assert [(c.season, c.competition_type, c.is_current_season) for c in merged] == [
         ("2026-2027", "ligen", True),
+        ("2026-2027", "pokalspiele", True),
+        ("2025-2026", "ligen", False),
+        ("2025-2026", "pokalspiele", False),
+        ("2019-2020", "ligen", False),
+    ]
+
+    merged_ligen = merge_championships(home, archive, competition_types=("ligen",))
+    assert [
+        (c.season, c.competition_type, c.is_current_season) for c in merged_ligen
+    ] == [
+        ("2026-2027", "ligen", True),
         ("2025-2026", "ligen", False),
         ("2019-2020", "ligen", False),
     ]
@@ -68,12 +82,16 @@ async def test_discover_groups_applies_start_season_and_explicit_seasons() -> No
     home_html = (
         '<a href="/cgi-bin/WebObjects/ClickNTTV.woa/wa/leaguePage'
         '?championship=DTTB+26/27">26/27</a>'
+        '<a href="/cgi-bin/WebObjects/ClickNTTV.woa/wa/leaguePage'
+        '?championship=DTTB+Pokal+26/27">Pokal 26/27</a>'
     )
     archive_html = (
         '<a href="/cgi-bin/WebObjects/nuLigaTTDE.woa/wa/leaguePage'
         '?championship=DTTB+26%2F27">26/27</a>'
         '<a href="/cgi-bin/WebObjects/nuLigaTTDE.woa/wa/leaguePage'
         '?championship=DTTB+25%2F26">25/26</a>'
+        '<a href="/cgi-bin/WebObjects/nuLigaTTDE.woa/wa/leaguePage'
+        '?championship=DTTB+Pokal+25%2F26">Pokal 25/26</a>'
         '<a href="/cgi-bin/WebObjects/nuLigaTTDE.woa/wa/leaguePage'
         '?championship=DTTB+19%2F20">19/20</a>'
     )
@@ -82,6 +100,11 @@ async def test_discover_groups_applies_start_season_and_explicit_seasons() -> No
         '<a href="/click-tt/DTTB/26-27/ligen/1-bl/gruppe/6001/tabelle/gesamt">'
         "1. Bundesliga Damen</a>"
     )
+    pokal_26 = (
+        "<h2>Damen</h2>"
+        '<a href="/click-tt/DTTB/26-27/pokalspiele/ff/gruppe/6101/spielplan/gesamt">'
+        "DTTB-Pokal Damen Final Four</a>"
+    )
     league_25 = (
         "<h2>Damen</h2>"
         '<a href="/click-tt/DTTB/25-26/ligen/1-bl/gruppe/5001/tabelle/gesamt">'
@@ -89,7 +112,18 @@ async def test_discover_groups_applies_start_season_and_explicit_seasons() -> No
         '<a href="/click-tt/DTTB/25-26/ligen/1-bl-po/gruppe/5002/spielplan/gesamt">'
         "1. Bundesliga Damen Play-Off</a>"
     )
+    pokal_25 = (
+        "<h2>Damen</h2>"
+        '<a href="/click-tt/DTTB/25-26/pokalspiele/quali-a/gruppe/5101/tabelle/gesamt">'
+        "Qualifikationsturnier FF Gr A</a>"
+    )
 
+    page_by_champ = {
+        "DTTB 26/27": league_26,
+        "DTTB Pokal 26/27": pokal_26,
+        "DTTB 25/26": league_25,
+        "DTTB Pokal 25/26": pokal_25,
+    }
     seen_championships: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -101,17 +135,23 @@ async def test_discover_groups_applies_start_season_and_explicit_seasons() -> No
         if request.url.path.endswith("/leaguePage"):
             champ = request.url.params["championship"]
             seen_championships.append(champ)
-            return httpx.Response(
-                200, text=league_26 if champ == "DTTB 26/27" else league_25
-            )
+            return httpx.Response(200, text=page_by_champ[champ])
         return httpx.Response(404)
 
     async with TtblDamenClient(
         settings=_settings(), transport=httpx.MockTransport(handler)
     ) as client:
         targets, current_seasons = await discover_groups(client, start_season=2021)
-        assert current_seasons == {"ligen": "2026-2027"}
-        assert seen_championships == ["DTTB 26/27", "DTTB 25/26"]
+        assert current_seasons == {
+            "ligen": "2026-2027",
+            "pokalspiele": "2026-2027",
+        }
+        assert seen_championships == [
+            "DTTB 26/27",
+            "DTTB Pokal 26/27",
+            "DTTB 25/26",
+            "DTTB Pokal 25/26",
+        ]
         assert targets == [
             GroupTarget(
                 "2026-2027",
@@ -121,6 +161,16 @@ async def test_discover_groups_applies_start_season_and_explicit_seasons() -> No
                 "1-bl",
                 "1. Bundesliga Damen",
                 "RegularSeason",
+                True,
+            ),
+            GroupTarget(
+                "2026-2027",
+                "6101",
+                "26-27",
+                "pokalspiele",
+                "ff",
+                "DTTB-Pokal Damen Final Four",
+                "PokalFinalFour",
                 True,
             ),
             GroupTarget(
@@ -143,14 +193,24 @@ async def test_discover_groups_applies_start_season_and_explicit_seasons() -> No
                 "PlayOff",
                 False,
             ),
+            GroupTarget(
+                "2025-2026",
+                "5101",
+                "25-26",
+                "pokalspiele",
+                "quali-a",
+                "Qualifikationsturnier FF Gr A",
+                "PokalQuali",
+                False,
+            ),
         ]
 
         seen_championships.clear()
         explicit_targets, _ = await discover_groups(
             client, start_season=2021, seasons=["2025-2026", "2025-2026"]
         )
-        assert seen_championships == ["DTTB 25/26"]
-        assert [t.group_id for t in explicit_targets] == ["5001", "5002"]
+        assert seen_championships == ["DTTB 25/26", "DTTB Pokal 25/26"]
+        assert [t.group_id for t in explicit_targets] == ["5001", "5002", "5101"]
 
         with pytest.raises(ValueError, match="Unknown TTBL Damen season"):
             await discover_groups(client, start_season=2021, seasons=["2099-2100"])
@@ -220,9 +280,19 @@ def test_discover_main_handles_errors_and_happy_path(
                     "1. Bundesliga Damen",
                     "RegularSeason",
                     True,
-                )
+                ),
+                GroupTarget(
+                    "2026-2027",
+                    "6101",
+                    "26-27",
+                    "pokalspiele",
+                    "ff",
+                    "DTTB-Pokal Damen Final Four",
+                    "PokalFinalFour",
+                    True,
+                ),
             ],
-            {"ligen": "2026-2027"},
+            {"ligen": "2026-2027", "pokalspiele": "2026-2027"},
         )
 
     landed_calls: list[tuple[int, dict[str, str] | None]] = []
@@ -241,8 +311,10 @@ def test_discover_main_handles_errors_and_happy_path(
     monkeypatch.setattr(discover, "land_group_targets", _fake_land)
 
     assert discover.main([]) == 0
-    assert landed_calls == [(1, {"ligen": "2026-2027"})]
-    assert "Discovered 1 group across 1 season" in capsys.readouterr().out
+    assert landed_calls == [(2, {"ligen": "2026-2027", "pokalspiele": "2026-2027"})]
+    output = capsys.readouterr().out
+    assert "Discovered 2 groups across 1 season" in output
+    assert "current: ligen=2026-2027, pokalspiele=2026-2027" in output
 
 
 # --- schedule & matches check_payload ---------------------------------------

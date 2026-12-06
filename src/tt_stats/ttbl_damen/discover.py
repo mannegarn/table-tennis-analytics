@@ -24,8 +24,8 @@ from tt_stats.ttbl_damen.land import GroupTarget, land_group_targets
 
 logger = get_logger(__name__)
 
-# Pass 1 collects Women's 1. Bundesliga only; Pass 2 adds "pokalspiele".
-DEFAULT_COMPETITION_TYPES: tuple[str, ...] = ("ligen",)
+# Collect German Women's 1. Bundesliga ("ligen") and DTTB-Pokal Damen ("pokalspiele").
+DEFAULT_COMPETITION_TYPES: tuple[str, ...] = ("ligen", "pokalspiele")
 
 
 def merge_championships(
@@ -122,6 +122,15 @@ async def discover_groups(
             season=champ.season,
             competition_type=champ.competition_type,
         )
+        if not groups:
+            logger.warning(
+                "ttbl_damen_discover_empty_league_page",
+                extra={
+                    "season": champ.season,
+                    "competition_type": champ.competition_type,
+                    "championship_code": champ.championship_code,
+                },
+            )
         for group in groups:
             targets.append(
                 GroupTarget(
@@ -156,8 +165,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Console entry point used by ``tt-ttbl-damen-discover``."""
     parser = argparse.ArgumentParser(
         description=(
-            "Discover German Women's 1. Bundesliga groups from dttb.click-tt.de "
-            "into ingest_ttbl_damen.group_targets."
+            "Discover German Women's 1. Bundesliga and DTTB-Pokal Damen groups "
+            "from dttb.click-tt.de into ingest_ttbl_damen.group_targets."
         )
     )
     parser.add_argument(
@@ -193,7 +202,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
 
     seasons_count = len({target.season for target in targets})
-    current_label = current_seasons.get("ligen") or "none"
+    current_label = (
+        ", ".join(
+            f"{comp}={season}" for comp, season in sorted(current_seasons.items())
+        )
+        or "none"
+    )
     logger.info(
         "ttbl_damen_discover_complete",
         extra={

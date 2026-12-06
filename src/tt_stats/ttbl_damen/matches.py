@@ -37,7 +37,10 @@ SELECT
     p.meeting_state,
     p.reason
 FROM ingest_ttbl_damen.matches_pending AS p
-WHERE p.competition_type = %(competition_type)s
+WHERE (
+      %(competition_type)s::text IS NULL
+      OR p.competition_type = %(competition_type)s::text
+  )
   AND (
       %(seasons)s::text[] IS NULL
       OR p.season = ANY(%(seasons)s::text[])
@@ -54,10 +57,14 @@ def pending_matches(
     limit: int | None = None,
     *,
     seasons: Sequence[str] | None = None,
-    competition_type: str = "ligen",
+    competition_type: str | None = None,
 ) -> list[tuple[MatchKey, str]]:
     """Return ``(MatchKey, reason)`` pairs pending collection."""
-    validated_comp = _validate_competition_type(competition_type)
+    validated_comp = (
+        _validate_competition_type(competition_type)
+        if competition_type is not None
+        else None
+    )
     rows = connection.execute(
         _PENDING_MATCHES_SQL,
         {
@@ -133,7 +140,7 @@ def _queue(
     _settings: Settings,
     seasons: list[str] | None,
 ) -> Sequence[tuple[MatchKey, str | None]]:
-    return pending_matches(connection, seasons=seasons, competition_type="ligen")
+    return pending_matches(connection, seasons=seasons)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -142,8 +149,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         MATCHES,
         argv,
         description=(
-            "Fetch pending finished TTBL Damen league match reports into "
-            "ingest_ttbl_damen.matches_raw."
+            "Fetch pending finished TTBL Damen league and cup match reports "
+            "into ingest_ttbl_damen.matches_raw."
         ),
         ids_flag="--seasons",
         ids_help=(

@@ -6,7 +6,7 @@ Accepted (December 2026). Extends ADR 0012, ADR 0013, ADR 0014, and ADR 0016.
 
 ## Context
 
-Women's senior singles ratings relied solely on WTT international events, while German Men's 1. Bundesliga (`ttbl`) already added domestic league coverage for men (ADR 0016). Adding the German Women's 1. Bundesliga (`1. Bundesliga Damen` and `Play-Off`) and preparing the schema for the German Women's Cup (`DTTB-Pokal Damen`) brings matching domestic depth to the women's rating pool.
+Women's senior singles ratings relied solely on WTT international events, while German Men's 1. Bundesliga (`ttbl`) already added domestic league coverage for men (ADR 0016). Adding the German Women's 1. Bundesliga (`1. Bundesliga Damen` and `Play-Off`) and the German Women's Cup (`DTTB-Pokal Damen`: `Qualifikationsturnier` and `Final Four`) brings matching domestic depth to the women's rating pool.
 
 Unlike Men's TTBL (`ttbl.de` Next.js JSON), women's German league results are published across two sites with different constraints:
 
@@ -19,7 +19,7 @@ Unlike Men's TTBL (`ttbl.de` Next.js JSON), women's German league results are pu
 1. **Dedicated `ttbl_damen` vertical slice (`level_source`):**
    - Migration `027_ingest_ttbl_damen.sql` creates `ingest_ttbl_damen` (`group_targets`, `groups_raw`, `matches_raw`, `ingest_runs`, `ingest_run_cooldowns`, `groups_pending`, `matches_pending`), followed by `staging_ttbl_damen`, `intermediate_ttbl_damen`, and `marts_ttbl_damen`.
    - Collectors (`tt-ttbl-damen-discover`, `tt-ttbl-damen-schedule-collect`, `tt-ttbl-damen-matches-collect`) cap concurrency at `TTBL_DAMEN_MAX_CONCURRENT_REQUESTS=3` and support `--limit` for multi-pass backfills within the `360-in-30min` window.
-   - Rollout happens in two passes: Pass 1 collects and models league competitions (`ligen`, `2021-2022` through `2026-2027`), while Pass 2 (`pokalspiele`) reuses the same raw tables, keys, and dbt models once enabled.
+   - Rollout completed in two passes: Pass 1 collected and modeled league competitions (`ligen`, `2021-2022` through `2026-2027`), and Pass 2 enabled cup competitions (`pokalspiele`, `2021-2022` through `2026-2027`) reusing the same raw tables, keys, and dbt models.
 2. **Dual-event natural key (`source_event_id`):**
    - Every staging, intermediate, and mart model keys events on `source_event_id` (`season || ':league'` or `season || ':pokal'`), never bare `season`. `ttbl_damen__dim_events` requires `MIN(start_date_local) IS NOT NULL` so unscheduled future groups do not break `marts.dim_events.start_date`.
 3. **Manual-only player reconciliation and WTT precedence:**
@@ -36,7 +36,7 @@ Unlike Men's TTBL (`ttbl.de` Next.js JSON), women's German league results are pu
 
 **Positive**
 
-- Pass 1 adds `6` league events (`2021-2022` to `2026-2027`), `3,200` catalog rubbers, `2,110` senior singles matches (`2,071` rating-eligible), `8,055` games, and `141` players (`83` linked to WTT, `58` league-only) into unified `marts.*` with zero regressions on existing WTT and Men's TTBL rows.
+- Pass 1 + Pass 2 add `11` events (`6` league events `2021-2022` to `2026-2027` plus `5` completed Pokal events `2021-2022` to `2025-2026`), `391` finished team ties (`320` league + `71` cup), `3,555` catalog rubbers, `2,350` senior singles matches (`2,311` rating-eligible), `8,943` games, and `188` players (`88` linked to WTT, `100` source-only) into unified `marts.*` with zero regressions on existing WTT and Men's TTBL rows.
 - Generalized `marts.dim_players` supports adding more national leagues cleanly without chaining `FULL OUTER JOIN`s.
 - Manual-only matching prevents silent false merges when upstream data has no birth dates.
 

@@ -1,6 +1,6 @@
 # Database & Multi-Source Warehouse Design
 
-This document describes the schema layout, surrogate keys, match data rules, and how sources are combined. Current sources are **WTT + ITTF enrichment + German TTBL (Men's 1. Bundesliga) + German 1. Bundesliga Damen (`ttbl_damen`)**, and every mart is ready for future national/team leagues (France Pro A, Japan T.League, Poland Superliga, MLTT).
+This document describes the schema layout, surrogate keys, match data rules, and how sources are combined. Current sources are **WTT + ITTF enrichment + German TTBL (Men's 1. Bundesliga) + German 1. Bundesliga Damen & DTTB-Pokal Damen (`ttbl_damen`)**, and every mart is ready for future national/team leagues (France Pro A, Japan T.League, Poland Superliga, MLTT).
 
 The reasons for big choices are in [`docs/adr/`](adr/README.md). If this document and the code disagree, check which is right before changing either.
 
@@ -99,7 +99,7 @@ National leagues (such as German TTBL) include players without an `ittf_id` and 
 - **Name collisions & duplicate ITTF IDs (`assert_wtt_dim_players_name_collisions`)**: 11 exact `(player_name, country_code)` collisions are surfaced as a dbt warning in `marts_wtt.dim_players`:
   - **7 distinct-player groups (different DOBs)**: `LEE Yubin`, `LEE Daeun` (3 rows), `LEE Junho` (KOR); `Juan GONZALEZ`, `Boris VILLAVICENCIO` (ECU); `Francisco LOPEZ` (VEN); `Sara STOJANOVSKA` (MKD).
   - **4 likely duplicate ITTF IDs (left unmerged for now; ITTF site heavily rate-limits manual ID lookups)**: `Anja HANDEN` (SWE: `202486`, `218792`, matching DOB), `Luca KUMAHARA` (BRA: `113418` F / `206781` M, matching DOB), `Natalia PARTYKA` (POL: `107177`, `214830`, matching DOB), and `Merve DEMIR` (TUR: `131677` vs `217412`, possible DD/MM swap in DOB).
-- TTBL profiles often include a date of birth. Of 156 TTBL players, 80 match by `exact_name_country_dob`, 38 by `manual_override`, and 38 stay `source_only`. A league without birth dates (`ttbl_damen`) gets no automatic matches: name and country only suggest a pair, and each one is confirmed in `player_identity_overrides.csv` (with `target_ittf_id = 'NONE'` as a `manual_block` sentinel). Of 141 `ttbl_damen` players (Pass 1), 83 match by `manual_override` and 58 stay `source_only`.
+- TTBL profiles often include a date of birth. Of 156 TTBL players, 80 match by `exact_name_country_dob`, 38 by `manual_override`, and 38 stay `source_only`. A league without birth dates (`ttbl_damen`) gets no automatic matches: name and country only suggest a pair, and each one is confirmed in `player_identity_overrides.csv` (with `target_ittf_id = 'NONE'` as a `manual_block` sentinel). Of 188 `ttbl_damen` players (league + cup), 88 match by `manual_override` and 100 stay `source_only`.
 - Expect romanisation variants (`Yun-Ju` / `Yunju`), family-name-first ordering, accents, players changing association, and married-name changes.
 - Use `pg_trgm` (already installed) to **suggest** candidate pairs for the overrides CSV, never to merge automatically.
 - 3,538 of 6,469 players in `marts_wtt.dim_players` have no row in `ingest_ittf.ittf_player_profiles`. For many of them `hand`, `grip` and `style` are NULL because no source has the value.

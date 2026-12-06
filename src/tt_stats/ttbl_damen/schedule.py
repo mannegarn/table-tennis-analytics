@@ -34,7 +34,10 @@ SELECT
     p.group_type,
     p.reason
 FROM ingest_ttbl_damen.groups_pending AS p
-WHERE p.competition_type = %(competition_type)s
+WHERE (
+      %(competition_type)s::text IS NULL
+      OR p.competition_type = %(competition_type)s::text
+  )
   AND (
       %(seasons)s::text[] IS NULL
       OR p.season = ANY(%(seasons)s::text[])
@@ -51,10 +54,14 @@ def pending_groups(
     limit: int | None = None,
     *,
     seasons: Sequence[str] | None = None,
-    competition_type: str = "ligen",
+    competition_type: str | None = None,
 ) -> list[tuple[GroupKey, str]]:
     """Return ``(GroupKey, reason)`` pairs pending collection."""
-    validated_comp = _validate_competition_type(competition_type)
+    validated_comp = (
+        _validate_competition_type(competition_type)
+        if competition_type is not None
+        else None
+    )
     rows = connection.execute(
         _PENDING_GROUPS_SQL,
         {
@@ -156,7 +163,7 @@ def _queue(
     _settings: Settings,
     seasons: list[str] | None,
 ) -> Sequence[tuple[GroupKey, str | None]]:
-    return pending_groups(connection, seasons=seasons, competition_type="ligen")
+    return pending_groups(connection, seasons=seasons)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -165,8 +172,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         GROUPS,
         argv,
         description=(
-            "Fetch pending TTBL Damen league schedule JSON payloads into "
-            "ingest_ttbl_damen.groups_raw."
+            "Fetch pending TTBL Damen league and cup schedule JSON payloads "
+            "into ingest_ttbl_damen.groups_raw."
         ),
         ids_flag="--seasons",
         ids_help="Limit collection to groups in these seasons (e.g. 2025-2026).",

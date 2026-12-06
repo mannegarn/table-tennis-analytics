@@ -179,7 +179,7 @@ def test_land_group_targets_upserts_and_scopes_current_season_per_comp(
         )
 
 
-def test_land_groups_chunk_empty_overwrite_guard_and_pending_groups_pass1(
+def test_land_groups_chunk_empty_overwrite_guard_and_pending_groups(
     db_connection: Connection[Any],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -233,13 +233,25 @@ def test_land_groups_chunk_empty_overwrite_guard_and_pending_groups_pass1(
         current_seasons={"ligen": "2026-2027", "pokalspiele": "2026-2027"},
     )
 
-    # Pass 1 default pending_groups excludes pokalspiele and orders current first.
+    # Default pending_groups includes both ligen and pokalspiele, current first.
     queue = pending_groups(db_connection)
-    assert [(k.season, k.group_id, reason) for k, reason in queue] == [
-        ("2026-2027", "g-cur", "current"),
-        ("2025-2026", "g-25", "new"),
-        ("2024-2025", "g-24", "new"),
+    assert [
+        (k.season, k.group_id, k.competition_type, reason) for k, reason in queue
+    ] == [
+        ("2026-2027", "g-cur", "ligen", "current"),
+        ("2026-2027", "g-pokal", "pokalspiele", "current"),
+        ("2025-2026", "g-25", "ligen", "new"),
+        ("2024-2025", "g-24", "ligen", "new"),
     ]
+    assert [
+        k.group_id for k, _ in pending_groups(db_connection, competition_type="ligen")
+    ] == ["g-cur", "g-25", "g-24"]
+    assert [
+        k.group_id
+        for k, _ in pending_groups(db_connection, competition_type="pokalspiele")
+    ] == ["g-pokal"]
+    with pytest.raises(ValueError, match="Invalid competition_type"):
+        pending_groups(db_connection, competition_type="other")
     assert len(pending_groups(db_connection, limit=2)) == 2
     assert [
         k.group_id for k, _ in pending_groups(db_connection, seasons=["2024-2025"])
@@ -278,7 +290,7 @@ def test_land_groups_chunk_empty_overwrite_guard_and_pending_groups_pass1(
     )
 
 
-def test_land_matches_chunk_preserves_state_blocks_empty_and_filters_pass1(
+def test_land_matches_chunk_preserves_state_blocks_empty_and_pending_matches(
     db_connection: Connection[Any],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -353,9 +365,23 @@ def test_land_matches_chunk_preserves_state_blocks_empty_and_filters_pass1(
         ],
     )
 
-    # Pass 1 pending_matches excludes pokalspiele and respects limit/seasons.
+    # Default pending_matches includes both ligen and pokalspiele and respects filters.
     queue = pending_matches(db_connection)
-    assert [k.meeting_id for k, _ in queue] == ["101", "102"]
+    assert [(k.meeting_id, k.competition_type) for k, _ in queue] == [
+        ("101", "ligen"),
+        ("102", "ligen"),
+        ("201", "pokalspiele"),
+    ]
+    assert [
+        k.meeting_id
+        for k, _ in pending_matches(db_connection, competition_type="ligen")
+    ] == ["101", "102"]
+    assert [
+        k.meeting_id
+        for k, _ in pending_matches(db_connection, competition_type="pokalspiele")
+    ] == ["201"]
+    with pytest.raises(ValueError, match="Invalid competition_type"):
+        pending_matches(db_connection, competition_type="other")
     assert [k.meeting_id for k, _ in pending_matches(db_connection, limit=1)] == ["101"]
     assert pending_matches(db_connection, seasons=["2024-2025"]) == []
 
@@ -394,4 +420,4 @@ def test_land_matches_chunk_preserves_state_blocks_empty_and_filters_pass1(
         rec.message == "ttbl_damen_match_empty_overwrite_blocked"
         for rec in caplog.records
     )
-    assert [k.meeting_id for k, _ in pending_matches(db_connection)] == ["102"]
+    assert [k.meeting_id for k, _ in pending_matches(db_connection)] == ["102", "201"]

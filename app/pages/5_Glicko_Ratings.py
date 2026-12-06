@@ -133,9 +133,9 @@ def _render_page() -> None:
             "`NumPy` downstream).\n"
             "- **90d Δ & privacy:** `90d Δ` shows rating change over the 90 "
             "days ending at the selected anchor date. Player names match "
-            "WTT/ITTF profiles where available (and German Bundesliga profiles "
-            "for league-only players), and `Age` at export time is shown instead "
-            "of date of birth."
+            "WTT/ITTF profiles where available (and German domestic profiles "
+            "for domestic-only players), and `Age` at export time is shown "
+            "instead of date of birth."
         )
 
 

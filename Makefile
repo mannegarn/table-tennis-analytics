@@ -186,10 +186,10 @@ collect-ttbl: ## Run the full TTBL Bundesliga ingestion pipeline (discover -> sc
 
 ttbl-collect-all: collect-ttbl ## Alias for collect-ttbl
 
-ttbl-damen-discover: ## Discover TTBL Damen league groups into ingest_ttbl_damen.group_targets
+ttbl-damen-discover: ## Discover TTBL Damen league and cup groups into ingest_ttbl_damen.group_targets
 	uv run tt-ttbl-damen-discover $(ARGS_seasons)
 
-ttbl-damen-schedule-collect: ## Collect pending TTBL Damen league schedules into ingest_ttbl_damen.groups_raw
+ttbl-damen-schedule-collect: ## Collect pending TTBL Damen league and cup schedules into ingest_ttbl_damen.groups_raw
 	uv run tt-ttbl-damen-schedule-collect $(strip $(ARGS_seasons) $(ARGS_limit))
 
 ttbl-damen-matches-collect: ## Collect pending finished TTBL Damen match reports into ingest_ttbl_damen.matches_raw
