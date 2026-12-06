@@ -135,11 +135,7 @@ models:
               config:
                 where: "has_wtt_profile"
       - name: dob
-        description: Player date of birth from WTT (NULL for stub rows without a WTT profile).
-        data_tests:
-          - not_null:
-              config:
-                where: "has_wtt_profile"
+        description: Player date of birth from WTT (nullable for stub rows and some Para profiles).
       - name: gender
         description: Player gender (M or F; inferred from match gender_category for stub rows).
         data_tests:
@@ -362,12 +358,12 @@ models:
       - name: max_challenges_per_competitor
         description: Configured TTR challenges allowed per competitor (99 = TTR disabled sentinel, nullable).
       - name: result_status
-        description: Match result status (OFFICIAL or LIVE).
+        description: Match result status (OFFICIAL, LIVE, or INTERMEDIATE).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["OFFICIAL", "LIVE"]
+                values: ["OFFICIAL", "LIVE", "INTERMEDIATE"]
       - name: is_live
         description: True when result_status = 'LIVE'.
         data_tests:

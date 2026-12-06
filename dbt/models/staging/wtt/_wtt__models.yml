@@ -181,12 +181,12 @@ models:
       - name: sudden_death_point
         description: Configured sudden-death point cap from matchConfig.suddenDeathPoint (99 for none; 6 on Youth Smash).
       - name: result_status
-        description: Match result status (OFFICIAL or LIVE).
+        description: Match result status (OFFICIAL, LIVE, or INTERMEDIATE).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["OFFICIAL", "LIVE"]
+                values: ["OFFICIAL", "LIVE", "INTERMEDIATE"]
       - name: overall_scores
         description: Raw match score in games/sets including optional default suffix (e.g. 3-0, 3-0 WO).
       - name: overall_games_p1
@@ -311,12 +311,12 @@ models:
       - name: ttr_review
         description: Whether Table Tennis Review (TTR) was enabled (nullable).
       - name: result_status
-        description: Match result status (OFFICIAL or LIVE).
+        description: Match result status (OFFICIAL, LIVE, or INTERMEDIATE).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["OFFICIAL", "LIVE"]
+                values: ["OFFICIAL", "LIVE", "INTERMEDIATE"]
       - name: overall_scores
         description: Overall score in games/sets (e.g. 3-0, 3-0 WO, 2-1; nullable).
       - name: overall_games_p1
@@ -495,9 +495,7 @@ models:
         data_tests:
           - not_null
       - name: dob
-        description: Date of birth cast to date.
-        data_tests:
-          - not_null
+        description: Date of birth cast to date (nullable for some WTT Para profiles).
       - name: handedness
         description: Raw trimmed handedness (normalized in players mart).
       - name: grip

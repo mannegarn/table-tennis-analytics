@@ -357,6 +357,7 @@ def collector_main[KeyT](
     ingest_schema: str = "ingest_wtt",
     ids_type: Callable[[str], Any] = int,
     concurrency: int | Callable[[Settings], int] | None = None,
+    default_chunk_size: int | None = None,
 ) -> int: ...
 
 
@@ -378,6 +379,7 @@ def collector_main[KeyT, ClientT](
     ingest_schema: str = "ingest_wtt",
     ids_type: Callable[[str], Any] = int,
     concurrency: int | Callable[[Settings], int] | None = None,
+    default_chunk_size: int | None = None,
 ) -> int: ...
 
 
@@ -398,6 +400,7 @@ def collector_main[KeyT](
     ingest_schema: str = "ingest_wtt",
     ids_type: Callable[[str], Any] = int,
     concurrency: int | Callable[[Settings], int] | None = None,
+    default_chunk_size: int | None = None,
 ) -> int:
     """Console entry point shared by every ``tt-*-collect`` command.
 
@@ -406,6 +409,11 @@ def collector_main[KeyT](
     bar, and prints the tally. ``--limit`` takes a prefix of the queue. Returns
     the process exit code.
     """
+    if default_chunk_size is not None and default_chunk_size < 1:
+        raise ValueError(
+            f"default_chunk_size must be at least 1, got {default_chunk_size}"
+        )
+
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument(
         ids_flag, dest="ids", nargs="+", type=ids_type, default=None, help=ids_help
@@ -418,7 +426,7 @@ def collector_main[KeyT](
     settings = get_settings()
     quiet_http_logs(settings)
 
-    chunk_size: int = args.chunk_size or settings.chunk_size
+    chunk_size: int = args.chunk_size or default_chunk_size or settings.chunk_size
     effective_concurrency = (
         concurrency(settings)
         if callable(concurrency)

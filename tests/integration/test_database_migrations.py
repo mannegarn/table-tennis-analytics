@@ -123,6 +123,7 @@ def test_migrations_create_the_raw_table(
         "026_analytics_glicko2_rating_seq",
         "027_ingest_ttbl_damen",
         "028_ingest_ttbl_pokal",
+        "029_archived_results",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_ittf",
@@ -513,3 +514,69 @@ def test_migrations_create_the_ttbl_damen_tables(
         "ingest_run_cooldowns",
         "matches_pending",
     ]
+
+
+def test_migrations_create_the_archived_results_objects(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 029 creates the archived-results table, 404 index, and pending view."""
+    fetches = _columns(db_connection, "archived_results_fetches")
+    assert set(fetches) == {
+        "event_id",
+        "http_status",
+        "rows_total",
+        "match_cards_found",
+        "match_cards_landed",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert fetches["event_id"]["data_type"] == "bigint"
+    assert fetches["event_id"]["is_nullable"] == "NO"
+    assert fetches["http_status"]["data_type"] == "integer"
+    assert fetches["rows_total"]["data_type"] == "integer"
+    assert fetches["match_cards_found"]["data_type"] == "integer"
+    assert fetches["match_cards_landed"]["data_type"] == "integer"
+    assert fetches["payload_sha256"]["data_type"] == "text"
+    assert fetches["fetched_at"]["data_type"] == "timestamp with time zone"
+    assert fetches["ingested_at"]["data_type"] == "timestamp with time zone"
+    assert _primary_key(db_connection, "ingest_wtt", "archived_results_fetches") == [
+        "event_id"
+    ]
+
+    index_row = db_connection.execute(
+        """
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_wtt'
+          AND tablename = 'match_details_raw'
+          AND indexname = 'match_details_raw_event_404_idx';
+        """
+    ).fetchone()
+    assert index_row is not None
+    assert "WHERE (http_status = 404)" in index_row["indexdef"]
+
+    pending_view = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_wtt'
+          AND table_name = 'archived_results_pending';
+        """
+    ).fetchone()
+    assert pending_view == {"table_name": "archived_results_pending"}
+
+    pending_cols = _columns(db_connection, "archived_results_pending")
+    assert set(pending_cols) == {
+        "event_id",
+        "event_name",
+        "start_date",
+        "end_date",
+        "missing_details_count",
+        "has_senior_missing",
+        "reason",
+        "fetched_at",
+    }
+    assert pending_cols["missing_details_count"]["data_type"] == "integer"
+    assert pending_cols["has_senior_missing"]["data_type"] == "boolean"
+    assert pending_cols["reason"]["data_type"] == "text"

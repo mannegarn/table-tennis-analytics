@@ -27,6 +27,7 @@ logger = get_logger(__name__)
 ENDPOINT_WTT_EVENTCALENDAR = "wtt_eventcalendar"
 ENDPOINT_WTT_MATCH_ENTRIES = "wtt_getofficialresult"
 ENDPOINT_WTT_MATCH_DETAILS = "wtt_matchcentre"
+ENDPOINT_WTT_ARCHIVED_RESULTS = "wtt_archived_results"
 ENDPOINT_WTT_MATCH_COMMENTARY = "wtt_match_commentary"
 ENDPOINT_WTT_EVENT_SPONSORS = "wtt_geteventequipmentwithlogo"
 ENDPOINT_WTT_PLAYER_DETAILS = "wtt_player_details"
