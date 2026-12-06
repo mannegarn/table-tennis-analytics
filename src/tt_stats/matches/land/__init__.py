@@ -1,5 +1,6 @@
 """Landing and unpacking for the matches domain."""
 
+from tt_stats.matches.land.archived_results import land_archived_results
 from tt_stats.matches.land.match_commentary import (
     land_match_commentary,
     land_match_commentary_chunk,
@@ -16,6 +17,7 @@ from tt_stats.matches.land.unpack import (
 )
 
 __all__ = [
+    "land_archived_results",
     "land_match_commentary",
     "land_match_commentary_chunk",
     "land_match_details",

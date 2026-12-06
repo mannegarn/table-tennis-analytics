@@ -28,9 +28,18 @@ WTT_MATCH_COMMENTARY_URL_PREFIX = (
     f"{_VM_FRONTDOOR_BASE_URL}/primary/api/match/commentary"
 )
 
-#: Web frontdoor host serving the matchcentre matchdata JSON documents.
+#: Web frontdoor host serving the matchcentre matchdata and archived results JSON.
 _WEB_FRONTDOOR_BASE_URL = "https://wtt-web-frontdoor-cthahjeqhbh6aqe3.a01.azurefd.net"
 WTT_MATCH_DETAILS_URL_PREFIX = f"{_WEB_FRONTDOOR_BASE_URL}/matchdata/matchcentre"
+WTT_ARCHIVED_RESULTS_URL_PREFIX = f"{_WEB_FRONTDOOR_BASE_URL}/websitearchivedresults"
+
+#: Uncached web frontdoor host serving minimal official-result lists.
+_WEB_FRONTDOOR_UNCACHED_BASE_URL = (
+    "https://wtt-web-frontdoor-withoutcache-cqakg0andqf5hchn.a01.azurefd.net"
+)
+WTT_MATCH_ENTRIES_MINIMAL_URL_PREFIX = (
+    f"{_WEB_FRONTDOOR_UNCACHED_BASE_URL}/websitecacheddata"
+)
 
 #: TTU Connect host serving player profile details.
 _TTU_CONNECT_BASE_URL = (
@@ -139,6 +148,51 @@ def get_match_entries_route(
             "EventId": str(event_id),
             "DocumentCode": MATCH_ENTRIES_DOCUMENT_CODE,
         },
+        "headers": {
+            **_COMMON_HEADERS,
+            "secapimkey": api_key,
+            "user-agent": user_agent,
+        },
+    }
+
+
+def get_match_entries_minimal_route(
+    event_id: int,
+    *,
+    api_key: str = DEFAULT_WTT_API_KEY,
+    user_agent: str = DEFAULT_WTT_USER_AGENT,
+) -> dict[str, Any]:
+    """Build the GET request for one event's cached minimal match list.
+
+    Fallback when ``GetOfficialResult`` returns HTTP 500 on archived events.
+    """
+    return {
+        "method": "GET",
+        "url": (
+            f"{WTT_MATCH_ENTRIES_MINIMAL_URL_PREFIX}/{event_id}"
+            "/officialresult/officialresult_minimal.json"
+        ),
+        "headers": {
+            **_COMMON_HEADERS,
+            "secapimkey": api_key,
+            "user-agent": user_agent,
+        },
+    }
+
+
+def get_archived_results_route(
+    event_id: int,
+    *,
+    api_key: str = DEFAULT_WTT_API_KEY,
+    user_agent: str = DEFAULT_WTT_USER_AGENT,
+) -> dict[str, Any]:
+    """Build the GET request for one event's archived officialresult JSON."""
+    return {
+        "method": "GET",
+        "url": (
+            f"{WTT_ARCHIVED_RESULTS_URL_PREFIX}/{event_id}"
+            "/officialresult/officialresult.json"
+        ),
         "headers": {
             **_COMMON_HEADERS,
             "secapimkey": api_key,

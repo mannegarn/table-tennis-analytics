@@ -3,10 +3,14 @@
 import json
 
 from tt_stats.core.clients.wtt_routes import (
+    WTT_ARCHIVED_RESULTS_URL_PREFIX,
+    WTT_MATCH_ENTRIES_MINIMAL_URL_PREFIX,
+    get_archived_results_route,
     get_event_sponsors_route,
     get_events_year_route,
     get_match_commentary_route,
     get_match_details_route,
+    get_match_entries_minimal_route,
     get_match_entries_route,
     get_player_details_route,
 )
@@ -121,5 +125,36 @@ def test_player_details_route_targets_ttu_connect_with_ittf_id() -> None:
     assert route["params"] == {"IttfId": "121558"}
     assert "json_payload" not in route
     assert route["headers"]["apikey"] == "ttu-key"
+    assert route["headers"]["secapimkey"] == "test-key"
+    assert route["headers"]["user-agent"] == "test-agent"
+
+
+def test_match_entries_minimal_route_is_a_get_on_uncached_frontdoor() -> None:
+    route = get_match_entries_minimal_route(
+        3216, api_key="test-key", user_agent="test-agent"
+    )
+
+    assert route["method"] == "GET"
+    assert route["url"] == (
+        f"{WTT_MATCH_ENTRIES_MINIMAL_URL_PREFIX}/3216"
+        "/officialresult/officialresult_minimal.json"
+    )
+    assert "params" not in route
+    assert "json_payload" not in route
+    assert route["headers"]["secapimkey"] == "test-key"
+    assert route["headers"]["user-agent"] == "test-agent"
+
+
+def test_archived_results_route_is_a_get_with_event_id_in_the_path() -> None:
+    route = get_archived_results_route(
+        3216, api_key="test-key", user_agent="test-agent"
+    )
+
+    assert route["method"] == "GET"
+    assert route["url"] == (
+        f"{WTT_ARCHIVED_RESULTS_URL_PREFIX}/3216/officialresult/officialresult.json"
+    )
+    assert "params" not in route
+    assert "json_payload" not in route
     assert route["headers"]["secapimkey"] == "test-key"
     assert route["headers"]["user-agent"] == "test-agent"

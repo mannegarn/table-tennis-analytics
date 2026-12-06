@@ -29,10 +29,11 @@ ENV_test_api := $(if $(TEST_API),TEST_API=$(TEST_API))
 
 # WTT/ITTF collectors, in dependency order: calendars first, then sponsors and
 # match entries, then match details & commentary in parallel (both read
-# match_entries_unpacked), and players last (reads match_details_players_unpacked).
+# match_entries_unpacked), then archived results backfill for 404 details, and
+# players last (reads match_details_players_unpacked).
 COLLECT_WTT_PRE := events-collect event-sponsors-collect matches-collect
 COLLECT_WTT_PARALLEL := match-details-collect match-commentary-collect
-COLLECT_WTT_POST := player-details-collect ittf-players-seed event-sponsors-refresh
+COLLECT_WTT_POST := match-details-archived-collect player-details-collect ittf-players-seed event-sponsors-refresh
 COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen
 
 # Abort a recipe whose required variable is empty, instead of running it with a
@@ -46,7 +47,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all ittf-players-seed player-profile-overrides-sync update-summary health-report glicko-run app-refresh app-run web-data web-run notebook test test-cov test-integration dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all ittf-players-seed player-profile-overrides-sync update-summary health-report glicko-run app-refresh app-run web-data web-run notebook test test-cov test-integration dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -118,6 +119,9 @@ matches-unpack-preview: ## Run the match unpack with EVENT_IDS, then roll it bac
 
 match-details-collect: ## Collect matchcentre details for pending matches into ingest_wtt.match_details_raw
 	uv run tt-match-details-collect $(strip $(ARGS_events) $(ARGS_limit))
+
+match-details-archived-collect: ## Collect archived officialresult.json payloads for pending events into ingest_wtt.match_details_raw
+	uv run tt-match-details-archived-collect $(strip $(ARGS_events) $(ARGS_limit))
 
 match-details-seed: ## Seed ingest_wtt.match_details_raw from data/raw/match_details_backup
 	uv run tt-match-details-seed

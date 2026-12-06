@@ -35,6 +35,7 @@ from tt_stats.core.config import Settings
 from tt_stats.core.ingest_runs import RunRecord
 from tt_stats.event_sponsors.collect import main as event_sponsors_main
 from tt_stats.events.collect import main as events_main
+from tt_stats.matches.collect.archived_results import main as archived_results_main
 from tt_stats.matches.collect.match_commentary import main as match_commentary_main
 from tt_stats.matches.collect.match_details import main as match_details_main
 from tt_stats.matches.collect.match_entries import main as match_entries_main
@@ -451,6 +452,7 @@ def test_rows_error_folds_at_most_five_problems() -> None:
         event_sponsors_main,
         match_entries_main,
         match_details_main,
+        archived_results_main,
         match_commentary_main,
         player_details_main,
     ],
@@ -459,6 +461,7 @@ def test_rows_error_folds_at_most_five_problems() -> None:
         "event_sponsors",
         "match_entries",
         "match_details",
+        "archived_results",
         "match_commentary",
         "player_details",
     ],
@@ -658,3 +661,83 @@ def test_collector_main_supports_custom_client_schema_ids_type_and_concurrency(
     started = [r for r in caplog.records if r.getMessage() == "custom_started"]
     assert len(started) == 1
     assert started[0].__dict__["concurrency"] == 5
+
+
+def test_collector_main_uses_default_chunk_size_and_allows_cli_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings_values: dict[str, Any] = {
+        "postgres_password": "test",
+        "chunk_size": 50,
+    }
+    settings = Settings(**settings_values)
+    seen_chunk_sizes: list[int] = []
+
+    monkeypatch.setattr(collector_module, "configure_logging", lambda: None)
+    monkeypatch.setattr(collector_module, "get_settings", lambda: settings)
+    monkeypatch.setattr(collector_module, "quiet_http_logs", lambda _s: None)
+    monkeypatch.setattr(
+        collector_module,
+        "get_connection",
+        lambda *, autocommit: nullcontext(object()),
+    )
+    monkeypatch.setattr(collector_module, "record_runs", lambda _c, _r, **_kwargs: None)
+
+    real_run_with_progress = collector_module.run_with_progress
+
+    def spy_run_with_progress(total: int, **kwargs: Any) -> Any:
+        seen_chunk_sizes.append(kwargs["chunk_size"])
+        return real_run_with_progress(total, **kwargs)
+
+    monkeypatch.setattr(collector_module, "run_with_progress", spy_run_with_progress)
+
+    endpoint = Endpoint[str, _CustomClient](
+        name="custom",
+        endpoint="custom_endpoint",
+        unit="season",
+        found_label="items",
+        fetch=lambda client, key: client.fetch_slug(key),
+        check=lambda _key, _payload: Checked(1),
+        raw_table="ingest_custom.items_raw",
+    )
+
+    code_default = collector_main(
+        endpoint,
+        [],
+        description="Test default chunk size",
+        ids_flag="--seasons",
+        ids_help="Seasons",
+        queue=lambda _c, _s, _ids: [("2025-2026", "new")],
+        client_factory=_CustomClient,
+        default_chunk_size=10,
+    )
+    code_override = collector_main(
+        endpoint,
+        ["--chunk-size", "3"],
+        description="Test cli override",
+        ids_flag="--seasons",
+        ids_help="Seasons",
+        queue=lambda _c, _s, _ids: [("2025-2026", "new")],
+        client_factory=_CustomClient,
+        default_chunk_size=10,
+    )
+
+    assert code_default == 0
+    assert code_override == 0
+    assert seen_chunk_sizes == [10, 3]
+
+
+@pytest.mark.parametrize("bad_size", [0, -1])
+def test_collector_main_rejects_non_positive_default_chunk_size(
+    bad_size: int,
+) -> None:
+    with pytest.raises(ValueError, match="default_chunk_size"):
+        collector_main(
+            _endpoint(),
+            [],
+            description="Test invalid default chunk size",
+            ids_flag="--ids",
+            ids_help="ids",
+            queue=lambda _c, _s, _ids: [],
+            default_chunk_size=bad_size,
+        )

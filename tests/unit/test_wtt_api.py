@@ -1,6 +1,7 @@
 """Unit tests for the async WTT client. Mock transports only, no network."""
 
 import asyncio
+import logging
 import time
 from typing import Any
 
@@ -409,3 +410,98 @@ async def test_fetch_player_details_sends_ittf_id_and_ttu_headers() -> None:
     assert "Players/GetPlayers?IttfId=121558" in seen["url"]
     assert seen["apikey"] == "ttu-key"
     assert seen["secapimkey"] == "sec-key"
+
+
+async def test_fetch_archived_results_puts_event_id_in_path() -> None:
+    seen: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=[{"documentCode": "TTE1", "match_card": {}}])
+
+    async with WttClient(
+        settings=_settings(), transport=httpx.MockTransport(handler)
+    ) as client:
+        response = await client.fetch_archived_results(3216)
+
+    request = seen[0]
+    assert request.method == "GET"
+    assert request.url.path.endswith(
+        "/websitearchivedresults/3216/officialresult/officialresult.json"
+    )
+    assert dict(request.url.params) == {}
+    assert response.status_code == 200
+    assert response.data == [{"documentCode": "TTE1", "match_card": {}}]
+
+
+async def test_fetch_match_entries_falls_back_to_minimal_on_500(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.WARNING, logger="tt_stats.core.clients.wtt_api")
+    seen_paths: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        if request.url.path.endswith("/api/cms/GetOfficialResult"):
+            return httpx.Response(500, json={"error": "archived"})
+        return httpx.Response(200, json=[{"documentCode": "TTE1", "eventId": "3216"}])
+
+    async with WttClient(
+        settings=_settings(max_retry_attempts=2),
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        response = await client.fetch_match_entries(3216)
+
+    assert response.status_code == 200
+    assert response.data == [{"documentCode": "TTE1", "eventId": "3216"}]
+    assert seen_paths == [
+        "/api/cms/GetOfficialResult",
+        "/api/cms/GetOfficialResult",
+        "/websitecacheddata/3216/officialresult/officialresult_minimal.json",
+    ]
+    assert any(
+        r.getMessage() == "wtt_match_entries_fallback_minimal" for r in caplog.records
+    )
+
+
+async def test_fetch_match_entries_reraises_500_when_minimal_fallback_fails() -> None:
+    seen_paths: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        if request.url.path.endswith("/api/cms/GetOfficialResult"):
+            return httpx.Response(500, json={"error": "archived"})
+        return httpx.Response(404, json={"error": "not found"})
+
+    async with WttClient(
+        settings=_settings(max_retry_attempts=1),
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(WttRequestError) as caught:
+            await client.fetch_match_entries(2751)
+
+    assert caught.value.status_code == 500
+    assert isinstance(caught.value.__cause__, WttRequestError)
+    assert caught.value.__cause__.status_code == 404
+    assert seen_paths == [
+        "/api/cms/GetOfficialResult",
+        "/websitecacheddata/2751/officialresult/officialresult_minimal.json",
+    ]
+
+
+async def test_fetch_match_entries_does_not_fall_back_on_non_500_error() -> None:
+    seen_paths: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        return httpx.Response(503, json={"error": "unavailable"})
+
+    async with WttClient(
+        settings=_settings(max_retry_attempts=1),
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(WttRequestError) as caught:
+            await client.fetch_match_entries(3216)
+
+    assert caught.value.status_code == 503
+    assert seen_paths == ["/api/cms/GetOfficialResult"]
