@@ -374,7 +374,7 @@ def build_yearly_matches_table(
     """Join senior singles matches to events and aggregate by match year and gender.
 
     Uses ``start_date_utc`` year when available (so multi-year league seasons such
-    as TTBL 2024-25 bucket Jan-Jul matches under 2025), falling back to
+    as German Bundesliga 2024-25 bucket Jan-Jul matches under 2025), falling back to
     ``events.event_year``.
     """
     joined = senior_matches.join(

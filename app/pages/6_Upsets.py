@@ -434,8 +434,8 @@ def _render_page() -> None:
             "- **Match format & rating pool note:** Pre-match win probabilities come "
             "directly from match-level Glicko-2 ratings (including both rating "
             "difference and RD with 30-day inactivity growth) across the unified "
-            "WTT + TTBL pool, and do not adjust separately for Best-of-5 vs. "
-            "Best-of-7 length."
+            "WTT + German Bundesliga (TTBL & 1. Bundesliga Damen) pool, and do "
+            "not adjust separately for Best-of-5 vs. Best-of-7 length."
         )
 
 

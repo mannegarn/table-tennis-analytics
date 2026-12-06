@@ -203,7 +203,7 @@ def test_render_health_report_clean_state() -> None:
         generated_at=datetime(2026, 12, 5, 10, 0, tzinfo=UTC),
         db_name="tt_stats",
         active_failures=(),
-        historical_failure_counts={"WTT": 0, "TTBL": 0},
+        historical_failure_counts={"WTT": 0, "TTBL": 0, "TTBL Damen": 0},
         live_matches=(),
         dbt_summary=DbtRunSummary(state="ok", generated_at="2026-12-05T09:50:00Z"),
         marts_available=True,
@@ -222,6 +222,8 @@ def test_render_health_report_clean_state() -> None:
     rendered = render_health_report(data)
     assert "\u2014" not in rendered
     assert "No active failed fetches" in rendered
+    assert "Active failed fetches (WTT / TTBL / TTBL Damen)" in rendered
+    assert "WTT 0, TTBL 0, TTBL Damen 0." in rendered
     assert "All dbt tests passed with zero warnings." in rendered
     assert "0 blank `table_sponsor` rows (out of 10 total)." in rendered
     assert "1 of 5 rows still missing `hand`, `grip`, or `style`." in rendered
