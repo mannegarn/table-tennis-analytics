@@ -4,26 +4,42 @@
     post_hook="analyze {{ this }}",
 ) }}
 
--- TTBL season-level events dimension (1 row per TTBL season, e.g. 2024-2025),
--- mirroring marts_wtt.dim_events for unified marts.dim_events compatibility.
+-- TTBL competition-season events dimension (1 row per Bundesliga season and
+-- 1 row per DTTB-Pokal Herren season with scheduled ties), mirroring
+-- marts_wtt.dim_events for unified marts.dim_events compatibility.
 with season_bounds as (
     select
+        competition,
+        source_event_id,
         season,
         min(start_date_local)::date as start_date,
         max(start_date_local)::date as end_date,
         bool_or(has_rubbers) as has_matches,
         bool_or(has_match_detail) as has_match_details
     from {{ ref('stg_ttbl__ties') }}
-    group by season
+    group by
+        competition,
+        source_event_id,
+        season
+    having min(start_date_local) is not null
 )
 
 select
-    {{ surrogate_key("'ttbl'", ['season']) }} as event_sk,
+    {{ surrogate_key("'ttbl'", ['source_event_id']) }} as event_sk,
     'ttbl'::text as source_system,
-    season as source_event_id,
-    'TTBL ' || season as event_name,
-    'National League'::text as event_type,
-    '1. Bundesliga'::text as event_tier_name,
+    source_event_id,
+    case
+        when competition = 'pokal' then 'DTTB-Pokal Herren ' || season
+        else 'TTBL ' || season
+    end as event_name,
+    case
+        when competition = 'pokal' then 'National Cup'::text
+        else 'National League'::text
+    end as event_type,
+    case
+        when competition = 'pokal' then 'DTTB-Pokal Herren'::text
+        else '1. Bundesliga'::text
+    end as event_tier_name,
     split_part(season, '-', 1)::smallint as event_year,
     start_date,
     end_date,

@@ -20,6 +20,6 @@ select
 from {{ ref('int_ttbl_senior_singles_games') }} as g
 inner join {{ ref('ttbl__fct_senior_singles_matches') }} as fm
     on
-        g.season = fm.source_event_id
+        g.source_event_id = fm.source_event_id
         and g.rubber_id = fm.document_code
 where fm.result_type in ('played', 'draw')

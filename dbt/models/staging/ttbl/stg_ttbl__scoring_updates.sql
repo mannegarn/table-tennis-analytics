@@ -13,6 +13,8 @@ with deduped_games as (
     select distinct on (r.rubber_id)
         r.rubber_id,
         r.match_id,
+        r.competition,
+        r.source_event_id,
         r.season,
         gm.value as game_json
     from {{ source('ttbl', 'matches_raw') }} as m
@@ -38,6 +40,8 @@ select
     su.id as scoring_update_id,
     dg.rubber_id,
     dg.match_id,
+    dg.competition,
+    dg.source_event_id,
     dg.season,
     su_elem.ord::integer as sequence_ord,
     su.index as update_index,

@@ -21,6 +21,7 @@ def _insert_target(
     season: str,
     gameday_index: int,
     *,
+    competition: str = "bundesliga",
     is_current_season: bool = False,
     name: str | None = None,
     gameday_type: str = "Normal",
@@ -28,11 +29,17 @@ def _insert_target(
     conn.execute(
         """
         INSERT INTO ingest_ttbl.gameday_targets (
-            season, gameday_index, gameday_name, gameday_type, is_current_season
+            competition,
+            season,
+            gameday_index,
+            gameday_name,
+            gameday_type,
+            is_current_season
         )
-        VALUES (%s, %s, %s, %s, %s);
+        VALUES (%s, %s, %s, %s, %s, %s);
         """,
         (
+            competition,
             season,
             gameday_index,
             name or f"{gameday_index}. Spieltag",
@@ -48,6 +55,7 @@ def _insert_gameday_raw(
     gameday_index: int,
     payload: dict[str, Any],
     *,
+    competition: str = "bundesliga",
     fetched_at: datetime | None = None,
 ) -> None:
     matches = payload.get("pageProps", {}).get("matches")
@@ -55,12 +63,13 @@ def _insert_gameday_raw(
     conn.execute(
         """
         INSERT INTO ingest_ttbl.gamedays_raw (
-            season, gameday_index, payload, build_id,
+            competition, season, gameday_index, payload, build_id,
             http_status, received_count, payload_sha256, fetched_at
         )
-        VALUES (%s, %s, %s::jsonb, %s, %s, %s, %s, %s);
+        VALUES (%s, %s, %s, %s::jsonb, %s, %s, %s, %s, %s);
         """,
         (
+            competition,
             season,
             gameday_index,
             json.dumps(payload),
@@ -78,16 +87,18 @@ def _insert_match_raw(
     match_id: str,
     season: str,
     gameday_index: int,
+    *,
+    competition: str = "bundesliga",
 ) -> None:
     conn.execute(
         """
         INSERT INTO ingest_ttbl.matches_raw (
-            match_id, season, gameday_index, match_state,
+            match_id, competition, season, gameday_index, match_state,
             payload, http_status, received_count, payload_sha256, fetched_at
         )
-        VALUES (%s, %s, %s, 'Finished', '{}'::jsonb, 200, 1, %s, %s);
+        VALUES (%s, %s, %s, %s, 'Finished', '{}'::jsonb, 200, 1, %s, %s);
         """,
-        (match_id, season, gameday_index, _SHA256, datetime.now(tz=UTC)),
+        (match_id, competition, season, gameday_index, _SHA256, datetime.now(tz=UTC)),
     )
 
 
@@ -360,4 +371,249 @@ def test_players_pending_extracts_games_and_lineup_subs_with_cooldowns(
         {"league_player_id": "lp-game-1", "season": "2025-2026", "reason": "new"},
         {"league_player_id": "lp-game-2", "season": "2025-2026", "reason": "new"},
         {"league_player_id": "lp-sub-1", "season": "2025-2026", "reason": "new"},
+    ]
+
+
+def test_gamedays_pending_isolates_bundesliga_and_pokal_targets_and_cooldowns(
+    db_connection: Connection[Any],
+) -> None:
+    now = datetime.now(tz=UTC)
+    for gd_idx in range(1, 5):
+        _insert_target(db_connection, "2025-2026", gd_idx, competition="bundesliga")
+        _insert_target(
+            db_connection,
+            "2025-2026",
+            gd_idx,
+            competition="pokal",
+            name=f"Pokal Round {gd_idx}",
+        )
+
+    # Landing Bundesliga gameday 1 clears only Bundesliga; Pokal 1 stays pending.
+    _insert_gameday_raw(
+        db_connection,
+        "2025-2026",
+        1,
+        {"pageProps": {"matches": []}},
+        competition="bundesliga",
+    )
+    # Landing Pokal gameday 4 clears only Pokal; Bundesliga gameday 4 stays pending.
+    _insert_gameday_raw(
+        db_connection,
+        "2025-2026",
+        4,
+        {"pageProps": {"matches": []}},
+        competition="pokal",
+    )
+
+    # Cooldown on Bundesliga gameday 2 must NOT suppress Pokal gameday 2.
+    _insert_run(
+        db_connection,
+        "ttbl_gameday",
+        "2025-2026:2",
+        "failed",
+        now - timedelta(minutes=10),
+    )
+    # Cooldown on Pokal gameday 3 must NOT suppress Bundesliga gameday 3.
+    _insert_run(
+        db_connection,
+        "ttbl_gameday",
+        "pokal:2025-2026:3",
+        "failed",
+        now - timedelta(minutes=10),
+    )
+
+    rows = db_connection.execute(
+        """
+        SELECT competition, season, gameday_index, reason
+        FROM ingest_ttbl.gamedays_pending
+        ORDER BY competition, gameday_index;
+        """
+    ).fetchall()
+    assert [
+        (r["competition"], r["season"], r["gameday_index"], r["reason"]) for r in rows
+    ] == [
+        ("bundesliga", "2025-2026", 3, "new"),
+        ("bundesliga", "2025-2026", 4, "new"),
+        ("pokal", "2025-2026", 1, "new"),
+        ("pokal", "2025-2026", 2, "new"),
+    ]
+
+
+def test_matches_pending_propagates_competition_and_extracts_tie_gameday_index(
+    db_connection: Connection[Any],
+) -> None:
+    now = datetime.now(tz=UTC)
+    # Same R16 tie appearing in both Pokal gameday 1 and newer gameday 4 payloads
+    # must deduplicate to 1 row keeping tie-level gameday_index = 1 (not 4).
+    _insert_gameday_raw(
+        db_connection,
+        "2025-2026",
+        1,
+        {
+            "pageProps": {
+                "matches": [
+                    {
+                        "id": "pokal-r16",
+                        "matchState": "Finished",
+                        "gameday": {"index": 1, "name": "Achtelfinale"},
+                    }
+                ]
+            }
+        },
+        competition="pokal",
+        fetched_at=now - timedelta(hours=1),
+    )
+    # Pokal gameday 4 payload lists all rounds; each tie carries its own gameday.index.
+    _insert_gameday_raw(
+        db_connection,
+        "2025-2026",
+        4,
+        {
+            "pageProps": {
+                "matches": [
+                    {
+                        "id": "pokal-r16",
+                        "matchState": "Finished",
+                        "gameday": {"index": 1, "name": "Achtelfinale"},
+                    },
+                    {
+                        "id": "pokal-qf-str",
+                        "matchState": "Finished",
+                        "gameday": {"index": "2", "name": "Viertelfinale"},
+                    },
+                    {
+                        "id": "pokal-bad-zero",
+                        "matchState": "Finished",
+                        "gameday": {"index": 0},
+                    },
+                    {
+                        "id": "pokal-bad-text",
+                        "matchState": "Finished",
+                        "gameday": {"index": "abc"},
+                    },
+                    {
+                        "id": "pokal-bad-overflow",
+                        "matchState": "Finished",
+                        "gameday": {"index": "999999999999"},
+                    },
+                    {
+                        "id": "pokal-non-object-gd",
+                        "matchState": "Finished",
+                        "gameday": "not-an-object",
+                    },
+                ]
+            }
+        },
+        competition="pokal",
+        fetched_at=now,
+    )
+    _insert_gameday_raw(
+        db_connection,
+        "2025-2026",
+        1,
+        {
+            "pageProps": {
+                "matches": [
+                    {
+                        "id": "bl-gd1",
+                        "matchState": "Finished",
+                        "gameday": {"index": 1},
+                    }
+                ]
+            }
+        },
+        competition="bundesliga",
+        fetched_at=now,
+    )
+
+    rows = db_connection.execute(
+        """
+        SELECT competition, match_id, season, gameday_index, match_state, reason
+        FROM ingest_ttbl.matches_pending
+        ORDER BY match_id;
+        """
+    ).fetchall()
+    assert [(r["competition"], r["match_id"], r["gameday_index"]) for r in rows] == [
+        ("bundesliga", "bl-gd1", 1),
+        ("pokal", "pokal-bad-overflow", 4),
+        ("pokal", "pokal-bad-text", 4),
+        ("pokal", "pokal-bad-zero", 4),
+        ("pokal", "pokal-non-object-gd", 4),
+        ("pokal", "pokal-qf-str", 2),
+        ("pokal", "pokal-r16", 1),
+    ]
+
+
+def test_ttbl_competition_check_constraints_and_pokal_players_pending(
+    db_connection: Connection[Any],
+) -> None:
+    now = datetime.now(tz=UTC)
+    with pytest.raises(psycopg.errors.CheckViolation):
+        _insert_target(db_connection, "2025-2026", 1, competition="invalid_comp")
+
+    with pytest.raises(psycopg.errors.CheckViolation):
+        _insert_gameday_raw(
+            db_connection,
+            "2025-2026",
+            1,
+            {"pageProps": {"matches": []}},
+            competition="invalid_comp",
+        )
+
+    with pytest.raises(psycopg.errors.CheckViolation):
+        _insert_match_raw(
+            db_connection,
+            "m-bad-comp",
+            "2025-2026",
+            1,
+            competition="invalid_comp",
+        )
+
+    # Pokal matches_raw players flow through ingest_ttbl.players_pending automatically.
+    db_connection.execute(
+        """
+        INSERT INTO ingest_ttbl.matches_raw (
+            match_id, competition, season, gameday_index, match_state,
+            payload, http_status, received_count, payload_sha256, fetched_at
+        )
+        VALUES (
+            'pokal-tie-1',
+            'pokal',
+            '2025-2026',
+            1,
+            'Finished',
+            %s::jsonb,
+            200,
+            1,
+            %s,
+            %s
+        );
+        """,
+        (
+            json.dumps(
+                {
+                    "id": "pokal-tie-1",
+                    "games": [
+                        {
+                            "index": 1,
+                            "homePlayer": {"id": "lp-pokal-home"},
+                            "awayPlayer": {"id": "lp-pokal-away"},
+                        }
+                    ],
+                }
+            ),
+            _SHA256,
+            now,
+        ),
+    )
+    rows = db_connection.execute(
+        """
+        SELECT league_player_id, season, reason
+        FROM ingest_ttbl.players_pending
+        ORDER BY league_player_id;
+        """
+    ).fetchall()
+    assert rows == [
+        {"league_player_id": "lp-pokal-away", "season": "2025-2026", "reason": "new"},
+        {"league_player_id": "lp-pokal-home", "season": "2025-2026", "reason": "new"},
     ]

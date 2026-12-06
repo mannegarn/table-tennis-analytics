@@ -12,6 +12,7 @@ with joined as (
         m.ttbl_player_sk,
         m.league_player_id,
         m.permanent_player_id,
+        p.league,
         p.season,
         p.is_redirected_profile,
         p.fetched_at,
@@ -60,6 +61,7 @@ latest_row as (
     order by
         canonical_ttbl_player_id asc,
         season desc,
+        (league = 'Bundesliga') desc,
         (permanent_player_id = canonical_ttbl_player_id) desc,
         is_redirected_profile asc,
         fetched_at desc,
@@ -74,6 +76,7 @@ consolidated as (
                 dob
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -84,6 +87,7 @@ consolidated as (
                 nationality
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -94,6 +98,7 @@ consolidated as (
                 nationality_secondary
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -104,6 +109,7 @@ consolidated as (
                 hand
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -114,6 +120,7 @@ consolidated as (
                 grip
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -124,6 +131,7 @@ consolidated as (
                 height_cm
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -134,6 +142,7 @@ consolidated as (
                 weight_kg
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -144,6 +153,7 @@ consolidated as (
                 qttr_value
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -155,6 +165,7 @@ consolidated as (
                 wtt_id
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -165,6 +176,7 @@ consolidated as (
                 outfitter_company
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -175,6 +187,7 @@ consolidated as (
                 outfitter_website
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -185,6 +198,7 @@ consolidated as (
                 outfitter_link
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -195,6 +209,7 @@ consolidated as (
                 image_url
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -205,6 +220,7 @@ consolidated as (
                 action_image_url
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -215,6 +231,7 @@ consolidated as (
                 instagram_link
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -225,6 +242,7 @@ consolidated as (
                 youtube_link
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc
@@ -235,6 +253,7 @@ consolidated as (
                 website_link
                 order by
                     season desc,
+                    (league = 'Bundesliga') desc,
                     is_redirected_profile asc,
                     fetched_at desc,
                     league_player_id asc

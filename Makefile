@@ -46,7 +46,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all ittf-players-seed player-profile-overrides-sync update-summary health-report glicko-run app-refresh app-run web-data web-run notebook test test-cov test-integration dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all ittf-players-seed player-profile-overrides-sync update-summary health-report glicko-run app-refresh app-run web-data web-run notebook test test-cov test-integration dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -175,10 +175,19 @@ collect-wtt: ## Run all WTT and ITTF collectors (details + commentary in paralle
 	fi; \
 	printf '\nAll WTT/ITTF collectors finished.\n'
 
+ttbl-discover: ## Discover TTBL Bundesliga and Pokal seasons/gamedays into ingest_ttbl.gameday_targets
+	uv run tt-ttbl-discover $(ARGS_seasons)
+
+ttbl-schedule-collect: ## Collect pending TTBL Bundesliga and Pokal gameday schedules into ingest_ttbl.gamedays_raw
+	uv run tt-ttbl-schedule-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+ttbl-matches-collect: ## Collect pending finished TTBL Bundesliga and Pokal match payloads into ingest_ttbl.matches_raw
+	uv run tt-ttbl-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
 ttbl-players-collect: ## Collect pending TTBL player profiles into ingest_ttbl.players_raw
 	uv run tt-ttbl-players-collect $(strip $(ARGS_seasons) $(ARGS_limit))
 
-collect-ttbl: ## Run the full TTBL Bundesliga ingestion pipeline (discover -> schedule -> matches -> players)
+collect-ttbl: ## Run the full TTBL (Bundesliga + Pokal) ingestion pipeline (discover -> schedule -> matches -> players)
 	uv run tt-ttbl-discover $(ARGS_seasons)
 	uv run tt-ttbl-schedule-collect $(strip $(ARGS_seasons) $(ARGS_limit))
 	uv run tt-ttbl-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))

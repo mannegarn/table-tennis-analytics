@@ -4,7 +4,7 @@
     post_hook="analyze {{ this }}",
 ) }}
 
--- TTBL players dimension (1 row per compiled TTBL human, 156 rows), keyed on
+-- TTBL players dimension (1 row per compiled TTBL human), keyed on
 -- unified player_sk (matching WTT's player_sk when reconciled to ittf_id, or
 -- falling back to source_player_sk for TTBL-only players). Applies TTBL-keyed
 -- manual overrides from seeds.player_profile_overrides cleanly.

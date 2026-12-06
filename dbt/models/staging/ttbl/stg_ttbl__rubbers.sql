@@ -5,16 +5,29 @@
 
 -- Unpack individual TTBL rubbers (singles 1..4, doubles 5) from matches_raw.games.
 -- Deduplicates 3 upstream 2022-2023 ties that contain duplicate rubber objects per index,
+-- normalizes completed Pokal rubbers stuck at gameState='Active' inside Finished ties,
 -- derives winner_side when null on Finished rubbers, and attributes bench/pair cards.
 with raw_rubbers as (
     select
         m.match_id,
+        m.competition,
+        case
+            when m.competition = 'pokal' then m.season || ':pokal'
+            else m.season
+        end as source_event_id,
         m.season,
         m.gameday_index,
         gm.ord as game_ord,
         nullif(btrim(g.id), '') as rubber_id,
         g.index as rubber_index,
-        nullif(btrim(g."gameState"), '') as game_state,
+        case
+            when
+                nullif(btrim(g."gameState"), '') = 'Active'
+                and m.match_state = 'Finished'
+                and greatest(coalesce(g."homeSets", 0), coalesce(g."awaySets", 0)) = 3
+                then 'Finished'
+            else nullif(btrim(g."gameState"), '')
+        end as game_state,
         nullif(btrim(g."winnerSide"), '') as winner_side_raw,
         g."homeSets" as home_sets,
         g."awaySets" as away_sets,
@@ -47,6 +60,7 @@ with raw_rubbers as (
         g."homeDouble" as home_double_json,
         g."awayDouble" as away_double_json,
         g.cards as cards_json,
+        g."scoringUpdates" as scoring_updates_json,
         coalesce(
             jsonb_array_length(
                 case
@@ -232,11 +246,94 @@ enriched_players as (
             0
         ) as cards_total_count
     from deduped_rubbers as d
+),
+
+rubber_cards as (
+    select
+        ep.rubber_id,
+        c.value ->> 'type' as card_type,
+        coalesce(
+            case
+                when
+                    nullif(btrim(c.value ->> 'playerId'), '') = any(
+                        array_remove(
+                            ep.tie_home_roster_ids
+                            || ep.tie_away_roster_ids
+                            || array[
+                                ep.home_player_1_id,
+                                ep.home_player_2_id,
+                                ep.home_double_id,
+                                ep.away_player_1_id,
+                                ep.away_player_2_id,
+                                ep.away_double_id
+                            ],
+                            null
+                        )
+                    )
+                    then nullif(btrim(c.value ->> 'playerId'), '')
+            end,
+            (
+                select nullif(btrim(su.value ->> 'playerId'), '')
+                from
+                    jsonb_array_elements(
+                        case
+                            when jsonb_typeof(ep.scoring_updates_json) = 'array'
+                                then ep.scoring_updates_json
+                            else '[]'::jsonb
+                        end
+                    ) with ordinality as su (value, ord)
+                where
+                    jsonb_typeof(su.value) = 'object'
+                    and su.value ->> 'id' = c.value ->> 'id'
+                    and nullif(btrim(su.value ->> 'playerId'), '') is not null
+                order by su.ord asc
+                limit 1
+            )
+        ) as card_player_id,
+        array_remove(
+            ep.tie_home_roster_ids
+            || array[ep.home_player_1_id, ep.home_player_2_id, ep.home_double_id],
+            null
+        ) as home_roster_ids,
+        array_remove(
+            ep.tie_away_roster_ids
+            || array[ep.away_player_1_id, ep.away_player_2_id, ep.away_double_id],
+            null
+        ) as away_roster_ids
+    from enriched_players as ep
+    cross join
+        lateral jsonb_array_elements(
+            case
+                when jsonb_typeof(ep.cards_json) = 'array' then ep.cards_json
+                else '[]'::jsonb
+            end
+        ) as c (value)
+),
+
+card_stats as (
+    select
+        rubber_id,
+        count(*) filter (
+            where card_type = 'Yellow' and card_player_id = any(home_roster_ids)
+        )::integer as home_yellow_cards,
+        count(*) filter (
+            where card_type = 'Yellow' and card_player_id = any(away_roster_ids)
+        )::integer as away_yellow_cards,
+        count(*) filter (
+            where card_type = 'YellowRed' and card_player_id = any(home_roster_ids)
+        )::integer as home_yellow_red_cards,
+        count(*) filter (
+            where card_type = 'YellowRed' and card_player_id = any(away_roster_ids)
+        )::integer as away_yellow_red_cards
+    from rubber_cards
+    group by rubber_id
 )
 
 select
     ep.rubber_id,
     ep.match_id,
+    ep.competition,
+    ep.source_event_id,
     ep.season,
     ep.gameday_index,
     ep.rubber_index,
@@ -291,62 +388,11 @@ select
     ep.home_timeout_used,
     ep.away_timeout_used,
     ep.cards_total_count,
-    coalesce(card_stats.home_yellow_cards, 0) as home_yellow_cards,
-    coalesce(card_stats.away_yellow_cards, 0) as away_yellow_cards,
-    coalesce(card_stats.home_yellow_red_cards, 0) as home_yellow_red_cards,
-    coalesce(card_stats.away_yellow_red_cards, 0) as away_yellow_red_cards,
+    coalesce(cs.home_yellow_cards, 0) as home_yellow_cards,
+    coalesce(cs.away_yellow_cards, 0) as away_yellow_cards,
+    coalesce(cs.home_yellow_red_cards, 0) as home_yellow_red_cards,
+    coalesce(cs.away_yellow_red_cards, 0) as away_yellow_red_cards,
     ep.scoring_updates_count
 from enriched_players as ep
-cross join lateral (
-    select
-        count(*) filter (
-            where
-            c.value ->> 'type' = 'Yellow'
-            and nullif(btrim(c.value ->> 'playerId'), '') = any(
-                array_remove(
-                    ep.tie_home_roster_ids
-                    || array[ep.home_player_1_id, ep.home_player_2_id, ep.home_double_id],
-                    null
-                )
-            )
-        )::integer as home_yellow_cards,
-        count(*) filter (
-            where
-            c.value ->> 'type' = 'Yellow'
-            and nullif(btrim(c.value ->> 'playerId'), '') = any(
-                array_remove(
-                    ep.tie_away_roster_ids
-                    || array[ep.away_player_1_id, ep.away_player_2_id, ep.away_double_id],
-                    null
-                )
-            )
-        )::integer as away_yellow_cards,
-        count(*) filter (
-            where
-            c.value ->> 'type' = 'YellowRed'
-            and nullif(btrim(c.value ->> 'playerId'), '') = any(
-                array_remove(
-                    ep.tie_home_roster_ids
-                    || array[ep.home_player_1_id, ep.home_player_2_id, ep.home_double_id],
-                    null
-                )
-            )
-        )::integer as home_yellow_red_cards,
-        count(*) filter (
-            where
-            c.value ->> 'type' = 'YellowRed'
-            and nullif(btrim(c.value ->> 'playerId'), '') = any(
-                array_remove(
-                    ep.tie_away_roster_ids
-                    || array[ep.away_player_1_id, ep.away_player_2_id, ep.away_double_id],
-                    null
-                )
-            )
-        )::integer as away_yellow_red_cards
-    from jsonb_array_elements(
-        case
-            when jsonb_typeof(ep.cards_json) = 'array' then ep.cards_json
-            else '[]'::jsonb
-        end
-    ) as c (value)
-) as card_stats
+left join card_stats as cs
+    on ep.rubber_id = cs.rubber_id

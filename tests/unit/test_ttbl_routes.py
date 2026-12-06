@@ -4,12 +4,14 @@ import pytest
 
 from tt_stats.core.clients.ttbl_routes import (
     TTBL_BASE_URL,
+    TTBL_COMPETITIONS,
     TTBL_SCHEDULE_CURRENT_URL,
     get_ttbl_gameday_route,
     get_ttbl_match_route,
     get_ttbl_player_route,
     get_ttbl_schedule_route,
     get_ttbl_season_url,
+    validate_ttbl_competition,
 )
 
 
@@ -34,6 +36,26 @@ def test_schedule_urls_and_routes() -> None:
 
     season_route = get_ttbl_schedule_route("2024-2025", user_agent="test-agent")
     assert season_route["url"] == get_ttbl_season_url("2024-2025")
+
+    assert TTBL_COMPETITIONS == ("bundesliga", "pokal")
+    assert (
+        get_ttbl_season_url("2025-2026", competition="pokal")
+        == "https://www.ttbl.de/en/pokal/gameschedule/2025-2026/current/all"
+    )
+    pokal_current = get_ttbl_schedule_route(
+        competition="pokal", user_agent="test-agent"
+    )
+    assert (
+        pokal_current["url"]
+        == "https://www.ttbl.de/en/pokal/gameschedule/current/current/all"
+    )
+    pokal_season = get_ttbl_schedule_route(
+        "2025-2026", competition="pokal", user_agent="test-agent"
+    )
+    assert (
+        pokal_season["url"]
+        == "https://www.ttbl.de/en/pokal/gameschedule/2025-2026/current/all"
+    )
 
 
 @pytest.mark.parametrize(
@@ -134,3 +156,27 @@ def test_gameday_route_rejects_non_positive_or_bool_gameday(
 ) -> None:
     with pytest.raises(ValueError, match="gameday must be a positive integer"):
         get_ttbl_gameday_route("build-1", "2025-2026", bad_gameday)
+
+
+def test_gameday_route_supports_pokal_and_rejects_invalid_competition() -> None:
+    pokal_route = get_ttbl_gameday_route(
+        "hc7kBATE-_DwLE4jGFy68",
+        "2025-2026",
+        4,
+        competition="pokal",
+        user_agent="test-agent",
+    )
+    assert pokal_route["url"] == (
+        f"{TTBL_BASE_URL}/_next/data/hc7kBATE-_DwLE4jGFy68"
+        "/en/pokal/gameschedule/2025-2026/4/all.json"
+    )
+
+    for bad_comp in ("", "cup", "Bundesliga", "pokalspiele"):
+        with pytest.raises(ValueError, match="Invalid TTBL competition"):
+            validate_ttbl_competition(bad_comp)
+        with pytest.raises(ValueError, match="Invalid TTBL competition"):
+            get_ttbl_season_url("2025-2026", competition=bad_comp)
+        with pytest.raises(ValueError, match="Invalid TTBL competition"):
+            get_ttbl_schedule_route(competition=bad_comp)
+        with pytest.raises(ValueError, match="Invalid TTBL competition"):
+            get_ttbl_gameday_route("build-1", "2025-2026", 1, competition=bad_comp)

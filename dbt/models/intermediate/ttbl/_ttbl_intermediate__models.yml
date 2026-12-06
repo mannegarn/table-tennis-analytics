@@ -275,6 +275,17 @@ models:
         description: Parent TTBL tie UUID referencing stg_ttbl__ties.match_id.
         data_tests:
           - not_null
+      - name: competition
+        description: TTBL competition discriminator (bundesliga or pokal).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["bundesliga", "pokal"]
+      - name: source_event_id
+        description: Event natural key (season for bundesliga, season || ':pokal' for pokal).
+        data_tests:
+          - not_null
       - name: season
         description: TTBL season label (e.g. 2024-2025).
         data_tests:
@@ -352,6 +363,17 @@ models:
               arguments:
                 to: ref('stg_ttbl__ties')
                 field: match_id
+      - name: competition
+        description: TTBL competition discriminator (bundesliga or pokal).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["bundesliga", "pokal"]
+      - name: source_event_id
+        description: Event natural key (season for bundesliga, season || ':pokal' for pokal).
+        data_tests:
+          - not_null
       - name: season
         description: TTBL season label (e.g. 2025-2026).
         data_tests:
@@ -386,23 +408,23 @@ models:
       - name: gameday_name
         description: Upstream TTBL gameday name (e.g. '1. Spieltag', 'Play-offs').
       - name: gameday_type
-        description: Upstream TTBL gameday stage type (Normal, SemiFinals, Finals).
+        description: Upstream TTBL gameday stage type (Normal, RoundOf16, QuarterFinals, SemiFinals, Finals).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["Normal", "SemiFinals", "Finals"]
+                values: ["Normal", "RoundOf16", "QuarterFinals", "SemiFinals", "Finals"]
       - name: raw_round_token
-        description: Normalized raw round token (GD01..GD22 for regular season, SFNL, FNL-).
+        description: Normalized raw round token (GD01..GD22 for regular season, 8FNL, QFNL, SFNL, FNL-).
         data_tests:
           - not_null
       - name: round_code
-        description: Canonical round code (LEAGUE, SF, or F).
+        description: Canonical round code (LEAGUE, R16, QF, SF, or F).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["LEAGUE", "SF", "F"]
+                values: ["LEAGUE", "R16", "QF", "SF", "F"]
       - name: round_stage
         description: Canonical round stage (league or knockout).
         data_tests:
@@ -411,12 +433,12 @@ models:
               arguments:
                 values: ["league", "knockout"]
       - name: round_order
-        description: Numeric progression order (20 = league, 80 = SF, 90 = F).
+        description: Numeric progression order (20 = league, 60 = R16, 70 = QF, 80 = SF, 90 = F).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: [20, 80, 90]
+                values: [20, 60, 70, 80, 90]
                 quote: false
       - name: start_date_utc
         description: Tie start timestamp in UTC (timestamptz).

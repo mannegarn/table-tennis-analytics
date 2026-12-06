@@ -35,10 +35,10 @@ st.title("Data Overview")
 st.caption(
     "Summary of the tournaments, matches, and players in this app. All analytics "
     "pages cover senior singles matches (including singles matches inside team "
-    "events) from WTT, ITTF, and German domestic (TTBL Men's, 1. Bundesliga "
-    "Damen, and DTTB-Pokal Damen) competitions. Doubles, youth, and para "
-    "events are not "
-    "included yet, and additional domestic leagues are planned."
+    "events) from WTT, ITTF, and German domestic (TTBL Men's, DTTB-Pokal "
+    "Herren, 1. Bundesliga Damen, and DTTB-Pokal Damen) competitions. "
+    "Doubles, youth, and para events are not included yet, and additional "
+    "domestic leagues are planned."
 )
 
 if not data_files_exist():

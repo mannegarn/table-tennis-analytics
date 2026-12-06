@@ -8,7 +8,7 @@ sources:
       - name: gameday_targets
         description: Discovered TTBL season and gameday schedule targets from HTML __NEXT_DATA__.
       - name: gamedays_raw
-        description: One raw TTBL _next/data gameday JSONB payload per (season, gameday_index).
+        description: One raw TTBL _next/data gameday JSONB payload per (competition, season, gameday_index).
       - name: matches_raw
         description: One raw TTBL /api/internal/match JSONB payload per finished team tie.
       - name: players_raw

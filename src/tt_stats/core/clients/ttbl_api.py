@@ -113,13 +113,22 @@ class TtblClient(RetryingHttpClient):
         """Cached Next.js ``buildId`` populated by :meth:`get_build_id`, if any."""
         return self._build_id
 
-    async def fetch_schedule_page(self, season: str | None = None) -> ApiResponse:
+    async def fetch_schedule_page(
+        self,
+        season: str | None = None,
+        *,
+        competition: str = "bundesliga",
+    ) -> ApiResponse:
         """Fetch a TTBL schedule HTML page and parse its ``__NEXT_DATA__`` payload.
 
         Exact raw HTML bytes are preserved in ``response.content`` for SHA-256
         hashing, while ``response.data`` holds the parsed ``__NEXT_DATA__`` dict.
         """
-        route = get_ttbl_schedule_route(season, user_agent=self._user_agent)
+        route = get_ttbl_schedule_route(
+            season,
+            competition=competition,
+            user_agent=self._user_agent,
+        )
         response = await self.get_text(url=route["url"], headers=route["headers"])
         next_data = extract_next_data(response.data)
         return ApiResponse(
@@ -172,6 +181,8 @@ class TtblClient(RetryingHttpClient):
         season: str,
         gameday: int,
         team: str = "all",
+        *,
+        competition: str = "bundesliga",
     ) -> ApiResponse:
         """Fetch one gameday's ``_next/data`` JSON schedule payload."""
         route = get_ttbl_gameday_route(
@@ -179,6 +190,7 @@ class TtblClient(RetryingHttpClient):
             season,
             gameday,
             team=team,
+            competition=competition,
             user_agent=self._user_agent,
         )
         return await self.get_json(url=route["url"], headers=route["headers"])

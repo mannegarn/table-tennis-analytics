@@ -8,14 +8,40 @@
 with gameday_matches as (
     select distinct on (gm.id)
         gm.id as match_id,
+        g.competition,
+        case
+            when g.competition = 'pokal' then g.season || ':pokal'
+            else g.season
+        end as source_event_id,
         g.season,
-        g.gameday_index,
+        case
+            when
+                jsonb_typeof(gm.gameday) = 'object'
+                and jsonb_typeof(gm.gameday -> 'index') in ('number', 'string')
+                and (gm.gameday ->> 'index') ~ '^[1-9][0-9]{0,8}$'
+                then (gm.gameday ->> 'index')::integer
+            else g.gameday_index
+        end as gameday_index,
         coalesce(
-            nullif(btrim(g.payload -> 'pageProps' -> 'selectedGameday' ->> 'name'), ''),
-            nullif(btrim(gm.gameday ->> 'name'), '')
+            nullif(btrim(gm.gameday ->> 'name'), ''),
+            case
+                when g.competition = 'bundesliga'
+                    then nullif(
+                        btrim(g.payload -> 'pageProps' -> 'selectedGameday' ->> 'name'),
+                        ''
+                    )
+            end
         ) as gameday_name,
-        nullif(btrim(g.payload -> 'pageProps' -> 'selectedGameday' ->> 'type'), '')
-            as gd_gameday_type,
+        coalesce(
+            nullif(btrim(gm.gameday ->> 'type'), ''),
+            case
+                when g.competition = 'bundesliga'
+                    then nullif(
+                        btrim(g.payload -> 'pageProps' -> 'selectedGameday' ->> 'type'),
+                        ''
+                    )
+            end
+        ) as gd_gameday_type,
         nullif(btrim(gm."matchState"), '') as match_state,
         coalesce(gm."isFlaggedAsBroken", false) as is_flagged_as_broken,
         gm."timeStamp" as start_unix_seconds,
@@ -120,7 +146,8 @@ with gameday_matches as (
     order by
         gm.id asc,
         g.fetched_at desc,
-        g.gameday_index desc
+        g.gameday_index desc,
+        g.competition asc
 ),
 
 rubber_totals as (
@@ -141,9 +168,15 @@ rubber_totals as (
 joined as (
     select
         gm.match_id,
+        gm.competition,
+        gm.source_event_id,
         gm.season,
         gm.gameday_index,
-        coalesce(nullif(btrim(gt.gameday_name), ''), gm.gameday_name) as gameday_name,
+        coalesce(
+            nullif(btrim(gt.gameday_name), ''),
+            nullif(btrim(mr.payload -> 'gameday' ->> 'name'), ''),
+            gm.gameday_name
+        ) as gameday_name,
         coalesce(gm.gd_gameday_type, nullif(btrim(gt.gameday_type), '')) as gameday_type,
         coalesce(
             nullif(btrim(mr.payload ->> 'matchState'), ''),
@@ -291,7 +324,8 @@ joined as (
     from gameday_matches as gm
     left join {{ source('ttbl', 'gameday_targets') }} as gt
         on
-            gm.season = gt.season
+            gm.competition = gt.competition
+            and gm.season = gt.season
             and gm.gameday_index = gt.gameday_index
     left join {{ source('ttbl', 'matches_raw') }} as mr
         on gm.match_id = mr.match_id
@@ -305,6 +339,8 @@ joined as (
 
 select
     j.match_id,
+    j.competition,
+    j.source_event_id,
     j.season,
     j.gameday_index,
     j.gameday_name,

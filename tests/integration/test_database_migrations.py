@@ -122,6 +122,7 @@ def test_migrations_create_the_raw_table(
         "025_ingest_ttbl_players",
         "026_analytics_glicko2_rating_seq",
         "027_ingest_ttbl_damen",
+        "028_ingest_ttbl_pokal",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_ittf",
@@ -323,6 +324,7 @@ def test_migrations_create_the_ttbl_tables(
     runs = _columns(db_connection, "ingest_runs", schema="ingest_ttbl")
 
     assert set(targets) == {
+        "competition",
         "season",
         "gameday_index",
         "gameday_name",
@@ -332,6 +334,7 @@ def test_migrations_create_the_ttbl_tables(
         "last_seen_at",
     }
     assert set(gamedays) == {
+        "competition",
         "season",
         "gameday_index",
         "payload",
@@ -344,6 +347,7 @@ def test_migrations_create_the_ttbl_tables(
     }
     assert set(matches) == {
         "match_id",
+        "competition",
         "season",
         "gameday_index",
         "match_state",
@@ -378,14 +382,22 @@ def test_migrations_create_the_ttbl_tables(
         "error",
     }
 
+    assert targets["competition"]["data_type"] == "text"
+    assert targets["competition"]["is_nullable"] == "NO"
     assert targets["gameday_index"]["data_type"] == "integer"
+    assert gamedays["competition"]["data_type"] == "text"
+    assert gamedays["competition"]["is_nullable"] == "NO"
     assert gamedays["payload"]["data_type"] == "jsonb"
+    assert matches["competition"]["data_type"] == "text"
+    assert matches["competition"]["is_nullable"] == "NO"
     assert matches["payload"]["data_type"] == "jsonb"
     assert _primary_key(db_connection, "ingest_ttbl", "gameday_targets") == [
+        "competition",
         "season",
         "gameday_index",
     ]
     assert _primary_key(db_connection, "ingest_ttbl", "gamedays_raw") == [
+        "competition",
         "season",
         "gameday_index",
     ]
@@ -394,6 +406,24 @@ def test_migrations_create_the_ttbl_tables(
         "league_player_id"
     ]
     assert _primary_key(db_connection, "ingest_ttbl", "ingest_runs") == ["run_id"]
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_ttbl'
+          AND tablename = 'matches_raw';
+        """
+    ).fetchall()
+    assert "matches_raw_competition_season_gameday_idx" in {
+        row["indexname"] for row in indexes
+    }
+    assert "competition" in _columns(
+        db_connection, "gamedays_pending", schema="ingest_ttbl"
+    )
+    assert "competition" in _columns(
+        db_connection, "matches_pending", schema="ingest_ttbl"
+    )
 
 
 def test_migrations_create_the_ttbl_damen_tables(

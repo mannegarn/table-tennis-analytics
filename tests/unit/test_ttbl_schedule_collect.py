@@ -102,9 +102,31 @@ def test_parse_gamedays_handles_normal_and_playoffs_and_rejects_duplicates() -> 
     }
     targets = parse_gamedays(next_data, season="2025-2026", is_current_season=False)
     assert targets == [
-        GamedayTarget("2025-2026", 1, "1. Spieltag", "Normal", False),
-        GamedayTarget("2025-2026", 23, "Halbfinale", "SemiFinals", False),
-        GamedayTarget("2025-2026", 24, "Finale", "Finals", False),
+        GamedayTarget("2025-2026", 1, "1. Spieltag", "Normal", False, "bundesliga"),
+        GamedayTarget("2025-2026", 23, "Halbfinale", "SemiFinals", False, "bundesliga"),
+        GamedayTarget("2025-2026", 24, "Finale", "Finals", False, "bundesliga"),
+    ]
+
+    pokal_targets = parse_gamedays(
+        {
+            "props": {
+                "pageProps": {
+                    "gamedays": [
+                        {"index": 4, "name": "Liebherr Pokal-Finale", "type": "Normal"},
+                        {"index": 1, "name": "Achtelfinale", "type": "Normal"},
+                    ]
+                }
+            }
+        },
+        season="2025-2026",
+        is_current_season=False,
+        competition="pokal",
+    )
+    assert pokal_targets == [
+        GamedayTarget("2025-2026", 1, "Achtelfinale", "Normal", False, "pokal"),
+        GamedayTarget(
+            "2025-2026", 4, "Liebherr Pokal-Finale", "Normal", False, "pokal"
+        ),
     ]
 
     dup_data = {
@@ -130,27 +152,21 @@ async def test_discover_gamedays_reuses_current_page_and_validates_seasons() -> 
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen_paths.append(request.url.path)
-        if "/2025-2026/" in request.url.path:
-            return httpx.Response(
-                200,
-                content=_html(
-                    {
-                        "buildId": "b1",
-                        "props": {
-                            "pageProps": {
-                                "seasons": seasons_list,
-                                "gamedays": [
-                                    {
-                                        "index": 1,
-                                        "name": "1. Spieltag",
-                                        "type": "Normal",
-                                    }
-                                ],
-                            }
-                        },
-                    }
-                ),
-            )
+        if "/pokal/" in request.url.path:
+            if "/2025-2026/" in request.url.path:
+                gamedays = [{"index": 1, "name": "Achtelfinale", "type": "Normal"}]
+            else:
+                gamedays = [
+                    {"index": 1, "name": "Achtelfinale", "type": "Normal"},
+                    {"index": 4, "name": "Pokal-Finale", "type": "Normal"},
+                ]
+        elif "/2025-2026/" in request.url.path:
+            gamedays = [{"index": 1, "name": "1. Spieltag", "type": "Normal"}]
+        else:
+            gamedays = [
+                {"index": 1, "name": "1. Spieltag", "type": "Normal"},
+                {"index": 23, "name": "Halbfinale", "type": "SemiFinals"},
+            ]
         return httpx.Response(
             200,
             content=_html(
@@ -159,14 +175,7 @@ async def test_discover_gamedays_reuses_current_page_and_validates_seasons() -> 
                     "props": {
                         "pageProps": {
                             "seasons": seasons_list,
-                            "gamedays": [
-                                {"index": 1, "name": "1. Spieltag", "type": "Normal"},
-                                {
-                                    "index": 23,
-                                    "name": "Halbfinale",
-                                    "type": "SemiFinals",
-                                },
-                            ],
+                            "gamedays": gamedays,
                         }
                     },
                 }
@@ -176,16 +185,38 @@ async def test_discover_gamedays_reuses_current_page_and_validates_seasons() -> 
     async with TtblClient(
         settings=_settings(), transport=httpx.MockTransport(handler)
     ) as client:
-        targets, current = await discover_gamedays(client)
-        assert current == "2026-2027"
-        assert len(targets) == 3
+        targets, current_seasons = await discover_gamedays(client)
+        assert current_seasons == {
+            "bundesliga": "2026-2027",
+            "pokal": "2026-2027",
+        }
+        assert len(targets) == 6
+        assert [t for t in targets if t.competition == "pokal"] == [
+            GamedayTarget("2026-2027", 1, "Achtelfinale", "Normal", True, "pokal"),
+            GamedayTarget("2026-2027", 4, "Pokal-Finale", "Normal", True, "pokal"),
+            GamedayTarget("2025-2026", 1, "Achtelfinale", "Normal", False, "pokal"),
+        ]
         assert seen_paths == [
             "/en/bundesliga/gameschedule/current/current/all",
+            "/en/pokal/gameschedule/current/current/all",
             "/en/bundesliga/gameschedule/2025-2026/current/all",
+            "/en/pokal/gameschedule/2025-2026/current/all",
+        ]
+
+        pokal_only, pokal_current = await discover_gamedays(
+            client, seasons=["2025-2026"], competitions=("pokal", "pokal")
+        )
+        assert pokal_current == {"pokal": "2026-2027"}
+        assert pokal_only == [
+            GamedayTarget("2025-2026", 1, "Achtelfinale", "Normal", False, "pokal")
         ]
 
         with pytest.raises(ValueError, match="Unknown TTBL season"):
             await discover_gamedays(client, seasons=["1999-2000"])
+        with pytest.raises(ValueError, match="at least one competition"):
+            await discover_gamedays(client, competitions=())
+        with pytest.raises(ValueError, match="Invalid TTBL competition"):
+            await discover_gamedays(client, competitions=("cup",))
 
 
 # --- schedule check_payload & collect wiring --------------------------------
@@ -230,6 +261,17 @@ def test_check_payload_validates_matches_and_selected_gameday() -> None:
     assert wrong_gd.error is not None
     assert "selectedGameday.index" in wrong_gd.error
 
+    pokal_ok = check_payload(
+        GamedayKey("2025-2026", 4, competition="pokal"),
+        {
+            "pageProps": {
+                "selectedGameday": {"index": 4, "league": "Pokal"},
+                "matches": [{"id": "pokal-r16", "matchState": "Finished"}],
+            }
+        },
+    )
+    assert (pokal_ok.received_count, pokal_ok.error) == (1, None)
+
 
 async def test_schedule_collect_bootstraps_build_id_once_and_uses_entity_key() -> None:
     html_calls = 0
@@ -248,7 +290,11 @@ async def test_schedule_collect_bootstraps_build_id_once_and_uses_entity_key() -
             json={"pageProps": {"matches": [{"id": "m-1", "matchState": "Finished"}]}},
         )
 
-    keys = [GamedayKey("2025-2026", 1), GamedayKey("2025-2026", 2)]
+    keys = [
+        GamedayKey("2025-2026", 1),
+        GamedayKey("2025-2026", 2),
+        GamedayKey("2025-2026", 1, competition="pokal"),
+    ]
     async with TtblClient(
         settings=_settings(), transport=httpx.MockTransport(handler)
     ) as client:
@@ -264,10 +310,18 @@ async def test_schedule_collect_bootstraps_build_id_once_and_uses_entity_key() -
 
     assert html_calls == 1
     assert all(r.error is None for r in results)
-    assert landed == [(GamedayKey("2025-2026", 1), 1), (GamedayKey("2025-2026", 2), 1)]
+    assert landed == [
+        (GamedayKey("2025-2026", 1, "bundesliga"), 1),
+        (GamedayKey("2025-2026", 2, "bundesliga"), 1),
+        (GamedayKey("2025-2026", 1, "pokal"), 1),
+    ]
+    assert "/_next/data/fresh-id-9/en/pokal/gameschedule/2025-2026/1/all.json" in (
+        seen_paths
+    )
     assert [(r.endpoint, r.entity_key, r.status) for r in recorded] == [
         (ENDPOINT_TTBL_GAMEDAY, "2025-2026:1", "succeeded"),
         (ENDPOINT_TTBL_GAMEDAY, "2025-2026:2", "succeeded"),
+        (ENDPOINT_TTBL_GAMEDAY, "pokal:2025-2026:1", "succeeded"),
     ]
 
 
@@ -279,16 +333,18 @@ def test_schedule_main_rejects_non_positive_limit_before_db_or_settings() -> Non
 
 async def test_schedule_collect_refreshes_build_id_on_mid_deploy_404() -> None:
     html_calls = 0
+    seen_paths: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         nonlocal html_calls
+        seen_paths.append(request.url.path)
         if request.url.path == "/en/bundesliga/gameschedule/current/current/all":
             html_calls += 1
             bid = "stale-id" if html_calls == 1 else "rotated-id"
             return httpx.Response(200, content=_html({"buildId": bid}))
-        if "/_next/data/stale-id/" in request.url.path:
+        if "/_next/data/stale-id/en/pokal/" in request.url.path:
             return httpx.Response(404, text="Not Found")
-        if "/_next/data/rotated-id/" in request.url.path:
+        if "/_next/data/rotated-id/en/pokal/" in request.url.path:
             return httpx.Response(
                 200,
                 json={
@@ -300,10 +356,18 @@ async def test_schedule_collect_refreshes_build_id_on_mid_deploy_404() -> None:
     async with TtblClient(
         settings=_settings(), transport=httpx.MockTransport(handler)
     ) as client:
-        results = await collect(GAMEDAYS, [GamedayKey("2025-2026", 1)], client=client)
+        results = await collect(
+            GAMEDAYS,
+            [GamedayKey("2025-2026", 1, competition="pokal")],
+            client=client,
+        )
         assert client.build_id == "rotated-id"
 
     assert html_calls == 2
+    assert (
+        "/_next/data/rotated-id/en/pokal/gameschedule/2025-2026/1/all.json"
+        in seen_paths
+    )
     assert len(results) == 1
     assert results[0].error is None
     assert results[0].received_count == 1

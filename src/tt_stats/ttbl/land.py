@@ -7,10 +7,11 @@ from typing import TYPE_CHECKING, Any
 
 from psycopg.types.json import Jsonb
 
+from tt_stats.core.clients.ttbl_routes import validate_ttbl_competition
 from tt_stats.core.logging_config import get_logger
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from psycopg import Connection
 
@@ -28,6 +29,7 @@ class GamedayTarget:
     gameday_name: str | None = None
     gameday_type: str | None = None
     is_current_season: bool = False
+    competition: str = "bundesliga"
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,11 +38,15 @@ class GamedayKey:
 
     season: str
     gameday_index: int
+    competition: str = "bundesliga"
 
 
 def gameday_entity_key(key: GamedayKey) -> str:
     """Return the ``ingest_runs.entity_key`` representation for a gameday."""
-    return f"{key.season}:{key.gameday_index}"
+    competition = validate_ttbl_competition(key.competition)
+    if competition == "bundesliga":
+        return f"{key.season}:{key.gameday_index}"
+    return f"{competition}:{key.season}:{key.gameday_index}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +57,7 @@ class MatchKey:
     season: str
     gameday_index: int
     match_state: str
+    competition: str = "bundesliga"
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,25 +104,33 @@ def land_gameday_targets(
     connection: Connection[Any],
     targets: Sequence[GamedayTarget],
     *,
-    current_season: str | None = None,
+    current_seasons: Mapping[str, str] | None = None,
 ) -> int:
     """Upsert discovered gameday targets and reconcile ``is_current_season``.
 
     Empty ``targets`` is a safe no-op so a partial/empty call never clears
-    existing ``is_current_season`` rows.
+    existing ``is_current_season`` rows. Reconciliation is scoped per
+    ``competition`` so updating Bundesliga never clears Pokal flags or vice
+    versa.
     """
     if not targets:
         return 0
 
-    if current_season is not None:
-        _validate_non_blank(current_season, name="current_season")
+    if current_seasons is not None:
+        for competition, current_season in current_seasons.items():
+            validate_ttbl_competition(competition)
+            _validate_non_blank(
+                current_season, name=f"current_seasons[{competition!r}]"
+            )
 
     params: list[tuple[Any, ...]] = []
     for target in targets:
+        competition = validate_ttbl_competition(target.competition)
         _validate_non_blank(target.season, name="season")
         _validate_gameday_index(target.gameday_index)
         params.append(
             (
+                competition,
                 target.season,
                 target.gameday_index,
                 target.gameday_name,
@@ -128,14 +143,15 @@ def land_gameday_targets(
         cursor.executemany(
             """
             INSERT INTO ingest_ttbl.gameday_targets (
+                competition,
                 season,
                 gameday_index,
                 gameday_name,
                 gameday_type,
                 is_current_season
             )
-            VALUES (%s, %s, %s, %s, %s)
-            ON CONFLICT (season, gameday_index) DO UPDATE SET
+            VALUES (%s, %s, %s, %s, %s, %s)
+            ON CONFLICT (competition, season, gameday_index) DO UPDATE SET
                 gameday_name = EXCLUDED.gameday_name,
                 gameday_type = EXCLUDED.gameday_type,
                 is_current_season = EXCLUDED.is_current_season,
@@ -143,21 +159,30 @@ def land_gameday_targets(
             """,
             params,
         )
-        if current_season is not None and any(
-            target.season == current_season for target in targets
-        ):
-            cursor.execute(
-                """
-                UPDATE ingest_ttbl.gameday_targets
-                SET is_current_season = FALSE
-                WHERE is_current_season AND season <> %s;
-                """,
-                (current_season,),
-            )
+        if current_seasons is not None:
+            for competition, current_season in current_seasons.items():
+                if any(
+                    target.competition == competition
+                    and target.season == current_season
+                    for target in targets
+                ):
+                    cursor.execute(
+                        """
+                        UPDATE ingest_ttbl.gameday_targets
+                        SET is_current_season = FALSE
+                        WHERE is_current_season
+                          AND competition = %s
+                          AND season <> %s;
+                        """,
+                        (competition, current_season),
+                    )
 
     logger.info(
         "ttbl_gameday_targets_landed",
-        extra={"targets": len(targets), "current_season": current_season},
+        extra={
+            "targets": len(targets),
+            "current_seasons": dict(current_seasons) if current_seasons else None,
+        },
     )
     return len(targets)
 
@@ -192,10 +217,12 @@ def land_gamedays_chunk(
     raw_params: list[tuple[Any, ...]] = []
     for summary, payload in items:
         _validate_summary(summary, what="gameday")
+        competition = validate_ttbl_competition(summary.key.competition)
         _validate_non_blank(summary.key.season, name="season")
         _validate_gameday_index(summary.key.gameday_index)
         raw_params.append(
             (
+                competition,
                 summary.key.season,
                 summary.key.gameday_index,
                 Jsonb(payload),
@@ -211,6 +238,7 @@ def land_gamedays_chunk(
         cursor.executemany(
             """
             INSERT INTO ingest_ttbl.gamedays_raw (
+                competition,
                 season,
                 gameday_index,
                 payload,
@@ -220,8 +248,8 @@ def land_gamedays_chunk(
                 payload_sha256,
                 fetched_at
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (season, gameday_index) DO UPDATE SET
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (competition, season, gameday_index) DO UPDATE SET
                 payload = EXCLUDED.payload,
                 build_id = EXCLUDED.build_id,
                 http_status = EXCLUDED.http_status,
@@ -242,6 +270,7 @@ def land_gamedays_chunk(
         logger.warning(
             "ttbl_gameday_empty_overwrite_blocked",
             extra={
+                "competition": summary.key.competition,
                 "season": summary.key.season,
                 "gameday_index": summary.key.gameday_index,
                 "http_status": summary.status_code,
@@ -276,12 +305,14 @@ def land_matches_chunk(
     for summary, payload in items:
         _validate_summary(summary, what="match")
         _validate_non_blank(summary.key.match_id, name="match_id")
+        competition = validate_ttbl_competition(summary.key.competition)
         _validate_non_blank(summary.key.season, name="season")
         _validate_gameday_index(summary.key.gameday_index)
         _validate_non_blank(summary.key.match_state, name="match_state")
         raw_params.append(
             (
                 summary.key.match_id,
+                competition,
                 summary.key.season,
                 summary.key.gameday_index,
                 summary.key.match_state,
@@ -298,6 +329,7 @@ def land_matches_chunk(
             """
             INSERT INTO ingest_ttbl.matches_raw (
                 match_id,
+                competition,
                 season,
                 gameday_index,
                 match_state,
@@ -307,8 +339,9 @@ def land_matches_chunk(
                 payload_sha256,
                 fetched_at
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (match_id) DO UPDATE SET
+                competition = EXCLUDED.competition,
                 season = EXCLUDED.season,
                 gameday_index = EXCLUDED.gameday_index,
                 match_state = EXCLUDED.match_state,
@@ -332,6 +365,7 @@ def land_matches_chunk(
             "ttbl_match_empty_overwrite_blocked",
             extra={
                 "match_id": summary.key.match_id,
+                "competition": summary.key.competition,
                 "season": summary.key.season,
                 "gameday_index": summary.key.gameday_index,
                 "http_status": summary.status_code,

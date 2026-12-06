@@ -17,7 +17,7 @@ select
     dm.match_sk,
     dm.event_sk,
     dm.source_system,
-    s.season as source_event_id,
+    s.source_event_id,
     s.rubber_id as document_code,
     s.is_team_rubber,
     s.match_id as parent_document_code,
@@ -106,7 +106,7 @@ from {{ ref('int_ttbl_senior_singles') }} as s
 inner join {{ ref('ttbl__dim_matches') }} as dm
     on
         dm.source_system = 'ttbl'
-        and s.season = dm.source_event_id
+        and s.source_event_id = dm.source_event_id
         and s.rubber_id = dm.document_code
 inner join {{ ref('ttbl__dim_players') }} as p1
     on s.p1_canonical_ttbl_player_id = p1.canonical_ttbl_player_id
