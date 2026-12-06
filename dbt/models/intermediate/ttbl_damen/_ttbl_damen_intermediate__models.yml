@@ -1,0 +1,522 @@
+version: 2
+
+models:
+  - name: int_ttbl_damen_player_id_map
+    description: >
+      Tall intra-source TTBL Damen player identity crosswalk (1 row per distinct
+      Click-TT person_id) resolving duplicate upstream person_ids into one
+      canonical_ttbl_damen_player_id and ttbl_damen_player_sk per human using
+      seeds.player_identity_overrides.
+    columns:
+      - name: person_id
+        description: Raw Click-TT person_id referenced in matches (primary key).
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl_damen__players')
+                field: person_id
+      - name: canonical_ttbl_damen_player_id
+        description: Canonical intra-source Click-TT person_id after applying manual merges.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_damen_players')
+                field: canonical_ttbl_damen_player_id
+      - name: ttbl_damen_player_sk
+        description: Deterministic 60-bit surrogate key hashed from ('ttbl_damen', canonical_ttbl_damen_player_id).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_damen_players')
+                field: ttbl_damen_player_sk
+      - name: is_merged_person_id
+        description: True when person_id was merged into another person_id via seeds.player_identity_overrides.
+        data_tests:
+          - not_null
+      - name: resolution_method
+        description: How canonical_ttbl_damen_player_id was resolved (direct or manual_override).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["direct", "manual_override"]
+
+  - name: int_ttbl_damen_players
+    description: >
+      Compiled intra-source TTBL Damen player profile table (1 row per unique
+      canonical_ttbl_damen_player_id), consolidating latest team (preferring
+      League over Pokal within the latest season), latest Q-TTR, and nationality.
+    columns:
+      - name: canonical_ttbl_damen_player_id
+        description: Canonical intra-source Click-TT person_id (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: ttbl_damen_player_sk
+        description: Deterministic 60-bit surrogate key hashed from ('ttbl_damen', canonical_ttbl_damen_player_id).
+        data_tests:
+          - not_null
+          - unique
+      - name: first_name
+        description: Given name from the latest season appearance (nullable).
+      - name: last_name
+        description: Family name from the latest season appearance.
+        data_tests:
+          - not_null
+      - name: full_name
+        description: Full display name from the latest season appearance.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Competition gender ('F' for women's Bundesliga and Pokal).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["F"]
+      - name: nationality
+        description: Latest non-null 3-letter nationality code from Click-TT (nullable).
+      - name: latest_qttr_value
+        description: Latest non-null German Q-TTR rating (fed_rank) across appearances.
+      - name: like_native
+        description: Latest non-null Click-TT German-equivalent eligibility flag.
+      - name: foreigner_type
+        description: Latest non-null Click-TT foreign player classification.
+      - name: latest_season
+        description: Most recent season label in which this player appeared.
+        data_tests:
+          - not_null
+      - name: latest_team_id
+        description: Click-TT team_id from the player's latest season (League preferred over Pokal).
+        data_tests:
+          - not_null
+      - name: latest_team_name
+        description: Team display name from the player's latest season.
+        data_tests:
+          - not_null
+      - name: person_id_count
+        description: Number of distinct upstream Click-TT person_ids merged into this person.
+        data_tests:
+          - not_null
+      - name: season_count
+        description: Number of distinct seasons in which this player appeared.
+        data_tests:
+          - not_null
+
+  - name: int_ttbl_damen_player_identity
+    description: >
+      Cross-source identity crosswalk reconciling each compiled TTBL Damen player
+      (1 row per canonical_ttbl_damen_player_id) against marts_wtt.dim_players.
+      Never matches automatically because Click-TT has no birth dates; uses
+      manual_override, manual_block ('NONE'), or source_only.
+    columns:
+      - name: canonical_ttbl_damen_player_id
+        description: Canonical intra-source Click-TT person_id referencing int_ttbl_damen_players (PK).
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_damen_players')
+                field: canonical_ttbl_damen_player_id
+      - name: source_player_sk
+        description: Permanent deterministic TTBL Damen surrogate key hashed from ('ttbl_damen', canonical_id).
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_damen_players')
+                field: ttbl_damen_player_sk
+      - name: player_sk
+        description: Unified warehouse player surrogate key (ITTF-based when manually linked, source_player_sk otherwise).
+        data_tests:
+          - not_null
+          - unique
+      - name: ittf_id
+        description: Manually confirmed ITTF/WTT player ID (NULL for manual_block and source_only).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('wtt__dim_players')
+                field: ittf_id
+      - name: match_method
+        description: Provenance of cross-source identity resolution.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["manual_override", "manual_block", "source_only"]
+      - name: is_wtt_matched
+        description: True when the player is manually linked to a WTT/ITTF player record.
+        data_tests:
+          - not_null
+      - name: ttbl_damen_full_name
+        description: Compiled display name from int_ttbl_damen_players.
+        data_tests:
+          - not_null
+      - name: ttbl_damen_nationality_raw
+        description: Raw Click-TT nationality code (nullable).
+      - name: ttbl_damen_country_code_ioc
+        description: Click-TT nationality mapped to IOC/ITTF 3-letter country code (nullable).
+      - name: wtt_player_name
+        description: Matched display name from marts_wtt.dim_players (NULL when unlinked).
+      - name: wtt_dob
+        description: Matched date of birth from marts_wtt.dim_players (NULL when unlinked).
+      - name: wtt_country_code
+        description: Matched birth country code from marts_wtt.dim_players (NULL when unlinked).
+      - name: wtt_organization_code
+        description: Matched represented association code from marts_wtt.dim_players (NULL when unlinked).
+
+  - name: int_ttbl_damen_senior_singles_games
+    description: >
+      Unpacked per-set scores for Finished played 2-player TTBL Damen senior
+      singles rubbers (1 row per rubber_id, game_number). Excludes defaults
+      (WO/DSQ/RET/INJ/DNS) and rubbers marked OMIT in
+      seeds.ttbl_damen_match_score_overrides.
+    columns:
+      - name: rubber_id
+        description: Parent TTBL Damen rubber_id referencing int_ttbl_damen_senior_singles.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_damen_senior_singles')
+                field: rubber_id
+      - name: meeting_id
+        description: Parent Click-TT tie identifier referencing stg_ttbl_damen__ties.meeting_id.
+        data_tests:
+          - not_null
+      - name: season
+        description: Season label (e.g. 2025-2026).
+        data_tests:
+          - not_null
+      - name: group_id
+        description: Click-TT group identifier.
+        data_tests:
+          - not_null
+      - name: competition_type
+        description: Click-TT competition type ('ligen' or 'pokalspiele').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ligen", "pokalspiele"]
+      - name: source_event_id
+        description: Natural event key (season || ':league' or season || ':pokal').
+        data_tests:
+          - not_null
+      - name: rubber_index
+        description: 1-based rubber slot order within the tie (1..10).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+                quote: false
+      - name: game_number
+        description: 1-based set number within the rubber (1..5).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+      - name: p1_points
+        description: Points scored by the home player (p1) in the set.
+        data_tests:
+          - not_null
+      - name: p2_points
+        description: Points scored by the away player (p2) in the set.
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Unsigned absolute point margin in the set.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Winning side for the set (1 = Home/p1, 2 = Away/p2).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: is_valid_game_score
+        description: True when set score obeys standard 11-point win-by-2 rules.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true]
+                quote: false
+
+  - name: int_ttbl_damen_senior_singles
+    description: >
+      Clean, rating-ready TTBL Damen senior singles rubbers (1 row per Finished
+      2-player singles rubber), mirroring int_ttbl_senior_singles per ADR 0013.
+      Excludes unassigned-player walkovers (person_id IS NULL) and applies
+      verified overrides from seeds.ttbl_damen_match_score_overrides.
+    columns:
+      - name: rubber_id
+        description: Upstream Click-TT rubber_id (primary key).
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl_damen__rubbers')
+                field: rubber_id
+      - name: meeting_id
+        description: Parent Click-TT tie identifier referencing stg_ttbl_damen__ties.meeting_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl_damen__ties')
+                field: meeting_id
+      - name: season
+        description: Season label (e.g. 2025-2026).
+        data_tests:
+          - not_null
+      - name: group_id
+        description: Click-TT group identifier.
+        data_tests:
+          - not_null
+      - name: competition_type
+        description: Click-TT competition type ('ligen' or 'pokalspiele').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ligen", "pokalspiele"]
+      - name: source_event_id
+        description: Natural event key (season || ':league' or season || ':pokal').
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: 1-based rubber slot order within the tie (1..10).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+                quote: false
+      - name: match_name
+        description: Click-TT slot label (e.g. 1-2, 2-1, 4-4).
+      - name: is_team_rubber
+        description: Always true for TTBL Damen Bundesliga and Pokal club-tie rubbers.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true]
+                quote: false
+      - name: gender_category
+        description: Competition gender category ('women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["women"]
+      - name: group_type
+        description: Group classification (RegularSeason, PlayOff, PokalQuali, PokalFinalFour).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["RegularSeason", "PlayOff", "PokalQuali", "PokalFinalFour"]
+      - name: round_name
+        description: Upstream Click-TT play-off round label when provided.
+      - name: raw_round_token
+        description: Normalized raw round token (LEAG, GRP-, PlayOff label, SFNL, FNL-).
+        data_tests:
+          - not_null
+      - name: round_code
+        description: Canonical round code (LEAGUE, GROUP, QF, SF, or F).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["LEAGUE", "GROUP", "QF", "SF", "F"]
+      - name: round_stage
+        description: Canonical round stage (league, group, or knockout).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["league", "group", "knockout"]
+      - name: round_order
+        description: Numeric progression order (20 = league/group, 70 = QF, 80 = SF, 90 = F).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [20, 70, 80, 90]
+                quote: false
+      - name: start_date_utc
+        description: Tie start timestamp in UTC (timestamptz).
+        data_tests:
+          - not_null
+      - name: start_date_local
+        description: Tie start wall-clock timestamp in Europe/Berlin.
+        data_tests:
+          - not_null
+      - name: home_team_name
+        description: Home club display name.
+      - name: away_team_name
+        description: Away club display name.
+      - name: match_format
+        description: Canonical match format (best_of_5 for all TTBL Damen rubbers).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5"]
+      - name: best_of
+        description: Best-of game count (5).
+        data_tests:
+          - not_null
+      - name: scheduled_games
+        description: Fixed game count (NULL for best-of formats).
+      - name: scoring_rule
+        description: Match winner scoring rule (games_won).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["games_won"]
+      - name: max_points_per_game
+        description: Standard target points per game (11).
+        data_tests:
+          - not_null
+      - name: advantage_per_game
+        description: Minimum winning margin in deuce (2).
+        data_tests:
+          - not_null
+      - name: sudden_death_point
+        description: Sudden-death tie point sentinel (99 = none).
+        data_tests:
+          - not_null
+      - name: p1_person_id
+        description: Raw home player Click-TT person_id.
+        data_tests:
+          - not_null
+      - name: p1_canonical_ttbl_damen_player_id
+        description: Canonical intra-source Click-TT person_id for home player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_damen_player_identity')
+                field: canonical_ttbl_damen_player_id
+      - name: p1_source_player_sk
+        description: Permanent TTBL Damen surrogate key for home player.
+        data_tests:
+          - not_null
+      - name: p1_player_sk
+        description: Unified warehouse player surrogate key for home player.
+        data_tests:
+          - not_null
+      - name: p1_ittf_id
+        description: Manually confirmed ITTF/WTT player ID for home player (NULL when unlinked).
+      - name: p1_player_name
+        description: Display name for home player (WTT canonical name when linked, else Click-TT).
+        data_tests:
+          - not_null
+      - name: p1_country_code
+        description: IOC/ITTF 3-letter country code for home player (nullable).
+      - name: p2_person_id
+        description: Raw away player Click-TT person_id.
+        data_tests:
+          - not_null
+      - name: p2_canonical_ttbl_damen_player_id
+        description: Canonical intra-source Click-TT person_id for away player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_damen_player_identity')
+                field: canonical_ttbl_damen_player_id
+      - name: p2_source_player_sk
+        description: Permanent TTBL Damen surrogate key for away player.
+        data_tests:
+          - not_null
+      - name: p2_player_sk
+        description: Unified warehouse player surrogate key for away player.
+        data_tests:
+          - not_null
+      - name: p2_ittf_id
+        description: Manually confirmed ITTF/WTT player ID for away player (NULL when unlinked).
+      - name: p2_player_name
+        description: Display name for away player (WTT canonical name when linked, else Click-TT).
+        data_tests:
+          - not_null
+      - name: p2_country_code
+        description: IOC/ITTF 3-letter country code for away player (nullable).
+      - name: result_code
+        description: Resolved result code referencing seeds.result_types.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('result_types')
+                field: result_code
+      - name: result_type
+        description: Canonical match result classification from seeds.result_types.
+        data_tests:
+          - not_null
+      - name: is_default_result
+        description: True when rubber ended via default (WO, DSQ, RET, INJ, DNS).
+        data_tests:
+          - not_null
+      - name: has_result
+        description: True when result_type is not no_score.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Winning side (1 = Home/p1, 2 = Away/p2; nullable on double defaults).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: defaulting_side
+        description: Defaulting side (1 or 2) when is_default_result is true (NULL otherwise).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: has_score_anomaly
+        description: True when a played rubber has an overall-vs-game score mismatch or format violation.
+        data_tests:
+          - not_null
+      - name: has_invalid_game_score
+        description: True when at least one unpacked game row has is_valid_game_score = false.
+        data_tests:
+          - not_null
+      - name: is_rating_eligible
+        description: True when the rubber is eligible for Glicko-2 ratings (played without anomalies).
+        data_tests:
+          - not_null
+      - name: overall_score_raw
+        description: Raw upstream home_sets-away_sets string before overrides.
+        data_tests:
+          - not_null
+      - name: games_won_p1
+        description: Sets won by home player on played rubbers (NULL on defaults).
+      - name: games_won_p2
+        description: Sets won by away player on played rubbers (NULL on defaults).
+      - name: points_won_p1
+        description: Total points won by home player summed from int_ttbl_damen_senior_singles_games (NULL on defaults or omitted sets).
+      - name: points_won_p2
+        description: Total points won by away player summed from int_ttbl_damen_senior_singles_games (NULL on defaults or omitted sets).
+      - name: derived_games_p1
+        description: Sets won by home player derived from int_ttbl_damen_senior_singles_games (nullable).
+      - name: derived_games_p2
+        description: Sets won by away player derived from int_ttbl_damen_senior_singles_games (nullable).

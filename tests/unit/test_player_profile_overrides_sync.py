@@ -254,8 +254,8 @@ def test_sync_skips_when_dim_players_missing(tmp_path: Path) -> None:
 
     assert result.wrote_file is False
     assert (
-        result.skipped_reason
-        == "marts.dim_players or marts_ttbl.dim_players not built yet"
+        result.skipped_reason == "marts.dim_players, marts_ttbl.dim_players, or "
+        "marts_ttbl_damen.dim_players not built yet"
     )
     assert not csv_path.exists()
 
@@ -360,3 +360,109 @@ def test_merge_promotes_reconciled_ttbl_row_to_ittf_without_losing_edits() -> No
         "style": "Attacker",
         "notes": "Bundesliga video",
     }
+
+
+def test_sync_redirects_ttbl_damen_rows_and_appends_damen_missing(
+    tmp_path: Path,
+) -> None:
+    csv_path = tmp_path / "player_profile_overrides.csv"
+    csv_path.write_text(
+        render_profile_overrides_csv(
+            [
+                {
+                    "ittf_id": "",
+                    "source_system": "ttbl_damen",
+                    "source_player_id": "NU1227864",
+                    "player_name": "Mateja Jeger Majstorovic",
+                    "country_code": "CRO",
+                    "dob": "",
+                    "hand": "Right",
+                    "grip": "Shakehand",
+                    "style": "Attacker",
+                    "notes": "Bundesliga Damen video",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    conn = MagicMock()
+    exists_cursor = MagicMock()
+    exists_cursor.fetchone.return_value = {"has_dim_players": True}
+    has_map_cursor = MagicMock()
+    has_map_cursor.fetchone.return_value = {"has_id_map": True}
+    redirect_cursor = MagicMock()
+    redirect_cursor.fetchall.return_value = [
+        {
+            "raw_player_id": "NU1227864",
+            "canonical_player_id": "NU1227864",
+            "ittf_id": "112453",
+        }
+    ]
+    rows_cursor = MagicMock()
+    rows_cursor.fetchall.return_value = [
+        {
+            "ittf_id": "112453",
+            "source_system": None,
+            "source_player_id": None,
+            "player_name": "Mateja JEGER",
+            "country_code": "CRO",
+            "dob": date(1995, 1, 13),
+            "hand": "Right",
+            "grip": "Shakehand",
+            "style": "Attacker",
+            "is_missing_profile": False,
+        },
+        {
+            "ittf_id": None,
+            "source_system": "ttbl_damen",
+            "source_player_id": "NU141407",
+            "player_name": "Qianhong Gotsch",
+            "country_code": "GER",
+            "dob": None,
+            "hand": None,
+            "grip": None,
+            "style": None,
+            "is_missing_profile": True,
+        },
+    ]
+    conn.execute.side_effect = [
+        exists_cursor,
+        has_map_cursor,
+        redirect_cursor,
+        exists_cursor,
+        rows_cursor,
+    ]
+
+    result = sync_profile_overrides_csv(csv_path=csv_path, conn=conn)
+
+    assert result.wrote_file is True
+    assert result.added_rows == 1
+    assert result.backfilled_rows == 1
+    synced = read_profile_overrides_csv(csv_path)
+    assert synced == [
+        {
+            "ittf_id": "112453",
+            "source_system": "",
+            "source_player_id": "",
+            "player_name": "Mateja Jeger Majstorovic",
+            "country_code": "CRO",
+            "dob": "1995-01-13",
+            "hand": "Right",
+            "grip": "Shakehand",
+            "style": "Attacker",
+            "notes": "Bundesliga Damen video",
+        },
+        {
+            "ittf_id": "",
+            "source_system": "ttbl_damen",
+            "source_player_id": "NU141407",
+            "player_name": "Qianhong Gotsch",
+            "country_code": "GER",
+            "dob": "",
+            "hand": "",
+            "grip": "",
+            "style": "",
+            "notes": "",
+        },
+    ]

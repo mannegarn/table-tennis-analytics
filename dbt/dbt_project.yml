@@ -33,11 +33,17 @@ models:
       ttbl:
         +schema: staging_ttbl
         +materialized: table
+      ttbl_damen:
+        +schema: staging_ttbl_damen
+        +materialized: table
     intermediate:
       +schema: intermediate_wtt
       +materialized: table
       ttbl:
         +schema: intermediate_ttbl
+        +materialized: table
+      ttbl_damen:
+        +schema: intermediate_ttbl_damen
         +materialized: table
     marts:
       wtt:
@@ -48,6 +54,9 @@ models:
         +materialized: view
       ttbl:
         +schema: marts_ttbl
+        +materialized: table
+      ttbl_damen:
+        +schema: marts_ttbl_damen
         +materialized: table
       core:
         +schema: marts
@@ -111,6 +120,15 @@ seeds:
       +column_types:
         rubber_id: varchar
         match_id: varchar
+        rubber_index: smallint
+        overall_scores: varchar
+        results_game_scores: varchar
+        result_code: varchar
+        notes: varchar
+    ttbl_damen_match_score_overrides:
+      +column_types:
+        rubber_id: varchar
+        meeting_id: varchar
         rubber_index: smallint
         overall_scores: varchar
         results_game_scores: varchar

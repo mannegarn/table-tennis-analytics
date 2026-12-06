@@ -33,6 +33,8 @@ ENDPOINT_WTT_PLAYER_DETAILS = "wtt_player_details"
 ENDPOINT_TTBL_GAMEDAY = "ttbl_gameday"
 ENDPOINT_TTBL_MATCH = "ttbl_match"
 ENDPOINT_TTBL_PLAYER = "ttbl_player"
+ENDPOINT_TTBL_DAMEN_GROUP = "ttbl_damen_group"
+ENDPOINT_TTBL_DAMEN_MATCH = "ttbl_damen_match"
 
 STATUS_SUCCEEDED = "succeeded"
 STATUS_FAILED = "failed"

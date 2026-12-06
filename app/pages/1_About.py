@@ -146,8 +146,12 @@ st.markdown(
     "[worldtabletennis.com](https://www.worldtabletennis.com)\n"
     "- **ITTF (International Table Tennis Federation):** "
     "[results.ittf.com](https://results.ittf.com)\n"
-    "- **TTBL (German 1. Bundesliga):** "
+    "- **TTBL (German Men's 1. Bundesliga):** "
     "[ttbl.de](https://www.ttbl.de)\n"
+    "- **1. Bundesliga Damen & DTTB-Pokal Damen (German Women's 1. Bundesliga "
+    "& Cup):** "
+    "[dttb.click-tt.de](https://dttb.click-tt.de) & "
+    "[mytischtennis.de](https://www.mytischtennis.de)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 

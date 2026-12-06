@@ -35,9 +35,10 @@ st.title("Data Overview")
 st.caption(
     "Summary of the tournaments, matches, and players in this app. All analytics "
     "pages cover senior singles matches (including singles matches inside team "
-    "events) from WTT, ITTF, and TTBL (German 1. Bundesliga) competitions. "
-    "Doubles, youth, and para events are not included yet, and additional "
-    "domestic leagues are planned."
+    "events) from WTT, ITTF, and German domestic (TTBL Men's, 1. Bundesliga "
+    "Damen, and DTTB-Pokal Damen) competitions. Doubles, youth, and para "
+    "events are not "
+    "included yet, and additional domestic leagues are planned."
 )
 
 if not data_files_exist():
@@ -142,8 +143,7 @@ if unknown_gender_players > 0:
     )
 st.caption(
     "Men's match counts are higher because open-entry WTT events attract larger "
-    "men's fields (more qualifying and group-stage matches) and TTBL (German 1. "
-    "Bundesliga) is a men's league."
+    "men's fields (more qualifying and group-stage matches)."
 )
 
 st.divider()
@@ -324,8 +324,9 @@ with st.expander("Methodology & Data Notes", expanded=False):
     st.markdown(
         f"- **Senior singles vs. full catalog:** Analytics pages use the "
         f"**{stats.senior_total_matches:,}** senior singles matches across "
-        f"**{stats.events_with_senior_singles:,}** events. The broader WTT/ITTF/TTBL "
-        f"catalog holds **{stats.catalog_total_matches:,}** total match records "
+        f"**{stats.events_with_senior_singles:,}** events. The broader WTT/ITTF/"
+        f"German domestic catalog holds **{stats.catalog_total_matches:,}** "
+        f"total match records "
         f"across all disciplines ({stats.total_events:,} events total, "
         f"{stats.events_with_catalog_matches:,} with match records).\n"
         f"- **Calendar span:** Catalog event metadata runs from "

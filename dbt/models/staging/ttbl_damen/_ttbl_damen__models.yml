@@ -1,0 +1,427 @@
+version: 2
+
+models:
+  - name: stg_ttbl_damen__teams
+    description: >
+      Unpacked TTBL Damen club/team records per season and competition from
+      groups_raw and matches_raw (1 row per team_id).
+    columns:
+      - name: team_id
+        description: Per-season, per-competition Click-TT team identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: season
+        description: Season label (e.g. 2025-2026).
+        data_tests:
+          - not_null
+      - name: competition_type
+        description: Click-TT competition type ('ligen' or 'pokalspiele').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ligen", "pokalspiele"]
+      - name: source_event_id
+        description: Natural event key (season || ':league' or season || ':pokal').
+        data_tests:
+          - not_null
+      - name: permanent_club_id
+        description: Cross-season permanent Click-TT club identifier.
+      - name: team_name
+        description: Team display name in that season.
+        data_tests:
+          - not_null
+
+  - name: stg_ttbl_damen__ties
+    description: >
+      One row per TTBL Damen team tie from groups_raw enriched with
+      group_targets, matches_raw, and deduplicated rubber totals.
+    columns:
+      - name: meeting_id
+        description: Click-TT tie identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: season
+        description: Season label (e.g. 2025-2026).
+        data_tests:
+          - not_null
+      - name: competition_type
+        description: Click-TT competition type ('ligen' or 'pokalspiele').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ligen", "pokalspiele"]
+      - name: source_event_id
+        description: Natural event key (season || ':league' or season || ':pokal').
+        data_tests:
+          - not_null
+      - name: group_id
+        description: Click-TT group identifier.
+        data_tests:
+          - not_null
+      - name: group_type
+        description: Group classification (RegularSeason, PlayOff, PokalQuali, PokalFinalFour).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["RegularSeason", "PlayOff", "PokalQuali", "PokalFinalFour"]
+      - name: round_name
+        description: Play-off or knockout round label when provided by Click-TT.
+      - name: meeting_state
+        description: Normalized tie state from matches_raw or schedule (e.g. done, scheduled).
+      - name: is_meeting_complete
+        description: Upstream boolean completion flag from the schedule payload.
+        data_tests:
+          - not_null
+      - name: has_match_detail
+        description: True when matches_raw contains the spielbericht payload for this tie.
+        data_tests:
+          - not_null
+      - name: has_rubbers
+        description: True when at least one rubber row was unpacked for this tie.
+        data_tests:
+          - not_null
+      - name: start_date_utc
+        description: Tie scheduled/actual start timestamp in UTC.
+      - name: start_date_local
+        description: Tie start timestamp converted to Europe/Berlin local time.
+      - name: end_date_utc
+        description: Tie end timestamp in UTC when reported.
+      - name: venue_name
+        description: Playing hall name.
+      - name: venue_city
+        description: Venue city.
+      - name: venue_postal_code
+        description: Venue postal code.
+      - name: venue_address
+        description: Venue street address.
+      - name: venue_country
+        description: Venue country.
+      - name: spectators
+        description: Reported spectator count (total_attendances).
+      - name: home_team_id
+        description: Home Click-TT team_id.
+        data_tests:
+          - not_null:
+              config:
+                where: "has_match_detail"
+      - name: home_club_id
+        description: Home permanent Click-TT club_id.
+      - name: home_team_name
+        description: Home team display name.
+        data_tests:
+          - not_null:
+              config:
+                where: "has_match_detail"
+      - name: away_team_id
+        description: Away Click-TT team_id.
+        data_tests:
+          - not_null:
+              config:
+                where: "has_match_detail"
+      - name: away_club_id
+        description: Away permanent Click-TT club_id.
+      - name: away_team_name
+        description: Away team display name.
+        data_tests:
+          - not_null:
+              config:
+                where: "has_match_detail"
+      - name: team_home_wo
+        description: True when the home team conceded the entire tie by walkover.
+        data_tests:
+          - not_null
+      - name: team_guest_wo
+        description: True when the away team conceded the entire tie by walkover.
+        data_tests:
+          - not_null
+      - name: tie_home_rubbers_raw
+        description: Reported tie-level home rubber score (matches_home / matches_won).
+      - name: tie_away_rubbers_raw
+        description: Reported tie-level away rubber score (matches_guest / matches_lost).
+      - name: rubber_count
+        description: Total unpacked rubber rows in stg_ttbl_damen__rubbers for this tie.
+        data_tests:
+          - not_null
+      - name: finished_rubber_count
+        description: Count of Finished rubbers in this tie.
+        data_tests:
+          - not_null
+      - name: home_rubbers_won
+        description: Count of Finished rubbers won by the home side.
+        data_tests:
+          - not_null
+      - name: away_rubbers_won
+        description: Count of Finished rubbers won by the away side.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Tie outcome ('Home', 'Away', 'Draw', or NULL if unfinished).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away", "Draw"]
+
+  - name: stg_ttbl_damen__rubbers
+    description: >
+      One row per rubber slot within a landed TTBL Damen tie
+      (1 row per (meeting_id, rubber_index); primary key rubber_id).
+    columns:
+      - name: rubber_id
+        description: Click-TT match_uuid or deterministic meeting_id:rubber_index fallback (PK).
+        data_tests:
+          - not_null
+          - unique
+      - name: meeting_id
+        description: Parent Click-TT tie identifier.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl_damen__ties')
+                field: meeting_id
+      - name: season
+        description: Season label (e.g. 2025-2026).
+        data_tests:
+          - not_null
+      - name: group_id
+        description: Click-TT group identifier.
+        data_tests:
+          - not_null
+      - name: competition_type
+        description: Click-TT competition type ('ligen' or 'pokalspiele').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ligen", "pokalspiele"]
+      - name: source_event_id
+        description: Natural event key (season || ':league' or season || ':pokal').
+        data_tests:
+          - not_null
+      - name: rubber_index
+        description: 1-based rubber slot index within meetingReport.match.
+        data_tests:
+          - not_null
+      - name: match_name
+        description: Click-TT slot label (e.g. D1-D1, 1-2, 4-4).
+      - name: discipline
+        description: Normalized discipline ('singles' or 'doubles').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles"]
+      - name: game_state
+        description: Derived rubber state ('Finished' or 'Inactive').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Inactive"]
+      - name: home_player_1_id
+        description: Home player 1 Click-TT person_id (NULL for unassigned/absent slot).
+      - name: home_player_1_name
+        description: Home player 1 full name.
+      - name: home_player_2_id
+        description: Home player 2 Click-TT person_id (doubles only; NULL for unassigned slot).
+      - name: home_player_2_name
+        description: Home player 2 full name (doubles only).
+      - name: away_player_1_id
+        description: Away player 1 Click-TT person_id (NULL for unassigned/absent slot).
+      - name: away_player_1_name
+        description: Away player 1 full name.
+      - name: away_player_2_id
+        description: Away player 2 Click-TT person_id (doubles only; NULL for unassigned slot).
+      - name: away_player_2_name
+        description: Away player 2 full name (doubles only).
+      - name: home_wo
+        description: True when home side conceded the rubber by walkover.
+        data_tests:
+          - not_null
+      - name: guest_wo
+        description: True when away side conceded the rubber by walkover.
+        data_tests:
+          - not_null
+      - name: home_penalty
+        description: True when home side received an administrative penalty.
+        data_tests:
+          - not_null
+      - name: guest_penalty
+        description: True when away side received an administrative penalty.
+        data_tests:
+          - not_null
+      - name: home_rubber_won
+        description: Upstream matches_home indicator (0 or 1).
+      - name: away_rubber_won
+        description: Upstream matches_guest indicator (0 or 1).
+      - name: home_sets
+        description: Games/sets won by home side (upstream sets_home).
+      - name: away_sets
+        description: Games/sets won by away side (upstream sets_guest).
+      - name: home_points_raw
+        description: Total points won by home side (upstream games_home).
+      - name: away_points_raw
+        description: Total points won by away side (upstream games_guest).
+      - name: set_1_home_score
+        description: Set 1 home points (upstream set1_home).
+      - name: set_1_away_score
+        description: Set 1 away points (upstream set1_guest).
+      - name: set_2_home_score
+        description: Set 2 home points (upstream set2_home).
+      - name: set_2_away_score
+        description: Set 2 away points (upstream set2_guest).
+      - name: set_3_home_score
+        description: Set 3 home points (upstream set3_home).
+      - name: set_3_away_score
+        description: Set 3 away points (upstream set3_guest).
+      - name: set_4_home_score
+        description: Set 4 home points (upstream set4_home).
+      - name: set_4_away_score
+        description: Set 4 away points (upstream set4_guest).
+      - name: set_5_home_score
+        description: Set 5 home points (upstream set5_home).
+      - name: set_5_away_score
+        description: Set 5 away points (upstream set5_guest).
+      - name: winner_side
+        description: Derived winner ('Home', 'Away', or NULL for Inactive rubbers).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+
+  - name: stg_ttbl_damen__sets
+    description: >
+      Unpivoted played sets (1..5) from Finished TTBL Damen rubbers
+      (1 row per (rubber_id, set_number)), excluding (0, 0) padding.
+    columns:
+      - name: rubber_id
+        description: Parent rubber_id referencing stg_ttbl_damen__rubbers.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ttbl_damen__rubbers')
+                field: rubber_id
+      - name: meeting_id
+        description: Parent Click-TT tie identifier.
+        data_tests:
+          - not_null
+      - name: season
+        description: Season label (e.g. 2025-2026).
+        data_tests:
+          - not_null
+      - name: group_id
+        description: Click-TT group identifier.
+        data_tests:
+          - not_null
+      - name: competition_type
+        description: Click-TT competition type ('ligen' or 'pokalspiele').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ligen", "pokalspiele"]
+      - name: source_event_id
+        description: Natural event key (season || ':league' or season || ':pokal').
+        data_tests:
+          - not_null
+      - name: rubber_index
+        description: 1-based rubber slot index within the tie.
+        data_tests:
+          - not_null
+      - name: discipline
+        description: Normalized discipline ('singles' or 'doubles').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles"]
+      - name: set_number
+        description: 1-based set number (1..5).
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Points scored by home side in this set.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Points scored by away side in this set.
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Absolute point difference between home and away in this set.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Set winner ('Home', 'Away', or NULL on tied points).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: is_standard_11pt_score
+        description: True when the set matches standard 11-point win-by-2 rules.
+        data_tests:
+          - not_null
+
+  - name: stg_ttbl_damen__players
+    description: >
+      Distinct TTBL Damen player-team records per season and competition
+      (1 row per (season, competition_type, person_id, team_id)), excluding
+      Click-TT absent-slot placeholders.
+    columns:
+      - name: season
+        description: Season label (e.g. 2025-2026).
+        data_tests:
+          - not_null
+      - name: competition_type
+        description: Click-TT competition type ('ligen' or 'pokalspiele').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ligen", "pokalspiele"]
+      - name: source_event_id
+        description: Natural event key (season || ':league' or season || ':pokal').
+        data_tests:
+          - not_null
+      - name: person_id
+        description: Permanent Click-TT person_id (e.g. NU1896989).
+        data_tests:
+          - not_null
+      - name: player_id
+        description: Click-TT internal player_id when provided.
+      - name: team_id
+        description: Click-TT per-season team_id for this appearance.
+        data_tests:
+          - not_null
+      - name: team_name
+        description: Team display name.
+        data_tests:
+          - not_null
+      - name: first_name
+        description: Player given name.
+      - name: last_name
+        description: Player family name.
+        data_tests:
+          - not_null
+      - name: full_name
+        description: Trimmed first_name || ' ' || last_name.
+        data_tests:
+          - not_null
+      - name: nationality
+        description: Upstream 3-letter nationality code (nullable when omitted by Click-TT).
+      - name: fed_rank
+        description: Click-TT federation Q-TTR rating value when reported.
+      - name: like_native
+        description: Click-TT German-equivalent eligibility flag.
+      - name: foreigner_type
+        description: Click-TT foreign player classification (e.g. FOREIGNER, EUROPEAN_FOREIGNER).
+      - name: fetched_at
+        description: Timestamp of the matches_raw payload selected for this player-team row.
+        data_tests:
+          - not_null

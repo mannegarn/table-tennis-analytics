@@ -89,6 +89,36 @@ seeds:
         data_tests:
           - not_null
 
+  - name: ttbl_damen_match_score_overrides
+    description: >
+      User-maintained verified overrides for TTBL Damen singles rubbers with
+      walkovers, retirements, penalties (WO/RET/DSQ), or corrupted upstream
+      set scores.
+    columns:
+      - name: rubber_id
+        description: Upstream Click-TT rubber UUID or meeting_id:rubber_index fallback (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: meeting_id
+        description: Parent Click-TT tie meeting_id for readability and cross-checking.
+        data_tests:
+          - not_null
+      - name: rubber_index
+        description: 1-based rubber slot index within the tie.
+        data_tests:
+          - not_null
+      - name: overall_scores
+        description: Corrected overall set score (e.g. '3-1'); NULL keeps upstream home_sets/away_sets.
+      - name: results_game_scores
+        description: Corrected comma-separated set scores, 'OMIT' to omit unverified set points, or blank to keep upstream scores.
+      - name: result_code
+        description: Override result_code referencing seeds.result_types (e.g. PLAYED, WO, RET, DSQ); blank falls back to upstream Click-TT WO/DSQ flags or PLAYED.
+      - name: notes
+        description: Verification rationale and provenance for the override.
+        data_tests:
+          - not_null
+
   - name: iso3_to_ioc_country_codes
     description: >
       Reference mapping from ISO-3166 alpha-3 nationality codes (used by national
@@ -120,7 +150,10 @@ seeds:
       - name: source_player_id
         description: Natural player identifier in source_system.
       - name: target_ittf_id
-        description: Canonical ITTF player ID when linking to an ITTF-registered player (nullable).
+        description: >
+          Canonical ITTF player ID when linking to an ITTF-registered player,
+          'NONE' to mark a manual check confirming no match (hides suggestions
+          without linking), or NULL for intra-source merges.
       - name: target_source_system
         description: Target source system when linking two non-ITTF league players (nullable).
       - name: target_source_player_id

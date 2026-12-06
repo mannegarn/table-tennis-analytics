@@ -19,6 +19,10 @@ from tt_stats.core.migrations import apply_migrations
 # The only tables tests write to. Truncating them removes fixture data without
 # the cost of dropping and recreating a schema.
 INGEST_TABLES = (
+    "ingest_ttbl_damen.matches_raw",
+    "ingest_ttbl_damen.groups_raw",
+    "ingest_ttbl_damen.group_targets",
+    "ingest_ttbl_damen.ingest_runs",
     "ingest_ttbl.players_raw",
     "ingest_ttbl.matches_raw",
     "ingest_ttbl.gamedays_raw",

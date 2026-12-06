@@ -33,7 +33,7 @@ ENV_test_api := $(if $(TEST_API),TEST_API=$(TEST_API))
 COLLECT_WTT_PRE := events-collect event-sponsors-collect matches-collect
 COLLECT_WTT_PARALLEL := match-details-collect match-commentary-collect
 COLLECT_WTT_POST := player-details-collect ittf-players-seed event-sponsors-refresh
-COLLECT_SOURCES := collect-wtt collect-ttbl
+COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen
 
 # Abort a recipe whose required variable is empty, instead of running it with a
 # blank argument. The value comes from .env or the command line.
@@ -46,7 +46,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-players-collect ttbl-collect-all ittf-players-seed player-profile-overrides-sync update-summary health-report glicko-run app-refresh app-run web-data web-run notebook test test-cov test-integration dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all ittf-players-seed player-profile-overrides-sync update-summary health-report glicko-run app-refresh app-run web-data web-run notebook test test-cov test-integration dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-test dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -186,7 +186,23 @@ collect-ttbl: ## Run the full TTBL Bundesliga ingestion pipeline (discover -> sc
 
 ttbl-collect-all: collect-ttbl ## Alias for collect-ttbl
 
-collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL); report failures at the end
+ttbl-damen-discover: ## Discover TTBL Damen league and cup groups into ingest_ttbl_damen.group_targets
+	uv run tt-ttbl-damen-discover $(ARGS_seasons)
+
+ttbl-damen-schedule-collect: ## Collect pending TTBL Damen league and cup schedules into ingest_ttbl_damen.groups_raw
+	uv run tt-ttbl-damen-schedule-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+ttbl-damen-matches-collect: ## Collect pending finished TTBL Damen match reports into ingest_ttbl_damen.matches_raw
+	uv run tt-ttbl-damen-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+collect-ttbl-damen: ## Run the TTBL Damen ingestion pipeline (discover -> schedule -> matches)
+	uv run tt-ttbl-damen-discover $(ARGS_seasons)
+	uv run tt-ttbl-damen-schedule-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+	uv run tt-ttbl-damen-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+ttbl-damen-collect-all: collect-ttbl-damen ## Alias for collect-ttbl-damen
+
+collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen); report failures at the end
 	@failed=""; \
 	for source in $(COLLECT_SOURCES); do \
 		printf '\n================ %s ================\n' "$$source"; \
@@ -266,6 +282,10 @@ dbt-wtt: ## Seed, build and test WTT/ITTF dbt models and refresh unified marts
 
 dbt-ttbl: ## Seed, build and test TTBL dbt models and refresh unified marts (skips heavy WTT staging)
 	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/ttbl+"
+	uv run tt-player-profile-overrides-sync
+
+dbt-ttbl-damen: ## Seed, build and test TTBL Damen dbt models and refresh unified marts (skips heavy WTT staging)
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/ttbl_damen+"
 	uv run tt-player-profile-overrides-sync
 
 dbt-test: ## Run dbt data tests (optional: SELECT=model+)

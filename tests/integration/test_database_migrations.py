@@ -81,7 +81,9 @@ def test_migrations_create_the_raw_table(
         """
         SELECT schema_name
         FROM information_schema.schemata
-        WHERE schema_name IN ('ingest_ittf', 'ingest_ttbl', 'ingest_wtt')
+        WHERE schema_name IN (
+            'ingest_ittf', 'ingest_ttbl', 'ingest_ttbl_damen', 'ingest_wtt'
+        )
         ORDER BY schema_name;
         """
     ).fetchall()
@@ -119,10 +121,12 @@ def test_migrations_create_the_raw_table(
         "024_analytics_glicko2_points",
         "025_ingest_ttbl_players",
         "026_analytics_glicko2_rating_seq",
+        "027_ingest_ttbl_damen",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_ittf",
         "ingest_ttbl",
+        "ingest_ttbl_damen",
         "ingest_wtt",
     ]
     for glicko_table in (
@@ -390,3 +394,92 @@ def test_migrations_create_the_ttbl_tables(
         "league_player_id"
     ]
     assert _primary_key(db_connection, "ingest_ttbl", "ingest_runs") == ["run_id"]
+
+
+def test_migrations_create_the_ttbl_damen_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """The ``ingest_ttbl_damen`` tables and views exist with expected keys."""
+    targets = _columns(db_connection, "group_targets", schema="ingest_ttbl_damen")
+    groups = _columns(db_connection, "groups_raw", schema="ingest_ttbl_damen")
+    matches = _columns(db_connection, "matches_raw", schema="ingest_ttbl_damen")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_ttbl_damen")
+
+    assert set(targets) == {
+        "season",
+        "group_id",
+        "season_slug",
+        "competition_type",
+        "group_slug",
+        "group_name",
+        "group_type",
+        "is_current_season",
+        "first_seen_at",
+        "last_seen_at",
+    }
+    assert set(groups) == {
+        "season",
+        "group_id",
+        "competition_type",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(matches) == {
+        "meeting_id",
+        "season",
+        "group_id",
+        "competition_type",
+        "meeting_state",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(runs) == {
+        "run_id",
+        "endpoint",
+        "entity_key",
+        "status",
+        "started_at",
+        "finished_at",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "error",
+    }
+
+    assert targets["is_current_season"]["data_type"] == "boolean"
+    assert groups["payload"]["data_type"] == "jsonb"
+    assert matches["payload"]["data_type"] == "jsonb"
+    assert _primary_key(db_connection, "ingest_ttbl_damen", "group_targets") == [
+        "season",
+        "group_id",
+    ]
+    assert _primary_key(db_connection, "ingest_ttbl_damen", "groups_raw") == [
+        "season",
+        "group_id",
+    ]
+    assert _primary_key(db_connection, "ingest_ttbl_damen", "matches_raw") == [
+        "meeting_id"
+    ]
+    assert _primary_key(db_connection, "ingest_ttbl_damen", "ingest_runs") == ["run_id"]
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_ttbl_damen'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "groups_pending",
+        "ingest_run_cooldowns",
+        "matches_pending",
+    ]
