@@ -81,9 +81,12 @@ def test_write_summary_and_cli_with_seeded_rows(
     db_connection.execute(
         """
         INSERT INTO ingest_ttbl.gameday_targets (
-            season, gameday_index, gameday_name, gameday_type, is_current_season
+            competition, season, gameday_index, gameday_name, gameday_type,
+            is_current_season
         )
-        VALUES ('2025-2026', 1, '1. Spieltag', 'Normal', true);
+        VALUES
+            ('bundesliga', '2025-2026', 1, '1. Spieltag', 'Normal', true),
+            ('pokal', '2025-2026', 2, 'Achtelfinale', 'Pokal', true);
         """
     )
     db_connection.execute(
@@ -130,6 +133,8 @@ def test_write_summary_and_cli_with_seeded_rows(
     assert "## TTBL Damen Ingestion Run History" in text
     assert "ttbl_damen_group" in text
     assert "2025-2026 to 2025-2026" in text
+    assert "Bundesliga 0/1, Pokal 0/1" in text
+    assert "Bundesliga 0, Pokal 0" in text
     assert "### ITTF Profiles by Source" in text
     assert "master_players.csv" in text
 

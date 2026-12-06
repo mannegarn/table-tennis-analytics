@@ -4,6 +4,8 @@ from typing import Any
 from urllib.parse import quote
 
 TTBL_BASE_URL = "https://www.ttbl.de"
+TTBL_COMPETITIONS: tuple[str, ...] = ("bundesliga", "pokal")
+_VALID_COMPETITIONS = frozenset(TTBL_COMPETITIONS)
 TTBL_SCHEDULE_CURRENT_URL = (
     f"{TTBL_BASE_URL}/en/bundesliga/gameschedule/current/current/all"
 )
@@ -48,19 +50,37 @@ def _validate_gameday(gameday: int) -> int:
     return gameday
 
 
-def get_ttbl_season_url(season: str) -> str:
+def validate_ttbl_competition(competition: str) -> str:
+    """Ensure ``competition`` is one of the supported TTBL competitions."""
+    if competition not in _VALID_COMPETITIONS:
+        raise ValueError(
+            f"Invalid TTBL competition: {competition!r}; "
+            f"expected one of {sorted(_VALID_COMPETITIONS)}"
+        )
+    return competition
+
+
+def get_ttbl_season_url(season: str, *, competition: str = "bundesliga") -> str:
     """Return the HTML schedule page URL for a TTBL season slug (e.g. ``2025-2026``)."""
+    validated_comp = validate_ttbl_competition(competition)
     encoded_season = _encode_path_segment(season, name="season")
-    return f"{TTBL_BASE_URL}/en/bundesliga/gameschedule/{encoded_season}/current/all"
+    return (
+        f"{TTBL_BASE_URL}/en/{validated_comp}/gameschedule/{encoded_season}/current/all"
+    )
 
 
 def get_ttbl_schedule_route(
     season: str | None = None,
     *,
+    competition: str = "bundesliga",
     user_agent: str = DEFAULT_TTBL_USER_AGENT,
 ) -> dict[str, Any]:
     """Build the GET request for the current or per-season TTBL schedule HTML page."""
-    url = TTBL_SCHEDULE_CURRENT_URL if season is None else get_ttbl_season_url(season)
+    validated_comp = validate_ttbl_competition(competition)
+    if season is None:
+        url = f"{TTBL_BASE_URL}/en/{validated_comp}/gameschedule/current/current/all"
+    else:
+        url = get_ttbl_season_url(season, competition=validated_comp)
     return {
         "method": "GET",
         "url": url,
@@ -77,16 +97,18 @@ def get_ttbl_gameday_route(
     gameday: int,
     team: str = "all",
     *,
+    competition: str = "bundesliga",
     user_agent: str = DEFAULT_TTBL_USER_AGENT,
 ) -> dict[str, Any]:
     """Build the GET request for one gameday's Next.js ``_next/data`` JSON payload."""
+    validated_comp = validate_ttbl_competition(competition)
     encoded_build_id = _encode_path_segment(build_id, name="build_id")
     encoded_season = _encode_path_segment(season, name="season")
     validated_gameday = _validate_gameday(gameday)
     encoded_team = _encode_path_segment(team, name="team")
     url = (
         f"{TTBL_BASE_URL}/_next/data/{encoded_build_id}"
-        f"/en/bundesliga/gameschedule/{encoded_season}/{validated_gameday}"
+        f"/en/{validated_comp}/gameschedule/{encoded_season}/{validated_gameday}"
         f"/{encoded_team}.json"
     )
     return {

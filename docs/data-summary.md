@@ -1,8 +1,8 @@
 # Database Data Summary
 
-- **Generated at**: 2026-12-06 13:14:08 UTC
-- **Database**: `tt_stats` (6236 MB)
-- **Applied migrations**: 27
+- **Generated at**: 2026-12-06 15:43:40 UTC
+- **Database**: `tt_stats` (6261 MB)
+- **Applied migrations**: 28
 
 ## Executive Data Overview
 
@@ -61,9 +61,9 @@
 | Entity / Check | Count | Notes |
 | --- | --- | --- |
 | Seasons discovered | 5 | span: 2022-2023 to 2026-2027 |
-| Gameday targets -> schedule fetched | 120 / 120 | 24 pending |
-| Finished ties -> matches fetched | 578 | 0 pending |
-| Seen league players -> profiles fetched | 379 | 0 pending |
+| Gameday targets -> schedule fetched | 140 / 140 | 28 pending (Bundesliga 120/120, Pokal 20/20) |
+| Finished ties -> matches fetched | 641 | 0 pending (Bundesliga 578, Pokal 63) |
+| Seen league players -> profiles fetched | 693 | 0 pending |
 
 ## TTBL Damen Ingestion Coverage (`ingest_ttbl_damen`)
 
@@ -88,9 +88,9 @@
 
 | Endpoint | Total Runs | Succeeded | Failed | Last Run |
 | --- | --- | --- | --- | --- |
-| ttbl_match | 578 | 578 (100.0%) | 0 (0.0%) | 2026-11-29 10:43 UTC |
-| ttbl_player | 379 | 379 (100.0%) | 0 (0.0%) | 2026-11-29 10:43 UTC |
-| ttbl_gameday | 240 | 240 (100.0%) | 0 (0.0%) | 2026-12-05 15:51 UTC |
+| ttbl_player | 693 | 693 (100.0%) | 0 (0.0%) | 2026-12-06 14:12 UTC |
+| ttbl_match | 641 | 641 (100.0%) | 0 (0.0%) | 2026-12-06 14:12 UTC |
+| ttbl_gameday | 284 | 284 (100.0%) | 0 (0.0%) | 2026-12-06 14:12 UTC |
 
 ## TTBL Damen Ingestion Run History (`ingest_ttbl_damen.ingest_runs`)
 
@@ -101,29 +101,29 @@
 
 ## Unified Marts & Glicko-2 Ratings
 
-- **Unified `marts.dim_events`:** 2,986
-- **Unified `marts.dim_players`:** 6,607
-- **Unified `marts.dim_matches`:** 212,902
-- **Unified `marts.fct_senior_singles_matches`:** 39,176 (WTT: 34,692, TTBL: 2,134, TTBL Damen: 2,350)
-- **Unified `marts.fct_senior_singles_games`:** 152,328
-- **Latest Glicko-2 run (`run_id=15` at 2026-12-06 13:12 UTC):** 38,676 match ratings, 3,341 players rated (mode=`match`, rd_decay=`30.0 days`)
+- **Unified `marts.dim_events`:** 2,991
+- **Unified `marts.dim_players`:** 6,626
+- **Unified `marts.dim_matches`:** 213,204
+- **Unified `marts.fct_senior_singles_matches`:** 39,401 (WTT: 34,692, TTBL: 2,359, TTBL Damen: 2,350)
+- **Unified `marts.fct_senior_singles_games`:** 153,184
+- **Latest Glicko-2 run (`run_id=16` at 2026-12-06 15:42 UTC):** 38,901 match ratings, 3,353 players rated (mode=`match`, rd_decay=`30.0 days`)
 
 ## Table Inventory (Row Counts & Disk Size)
 
 | Table | Rows | Total Size |
 | --- | --- | --- |
-| `analytics.fct_glicko_point_ratings` | 38,673 | 12 MB |
-| `analytics.fct_glicko_set_ratings` | 38,676 | 12 MB |
-| `analytics.fct_glicko_match_ratings` | 38,676 | 11 MB |
+| `analytics.fct_glicko_point_ratings` | 38,898 | 12 MB |
+| `analytics.fct_glicko_set_ratings` | 38,901 | 12 MB |
+| `analytics.fct_glicko_match_ratings` | 38,901 | 11 MB |
 | `analytics.fct_table_type_glicko_match_ratings` | 33,763 | 11 MB |
 | `analytics.dim_table_brands` | 13 | 32 kB |
-| `analytics.glicko_run_metadata` | 15 | 32 kB |
+| `analytics.glicko_run_metadata` | 16 | 32 kB |
 | `ingest_ittf.ittf_player_profiles` | 2,931 | 1752 kB |
-| `ingest_ttbl.players_raw` | 379 | 38 MB |
-| `ingest_ttbl.matches_raw` | 578 | 16 MB |
-| `ingest_ttbl.gamedays_raw` | 120 | 6632 kB |
-| `ingest_ttbl.ingest_runs` | 1,197 | 472 kB |
-| `ingest_ttbl.gameday_targets` | 120 | 80 kB |
+| `ingest_ttbl.players_raw` | 693 | 45 MB |
+| `ingest_ttbl.matches_raw` | 641 | 18 MB |
+| `ingest_ttbl.gamedays_raw` | 140 | 9280 kB |
+| `ingest_ttbl.ingest_runs` | 1,618 | 608 kB |
+| `ingest_ttbl.gameday_targets` | 140 | 104 kB |
 | `ingest_ttbl_damen.matches_raw` | 391 | 2280 kB |
 | `ingest_ttbl_damen.groups_raw` | 41 | 224 kB |
 | `ingest_ttbl_damen.ingest_runs` | 434 | 208 kB |
@@ -138,11 +138,11 @@
 | `ingest_wtt.event_sponsors_raw` | 2,846 | 904 kB |
 | `ingest_wtt.events_unpacked` | 2,972 | 840 kB |
 | `ingest_wtt.events_by_year_raw` | 102 | 632 kB |
-| `intermediate_ttbl.int_ttbl_senior_singles` | 2,134 | 1360 kB |
-| `intermediate_ttbl.int_ttbl_senior_singles_games` | 8,284 | 1128 kB |
-| `intermediate_ttbl.int_ttbl_player_id_map` | 379 | 136 kB |
-| `intermediate_ttbl.int_ttbl_players` | 156 | 136 kB |
-| `intermediate_ttbl.int_ttbl_player_identity` | 156 | 40 kB |
+| `intermediate_ttbl.int_ttbl_senior_singles` | 2,359 | 1576 kB |
+| `intermediate_ttbl.int_ttbl_senior_singles_games` | 9,140 | 1448 kB |
+| `intermediate_ttbl.int_ttbl_player_id_map` | 693 | 264 kB |
+| `intermediate_ttbl.int_ttbl_players` | 196 | 136 kB |
+| `intermediate_ttbl.int_ttbl_player_identity` | 196 | 40 kB |
 | `intermediate_ttbl_damen.int_ttbl_damen_senior_singles_games` | 8,943 | 1216 kB |
 | `intermediate_ttbl_damen.int_ttbl_damen_senior_singles` | 2,350 | 1088 kB |
 | `intermediate_ttbl_damen.int_ttbl_damen_player_identity` | 188 | 40 kB |
@@ -152,11 +152,11 @@
 | `intermediate_wtt.int_wtt_senior_singles` | 34,692 | 10 MB |
 | `intermediate_wtt.int_event_equipment_sponsors` | 422 | 40 kB |
 | `marts.mart_metadata` | 1 | 8192 bytes |
-| `marts_ttbl.dim_matches` | 2,720 | 1344 kB |
-| `marts_ttbl.fct_senior_singles_matches` | 2,134 | 1280 kB |
-| `marts_ttbl.fct_senior_singles_games` | 8,284 | 728 kB |
-| `marts_ttbl.dim_players` | 156 | 136 kB |
-| `marts_ttbl.dim_events` | 5 | 16 kB |
+| `marts_ttbl.dim_matches` | 3,022 | 1496 kB |
+| `marts_ttbl.fct_senior_singles_matches` | 2,359 | 1328 kB |
+| `marts_ttbl.fct_senior_singles_games` | 9,140 | 808 kB |
+| `marts_ttbl.dim_players` | 196 | 136 kB |
+| `marts_ttbl.dim_events` | 10 | 16 kB |
 | `marts_ttbl_damen.dim_matches` | 3,555 | 1664 kB |
 | `marts_ttbl_damen.fct_senior_singles_matches` | 2,350 | 1216 kB |
 | `marts_ttbl_damen.fct_senior_singles_games` | 8,943 | 784 kB |
@@ -168,9 +168,9 @@
 | `marts_wtt.fct_senior_singles_games` | 135,101 | 11 MB |
 | `marts_wtt.dim_players` | 6,469 | 1064 kB |
 | `marts_wtt.dim_events` | 2,970 | 520 kB |
-| `seeds.player_profile_overrides` | 3,720 | 304 kB |
+| `seeds.player_profile_overrides` | 3,762 | 304 kB |
+| `seeds.player_identity_overrides` | 190 | 64 kB |
 | `seeds.event_sponsors_manual` | 245 | 56 kB |
-| `seeds.player_identity_overrides` | 153 | 56 kB |
 | `seeds.match_score_overrides` | 45 | 48 kB |
 | `seeds.action_types` | 23 | 16 kB |
 | `seeds.iso3_to_ioc_country_codes` | 37 | 16 kB |
@@ -180,12 +180,12 @@
 | `seeds.sponsor_domains` | 17 | 16 kB |
 | `seeds.ttbl_damen_match_score_overrides` | 39 | 16 kB |
 | `seeds.ttbl_match_score_overrides` | 16 | 16 kB |
-| `staging_ttbl.stg_ttbl__scoring_updates` | 155,189 | 51 MB |
-| `staging_ttbl.stg_ttbl__sets` | 9,011 | 1288 kB |
-| `staging_ttbl.stg_ttbl__rubbers` | 2,720 | 1120 kB |
-| `staging_ttbl.stg_ttbl__ties` | 656 | 1032 kB |
-| `staging_ttbl.stg_ttbl__players` | 379 | 264 kB |
-| `staging_ttbl.stg_ttbl__teams` | 59 | 40 kB |
+| `staging_ttbl.stg_ttbl__scoring_updates` | 174,206 | 62 MB |
+| `staging_ttbl.stg_ttbl__sets` | 9,935 | 1664 kB |
+| `staging_ttbl.stg_ttbl__rubbers` | 3,022 | 1320 kB |
+| `staging_ttbl.stg_ttbl__ties` | 721 | 1032 kB |
+| `staging_ttbl.stg_ttbl__players` | 693 | 520 kB |
+| `staging_ttbl.stg_ttbl__teams` | 194 | 136 kB |
 | `staging_ttbl_damen.stg_ttbl_damen__sets` | 11,579 | 1648 kB |
 | `staging_ttbl_damen.stg_ttbl_damen__rubbers` | 3,555 | 936 kB |
 | `staging_ttbl_damen.stg_ttbl_damen__players` | 535 | 136 kB |

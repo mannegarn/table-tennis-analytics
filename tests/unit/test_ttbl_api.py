@@ -169,6 +169,45 @@ async def test_fetch_schedule_page_rejects_empty_season() -> None:
     async with TtblClient(settings=_settings()) as client:
         with pytest.raises(ValueError, match="Invalid season path segment"):
             await client.fetch_schedule_page("")
+        with pytest.raises(ValueError, match="Invalid TTBL competition"):
+            await client.fetch_schedule_page(competition="cup")
+
+
+async def test_fetch_schedule_and_gameday_route_pokal_competition() -> None:
+    pokal_html = _html_with_next_data(
+        {"buildId": "b-pokal", "props": {"pageProps": {}}}
+    )
+    pokal_gd = {"pageProps": {"selectedGameday": {"index": 4}, "matches": []}}
+    seen_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        if request.url.path.startswith("/en/pokal/gameschedule/"):
+            return httpx.Response(200, content=pokal_html)
+        if (
+            request.url.path
+            == "/_next/data/b-pokal/en/pokal/gameschedule/2025-2026/4/all.json"
+        ):
+            return httpx.Response(200, json=pokal_gd)
+        return httpx.Response(404)
+
+    async with TtblClient(
+        settings=_settings(), transport=httpx.MockTransport(handler)
+    ) as client:
+        cur = await client.fetch_schedule_page(competition="pokal")
+        season = await client.fetch_schedule_page("2025-2026", competition="pokal")
+        gd = await client.fetch_gameday("b-pokal", "2025-2026", 4, competition="pokal")
+        with pytest.raises(ValueError, match="Invalid TTBL competition"):
+            await client.fetch_gameday("b-pokal", "2025-2026", 4, competition="cup")
+
+    assert seen_paths == [
+        "/en/pokal/gameschedule/current/current/all",
+        "/en/pokal/gameschedule/2025-2026/current/all",
+        "/_next/data/b-pokal/en/pokal/gameschedule/2025-2026/4/all.json",
+    ]
+    assert cur.data["buildId"] == "b-pokal"
+    assert season.data["buildId"] == "b-pokal"
+    assert gd.data == pokal_gd
 
 
 # --- buildId bootstrap & caching --------------------------------------------

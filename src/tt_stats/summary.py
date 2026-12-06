@@ -419,9 +419,21 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             (SELECT MIN(season) FROM ingest_ttbl.gameday_targets) AS min_season,
             (SELECT MAX(season) FROM ingest_ttbl.gameday_targets) AS max_season,
             (SELECT COUNT(*) FROM ingest_ttbl.gameday_targets) AS gameday_targets,
+            (SELECT COUNT(*) FROM ingest_ttbl.gameday_targets
+             WHERE competition = 'bundesliga') AS bundesliga_gameday_targets,
+            (SELECT COUNT(*) FROM ingest_ttbl.gameday_targets
+             WHERE competition = 'pokal') AS pokal_gameday_targets,
             (SELECT COUNT(*) FROM ingest_ttbl.gamedays_raw) AS gamedays_fetched,
+            (SELECT COUNT(*) FROM ingest_ttbl.gamedays_raw
+             WHERE competition = 'bundesliga') AS bundesliga_gamedays_fetched,
+            (SELECT COUNT(*) FROM ingest_ttbl.gamedays_raw
+             WHERE competition = 'pokal') AS pokal_gamedays_fetched,
             (SELECT COUNT(*) FROM ingest_ttbl.gamedays_pending) AS gamedays_pending,
             (SELECT COUNT(*) FROM ingest_ttbl.matches_raw) AS matches_fetched,
+            (SELECT COUNT(*) FROM ingest_ttbl.matches_raw
+             WHERE competition = 'bundesliga') AS bundesliga_matches_fetched,
+            (SELECT COUNT(*) FROM ingest_ttbl.matches_raw
+             WHERE competition = 'pokal') AS pokal_matches_fetched,
             (SELECT COUNT(*) FROM ingest_ttbl.matches_pending) AS matches_pending,
             (SELECT COUNT(*) FROM ingest_ttbl.players_raw) AS players_fetched,
             (SELECT COUNT(*) FROM ingest_ttbl.players_pending) AS players_pending
@@ -782,8 +794,14 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
     # TTBL Ingestion Coverage
     seasons_discovered = int(ttbl_stats.get("seasons_discovered", 0))
     gameday_targets = int(ttbl_stats.get("gameday_targets", 0))
+    bundesliga_gameday_targets = int(ttbl_stats.get("bundesliga_gameday_targets", 0))
+    pokal_gameday_targets = int(ttbl_stats.get("pokal_gameday_targets", 0))
     gamedays_fetched = int(ttbl_stats.get("gamedays_fetched", 0))
+    bundesliga_gamedays_fetched = int(ttbl_stats.get("bundesliga_gamedays_fetched", 0))
+    pokal_gamedays_fetched = int(ttbl_stats.get("pokal_gamedays_fetched", 0))
     matches_fetched_ttbl = int(ttbl_stats.get("matches_fetched", 0))
+    bundesliga_matches_fetched = int(ttbl_stats.get("bundesliga_matches_fetched", 0))
+    pokal_matches_fetched = int(ttbl_stats.get("pokal_matches_fetched", 0))
     players_fetched_ttbl = int(ttbl_stats.get("players_fetched", 0))
     min_season = ttbl_stats.get("min_season")
     max_season = ttbl_stats.get("max_season")
@@ -799,12 +817,22 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         [
             "Gameday targets -> schedule fetched",
             f"{_fmt_int(gamedays_fetched)} / {_fmt_int(gameday_targets)}",
-            f"{_fmt_int(ttbl_stats.get('gamedays_pending'))} pending",
+            (
+                f"{_fmt_int(ttbl_stats.get('gamedays_pending'))} pending "
+                f"(Bundesliga {_fmt_int(bundesliga_gamedays_fetched)}/"
+                f"{_fmt_int(bundesliga_gameday_targets)}, "
+                f"Pokal {_fmt_int(pokal_gamedays_fetched)}/"
+                f"{_fmt_int(pokal_gameday_targets)})"
+            ),
         ],
         [
             "Finished ties -> matches fetched",
             _fmt_int(matches_fetched_ttbl),
-            f"{_fmt_int(ttbl_stats.get('matches_pending'))} pending",
+            (
+                f"{_fmt_int(ttbl_stats.get('matches_pending'))} pending "
+                f"(Bundesliga {_fmt_int(bundesliga_matches_fetched)}, "
+                f"Pokal {_fmt_int(pokal_matches_fetched)})"
+            ),
         ],
         [
             "Seen league players -> profiles fetched",

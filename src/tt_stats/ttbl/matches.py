@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from tt_stats.core.clients.ttbl_api import TtblClient
+from tt_stats.core.clients.ttbl_routes import validate_ttbl_competition
 from tt_stats.core.collector import (
     Checked,
     Endpoint,
@@ -23,19 +24,27 @@ if TYPE_CHECKING:
 
     from tt_stats.core.config import Settings
 
-#: Newest season first, then ascending gameday and deterministic match ID.
+#: Newest season first, then competition, ascending gameday, and match ID.
 _PENDING_MATCHES_SQL = """
 SELECT
     p.match_id,
+    p.competition,
     p.season,
     p.gameday_index,
     p.match_state,
     p.reason
 FROM ingest_ttbl.matches_pending AS p
-WHERE %(seasons)s::text[] IS NULL
-   OR p.season = ANY(%(seasons)s::text[])
+WHERE (
+    %(seasons)s::text[] IS NULL
+    OR p.season = ANY(%(seasons)s::text[])
+)
+  AND (
+    %(competition)s::text IS NULL
+    OR p.competition = %(competition)s::text
+)
 ORDER BY
     p.season DESC,
+    p.competition ASC,
     p.gameday_index ASC,
     p.match_id ASC;
 """
@@ -46,11 +55,18 @@ def pending_matches(
     limit: int | None = None,
     *,
     seasons: Sequence[str] | None = None,
+    competition: str | None = None,
 ) -> list[tuple[MatchKey, str]]:
     """Return ``(MatchKey, reason)`` pairs pending collection."""
+    validated_comp = (
+        validate_ttbl_competition(competition) if competition is not None else None
+    )
     rows = connection.execute(
         _PENDING_MATCHES_SQL,
-        {"seasons": list(seasons) if seasons is not None else None},
+        {
+            "seasons": list(seasons) if seasons is not None else None,
+            "competition": validated_comp,
+        },
     ).fetchall()
     queue = [
         (
@@ -59,6 +75,7 @@ def pending_matches(
                 season=str(row["season"]),
                 gameday_index=int(row["gameday_index"]),
                 match_state=str(row["match_state"]),
+                competition=str(row["competition"]),
             ),
             str(row["reason"]),
         )

@@ -65,6 +65,13 @@ models:
         data_tests:
           - not_null
           - unique
+      - name: league
+        description: TTBL competition label on the player profile (Bundesliga or Pokal).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Bundesliga", "Pokal"]
       - name: resolved_league_player_id
         description: Canonical player.id returned by ttbl.de (differs when merged upstream).
         data_tests:
@@ -211,6 +218,17 @@ models:
               arguments:
                 to: ref('stg_ttbl__ties')
                 field: match_id
+      - name: competition
+        description: TTBL competition discriminator (bundesliga or pokal).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["bundesliga", "pokal"]
+      - name: source_event_id
+        description: Event natural key (season for bundesliga, season || ':pokal' for pokal).
+        data_tests:
+          - not_null
       - name: season
         description: Season label (e.g. 2025-2026).
         data_tests:
@@ -377,23 +395,34 @@ models:
         data_tests:
           - not_null
           - unique
+      - name: competition
+        description: TTBL competition discriminator (bundesliga or pokal).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["bundesliga", "pokal"]
+      - name: source_event_id
+        description: Event natural key (season for bundesliga, season || ':pokal' for pokal).
+        data_tests:
+          - not_null
       - name: season
         description: Season label (e.g. 2026-2027).
         data_tests:
           - not_null
       - name: gameday_index
-        description: Integer gameday index (1..24).
+        description: Integer gameday index (1..24 for Bundesliga, 1..4 for Pokal).
         data_tests:
           - not_null
       - name: gameday_name
-        description: Upstream gameday name (e.g. '1. Spieltag', 'Play-offs').
+        description: Upstream gameday name (e.g. '1. Spieltag', 'Play-offs', 'Achtelfinale').
       - name: gameday_type
-        description: Stage type of the gameday (Normal, SemiFinals, or Finals).
+        description: Stage type of the gameday (Normal, RoundOf16, QuarterFinals, SemiFinals, or Finals).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["Normal", "SemiFinals", "Finals"]
+                values: ["Normal", "RoundOf16", "QuarterFinals", "SemiFinals", "Finals"]
       - name: match_state
         description: Current tie state (Finished or Inactive).
         data_tests:
@@ -569,6 +598,17 @@ models:
               arguments:
                 to: ref('stg_ttbl__ties')
                 field: match_id
+      - name: competition
+        description: TTBL competition discriminator carried from stg_ttbl__rubbers.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["bundesliga", "pokal"]
+      - name: source_event_id
+        description: Event natural key carried from stg_ttbl__rubbers.
+        data_tests:
+          - not_null
       - name: season
         description: Season label carried from stg_ttbl__rubbers.
         data_tests:
@@ -645,6 +685,17 @@ models:
               arguments:
                 to: ref('stg_ttbl__ties')
                 field: match_id
+      - name: competition
+        description: TTBL competition discriminator carried from stg_ttbl__rubbers.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["bundesliga", "pokal"]
+      - name: source_event_id
+        description: Event natural key carried from stg_ttbl__rubbers.
+        data_tests:
+          - not_null
       - name: season
         description: Season label carried from stg_ttbl__rubbers.
         data_tests:

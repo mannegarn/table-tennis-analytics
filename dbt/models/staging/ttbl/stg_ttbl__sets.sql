@@ -8,6 +8,8 @@
 select
     r.rubber_id,
     r.match_id,
+    r.competition,
+    r.source_event_id,
     r.season,
     r.gameday_index,
     r.rubber_index,

@@ -3,11 +3,12 @@ version: 2
 models:
   - name: ttbl__dim_events
     description: >
-      TTBL season-level events dimension (1 row per TTBL season, 2022-2023
-      through 2026-2027), mirroring marts_wtt.dim_events for unified marts.
+      TTBL competition-season events dimension (1 row per Men's 1. Bundesliga
+      season and 1 row per DTTB-Pokal Herren season, 2022-2023 through
+      2026-2027), mirroring marts_wtt.dim_events for unified marts.
     columns:
       - name: event_sk
-        description: Deterministic 60-bit surrogate key hashed from 'ttbl' and season.
+        description: Deterministic 60-bit surrogate key hashed from 'ttbl' and source_event_id.
         data_tests:
           - unique
           - not_null
@@ -19,28 +20,28 @@ models:
               arguments:
                 values: ["ttbl"]
       - name: source_event_id
-        description: Natural TTBL season identifier (e.g. 2024-2025).
+        description: Natural TTBL event identifier (season for Bundesliga, season || ':pokal' for Pokal).
         data_tests:
           - unique
           - not_null
       - name: event_name
-        description: Display name for the TTBL season (e.g. 'TTBL 2024-2025').
+        description: Display name for the TTBL event (e.g. 'TTBL 2024-2025' or 'DTTB-Pokal Herren 2024-2025').
         data_tests:
           - not_null
       - name: event_type
-        description: Competition category ('National League').
+        description: Competition category ('National League' or 'National Cup').
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["National League"]
+                values: ["National League", "National Cup"]
       - name: event_tier_name
-        description: League division tier ('1. Bundesliga').
+        description: Competition tier ('1. Bundesliga' or 'DTTB-Pokal Herren').
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["1. Bundesliga"]
+                values: ["1. Bundesliga", "DTTB-Pokal Herren"]
       - name: event_year
         description: Calendar start year of the season (e.g. 2024 for 2024-2025).
         data_tests:
@@ -93,9 +94,9 @@ models:
 
   - name: ttbl__dim_players
     description: >
-      TTBL players dimension (1 row per compiled TTBL human, 156 rows), keyed on
-      unified player_sk (matching WTT player_sk when reconciled to ittf_id, else
-      TTBL source_player_sk).
+      TTBL players dimension (1 row per compiled TTBL human across Bundesliga
+      and DTTB-Pokal Herren), keyed on unified player_sk (matching WTT player_sk
+      when reconciled to ittf_id, else TTBL source_player_sk).
     columns:
       - name: player_sk
         description: Unified deterministic 60-bit player surrogate key (primary key).
@@ -222,7 +223,7 @@ models:
       and doubles, Finished and Inactive), mirroring marts_wtt.dim_matches.
     columns:
       - name: match_sk
-        description: Deterministic 60-bit surrogate key hashed from ('ttbl', season, rubber_id).
+        description: Deterministic 60-bit surrogate key hashed from ('ttbl', source_event_id, rubber_id).
         data_tests:
           - unique
           - not_null
@@ -242,7 +243,7 @@ models:
               arguments:
                 values: ["ttbl"]
       - name: source_event_id
-        description: TTBL season identifier (e.g. 2024-2025).
+        description: Natural TTBL event identifier (season for Bundesliga, season || ':pokal' for Pokal).
         data_tests:
           - not_null
       - name: document_code
@@ -287,16 +288,16 @@ models:
               arguments:
                 values: ["senior"]
       - name: raw_round_token
-        description: Normalized raw round token (GD01..GD22, SFNL, FNL-).
+        description: Normalized raw round token (GD01..GD22, 8FNL, QFNL, SFNL, FNL-).
         data_tests:
           - not_null
       - name: round_code
-        description: Canonical round code (LEAGUE, SF, or F).
+        description: Canonical round code (LEAGUE, R16, QF, SF, or F).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["LEAGUE", "SF", "F"]
+                values: ["LEAGUE", "R16", "QF", "SF", "F"]
       - name: round_stage
         description: Canonical round stage (league or knockout).
         data_tests:
@@ -305,7 +306,7 @@ models:
               arguments:
                 values: ["league", "knockout"]
       - name: round_order
-        description: Numeric progression order (20, 80, 90).
+        description: Numeric progression order (20, 60, 70, 80, 90).
         data_tests:
           - not_null
       - name: start_date_utc
@@ -326,8 +327,9 @@ models:
 
   - name: ttbl__fct_senior_singles_matches
     description: >
-      Clean TTBL senior singles match fact table (1 row per Finished singles rubber,
-      2,134 rows), mirroring marts_wtt.fct_senior_singles_matches per ADR 0013.
+      Clean TTBL senior singles match fact table (1 row per Finished singles rubber
+      across Bundesliga and DTTB-Pokal Herren), mirroring
+      marts_wtt.fct_senior_singles_matches per ADR 0013.
     columns:
       - name: match_sk
         description: Foreign key to ttbl__dim_matches.match_sk (primary key).
@@ -414,8 +416,9 @@ models:
 
   - name: ttbl__fct_senior_singles_games
     description: >
-      Clean TTBL senior singles per-set fact table (1 row per played set, 8,284 rows),
-      mirroring marts_wtt.fct_senior_singles_games per ADR 0013.
+      Clean TTBL senior singles per-set fact table (1 row per played set across
+      Bundesliga and DTTB-Pokal Herren), mirroring
+      marts_wtt.fct_senior_singles_games per ADR 0013.
     columns:
       - name: match_sk
         description: Foreign key to ttbl__fct_senior_singles_matches.match_sk.

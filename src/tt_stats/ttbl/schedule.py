@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from tt_stats.core.clients.http import ApiRequestError
 from tt_stats.core.clients.ttbl_api import TtblClient
+from tt_stats.core.clients.ttbl_routes import validate_ttbl_competition
 from tt_stats.core.collector import (
     Checked,
     Endpoint,
@@ -27,18 +28,26 @@ if TYPE_CHECKING:
     from tt_stats.core.collector import FetchSummary
     from tt_stats.core.config import Settings
 
-#: Current season first, then newest season, then ascending gameday index.
+#: Current season first, then newest season, competition, and ascending gameday index.
 _PENDING_GAMEDAYS_SQL = """
 SELECT
+    p.competition,
     p.season,
     p.gameday_index,
     p.reason
 FROM ingest_ttbl.gamedays_pending AS p
-WHERE %(seasons)s::text[] IS NULL
-   OR p.season = ANY(%(seasons)s::text[])
+WHERE (
+    %(seasons)s::text[] IS NULL
+    OR p.season = ANY(%(seasons)s::text[])
+)
+  AND (
+    %(competition)s::text IS NULL
+    OR p.competition = %(competition)s::text
+)
 ORDER BY
     (p.reason = 'current') DESC,
     p.season DESC,
+    p.competition ASC,
     p.gameday_index ASC;
 """
 
@@ -48,14 +57,28 @@ def pending_gamedays(
     limit: int | None = None,
     *,
     seasons: Sequence[str] | None = None,
+    competition: str | None = None,
 ) -> list[tuple[GamedayKey, str]]:
     """Return ``(GamedayKey, reason)`` pairs pending collection."""
+    validated_comp = (
+        validate_ttbl_competition(competition) if competition is not None else None
+    )
     rows = connection.execute(
         _PENDING_GAMEDAYS_SQL,
-        {"seasons": list(seasons) if seasons is not None else None},
+        {
+            "seasons": list(seasons) if seasons is not None else None,
+            "competition": validated_comp,
+        },
     ).fetchall()
     queue = [
-        (GamedayKey(str(row["season"]), int(row["gameday_index"])), str(row["reason"]))
+        (
+            GamedayKey(
+                str(row["season"]),
+                int(row["gameday_index"]),
+                competition=str(row["competition"]),
+            ),
+            str(row["reason"]),
+        )
         for row in rows
     ]
     return queue[:limit]
@@ -100,7 +123,12 @@ def check_payload(key: GamedayKey, payload: object) -> Checked:
 async def _fetch_gameday(client: TtblClient, key: GamedayKey) -> ApiResponse:
     build_id = await client.get_build_id()
     try:
-        return await client.fetch_gameday(build_id, key.season, key.gameday_index)
+        return await client.fetch_gameday(
+            build_id,
+            key.season,
+            key.gameday_index,
+            competition=key.competition,
+        )
     except ApiRequestError as error:
         if error.status_code != 404:
             raise
@@ -109,7 +137,12 @@ async def _fetch_gameday(client: TtblClient, key: GamedayKey) -> ApiResponse:
         fresh_build_id = await client.refresh_build_id(failed_build_id=build_id)
         if fresh_build_id == build_id:
             raise
-        return await client.fetch_gameday(fresh_build_id, key.season, key.gameday_index)
+        return await client.fetch_gameday(
+            fresh_build_id,
+            key.season,
+            key.gameday_index,
+            competition=key.competition,
+        )
 
 
 GAMEDAYS = Endpoint[GamedayKey, TtblClient](

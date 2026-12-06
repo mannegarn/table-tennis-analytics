@@ -1,6 +1,6 @@
 # Database & Multi-Source Warehouse Design
 
-This document describes the schema layout, surrogate keys, match data rules, and how sources are combined. Current sources are **WTT + ITTF enrichment + German TTBL (Men's 1. Bundesliga) + German 1. Bundesliga Damen & DTTB-Pokal Damen (`ttbl_damen`)**, and every mart is ready for future national/team leagues (France Pro A, Japan T.League, Poland Superliga, MLTT).
+This document describes the schema layout, surrogate keys, match data rules, and how sources are combined. Current sources are **WTT + ITTF enrichment + German TTBL (Men's 1. Bundesliga & DTTB-Pokal Herren) + German 1. Bundesliga Damen & DTTB-Pokal Damen (`ttbl_damen`)**, and every mart is ready for future national/team leagues (France Pro A, Japan T.League, Poland Superliga, MLTT).
 
 The reasons for big choices are in [`docs/adr/`](adr/README.md). If this document and the code disagree, check which is right before changing either.
 
@@ -99,7 +99,7 @@ National leagues (such as German TTBL) include players without an `ittf_id` and 
 - **Name collisions & duplicate ITTF IDs (`assert_wtt_dim_players_name_collisions`)**: 11 exact `(player_name, country_code)` collisions are surfaced as a dbt warning in `marts_wtt.dim_players`:
   - **7 distinct-player groups (different DOBs)**: `LEE Yubin`, `LEE Daeun` (3 rows), `LEE Junho` (KOR); `Juan GONZALEZ`, `Boris VILLAVICENCIO` (ECU); `Francisco LOPEZ` (VEN); `Sara STOJANOVSKA` (MKD).
   - **4 likely duplicate ITTF IDs (left unmerged for now; ITTF site heavily rate-limits manual ID lookups)**: `Anja HANDEN` (SWE: `202486`, `218792`, matching DOB), `Luca KUMAHARA` (BRA: `113418` F / `206781` M, matching DOB), `Natalia PARTYKA` (POL: `107177`, `214830`, matching DOB), and `Merve DEMIR` (TUR: `131677` vs `217412`, possible DD/MM swap in DOB).
-- TTBL profiles often include a date of birth. Of 156 TTBL players, 80 match by `exact_name_country_dob`, 38 by `manual_override`, and 38 stay `source_only`. A league without birth dates (`ttbl_damen`) gets no automatic matches: name and country only suggest a pair, and each one is confirmed in `player_identity_overrides.csv` (with `target_ittf_id = 'NONE'` as a `manual_block` sentinel). Of 188 `ttbl_damen` players (league + cup), 88 match by `manual_override` and 100 stay `source_only`.
+- TTBL profiles often include a date of birth. Of 196 TTBL players (1. Bundesliga + DTTB-Pokal Herren), 90 match by `exact_name_country_dob`, 49 by `manual_override`, and 57 stay `source_only`. A league without birth dates (`ttbl_damen`) gets no automatic matches: name and country only suggest a pair, and each one is confirmed in `player_identity_overrides.csv` (with `target_ittf_id = 'NONE'` as a `manual_block` sentinel). Of 188 `ttbl_damen` players (league + cup), 88 match by `manual_override` and 100 stay `source_only`.
 - Expect romanisation variants (`Yun-Ju` / `Yunju`), family-name-first ordering, accents, players changing association, and married-name changes.
 - Use `pg_trgm` (already installed) to **suggest** candidate pairs for the overrides CSV, never to merge automatically.
 - 3,538 of 6,469 players in `marts_wtt.dim_players` have no row in `ingest_ittf.ittf_player_profiles`. For many of them `hand`, `grip` and `style` are NULL because no source has the value.
@@ -304,7 +304,7 @@ The overall score is `"<games>-<games>"`, sometimes followed by a suffix. `dbt/s
 
 | Suffix | `result_type` | WTT rows | TTBL rows | Notes |
 |---|---|---|---|---|
-| *(none)* | `played` | 34,136 | 2,124 | Normal result |
+| *(none)* | `played` | 34,210 | 2,349 | Normal result |
 | *(none)* | `draw` | 31 | 0 | Fixed-games format that ended level. Rating eligible, no winner |
 | `WO` | `walkover` | 359 | 4 | Upstream fabricates `11-0,11-0,11-0` game scores |
 | `INJ` | `injury` | 78 | 0 | Mixed: some real partial scores, some fabricated `11-0` |
@@ -313,7 +313,7 @@ The overall score is `"<games>-<games>"`, sometimes followed by a suffix. `dbt/s
 | `DNS` | `did_not_start` | 1 | 0 | Player never started |
 | *(none, `0-0`)* | `no_score` | 0 | 0 | `OFFICIAL` but `0-0`. No usable result |
 
-Row counts are from `marts_wtt` and `marts_ttbl` `fct_senior_singles_matches` (34,618 and 2,134 rows).
+Row counts are from `marts_wtt` and `marts_ttbl` `fct_senior_singles_matches` (34,692 and 2,359 rows).
 
 **All default results stay in `fct_senior_singles_matches`** so they can be analysed (who receives or causes the most walkovers, injuries, retirements and disqualifications). Columns:
 

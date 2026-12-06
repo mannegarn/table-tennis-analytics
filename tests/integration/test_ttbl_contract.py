@@ -27,13 +27,14 @@ def _live_api_enabled() -> bool:
     return os.getenv("TEST_API") == "1"
 
 
-def test_live_ttbl_schedule_matches_the_contract() -> None:
+@pytest.mark.parametrize("competition", ["bundesliga", "pokal"])
+def test_live_ttbl_schedule_matches_the_contract(competition: str) -> None:
     if not _live_api_enabled():
         pytest.skip("set TEST_API=1 (or TT_LIVE_API_TESTS=1) to call the live TTBL API")
 
     async def fetch() -> ApiResponse:
         async with TtblClient() as client:
-            return await client.fetch_schedule_page()
+            return await client.fetch_schedule_page(competition=competition)
 
     response = asyncio.run(fetch())
 
@@ -55,6 +56,8 @@ def test_live_ttbl_schedule_matches_the_contract() -> None:
         response.data,
         season=current_season,
         is_current_season=True,
+        competition=competition,
     )
     assert len(gamedays) > 0
     assert gamedays[0].gameday_index >= 1
+    assert gamedays[0].competition == competition

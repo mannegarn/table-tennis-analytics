@@ -3,10 +3,12 @@
     post_hook="analyze {{ this }}",
 ) }}
 
--- Extract TTBL clubs and their season team records from gamedays_raw.tableTeams.
--- Deduplicates across gamedays per season, preferring rows with non-empty adressPlace.
+-- Extract TTBL clubs and their season team records from gamedays_raw
+-- (pageProps.tableTeams for Bundesliga, pageProps.teams for Pokal).
+-- Deduplicates across gamedays per season, preferring Bundesliga rows and non-empty adressPlace.
 with gameday_teams as (
     select
+        g.competition,
         g.season,
         g.gameday_index,
         g.fetched_at,
@@ -37,6 +39,11 @@ with gameday_teams as (
             case
                 when jsonb_typeof(g.payload -> 'pageProps' -> 'tableTeams') = 'array'
                     then g.payload -> 'pageProps' -> 'tableTeams'
+                else '[]'::jsonb
+            end
+            || case
+                when jsonb_typeof(g.payload -> 'pageProps' -> 'teams') = 'array'
+                    then g.payload -> 'pageProps' -> 'teams'
                 else '[]'::jsonb
             end
         ) as t (value)
@@ -108,6 +115,7 @@ select distinct on (gt.league_team_id)
 from gameday_teams as gt
 order by
     gt.league_team_id asc,
+    (gt.competition = 'bundesliga') desc,
     (gt.adress_place is null) asc,
     gt.gameday_index desc,
     gt.fetched_at desc

@@ -11,6 +11,8 @@ with eligible_rubbers as (
     select
         r.rubber_id,
         r.match_id,
+        r.competition,
+        r.source_event_id,
         r.season,
         r.gameday_index,
         r.rubber_index,
@@ -38,6 +40,8 @@ override_games as (
     select
         e.rubber_id,
         e.match_id,
+        e.competition,
+        e.source_event_id,
         e.season,
         e.gameday_index,
         e.rubber_index,
@@ -60,6 +64,8 @@ upstream_games as (
     select
         e.rubber_id,
         e.match_id,
+        e.competition,
+        e.source_event_id,
         e.season,
         e.gameday_index,
         e.rubber_index,
@@ -93,6 +99,8 @@ all_games as (
 select
     rubber_id,
     match_id,
+    competition,
+    source_event_id,
     season,
     gameday_index,
     rubber_index,

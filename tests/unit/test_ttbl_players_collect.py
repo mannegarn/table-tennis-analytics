@@ -60,6 +60,11 @@ def test_check_payload_validates_player_and_rejects_redirect() -> None:
     ok = check_payload(key, _sample_player_payload("lp-1"))
     assert (ok.received_count, ok.error) == (1, None)
 
+    pokal_payload = _sample_player_payload("lp-pokal-1", "perm-shared")
+    pokal_payload["pageProps"]["player"]["league"] = "Pokal"
+    pokal_ok = check_payload(PlayerKey("lp-pokal-1", "2025-2026"), pokal_payload)
+    assert (pokal_ok.received_count, pokal_ok.error) == (1, None)
+
     with pytest.raises(PayloadShapeError, match="expected player JSON object"):
         check_payload(key, ["not-a-dict"])
 

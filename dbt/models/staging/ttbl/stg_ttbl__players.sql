@@ -11,6 +11,7 @@ with unpacked as (
         r.league_player_id,
         r.season,
         r.fetched_at,
+        coalesce(nullif(btrim(pl.league), ''), 'Bundesliga') as league,
         nullif(btrim(pl.id), '') as resolved_league_player_id,
         coalesce(
             nullif(btrim(sp.id), ''),
@@ -69,6 +70,7 @@ with unpacked as (
         )
             as pl (
                 id text,
+                league text,
                 "seasonPlayerId" text,
                 "leagueTeamId" text,
                 rank integer,
@@ -143,6 +145,7 @@ with unpacked as (
 
 select
     u.league_player_id,
+    u.league,
     u.resolved_league_player_id,
     (u.league_player_id <> u.resolved_league_player_id) as is_redirected_profile,
     u.season_player_id,

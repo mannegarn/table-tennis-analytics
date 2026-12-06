@@ -23,6 +23,8 @@ base as (
     select
         r.rubber_id,
         r.match_id,
+        r.competition,
+        r.source_event_id,
         r.season,
         r.gameday_index,
         r.rubber_index as rubber_number,
@@ -31,20 +33,93 @@ base as (
         t.gameday_name,
         t.gameday_type,
         case
+            when t.competition = 'pokal'
+                then
+                    case
+                        when
+                            t.gameday_type = 'RoundOf16'
+                            or lower(coalesce(t.gameday_name, '')) like '%achtelfinale%'
+                            then '8FNL'
+                        when
+                            t.gameday_type = 'QuarterFinals'
+                            or lower(coalesce(t.gameday_name, '')) like '%viertelfinale%'
+                            then 'QFNL'
+                        when
+                            t.gameday_type = 'SemiFinals'
+                            or lower(coalesce(t.gameday_name, '')) like '%halbfinale%'
+                            then 'SFNL'
+                        when
+                            t.gameday_type = 'Finals'
+                            or lower(coalesce(t.gameday_name, '')) like '%finale%'
+                            then 'FNL-'
+                        when r.gameday_index = 1 then '8FNL'
+                        when r.gameday_index = 2 then 'QFNL'
+                        when r.gameday_index = 3 then 'SFNL'
+                        else 'FNL-'
+                    end
             when t.gameday_type = 'SemiFinals' then 'SFNL'
             when t.gameday_type = 'Finals' then 'FNL-'
             else 'GD' || lpad(r.gameday_index::text, 2, '0')
         end as raw_round_token,
         case
+            when t.competition = 'pokal'
+                then
+                    case
+                        when
+                            t.gameday_type = 'RoundOf16'
+                            or lower(coalesce(t.gameday_name, '')) like '%achtelfinale%'
+                            then 'R16'
+                        when
+                            t.gameday_type = 'QuarterFinals'
+                            or lower(coalesce(t.gameday_name, '')) like '%viertelfinale%'
+                            then 'QF'
+                        when
+                            t.gameday_type = 'SemiFinals'
+                            or lower(coalesce(t.gameday_name, '')) like '%halbfinale%'
+                            then 'SF'
+                        when
+                            t.gameday_type = 'Finals'
+                            or lower(coalesce(t.gameday_name, '')) like '%finale%'
+                            then 'F'
+                        when r.gameday_index = 1 then 'R16'
+                        when r.gameday_index = 2 then 'QF'
+                        when r.gameday_index = 3 then 'SF'
+                        else 'F'
+                    end
             when t.gameday_type = 'SemiFinals' then 'SF'
             when t.gameday_type = 'Finals' then 'F'
             else 'LEAGUE'
         end as round_code,
         case
+            when t.competition = 'pokal' then 'knockout'
             when t.gameday_type in ('SemiFinals', 'Finals') then 'knockout'
             else 'league'
         end as round_stage,
         case
+            when t.competition = 'pokal'
+                then
+                    case
+                        when
+                            t.gameday_type = 'RoundOf16'
+                            or lower(coalesce(t.gameday_name, '')) like '%achtelfinale%'
+                            then 60::smallint
+                        when
+                            t.gameday_type = 'QuarterFinals'
+                            or lower(coalesce(t.gameday_name, '')) like '%viertelfinale%'
+                            then 70::smallint
+                        when
+                            t.gameday_type = 'SemiFinals'
+                            or lower(coalesce(t.gameday_name, '')) like '%halbfinale%'
+                            then 80::smallint
+                        when
+                            t.gameday_type = 'Finals'
+                            or lower(coalesce(t.gameday_name, '')) like '%finale%'
+                            then 90::smallint
+                        when r.gameday_index = 1 then 60::smallint
+                        when r.gameday_index = 2 then 70::smallint
+                        when r.gameday_index = 3 then 80::smallint
+                        else 90::smallint
+                    end
             when t.gameday_type = 'SemiFinals' then 80::smallint
             when t.gameday_type = 'Finals' then 90::smallint
             else 20::smallint
@@ -172,6 +247,8 @@ classified as (
 select
     rubber_id,
     match_id,
+    competition,
+    source_event_id,
     season,
     gameday_index,
     rubber_number,
