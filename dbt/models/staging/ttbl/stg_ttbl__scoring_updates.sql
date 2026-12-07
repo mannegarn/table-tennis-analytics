@@ -1,9 +1,5 @@
 {{ config(
-    materialized='table',
-    post_hook=[
-        "create index on {{ this }} (rubber_id, sequence_ord)",
-        "analyze {{ this }}",
-    ],
+    materialized='view',
 ) }}
 
 -- Unpack point-by-point and umpire scoringUpdates events for deduplicated rubbers.

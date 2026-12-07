@@ -125,10 +125,11 @@ all_matches as (
 ),
 
 commentary_matches as (
-    select distinct
+    select
         event_id,
         document_code
-    from {{ ref('stg_match_commentary') }}
+    from {{ source('wtt', 'match_commentary_raw') }}
+    where received_count > 0
 )
 
 select

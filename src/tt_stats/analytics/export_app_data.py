@@ -224,40 +224,6 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
         """,
     ),
     ExportQuery(
-        filename="fct_table_type_glicko_match_ratings.parquet",
-        sql="""
-        SELECT
-            match_sk,
-            event_sk,
-            gender_category,
-            table_group,
-            rating_date,
-            rating_seq,
-            p1_player_sk,
-            p2_player_sk,
-            ROUND(p1_pre_rating::numeric, 2)::real AS p1_pre_rating,
-            ROUND(p1_pre_rd::numeric, 2)::real AS p1_pre_rd,
-            ROUND(p1_pre_vol::numeric, 5)::real AS p1_pre_vol,
-            ROUND(p1_post_rating::numeric, 2)::real AS p1_post_rating,
-            ROUND(p1_post_rd::numeric, 2)::real AS p1_post_rd,
-            ROUND(p1_post_vol::numeric, 5)::real AS p1_post_vol,
-            ROUND(p2_pre_rating::numeric, 2)::real AS p2_pre_rating,
-            ROUND(p2_pre_rd::numeric, 2)::real AS p2_pre_rd,
-            ROUND(p2_pre_vol::numeric, 5)::real AS p2_pre_vol,
-            ROUND(p2_post_rating::numeric, 2)::real AS p2_post_rating,
-            ROUND(p2_post_rd::numeric, 2)::real AS p2_post_rd,
-            ROUND(p2_post_vol::numeric, 5)::real AS p2_post_vol,
-            ROUND(p1_expected_win_prob::numeric, 4)::real AS p1_expected_win_prob,
-            p1_actual_score::real AS p1_actual_score
-        FROM analytics.fct_table_type_glicko_match_ratings
-        ORDER BY
-            gender_category ASC,
-            table_group ASC,
-            rating_seq ASC,
-            match_sk ASC
-        """,
-    ),
-    ExportQuery(
         filename="fct_glicko_set_ratings.parquet",
         sql="""
         SELECT

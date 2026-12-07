@@ -2,10 +2,10 @@
 
 -- Surface any future PLAYED TTBL singles rubber that looks like an unlabelled
 -- walkover (11-0,11-0,11-0), trailing retirement (11-x,11-0,11-0), or rapid
--- umpire-tapped 11-0 set (< 45 seconds in stg_ttbl__scoring_updates).
+-- umpire-tapped 11-0 set (< 45 seconds in ttbl__fct_scoring_updates).
 with fast_bagel_rubbers as (
     select
-        u.rubber_id,
+        u.document_code as rubber_id,
         u.set_number,
         extract(
             epoch from (
@@ -13,16 +13,16 @@ with fast_bagel_rubbers as (
                 - min(u.event_ts_utc) filter (where u.event_type = 'Point')
             )
         ) as set_duration_seconds
-    from {{ ref('stg_ttbl__scoring_updates') }} as u
+    from {{ ref('ttbl__fct_scoring_updates') }} as u
     inner join {{ ref('stg_ttbl__sets') }} as s
         on
-            u.rubber_id = s.rubber_id
+            u.document_code = s.rubber_id
             and u.set_number = s.set_number
     where
         u.set_number between 1 and 5
         and (s.home_points = 0 or s.away_points = 0)
     group by
-        u.rubber_id,
+        u.document_code,
         u.set_number
     having
         count(*) filter (where u.event_type = 'Point') >= 11

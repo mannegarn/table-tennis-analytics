@@ -418,22 +418,18 @@ models:
 
   - name: stg_match_commentary
     description: >
-      Unpacked match commentary table from ingest_wtt.match_commentary_raw (1 row per
-      event_id, document_code, sequence_number). Keeps action identifiers, text, and
-      millisecond-precision utc_time; drops utc_date, local_date/time, and source_ts.
+      Unpacked match commentary view over ingest_wtt.match_commentary_raw (1 row per
+      event_id, document_code, sequence_number). Keeps action identifiers, text,
+      millisecond-precision utc_time, and source_ingested_at; drops utc_date,
+      local_date/time, and source_ts. Not-null tests live on materialized
+      wtt__fct_match_commentary to avoid repeated full JSONB view scans.
     columns:
       - name: event_id
         description: WTT event identifier.
-        data_tests:
-          - not_null
       - name: document_code
         description: WTT match document code within the event.
-        data_tests:
-          - not_null
       - name: sequence_number
         description: Action sequence number within the match.
-        data_tests:
-          - not_null
       - name: commentary_id
         description: UUID of the commentary action.
       - name: action_type
@@ -442,6 +438,8 @@ models:
         description: Human-readable commentary text.
       - name: utc_time
         description: UTC time of action in HHMMSSmmm (millisecond precision).
+      - name: source_ingested_at
+        description: Raw ingestion timestamp from ingest_wtt.match_commentary_raw.ingested_at used as the incremental watermark.
 
   - name: stg_wtt_players
     description: >

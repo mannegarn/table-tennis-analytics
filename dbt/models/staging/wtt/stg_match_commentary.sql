@@ -1,14 +1,14 @@
 {{ config(
-    materialized='table',
-    pre_hook="set local enable_memoize = off",
+    materialized='view',
 ) }}
 
 -- match_commentary_raw is keyed by (event_id, document_code), so duplicate
 -- sequence_number entries can only occur within a single match's payload array.
 -- Deduplicating inside the LATERAL subquery sorts ~150 items per match in
--- memory instead of sorting all 6.7M+ rows globally. Disabling Memoize locally
--- prevents PostgreSQL from caching every unique non-empty JSONB payload
--- (triggered by the ~66% empty-array MCV frequency in pg_stats).
+-- memory instead of sorting all 6.9M+ rows globally. Materialized as a view so
+-- raw commentary is not stored twice; downstream wtt__fct_match_commentary sets
+-- enable_memoize = off and pushes its source_ingested_at filter down before
+-- jsonb_array_elements.
 select
     r.event_id,
     r.document_code,
@@ -16,7 +16,8 @@ select
     c.commentary_id,
     c.action_type,
     c.commentary_text,
-    c.utc_time
+    c.utc_time,
+    r.ingested_at as source_ingested_at
 from {{ source('wtt', 'match_commentary_raw') }} as r
 cross join
     lateral (

@@ -10,7 +10,7 @@ Three major changes evolved the warehouse and analytics pipeline beyond the Nove
 
 1. **German TTBL (1. Bundesliga & DTTB-Pokal Herren) integration:** ADR 0015 originally disabled Glicko-2 inactivity RD decay (`glicko_rd_decay_days = None`) because national/team leagues were not yet ingested and WTT-only gaps penalized active league players. With the full German TTBL vertical slice now live (`ingest_ttbl` -> `staging_ttbl` -> `intermediate_ttbl` -> `marts_ttbl` -> unified `marts.*`), men's players have both international WTT and domestic Bundesliga + German Cup (`DTTB-Pokal Herren`) match coverage (`2,359` senior singles rubbers across `10` events in `5` seasons `2022-2023`–`2026-2027`: `2,134` league + `225` cup; `196` players).
 2. **Multi-grain Glicko-2 models & deterministic tie-breaking:** Alongside match-outcome ratings (`analytics.fct_glicko_match_ratings`), the engine now computes table-type ratings (`analytics.fct_table_type_glicko_match_ratings`), fractional set-share ratings (`analytics.fct_glicko_set_ratings`), and fractional point-share ratings (`analytics.fct_glicko_point_ratings`), plus `analytics.dim_table_brands`. Team-tie rubbers occurring on the same date require deterministic ordering (`round_order`, `parent_document_code`, `rubber_number`, `match_sk`) and a persisted `rating_seq` column so downstream Streamlit views never depend on `match_sk` hash ordering.
-3. **Expanded Streamlit Parquet snapshots:** `make app-refresh` (`tt-app-export`) now exports 11 Parquet snapshots (including table brands, all 4 Glicko-2 rating tables, and pre-aggregated `player_serve_receive_stats.parquet`) totaling ~8.2 MB and tracks collection freshness across both `ingest_wtt.ingest_runs` and `ingest_ttbl.ingest_runs`.
+3. **Expanded Streamlit Parquet snapshots:** `make app-refresh` (`tt-app-export`) originally expanded to 11 Parquet snapshots (later trimmed to 10 snapshots totaling ~7.9 MB once `fct_table_type_glicko_match_ratings.parquet` became unused by Streamlit, keeping `analytics.fct_table_type_glicko_match_ratings` in Postgres only) and tracks collection freshness across all scraped `ingest_*.ingest_runs` tables.
 
 ## Decision
 
@@ -24,8 +24,8 @@ Three major changes evolved the warehouse and analytics pipeline beyond the Nove
 3. **Unified four-table `analytics.*` schema + `rating_seq`:**
    - Migrations `020`–`026` extend `analytics.*` with `dim_table_brands`, `fct_table_type_glicko_match_ratings`, `fct_glicko_set_ratings`, `fct_glicko_point_ratings`, and monotonic `rating_seq` across all four rating tables.
    - `glicko2.py` orders matches deterministically using `round_order`, `parent_document_code`, `COALESCE(rubber_number, 0)`, and `match_sk`.
-4. **11-file Parquet snapshot contract (`app/data/`):**
-   - `export_app_data.py` exports all 11 snapshots (`dim_events`, `dim_players`, `dim_table_brands`, `fct_senior_singles_matches`, `fct_senior_singles_games`, `catalog_matches_by_event_gender`, `player_serve_receive_stats`, and all 4 `fct_*glicko*_ratings` tables) plus `snapshot_metadata.json` (`last_collected_at_utc` computed across `ingest_wtt` and `ingest_ttbl`).
+4. **10-file Parquet snapshot contract (`app/data/`):**
+   - `export_app_data.py` exports 10 snapshots (`dim_events`, `dim_players`, `dim_table_brands`, `fct_senior_singles_matches`, `fct_senior_singles_games`, `catalog_matches_by_event_gender`, `player_serve_receive_stats`, `fct_glicko_match_ratings`, `fct_glicko_set_ratings`, and `fct_glicko_point_ratings`) plus `snapshot_metadata.json` (`last_collected_at_utc` computed across all scraped `ingest_*.ingest_runs`). `analytics.fct_table_type_glicko_match_ratings` stays in Postgres for ad-hoc analysis and is not exported to `app/data/`.
 
 ## Consequences
 

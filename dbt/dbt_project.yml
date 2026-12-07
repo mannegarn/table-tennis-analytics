@@ -5,7 +5,9 @@
 #   models/intermediate, models/intermediate/ttbl
 #   models/marts/wtt, models/marts/ittf, models/marts/ttbl, models/marts/core
 #
-# Heavy WTT JSONB staging models stay materialized as tables.
+# Heavy JSONB staging models stay materialized as tables by default;
+# large commentary/scoring logs (stg_match_commentary, stg_ttbl__scoring_updates)
+# override to view to avoid duplicating multi-GB play-by-play data.
 
 name: "tt_stats"
 version: "1.0.0"

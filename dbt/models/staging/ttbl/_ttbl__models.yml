@@ -661,72 +661,37 @@ models:
 
   - name: stg_ttbl__scoring_updates
     description: >
-      Point-by-point and umpire event log unpacked from scoringUpdates on deduplicated
-      rubbers (1 row per scoring_update_id). Omits the 0%-filled point field per ADR 0003.
+      Point-by-point and umpire event log view unpacked from scoringUpdates on
+      deduplicated rubbers (1 row per scoring_update_id). Omits the 0%-filled
+      point field per ADR 0003. Column data tests live on materialized
+      ttbl__fct_scoring_updates to avoid repeated JSONB view scans.
     columns:
       - name: scoring_update_id
         description: Upstream numeric event ID cast to bigint (primary key).
-        data_tests:
-          - not_null
-          - unique
       - name: rubber_id
         description: Parent rubber UUID referencing stg_ttbl__rubbers.rubber_id.
-        data_tests:
-          - not_null
-          - relationships:
-              arguments:
-                to: ref('stg_ttbl__rubbers')
-                field: rubber_id
       - name: match_id
         description: Parent tie UUID referencing stg_ttbl__ties.match_id.
-        data_tests:
-          - not_null
-          - relationships:
-              arguments:
-                to: ref('stg_ttbl__ties')
-                field: match_id
       - name: competition
         description: TTBL competition discriminator carried from stg_ttbl__rubbers.
-        data_tests:
-          - not_null
-          - accepted_values:
-              arguments:
-                values: ["bundesliga", "pokal"]
       - name: source_event_id
         description: Event natural key carried from stg_ttbl__rubbers.
-        data_tests:
-          - not_null
       - name: season
         description: Season label carried from stg_ttbl__rubbers.
-        data_tests:
-          - not_null
       - name: sequence_ord
         description: 1-based array ordinality of the event within the rubber.
-        data_tests:
-          - not_null
       - name: update_index
         description: Upstream sequential umpire tablet event counter (NULL on early/metadata rows).
       - name: event_type
         description: Upstream event discriminator (e.g. Point, EventSetEnd, EventTimeoutStart).
-        data_tests:
-          - not_null
       - name: set_number
         description: Set index on the event (NULL on SwitchDoublesGame/Substitution, 0 on rare edge events, 1..5 in play).
-        data_tests:
-          - accepted_values:
-              arguments:
-                values: [0, 1, 2, 3, 4, 5]
-                quote: false
       - name: score_text
         description: Colon-formatted score after the event (e.g. '11:9').
       - name: event_unix_ms
         description: Event timestamp in Unix milliseconds.
-        data_tests:
-          - not_null
       - name: event_ts_utc
         description: Event timestamp converted from Unix milliseconds to UTC timestamptz.
-        data_tests:
-          - not_null
       - name: actor_id
         description: Player UUID (or pipe-delimited doubles pair ID) associated with the event.
       - name: home_actor_id

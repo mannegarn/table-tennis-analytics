@@ -47,7 +47,6 @@ def test_all_export_queries_have_deterministic_order_by() -> None:
     assert "source_system" in queries_by_file["fct_senior_singles_matches.parquet"]
     for ratings_file in (
         "fct_glicko_match_ratings.parquet",
-        "fct_table_type_glicko_match_ratings.parquet",
         "fct_glicko_set_ratings.parquet",
         "fct_glicko_point_ratings.parquet",
     ):
@@ -136,10 +135,7 @@ def test_table_type_export_queries_defined() -> None:
     assert "is_team_rubber" in queries_by_file["fct_senior_singles_matches.parquet"]
     assert "dim_table_brands.parquet" in queries_by_file
     assert "analytics.dim_table_brands" in queries_by_file["dim_table_brands.parquet"]
-    assert "fct_table_type_glicko_match_ratings.parquet" in queries_by_file
-    ratings_sql = queries_by_file["fct_table_type_glicko_match_ratings.parquet"]
-    assert "analytics.fct_table_type_glicko_match_ratings" in ratings_sql
-    assert "table_group" in ratings_sql
+    assert "fct_table_type_glicko_match_ratings.parquet" not in queries_by_file
 
 
 def test_exported_dim_table_brands_parquet_exists_and_has_expected_mapping() -> None:
@@ -164,34 +160,6 @@ def test_exported_dim_table_brands_parquet_exists_and_has_expected_mapping() -> 
     assert mapping["Butterfly"] == "Asian"
     assert mapping["Stag"] == "European"
     assert set(mapping.values()) == {"Asian", "European", "Other"}
-
-
-def test_exported_table_type_glicko_match_ratings_parquet_exists_and_valid() -> None:
-    ratings_path = default_output_dir() / "fct_table_type_glicko_match_ratings.parquet"
-    assert ratings_path.exists()
-
-    ratings = pl.read_parquet(ratings_path)
-    assert ratings.height > 0
-    for col in (
-        "match_sk",
-        "event_sk",
-        "gender_category",
-        "table_group",
-        "rating_date",
-        "rating_seq",
-        "p1_player_sk",
-        "p2_player_sk",
-        "p1_pre_rating",
-        "p1_post_rating",
-        "p2_pre_rating",
-        "p2_post_rating",
-        "p1_expected_win_prob",
-        "p1_actual_score",
-    ):
-        assert col in ratings.columns
-
-    groups = set(ratings["table_group"].unique().to_list())
-    assert groups == {"Asian", "European"}
 
 
 def test_set_glicko_export_query_defined_and_parquet_valid() -> None:

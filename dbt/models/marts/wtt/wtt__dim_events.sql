@@ -32,7 +32,8 @@ events_with_match_details as (
 
 events_with_commentary as (
     select distinct event_id
-    from {{ ref('stg_match_commentary') }}
+    from {{ source('wtt', 'match_commentary_raw') }}
+    where received_count > 0
 )
 
 select

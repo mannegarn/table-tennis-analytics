@@ -67,7 +67,7 @@ models:
         data_tests:
           - not_null
       - name: has_commentary
-        description: True when at least one commentary action exists for the event in stg_match_commentary.
+        description: True when at least one non-empty commentary payload exists for the event in ingest_wtt.match_commentary_raw (received_count > 0).
         data_tests:
           - not_null
       - name: has_sponsors
@@ -226,6 +226,10 @@ models:
         description: UTC time of action (9-digit HHMMSSmmm for match actions; 13-digit epoch ms for OT rows).
         data_tests:
           - not_null
+      - name: source_ingested_at
+        description: Raw ingestion timestamp from ingest_wtt.match_commentary_raw.ingested_at used as the incremental watermark.
+        data_tests:
+          - not_null
 
   - name: wtt__dim_matches
     description: >
@@ -373,7 +377,7 @@ models:
         data_tests:
           - not_null
       - name: has_commentary
-        description: True when at least one commentary row exists for this match.
+        description: True when at least one non-empty commentary payload exists for this match in ingest_wtt.match_commentary_raw (received_count > 0).
         data_tests:
           - not_null
 
