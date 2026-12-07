@@ -4,7 +4,7 @@
 -- whose folded sorted-token name matches a female player in marts_wtt.dim_players.
 -- Players with manual_override or manual_block ('NONE') are excluded so verified
 -- links and confirmed non-matches stay silent on future builds.
-with unmatched_ttbl_damen as (
+with unmatched_ttbl_damen as materialized (
     select
         canonical_ttbl_damen_player_id,
         ttbl_damen_full_name,
@@ -14,7 +14,7 @@ with unmatched_ttbl_damen as (
     where match_method = 'source_only'
 ),
 
-wtt_female as (
+wtt_female as materialized (
     select
         ittf_id,
         player_name,
@@ -39,6 +39,30 @@ wtt_female as (
         end as sorted_tokens_gf
     from {{ ref('wtt__dim_players') }}
     where gender = 'F'
+),
+
+wtt_female_tokens as materialized (
+    select
+        ittf_id,
+        player_name,
+        dob,
+        country_code,
+        organization_code,
+        sorted_tokens_name as sorted_tokens
+    from wtt_female
+    where sorted_tokens_name is not null
+
+    union
+
+    select
+        ittf_id,
+        player_name,
+        dob,
+        country_code,
+        organization_code,
+        sorted_tokens_gf as sorted_tokens
+    from wtt_female
+    where sorted_tokens_gf is not null
 )
 
 select
@@ -56,7 +80,5 @@ select
         false
     ) as same_country
 from unmatched_ttbl_damen as t
-inner join wtt_female as w
-    on
-        t.sorted_tokens = w.sorted_tokens_name
-        or t.sorted_tokens = w.sorted_tokens_gf
+inner join wtt_female_tokens as w
+    on t.sorted_tokens = w.sorted_tokens

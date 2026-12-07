@@ -89,6 +89,7 @@ National leagues (such as German TTBL) include players without an `ittf_id` and 
 1. **`intermediate_ttbl.int_ttbl_player_id_map` & `int_ttbl_players`** (intra-TTBL compilation): resolves per-season `league_player_id`s, upstream redirected profiles, and duplicate `permanent_player_id`s via `seeds.player_identity_overrides` into 1 compiled row per unique TTBL human (`canonical_ttbl_player_id`, `ttbl_player_sk`).
 2. **`intermediate_ttbl.int_ttbl_player_identity`** (cross-source crosswalk): maps each compiled TTBL player -> unified `player_sk` (matching WTT's `'ittf|' || ittf_id` key when matched, else keeping `source_player_sk`) with `match_method`:
    - `manual_override` (from user-editable `dbt/seeds/player_identity_overrides.csv`)
+   - `manual_block` (`target_ittf_id = 'NONE'` in `dbt/seeds/player_identity_overrides.csv`; keeps the player unmatched and silences candidate warnings)
    - `ittf_id` (exact WTT/ITTF ID match)
    - `exact_name_country_dob` (exact normalized name + IOC country via `seeds.iso3_to_ioc_country_codes` + DOB; never auto-merges on name alone, or on name and country without a birth date)
    - `source_only` (unmatched league-only player)

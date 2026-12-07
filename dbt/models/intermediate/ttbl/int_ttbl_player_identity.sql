@@ -4,12 +4,13 @@
 ) }}
 
 -- Cross-source identity reconciliation mapping every compiled intra-TTBL player
--- (156 rows) to marts_wtt.dim_players (ittf_id + canonical player_sk) using the
--- hierarchy from docs/database-design.md:
---   1. manual_override (seeds.player_identity_overrides with target_ittf_id)
---   2. ittf_id (direct upstream wtt_id when populated and valid in WTT)
---   3. exact_name_country_dob (unique male match on folded tokens + DOB + IOC code)
---   4. source_only (TTBL-only player with deterministic source_player_sk)
+-- to marts_wtt.dim_players (ittf_id + canonical player_sk) using the hierarchy
+-- from docs/database-design.md:
+--   1. manual_override (seeds.player_identity_overrides target_ittf_id <> 'NONE')
+--   2. manual_block    (seeds.player_identity_overrides target_ittf_id = 'NONE')
+--   3. ittf_id (direct upstream wtt_id when populated and valid in WTT)
+--   4. exact_name_country_dob (unique male match on folded tokens + DOB + IOC code)
+--   5. source_only (TTBL-only player with deterministic source_player_sk)
 with ttbl_players as (
     select
         p.canonical_ttbl_player_id,
@@ -34,6 +35,16 @@ manual_ittf_overrides as (
         source_system = 'ttbl'
         and nullif(btrim(target_ittf_id), '') is not null
         and nullif(btrim(source_player_id), '') is not null
+        and upper(btrim(target_ittf_id)) <> 'NONE'
+),
+
+manual_blocks as (
+    select distinct nullif(btrim(source_player_id), '') as canonical_ttbl_player_id
+    from {{ ref('player_identity_overrides') }}
+    where
+        source_system = 'ttbl'
+        and nullif(btrim(source_player_id), '') is not null
+        and upper(coalesce(btrim(target_ittf_id), '')) = 'NONE'
 ),
 
 wtt_male as (
@@ -100,13 +111,15 @@ resolved as (
         t.dob as ttbl_dob,
         t.ttbl_nationality_iso3,
         t.ttbl_country_code_ioc,
-        coalesce(
-            mo.target_ittf_id,
-            di.ittf_id,
-            ea.ittf_id
-        ) as ittf_id,
+        case
+            when mo.target_ittf_id is not null then mo.target_ittf_id
+            when mb.canonical_ttbl_player_id is not null then null::text
+            when di.ittf_id is not null then di.ittf_id
+            else ea.ittf_id
+        end as ittf_id,
         case
             when mo.target_ittf_id is not null then 'manual_override'
+            when mb.canonical_ttbl_player_id is not null then 'manual_block'
             when di.ittf_id is not null then 'ittf_id'
             when ea.ittf_id is not null then 'exact_name_country_dob'
             else 'source_only'
@@ -114,6 +127,8 @@ resolved as (
     from ttbl_players as t
     left join manual_ittf_overrides as mo
         on t.canonical_ttbl_player_id = mo.canonical_ttbl_player_id
+    left join manual_blocks as mb
+        on t.canonical_ttbl_player_id = mb.canonical_ttbl_player_id
     left join direct_ittf_matches as di
         on t.canonical_ttbl_player_id = di.canonical_ttbl_player_id
     left join exact_auto_matches as ea

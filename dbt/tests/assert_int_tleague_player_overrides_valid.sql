@@ -1,7 +1,7 @@
 -- Verify all T.League rows in seeds.player_identity_overrides have unique
 -- source_player_id, valid target shape (target_ittf_id including 'NONE' or
 -- intra-tleague target_source_player_id), no self-loops or chained merges,
--- and valid foreign keys.
+-- valid foreign keys, and matching gender between T.League and WTT targets.
 with tleague_overrides as (
     select
         nullif(btrim(source_player_id), '') as source_id,
@@ -18,12 +18,16 @@ known_raw_ids as (
 ),
 
 known_canonical_ids as (
-    select canonical_tleague_player_id
+    select
+        canonical_tleague_player_id,
+        gender
     from {{ ref('int_tleague_players') }}
 ),
 
 known_wtt_ids as (
-    select ittf_id
+    select
+        ittf_id,
+        gender
     from {{ ref('wtt__dim_players') }}
 ),
 
@@ -74,6 +78,13 @@ invalid_links as (
                 and upper(o.target_ittf_id) <> 'NONE'
                 and kw.ittf_id is null
                 then 'unknown_target_ittf_id'
+            when
+                o.target_ittf_id is not null
+                and upper(o.target_ittf_id) <> 'NONE'
+                and kw.gender is not null
+                and kc.gender is not null
+                and kw.gender <> kc.gender
+                then 'target_ittf_id_gender_mismatch'
         end as violation
     from tleague_overrides as o
     left join known_raw_ids as ks

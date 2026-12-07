@@ -372,7 +372,11 @@ select
     end as defaulting_side,
     has_score_anomaly,
     has_invalid_game_score,
-    base_is_rating_eligible and not has_score_anomaly as is_rating_eligible,
+    (
+        base_is_rating_eligible
+        and not has_score_anomaly
+        and not has_invalid_game_score
+    ) as is_rating_eligible,
     overall_score_raw,
     case
         when result_type in ('played', 'draw') then overall_games_p1

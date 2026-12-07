@@ -1,9 +1,9 @@
 """TTBL contract smoke test (optional live call).
 
 The live call is opt-in because it hits the real ``ttbl.de`` site:
-    make test-integration TEST_API=1
+    make test-integration TT_LIVE_API_TESTS=1
 or:
-    TT_LIVE_API_TESTS=1 make test-integration
+    TT_LIVE_API_TESTS=1 uv run pytest -m integration
 """
 
 from __future__ import annotations
@@ -21,16 +21,13 @@ pytestmark = pytest.mark.integration
 
 
 def _live_api_enabled() -> bool:
-    raw = os.getenv("TT_LIVE_API_TESTS")
-    if raw is not None:
-        return raw == "1"
-    return os.getenv("TEST_API") == "1"
+    return os.getenv("TT_LIVE_API_TESTS") == "1"
 
 
 @pytest.mark.parametrize("competition", ["bundesliga", "pokal"])
 def test_live_ttbl_schedule_matches_the_contract(competition: str) -> None:
     if not _live_api_enabled():
-        pytest.skip("set TEST_API=1 (or TT_LIVE_API_TESTS=1) to call the live TTBL API")
+        pytest.skip("set TT_LIVE_API_TESTS=1 to call the live TTBL API")
 
     async def fetch() -> ApiResponse:
         async with TtblClient() as client:

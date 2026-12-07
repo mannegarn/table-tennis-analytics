@@ -179,7 +179,12 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ["manual_override", "ittf_id", "exact_name_country_dob", "source_only"]
+                values:
+                  - manual_override
+                  - manual_block
+                  - ittf_id
+                  - exact_name_country_dob
+                  - source_only
       - name: height_cm
         description: Latest non-null player height in centimetres from TTBL profile.
       - name: weight_kg

@@ -211,7 +211,7 @@ models:
         data_tests:
           - not_null
       - name: is_rating_eligible
-        description: True when the match result is eligible for rating models (played/draw without score anomaly).
+        description: True when the match result is eligible for rating models (played/draw without score anomaly or invalid game score).
         data_tests:
           - not_null
       - name: overall_score_raw

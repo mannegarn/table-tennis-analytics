@@ -228,7 +228,12 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ["manual_override", "ittf_id", "exact_name_country_dob", "source_only"]
+                values:
+                  - manual_override
+                  - manual_block
+                  - ittf_id
+                  - exact_name_country_dob
+                  - source_only
       - name: is_wtt_matched
         description: True when the TTBL player reconciled to an existing WTT/ITTF player record.
         data_tests:

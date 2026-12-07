@@ -1,5 +1,10 @@
 SHELL := /bin/bash
 
+# Capture TT_LIVE_API_TESTS before including .env so .env can never enable live
+# API calls silently, while both `make test TT_LIVE_API_TESTS=1` and
+# `TT_LIVE_API_TESTS=1 make test` still work.
+_CLI_OR_ENV_LIVE_API := $(if $(filter environment% command%,$(origin TT_LIVE_API_TESTS)),$(TT_LIVE_API_TESTS))
+
 # Load .env so POSTGRES_* are available to every recipe and exported to
 # child processes (dbt reads them via env_var()).
 ifneq (,$(wildcard ./.env))
@@ -17,7 +22,7 @@ EVENT_IDS ?=
 PLAYER_IDS ?=
 SELECT ?=
 TEST_DATABASE_NAME ?= tt_stats_test
-TEST_API ?=
+TT_LIVE_API_TESTS := $(or $(_CLI_OR_ENV_LIVE_API),0)
 
 ARGS_years := $(if $(YEARS),--years $(YEARS))
 ARGS_seasons := $(if $(SEASONS),--seasons $(SEASONS))
@@ -25,7 +30,6 @@ ARGS_limit := $(if $(LIMIT),--limit $(LIMIT))
 ARGS_events := $(if $(EVENT_IDS),--event-ids $(EVENT_IDS))
 ARGS_players := $(if $(PLAYER_IDS),--player-ids $(PLAYER_IDS))
 ARGS_select := $(if $(SELECT),--select $(SELECT))
-ENV_test_api := $(if $(TEST_API),TEST_API=$(TEST_API))
 
 # WTT/ITTF collectors, in dependency order: calendars first, then sponsors and
 # match entries, then match details & commentary in parallel (both read
@@ -269,14 +273,14 @@ health-report: ## Generate a readable failure and warning report in logs/health-
 notebook: ## Start JupyterLab in the browser (workspace venv as the kernel)
 	uv run jupyter lab --notebook-dir notebooks
 
-test: ## Run the test suite (optional: TEST_API=1 for live WTT and TTBL API tests)
-	$(ENV_test_api) uv run pytest
+test: ## Run the test suite (optional: TT_LIVE_API_TESTS=1 for live WTT and TTBL API tests)
+	TT_LIVE_API_TESTS=$(TT_LIVE_API_TESTS) uv run pytest
 
-test-cov: ## Run the test suite with branch coverage report (optional: TEST_API=1)
-	$(ENV_test_api) uv run pytest --cov --cov-report=term-missing
+test-cov: ## Run the test suite with branch coverage report (optional: TT_LIVE_API_TESTS=1)
+	TT_LIVE_API_TESTS=$(TT_LIVE_API_TESTS) uv run pytest --cov --cov-report=term-missing
 
-test-integration: ## Run only integration tests (optional: TEST_API=1)
-	$(ENV_test_api) uv run pytest -m integration
+test-integration: ## Run only integration tests (optional: TT_LIVE_API_TESTS=1)
+	TT_LIVE_API_TESTS=$(TT_LIVE_API_TESTS) uv run pytest -m integration
 
 dbt-debug: ## Verify dbt can reach the warehouse
 	uv run dbt debug --project-dir dbt --profiles-dir dbt

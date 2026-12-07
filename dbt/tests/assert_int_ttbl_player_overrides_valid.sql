@@ -1,7 +1,8 @@
--- Verify all TTBL rows in seeds.player_identity_overrides (both intra-TTBL
--- merges and TTBL->ITTF links) have unique source_player_id, valid target
--- shape (exactly one of target_ittf_id or target_source_player_id), no
--- self-loops or chained intra-TTBL redirects, and valid foreign keys.
+-- Verify all TTBL rows in seeds.player_identity_overrides (intra-TTBL merges,
+-- TTBL->ITTF links, and explicit 'NONE' blocks) have unique source_player_id,
+-- valid target shape (exactly one of target_ittf_id or target_source_player_id),
+-- no self-loops or chained intra-TTBL redirects, valid foreign keys, and no
+-- female WTT targets.
 with ttbl_overrides as (
     select
         nullif(btrim(source_player_id), '') as source_id,
@@ -23,7 +24,9 @@ known_canonical_ids as (
 ),
 
 known_wtt_ids as (
-    select ittf_id
+    select
+        ittf_id,
+        gender
     from {{ ref('wtt__dim_players') }}
 ),
 
@@ -71,8 +74,14 @@ invalid_links as (
                 then 'ittf_override_not_on_canonical_ttbl_id'
             when
                 o.target_ittf_id is not null
+                and upper(o.target_ittf_id) <> 'NONE'
                 and kw.ittf_id is null
                 then 'unknown_target_ittf_id'
+            when
+                o.target_ittf_id is not null
+                and upper(o.target_ittf_id) <> 'NONE'
+                and kw.gender = 'F'
+                then 'target_ittf_id_is_female'
         end as violation
     from ttbl_overrides as o
     left join known_perm_ids as ks

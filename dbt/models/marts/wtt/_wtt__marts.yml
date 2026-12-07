@@ -569,7 +569,7 @@ models:
         data_tests:
           - not_null
       - name: is_rating_eligible
-        description: True when eligible for rating models (played or draw with no score anomaly).
+        description: True when eligible for rating models (played or draw with no score anomaly or invalid game score).
         data_tests:
           - not_null
       - name: has_result

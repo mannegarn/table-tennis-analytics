@@ -1,9 +1,9 @@
 """Calendar contract tests: committed fixture and optional live call.
 
 The live call is opt-in because it hits the real WTT API:
-    make test-integration TEST_API=1
+    make test-integration TT_LIVE_API_TESTS=1
 or:
-    TT_LIVE_API_TESTS=1 make test-integration
+    TT_LIVE_API_TESTS=1 uv run pytest -m integration
 """
 
 import asyncio
@@ -34,15 +34,12 @@ def test_committed_fixture_matches_the_contract() -> None:
 
 
 def _live_api_enabled() -> bool:
-    raw = os.getenv("TT_LIVE_API_TESTS")
-    if raw is not None:
-        return raw == "1"
-    return os.getenv("TEST_API") == "1"
+    return os.getenv("TT_LIVE_API_TESTS") == "1"
 
 
 def test_live_2023_calendar_matches_the_contract() -> None:
     if not _live_api_enabled():
-        pytest.skip("set TEST_API=1 (or TT_LIVE_API_TESTS=1) to call the live WTT API")
+        pytest.skip("set TT_LIVE_API_TESTS=1 to call the live WTT API")
 
     async def fetch() -> WttResponse:
         async with WttClient() as client:

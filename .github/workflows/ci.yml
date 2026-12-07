@@ -3,6 +3,7 @@
 #
 #   quality  ruff, mypy, sqlfluff          (make check)
 #   test     pytest against a real Postgres, then dbt build
+#   web      npm ci, npm test, npm run typecheck in web/
 #   secrets  gitleaks over the full git history
 
 name: CI
@@ -99,6 +100,23 @@ jobs:
         run: uv run tt-db-migrate
       - name: Build and test dbt models
         run: uv run dbt build --project-dir dbt --profiles-dir dbt
+
+  web:
+    name: Web demo tests and typecheck
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
 
   secrets:
     name: Secret scan
