@@ -244,9 +244,10 @@ def fit_logistic_curve(
 
 
 def _filter_played_matches(matches: pl.DataFrame) -> pl.DataFrame:
-    """Keep completed, played Bo5/Bo7 matches (no walkovers, injuries, or draws)."""
+    """Keep rating-eligible, played Bo5/Bo7 matches (no defaults or handicaps)."""
     return matches.filter(
-        pl.col("has_result")
+        pl.col("is_rating_eligible")
+        & pl.col("has_result")
         & (~pl.col("is_default_result"))
         & (pl.col("result_type") == "played")
         & pl.col("winner_side").is_not_null()
@@ -302,35 +303,79 @@ def _unpivot_match_appearances(played: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def _unpivot_game_appearances(
+def _unpivot_match_set_point_stats(
     played: pl.DataFrame,
     games: pl.DataFrame,
 ) -> pl.DataFrame:
-    """Join valid 11-point sets to played matches and expand into p1/p2 rows."""
-    valid_games = games.filter(pl.col("is_valid_game_score")).join(
-        played.select("match_sk", "p1_player_sk", "p2_player_sk", "best_of"),
+    """Aggregate valid sets and actual points played per match, then unpivot to p1/p2.
+
+    Sets come from valid 11-point game rows. Match-level points prefer
+    ``points_won_p1`` / ``points_won_p2`` on ``played`` when present so
+    6-6 deciding games (Japan T.League) reflect actual points played rather
+    than scoreboard totals, falling back to summed game points otherwise.
+    """
+    per_match_games = (
+        games.filter(pl.col("is_valid_game_score"))
+        .group_by("match_sk")
+        .agg(
+            pl.len().cast(pl.Int64).alias("sets_played"),
+            (pl.col("winner_side") == 1).sum().cast(pl.Int64).alias("p1_sets_won"),
+            (pl.col("winner_side") == 2).sum().cast(pl.Int64).alias("p2_sets_won"),
+            pl.col("p1_points").sum().cast(pl.Int64).alias("g_p1_points"),
+            pl.col("p2_points").sum().cast(pl.Int64).alias("g_p2_points"),
+        )
+    )
+    has_match_points = {"points_won_p1", "points_won_p2"}.issubset(played.columns)
+    match_cols = ["match_sk", "p1_player_sk", "p2_player_sk", "best_of"]
+    if has_match_points:
+        match_cols.extend(["points_won_p1", "points_won_p2"])
+
+    joined = per_match_games.join(
+        played.select(match_cols),
         on="match_sk",
         how="inner",
     )
+    if has_match_points:
+        use_match_points = (
+            pl.col("points_won_p1").is_not_null()
+            & pl.col("points_won_p2").is_not_null()
+            & ((pl.col("points_won_p1") + pl.col("points_won_p2")) > 0)
+        )
+        p1_pts_expr = (
+            pl.when(use_match_points)
+            .then(pl.col("points_won_p1").cast(pl.Int64))
+            .otherwise(pl.col("g_p1_points"))
+        )
+        p2_pts_expr = (
+            pl.when(use_match_points)
+            .then(pl.col("points_won_p2").cast(pl.Int64))
+            .otherwise(pl.col("g_p2_points"))
+        )
+    else:
+        p1_pts_expr = pl.col("g_p1_points")
+        p2_pts_expr = pl.col("g_p2_points")
+
+    joined = joined.with_columns(
+        p1_pts_expr.alias("_p1_pts"),
+        p2_pts_expr.alias("_p2_pts"),
+    )
     return pl.concat(
         [
-            valid_games.select(
+            joined.select(
                 pl.col("p1_player_sk").alias("player_sk"),
                 pl.col("best_of").cast(pl.Int64).alias("Best Of"),
-                (pl.col("winner_side") == 1).cast(pl.UInt32).alias("set_won"),
-                pl.col("p1_points").cast(pl.Int64).alias("points_won"),
-                (pl.col("p1_points") + pl.col("p2_points"))
-                .cast(pl.Int64)
-                .alias("points_played"),
+                pl.col("sets_played"),
+                pl.col("p1_sets_won").alias("sets_won"),
+                pl.col("_p1_pts").alias("points_won"),
+                (pl.col("_p1_pts") + pl.col("_p2_pts")).alias("points_played"),
             ),
-            valid_games.select(
+            joined.select(
                 pl.col("p2_player_sk").alias("player_sk"),
                 pl.col("best_of").cast(pl.Int64).alias("Best Of"),
-                (pl.col("winner_side") == 2).cast(pl.UInt32).alias("set_won"),
-                pl.col("p2_points").cast(pl.Int64).alias("points_won"),
-                (pl.col("p1_points") + pl.col("p2_points"))
-                .cast(pl.Int64)
-                .alias("points_played"),
+                pl.col("sets_played"),
+                pl.col("p2_sets_won").alias("sets_won"),
+                pl.col("_p2_pts").alias("points_won"),
+                (pl.col("_p1_pts") + pl.col("_p2_pts")).alias("points_played"),
             ),
         ]
     )
@@ -354,11 +399,11 @@ def build_combined_point_set_stats(
         .agg(pl.len().cast(pl.Int64).alias("Matches"))
     )
     set_stats = (
-        _unpivot_game_appearances(played, games)
+        _unpivot_match_set_point_stats(played, games)
         .group_by("player_sk")
         .agg(
-            pl.len().cast(pl.Int64).alias("Sets Played"),
-            pl.col("set_won").sum().cast(pl.Int64).alias("Sets Won"),
+            pl.col("sets_played").sum().alias("Sets Played"),
+            pl.col("sets_won").sum().alias("Sets Won"),
             pl.col("points_won").sum().alias("Points Won"),
             pl.col("points_played").sum().alias("Points Played"),
         )
@@ -417,11 +462,11 @@ def build_format_win_rates(
         )
     )
     set_stats = (
-        _unpivot_game_appearances(played, games)
+        _unpivot_match_set_point_stats(played, games)
         .group_by(["player_sk", "Best Of"])
         .agg(
-            pl.len().cast(pl.Int64).alias("Sets Played"),
-            pl.col("set_won").sum().cast(pl.Int64).alias("Sets Won"),
+            pl.col("sets_played").sum().alias("Sets Played"),
+            pl.col("sets_won").sum().alias("Sets Won"),
             pl.col("points_won").sum().alias("Points Won"),
             pl.col("points_played").sum().alias("Points Played"),
         )

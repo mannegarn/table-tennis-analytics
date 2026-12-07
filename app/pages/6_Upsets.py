@@ -435,7 +435,7 @@ def _render_page() -> None:
             "directly from match-level Glicko-2 ratings (including both rating "
             "difference and RD with 30-day inactivity growth) across the unified "
             "WTT + German domestic (TTBL, DTTB-Pokal Herren, 1. Bundesliga "
-            "Damen & DTTB-Pokal Damen) pool, and do "
+            "Damen & DTTB-Pokal Damen) + Japan T.League pool, and do "
             "not adjust separately for Best-of-5 vs. Best-of-7 length."
         )
 

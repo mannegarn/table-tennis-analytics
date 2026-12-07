@@ -943,7 +943,7 @@ def render_sidebar_nav(
                 </svg>
                 <div>
                     <div class="tt-brand-name">PingPongStats</div>
-                    <div class="tt-brand-sub">WTT &amp; ITTF Singles</div>
+                    <div class="tt-brand-sub">Pro Singles Analytics</div>
                 </div>
             </div>
             <div class="tt-nav-section-label">Overview</div>
@@ -979,6 +979,7 @@ def render_sidebar_footer(snapshot_timestamp: str | None) -> None:
             st.caption(f"Data collected: `{snapshot_timestamp}`")
         st.caption(
             "Disclaimer: Independent, non-commercial analytics project using "
-            "publicly available WTT and ITTF match records. Not affiliated with "
-            "or endorsed by WTT or ITTF."
+            "publicly available WTT, ITTF, TTBL, DTTB, and T.League match "
+            "records. Not affiliated with or endorsed by any of these "
+            "organizations."
         )

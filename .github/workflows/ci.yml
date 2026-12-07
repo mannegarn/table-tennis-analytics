@@ -94,6 +94,7 @@ jobs:
           stub_seed dbt/seeds/sponsor_domains.csv "domain,sponsor_name"
           stub_seed dbt/seeds/ttbl_match_score_overrides.csv "rubber_id,match_id,rubber_index,overall_scores,results_game_scores,result_code,notes"
           stub_seed dbt/seeds/ttbl_damen_match_score_overrides.csv "rubber_id,meeting_id,rubber_index,overall_scores,results_game_scores,result_code,notes"
+          stub_seed dbt/seeds/tleague_match_score_overrides.csv "rubber_id,tie_id,rubber_number,overall_scores,results_game_scores,result_code,notes"
       - name: Migrate warehouse database for dbt
         run: uv run tt-db-migrate
       - name: Build and test dbt models

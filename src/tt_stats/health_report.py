@@ -41,6 +41,7 @@ INGEST_SOURCES: tuple[tuple[str, str], ...] = (
     ("WTT", "ingest_wtt"),
     ("TTBL", "ingest_ttbl"),
     ("TTBL Damen", "ingest_ttbl_damen"),
+    ("T.League", "ingest_tleague"),
 )
 
 _NODE_PREFIXES: tuple[str, ...] = (
@@ -975,6 +976,7 @@ def render_health_report(
     wtt_active = sum(1 for f in data.active_failures if f.source == "WTT")
     ttbl_active = sum(1 for f in data.active_failures if f.source == "TTBL")
     damen_active = sum(1 for f in data.active_failures if f.source == "TTBL Damen")
+    tleague_active = sum(1 for f in data.active_failures if f.source == "T.League")
     total_live = len(data.live_matches)
     stuck_live = sum(1 for m in data.live_matches if m.in_pending_queue is False)
 
@@ -1024,10 +1026,10 @@ def render_health_report(
 
     glance_rows = [
         [
-            "Active failed fetches (WTT / TTBL / TTBL Damen)",
+            "Active failed fetches (WTT / TTBL / TTBL Damen / T.League)",
             (
                 f"{_fmt_int(total_active_failures)} "
-                f"({wtt_active} / {ttbl_active} / {damen_active})"
+                f"({wtt_active} / {ttbl_active} / {damen_active} / {tleague_active})"
             ),
             "ok" if total_active_failures == 0 else "needs retry or check",
         ],
@@ -1071,6 +1073,7 @@ def render_health_report(
     wtt_hist = data.historical_failure_counts.get("WTT", 0)
     ttbl_hist = data.historical_failure_counts.get("TTBL", 0)
     damen_hist = data.historical_failure_counts.get("TTBL Damen", 0)
+    tleague_hist = data.historical_failure_counts.get("T.League", 0)
     failure_lines = ["## Active Failed Fetches", ""]
     if not data.active_failures:
         failure_lines.append("No active failed fetches (latest attempt succeeded).")
@@ -1128,7 +1131,7 @@ def render_health_report(
     failure_lines.append(
         f"Historical failed attempts in `ingest_runs` (including recovered): "
         f"WTT {_fmt_int(wtt_hist)}, TTBL {_fmt_int(ttbl_hist)}, "
-        f"TTBL Damen {_fmt_int(damen_hist)}."
+        f"TTBL Damen {_fmt_int(damen_hist)}, T.League {_fmt_int(tleague_hist)}."
     )
     sections.append("\n".join(failure_lines))
 

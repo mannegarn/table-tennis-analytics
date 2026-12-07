@@ -198,3 +198,58 @@ def test_settings_max_concurrent_requests_defaults_and_env_overrides(
     loaded = Settings(_env_file=None)
     assert loaded.wtt_max_concurrent_requests == 25
     assert loaded.ttbl_max_concurrent_requests == 3
+
+
+async def test_persist_cookies_false_ignores_set_cookie_and_redirects() -> None:
+    seen_cookies: list[tuple[str, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_cookies.append((request.url.path, request.headers.get("cookie")))
+        if request.url.path == "/redirect":
+            return httpx.Response(
+                302,
+                headers={
+                    "Location": "/after",
+                    "Set-Cookie": "SESS=from_redirect; Path=/",
+                },
+            )
+        return httpx.Response(
+            200,
+            text="ok",
+            headers={"Set-Cookie": "SESS=abc123; Path=/"},
+        )
+
+    # Default persist_cookies=True retains cookies across requests.
+    async with RetryingHttpClient(
+        settings=_settings(),
+        transport=httpx.MockTransport(handler),
+    ) as default_client:
+        assert default_client.persist_cookies is True
+        await default_client.get_text(url="https://example.test/one")
+        await default_client.get_text(url="https://example.test/two")
+
+    assert seen_cookies == [("/one", None), ("/two", "SESS=abc123")]
+
+    # persist_cookies=False rejects Set-Cookie on direct requests and redirects.
+    seen_cookies.clear()
+    async with RetryingHttpClient(
+        settings=_settings(),
+        transport=httpx.MockTransport(handler),
+        follow_redirects=True,
+        persist_cookies=False,
+    ) as stateless_client:
+        assert stateless_client.persist_cookies is False
+        await stateless_client.get_text(url="https://example.test/one")
+        await stateless_client.get_text(url="https://example.test/redirect")
+        await asyncio.gather(
+            stateless_client.get_text(url="https://example.test/two"),
+            stateless_client.get_text(url="https://example.test/three"),
+        )
+
+    assert seen_cookies == [
+        ("/one", None),
+        ("/redirect", None),
+        ("/after", None),
+        ("/two", None),
+        ("/three", None),
+    ]

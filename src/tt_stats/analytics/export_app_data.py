@@ -342,6 +342,10 @@ FROM (
     SELECT finished_at
     FROM ingest_ttbl_damen.ingest_runs
     WHERE status = 'succeeded'
+    UNION ALL
+    SELECT finished_at
+    FROM ingest_tleague.ingest_runs
+    WHERE status = 'succeeded'
 ) AS runs
 """
 

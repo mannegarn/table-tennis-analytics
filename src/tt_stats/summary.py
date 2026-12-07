@@ -24,17 +24,21 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_ittf",
     "ingest_ttbl",
     "ingest_ttbl_damen",
+    "ingest_tleague",
     "staging_wtt",
     "staging_ittf",
     "staging_ttbl",
     "staging_ttbl_damen",
+    "staging_tleague",
     "intermediate_wtt",
     "intermediate_ttbl",
     "intermediate_ttbl_damen",
+    "intermediate_tleague",
     "marts_wtt",
     "marts_ittf",
     "marts_ttbl",
     "marts_ttbl_damen",
+    "marts_tleague",
     "marts",
     "analytics",
     "seeds",
@@ -488,6 +492,49 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    tleague_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (SELECT COUNT(*) FROM ingest_tleague.season_targets)
+                AS seasons_discovered,
+            (SELECT MIN(season) FROM ingest_tleague.season_targets) AS min_season,
+            (SELECT MAX(season) FROM ingest_tleague.season_targets) AS max_season,
+            (SELECT COUNT(*) FROM ingest_tleague.schedules_raw) AS schedules_fetched,
+            (SELECT COUNT(*) FROM ingest_tleague.schedules_pending)
+                AS schedules_pending,
+            (SELECT COUNT(*) FROM ingest_tleague.matches_raw) AS matches_fetched,
+            (SELECT COUNT(*) FROM ingest_tleague.matches_pending) AS matches_pending,
+            (
+                SELECT COUNT(*)
+                FROM ingest_tleague.players_raw
+                WHERE received_count > 0
+            ) AS players_fetched,
+            (
+                SELECT COUNT(*)
+                FROM ingest_tleague.players_raw
+                WHERE received_count = 0
+            ) AS players_not_found,
+            (SELECT COUNT(*) FROM ingest_tleague.players_pending) AS players_pending
+        ;
+        """,
+    )
+
+    tleague_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_tleague.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
     marts_summary: dict[str, Any] = {}
     if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
         marts_summary = _fetch_one(
@@ -514,6 +561,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'ttbl_damen'
                 ) AS ttbl_damen_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'tleague'
+                ) AS tleague_singles_matches,
                 (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
                     AS senior_singles_games
             ;
@@ -895,6 +947,56 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    # T.League Ingestion Coverage
+    tleague_seasons_discovered = int(tleague_stats.get("seasons_discovered", 0))
+    tleague_schedules_fetched = int(tleague_stats.get("schedules_fetched", 0))
+    tleague_matches_fetched = int(tleague_stats.get("matches_fetched", 0))
+    tleague_players_fetched = int(tleague_stats.get("players_fetched", 0))
+    tleague_players_not_found = int(tleague_stats.get("players_not_found", 0))
+    tleague_min_season = tleague_stats.get("min_season")
+    tleague_max_season = tleague_stats.get("max_season")
+    tleague_season_span = (
+        f"{tleague_min_season} to {tleague_max_season}"
+        if tleague_min_season and tleague_max_season
+        else "none"
+    )
+    tleague_rows = [
+        [
+            "Seasons discovered",
+            _fmt_int(tleague_seasons_discovered),
+            f"span: {tleague_season_span}",
+        ],
+        [
+            "Season targets -> schedules fetched",
+            f"{_fmt_int(tleague_schedules_fetched)} / "
+            f"{_fmt_int(tleague_seasons_discovered)}",
+            f"{_fmt_int(tleague_stats.get('schedules_pending'))} pending",
+        ],
+        [
+            "Finished ties -> matches fetched",
+            _fmt_int(tleague_matches_fetched),
+            f"{_fmt_int(tleague_stats.get('matches_pending'))} pending",
+        ],
+        [
+            "Player profiles fetched",
+            _fmt_int(tleague_players_fetched),
+            f"{_fmt_int(tleague_players_not_found)} not_found sentinels, "
+            f"{_fmt_int(tleague_stats.get('players_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## Japan T.League Ingestion Coverage (`ingest_tleague`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    tleague_rows,
+                ),
+            ]
+        )
+    )
+
     # Ingestion runs
     if ingest_runs:
         sections.append(
@@ -939,6 +1041,21 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if tleague_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## Japan T.League Ingestion Run History "
+                    "(`ingest_tleague.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(tleague_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if marts_summary or glicko_meta:
         analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
         if marts_summary:
@@ -955,7 +1072,9 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"(WTT: {_fmt_int(marts_summary.get('wtt_singles_matches'))}, "
                     f"TTBL: {_fmt_int(marts_summary.get('ttbl_singles_matches'))}, "
                     f"TTBL Damen: "
-                    f"{_fmt_int(marts_summary.get('ttbl_damen_singles_matches'))})",
+                    f"{_fmt_int(marts_summary.get('ttbl_damen_singles_matches'))}, "
+                    f"T.League: "
+                    f"{_fmt_int(marts_summary.get('tleague_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "
                     f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
                 ]

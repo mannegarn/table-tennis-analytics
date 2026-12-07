@@ -329,7 +329,7 @@ def _render_page() -> None:
             "preserving margin-of-victory signal lost by binary `1/0` outcomes.\n"
             "- **Shared pool & inactivity RD decay:** Uses the same unified "
             "WTT + German domestic (TTBL, DTTB-Pokal Herren, 1. Bundesliga "
-            "Damen & DTTB-Pokal Damen) senior "
+            "Damen & DTTB-Pokal Damen) + Japan T.League senior "
             "singles pools (Men's and Women's rated separately) and base "
             "Glicko-2 parameters (`1500.0`, RD `350.0`, volatility `0.06`, `τ = 0.5`) "
             "with **30-day inactivity RD decay** (`rd_decay_days = 30.0`, capped at "

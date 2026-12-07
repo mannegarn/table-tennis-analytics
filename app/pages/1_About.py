@@ -64,7 +64,7 @@ if data_files_exist():
     year_span = (
         f"{insights.senior_year_min}-{insights.senior_year_max}"
         if insights.senior_year_min and insights.senior_year_max
-        else "WTT & ITTF"
+        else "All seasons"
     )
     m1, m2, m3, m4 = st.columns(4)
     m1.metric(
@@ -152,6 +152,8 @@ st.markdown(
     "& Cup):** "
     "[dttb.click-tt.de](https://dttb.click-tt.de) & "
     "[mytischtennis.de](https://www.mytischtennis.de)\n"
+    "- **Japan Nojima T.League (Men's & Women's):** "
+    "[tleague.jp](https://tleague.jp)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 

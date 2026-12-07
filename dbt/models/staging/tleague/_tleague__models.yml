@@ -1,0 +1,261 @@
+version: 2
+
+models:
+  - name: stg_tleague__teams
+    description: >
+      Distinct Japan T.League teams extracted from schedules_raw, matches_raw,
+      and players_raw (1 row per canonical team_slug).
+    columns:
+      - name: team_slug
+        description: Canonical T.League URL slug (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: team_name_ja
+        description: Team display name in Japanese.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Team division ('M' for Men, 'W' for Women).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "W"]
+      - name: first_season_start_year
+        description: Earliest season start year observed for the team.
+        data_tests:
+          - not_null
+      - name: last_season_start_year
+        description: Latest season start year observed for the team.
+        data_tests:
+          - not_null
+
+  - name: stg_tleague__ties
+    description: >
+      One row per T.League team tie from schedules_raw enriched with
+      matches_raw detail payloads and aggregated rubber totals.
+    columns:
+      - name: tie_id
+        description: Canonical T.League tie identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id_num
+        description: Integer tie_id for deterministic ordering.
+        data_tests:
+          - not_null
+          - unique
+      - name: season
+        description: Season label (e.g. 2025-2026).
+        data_tests:
+          - not_null
+      - name: season_start_year
+        description: Starting year of the season (e.g. 2025).
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Natural event key (season label, 1 multi-gender event per season).
+        data_tests:
+          - not_null
+      - name: gender
+        description: Division ('M' or 'W').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "W"]
+      - name: stage
+        description: Season stage ('RegularSeason' or 'PlayOff').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["RegularSeason", "PlayOff"]
+      - name: is_finished
+        description: True when the schedule row has a finished team score.
+        data_tests:
+          - not_null
+      - name: has_match_detail
+        description: True when matches_raw holds the parsed tie detail payload.
+        data_tests:
+          - not_null
+      - name: home_team_slug
+        description: Home team slug.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_tleague__teams')
+                field: team_slug
+      - name: away_team_slug
+        description: Away team slug.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_tleague__teams')
+                field: team_slug
+
+  - name: stg_tleague__rubbers
+    description: >
+      Unpacked T.League rubbers (1..5) from matches_raw with dummy walkover
+      slots ('99997', '99999') normalized to NULL and game scores aggregated
+      into results_game_scores.
+    columns:
+      - name: rubber_id
+        description: Canonical rubber key (tie_id || ':' || rubber_number, primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent T.League tie identifier.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_tleague__ties')
+                field: tie_id
+      - name: season
+        description: Season label (e.g. 2025-2026).
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Natural event key (season).
+        data_tests:
+          - not_null
+      - name: gender
+        description: Division ('M' or 'W').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "W"]
+      - name: rubber_number
+        description: 1-based rubber slot within the tie (1..5).
+        data_tests:
+          - not_null
+      - name: discipline
+        description: Match discipline ('singles' or 'doubles').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles"]
+      - name: is_victory_match
+        description: True for 1-game Match 5 tiebreak (Victory Match).
+        data_tests:
+          - not_null
+      - name: match_format
+        description: Canonical format ('best_of_5' or 'best_of_1').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5", "best_of_1"]
+      - name: best_of
+        description: Scheduled best-of games (5 for standard, 1 for Victory Match).
+        data_tests:
+          - not_null
+      - name: game_state
+        description: Rubber completion status ('Finished' or 'Inactive').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Inactive"]
+
+  - name: stg_tleague__games
+    description: >
+      Unpivoted played T.League games from matches_raw with 6-6 deciding game
+      flags, timeout flags, and rally counts.
+    columns:
+      - name: rubber_id
+        description: Parent rubber key (tie_id || ':' || rubber_number).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_tleague__rubbers')
+                field: rubber_id
+      - name: tie_id
+        description: Parent tie identifier.
+        data_tests:
+          - not_null
+      - name: game_number
+        description: 1-based game number within the rubber.
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Home scoreboard points at game end.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Away scoreboard points at game end.
+        data_tests:
+          - not_null
+      - name: starts_at_6_6
+        description: True when the deciding game started at 6-6.
+        data_tests:
+          - not_null
+      - name: home_timeout
+        description: True if home side took a timeout during the game.
+        data_tests:
+          - not_null
+      - name: away_timeout
+        description: True if away side took a timeout during the game.
+        data_tests:
+          - not_null
+      - name: is_standard_tleague_score
+        description: True for standard 11-pt win (2-pt margin, or 11-10 sudden death).
+        data_tests:
+          - not_null
+
+  - name: stg_tleague__players
+    description: >
+      Parsed T.League player profiles from players_raw (received_count > 0),
+      mapping nationality_ja to IOC country codes and play_style_ja to
+      hand/grip/style.
+    columns:
+      - name: player_id
+        description: T.League player identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: name_ja
+        description: Japanese display name.
+        data_tests:
+          - not_null
+      - name: name_en
+        description: Romanized English name.
+        data_tests:
+          - not_null
+      - name: dob
+        description: Date of birth.
+        data_tests:
+          - not_null
+      - name: country_code
+        description: Mapped 3-letter IOC country code.
+        data_tests:
+          - not_null
+      - name: hand
+        description: Playing hand ('Right' or 'Left').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Right", "Left"]
+      - name: grip
+        description: Racket grip ('Shakehand' or 'Penhold').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Shakehand", "Penhold"]
+      - name: style
+        description: Playing style ('Attacker' or 'Defender').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Attacker", "Defender"]

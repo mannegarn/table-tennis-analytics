@@ -285,6 +285,7 @@ def test_compute_home_insights() -> None:
             "best_of": [5],
             "result_type": ["played"],
             "is_default_result": [False],
+            "is_rating_eligible": [True],
             "has_result": [True],
             "points_won_p1": [45],
             "points_won_p2": [55],

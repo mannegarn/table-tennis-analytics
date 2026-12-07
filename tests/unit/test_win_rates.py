@@ -82,36 +82,48 @@ def test_aggregations_exclude_walkovers_and_separate_formats() -> None:
     )
     matches = pl.DataFrame(
         {
-            "match_sk": [10, 11, 12, 13, 14],
-            "p1_player_sk": [1, 1, 1, 1, 1],
-            "p2_player_sk": [2, 2, 2, 2, 2],
-            "winner_side": [1, 2, 1, 1, 1],
-            "best_of": [5, 7, 5, 5, 5],
-            "result_type": ["played", "played", "walkover", "injury", "retired"],
-            "is_default_result": [False, False, True, True, True],
-            "has_result": [True, True, True, True, True],
+            "match_sk": [10, 11, 12, 13, 14, 15],
+            "p1_player_sk": [1, 1, 1, 1, 1, 1],
+            "p2_player_sk": [2, 2, 2, 2, 2, 2],
+            "winner_side": [1, 2, 1, 1, 1, 1],
+            "best_of": [5, 7, 5, 5, 5, 5],
+            "result_type": [
+                "played",
+                "played",
+                "walkover",
+                "injury",
+                "retired",
+                "played",
+            ],
+            "is_default_result": [False, False, True, True, True, False],
+            "is_rating_eligible": [True, True, False, False, False, False],
+            "has_result": [True, True, True, True, True, True],
+            # Match 10 simulates a 6-6 decider adjustment (-6 each from 33-27 -> 27-21)
+            "points_won_p1": [27, 20, 0, 0, 0, 33],
+            "points_won_p2": [21, 44, 0, 0, 0, 0],
         }
     )
     games = pl.DataFrame(
         {
-            "match_sk": [10, 10, 10, 11, 11, 11, 11],
-            "p1_points": [11, 11, 11, 5, 5, 5, 5],
-            "p2_points": [9, 9, 9, 11, 11, 11, 11],
-            "winner_side": [1, 1, 1, 2, 2, 2, 2],
-            "is_valid_game_score": [True, True, True, True, True, True, True],
+            "match_sk": [10, 10, 10, 11, 11, 11, 11, 15, 15, 15],
+            "p1_points": [11, 11, 11, 5, 5, 5, 5, 11, 11, 11],
+            "p2_points": [9, 9, 9, 11, 11, 11, 11, 0, 0, 0],
+            "winner_side": [1, 1, 1, 2, 2, 2, 2, 1, 1, 1],
+            "is_valid_game_score": [True] * 10,
         }
     )
 
     combined = build_combined_point_set_stats(matches, games, players)
     by_format = build_format_win_rates(matches, games, players)
 
-    # Walkover, injury, and retired matches are completely excluded -> 2 played matches
+    # Walkover, injury, retired, and non-rating-eligible handicap matches excluded -> 2
+    # Points use adjusted points_won_p1/p2 (27+20=47 won, 48+64=112 played)
     alice_comb = combined.filter(pl.col("player_sk") == 1).row(0, named=True)
     assert alice_comb["Matches"] == 2
     assert alice_comb["Sets Played"] == 7
     assert alice_comb["Sets Won"] == 3
-    assert alice_comb["Points Won"] == 53
-    assert alice_comb["Points Played"] == 124
+    assert alice_comb["Points Won"] == 47
+    assert alice_comb["Points Played"] == 112
     assert alice_comb["Style"] == "Defender"
 
     bob_comb = combined.filter(pl.col("player_sk") == 2).row(0, named=True)
@@ -156,22 +168,31 @@ def test_aggregations_exclude_walkovers_and_separate_formats() -> None:
 def test_match_point_share_bins_symmetry_and_chart() -> None:
     matches = pl.DataFrame(
         {
-            "match_sk": [1, 2, 3, 4, 5],
-            "p1_player_sk": [10, 10, 10, 10, 10],
-            "p2_player_sk": [20, 20, 20, 20, 20],
-            "winner_side": [1, 1, 2, 1, 1],
-            "gender_category": ["men", "men", "women", "men", "men"],
-            "best_of": [5, 5, 5, 7, 5],
-            "result_type": ["played", "played", "played", "played", "walkover"],
-            "is_default_result": [False, False, False, False, True],
-            "has_result": [True, True, True, True, True],
+            "match_sk": [1, 2, 3, 4, 5, 6],
+            "p1_player_sk": [10, 10, 10, 10, 10, 10],
+            "p2_player_sk": [20, 20, 20, 20, 20, 20],
+            "winner_side": [1, 1, 2, 1, 1, 1],
+            "gender_category": ["men", "men", "women", "men", "men", "women"],
+            "best_of": [5, 5, 5, 7, 5, 5],
+            "result_type": [
+                "played",
+                "played",
+                "played",
+                "played",
+                "walkover",
+                "played",
+            ],
+            "is_default_result": [False, False, False, False, True, False],
+            "is_rating_eligible": [True, True, True, True, False, False],
+            "has_result": [True, True, True, True, True, True],
             # Match 1: winner p1 won <50% points (45 vs 55 -> 45%)
             # Match 2: exact 50% tie (50 vs 50 -> 50%)
             # Match 3: women's Bo5 (40 vs 60 -> winner p2 has 60%)
             # Match 4: Bo7 (60 vs 40 -> winner p1 has 60%)
             # Match 5: walkover -> must be excluded
-            "points_won_p1": [45, 50, 40, 60, 11],
-            "points_won_p2": [55, 50, 60, 40, 0],
+            # Match 6: non-rating-eligible handicap match -> must be excluded
+            "points_won_p1": [45, 50, 40, 60, 11, 33],
+            "points_won_p2": [55, 50, 60, 40, 0, 10],
         }
     )
 
@@ -225,6 +246,70 @@ def test_match_point_share_bins_symmetry_and_chart() -> None:
     )
     assert empty_metrics.n_matches == 0
     assert len(empty_fig.data) == 0
+
+
+def test_win_rates_edge_cases_null_fallback_and_empty() -> None:
+    players = pl.DataFrame(
+        {
+            "player_sk": [1, 2],
+            "player_name": ["Alice CHEN", "Bob MULLER"],
+            "organization_code": ["CHN", "GER"],
+            "gender": ["F", "M"],
+            "style": ["Attacker", "Defender"],
+            "grip": ["Shakehand", "Shakehand"],
+            "hand": ["Right", "Left"],
+        }
+    )
+    games = pl.DataFrame(
+        {
+            "match_sk": [1, 1, 1, 2, 2, 2, 3, 3, 3],
+            "p1_points": [11, 11, 11, 11, 11, 11, 11, 11, 11],
+            "p2_points": [5, 5, 5, 8, 8, 8, 7, 7, 7],
+            "winner_side": [1] * 9,
+            "is_valid_game_score": [True] * 9,
+        }
+    )
+    # Match 1: asymmetric null points_won_p2 -> paired fallback to game sum (33 vs 15)
+    # Match 2: zero points_won -> paired fallback to game sum (33 vs 24)
+    # Match 3: is_rating_eligible=None -> excluded
+    matches_partial = pl.DataFrame(
+        {
+            "match_sk": [1, 2, 3],
+            "p1_player_sk": [1, 1, 1],
+            "p2_player_sk": [2, 2, 2],
+            "winner_side": [1, 1, 1],
+            "best_of": [5, 5, 5],
+            "result_type": ["played", "played", "played"],
+            "is_default_result": [False, False, False],
+            "is_rating_eligible": [True, True, None],
+            "has_result": [True, True, True],
+            "points_won_p1": [99, 0, 33],
+            "points_won_p2": [None, 0, 21],
+        }
+    )
+    comb = build_combined_point_set_stats(matches_partial, games, players)
+    alice = comb.filter(pl.col("player_sk") == 1).row(0, named=True)
+    assert alice["Matches"] == 2
+    assert alice["Points Won"] == 66
+    assert alice["Points Played"] == 105
+
+    # Missing points_won columns also fall back cleanly to summed game points
+    comb_no_pts = build_combined_point_set_stats(
+        matches_partial.drop(["points_won_p1", "points_won_p2"]),
+        games,
+        players,
+    )
+    alice_no_pts = comb_no_pts.filter(pl.col("player_sk") == 1).row(0, named=True)
+    assert alice_no_pts["Points Won"] == 66
+    assert alice_no_pts["Points Played"] == 105
+
+    # Empty matches/games return empty tables cleanly
+    empty_comb = build_combined_point_set_stats(
+        matches_partial.head(0), games.head(0), players
+    )
+    empty_fmt = build_format_win_rates(matches_partial.head(0), games.head(0), players)
+    assert empty_comb.is_empty()
+    assert empty_fmt.is_empty()
 
 
 def test_win_rates_page_renders_and_filters_work(

@@ -1,0 +1,17 @@
+version: 2
+
+sources:
+  - name: tleague
+    schema: ingest_tleague
+    description: >
+      Raw Japan Nojima T.League (tleague.jp) season targets, schedule HTML
+      payloads, tie detail payloads (plus raw_html), and player profile payloads.
+    tables:
+      - name: season_targets
+        description: Discovered T.League seasons from tleague.jp/schedule/.
+      - name: schedules_raw
+        description: One parsed JSONB schedule payload per season.
+      - name: matches_raw
+        description: One parsed JSONB tie payload and raw_html per finished tie.
+      - name: players_raw
+        description: One parsed JSONB player profile (or not_found sentinel) per player_id.

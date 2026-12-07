@@ -35,8 +35,9 @@ st.title("Data Overview")
 st.caption(
     "Summary of the tournaments, matches, and players in this app. All analytics "
     "pages cover senior singles matches (including singles matches inside team "
-    "events) from WTT, ITTF, and German domestic (TTBL Men's, DTTB-Pokal "
-    "Herren, 1. Bundesliga Damen, and DTTB-Pokal Damen) competitions. "
+    "events) from WTT, ITTF, German domestic (TTBL Men's, DTTB-Pokal "
+    "Herren, 1. Bundesliga Damen, and DTTB-Pokal Damen), and Japan "
+    "T.League (Men's and Women's) competitions. "
     "Doubles, youth, and para events are not included yet, and additional "
     "domestic leagues are planned."
 )
@@ -324,8 +325,8 @@ with st.expander("Methodology & Data Notes", expanded=False):
     st.markdown(
         f"- **Senior singles vs. full catalog:** Analytics pages use the "
         f"**{stats.senior_total_matches:,}** senior singles matches across "
-        f"**{stats.events_with_senior_singles:,}** events. The broader WTT/ITTF/"
-        f"German domestic catalog holds **{stats.catalog_total_matches:,}** "
+        f"**{stats.events_with_senior_singles:,}** events. The broader WTT/ITTF "
+        f"and domestic league catalog holds **{stats.catalog_total_matches:,}** "
         f"total match records "
         f"across all disciplines ({stats.total_events:,} events total, "
         f"{stats.events_with_catalog_matches:,} with match records).\n"

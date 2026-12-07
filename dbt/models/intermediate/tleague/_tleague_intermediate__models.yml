@@ -1,0 +1,192 @@
+version: 2
+
+models:
+  - name: int_tleague_player_id_map
+    description: >
+      Crosswalk mapping every known T.League player_id (profiled and unprofiled
+      match appearances) to one canonical_tleague_player_id and deterministic
+      tleague_player_sk.
+    columns:
+      - name: player_id
+        description: Raw T.League player identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: canonical_tleague_player_id
+        description: Canonical intra-T.League player identifier after overrides.
+        data_tests:
+          - not_null
+      - name: tleague_player_sk
+        description: Deterministic source_player_sk('tleague', canonical_tleague_player_id).
+        data_tests:
+          - not_null
+      - name: resolution_method
+        description: How player_id was mapped ('direct' or 'manual_override').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["direct", "manual_override"]
+
+  - name: int_tleague_players
+    description: >
+      Compiled intra-T.League player table (1 row per canonical_tleague_player_id)
+      combining bio profiles with match appearance fallbacks.
+    columns:
+      - name: canonical_tleague_player_id
+        description: Canonical intra-T.League player identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tleague_player_sk
+        description: Deterministic source_player_sk.
+        data_tests:
+          - not_null
+          - unique
+      - name: has_profile
+        description: True when stg_tleague__players has a bio profile for this player.
+        data_tests:
+          - not_null
+      - name: full_name
+        description: Display name (romanized name_en when available, else Japanese name_ja).
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('M' or 'F', matching marts.dim_players).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+
+  - name: int_tleague_player_identity
+    description: >
+      Cross-source identity reconciliation mapping every compiled T.League player
+      to marts_wtt.dim_players (ittf_id + unified player_sk).
+    columns:
+      - name: canonical_tleague_player_id
+        description: Canonical intra-T.League player identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: source_player_sk
+        description: Stable source_player_sk('tleague', canonical_tleague_player_id).
+        data_tests:
+          - not_null
+          - unique
+      - name: player_sk
+        description: Unified player_sk (ITTF-keyed when matched, else source_player_sk).
+        data_tests:
+          - not_null
+          - unique
+      - name: match_method
+        description: Identity match method.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - manual_override
+                  - manual_block
+                  - exact_name_country_dob
+                  - source_only
+      - name: is_wtt_matched
+        description: True when ittf_id is linked to marts_wtt.dim_players.
+        data_tests:
+          - not_null
+
+  - name: int_tleague_senior_singles_games
+    description: >
+      Per-game scores for Finished 2-player T.League senior singles rubbers,
+      keeping official scores in p1_points/p2_points and actual points played
+      in p1_points_played/p2_points_played (-6 per side on 6-6 deciding games).
+    columns:
+      - name: rubber_id
+        description: Parent rubber key (tie_id || ':' || rubber_number).
+        data_tests:
+          - not_null
+      - name: game_number
+        description: 1-based game number within the rubber.
+        data_tests:
+          - not_null
+      - name: p1_points
+        description: Official home scoreboard points.
+        data_tests:
+          - not_null
+      - name: p2_points
+        description: Official away scoreboard points.
+        data_tests:
+          - not_null
+      - name: p1_points_played
+        description: Actual home points won (p1_points - 6 on starts_at_6_6 games).
+        data_tests:
+          - not_null
+      - name: p2_points_played
+        description: Actual away points won (p2_points - 6 on starts_at_6_6 games).
+        data_tests:
+          - not_null
+      - name: is_valid_game_score
+        description: True for valid T.League game score.
+        data_tests:
+          - not_null
+
+  - name: int_tleague_senior_singles
+    description: >
+      Clean, rating-ready T.League senior singles rubbers (1 row per Finished
+      2-player singles rubber). Victory Matches (best_of = 1) and Tie 400
+      handicap matches are retained with is_rating_eligible = false.
+    columns:
+      - name: rubber_id
+        description: Canonical rubber identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent T.League tie identifier.
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Natural event key (season).
+        data_tests:
+          - not_null
+      - name: gender_category
+        description: Division label ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: round_code
+        description: Canonical round code ('LEAGUE', 'SF', or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["LEAGUE", "SF", "F"]
+      - name: match_format
+        description: Canonical match format ('best_of_5' or 'best_of_1').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5", "best_of_1"]
+      - name: p1_player_sk
+        description: Unified player_sk for home player.
+        data_tests:
+          - not_null
+      - name: p2_player_sk
+        description: Unified player_sk for away player.
+        data_tests:
+          - not_null
+      - name: result_code
+        description: Resolved result code referencing seeds.result_types.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('result_types')
+                field: result_code
+      - name: is_rating_eligible
+        description: True when eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null

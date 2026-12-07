@@ -82,7 +82,11 @@ def test_migrations_create_the_raw_table(
         SELECT schema_name
         FROM information_schema.schemata
         WHERE schema_name IN (
-            'ingest_ittf', 'ingest_ttbl', 'ingest_ttbl_damen', 'ingest_wtt'
+            'ingest_ittf',
+            'ingest_tleague',
+            'ingest_ttbl',
+            'ingest_ttbl_damen',
+            'ingest_wtt'
         )
         ORDER BY schema_name;
         """
@@ -124,9 +128,11 @@ def test_migrations_create_the_raw_table(
         "027_ingest_ttbl_damen",
         "028_ingest_ttbl_pokal",
         "029_archived_results",
+        "030_ingest_tleague",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_ittf",
+        "ingest_tleague",
         "ingest_ttbl",
         "ingest_ttbl_damen",
         "ingest_wtt",
@@ -580,3 +586,113 @@ def test_migrations_create_the_archived_results_objects(
     assert pending_cols["missing_details_count"]["data_type"] == "integer"
     assert pending_cols["has_senior_missing"]["data_type"] == "boolean"
     assert pending_cols["reason"]["data_type"] == "text"
+
+
+def test_migrations_create_the_tleague_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 030 creates ``ingest_tleague`` tables, indexes, and pending views."""
+    targets = _columns(db_connection, "season_targets", schema="ingest_tleague")
+    schedules = _columns(db_connection, "schedules_raw", schema="ingest_tleague")
+    matches = _columns(db_connection, "matches_raw", schema="ingest_tleague")
+    players = _columns(db_connection, "players_raw", schema="ingest_tleague")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_tleague")
+
+    assert set(targets) == {
+        "season",
+        "season_start_year",
+        "is_current_season",
+        "first_seen_at",
+        "last_seen_at",
+    }
+    assert set(schedules) == {
+        "season",
+        "season_start_year",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(matches) == {
+        "tie_id",
+        "season",
+        "season_start_year",
+        "gender",
+        "stage",
+        "payload",
+        "raw_html",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(players) == {
+        "player_id",
+        "season",
+        "season_start_year",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(runs) == {
+        "run_id",
+        "endpoint",
+        "entity_key",
+        "status",
+        "started_at",
+        "finished_at",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "error",
+    }
+
+    assert targets["season_start_year"]["data_type"] == "integer"
+    assert targets["is_current_season"]["data_type"] == "boolean"
+    assert schedules["payload"]["data_type"] == "jsonb"
+    assert matches["payload"]["data_type"] == "jsonb"
+    assert matches["raw_html"]["data_type"] == "text"
+    assert matches["raw_html"]["is_nullable"] == "YES"
+    assert players["payload"]["data_type"] == "jsonb"
+
+    assert _primary_key(db_connection, "ingest_tleague", "season_targets") == ["season"]
+    assert _primary_key(db_connection, "ingest_tleague", "schedules_raw") == ["season"]
+    assert _primary_key(db_connection, "ingest_tleague", "matches_raw") == ["tie_id"]
+    assert _primary_key(db_connection, "ingest_tleague", "players_raw") == ["player_id"]
+    assert _primary_key(db_connection, "ingest_tleague", "ingest_runs") == ["run_id"]
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_tleague';
+        """
+    ).fetchall()
+    index_names = {row["indexname"] for row in indexes}
+    assert {
+        "ingest_runs_entity_idx",
+        "ingest_runs_failures_idx",
+        "matches_raw_season_gender_idx",
+        "players_raw_season_idx",
+    }.issubset(index_names)
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_tleague'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "ingest_run_cooldowns",
+        "matches_pending",
+        "players_pending",
+        "schedules_pending",
+    ]

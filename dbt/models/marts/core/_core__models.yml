@@ -2,7 +2,7 @@ version: 2
 
 models:
   - name: dim_events
-    description: Unified events dimension view combining wtt__dim_events, ttbl__dim_events, and ttbl_damen__dim_events.
+    description: Unified events dimension view combining wtt__dim_events, ttbl__dim_events, ttbl_damen__dim_events, and tleague__dim_events.
     columns:
       - name: event_sk
         description: Deterministic 60-bit surrogate key unique across all source systems.
@@ -10,12 +10,12 @@ models:
           - unique
           - not_null
       - name: source_system
-        description: Source system identifier (wtt, ttbl, or ttbl_damen).
+        description: Source system identifier (wtt, ttbl, ttbl_damen, or tleague).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague"]
       - name: source_event_id
         description: Natural event identifier cast to text across sources.
         data_tests:
@@ -32,11 +32,11 @@ models:
   - name: dim_players
     description: >
       Unified players dimension view deduplicated on player_sk across WTT,
-      TTBL, and TTBL Damen. Reconciled players retain WTT canonical
-      names/metadata while backfilling NULL dob/hand/grip/style/head_shot and
-      attaching league physical, sponsor, club, and QTTR attributes;
-      league-only players appear with their deterministic source player_sk and
-      IOC country/organization names.
+      TTBL, TTBL Damen, and Japan T.League. Reconciled players retain WTT
+      canonical names/metadata while backfilling NULL
+      dob/hand/grip/style/head_shot and attaching league physical, sponsor,
+      club, and QTTR attributes; league-only players appear with their
+      deterministic source player_sk and IOC country/organization names.
     columns:
       - name: player_sk
         description: Unified deterministic 60-bit player surrogate key (primary key).
@@ -82,7 +82,7 @@ models:
         data_tests:
           - not_null
       - name: height_cm
-        description: Player height in centimetres (populated from TTBL profiles when available).
+        description: Player height in centimetres (populated from TTBL or T.League profiles when available).
       - name: weight_kg
         description: Player weight in kilograms (populated from TTBL profiles when available).
       - name: equipment_sponsor
@@ -93,7 +93,7 @@ models:
         description: Latest non-null German QTTR rating for players with TTBL history.
 
   - name: dim_matches
-    description: Unified match catalog dimension view combining wtt__dim_matches, ttbl__dim_matches, and ttbl_damen__dim_matches.
+    description: Unified match catalog dimension view combining wtt__dim_matches, ttbl__dim_matches, ttbl_damen__dim_matches, and tleague__dim_matches.
     columns:
       - name: match_sk
         description: Deterministic 60-bit match surrogate key unique across all source systems.
@@ -109,12 +109,12 @@ models:
                 to: ref('dim_events')
                 field: event_sk
       - name: source_system
-        description: Source system identifier (wtt, ttbl, or ttbl_damen).
+        description: Source system identifier (wtt, ttbl, ttbl_damen, or tleague).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague"]
       - name: document_code
         description: Natural match document code within the event.
         data_tests:
@@ -123,8 +123,9 @@ models:
   - name: fct_senior_singles_matches
     description: >
       Unified senior able-bodied singles matches fact view combining
-      wtt__fct_senior_singles_matches, ttbl__fct_senior_singles_matches, and
-      ttbl_damen__fct_senior_singles_matches.
+      wtt__fct_senior_singles_matches, ttbl__fct_senior_singles_matches,
+      ttbl_damen__fct_senior_singles_matches, and
+      tleague__fct_senior_singles_matches.
     columns:
       - name: match_sk
         description: Foreign key referencing marts.dim_matches.match_sk (primary key).
@@ -144,12 +145,12 @@ models:
                 to: ref('dim_events')
                 field: event_sk
       - name: source_system
-        description: Source system identifier (wtt, ttbl, or ttbl_damen).
+        description: Source system identifier (wtt, ttbl, ttbl_damen, or tleague).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague"]
       - name: p1_player_sk
         description: Unified surrogate key for player 1 referencing marts.dim_players.player_sk.
         data_tests:
@@ -218,8 +219,9 @@ models:
   - name: fct_senior_singles_games
     description: >
       Unified senior able-bodied singles per-game fact view combining
-      wtt__fct_senior_singles_games, ttbl__fct_senior_singles_games, and
-      ttbl_damen__fct_senior_singles_games.
+      wtt__fct_senior_singles_games, ttbl__fct_senior_singles_games,
+      ttbl_damen__fct_senior_singles_games, and
+      tleague__fct_senior_singles_games.
     columns:
       - name: match_sk
         description: Foreign key referencing marts.fct_senior_singles_matches.match_sk.

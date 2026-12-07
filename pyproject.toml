@@ -42,6 +42,10 @@ tt-ttbl-players-collect = "tt_stats.ttbl.players:main"
 tt-ttbl-damen-discover = "tt_stats.ttbl_damen.discover:main"
 tt-ttbl-damen-schedule-collect = "tt_stats.ttbl_damen.schedule:main"
 tt-ttbl-damen-matches-collect = "tt_stats.ttbl_damen.matches:main"
+tt-tleague-discover = "tt_stats.tleague.discover:main"
+tt-tleague-schedule-collect = "tt_stats.tleague.schedule:main"
+tt-tleague-matches-collect = "tt_stats.tleague.matches:main"
+tt-tleague-players-collect = "tt_stats.tleague.players:main"
 
 [dependency-groups]
 pipeline = [

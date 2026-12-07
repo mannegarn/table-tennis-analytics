@@ -44,12 +44,15 @@ select
             then 'ttbl'
         when p.ittf_id is null and td.canonical_ttbl_damen_player_id is not null
             then 'ttbl_damen'
+        when p.ittf_id is null and tl.canonical_tleague_player_id is not null
+            then 'tleague'
     end as source_system,
     case
         when p.ittf_id is null
             then coalesce(
                 t.canonical_ttbl_player_id,
-                td.canonical_ttbl_damen_player_id
+                td.canonical_ttbl_damen_player_id,
+                tl.canonical_tleague_player_id
             )
     end as source_player_id,
     p.player_name,
@@ -68,11 +71,14 @@ left join marts_ttbl.dim_players as t
     on p.player_sk = t.player_sk
 left join marts_ttbl_damen.dim_players as td
     on p.player_sk = td.player_sk
+left join marts_tleague.dim_players as tl
+    on p.player_sk = tl.player_sk
 where
     (
         p.ittf_id is not null
         or t.canonical_ttbl_player_id is not null
         or td.canonical_ttbl_damen_player_id is not null
+        or tl.canonical_tleague_player_id is not null
     )
     and (
         p.hand is null
@@ -83,7 +89,8 @@ where
             p.ittf_id is null
             and coalesce(
                 'ttbl:' || t.canonical_ttbl_player_id,
-                'ttbl_damen:' || td.canonical_ttbl_damen_player_id
+                'ttbl_damen:' || td.canonical_ttbl_damen_player_id,
+                'tleague:' || tl.canonical_tleague_player_id
             ) = any(%s)
         )
     )
@@ -92,7 +99,8 @@ order by
     p.ittf_id asc nulls last,
     coalesce(
         t.canonical_ttbl_player_id,
-        td.canonical_ttbl_damen_player_id
+        td.canonical_ttbl_damen_player_id,
+        tl.canonical_tleague_player_id
     ) asc nulls last
 """
 
@@ -125,6 +133,22 @@ where
     and (
         td.ittf_id is not null
         or td.canonical_ttbl_damen_player_id <> m.person_id
+    )
+"""
+
+_TLEAGUE_KEY_REDIRECTS_QUERY = """
+select distinct
+    m.player_id as raw_player_id,
+    tl.canonical_tleague_player_id as canonical_player_id,
+    tl.ittf_id
+from intermediate_tleague.int_tleague_player_id_map as m
+inner join marts_tleague.dim_players as tl
+    on m.canonical_tleague_player_id = tl.canonical_tleague_player_id
+where
+    m.player_id = any(%s)
+    and (
+        tl.ittf_id is not null
+        or tl.canonical_tleague_player_id <> m.player_id
     )
 """
 
@@ -351,13 +375,14 @@ def render_profile_overrides_csv(rows: Sequence[Mapping[str, str]]) -> str:
 
 
 def _required_table_exists(conn: Connection[Any]) -> bool:
-    """Return True when unified, TTBL, and TTBL Damen ``dim_players`` tables exist."""
+    """Return True when unified, TTBL, TTBL Damen, and T.League dim_players exist."""
     row = conn.execute(
         """
         select
             to_regclass('marts.dim_players') is not null
             and to_regclass('marts_ttbl.dim_players') is not null
             and to_regclass('marts_ttbl_damen.dim_players') is not null
+            and to_regclass('marts_tleague.dim_players') is not null
                 as has_dim_players
         """
     ).fetchone()
@@ -424,6 +449,20 @@ def fetch_ttbl_damen_key_redirects(
     )
 
 
+def fetch_tleague_key_redirects(
+    conn: Connection[Any],
+    existing_tleague_ids: Sequence[str],
+) -> dict[RowKey, RowKey]:
+    """Return canonical key redirects for T.League rows reconciled or merged."""
+    return _fetch_source_key_redirects(
+        conn,
+        source_system="tleague",
+        id_map_table="intermediate_tleague.int_tleague_player_id_map",
+        query=_TLEAGUE_KEY_REDIRECTS_QUERY,
+        existing_ids=existing_tleague_ids,
+    )
+
+
 def fetch_player_profile_metadata(
     conn: Connection[Any],
     existing_ittf_ids: Sequence[str],
@@ -431,8 +470,9 @@ def fetch_player_profile_metadata(
 ) -> list[PlayerProfileMetadata] | None:
     """Fetch players missing profile attributes plus metadata for existing CSV rows.
 
-    Returns ``None`` if ``marts.dim_players``, ``marts_ttbl.dim_players``, or
-    ``marts_ttbl_damen.dim_players`` has not been built yet.
+    Returns ``None`` if ``marts.dim_players``, ``marts_ttbl.dim_players``,
+    ``marts_ttbl_damen.dim_players``, or ``marts_tleague.dim_players`` has not
+    been built yet.
     """
     if not _required_table_exists(conn):
         return None
@@ -495,6 +535,13 @@ def sync_profile_overrides_csv(
         and r.get("source_system", "").strip().lower() == "ttbl_damen"
         and r.get("source_player_id", "").strip()
     ]
+    existing_tleague_ids = [
+        r["source_player_id"]
+        for r in existing_rows
+        if not r.get("ittf_id", "").strip()
+        and r.get("source_system", "").strip().lower() == "tleague"
+        and r.get("source_player_id", "").strip()
+    ]
 
     def _fetch(
         active_conn: Connection[Any],
@@ -504,6 +551,7 @@ def sync_profile_overrides_csv(
         redirects = {
             **fetch_ttbl_key_redirects(active_conn, existing_ttbl_ids),
             **fetch_ttbl_damen_key_redirects(active_conn, existing_ttbl_damen_ids),
+            **fetch_tleague_key_redirects(active_conn, existing_tleague_ids),
         }
         query_ittf_ids = list(
             dict.fromkeys(
@@ -536,8 +584,9 @@ def sync_profile_overrides_csv(
 
     if metadata is None:
         reason = (
-            "marts.dim_players, marts_ttbl.dim_players, or "
-            "marts_ttbl_damen.dim_players not built yet"
+            "marts.dim_players, marts_ttbl.dim_players, "
+            "marts_ttbl_damen.dim_players, or marts_tleague.dim_players "
+            "not built yet"
         )
         logger.warning("Skipping player profile overrides CSV sync: %s", reason)
         return SyncResult(

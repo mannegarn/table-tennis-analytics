@@ -186,8 +186,8 @@ def _render_plot_section(
             step=5,
             key=f"{section_key}_min_matches",
             help=(
-                "Excludes walkovers, injuries, retirements, and draws. "
-                "Adjust independently for this plot."
+                "Excludes walkovers, injuries, retirements, draws, and "
+                "non-rating-eligible matches. Adjust independently for this plot."
             ),
         )
     with c_toggle:
@@ -274,8 +274,10 @@ st.markdown(
     "follow the math.\n"
     "- **4. Match Win % vs Point Share (per match):** How often winning a "
     "given share of points inside a single match wins that match.\n\n"
-    "*Includes completed senior singles matches only (walkovers, injuries, "
-    "retirements, and draws are excluded).*"
+    "*Includes rating-eligible Best-of-5 and Best-of-7 senior singles matches "
+    "only (walkovers, injuries, retirements, draws, Victory Matches, and "
+    "handicap matches are excluded). Points reflect actual points played "
+    "(excluding the 6-6 start in Japan T.League deciding games).*"
 )
 
 st.markdown(
@@ -417,7 +419,7 @@ _render_plot_section(
         ),
         (
             "<strong>Defenders trail the curve:</strong> Orange <strong>Defender"
-            "</strong> diamonds average <code>&minus;3.1 pp</code> vs. theory "
+            "</strong> diamonds average <code>&minus;1.9 pp</code> vs. theory "
             "in Bo5 and <code>&minus;7.5 pp</code> in Bo7. Defenders often beat "
             "opponents who struggle against chop by wide point margins, then "
             "lose tight tactical matches to top attackers who adjust over "
@@ -449,7 +451,7 @@ _render_plot_section(
             "sets predicts <strong>68.3%</strong> of Bo5 matches and "
             "<strong>71.0%</strong> of Bo7 matches. Counting sets ignores blowout "
             "set scores (<code>11-2</code> counts the same as <code>11-9</code>"
-            "), dropping Binomial RMSE from <code>7.3</code> to <code>4.7 pp"
+            "), dropping Binomial RMSE from <code>7.3</code> to <code>4.8 pp"
             "</code> in Bo5 and from <code>10.5</code> to <code>7.4 pp</code> "
             "in Bo7."
         ),
@@ -457,7 +459,7 @@ _render_plot_section(
             "<strong>Remaining gap:</strong> The fitted curve is still slightly "
             "flatter (~65% at 60% sets) because players mix <code>3-0</code> "
             "sweeps with <code>2-3</code> losses and adapt mid-match, while "
-            "Defenders still sit below the line (<code>&minus;1.6 pp</code> in "
+            "Defenders still sit below the line (<code>&minus;0.6 pp</code> in "
             "Bo5, <code>&minus;5.1 pp</code> in Bo7)."
         ),
         (
@@ -493,10 +495,10 @@ _render_plot_section(
             "</strong>."
         ),
         (
-            "<strong>Attackers and Defenders align:</strong> Across 1,194 players "
-            "(<code>3.06 pp</code> Binomial RMSE; <strong>66.1%</strong> fitted "
+            "<strong>Attackers and Defenders align:</strong> Across 1,294 players "
+            "(<code>3.08 pp</code> Binomial RMSE; <strong>66.0%</strong> fitted "
             "vs. <strong>68.7%</strong> predicted at 55% points), Attackers "
-            "(<code>0.00 pp</code>) and Defenders (<code>&minus;0.66 pp"
+            "(<code>+0.11 pp</code>) and Defenders (<code>&minus;0.52 pp"
             "</code>) sit right on the line. That confirms the Defender gap in "
             "Plots 1 &amp; 2 emerges <em>between</em> sets rather than "
             "<em>within</em> them."
@@ -527,23 +529,23 @@ st.subheader("4. Match Point Share vs Match Win Probability (Per-Match)")
 _render_insight_card(
     [
         (
-            "<strong>Winning with fewer points (~3.7% of matches):</strong> "
+            "<strong>Winning with fewer points (~3.9% of matches):</strong> "
             "Because matches go by sets (first to 3 or 4) rather than total "
-            "points, <strong>1,197</strong> of 31,816 Bo5 winners "
-            "(<code>3.76%</code>; Men <code>3.86%</code>, Women "
-            "<code>3.62%</code>) and <strong>143</strong> of 3,938 Bo7 winners "
-            "(<code>3.63%</code>; Men <code>3.93%</code>, Women "
-            "<code>3.30%</code>) won despite scoring &lt;50% of points."
+            "points, <strong>1,489</strong> of 37,699 Bo5 winners "
+            "(<code>3.95%</code>; Men <code>4.04%</code>, Women "
+            "<code>3.84%</code>) and <strong>143</strong> of 3,970 Bo7 winners "
+            "(<code>3.60%</code>; Men <code>3.90%</code>, Women "
+            "<code>3.28%</code>) won despite scoring &lt;50% of points."
         ),
         (
             "<strong>Steeper than career averages:</strong> Across 1% "
             "point-share bins (counting both sides of every match), win rate "
             "climbs from near <code>0%</code> to <code>100%</code> between "
             "<code>44%</code> and <code>56%</code>. Winning <strong>52%</strong> "
-            "of points inside a match wins <strong>85.1%</strong> in Bo5 and "
+            "of points inside a match wins <strong>84.9%</strong> in Bo5 and "
             "<strong>89.0%</strong> in Bo7 (vs. <code>64.2%</code> / "
             "<code>66.5%</code> on the career curve), and the fitted S-curve "
-            "matches the bins within <code>~0.41-0.45 pp</code> weighted RMSE."
+            "matches the bins within <code>0.30-0.48 pp</code> weighted RMSE."
         ),
         (
             "<strong>Why it's steeper:</strong> Plots 1-3 look at a player's "

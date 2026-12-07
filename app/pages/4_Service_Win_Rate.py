@@ -405,15 +405,15 @@ _render_insight_card(
         (
             "<strong>Clear server advantage:</strong> Tour-wide, servers win "
             "<strong>53.34%</strong> of points vs. <strong>46.66%</strong> on "
-            "receive (Men: <code>53.38%</code>, Women: <code>53.30%</code>). "
+            "receive (Men: <code>53.39%</code>, Women: <code>53.29%</code>). "
             "Among players with 10+ tracked matches, <strong>Serve Win %</strong> "
             "averages <code>+3.34 pp</code> above Total Point % while "
             "<strong>Receive Win %</strong> sits <code>&minus;3.34 pp</code> "
-            "below, a <strong>+6.67 pp</strong> serve-over-receive gap "
-            "(<code>+6.82 pp</code> for Men vs. <code>+6.48 pp</code> for "
+            "below, a <strong>+6.68 pp</strong> serve-over-receive gap "
+            "(<code>+6.86 pp</code> for Men vs. <code>+6.46 pp</code> for "
             "Women). <strong>Defenders</strong> have a tighter split "
-            "(<code>+5.35 pp</code>) than <strong>Attackers</strong> "
-            "(<code>+6.73 pp</code>)."
+            "(<code>+5.41 pp</code>) than <strong>Attackers</strong> "
+            "(<code>+6.74 pp</code>)."
         ),
         (
             "<strong>Why:</strong> Serving lets a player dictate spin, "

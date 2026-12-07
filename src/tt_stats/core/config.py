@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from tt_stats.core.clients.tleague_routes import DEFAULT_TLEAGUE_USER_AGENT
 from tt_stats.core.clients.ttbl_damen_routes import DEFAULT_TTBL_DAMEN_USER_AGENT
 from tt_stats.core.clients.ttbl_routes import DEFAULT_TTBL_USER_AGENT
 from tt_stats.core.clients.wtt_routes import (
@@ -73,6 +74,7 @@ class Settings(BaseSettings):
     wtt_max_concurrent_requests: int = 50
     ttbl_max_concurrent_requests: int = 50
     ttbl_damen_max_concurrent_requests: int = 3
+    tleague_max_concurrent_requests: int = 3
     request_timeout_seconds: float = 40.0
     chunk_size: int = 50
     max_retry_attempts: int = 6
@@ -86,6 +88,7 @@ class Settings(BaseSettings):
     # current year are never fetched again, so this only affects a cold start.
     events_start_year: int = 1926
     ttbl_damen_start_season: int = 2021
+    tleague_start_season: int = 2021
 
     # Upstream HTTP client defaults. ``user_agent`` overrides all sources when
     # explicitly set; otherwise each client uses its own upstream default.
@@ -94,6 +97,7 @@ class Settings(BaseSettings):
     wtt_user_agent: str = DEFAULT_WTT_USER_AGENT
     ttbl_user_agent: str = DEFAULT_TTBL_USER_AGENT
     ttbl_damen_user_agent: str = DEFAULT_TTBL_DAMEN_USER_AGENT
+    tleague_user_agent: str = DEFAULT_TLEAGUE_USER_AGENT
     user_agent: str | None = None
     verify_ssl: bool = True
 

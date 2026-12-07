@@ -203,7 +203,12 @@ def test_render_health_report_clean_state() -> None:
         generated_at=datetime(2026, 12, 5, 10, 0, tzinfo=UTC),
         db_name="tt_stats",
         active_failures=(),
-        historical_failure_counts={"WTT": 0, "TTBL": 0, "TTBL Damen": 0},
+        historical_failure_counts={
+            "WTT": 0,
+            "TTBL": 0,
+            "TTBL Damen": 0,
+            "T.League": 0,
+        },
         live_matches=(),
         dbt_summary=DbtRunSummary(state="ok", generated_at="2026-12-05T09:50:00Z"),
         marts_available=True,
@@ -222,8 +227,8 @@ def test_render_health_report_clean_state() -> None:
     rendered = render_health_report(data)
     assert "\u2014" not in rendered
     assert "No active failed fetches" in rendered
-    assert "Active failed fetches (WTT / TTBL / TTBL Damen)" in rendered
-    assert "WTT 0, TTBL 0, TTBL Damen 0." in rendered
+    assert "Active failed fetches (WTT / TTBL / TTBL Damen / T.League)" in rendered
+    assert "WTT 0, TTBL 0, TTBL Damen 0, T.League 0." in rendered
     assert "All dbt tests passed with zero warnings." in rendered
     assert "0 blank `table_sponsor` rows (out of 10 total)." in rendered
     assert "1 of 5 rows still missing `hand`, `grip`, or `style`." in rendered
@@ -252,6 +257,16 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
             last_failed_at=datetime(2026, 12, 5, 8, 0, tzinfo=UTC),
             retry_after=datetime(2026, 12, 5, 9, 30, tzinfo=UTC),
             error="Timeout",
+        ),
+        FailedFetch(
+            source="T.League",
+            endpoint="tleague_match",
+            entity_key="1280",
+            http_status=503,
+            failure_count_7d=1,
+            last_failed_at=datetime(2026, 12, 5, 7, 30, tzinfo=UTC),
+            retry_after=datetime(2026, 12, 5, 11, 30, tzinfo=UTC),
+            error="HTTP 503",
         ),
     )
     live = (
@@ -311,7 +326,7 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
         generated_at=now,
         db_name="tt_stats",
         active_failures=failures,
-        historical_failure_counts={"WTT": 208, "TTBL": 2},
+        historical_failure_counts={"WTT": 208, "TTBL": 2, "T.League": 4},
         live_matches=live,
         dbt_summary=DbtRunSummary(
             state="ok",
@@ -343,13 +358,16 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
     assert "\u2014" not in rendered
     assert r"HTTP 500 Internal \| Error See docs" in rendered
     assert "**Summary by issue:**" in rendered
+    assert "3 (1 / 1 / 0 / 1)" in rendered
     assert "1 x WTT `wtt_getofficialresult`" in rendered
+    assert "1 x T.League `tleague_match`" in rendered
+    assert "WTT 208, TTBL 2, TTBL Damen 0, T.League 4." in rendered
     assert "### Details: `not_null_id` (fail, 2 rows)" in rendered
     assert "`test.tt_stats.not_null_id.0123456789`" in rendered
     assert "`dbt/target/compiled/tt_stats/not_null_id.sql`" in rendered
     assert "_Showing 1 of 2 matching rows._" in rendered
     assert "1 stuck (not queued)" in rendered
-    assert "_Showing 1 of 2 active failures._" in rendered
+    assert "_Showing 1 of 3 active failures._" in rendered
     assert "_Showing 1 of 2 LIVE matches._" in rendered
     assert "_Showing 1 of 2 dbt warnings/failures._" in rendered
     assert "_Showing 1 of 2 events missing table sponsors._" in rendered

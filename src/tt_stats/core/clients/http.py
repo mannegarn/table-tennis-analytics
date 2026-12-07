@@ -12,8 +12,10 @@ import math
 import random
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from http.cookiejar import Cookie, DefaultCookiePolicy
 from types import TracebackType
 from typing import Any, Self
+from urllib.request import Request as UrllibRequest
 
 import httpx
 from tenacity import (
@@ -98,6 +100,18 @@ def _retry_after_seconds(error: BaseException) -> float | None:
     return min(max(seconds, 0.0), _RETRY_AFTER_MAX_SECONDS)
 
 
+class _RejectAllCookiesPolicy(DefaultCookiePolicy):
+    """Cookie policy that refuses to store or send any cookies."""
+
+    def set_ok(self, cookie: Cookie, request: UrllibRequest) -> bool:
+        _ = (cookie, request)
+        return False
+
+    def return_ok(self, cookie: Cookie, request: UrllibRequest) -> bool:
+        _ = (cookie, request)
+        return False
+
+
 class RetryingHttpClient:
     """Bounded, retrying async HTTP client for JSON and text endpoints."""
 
@@ -109,6 +123,7 @@ class RetryingHttpClient:
         max_concurrent_requests: int | None = None,
         follow_redirects: bool = False,
         verify: bool = True,
+        persist_cookies: bool = True,
     ) -> None:
         self._settings = settings or get_settings()
         limit = (
@@ -119,6 +134,7 @@ class RetryingHttpClient:
         if limit < 1:
             raise ValueError("max_concurrent_requests must be >= 1")
         self._max_concurrent_requests = limit
+        self._persist_cookies = persist_cookies
         self._semaphore = asyncio.Semaphore(limit)
         self._http = httpx.AsyncClient(
             timeout=self._settings.request_timeout_seconds,
@@ -126,11 +142,18 @@ class RetryingHttpClient:
             transport=transport,
             follow_redirects=follow_redirects,
         )
+        if not persist_cookies:
+            self._http.cookies.jar.set_policy(_RejectAllCookiesPolicy())
 
     @property
     def max_concurrent_requests(self) -> int:
         """The configured request limit, exposed for logging and tests."""
         return self._max_concurrent_requests
+
+    @property
+    def persist_cookies(self) -> bool:
+        """Whether response ``Set-Cookie`` headers are retained across requests."""
+        return self._persist_cookies
 
     async def __aenter__(self) -> Self:
         return self

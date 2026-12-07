@@ -1,0 +1,156 @@
+version: 2
+
+models:
+  - name: tleague__dim_events
+    description: Japan T.League season events dimension (1 multi-gender event per season).
+    columns:
+      - name: event_sk
+        description: Deterministic 60-bit surrogate key (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: source_system
+        description: Constant source identifier ('tleague').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["tleague"]
+      - name: source_event_id
+        description: Season label (e.g. 2025-2026).
+        data_tests:
+          - not_null
+          - unique
+      - name: event_name
+        description: Display event name (e.g. 'T.League 2025-2026').
+        data_tests:
+          - not_null
+      - name: start_date
+        description: Earliest match date in the season.
+        data_tests:
+          - not_null
+
+  - name: tleague__dim_players
+    description: >
+      Japan T.League players dimension (1 row per compiled T.League player),
+      keyed on unified player_sk with head_shot kept NULL per tleague.jp rules.
+    columns:
+      - name: player_sk
+        description: Unified deterministic 60-bit player surrogate key (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: source_player_sk
+        description: Permanent source_player_sk('tleague', canonical_tleague_player_id).
+        data_tests:
+          - not_null
+          - unique
+      - name: canonical_tleague_player_id
+        description: Canonical intra-T.League player identifier.
+        data_tests:
+          - not_null
+          - unique
+      - name: player_name
+        description: Canonical display name (WTT name when matched, else T.League name).
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+
+  - name: tleague__dim_matches
+    description: Master T.League match dimension covering all unpacked rubbers.
+    columns:
+      - name: match_sk
+        description: Deterministic 60-bit match surrogate key (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: event_sk
+        description: Foreign key to marts_tleague.dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('tleague__dim_events')
+                field: event_sk
+      - name: source_system
+        description: Constant source identifier ('tleague').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["tleague"]
+      - name: document_code
+        description: Natural rubber key (tie_id || ':' || rubber_number).
+        data_tests:
+          - not_null
+
+  - name: tleague__fct_senior_singles_matches
+    description: Clean Japan T.League senior singles match fact table.
+    columns:
+      - name: match_sk
+        description: Foreign key to marts_tleague.dim_matches.match_sk (primary key).
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: ref('tleague__dim_matches')
+                field: match_sk
+      - name: event_sk
+        description: Foreign key to marts_tleague.dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('tleague__dim_events')
+                field: event_sk
+      - name: p1_player_sk
+        description: Unified player_sk for home player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('tleague__dim_players')
+                field: player_sk
+      - name: p2_player_sk
+        description: Unified player_sk for away player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('tleague__dim_players')
+                field: player_sk
+      - name: is_rating_eligible
+        description: True when eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null
+
+  - name: tleague__fct_senior_singles_games
+    description: Clean Japan T.League senior singles per-game fact table (official scoreboard points).
+    columns:
+      - name: match_sk
+        description: Foreign key to marts_tleague.fct_senior_singles_matches.match_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('tleague__fct_senior_singles_matches')
+                field: match_sk
+      - name: game_number
+        description: 1-based game number within the match.
+        data_tests:
+          - not_null
+      - name: p1_points
+        description: Official scoreboard points for competitor 1.
+        data_tests:
+          - not_null
+      - name: p2_points
+        description: Official scoreboard points for competitor 2.
+        data_tests:
+          - not_null

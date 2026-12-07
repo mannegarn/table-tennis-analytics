@@ -23,10 +23,12 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "## High-Level Data Coverage" in md
     assert "## TTBL Ingestion Coverage" in md
     assert "## TTBL Damen Ingestion Coverage" in md
+    assert "## Japan T.League Ingestion Coverage" in md
     assert "## Table Inventory" in md
     assert "`ingest_wtt.events_by_year_raw`" in md
     assert "`ingest_ttbl.matches_raw`" in md
     assert "`ingest_ttbl_damen.matches_raw`" in md
+    assert "`ingest_tleague.matches_raw`" in md
 
 
 def test_write_summary_and_cli_with_seeded_rows(
@@ -121,6 +123,44 @@ def test_write_summary_and_cli_with_seeded_rows(
         """,
         (now, now),
     )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_tleague.season_targets (
+            season, season_start_year, is_current_season
+        )
+        VALUES ('2025-2026', 2025, true);
+        """
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_tleague.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at, http_status,
+            received_count
+        )
+        VALUES ('tleague_schedule', '2025-2026', 'succeeded', %s, %s, 200, 1);
+        """,
+        (now, now),
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_tleague.players_raw (
+            player_id, season, season_start_year, payload, http_status,
+            received_count, payload_sha256, fetched_at
+        )
+        VALUES
+            (
+                '10002', '2025-2026', 2025,
+                '{"player_id": "10002"}'::jsonb,
+                200, 1, repeat('a', 64), %s
+            ),
+            (
+                '99999', '2025-2026', 2025,
+                '{"player_id": "99999", "not_found": true}'::jsonb,
+                200, 0, repeat('b', 64), %s
+            );
+        """,
+        (now, now),
+    )
 
     out_path = tmp_path / "data-summary.md"
     written = write_summary(out_path)
@@ -132,6 +172,9 @@ def test_write_summary_and_cli_with_seeded_rows(
     assert "ttbl_gameday" in text
     assert "## TTBL Damen Ingestion Run History" in text
     assert "ttbl_damen_group" in text
+    assert "## Japan T.League Ingestion Run History" in text
+    assert "tleague_schedule" in text
+    assert "1 not_found sentinels" in text
     assert "2025-2026 to 2025-2026" in text
     assert "Bundesliga 0/1, Pokal 0/1" in text
     assert "Bundesliga 0, Pokal 0" in text

@@ -373,3 +373,38 @@ seeds:
         description: Verification rationale and provenance for the score override.
         data_tests:
           - not_null
+
+  - name: tleague_match_score_overrides
+    description: >
+      Curated per-rubber T.League overrides for walkovers, retirements,
+      disqualifications, or upstream score fixes. Keyed by rubber_id
+      (tie_id || ':' || rubber_number).
+    columns:
+      - name: rubber_id
+        description: Canonical T.League rubber identifier (tie_id || ':' || rubber_number).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: T.League tie identifier.
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: 1-based rubber slot within the tie (1..5).
+        data_tests:
+          - not_null
+      - name: overall_scores
+        description: Optional corrected overall score string (e.g. 3-0).
+      - name: results_game_scores
+        description: Optional corrected comma-separated per-game scores string.
+      - name: result_code
+        description: Optional default result code override (WO, RET, DSQ, INJ, DNS).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('result_types')
+                field: result_code
+      - name: notes
+        description: Verification rationale and provenance for the override.
+        data_tests:
+          - not_null
