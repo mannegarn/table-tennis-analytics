@@ -24,7 +24,7 @@ import { createPlayerPopup, type PopupPlayer } from "./player-popup";
 import { viewFromQuery, viewToQuery } from "./view-url";
 import { forgetImagesIn, renderInChunks } from "./lazy";
 import { avatar, flag, formatDate, formatRating, keepPlaceholdersInTheme, styleBadge } from "./player-ui";
-import { loadingMessage, mountShell } from "./shell";
+import { errorNotice, loadingMessage, mountShell } from "./shell";
 import { slidingPill } from "./sliding-pill";
 import type { Gender, GenderBoard, LeaderboardData } from "./types";
 
@@ -489,17 +489,23 @@ function renderPage(app: HTMLElement, bar: HTMLElement, data: LeaderboardData): 
   keepPlaceholdersInTheme(app);
 }
 
-async function start(): Promise<void> {
+function start(): void {
   const bar = mountShell("ratings");
   const app = document.querySelector<HTMLElement>("#app");
   if (!app) return;
-  app.replaceChildren(loadingMessage("Loading ratings…"));
-  try {
-    renderPage(app, bar, await loadLeaderboard());
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    app.replaceChildren(el("p", { className: "note", text: message }));
+
+  async function load(): Promise<void> {
+    if (!app) return;
+    app.replaceChildren(loadingMessage("Loading ratings…"));
+    try {
+      renderPage(app, bar, await loadLeaderboard());
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      app.replaceChildren(errorNotice(message, () => void load()));
+    }
   }
+
+  void load();
 }
 
-void start();
+start();

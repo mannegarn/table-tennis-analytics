@@ -851,10 +851,16 @@ def build_cohort_residuals(
         if chn_h2h_only
         else pl.col("is_chn")
     )
+    non_chn_filter = (
+        ((~pl.col("is_chn")) & pl.col("is_chn_vs_non_chn"))
+        if chn_h2h_only
+        else (~pl.col("is_chn"))
+    )
     chn_label = "China (CHN vs Non-CHN)" if chn_h2h_only else "China (CHN, All)"
+    non_chn_label = "Non-China (vs CHN)" if chn_h2h_only else "Non-China (All)"
     cohort_frames = [
         (chn_label, scoped.filter(chn_filter)),
-        ("Non-China", scoped.filter(~pl.col("is_chn"))),
+        (non_chn_label, scoped.filter(non_chn_filter)),
     ]
 
     if grouping == "surface":
@@ -869,13 +875,23 @@ def build_cohort_residuals(
     for grp in ordered_groups:
         for cohort_name, cdf in cohort_frames:
             sub = cdf.filter(pl.col(group_col) == grp)
-            n = sub.height
-            if n == 0:
+            if sub.is_empty():
                 continue
-            resids = sub["residual"].to_list()
-            act_mean = float(sub["actual_score"].mean()) * 100.0  # type: ignore[arg-type]
-            exp_mean = float(sub["expected_win_prob"].mean()) * 100.0  # type: ignore[arg-type]
-            res_mean = float(sub["residual"].mean()) * 100.0  # type: ignore[arg-type]
+            if chn_h2h_only:
+                unit_df = sub
+            else:
+                # Aggregate to 1 row per match so intra-cohort (+r, -r) pairs do
+                # not double-count N or mismatch res_mean against Student-t CIs.
+                unit_df = sub.group_by("match_sk").agg(
+                    pl.col("actual_score").mean().alias("actual_score"),
+                    pl.col("expected_win_prob").mean().alias("expected_win_prob"),
+                    pl.col("residual").mean().alias("residual"),
+                )
+            n = unit_df.height
+            resids = unit_df["residual"].to_list()
+            act_mean = float(unit_df["actual_score"].mean()) * 100.0  # type: ignore[arg-type]
+            exp_mean = float(unit_df["expected_win_prob"].mean()) * 100.0  # type: ignore[arg-type]
+            res_mean = float(unit_df["residual"].mean()) * 100.0  # type: ignore[arg-type]
             ci95 = residual_ci95_pp(resids)
             rows.append(
                 {
@@ -1187,7 +1203,7 @@ def _summarize_upset_and_residuals(
 
     pm_sub = pm_df.filter(pl.col(group_col) == group_val)
     chn_h2h = pm_sub.filter(pl.col("is_chn") & pl.col("is_chn_vs_non_chn"))
-    non_chn = pm_sub.filter(~pl.col("is_chn"))
+    non_chn = pm_sub.filter((~pl.col("is_chn")) & pl.col("is_chn_vs_non_chn"))
 
     return {
         "group_name": group_val,
@@ -1479,7 +1495,9 @@ def _friendly_cohort_name(cohort_name: str) -> str:
         return "Chinese Players (vs. Rest of World)"
     if cohort_name.startswith("China"):
         return "Chinese Players (All Matches)"
-    return "Non-Chinese Players"
+    if cohort_name == "Non-China (vs CHN)":
+        return "Non-Chinese Players (vs. China)"
+    return "Non-Chinese Players (All Matches)"
 
 
 def build_residual_forest_plot(

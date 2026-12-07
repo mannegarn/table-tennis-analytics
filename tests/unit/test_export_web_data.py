@@ -6,6 +6,7 @@ import importlib
 import json
 import sys
 from datetime import date
+from pathlib import Path
 from types import ModuleType
 
 import polars as pl
@@ -185,3 +186,16 @@ def test_build_payload_uses_min_matches() -> None:
     assert payload["men"]["players"] == []
     assert payload["min_matches"] == export.MIN_MATCHES
     assert payload["snapshot"] == {"exported_at_utc": "x"}
+
+
+def test_write_histories_prunes_stale_files(tmp_path: Path) -> None:
+    export = _export_module()
+    history_dir = tmp_path / "history"
+    history_dir.mkdir(parents=True)
+    stale = history_dir / "999999.json"
+    stale.write_text('{"player_sk":"999999","points":[]}', encoding="utf-8")
+
+    export.write_histories({str(BIG_SK): []}, output_dir=tmp_path)
+
+    assert not stale.exists()
+    assert (history_dir / f"{BIG_SK}.json").exists()

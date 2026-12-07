@@ -33,7 +33,11 @@ from .binomial_eval import (
     implied_decimal_odds,
     sum_direct_pair_totals,
 )
-from .glicko import build_head_to_head
+from .glicko import (
+    DEFAULT_INITIAL_RD,
+    DEFAULT_RD_DECAY_DAYS,
+    build_head_to_head,
+)
 from .upsets import attach_prior_match_counts
 
 __all__ = [
@@ -129,6 +133,8 @@ def build_set_glicko_leaderboard(
     max_rd: float | None = None,
     min_matches: int = 1,
     trend_days: int = 90,
+    rd_decay_days: float | None = DEFAULT_RD_DECAY_DAYS,
+    initial_rd: float = DEFAULT_INITIAL_RD,
     theme: Literal["dark", "light"] = "dark",
     placeholders_dir: Path | None = None,
 ) -> pl.DataFrame:
@@ -147,6 +153,8 @@ def build_set_glicko_leaderboard(
         max_rd=max_rd,
         min_matches=min_matches,
         trend_days=trend_days,
+        rd_decay_days=rd_decay_days,
+        initial_rd=initial_rd,
         theme=theme,
         placeholders_dir=placeholders_dir,
     )
@@ -162,13 +170,32 @@ def build_set_matchup_prediction(
     p2_player_sk: int,
     *,
     best_of: BestOfFormat = 5,
+    as_of_date: date | None = None,
+    rd_decay_days: float | None = DEFAULT_RD_DECAY_DAYS,
+    initial_rd: float = DEFAULT_INITIAL_RD,
 ) -> SetMatchupPrediction:
     """Compute Sets Glicko-2 binomial odds, exact scores, and Match comparison."""
     set_h2h = build_head_to_head(
-        set_ratings, players, events, matches, p1_player_sk, p2_player_sk
+        set_ratings,
+        players,
+        events,
+        matches,
+        p1_player_sk,
+        p2_player_sk,
+        as_of_date=as_of_date,
+        rd_decay_days=rd_decay_days,
+        initial_rd=initial_rd,
     )
     match_h2h = build_head_to_head(
-        match_ratings, players, events, matches, p1_player_sk, p2_player_sk
+        match_ratings,
+        players,
+        events,
+        matches,
+        p1_player_sk,
+        p2_player_sk,
+        as_of_date=as_of_date,
+        rd_decay_days=rd_decay_days,
+        initial_rd=initial_rd,
     )
 
     p1_set_prob = set_h2h.p1_win_prob
@@ -192,8 +219,15 @@ def build_set_matchup_prediction(
         if p1_set_prob is not None
         else []
     )
+    scoped_sets = (
+        set_ratings.filter(
+            pl.col("rating_date").is_not_null() & (pl.col("rating_date") <= as_of_date)
+        )
+        if as_of_date is not None
+        else set_ratings
+    )
     h2h_p1_sets, h2h_p2_sets = sum_direct_pair_totals(
-        set_ratings,
+        scoped_sets,
         p1_player_sk,
         p2_player_sk,
         p1_col="games_won_p1",

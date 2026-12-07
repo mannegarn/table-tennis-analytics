@@ -5,25 +5,40 @@ import { lazyImage } from "./lazy";
 import { onThemeChange, placeholderUrl } from "./theme";
 import type { Gender, Player } from "./types";
 
+// Hosts known to send CORS headers and cached by public/sw.js. Other photo
+// hosts omit crossorigin so images still load instead of failing CORS checks.
+const CORS_IMAGE_HOSTS = new Set(["wttsimfiles.blob.core.windows.net", "www.ttbl.de"]);
+
+function supportsCorsImage(url: string): boolean {
+  try {
+    return CORS_IMAGE_HOSTS.has(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Round player photo. It starts as the local placeholder; the real photo
  * loads lazily when it nears the screen. data-ph marks "showing the
  * placeholder", so keepPlaceholdersInTheme() can swap its colour.
  */
 export function avatar(player: Player, gender: Gender, size = 52): HTMLImageElement {
+  const attrs: Record<string, string> = {
+    src: placeholderUrl(gender),
+    alt: "",
+    width: String(size),
+    height: String(size),
+    decoding: "async",
+    "data-ph": gender,
+  };
+  if (player.photo_url && supportsCorsImage(player.photo_url)) {
+    // CORS request, so the image cache (public/sw.js) gets a readable
+    // response and can check it loaded fine before keeping it.
+    attrs.crossorigin = "anonymous";
+  }
   const img = el("img", {
     className: "avatar",
-    attrs: {
-      src: placeholderUrl(gender),
-      alt: "",
-      width: String(size),
-      height: String(size),
-      decoding: "async",
-      // CORS request, so the image cache (public/sw.js) gets a readable
-      // response and can check it loaded fine before keeping it.
-      crossorigin: "anonymous",
-      "data-ph": gender,
-    },
+    attrs,
   });
   if (player.photo_url) {
     img.dataset.src = player.photo_url;

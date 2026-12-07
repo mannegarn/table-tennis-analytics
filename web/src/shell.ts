@@ -60,6 +60,17 @@ export function loadingMessage(text: string): HTMLElement {
   ]);
 }
 
+/** Plain user-facing error note with an optional Retry button. */
+export function errorNotice(message: string, onRetry?: () => void): HTMLElement {
+  const children: HTMLElement[] = [el("p", { text: message })];
+  if (onRetry) {
+    const retry = el("button", { className: "btn", text: "Try again", attrs: { type: "button" } });
+    retry.addEventListener("click", onRetry);
+    children.push(retry);
+  }
+  return el("div", { className: "note error-notice", attrs: { role: "alert" } }, children);
+}
+
 /**
  * Add the shared top bar (brand, page links, theme switch) to the page.
  * Returns the bar's inner row, so a page can add its own control to it.

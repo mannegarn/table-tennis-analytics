@@ -43,127 +43,290 @@ COMPARED_TABLE_GROUPS: tuple[str, ...] = ("Asian", "European")
 UpdateMode = Literal["match", "event", "week"]
 
 FETCH_MATCHES_SQL = """
+WITH base AS (
+    SELECT
+        m.match_sk,
+        m.event_sk,
+        m.gender_category,
+        m.is_team_rubber,
+        m.round_stage,
+        m.round_order,
+        m.parent_document_code,
+        m.rubber_number,
+        COALESCE(
+            (m.start_date_utc AT TIME ZONE 'UTC')::date,
+            m.start_date_local::date,
+            e.start_date
+        ) AS rating_date,
+        COALESCE(
+            m.start_date_utc,
+            m.start_date_local AT TIME ZONE 'UTC',
+            e.start_date::timestamp AT TIME ZONE 'UTC'
+        ) AS sort_ts,
+        m.p1_player_sk,
+        m.p2_player_sk,
+        m.winner_side
+    FROM marts.fct_senior_singles_matches AS m
+    LEFT JOIN marts.dim_events AS e
+        ON m.event_sk = e.event_sk
+    WHERE
+        m.is_rating_eligible
+        AND m.has_result
+        AND m.p1_player_sk IS NOT NULL
+        AND m.p2_player_sk IS NOT NULL
+),
+with_bracket AS (
+    SELECT
+        b.*,
+        MIN(b.sort_ts) OVER (
+            PARTITION BY
+                b.event_sk,
+                b.rating_date,
+                b.gender_category,
+                b.is_team_rubber,
+                b.round_stage
+        ) AS bracket_start_ts
+    FROM base AS b
+)
 SELECT
-    m.match_sk,
-    m.event_sk,
-    m.gender_category,
-    COALESCE(m.start_date_utc::date, e.start_date) AS rating_date,
-    m.p1_player_sk,
-    m.p2_player_sk,
-    m.winner_side
-FROM marts.fct_senior_singles_matches AS m
-LEFT JOIN marts.dim_events AS e
-    ON m.event_sk = e.event_sk
-WHERE
-    m.is_rating_eligible
-    AND m.has_result
-    AND m.p1_player_sk IS NOT NULL
-    AND m.p2_player_sk IS NOT NULL
+    match_sk,
+    event_sk,
+    gender_category,
+    rating_date,
+    p1_player_sk,
+    p2_player_sk,
+    winner_side
+FROM with_bracket
 ORDER BY
-    COALESCE(
-        m.start_date_utc, e.start_date::timestamp AT TIME ZONE 'UTC'
-    ) ASC NULLS LAST,
-    m.event_sk ASC,
-    m.round_order ASC NULLS LAST,
-    m.parent_document_code ASC NULLS LAST,
-    COALESCE(m.rubber_number, 0) ASC,
-    m.match_sk ASC
+    rating_date ASC NULLS LAST,
+    event_sk ASC,
+    bracket_start_ts ASC NULLS LAST,
+    is_team_rubber ASC,
+    round_stage ASC NULLS LAST,
+    round_order ASC NULLS LAST,
+    sort_ts ASC NULLS LAST,
+    parent_document_code ASC NULLS LAST,
+    COALESCE(rubber_number, 0) ASC,
+    match_sk ASC
 """
 
 FETCH_TABLE_TYPE_MATCHES_SQL = """
+WITH base AS (
+    SELECT
+        m.match_sk,
+        m.event_sk,
+        m.gender_category,
+        m.is_team_rubber,
+        m.round_stage,
+        m.round_order,
+        m.parent_document_code,
+        m.rubber_number,
+        tb.table_group,
+        COALESCE(
+            (m.start_date_utc AT TIME ZONE 'UTC')::date,
+            m.start_date_local::date,
+            e.start_date
+        ) AS rating_date,
+        COALESCE(
+            m.start_date_utc,
+            m.start_date_local AT TIME ZONE 'UTC',
+            e.start_date::timestamp AT TIME ZONE 'UTC'
+        ) AS sort_ts,
+        m.p1_player_sk,
+        m.p2_player_sk,
+        m.winner_side
+    FROM marts.fct_senior_singles_matches AS m
+    INNER JOIN marts.dim_events AS e
+        ON m.event_sk = e.event_sk
+    INNER JOIN analytics.dim_table_brands AS tb
+        ON e.table_sponsor = tb.table_sponsor
+    WHERE
+        m.is_rating_eligible
+        AND m.has_result
+        AND m.p1_player_sk IS NOT NULL
+        AND m.p2_player_sk IS NOT NULL
+        AND tb.table_group IN ('Asian', 'European')
+),
+with_bracket AS (
+    SELECT
+        b.*,
+        MIN(b.sort_ts) OVER (
+            PARTITION BY
+                b.event_sk,
+                b.rating_date,
+                b.gender_category,
+                b.is_team_rubber,
+                b.round_stage
+        ) AS bracket_start_ts
+    FROM base AS b
+)
 SELECT
-    m.match_sk,
-    m.event_sk,
-    m.gender_category,
-    tb.table_group,
-    COALESCE(m.start_date_utc::date, e.start_date) AS rating_date,
-    m.p1_player_sk,
-    m.p2_player_sk,
-    m.winner_side
-FROM marts.fct_senior_singles_matches AS m
-INNER JOIN marts.dim_events AS e
-    ON m.event_sk = e.event_sk
-INNER JOIN analytics.dim_table_brands AS tb
-    ON e.table_sponsor = tb.table_sponsor
-WHERE
-    m.is_rating_eligible
-    AND m.has_result
-    AND m.p1_player_sk IS NOT NULL
-    AND m.p2_player_sk IS NOT NULL
-    AND tb.table_group IN ('Asian', 'European')
+    match_sk,
+    event_sk,
+    gender_category,
+    table_group,
+    rating_date,
+    p1_player_sk,
+    p2_player_sk,
+    winner_side
+FROM with_bracket
 ORDER BY
-    COALESCE(
-        m.start_date_utc, e.start_date::timestamp AT TIME ZONE 'UTC'
-    ) ASC NULLS LAST,
-    m.event_sk ASC,
-    m.round_order ASC NULLS LAST,
-    m.parent_document_code ASC NULLS LAST,
-    COALESCE(m.rubber_number, 0) ASC,
-    m.match_sk ASC
+    rating_date ASC NULLS LAST,
+    event_sk ASC,
+    bracket_start_ts ASC NULLS LAST,
+    is_team_rubber ASC,
+    round_stage ASC NULLS LAST,
+    round_order ASC NULLS LAST,
+    sort_ts ASC NULLS LAST,
+    parent_document_code ASC NULLS LAST,
+    COALESCE(rubber_number, 0) ASC,
+    match_sk ASC
 """
 
 FETCH_SET_MATCHES_SQL = """
+WITH base AS (
+    SELECT
+        m.match_sk,
+        m.event_sk,
+        m.gender_category,
+        m.is_team_rubber,
+        m.round_stage,
+        m.round_order,
+        m.parent_document_code,
+        m.rubber_number,
+        COALESCE(
+            (m.start_date_utc AT TIME ZONE 'UTC')::date,
+            m.start_date_local::date,
+            e.start_date
+        ) AS rating_date,
+        COALESCE(
+            m.start_date_utc,
+            m.start_date_local AT TIME ZONE 'UTC',
+            e.start_date::timestamp AT TIME ZONE 'UTC'
+        ) AS sort_ts,
+        m.p1_player_sk,
+        m.p2_player_sk,
+        m.games_won_p1,
+        m.games_won_p2
+    FROM marts.fct_senior_singles_matches AS m
+    LEFT JOIN marts.dim_events AS e
+        ON m.event_sk = e.event_sk
+    WHERE
+        m.is_rating_eligible
+        AND m.has_result
+        AND m.p1_player_sk IS NOT NULL
+        AND m.p2_player_sk IS NOT NULL
+        AND m.games_won_p1 IS NOT NULL
+        AND m.games_won_p2 IS NOT NULL
+        AND (m.games_won_p1 + m.games_won_p2) > 0
+),
+with_bracket AS (
+    SELECT
+        b.*,
+        MIN(b.sort_ts) OVER (
+            PARTITION BY
+                b.event_sk,
+                b.rating_date,
+                b.gender_category,
+                b.is_team_rubber,
+                b.round_stage
+        ) AS bracket_start_ts
+    FROM base AS b
+)
 SELECT
-    m.match_sk,
-    m.event_sk,
-    m.gender_category,
-    COALESCE(m.start_date_utc::date, e.start_date) AS rating_date,
-    m.p1_player_sk,
-    m.p2_player_sk,
-    m.games_won_p1,
-    m.games_won_p2
-FROM marts.fct_senior_singles_matches AS m
-LEFT JOIN marts.dim_events AS e
-    ON m.event_sk = e.event_sk
-WHERE
-    m.is_rating_eligible
-    AND m.has_result
-    AND m.p1_player_sk IS NOT NULL
-    AND m.p2_player_sk IS NOT NULL
-    AND m.games_won_p1 IS NOT NULL
-    AND m.games_won_p2 IS NOT NULL
-    AND (m.games_won_p1 + m.games_won_p2) > 0
+    match_sk,
+    event_sk,
+    gender_category,
+    rating_date,
+    p1_player_sk,
+    p2_player_sk,
+    games_won_p1,
+    games_won_p2
+FROM with_bracket
 ORDER BY
-    COALESCE(
-        m.start_date_utc, e.start_date::timestamp AT TIME ZONE 'UTC'
-    ) ASC NULLS LAST,
-    m.event_sk ASC,
-    m.round_order ASC NULLS LAST,
-    m.parent_document_code ASC NULLS LAST,
-    COALESCE(m.rubber_number, 0) ASC,
-    m.match_sk ASC
+    rating_date ASC NULLS LAST,
+    event_sk ASC,
+    bracket_start_ts ASC NULLS LAST,
+    is_team_rubber ASC,
+    round_stage ASC NULLS LAST,
+    round_order ASC NULLS LAST,
+    sort_ts ASC NULLS LAST,
+    parent_document_code ASC NULLS LAST,
+    COALESCE(rubber_number, 0) ASC,
+    match_sk ASC
 """
 
 FETCH_POINT_MATCHES_SQL = """
+WITH base AS (
+    SELECT
+        m.match_sk,
+        m.event_sk,
+        m.gender_category,
+        m.is_team_rubber,
+        m.round_stage,
+        m.round_order,
+        m.parent_document_code,
+        m.rubber_number,
+        COALESCE(
+            (m.start_date_utc AT TIME ZONE 'UTC')::date,
+            m.start_date_local::date,
+            e.start_date
+        ) AS rating_date,
+        COALESCE(
+            m.start_date_utc,
+            m.start_date_local AT TIME ZONE 'UTC',
+            e.start_date::timestamp AT TIME ZONE 'UTC'
+        ) AS sort_ts,
+        m.p1_player_sk,
+        m.p2_player_sk,
+        m.points_won_p1,
+        m.points_won_p2
+    FROM marts.fct_senior_singles_matches AS m
+    LEFT JOIN marts.dim_events AS e
+        ON m.event_sk = e.event_sk
+    WHERE
+        m.is_rating_eligible
+        AND m.has_result
+        AND m.p1_player_sk IS NOT NULL
+        AND m.p2_player_sk IS NOT NULL
+        AND m.points_won_p1 IS NOT NULL
+        AND m.points_won_p2 IS NOT NULL
+        AND (m.points_won_p1 + m.points_won_p2) > 0
+),
+with_bracket AS (
+    SELECT
+        b.*,
+        MIN(b.sort_ts) OVER (
+            PARTITION BY
+                b.event_sk,
+                b.rating_date,
+                b.gender_category,
+                b.is_team_rubber,
+                b.round_stage
+        ) AS bracket_start_ts
+    FROM base AS b
+)
 SELECT
-    m.match_sk,
-    m.event_sk,
-    m.gender_category,
-    COALESCE(m.start_date_utc::date, e.start_date) AS rating_date,
-    m.p1_player_sk,
-    m.p2_player_sk,
-    m.points_won_p1,
-    m.points_won_p2
-FROM marts.fct_senior_singles_matches AS m
-LEFT JOIN marts.dim_events AS e
-    ON m.event_sk = e.event_sk
-WHERE
-    m.is_rating_eligible
-    AND m.has_result
-    AND m.p1_player_sk IS NOT NULL
-    AND m.p2_player_sk IS NOT NULL
-    AND m.points_won_p1 IS NOT NULL
-    AND m.points_won_p2 IS NOT NULL
-    AND (m.points_won_p1 + m.points_won_p2) > 0
+    match_sk,
+    event_sk,
+    gender_category,
+    rating_date,
+    p1_player_sk,
+    p2_player_sk,
+    points_won_p1,
+    points_won_p2
+FROM with_bracket
 ORDER BY
-    COALESCE(
-        m.start_date_utc, e.start_date::timestamp AT TIME ZONE 'UTC'
-    ) ASC NULLS LAST,
-    m.event_sk ASC,
-    m.round_order ASC NULLS LAST,
-    m.parent_document_code ASC NULLS LAST,
-    COALESCE(m.rubber_number, 0) ASC,
-    m.match_sk ASC
+    rating_date ASC NULLS LAST,
+    event_sk ASC,
+    bracket_start_ts ASC NULLS LAST,
+    is_team_rubber ASC,
+    round_stage ASC NULLS LAST,
+    round_order ASC NULLS LAST,
+    sort_ts ASC NULLS LAST,
+    parent_document_code ASC NULLS LAST,
+    COALESCE(rubber_number, 0) ASC,
+    match_sk ASC
 """
 
 _RATING_VALUE_COLUMNS = (
@@ -785,25 +948,40 @@ def _replay_glicko2_ratings[M: _ReplayableMatch, R](
     def _pool_for(match: _ReplayableMatch) -> str:
         return match.gender_category if config.separate_gender_pools else "all"
 
-    idx = 0
-    seq = 0
-    total = len(matches)
-    while idx < total:
-        first = matches[idx]
-        pool = _pool_for(first)
-        batch_key = (pool, _period_key(first, config.update_mode))
-        batch: list[M] = []
-        while idx < total:
-            candidate = matches[idx]
-            cand_key = (
-                _pool_for(candidate),
-                _period_key(candidate, config.update_mode),
-            )
-            if cand_key != batch_key:
-                break
-            batch.append(candidate)
-            idx += 1
+    if config.update_mode == "match":
+        batches: list[tuple[str, list[M]]] = [(_pool_for(m), [m]) for m in matches]
+    elif config.update_mode == "event":
+        # Cap each event batch to a 21-day window from its first match so short
+        # tournaments (WTT / Olympics) stay one batch while 9-month domestic
+        # league seasons (single event_sk) never leak future months backward.
+        event_batches: list[tuple[str, list[M]]] = []
+        active_event: dict[tuple[str, tuple[object, ...]], tuple[int, date | None]] = {}
+        for m in matches:
+            pool = _pool_for(m)
+            key = (pool, _period_key(m, config.update_mode))
+            existing = active_event.get(key)
+            if existing is not None:
+                batch_idx, start_d = existing
+                if (
+                    start_d is None
+                    or m.rating_date is None
+                    or (m.rating_date - start_d).days <= 21
+                ):
+                    event_batches[batch_idx][1].append(m)
+                    continue
+            batch_idx = len(event_batches)
+            event_batches.append((pool, [m]))
+            active_event[key] = (batch_idx, m.rating_date)
+        batches = event_batches
+    else:
+        grouped: dict[tuple[str, tuple[object, ...]], list[M]] = {}
+        for m in matches:
+            key = (_pool_for(m), _period_key(m, config.update_mode))
+            grouped.setdefault(key, []).append(m)
+        batches = [(pool, group) for (pool, _), group in grouped.items()]
 
+    seq = 0
+    for pool, batch in batches:
         pre_states: dict[int, PlayerState] = {}
         period_results: dict[int, list[tuple[PlayerState, float]]] = defaultdict(list)
         latest_date_in_batch: dict[int, date | None] = {}

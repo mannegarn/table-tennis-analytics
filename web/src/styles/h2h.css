@@ -217,18 +217,6 @@
   gap: 10px;
 }
 
-.btn {
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: 9px;
-  padding: 7px 14px;
-  font-weight: 600;
-}
-
-.btn:hover {
-  border-color: var(--ink);
-}
-
 /* ---------- Chart ---------- */
 
 .chart-panel {
@@ -246,6 +234,10 @@
 }
 
 .status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
   margin: 0;
   padding: 0 8px;
   color: var(--muted);

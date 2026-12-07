@@ -208,6 +208,42 @@ def test_prepare_and_cohort_h2h_isolation() -> None:
     assert chn_skiddy["n"] == 2
     assert chn_skiddy["residual_pp"] == pytest.approx(-70.0)
 
+    # Non-China in chn_h2h_only mode must exclude Non-CHN vs Non-CHN matches
+    # and be the exact mirror of China (CHN vs Non-CHN).
+    non_chn_grippy = cohorts_h2h.filter(
+        (pl.col("group_label") == SURFACE_GRIPPY)
+        & pl.col("cohort").str.starts_with("Non-China")
+    ).row(0, named=True)
+    assert non_chn_grippy["n"] == 2
+    assert non_chn_grippy["residual_pp"] == pytest.approx(-30.0)
+    assert non_chn_grippy["ci95_pp"] == pytest.approx(chn_grippy["ci95_pp"])
+
+    non_chn_skiddy = cohorts_h2h.filter(
+        (pl.col("group_label") == SURFACE_SKIDDY)
+        & pl.col("cohort").str.starts_with("Non-China")
+    ).row(0, named=True)
+    assert non_chn_skiddy["n"] == 2
+    assert non_chn_skiddy["residual_pp"] == pytest.approx(70.0)
+
+    # All-mode collapses intra-cohort (+r, -r) match pairs to 1 row per match
+    # for N, mean, and Student-t CI (only 1 non-CHN vs non-CHN match on DHS ->
+    # 3 distinct matches in Non-China All, not 4 player-rows).
+    cohorts_all = build_cohort_residuals(
+        pm,
+        grouping="surface",
+        chn_h2h_only=False,
+        min_matches=1,
+    )
+    non_chn_all_grippy = cohorts_all.filter(
+        (pl.col("group_label") == SURFACE_GRIPPY)
+        & pl.col("cohort").str.starts_with("Non-China")
+    ).row(0, named=True)
+    assert non_chn_all_grippy["n"] == 3
+    assert non_chn_all_grippy["actual_win_pct"] - non_chn_all_grippy[
+        "expected_win_pct"
+    ] == pytest.approx(non_chn_all_grippy["residual_pp"])
+    assert non_chn_all_grippy["ci95_pp"] is not None
+
     paired = compute_paired_chn_contrast(
         pm,
         min_matches_per_surface=2,
@@ -254,6 +290,9 @@ def test_player_tilt_grouping_upset_matrix_and_boosts() -> None:
     assert dhs["upset_rate_pct"] == pytest.approx(100.0 / 3.0)
     assert dhs["expected_upset_pct"] == pytest.approx(30.0)
     assert dhs["upset_residual_pp"] == pytest.approx(100.0 / 3.0 - 30.0)
+    assert dhs["chn_h2h_matches"] == 2
+    assert dhs["non_chn_matches"] == 2
+    assert dhs["non_chn_residual_pp"] == pytest.approx(-dhs["chn_h2h_residual_pp"])
 
     boosts = build_player_surface_boosts(
         pm,

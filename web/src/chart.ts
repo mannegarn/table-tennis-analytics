@@ -215,6 +215,12 @@ export class RatingChart {
     this.chart.setOption(buildOption(lines), { notMerge: true });
   }
 
+  /** Clear the canvas so an old chart never stays behind a loading or error state. */
+  clear(): void {
+    this.lines = [];
+    this.chart.clear();
+  }
+
   /** Re-read the colours after a theme change. */
   refreshTheme(): void {
     if (this.lines.length > 0) this.show(this.lines);

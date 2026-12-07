@@ -6,7 +6,7 @@ import "./styles/base.css";
 import "./styles/h2h.css";
 import "./styles/tt-theme.css";
 
-import { RatingChart } from "./chart";
+import type { RatingChart } from "./chart";
 import { allPlayers, h2hUrl, loadHistory, loadLeaderboard, loadSurprises } from "./data";
 import { el } from "./dom";
 import { headToHead } from "./h2h-record";
@@ -21,7 +21,7 @@ import {
   styleBadge,
 } from "./player-ui";
 import { createPlayerSearch, type PlayerSearch } from "./search";
-import { loadingMessage, mountShell } from "./shell";
+import { errorNotice, loadingMessage, mountShell } from "./shell";
 import {
   indexDominant,
   indexSurprises,
@@ -43,11 +43,12 @@ interface Page {
   /** Win chance and record. Filled when two players are picked. */
   versus: HTMLElement;
   chartBox: HTMLElement;
+  chartCanvas: HTMLElement;
   /** Every match between the two. */
   matches: HTMLElement;
   empty: HTMLElement;
   status: HTMLElement;
-  chart: RatingChart;
+  chart: RatingChart | null;
   requestId: number;
   /** Listed pairs by pairKey(); empty if surprises.json did not load. */
   surprises: Map<string, SurpriseEntry>;
@@ -129,18 +130,30 @@ async function setSelection(page: Page, selected: PlayerEntry[]): Promise<void> 
   // A newer selection may finish first; only the latest one draws.
   // Counted before the early return, so clearing also cancels older loads.
   const requestId = ++page.requestId;
+  page.chart?.clear();
   const hasPlayers = page.selected.length > 0;
   page.empty.hidden = hasPlayers;
   page.chartBox.hidden = !hasPlayers;
-  if (!hasPlayers) return;
+  if (!hasPlayers) {
+    page.status.replaceChildren();
+    return;
+  }
 
-  page.status.textContent = "Loading rating history…";
+  page.status.replaceChildren(el("span", { text: "Loading rating history…" }));
   page.chartBox.classList.add("is-loading");
   try {
-    const files = await Promise.all(page.selected.map((p) => loadHistory(p.player_sk)));
+    // Lazy-load ECharts only once a player is picked so the landing page stays fast.
+    const [chartModule, files] = await Promise.all([
+      import("./chart"),
+      Promise.all(page.selected.map((p) => loadHistory(p.player_sk))),
+    ]);
     if (requestId !== page.requestId) return;
+    if (!page.chart) {
+      page.chart = new chartModule.RatingChart(page.chartCanvas);
+      onThemeChange(() => page.chart?.refreshTheme());
+    }
     page.chart.show(page.selected.map((player, i) => ({ player, points: files[i]?.points ?? [] })));
-    page.status.textContent = "";
+    page.status.replaceChildren();
 
     const [a, b] = page.selected;
     if (a && b) {
@@ -154,7 +167,11 @@ async function setSelection(page: Page, selected: PlayerEntry[]): Promise<void> 
     }
   } catch (error) {
     if (requestId !== page.requestId) return;
-    page.status.textContent = error instanceof Error ? error.message : String(error);
+    page.chart?.clear();
+    const message = error instanceof Error ? error.message : String(error);
+    const retry = el("button", { className: "btn", text: "Try again", attrs: { type: "button" } });
+    retry.addEventListener("click", () => void setSelection(page, page.selected));
+    page.status.replaceChildren(el("span", { text: message }), retry);
   } finally {
     if (requestId === page.requestId) page.chartBox.classList.remove("is-loading");
   }
@@ -221,7 +238,7 @@ function renderPage(
   const matches = el("div", { className: "matches-slot" });
   const empty = quickPicks(players, data, pick);
   const chartCanvas = el("div", { className: "chart" });
-  const status = el("p", { className: "status", attrs: { "aria-live": "polite" } });
+  const status = el("div", { className: "status", attrs: { "aria-live": "polite" } });
   const hint = el("p", {
     className: "chart-hint",
     text: "To zoom, drag the slider under the chart or hold Ctrl and scroll.",
@@ -247,7 +264,6 @@ function renderPage(
     matches,
   );
 
-  // Create the chart once its box is in the page, so it can measure its size.
   const page: Page = {
     players,
     selected: [],
@@ -255,10 +271,11 @@ function renderPage(
     cards,
     versus,
     chartBox,
+    chartCanvas,
     matches,
     empty,
     status,
-    chart: new RatingChart(chartCanvas),
+    chart: null,
     requestId: 0,
     surprises: new Map(),
     dominant: new Map(),
@@ -267,7 +284,6 @@ function renderPage(
   // Last on the page: under the chart and matches, or under the empty state.
   app.append(surpriseSection(page, surprises));
   keepPlaceholdersInTheme(app);
-  onThemeChange(() => page.chart.refreshTheme());
 
   // Players from the address, e.g. a link from the ratings page.
   const params = new URLSearchParams(location.search);
@@ -277,22 +293,29 @@ function renderPage(
   void setSelection(page, fromUrl);
 }
 
-async function start(): Promise<void> {
+function start(): void {
   mountShell("h2h");
   const app = document.querySelector<HTMLElement>("#app");
   if (!app) return;
-  app.replaceChildren(loadingMessage("Loading players…"));
-  // The page still works without the surprise list, so its error is kept
-  // for a note instead of stopping the page.
-  const surprises = loadSurprises().catch((error: unknown) =>
-    error instanceof Error ? error : new Error(String(error)),
-  );
-  try {
-    renderPage(app, await loadLeaderboard(), await surprises);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    app.replaceChildren(el("p", { className: "note", text: message }));
+
+  async function load(): Promise<void> {
+    if (!app) return;
+    app.replaceChildren(loadingMessage("Loading players…"));
+    try {
+      // Load leaderboard first so surprises.json and history/<sk>.json share
+      // the same ?v=<exported_at_utc> cache key.
+      const leaderboard = await loadLeaderboard();
+      const surprises = await loadSurprises().catch((error: unknown) =>
+        error instanceof Error ? error : new Error(String(error)),
+      );
+      renderPage(app, leaderboard, surprises);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      app.replaceChildren(errorNotice(message, () => void load()));
+    }
   }
+
+  void load();
 }
 
-void start();
+start();

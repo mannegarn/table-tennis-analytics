@@ -20,6 +20,8 @@ from urllib.parse import quote, urlsplit, urlunsplit
 import polars as pl
 
 GLICKO2_SCALE = 173.7178
+DEFAULT_INITIAL_RD = 350.0
+DEFAULT_RD_DECAY_DAYS = 30.0
 APP_DIR = Path(__file__).resolve().parents[1]
 PLACEHOLDERS_DIR = APP_DIR / "assets" / "placeholders"
 
@@ -707,6 +709,31 @@ def _empty_leaderboard() -> pl.DataFrame:
     )
 
 
+def decay_inactivity_rd(
+    rd: float,
+    vol: float,
+    last_match_date: date | None,
+    anchor_date: date | None,
+    *,
+    rd_decay_days: float | None = DEFAULT_RD_DECAY_DAYS,
+    initial_rd: float = DEFAULT_INITIAL_RD,
+) -> float:
+    """Decay RD from ``last_match_date`` to ``anchor_date`` (Glicko-2 Step 6)."""
+    if (
+        rd_decay_days is None
+        or rd_decay_days <= 0.0
+        or anchor_date is None
+        or last_match_date is None
+        or anchor_date <= last_match_date
+    ):
+        return rd
+    periods = (anchor_date - last_match_date).days / rd_decay_days
+    phi = rd / GLICKO2_SCALE
+    max_phi = initial_rd / GLICKO2_SCALE
+    new_phi = min(math.hypot(phi, math.sqrt(periods) * vol), max_phi)
+    return new_phi * GLICKO2_SCALE
+
+
 def build_glicko_leaderboard(
     ratings: pl.DataFrame,
     players: pl.DataFrame,
@@ -716,6 +743,8 @@ def build_glicko_leaderboard(
     max_rd: float | None = None,
     min_matches: int = 1,
     trend_days: int = 90,
+    rd_decay_days: float | None = DEFAULT_RD_DECAY_DAYS,
+    initial_rd: float = DEFAULT_INITIAL_RD,
     theme: Literal["dark", "light"] = "dark",
     placeholders_dir: Path | None = None,
 ) -> pl.DataFrame:
@@ -753,6 +782,27 @@ def build_glicko_leaderboard(
         (pl.col("actual_score") == 0.0).sum().cast(pl.Int64).alias("losses"),
         (pl.col("actual_score") == 0.5).sum().cast(pl.Int64).alias("draws"),
     )
+
+    if anchor_date is not None and rd_decay_days is not None and rd_decay_days > 0.0:
+        inactive_days = (
+            (pl.lit(anchor_date) - pl.col("last_match_date"))
+            .dt.total_days()
+            .cast(pl.Float64)
+        )
+        periods = inactive_days / float(rd_decay_days)
+        phi = pl.col("rd") / GLICKO2_SCALE
+        vol = pl.col("vol").fill_null(0.06)
+        decayed_phi = (phi.pow(2) + periods * vol.pow(2)).sqrt()
+        decayed_rd = pl.min_horizontal(
+            decayed_phi * GLICKO2_SCALE,
+            pl.lit(float(initial_rd)),
+        )
+        core = core.with_columns(
+            pl.when(pl.col("last_match_date").is_not_null() & (inactive_days > 0.0))
+            .then(decayed_rd)
+            .otherwise(pl.col("rd"))
+            .alias("rd")
+        )
 
     if anchor_date is not None and trend_days > 0:
         cutoff_date = anchor_date - timedelta(days=trend_days)
@@ -1159,6 +1209,10 @@ def build_player_rating_history(
 def _latest_player_rating(
     ratings: pl.DataFrame,
     player_sk: int,
+    *,
+    anchor_date: date | None = None,
+    rd_decay_days: float | None = DEFAULT_RD_DECAY_DAYS,
+    initial_rd: float = DEFAULT_INITIAL_RD,
 ) -> tuple[float, float] | None:
     tall = unpivot_player_ratings(
         ratings.filter(
@@ -1170,7 +1224,19 @@ def _latest_player_rating(
         return None
     tall = tall.sort(_chrono_sort_cols(tall), nulls_last=False)
     row = tall.row(-1, named=True)
-    return float(row["post_rating"]), float(row["post_rd"])
+    last_date_raw = row.get("rating_date")
+    last_date = last_date_raw if isinstance(last_date_raw, date) else None
+    vol_raw = row.get("post_vol")
+    vol = float(vol_raw) if vol_raw is not None else 0.06
+    rd = decay_inactivity_rd(
+        float(row["post_rd"]),
+        vol,
+        last_date,
+        anchor_date,
+        rd_decay_days=rd_decay_days,
+        initial_rd=initial_rd,
+    )
+    return float(row["post_rating"]), rd
 
 
 def build_head_to_head(
@@ -1180,8 +1246,43 @@ def build_head_to_head(
     matches: pl.DataFrame,
     p1_player_sk: int,
     p2_player_sk: int,
+    *,
+    as_of_date: date | None = None,
+    rd_decay_days: float | None = DEFAULT_RD_DECAY_DAYS,
+    initial_rd: float = DEFAULT_INITIAL_RD,
 ) -> HeadToHeadSummary:
     """Compute Glicko-2 matchup win probability and historical H2H meetings."""
+    scoped_ratings = ratings
+    if as_of_date is not None:
+        scoped_ratings = scoped_ratings.filter(
+            pl.col("rating_date").is_not_null() & (pl.col("rating_date") <= as_of_date)
+        )
+
+    anchor_pool = scoped_ratings
+    if not scoped_ratings.is_empty() and "gender_category" in scoped_ratings.columns:
+        pair_genders = (
+            scoped_ratings.filter(
+                pl.col("p1_player_sk").is_in([p1_player_sk, p2_player_sk])
+                | pl.col("p2_player_sk").is_in([p1_player_sk, p2_player_sk])
+            )["gender_category"]
+            .drop_nulls()
+            .unique()
+            .to_list()
+        )
+        if len(pair_genders) == 1:
+            anchor_pool = scoped_ratings.filter(
+                pl.col("gender_category") == pair_genders[0]
+            )
+
+    max_date_raw = (
+        anchor_pool["rating_date"].drop_nulls().max()
+        if not anchor_pool.is_empty() and "rating_date" in anchor_pool.columns
+        else None
+    )
+    anchor_date: date | None = as_of_date or (
+        max_date_raw if isinstance(max_date_raw, date) else None
+    )
+
     name_map = {
         int(row["player_sk"]): str(row["player_name"] or "Unknown Player")
         for row in players.filter(
@@ -1193,8 +1294,20 @@ def build_head_to_head(
     p1_name = name_map.get(p1_player_sk, "Unknown Player")
     p2_name = name_map.get(p2_player_sk, "Unknown Player")
 
-    r1_pair = _latest_player_rating(ratings, p1_player_sk)
-    r2_pair = _latest_player_rating(ratings, p2_player_sk)
+    r1_pair = _latest_player_rating(
+        scoped_ratings,
+        p1_player_sk,
+        anchor_date=anchor_date,
+        rd_decay_days=rd_decay_days,
+        initial_rd=initial_rd,
+    )
+    r2_pair = _latest_player_rating(
+        scoped_ratings,
+        p2_player_sk,
+        anchor_date=anchor_date,
+        rd_decay_days=rd_decay_days,
+        initial_rd=initial_rd,
+    )
 
     p1_rating = r1_pair[0] if r1_pair is not None else None
     p1_rd = r1_pair[1] if r1_pair is not None else None
@@ -1214,7 +1327,7 @@ def build_head_to_head(
         p1_win_prob = glicko2_win_probability(p1_rating, p1_rd, p2_rating, p2_rd)
         p2_win_prob = 1.0 - p1_win_prob
 
-    direct = ratings.filter(
+    direct = scoped_ratings.filter(
         (
             (pl.col("p1_player_sk") == p1_player_sk)
             & (pl.col("p2_player_sk") == p2_player_sk)

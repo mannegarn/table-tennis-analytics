@@ -149,6 +149,104 @@ def test_event_mode_uses_pre_event_ratings_for_all_matches_in_event() -> None:
     assert rows[0].p1_post_rating == pytest.approx(rows[1].p1_post_rating)
 
 
+def test_event_and_week_modes_batch_across_interleaved_genders_and_events() -> None:
+    """Interleaved genders or concurrent events must not shatter period batches."""
+    interleaved = [
+        MatchInput(
+            match_sk=1,
+            event_sk=500,
+            gender_category="women",
+            rating_date=date(2025, 3, 3),  # ISO week 2025-W10 (Monday)
+            p1_player_sk=1,
+            p2_player_sk=2,
+            winner_side=1,
+        ),
+        MatchInput(
+            match_sk=2,
+            event_sk=500,
+            gender_category="men",
+            rating_date=date(2025, 3, 3),
+            p1_player_sk=10,
+            p2_player_sk=11,
+            winner_side=1,
+        ),
+        MatchInput(
+            match_sk=3,
+            event_sk=501,
+            gender_category="women",
+            rating_date=date(2025, 3, 4),
+            p1_player_sk=20,
+            p2_player_sk=21,
+            winner_side=1,
+        ),
+        MatchInput(
+            match_sk=4,
+            event_sk=500,
+            gender_category="women",
+            rating_date=date(2025, 3, 5),  # Still ISO week 2025-W10, same event 500
+            p1_player_sk=1,
+            p2_player_sk=3,
+            winner_side=1,
+        ),
+    ]
+
+    event_rows, _ = compute_glicko2_ratings(
+        interleaved, Glicko2Config(update_mode="event")
+    )
+    by_sk = {r.match_sk: r for r in event_rows}
+    # Match 1 and Match 4 belong to (women, event 500) -> single batch!
+    assert by_sk[1].p1_pre_rating == pytest.approx(1500.0)
+    assert by_sk[4].p1_pre_rating == pytest.approx(1500.0)
+    assert by_sk[1].p1_post_rating == pytest.approx(by_sk[4].p1_post_rating)
+
+    week_rows, _ = compute_glicko2_ratings(
+        interleaved, Glicko2Config(update_mode="week")
+    )
+    week_by_sk = {r.match_sk: r for r in week_rows}
+    # Match 1 and Match 4 belong to (women, 2025-W10) -> single batch!
+    assert week_by_sk[1].p1_pre_rating == pytest.approx(1500.0)
+    assert week_by_sk[4].p1_pre_rating == pytest.approx(1500.0)
+    assert week_by_sk[1].p1_post_rating == pytest.approx(week_by_sk[4].p1_post_rating)
+
+    # Multi-month domestic league season (single event_sk spanning Sep -> May)
+    # splits into <=21-day legs in event mode so May never leaks into October.
+    long_season = [
+        MatchInput(
+            match_sk=10,
+            event_sk=900,
+            gender_category="men",
+            rating_date=date(2024, 9, 10),
+            p1_player_sk=1,
+            p2_player_sk=2,
+            winner_side=1,
+        ),
+        MatchInput(
+            match_sk=11,
+            event_sk=901,
+            gender_category="men",
+            rating_date=date(2024, 10, 15),
+            p1_player_sk=1,
+            p2_player_sk=3,
+            winner_side=1,
+        ),
+        MatchInput(
+            match_sk=12,
+            event_sk=900,
+            gender_category="men",
+            rating_date=date(2025, 5, 10),
+            p1_player_sk=1,
+            p2_player_sk=4,
+            winner_side=1,
+        ),
+    ]
+    season_rows, _ = compute_glicko2_ratings(
+        long_season, Glicko2Config(update_mode="event")
+    )
+    assert [r.match_sk for r in season_rows] == [10, 11, 12]
+    assert season_rows[1].p1_pre_rating == pytest.approx(season_rows[0].p1_post_rating)
+    assert season_rows[2].p1_pre_rating == pytest.approx(season_rows[1].p1_post_rating)
+
+
 def test_expected_win_probability_monotonic() -> None:
     """Higher-rated player always has >50% expected win probability."""
     strong = PlayerState(rating=1900.0, rd=60.0, vol=0.06)

@@ -1,29 +1,57 @@
 import type { HistoryFile, LeaderboardData, PlayerEntry, SurprisesData } from "./types";
 
+let dataVersion: string | null = null;
+const historyCache = new Map<string, Promise<HistoryFile>>();
+
 /** URL of a file in web/public/data/, which `make web-data` writes. */
 export function dataUrl(file: string): string {
   return `${import.meta.env.BASE_URL}data/${file}`;
 }
 
-export async function loadLeaderboard(): Promise<LeaderboardData> {
-  const response = await fetch(dataUrl("leaderboard.json"));
-  if (!response.ok) {
-    throw new Error(
-      `Could not load leaderboard.json (HTTP ${response.status}). Run "make web-data" first.`,
-    );
+/** URL with ?v=<exported_at_utc> so deploys never mix files from two snapshots. */
+export function versionedDataUrl(file: string, version: string | null = dataVersion): string {
+  const base = dataUrl(file);
+  if (!version) return base;
+  return `${base}?v=${encodeURIComponent(version)}`;
+}
+
+/** Update the active snapshot version; clears cached histories if the snapshot changed. */
+export function setDataVersion(version: string | null): void {
+  const next = version && version.trim() !== "" ? version.trim() : null;
+  if (next !== dataVersion) {
+    dataVersion = next;
+    historyCache.clear();
   }
-  return (await response.json()) as LeaderboardData;
+}
+
+async function fetchJson<T>(url: string, errorMessage: string): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url);
+  } catch {
+    throw new Error(errorMessage);
+  }
+  if (!response.ok) {
+    throw new Error(errorMessage);
+  }
+  return (await response.json()) as T;
+}
+
+export async function loadLeaderboard(): Promise<LeaderboardData> {
+  const data = await fetchJson<LeaderboardData>(
+    dataUrl("leaderboard.json"),
+    "Could not load the ratings right now. Please try again.",
+  );
+  setDataVersion(data.snapshot?.exported_at_utc ?? null);
+  return data;
 }
 
 /** The most surprising head-to-head records (head to head page). */
-export async function loadSurprises(): Promise<SurprisesData> {
-  const response = await fetch(dataUrl("surprises.json"));
-  if (!response.ok) {
-    throw new Error(
-      `Could not load surprises.json (HTTP ${response.status}). Run "make web-data" first.`,
-    );
-  }
-  return (await response.json()) as SurprisesData;
+export function loadSurprises(version: string | null = dataVersion): Promise<SurprisesData> {
+  return fetchJson<SurprisesData>(
+    versionedDataUrl("surprises.json", version),
+    "Could not load notable match-ups right now.",
+  );
 }
 
 /** Men and women in one list, each tagged with their gender. */
@@ -34,23 +62,21 @@ export function allPlayers(data: LeaderboardData): PlayerEntry[] {
   ];
 }
 
-const historyCache = new Map<string, Promise<HistoryFile>>();
-
-/** One player's rating history. Each file is downloaded once per visit. */
-export function loadHistory(playerSk: string): Promise<HistoryFile> {
-  let request = historyCache.get(playerSk);
+/** One player's rating history. Each file is downloaded once per snapshot version. */
+export function loadHistory(
+  playerSk: string,
+  version: string | null = dataVersion,
+): Promise<HistoryFile> {
+  const cacheKey = `${version ?? ""}:${playerSk}`;
+  let request = historyCache.get(cacheKey);
   if (!request) {
-    request = fetch(dataUrl(`history/${encodeURIComponent(playerSk)}.json`)).then(
-      async (response) => {
-        if (!response.ok) {
-          throw new Error(`Could not load the rating history (HTTP ${response.status}).`);
-        }
-        return (await response.json()) as HistoryFile;
-      },
+    request = fetchJson<HistoryFile>(
+      versionedDataUrl(`history/${encodeURIComponent(playerSk)}.json`, version),
+      "Could not load the rating history right now. Please try again.",
     );
     // Forget failed requests so a later try can succeed.
-    request.catch(() => historyCache.delete(playerSk));
-    historyCache.set(playerSk, request);
+    request.catch(() => historyCache.delete(cacheKey));
+    historyCache.set(cacheKey, request);
   }
   return request;
 }

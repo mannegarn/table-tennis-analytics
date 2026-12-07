@@ -186,16 +186,24 @@ html:has(.player-pop[open]) {
   opacity: 0.35;
 }
 
-/* "Loading..." sits over the middle of the chart. */
+/* "Loading..." or error + Retry sits over the middle of the chart. */
 .pop-status {
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  text-align: center;
   margin: 0;
   color: var(--muted);
   font-size: 14px;
   pointer-events: none;
+}
+
+.pop-status button {
+  pointer-events: auto;
 }
 
 .pop-status:empty {

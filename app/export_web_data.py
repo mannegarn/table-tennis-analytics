@@ -204,10 +204,20 @@ def build_surprises(ratings: pl.DataFrame, players: pl.DataFrame) -> dict[str, A
     return payload
 
 
-def write_histories(histories: dict[str, list[dict[str, Any]]]) -> None:
-    """Write one history/<player_sk>.json file per player."""
-    history_dir = OUTPUT_DIR / "history"
+def write_histories(
+    histories: dict[str, list[dict[str, Any]]],
+    *,
+    output_dir: Path | None = None,
+) -> None:
+    """Write one history/<player_sk>.json file per player and prune stale files."""
+    history_dir = (output_dir or OUTPUT_DIR) / "history"
     history_dir.mkdir(parents=True, exist_ok=True)
+    expected_names = {f"{player_sk}.json" for player_sk in histories}
+    removed = 0
+    for stale in history_dir.glob("*.json"):
+        if stale.name not in expected_names:
+            stale.unlink()
+            removed += 1
     total_bytes = 0
     for player_sk, points in histories.items():
         path = history_dir / f"{player_sk}.json"
@@ -221,10 +231,11 @@ def write_histories(histories: dict[str, list[dict[str, Any]]]) -> None:
         )
         total_bytes += path.stat().st_size
     logger.info(
-        "Wrote %d player history files to %s (%.1f MB in total)",
+        "Wrote %d player history files to %s (%.1f MB in total, removed %d stale)",
         len(histories),
-        history_dir.relative_to(APP_DIR.parent),
+        history_dir,
         total_bytes / 1024 / 1024,
+        removed,
     )
 
 

@@ -551,10 +551,12 @@ def _render_page() -> None:
         and chn_h2h_only
     ):
         s1_conclusion = (
-            f"Against non-Chinese opponents, {chn_noun} beat rating expectations by "
-            f"<strong>{kpis.chn_h2h_asian_resid_pp:+.1f}%</strong> on Asian tables "
+            f"In China vs. Rest-of-World matches, {chn_noun} beat rating expectations "
+            f"by <strong>{kpis.chn_h2h_asian_resid_pp:+.1f}%</strong> on Asian tables "
             f"vs. <strong>{kpis.chn_h2h_euro_resid_pp:+.1f}%</strong> on European "
-            f"tables, while {non_chn_noun} stay right near <code>0%</code>."
+            f"tables ({non_chn_noun} mirror those gaps at "
+            f"<strong>{-kpis.chn_h2h_asian_resid_pp:+.1f}%</strong> vs. "
+            f"<strong>{-kpis.chn_h2h_euro_resid_pp:+.1f}%</strong>)."
         )
     elif paired_chn.mean_diff_pp is not None:
         s1_conclusion = (
@@ -888,13 +890,13 @@ def _render_page() -> None:
                     "expected_upset_pct": "Expected Upset %",
                     "upset_residual_pp": "Upsets vs Exp",
                     "chn_h2h_residual_pp": "CHN vs Non-CHN",
-                    "non_chn_residual_pp": "Non-CHN vs Exp",
+                    "non_chn_residual_pp": "Non-CHN vs CHN",
                 }
             )
             if grouping == "surface":
                 matrix_pd = matrix_pd.drop(columns=["Surface Group"])
 
-            resid_cols = ["Upsets vs Exp", "CHN vs Non-CHN", "Non-CHN vs Exp"]
+            resid_cols = ["Upsets vs Exp", "CHN vs Non-CHN", "Non-CHN vs CHN"]
             styled_matrix = matrix_pd.style.format(
                 {
                     "Events": "{:,}",
@@ -909,7 +911,7 @@ def _render_page() -> None:
                     "CHN vs Non-CHN": lambda v: (
                         "\u2014" if pd.isna(v) else f"{v:+.1f}%"
                     ),
-                    "Non-CHN vs Exp": lambda v: (
+                    "Non-CHN vs CHN": lambda v: (
                         "\u2014" if pd.isna(v) else f"{v:+.1f}%"
                     ),
                 }

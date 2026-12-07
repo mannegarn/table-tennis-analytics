@@ -19,7 +19,11 @@ import plotly.graph_objects as go
 import polars as pl
 
 from .charts import ACCENT_ORANGE, NEUTRAL_GREY, TABLE_BLUE, style_figure
-from .glicko import build_glicko_leaderboard
+from .glicko import (
+    DEFAULT_INITIAL_RD,
+    DEFAULT_RD_DECAY_DAYS,
+    build_glicko_leaderboard,
+)
 
 BestOfFormat = Literal[5, 7]
 BestOfFilter = Literal["all", 5, 7]
@@ -141,6 +145,8 @@ def build_volume_glicko_leaderboard(
     max_rd: float | None = None,
     min_matches: int = 1,
     trend_days: int = 90,
+    rd_decay_days: float | None = DEFAULT_RD_DECAY_DAYS,
+    initial_rd: float = DEFAULT_INITIAL_RD,
     theme: Literal["dark", "light"] = "dark",
     placeholders_dir: Path | None = None,
 ) -> pl.DataFrame:
@@ -185,10 +191,12 @@ def build_volume_glicko_leaderboard(
         scoped,
         players,
         gender=gender,
-        as_of_date=None,
+        as_of_date=as_of_date,
         max_rd=max_rd,
         min_matches=min_matches,
         trend_days=trend_days,
+        rd_decay_days=rd_decay_days,
+        initial_rd=initial_rd,
         theme=theme,
         placeholders_dir=placeholders_dir,
     )

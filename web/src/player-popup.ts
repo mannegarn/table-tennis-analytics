@@ -114,7 +114,7 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
   const head = el("header", { className: "pop-head" });
   const statsBox = el("div");
   const chartCanvas = el("div", { className: "pop-chart" });
-  const status = el("p", { className: "pop-status", attrs: { "aria-live": "polite" } });
+  const status = el("div", { className: "pop-status", attrs: { "aria-live": "polite" } });
   const matchList = el("ol", { className: "pop-matches" });
   const matchesBox = el("section", { className: "pop-section" }, [el("h3", { text: "Latest matches" }), matchList]);
   const compareLink = el("a", { className: "pop-link", text: "Head to head with another player →" });
@@ -140,6 +140,8 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
 
   async function showHistory(player: PlayerEntry): Promise<void> {
     const id = ++requestId;
+    status.replaceChildren(el("span", { text: "Loading rating history…" }));
+    chartCanvas.classList.add("is-loading");
     try {
       // The history downloads while the window grows. The chart code is only
       // loaded and drawn once the window has landed: running ECharts during
@@ -157,10 +159,14 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
       chart.show([{ player, points: history.points }]);
       matchList.replaceChildren(...recentMatches(history.points));
       matchesBox.hidden = history.points.length === 0;
-      status.textContent = "";
+      status.replaceChildren();
     } catch (error) {
       if (id !== requestId) return;
-      status.textContent = error instanceof Error ? error.message : String(error);
+      chart?.clear();
+      const message = error instanceof Error ? error.message : String(error);
+      const retry = el("button", { className: "btn", text: "Try again", attrs: { type: "button" } });
+      retry.addEventListener("click", () => void showHistory(player));
+      status.replaceChildren(el("span", { text: message }), retry);
     } finally {
       if (id === requestId) chartCanvas.classList.remove("is-loading");
     }
@@ -186,9 +192,10 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
     statsBox.replaceChildren(stats(player, entry, trendDays));
     compareLink.href = h2hUrl(player.player_sk);
     // Loading state for the chart and matches (showHistory fills them).
-    // Set here, before the window is measured for the pop-out, so its size
-    // does not change while it grows.
-    status.textContent = "Loading rating history…";
+    // Clear any previous player's chart immediately so it cannot linger behind
+    // the loading indicator or a failed history fetch.
+    chart?.clear();
+    status.replaceChildren(el("span", { text: "Loading rating history…" }));
     chartCanvas.classList.add("is-loading");
     matchesBox.hidden = true;
     scroller.scrollTop = 0;

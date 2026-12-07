@@ -378,3 +378,95 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
     assert meta["marts_built_at_utc"] == "2026-11-28 18:00 UTC"
     assert meta["last_collected_at_utc"] == "2026-11-28 17:55 UTC"
     assert meta["exported_at_utc"]
+
+
+@pytest.mark.usefixtures("_marts_fixture")
+def test_glicko_fetch_orders_start_date_local_and_same_day_rounds(
+    db_connection: Connection[Any],
+    test_settings: Settings,
+) -> None:
+    """Verify start_date_local fallback and same-day round_order precedence."""
+    db_connection.execute(
+        """
+        INSERT INTO marts.dim_events VALUES
+            (
+                30, '2722', 'wtt', 'WTT Contender Rio', 'WTT Contender',
+                'WTT Contender', 2023, DATE '2023-08-07', DATE '2023-08-13', 7,
+                'Brazil', 'Rio', 'americas', 'DHS', 'DHS',
+                true, true, false, true
+            );
+        """
+    )
+    db_connection.execute(
+        """
+        INSERT INTO marts.fct_senior_singles_matches VALUES
+            -- Qualifying on Aug 8 with UTC timestamp.
+            (
+                2001, 30, 'wtt', false, NULL, NULL, 101, 102, 101, 102, 1,
+                'men', 'QUAL', 'qualifying', 11,
+                TIMESTAMPTZ '2023-08-08 14:00:00+00',
+                TIMESTAMP '2023-08-08 11:00:00',
+                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                3, 1, 41, 30
+            ),
+            -- R32 on Aug 10 with NULL UTC timestamp but valid start_date_local.
+            -- Must rate AFTER Qualifying (Aug 8), not fall back to Aug 7!
+            (
+                2002, 30, 'wtt', false, NULL, NULL, 101, 102, 101, 102, 1,
+                'men', 'R32', 'knockout', 50,
+                NULL,
+                TIMESTAMP '2023-08-10 16:20:00',
+                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                3, 0, 33, 20
+            ),
+            -- Same-day AM/PM typo: Final timestamp is earlier than SF,
+            -- but round_order (80 < 90) must keep SF before Final.
+            (
+                2003, 30, 'wtt', false, NULL, NULL, 101, 102, 101, 102, 1,
+                'men', 'F', 'knockout', 90,
+                TIMESTAMPTZ '2023-08-13 08:00:00+00',
+                TIMESTAMP '2023-08-13 05:00:00',
+                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                3, 2, 50, 48
+            ),
+            (
+                2004, 30, 'wtt', false, NULL, NULL, 101, 102, 101, 102, 1,
+                'men', 'SF', 'knockout', 80,
+                TIMESTAMPTZ '2023-08-13 20:00:00+00',
+                TIMESTAMP '2023-08-13 17:00:00',
+                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                3, 1, 40, 32
+            ),
+            -- Cross-stage same-day check (e.g. WTT Muscat: morning GROUP=20
+            -- at 05:00 UTC before afternoon QER-=10 at 15:00 UTC).
+            (
+                2005, 30, 'wtt', false, NULL, NULL, 101, 102, 101, 102, 1,
+                'men', 'GROUP', 'group', 20,
+                TIMESTAMPTZ '2023-08-07 05:00:00+00',
+                TIMESTAMP '2023-08-07 09:00:00',
+                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                3, 1, 40, 32
+            ),
+            (
+                2006, 30, 'wtt', false, NULL, NULL, 101, 102, 101, 102, 1,
+                'men', 'QUAL', 'qualifying', 10,
+                TIMESTAMPTZ '2023-08-07 15:00:00+00',
+                TIMESTAMP '2023-08-07 19:00:00',
+                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                3, 2, 49, 46
+            );
+        """
+    )
+
+    build_and_store_ratings(test_settings, Glicko2Config(rd_decay_days=None))
+
+    rows = db_connection.execute(
+        """
+        SELECT match_sk, rating_date, rating_seq
+        FROM analytics.fct_glicko_match_ratings
+        WHERE event_sk = 30
+        ORDER BY rating_seq ASC;
+        """
+    ).fetchall()
+    assert [r["match_sk"] for r in rows] == [2005, 2006, 2001, 2002, 2004, 2003]
+    assert str(rows[3]["rating_date"]) == "2023-08-10"

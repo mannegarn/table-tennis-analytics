@@ -60,7 +60,7 @@ function chanceBar(a: PlayerEntry, b: PlayerEntry): HTMLElement {
     ),
     el("p", {
       className: "versus-note",
-      text: "Glicko-2 win chance from both ratings and how sure they are (±RD), after each player's last match.",
+      text: "Glicko-2 win chance from both ratings and inactivity-adjusted uncertainty (±RD).",
     }),
   ]);
 }

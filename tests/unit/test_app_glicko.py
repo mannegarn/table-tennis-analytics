@@ -18,6 +18,7 @@ from app.lib.glicko import (
     build_head_to_head,
     build_player_rating_history,
     continent_for_code,
+    decay_inactivity_rd,
     flag_url_for_code,
     glicko2_win_probability,
     resolve_placeholder_data_uri,
@@ -25,6 +26,11 @@ from app.lib.glicko import (
 )
 
 from tt_stats.analytics.export_app_data import default_output_dir
+from tt_stats.analytics.glicko2 import (
+    Glicko2Config,
+    PlayerState,
+    apply_inactivity_decay,
+)
 
 
 def _sample_players() -> pl.DataFrame:
@@ -388,3 +394,124 @@ def test_rating_seq_breaks_same_day_match_sk_ties() -> None:
     h2h = build_head_to_head(ratings, players, events, matches, 1, 3)
     assert h2h.p1_rating == pytest.approx(1580.0)
     assert h2h.matches_df["match_sk"].to_list() == [100, 900]
+
+
+def test_inactivity_rd_decay_applied_on_leaderboard_and_h2h() -> None:
+    """Inactive players decay RD forward to anchor_date on leaderboards and H2H."""
+    players = pl.DataFrame(
+        {
+            "player_sk": [1, 2, 3],
+            "player_name": ["Alice CHEN", "Cara SATO", "Dana LIN"],
+            "organization_code": ["CHN", "JPN", "TPE"],
+            "country_code": ["CHN", "JPN", "TPE"],
+            "organization_name": ["China", "Japan", "Chinese Taipei"],
+            "country_name": ["China", "Japan", "Chinese Taipei"],
+            "style": ["Attacker", "Defender", "Attacker"],
+            "grip": ["Shakehand", "Shakehand", "Shakehand"],
+            "hand": ["Left", "Right", "Right"],
+            "age": [24, 22, 26],
+            "head_shot": [None, None, None],
+            "gender": ["F", "F", "F"],
+        }
+    )
+    # Player 1 last played in 2022; players 2 and 3 played in 2026.
+    ratings = pl.DataFrame(
+        {
+            "match_sk": [1, 2],
+            "event_sk": [10, 20],
+            "gender_category": ["women", "women"],
+            "rating_date": [date(2022, 1, 1), date(2026, 1, 1)],
+            "rating_seq": [1, 2],
+            "p1_player_sk": [1, 2],
+            "p2_player_sk": [2, 3],
+            "p1_pre_rating": [1800.0, 1750.0],
+            "p1_pre_rd": [60.0, 60.0],
+            "p1_pre_vol": [0.06, 0.06],
+            "p1_post_rating": [1850.0, 1780.0],
+            "p1_post_rd": [55.0, 55.0],
+            "p1_post_vol": [0.06, 0.06],
+            "p2_pre_rating": [1750.0, 1700.0],
+            "p2_pre_rd": [60.0, 60.0],
+            "p2_pre_vol": [0.06, 0.06],
+            "p2_post_rating": [1730.0, 1680.0],
+            "p2_post_rd": [55.0, 55.0],
+            "p2_post_vol": [0.06, 0.06],
+            "p1_expected_win_prob": [0.55, 0.55],
+            "p1_actual_score": [1.0, 1.0],
+        }
+    )
+    events = pl.DataFrame(
+        {"event_sk": [10, 20], "event_name": ["Old Open", "New Open"]}
+    )
+    matches = pl.DataFrame(
+        {
+            "match_sk": [1, 2],
+            "round_code": ["F", "F"],
+            "games_won_p1": [3, 3],
+            "games_won_p2": [1, 1],
+        }
+    )
+
+    expected_state = apply_inactivity_decay(
+        PlayerState(rating=1850.0, rd=55.0, vol=0.06, last_date=date(2022, 1, 1)),
+        date(2026, 1, 1),
+        Glicko2Config(rd_decay_days=30.0, initial_rd=350.0),
+    )
+    assert decay_inactivity_rd(
+        55.0, 0.06, date(2022, 1, 1), date(2026, 1, 1)
+    ) == pytest.approx(expected_state.rd)
+    assert expected_state.rd > 85.0
+
+    lb = build_glicko_leaderboard(ratings, players, gender="women")
+    alice = lb.filter(pl.col("player_sk") == 1).row(0, named=True)
+    cara = lb.filter(pl.col("player_sk") == 2).row(0, named=True)
+    assert alice["rd"] == pytest.approx(expected_state.rd)
+    assert cara["rd"] == pytest.approx(55.0)
+
+    # Inactive player is now excluded by max_rd=70.0 once RD is decayed.
+    lb_filtered = build_glicko_leaderboard(
+        ratings, players, gender="women", max_rd=70.0
+    )
+    assert 1 not in lb_filtered["player_sk"].to_list()
+    assert set(lb_filtered["player_sk"].to_list()) == {2, 3}
+
+    # H2H also decays Alice's RD to anchor_date and pulls win probability toward 0.5.
+    h2h = build_head_to_head(ratings, players, events, matches, 1, 2)
+    assert h2h.p1_rd == pytest.approx(expected_state.rd)
+    assert h2h.p2_rd == pytest.approx(55.0)
+    stale_prob = glicko2_win_probability(1850.0, 55.0, 1780.0, 55.0)
+    assert h2h.p1_win_prob is not None
+    assert h2h.p1_win_prob == pytest.approx(
+        glicko2_win_probability(1850.0, expected_state.rd, 1780.0, 55.0)
+    )
+    assert 0.5 < h2h.p1_win_prob < stale_prob
+
+    # Disabling decay keeps raw post_rd; as_of_date decays forward to that date.
+    lb_no_decay = build_glicko_leaderboard(
+        ratings, players, gender="women", rd_decay_days=None
+    )
+    assert lb_no_decay.filter(pl.col("player_sk") == 1).row(0, named=True)[
+        "rd"
+    ] == pytest.approx(55.0)
+
+    lb_as_of = build_glicko_leaderboard(
+        ratings, players, gender="women", as_of_date=date(2023, 1, 1)
+    )
+    expected_2023 = decay_inactivity_rd(55.0, 0.06, date(2022, 1, 1), date(2023, 1, 1))
+    assert lb_as_of.filter(pl.col("player_sk") == 1).row(0, named=True)[
+        "rd"
+    ] == pytest.approx(expected_2023)
+
+    # Null post_vol falls back to 0.06 instead of jumping RD to initial_rd (350).
+    null_vol_ratings = ratings.with_columns(
+        pl.lit(None, dtype=pl.Float64).alias("p1_post_vol")
+    )
+    lb_null_vol = build_glicko_leaderboard(null_vol_ratings, players, gender="women")
+    assert lb_null_vol.filter(pl.col("player_sk") == 1).row(0, named=True)[
+        "rd"
+    ] == pytest.approx(expected_state.rd)
+
+    # Null last_match_date leaves RD unchanged.
+    assert decay_inactivity_rd(55.0, 0.06, None, date(2026, 1, 1)) == pytest.approx(
+        55.0
+    )
