@@ -44,6 +44,10 @@ class ApiRequestError(ApiError):
 class ApiPayloadError(ApiError):
     """The response arrived but could not be parsed as expected."""
 
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
 
 @dataclass(frozen=True, slots=True)
 class ApiResponse:
@@ -320,7 +324,10 @@ class RetryingHttpClient:
         try:
             data = response.json()
         except ValueError as error:
-            raise ApiPayloadError(f"Response was not valid JSON: {error}") from error
+            raise ApiPayloadError(
+                f"Response was not valid JSON: {error}",
+                status_code=response.status_code,
+            ) from error
 
         return ApiResponse(
             status_code=response.status_code,

@@ -35,7 +35,7 @@ def land_match_entries(
     connection: Connection[Any],
     summary: FetchSummary[int],
     payload: Any,
-) -> None:
+) -> list[int]:
     """Upsert one event's match list, then unpack it, in one transaction.
 
     The caller owns the connection (expected ``autocommit=True`` so each
@@ -112,7 +112,7 @@ def land_match_entries(
                 "reason": summary.reason,
             },
         )
-        return
+        return [summary.key]
 
     logger.info(
         "match_entries_landed",
@@ -123,3 +123,4 @@ def land_match_entries(
             "unpacked": unpacked,
         },
     )
+    return []

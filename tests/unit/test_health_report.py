@@ -605,3 +605,47 @@ def test_clean_readonly_select_and_sample_dbt_test_rows() -> None:
     cols_e, rows_e, err_e = _sample_dbt_test_rows(conn_err, "SELECT 1", sample_limit=5)
     assert (cols_e, rows_e) == ((), ())
     assert err_e == "timeout"
+
+
+def test_fetch_active_failures_suppresses_recovered_wtt_matchcentre_only_for_wtt() -> (
+    None
+):
+    executed_sql: list[str] = []
+
+    def make_conn(exists_relations: set[str]) -> MagicMock:
+        conn = MagicMock()
+
+        def fake_execute(query: Any, params: Any = None) -> MagicMock:
+            cur = MagicMock()
+            if isinstance(query, str) and "to_regclass" in query:
+                cur.fetchone.return_value = {"exists": params[0] in exists_relations}
+                return cur
+            sql_text = (
+                query.as_string(None) if hasattr(query, "as_string") else str(query)
+            )
+            executed_sql.append(sql_text)
+            if "COUNT(*)" in sql_text:
+                cur.fetchone.return_value = {"cnt": 1}
+            else:
+                cur.fetchall.return_value = []
+            return cur
+
+        conn.execute.side_effect = fake_execute
+        return conn
+
+    wtt_conn = make_conn(
+        {
+            "ingest_wtt.ingest_runs",
+            "ingest_wtt.ingest_run_cooldowns",
+            "ingest_wtt.match_details_raw",
+        }
+    )
+    health_report._fetch_active_failures(wtt_conn, "WTT", "ingest_wtt")
+    assert "ingest_wtt.match_details_raw" in executed_sql[-1]
+    assert "wtt_matchcentre" in executed_sql[-1]
+
+    ttbl_conn = make_conn(
+        {"ingest_ttbl.ingest_runs", "ingest_ttbl.ingest_run_cooldowns"}
+    )
+    health_report._fetch_active_failures(ttbl_conn, "TTBL", "ingest_ttbl")
+    assert "match_details_raw" not in executed_sql[-1]

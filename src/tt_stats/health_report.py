@@ -586,6 +586,35 @@ def _fetch_active_failures(
     historical_count = int(hist_row["cnt"]) if hist_row is not None else 0
 
     has_cooldowns = _regclass_exists(conn, f"{schema}.ingest_run_cooldowns")
+    suppress_recovered_wtt = schema == "ingest_wtt" and _regclass_exists(
+        conn, "ingest_wtt.match_details_raw"
+    )
+    recovered_clause = (
+        sql.SQL(
+            """
+            AND NOT (
+                l.endpoint = 'wtt_matchcentre'
+                AND l.entity_key ~ '^[0-9]{1,18}:.+'
+                AND EXISTS (
+                    SELECT 1
+                    FROM ingest_wtt.match_details_raw AS d
+                    WHERE d.event_id = CASE
+                            WHEN l.entity_key ~ '^[0-9]{1,18}:.+'
+                            THEN split_part(l.entity_key, ':', 1)::bigint
+                          END
+                      AND d.document_code = substring(
+                          l.entity_key FROM position(':' IN l.entity_key) + 1
+                      )
+                      AND d.http_status = 200
+                      AND d.payload <> '{}'::jsonb
+                      AND GREATEST(d.fetched_at, d.ingested_at) >= l.finished_at
+                )
+            )
+            """
+        )
+        if suppress_recovered_wtt
+        else sql.SQL("")
+    )
     if has_cooldowns:
         cooldowns_table = sql.Identifier(schema, "ingest_run_cooldowns")
         query = sql.SQL(
@@ -614,9 +643,14 @@ def _fetch_active_failures(
                 ON c.endpoint = l.endpoint
                AND c.entity_key = l.entity_key
             WHERE l.status = 'failed'
+            {recovered_clause}
             ORDER BY l.finished_at DESC NULLS LAST, l.endpoint, l.entity_key;
             """
-        ).format(runs_table=runs_table, cooldowns_table=cooldowns_table)
+        ).format(
+            runs_table=runs_table,
+            cooldowns_table=cooldowns_table,
+            recovered_clause=recovered_clause,
+        )
     else:
         query = sql.SQL(
             """
@@ -632,18 +666,19 @@ def _fetch_active_failures(
                 ORDER BY endpoint, entity_key, finished_at DESC, run_id DESC
             )
             SELECT
-                endpoint,
-                entity_key,
-                http_status,
+                l.endpoint,
+                l.entity_key,
+                l.http_status,
                 NULL::integer AS failure_count,
-                finished_at AS last_failed_at,
+                l.finished_at AS last_failed_at,
                 NULL::timestamptz AS retry_after,
-                error
-            FROM latest
-            WHERE status = 'failed'
-            ORDER BY finished_at DESC NULLS LAST, endpoint, entity_key;
+                l.error
+            FROM latest AS l
+            WHERE l.status = 'failed'
+            {recovered_clause}
+            ORDER BY l.finished_at DESC NULLS LAST, l.endpoint, l.entity_key;
             """
-        ).format(runs_table=runs_table)
+        ).format(runs_table=runs_table, recovered_clause=recovered_clause)
 
     rows = conn.execute(query).fetchall()
     failures = [
@@ -711,6 +746,8 @@ def _fetch_live_matches(conn: Connection[Any]) -> list[LiveMatch]:
         {event_join}
         {pending_join}
         WHERE m.payload ->> 'resultStatus' = 'LIVE'
+          -- Matches partial index match_details_raw_non_official_idx.
+          AND COALESCE(m.payload ->> 'resultStatus', '') <> 'OFFICIAL'
         ORDER BY m.fetched_at DESC NULLS LAST, m.event_id DESC, m.document_code;
         """
     ).format(

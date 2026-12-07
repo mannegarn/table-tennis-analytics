@@ -22,18 +22,18 @@ def land_player_details(
     connection: Connection[Any],
     summary: FetchSummary[int],
     payload: Any,
-) -> None:
+) -> list[int]:
     """Upsert one player's raw details payload."""
-    land_player_details_chunk(connection, [(summary, payload)])
+    return land_player_details_chunk(connection, [(summary, payload)])
 
 
 def land_player_details_chunk(
     connection: Connection[Any],
     items: Sequence[tuple[FetchSummary[int], Any]],
-) -> None:
+) -> list[int]:
     """Upsert a chunk of player_details payloads in a single transaction."""
     if not items:
-        return
+        return []
 
     raw_params: list[tuple[Any, ...]] = []
     for summary, payload in items:
@@ -101,3 +101,4 @@ def land_player_details_chunk(
         "player_details_chunk_landed",
         extra={"players": len(items) - len(blocked), "blocked": len(blocked)},
     )
+    return [summary.key for summary in blocked]

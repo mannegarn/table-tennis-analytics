@@ -61,9 +61,8 @@ class Settings(BaseSettings):
     test_database_name: str = "tt_stats_test"
     test_database_url: str | None = None
 
-    # Ingestion knobs shared by the collectors. The WTT JSON API handles 50
-    # concurrent requests reliably with no rate-limiting issues, while still
-    # bounding requests in flight via the client's asyncio semaphore.
+    # Ingestion knobs shared by the collectors. WTT and TTBL default to 20
+    # concurrent requests, bounded via the client's asyncio semaphore.
     #
     # ``chunk_size`` is how many units of work (years, events, or matches) are
     # fetched in one batch. It controls commit granularity and progress
@@ -71,8 +70,8 @@ class Settings(BaseSettings):
     # ``ttbl_max_concurrent_requests`` bound in-flight requests, while the chunk
     # bounds how much unlanded work one crash can lose and how often the run
     # reports progress.
-    wtt_max_concurrent_requests: int = 50
-    ttbl_max_concurrent_requests: int = 50
+    wtt_max_concurrent_requests: int = 20
+    ttbl_max_concurrent_requests: int = 20
     ttbl_damen_max_concurrent_requests: int = 3
     tleague_max_concurrent_requests: int = 3
     request_timeout_seconds: float = 40.0

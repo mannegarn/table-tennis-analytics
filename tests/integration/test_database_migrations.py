@@ -129,6 +129,7 @@ def test_migrations_create_the_raw_table(
         "028_ingest_ttbl_pokal",
         "029_archived_results",
         "030_ingest_tleague",
+        "031_wtt_polling_and_archive_polish",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_ittf",
@@ -561,6 +562,18 @@ def test_migrations_create_the_archived_results_objects(
     ).fetchone()
     assert index_row is not None
     assert "WHERE (http_status = 404)" in index_row["indexdef"]
+
+    non_official_idx = db_connection.execute(
+        """
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_wtt'
+          AND tablename = 'match_details_raw'
+          AND indexname = 'match_details_raw_non_official_idx';
+        """
+    ).fetchone()
+    assert non_official_idx is not None
+    assert "resultStatus" in non_official_idx["indexdef"]
 
     pending_view = db_connection.execute(
         """

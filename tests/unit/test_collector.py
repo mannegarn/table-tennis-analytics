@@ -21,6 +21,7 @@ from tt_stats.core import collector as collector_module
 from tt_stats.core.clients.http import ApiResponse
 from tt_stats.core.clients.wtt_api import WttClient, WttRequestError, WttResponse
 from tt_stats.core.collector import (
+    BLOCKED_LANDING_ERROR,
     EMPTY_SHA256,
     Checked,
     Endpoint,
@@ -741,3 +742,42 @@ def test_collector_main_rejects_non_positive_default_chunk_size(
             queue=lambda _c, _s, _ids: [],
             default_chunk_size=bad_size,
         )
+
+
+async def test_blocked_land_and_land_chunk_record_failed_runs() -> None:
+    recorded_single: list[RunRecord] = []
+    async with _client() as client:
+        single_results = await collect(
+            _endpoint(),
+            [1, 2],
+            client=client,
+            land=lambda summary, _payload: [summary.key] if summary.key == 1 else [],
+            record=recorded_single.extend,
+        )
+
+    assert single_results[0].error == BLOCKED_LANDING_ERROR
+    assert single_results[1].error is None
+    assert [(r.entity_key, r.status, r.error) for r in recorded_single] == [
+        ("1", "failed", BLOCKED_LANDING_ERROR),
+        ("2", "succeeded", None),
+    ]
+
+    recorded_chunk: list[RunRecord] = []
+    async with _client() as client:
+        chunk_results = await collect(
+            _endpoint(),
+            [1, 2, SERVER_ERROR],
+            client=client,
+            land_chunk=lambda items: [s.key for s, _p in items if s.key == 2],
+            record=recorded_chunk.extend,
+            chunk_size=3,
+        )
+
+    assert chunk_results[0].error is None
+    assert chunk_results[1].error == BLOCKED_LANDING_ERROR
+    assert chunk_results[2].error == f"HTTP {SERVER_ERROR}"
+    assert [(r.entity_key, r.status, r.error) for r in recorded_chunk] == [
+        ("1", "succeeded", None),
+        ("2", "failed", BLOCKED_LANDING_ERROR),
+        (str(SERVER_ERROR), "failed", f"HTTP {SERVER_ERROR}"),
+    ]

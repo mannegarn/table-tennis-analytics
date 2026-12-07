@@ -92,10 +92,12 @@ async def test_collect_in_chunks_works_with_generic_api_types() -> None:
             return ApiResponse(status_code=200, content=b"hi", data="hi")
         if key == "bad-req":
             raise ApiRequestError("rate limited", status_code=429)
+        if key == "bad-json-200":
+            raise ApiPayloadError("invalid json", status_code=200)
         raise ApiPayloadError("bad body")
 
     results = await collect_in_chunks(
-        ["ok", "bad-req", "bad-body"],
+        ["ok", "bad-req", "bad-json-200", "bad-body"],
         fetch=fetch,
         settle=lambda item: item,
     )
@@ -103,4 +105,5 @@ async def test_collect_in_chunks_works_with_generic_api_types() -> None:
     assert results[0].response is not None
     assert results[0].response.data == "hi"
     assert (results[1].status_code, results[1].error) == (429, "rate limited")
-    assert (results[2].status_code, results[2].error) == (None, "bad body")
+    assert (results[2].status_code, results[2].error) == (200, "invalid json")
+    assert (results[3].status_code, results[3].error) == (None, "bad body")

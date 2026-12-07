@@ -89,6 +89,21 @@ def _add_event(
     )
 
 
+def _add_match_entry(
+    connection: Connection[Any],
+    event_id: int,
+    document_code: str,
+) -> None:
+    connection.execute(
+        """
+        INSERT INTO ingest_wtt.match_entries_unpacked (event_id, document_code)
+        VALUES (%s, %s)
+        ON CONFLICT (event_id, document_code) DO NOTHING;
+        """,
+        (event_id, document_code),
+    )
+
+
 def _add_match_detail(
     connection: Connection[Any],
     event_id: int,
@@ -99,6 +114,7 @@ def _add_match_detail(
     source: str = "wtt_matchcentre",
     fetched_at: datetime | None = None,
 ) -> None:
+    _add_match_entry(connection, event_id, document_code)
     ts = fetched_at or datetime.now(tz=UTC)
     connection.execute(
         """
@@ -434,12 +450,13 @@ def test_land_404_empty_200_and_transient_404_fetch_record_protection(
         payload_two,
     )
 
-    # 4. Transient 404 (and smaller partial 200) must NOT overwrite the good record.
-    land_archived_results(
+    # 4. Transient 404 (and smaller partial 200) must NOT overwrite the good record,
+    #    and must return [EVENT_ID] so collector.py records a failed run.
+    assert land_archived_results(
         db_connection,
         _summary(EVENT_ID, [], status_code=404, fetched_at=t4),
         [],
-    )
+    ) == [EVENT_ID]
     payload_one = [
         {
             "eventId": str(EVENT_ID),
@@ -448,11 +465,11 @@ def test_land_404_empty_200_and_transient_404_fetch_record_protection(
         },
         {"eventId": str(EVENT_ID), "documentCode": SENIOR_TEAM_DOC, "match_card": None},
     ]
-    land_archived_results(
+    assert land_archived_results(
         db_connection,
         _summary(EVENT_ID, payload_one, fetched_at=t4),
         payload_one,
-    )
+    ) == [EVENT_ID]
     preserved = db_connection.execute(
         """
         SELECT http_status, rows_total, match_cards_found, match_cards_landed,
@@ -504,14 +521,18 @@ def test_archived_results_pending_rules_cutoffs_spacing_and_cooldowns(
     )
     assert _reason_for(db_connection, 101) is None
 
-    # 2. Finished event with only 200 details is excluded.
+    # 2. Finished event with only 200 OFFICIAL details is excluded.
     _add_event(db_connection, 102, start_offset=-15, end_offset=-10)
     _add_match_detail(
         db_connection,
         102,
         SENIOR_SINGLES_DOC,
         http_status=200,
-        payload={"eventId": "102", "documentCode": SENIOR_SINGLES_DOC},
+        payload={
+            "eventId": "102",
+            "documentCode": SENIOR_SINGLES_DOC,
+            "resultStatus": "OFFICIAL",
+        },
     )
     assert _reason_for(db_connection, 102) is None
 
@@ -706,3 +727,250 @@ def test_pending_events_prioritizes_senior_missing_then_most_recent(
         (204, "new"),
         (203, "new"),
     ]
+
+
+def test_archived_results_recovers_null_and_upgrades_live_without_downgrading_official(
+    db_connection: Connection[Any],
+) -> None:
+    t1 = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
+    t2 = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
+
+    # Event 301 has an unlanded (NULL) senior singles match entry -> queued as 'new'.
+    _add_event(db_connection, 301, start_offset=-20, end_offset=-15)
+    _add_match_entry(db_connection, 301, SENIOR_SINGLES_DOC)
+    assert _reason_for(db_connection, 301) == "new"
+
+    # Event 302 has a LIVE matchcentre row -> queued as 'new'.
+    _add_event(db_connection, 302, start_offset=-20, end_offset=-15)
+    _add_match_detail(
+        db_connection,
+        302,
+        SENIOR_SINGLES_DOC,
+        http_status=200,
+        payload={
+            "eventId": "302",
+            "documentCode": SENIOR_SINGLES_DOC,
+            "resultStatus": "LIVE",
+        },
+        source="wtt_matchcentre",
+        fetched_at=t1,
+    )
+    assert _reason_for(db_connection, 302) == "new"
+
+    # Event 303 has a permanently LIVE archived row -> NOT queued.
+    _add_event(db_connection, 303, start_offset=-20, end_offset=-15)
+    _add_match_detail(
+        db_connection,
+        303,
+        SENIOR_SINGLES_DOC,
+        http_status=200,
+        payload={
+            "eventId": "303",
+            "documentCode": SENIOR_SINGLES_DOC,
+            "resultStatus": "LIVE",
+        },
+        source=SOURCE,
+        fetched_at=t1,
+    )
+    assert _reason_for(db_connection, 303) is None
+
+    # Event 302 also has an OFFICIAL row that must stay protected.
+    _add_match_detail(
+        db_connection,
+        302,
+        YOUTH_SINGLES_DOC,
+        http_status=200,
+        payload={
+            "eventId": "302",
+            "documentCode": YOUTH_SINGLES_DOC,
+            "resultStatus": "OFFICIAL",
+            "keep": True,
+        },
+        source="wtt_matchcentre",
+        fetched_at=t1,
+    )
+
+    # Event 302 also has a LIVE row whose archive card is LIVE (must stay untouched).
+    _add_match_detail(
+        db_connection,
+        302,
+        SENIOR_DOUBLES_DOC,
+        http_status=200,
+        payload={
+            "eventId": "302",
+            "documentCode": SENIOR_DOUBLES_DOC,
+            "resultStatus": "LIVE",
+            "keep_live": True,
+        },
+        source="wtt_matchcentre",
+        fetched_at=t1,
+    )
+
+    archived_payload = [
+        {
+            "eventId": "302",
+            "documentCode": SENIOR_SINGLES_DOC,
+            "match_card": {
+                "eventId": "302",
+                "documentCode": SENIOR_SINGLES_DOC,
+                "resultStatus": "OFFICIAL",
+                "competitiors": [{"players": [{"playerId": "777"}]}],
+            },
+        },
+        {
+            "eventId": "302",
+            "documentCode": YOUTH_SINGLES_DOC,
+            "match_card": {
+                "eventId": "302",
+                "documentCode": YOUTH_SINGLES_DOC,
+                "resultStatus": "OFFICIAL",
+                "keep": False,
+            },
+        },
+        {
+            "eventId": "302",
+            "documentCode": SENIOR_DOUBLES_DOC,
+            "match_card": {
+                "eventId": "302",
+                "documentCode": SENIOR_DOUBLES_DOC,
+                "resultStatus": "LIVE",
+                "keep_live": False,
+            },
+        },
+    ]
+    assert (
+        land_archived_results(
+            db_connection,
+            _summary(302, archived_payload, fetched_at=t2),
+            archived_payload,
+        )
+        == []
+    )
+
+    rows = db_connection.execute(
+        """
+        SELECT document_code, source, payload, fetched_at
+        FROM ingest_wtt.match_details_raw
+        WHERE event_id = 302;
+        """
+    ).fetchall()
+    by_doc = {r["document_code"]: r for r in rows}
+    assert by_doc[SENIOR_SINGLES_DOC]["source"] == SOURCE
+    assert by_doc[SENIOR_SINGLES_DOC]["payload"]["resultStatus"] == "OFFICIAL"
+    assert by_doc[SENIOR_SINGLES_DOC]["fetched_at"] == t2
+    # Existing OFFICIAL row was untouched.
+    assert by_doc[YOUTH_SINGLES_DOC]["source"] == "wtt_matchcentre"
+    assert by_doc[YOUTH_SINGLES_DOC]["payload"]["keep"] is True
+    assert by_doc[YOUTH_SINGLES_DOC]["fetched_at"] == t1
+    # Existing LIVE row was untouched when archive card is also LIVE.
+    assert by_doc[SENIOR_DOUBLES_DOC]["source"] == "wtt_matchcentre"
+    assert by_doc[SENIOR_DOUBLES_DOC]["payload"]["keep_live"] is True
+    assert by_doc[SENIOR_DOUBLES_DOC]["fetched_at"] == t1
+
+
+def test_health_report_suppresses_wtt_matchcentre_failures_recovered_in_raw(
+    db_connection: Connection[Any],
+) -> None:
+    from tt_stats.core.collector import BLOCKED_LANDING_ERROR
+    from tt_stats.core.ingest_runs import ENDPOINT_WTT_MATCH_DETAILS
+    from tt_stats.health_report import _fetch_active_failures
+
+    now = datetime.now(tz=UTC)
+    recovered_key = f"401:{SENIOR_SINGLES_DOC}"
+    missing_key = f"401:{YOUTH_SINGLES_DOC}"
+    empty_404_key = f"401:{SENIOR_DOUBLES_DOC}"
+    post_row_fail_key = f"401:{SENIOR_TEAM_DOC}"
+
+    # Failure happened 2h ago for recovered/missing/404; 200 row landed 1h ago.
+    fail_old = now - timedelta(hours=2)
+    for entity_key in (recovered_key, missing_key, empty_404_key):
+        db_connection.execute(
+            """
+            INSERT INTO ingest_wtt.ingest_runs (
+                endpoint, entity_key, status, started_at, finished_at,
+                http_status, error
+            )
+            VALUES (%s, %s, 'failed', %s, %s, 200, 'payload shape error');
+            """,
+            (
+                ENDPOINT_WTT_MATCH_DETAILS,
+                entity_key,
+                fail_old - timedelta(seconds=1),
+                fail_old,
+            ),
+        )
+
+    _add_match_detail(
+        db_connection,
+        401,
+        SENIOR_SINGLES_DOC,
+        http_status=200,
+        payload={
+            "eventId": "401",
+            "documentCode": SENIOR_SINGLES_DOC,
+            "resultStatus": "OFFICIAL",
+        },
+        source=SOURCE,
+        fetched_at=now - timedelta(hours=1),
+    )
+    _add_match_detail(
+        db_connection,
+        401,
+        SENIOR_DOUBLES_DOC,
+        http_status=404,
+        payload={},
+        source="wtt_matchcentre",
+        fetched_at=now - timedelta(hours=1),
+    )
+
+    # Existing 200 row ingested 2h ago, then a newer failure (e.g. blocked
+    # overwrite) happened 1h later -> MUST NOT be suppressed!
+    old_row_ts = now - timedelta(hours=2)
+    _add_match_entry(db_connection, 401, SENIOR_TEAM_DOC)
+    db_connection.execute(
+        """
+        INSERT INTO ingest_wtt.match_details_raw (
+            event_id, document_code, payload, http_status,
+            payload_sha256, source, fetched_at, ingested_at
+        )
+        VALUES (%s, %s, %s, 200, %s, 'wtt_matchcentre', %s, %s);
+        """,
+        (
+            401,
+            SENIOR_TEAM_DOC,
+            Jsonb(
+                {
+                    "eventId": "401",
+                    "documentCode": SENIOR_TEAM_DOC,
+                    "resultStatus": "OFFICIAL",
+                }
+            ),
+            _DIGEST,
+            old_row_ts,
+            old_row_ts,
+        ),
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_wtt.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at,
+            http_status, error
+        )
+        VALUES (%s, %s, 'failed', %s, %s, 200, %s);
+        """,
+        (
+            ENDPOINT_WTT_MATCH_DETAILS,
+            post_row_fail_key,
+            now - timedelta(minutes=2),
+            now - timedelta(minutes=1),
+            BLOCKED_LANDING_ERROR,
+        ),
+    )
+
+    failures, historical = _fetch_active_failures(db_connection, "WTT", "ingest_wtt")
+    assert historical == 4
+    assert {f.entity_key for f in failures} == {
+        missing_key,
+        empty_404_key,
+        post_row_fail_key,
+    }

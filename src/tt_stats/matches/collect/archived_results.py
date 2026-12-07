@@ -1,4 +1,4 @@
-"""WTT archived results: recover 404/{} match details from officialresult.json.
+"""WTT archived results: recover missing, 404/{}, or non-OFFICIAL details.
 
 After WTT archives an event, individual ``/matchdata/matchcentre`` files return
 404 and the whole tournament is published as one static JSON array at
@@ -139,8 +139,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv,
         description=(
             "Fetch WTT archived officialresult.json payloads into "
-            "ingest_wtt.match_details_raw to backfill 404/{} rows. Without "
-            "--event-ids, ingest_wtt.archived_results_pending decides the queue."
+            "ingest_wtt.match_details_raw to recover missing, 404/{}, or "
+            "non-OFFICIAL rows. Without --event-ids, "
+            "ingest_wtt.archived_results_pending decides the queue."
         ),
         ids_flag="--event-ids",
         ids_help="Explicit event ids to fetch, bypassing the pending view.",

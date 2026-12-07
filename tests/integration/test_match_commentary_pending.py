@@ -377,3 +377,87 @@ def test_failure_backoff_cooldown_suppresses_and_recovers(
     assert _reason_for(db_connection, 30, code_two) is None
     assert _reason_for(db_connection, 30, code_four) is None
     assert _reason_for(db_connection, 30, code_recovered) == "new"
+
+
+def test_commentary_skips_refetch_once_details_are_official_and_older(
+    db_connection: Connection[Any],
+) -> None:
+    now = datetime.now(tz=UTC)
+    code_done = "TTEMSINGLES-----------FNL-000100----------"
+    code_needs_final = "TTEMSINGLES-----------SFNL000100----------"
+    code_live_detail = "TTEMSINGLES-----------QFNL000100----------"
+    code_missing_comm = "TTEMSINGLES-----------R16-000100----------"
+    code_no_status = "TTEMSINGLES-----------R32-000100----------"
+
+    _add_event(db_connection, 40, start_offset=-3, end_offset=2)
+    for code in (
+        code_done,
+        code_needs_final,
+        code_live_detail,
+        code_missing_comm,
+        code_no_status,
+    ):
+        _add_match_entry(db_connection, 40, code)
+
+    def add_detail(code: str, *, fetched_at: datetime, payload: dict[str, Any]) -> None:
+        db_connection.execute(
+            """
+            INSERT INTO ingest_wtt.match_details_raw (
+                event_id, document_code, payload, http_status,
+                payload_sha256, fetched_at
+            )
+            VALUES (40, %s, %s, 200, %s, %s);
+            """,
+            (code, Jsonb(payload), _DIGEST, fetched_at),
+        )
+
+    # 1. Details OFFICIAL at t-10m, commentary at t-5m -> skip.
+    add_detail(
+        code_done,
+        fetched_at=now - timedelta(minutes=10),
+        payload={"resultStatus": "OFFICIAL"},
+    )
+    _add_payload(db_connection, 40, code_done, fetched_at=now - timedelta(minutes=5))
+
+    # 2. Details OFFICIAL at t-5m, commentary at t-10m -> still needs one final fetch.
+    add_detail(
+        code_needs_final,
+        fetched_at=now - timedelta(minutes=5),
+        payload={"resultStatus": "OFFICIAL"},
+    )
+    _add_payload(
+        db_connection, 40, code_needs_final, fetched_at=now - timedelta(minutes=10)
+    )
+
+    # 3. Details still LIVE -> keep fetching.
+    add_detail(
+        code_live_detail,
+        fetched_at=now - timedelta(minutes=10),
+        payload={"resultStatus": "LIVE"},
+    )
+    _add_payload(
+        db_connection, 40, code_live_detail, fetched_at=now - timedelta(minutes=5)
+    )
+
+    # 4. Details OFFICIAL, commentary never fetched -> still queued.
+    add_detail(
+        code_missing_comm,
+        fetched_at=now - timedelta(minutes=10),
+        payload={"resultStatus": "OFFICIAL"},
+    )
+
+    # 5. Details missing resultStatus key (NULL) -> must NOT skip (SQL 3VL guard).
+    add_detail(
+        code_no_status,
+        fetched_at=now - timedelta(minutes=10),
+        payload={"eventId": "40"},
+    )
+    _add_payload(
+        db_connection, 40, code_no_status, fetched_at=now - timedelta(minutes=5)
+    )
+
+    assert _reason_for(db_connection, 40, code_done) is None
+    assert _reason_for(db_connection, 40, code_needs_final) == "live"
+    assert _reason_for(db_connection, 40, code_live_detail) == "live"
+    assert _reason_for(db_connection, 40, code_missing_comm) == "live"
+    assert _reason_for(db_connection, 40, code_no_status) == "live"

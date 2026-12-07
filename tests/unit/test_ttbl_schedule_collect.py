@@ -371,3 +371,38 @@ async def test_schedule_collect_refreshes_build_id_on_mid_deploy_404() -> None:
     assert len(results) == 1
     assert results[0].error is None
     assert results[0].received_count == 1
+
+
+async def test_schedule_main_land_chunk_forwards_blocked_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import tt_stats.ttbl.schedule as schedule_mod
+
+    captured: dict[str, Any] = {}
+    blocked_key = GamedayKey("2025-2026", 1)
+
+    class _FakeClient:
+        build_id = "bid-2"
+
+        async def __aenter__(self) -> _FakeClient:
+            return self
+
+        async def __aexit__(self, *_exc: object) -> None:
+            return None
+
+    monkeypatch.setattr(schedule_mod, "TtblClient", _FakeClient)
+    monkeypatch.setattr(
+        schedule_mod,
+        "land_gamedays_chunk",
+        lambda _conn, _items, *, build_id: [blocked_key] if build_id == "bid-2" else [],
+    )
+
+    def fake_collector_main(*_args: Any, **kwargs: Any) -> int:
+        captured["client_factory"] = kwargs["client_factory"]
+        captured["land_chunk"] = kwargs["land_chunk"]
+        return 0
+
+    monkeypatch.setattr(schedule_mod, "collector_main", fake_collector_main)
+    assert schedule_main([]) == 0
+    async with captured["client_factory"]():
+        assert captured["land_chunk"](object(), []) == [blocked_key]

@@ -202,22 +202,22 @@ def land_group_raw(
     connection: Connection[Any],
     summary: FetchSummary[GroupKey],
     payload: Any,
-) -> None:
+) -> list[GroupKey]:
     """Upsert one schedule payload into ``ingest_ttbl_damen.groups_raw``."""
-    land_groups_chunk(connection, [(summary, payload)])
+    return land_groups_chunk(connection, [(summary, payload)])
 
 
 def land_groups_chunk(
     connection: Connection[Any],
     items: Sequence[tuple[FetchSummary[GroupKey], Any]],
-) -> None:
+) -> list[GroupKey]:
     """Upsert a chunk of group schedule payloads in one transaction.
 
     Uses a ``received_count`` empty-overwrite guard so an empty upstream
     response cannot clobber a previously populated group schedule.
     """
     if not items:
-        return
+        return []
 
     raw_params: list[tuple[Any, ...]] = []
     for summary, payload in items:
@@ -285,24 +285,25 @@ def land_groups_chunk(
         "ttbl_damen_groups_chunk_landed",
         extra={"groups": len(items) - len(blocked), "blocked": len(blocked)},
     )
+    return [summary.key for summary in blocked]
 
 
 def land_match_raw(
     connection: Connection[Any],
     summary: FetchSummary[MatchKey],
     payload: Any,
-) -> None:
+) -> list[MatchKey]:
     """Upsert one tie payload into ``ingest_ttbl_damen.matches_raw``."""
-    land_matches_chunk(connection, [(summary, payload)])
+    return land_matches_chunk(connection, [(summary, payload)])
 
 
 def land_matches_chunk(
     connection: Connection[Any],
     items: Sequence[tuple[FetchSummary[MatchKey], Any]],
-) -> None:
+) -> list[MatchKey]:
     """Upsert a chunk of tie match reports in one transaction."""
     if not items:
-        return
+        return []
 
     raw_params: list[tuple[Any, ...]] = []
     for summary, payload in items:
@@ -380,3 +381,4 @@ def land_matches_chunk(
         "ttbl_damen_matches_chunk_landed",
         extra={"matches": len(items) - len(blocked), "blocked": len(blocked)},
     )
+    return [summary.key for summary in blocked]

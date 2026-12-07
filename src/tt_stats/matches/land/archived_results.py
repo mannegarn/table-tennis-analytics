@@ -33,7 +33,11 @@ INSERT INTO ingest_wtt.match_details_raw (
 )
 VALUES (%s, %s, %s, 200, %s, %s, %s)
 ON CONFLICT (event_id, document_code) DO UPDATE SET
-    payload = EXCLUDED.payload,
+    payload = CASE
+        WHEN ingest_wtt.match_details_raw.payload_sha256 = EXCLUDED.payload_sha256
+        THEN ingest_wtt.match_details_raw.payload
+        ELSE EXCLUDED.payload
+    END,
     http_status = EXCLUDED.http_status,
     payload_sha256 = EXCLUDED.payload_sha256,
     source = EXCLUDED.source,
@@ -41,6 +45,12 @@ ON CONFLICT (event_id, document_code) DO UPDATE SET
     ingested_at = now()
 WHERE ingest_wtt.match_details_raw.http_status = 404
    OR ingest_wtt.match_details_raw.payload = '{}'::jsonb
+   OR (
+       COALESCE(
+           ingest_wtt.match_details_raw.payload ->> 'resultStatus', ''
+       ) <> 'OFFICIAL'
+       AND COALESCE(EXCLUDED.payload ->> 'resultStatus', '') = 'OFFICIAL'
+   )
 RETURNING 1;
 """
 
@@ -66,7 +76,8 @@ ON CONFLICT (event_id) DO UPDATE SET
 WHERE ingest_wtt.archived_results_fetches.http_status = 404
    OR ingest_wtt.archived_results_fetches.match_cards_found = 0
    OR EXCLUDED.match_cards_found
-      >= ingest_wtt.archived_results_fetches.match_cards_found;
+      >= ingest_wtt.archived_results_fetches.match_cards_found
+RETURNING 1;
 """
 
 
@@ -112,12 +123,15 @@ def land_archived_results(
     payload: Any,
     *,
     unpack: bool = True,
-) -> None:
+) -> list[int]:
     """Land one event's archived officialresult.json payload in one transaction.
 
     Upserts non-null ``match_card`` entries into ``ingest_wtt.match_details_raw``
-    without overwriting existing live ``200`` rows, unpacks players for newly
-    landed rows, and records fetch facts in ``ingest_wtt.archived_results_fetches``.
+    for missing, 404/empty, or non-``OFFICIAL`` rows (when the archive holds
+    ``OFFICIAL``), unpacks players for newly landed rows, and records fetch facts
+    in ``ingest_wtt.archived_results_fetches``. Returns ``[event_id]`` when the
+    event-level fetch record overwrite guard rejects a transient 404 or shrunken
+    partial response.
     """
     if summary.error is not None:
         raise ValueError(
@@ -153,6 +167,7 @@ def land_archived_results(
     unpack_sql = load_sql(UNPACK_PLAYERS_SQL_PATH) if unpack else None
 
     match_cards_landed = 0
+    fetch_blocked = False
     with connection.transaction(), connection.cursor() as cursor:
         if raw_params:
             cursor.executemany(_UPSERT_MATCH_DETAILS_SQL, raw_params, returning=True)
@@ -167,7 +182,7 @@ def land_archived_results(
             if unpack_sql is not None and landed_unpack_params:
                 cursor.executemany(unpack_sql.encode("utf-8"), landed_unpack_params)
 
-        cursor.execute(
+        fetch_written = cursor.execute(
             _UPSERT_FETCH_SQL,
             (
                 event_id,
@@ -178,7 +193,21 @@ def land_archived_results(
                 summary.payload_sha256,
                 summary.fetched_at,
             ),
+        ).fetchone()
+        fetch_blocked = fetch_written is None
+
+    if fetch_blocked:
+        logger.warning(
+            "archived_results_overwrite_blocked",
+            extra={
+                "event_id": event_id,
+                "http_status": summary.status_code,
+                "rows_total": rows_total,
+                "match_cards_found": match_cards_found,
+                "reason": summary.reason,
+            },
         )
+        return [event_id]
 
     logger.debug(
         "archived_results_landed",
@@ -190,3 +219,4 @@ def land_archived_results(
             "match_cards_landed": match_cards_landed,
         },
     )
+    return []

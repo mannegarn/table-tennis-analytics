@@ -116,8 +116,9 @@ async def test_get_json_and_post_json_handle_success_and_invalid_json() -> None:
             json_payload={"year": 2026},
             headers={"Content-Type": "text/plain", "X-Test": "1"},
         )
-        with pytest.raises(ApiPayloadError, match="not valid JSON"):
+        with pytest.raises(ApiPayloadError, match="not valid JSON") as bad_json:
             await client.get_json(url="https://example.test/bad")
+        assert bad_json.value.status_code == 200
 
     assert get_resp.data == {"ok": 1}
     assert post_resp.data == {"posted": True}
@@ -190,8 +191,8 @@ def test_wtt_aliases_preserve_runtime_identity() -> None:
 def test_settings_max_concurrent_requests_defaults_and_env_overrides(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    assert _settings().wtt_max_concurrent_requests == 50
-    assert _settings().ttbl_max_concurrent_requests == 50
+    assert _settings().wtt_max_concurrent_requests == 20
+    assert _settings().ttbl_max_concurrent_requests == 20
     monkeypatch.setenv("POSTGRES_PASSWORD", "test")
     monkeypatch.setenv("WTT_MAX_CONCURRENT_REQUESTS", "25")
     monkeypatch.setenv("TTBL_MAX_CONCURRENT_REQUESTS", "3")

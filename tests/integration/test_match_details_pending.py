@@ -89,21 +89,34 @@ def _add_payload(
     document_code: str = "TTEMSINGLES-----------FNL-000100----------",
     *,
     fetched_at: datetime,
+    result_status: str | None = None,
+    source: str = "wtt_matchcentre",
+    http_status: int = 200,
+    payload: dict[str, Any] | None = None,
 ) -> None:
     """Insert a landed match_details payload."""
+    body: dict[str, Any]
+    if payload is not None:
+        body = payload
+    else:
+        body = {"eventId": str(event_id), "documentCode": document_code}
+        if result_status is not None:
+            body["resultStatus"] = result_status
     connection.execute(
         """
         INSERT INTO ingest_wtt.match_details_raw (
             event_id, document_code, payload, http_status,
-            payload_sha256, fetched_at
+            payload_sha256, source, fetched_at
         )
-        VALUES (%s, %s, %s, 200, %s, %s);
+        VALUES (%s, %s, %s, %s, %s, %s, %s);
         """,
         (
             event_id,
             document_code,
-            Jsonb({"eventId": str(event_id), "documentCode": document_code}),
+            Jsonb(body),
+            http_status,
             _DIGEST,
+            source,
             fetched_at,
         ),
     )
@@ -396,3 +409,123 @@ def test_consecutive_failures_apply_exponential_backoff_and_success_clears_it(
     assert _reason_for(db_connection, 31, code_two_past_1h) is None
     assert _reason_for(db_connection, 31, code_four) is None
     assert _reason_for(db_connection, 31, code_recovered) == "new"
+
+
+def test_official_singles_skip_live_and_stale_while_team_and_live_stay_queued(
+    db_connection: Connection[Any],
+) -> None:
+    now = datetime.now(tz=UTC)
+    singles_official = "TTEMSINGLES-----------FNL-000100----------"
+    singles_live = "TTEMSINGLES-----------SFNL000100----------"
+    team_official = "TTEXTEAM--------------GP0200110000--------"
+
+    # Active tournament (window_end >= today).
+    _add_event(db_connection, 40, start_offset=-3, end_offset=2)
+    for code in (singles_official, singles_live, team_official):
+        _add_match_entry(db_connection, 40, code)
+    _add_payload(
+        db_connection, 40, singles_official, fetched_at=now, result_status="OFFICIAL"
+    )
+    _add_payload(db_connection, 40, singles_live, fetched_at=now, result_status="LIVE")
+    _add_payload(
+        db_connection, 40, team_official, fetched_at=now, result_status="OFFICIAL"
+    )
+
+    assert _reason_for(db_connection, 40, singles_official) is None
+    assert _reason_for(db_connection, 40, singles_live) == "live"
+    assert _reason_for(db_connection, 40, team_official) == "live"
+
+    # Finished event with snapshot taken on end_date (<= window_end).
+    end_date = _today() - timedelta(days=20)
+    fetched_end = datetime.combine(end_date, datetime.min.time(), tzinfo=UTC)
+    _add_event(db_connection, 41, start_offset=-30, end_offset=-20)
+    for code in (singles_official, singles_live, team_official):
+        _add_match_entry(db_connection, 41, code)
+    _add_payload(
+        db_connection,
+        41,
+        singles_official,
+        fetched_at=fetched_end,
+        result_status="OFFICIAL",
+    )
+    _add_payload(
+        db_connection, 41, singles_live, fetched_at=fetched_end, result_status="LIVE"
+    )
+    _add_payload(
+        db_connection,
+        41,
+        team_official,
+        fetched_at=fetched_end,
+        result_status="OFFICIAL",
+    )
+
+    assert _reason_for(db_connection, 41, singles_official) is None
+    assert _reason_for(db_connection, 41, singles_live) == "stale"
+    assert _reason_for(db_connection, 41, team_official) == "stale"
+
+
+def test_unfinished_post_event_retry_is_bounded_by_14d_24h_and_source(
+    db_connection: Connection[Any],
+) -> None:
+    now = datetime.now(tz=UTC)
+    code_due = "TTEMSINGLES-----------R64-000100----------"
+    code_recent = "TTEMSINGLES-----------R64-000200----------"
+    code_archived = "TTEMSINGLES-----------R64-000300----------"
+    code_404 = "TTEMSINGLES-----------R64-000400----------"
+
+    # Ended 6 days ago -> window_end = today - 5 (within 14d post-event window).
+    _add_event(db_connection, 50, start_offset=-10, end_offset=-6)
+    for code in (code_due, code_recent, code_archived, code_404):
+        _add_match_entry(db_connection, 50, code)
+
+    _add_payload(
+        db_connection,
+        50,
+        code_due,
+        fetched_at=now - timedelta(hours=30),
+        result_status="LIVE",
+        source="wtt_matchcentre",
+    )
+    _add_payload(
+        db_connection,
+        50,
+        code_recent,
+        fetched_at=now - timedelta(hours=6),
+        result_status="LIVE",
+        source="wtt_matchcentre",
+    )
+    _add_payload(
+        db_connection,
+        50,
+        code_archived,
+        fetched_at=now - timedelta(hours=30),
+        result_status="LIVE",
+        source="wtt_archived_results",
+    )
+    _add_payload(
+        db_connection,
+        50,
+        code_404,
+        fetched_at=now - timedelta(hours=30),
+        http_status=404,
+        payload={},
+        source="wtt_matchcentre",
+    )
+
+    assert _reason_for(db_connection, 50, code_due) == "unfinished"
+    assert _reason_for(db_connection, 50, code_recent) is None
+    assert _reason_for(db_connection, 50, code_archived) is None
+    assert _reason_for(db_connection, 50, code_404) is None
+
+    # Ended 20 days ago -> window_end = today - 19 (> 14d post-event cutoff).
+    _add_event(db_connection, 51, start_offset=-25, end_offset=-20)
+    _add_match_entry(db_connection, 51, code_due)
+    _add_payload(
+        db_connection,
+        51,
+        code_due,
+        fetched_at=now - timedelta(days=10),
+        result_status="LIVE",
+        source="wtt_matchcentre",
+    )
+    assert _reason_for(db_connection, 51, code_due) is None

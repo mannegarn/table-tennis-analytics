@@ -83,7 +83,7 @@ async def _fetch_one[KeyT](
             fetched_at=datetime.now(tz=UTC),
             response=None,
             error=str(error),
-            status_code=None,
+            status_code=error.status_code,
             reason=reason,
         )
 
@@ -148,11 +148,11 @@ async def collect_in_chunks[KeyT, SummaryT](
 
             summary = settle(fetched)
             settled.append(summary)
-            summaries.append(summary)
             if progress is not None:
                 progress(summary)
 
         if on_chunk is not None:
             on_chunk(index, len(batches), settled, chunk_started)
+        summaries.extend(settled)
 
     return summaries

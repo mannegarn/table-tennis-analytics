@@ -470,13 +470,18 @@ class TtblDamenClient(RetryingHttpClient):
             if not isinstance(response.data, dict):
                 raise ApiPayloadError(
                     "Expected Remix _data JSON object, "
-                    f"got {type(response.data).__name__}"
+                    f"got {type(response.data).__name__}",
+                    status_code=response.status_code,
                 )
             return response
         except ApiPayloadError as error:
             logger.warning(
                 "ttbl_damen_remix_data_fallback",
-                extra={**context, "error": str(error), "status_code": None},
+                extra={
+                    **context,
+                    "error": str(error),
+                    "status_code": error.status_code,
+                },
             )
         except ApiRequestError as error:
             if error.status_code != 404:

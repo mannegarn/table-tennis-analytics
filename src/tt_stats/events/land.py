@@ -34,7 +34,7 @@ def land_events_by_year(
     connection: Connection[Any],
     summary: FetchSummary[int],
     payload: Any,
-) -> None:
+) -> list[int]:
     """Upsert one year's payload and unpack it in a single transaction.
 
     The caller owns the connection (expected ``autocommit=True`` so each
@@ -121,7 +121,7 @@ def land_events_by_year(
                 "reason": summary.reason,
             },
         )
-        return
+        return [summary.key]
 
     logger.info(
         "events_year_landed",
@@ -132,3 +132,4 @@ def land_events_by_year(
             "distinct_events": unpacked,
         },
     )
+    return []

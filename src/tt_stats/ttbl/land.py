@@ -193,9 +193,9 @@ def land_gameday_raw(
     payload: Any,
     *,
     build_id: str,
-) -> None:
+) -> list[GamedayKey]:
     """Upsert one gameday schedule payload into ``ingest_ttbl.gamedays_raw``."""
-    land_gamedays_chunk(connection, [(summary, payload)], build_id=build_id)
+    return land_gamedays_chunk(connection, [(summary, payload)], build_id=build_id)
 
 
 def land_gamedays_chunk(
@@ -203,14 +203,14 @@ def land_gamedays_chunk(
     items: Sequence[tuple[FetchSummary[GamedayKey], Any]],
     *,
     build_id: str,
-) -> None:
+) -> list[GamedayKey]:
     """Upsert a chunk of gameday payloads in one transaction.
 
     Uses a ``received_count`` empty-overwrite guard so an upstream empty
     response (``matches = []``) cannot clobber a populated gameday row.
     """
     if not items:
-        return
+        return []
 
     _validate_non_blank(build_id, name="build_id")
 
@@ -282,24 +282,25 @@ def land_gamedays_chunk(
         "ttbl_gamedays_chunk_landed",
         extra={"gamedays": len(items) - len(blocked), "blocked": len(blocked)},
     )
+    return [summary.key for summary in blocked]
 
 
 def land_match_raw(
     connection: Connection[Any],
     summary: FetchSummary[MatchKey],
     payload: Any,
-) -> None:
+) -> list[MatchKey]:
     """Upsert one TTBL match payload into ``ingest_ttbl.matches_raw``."""
-    land_matches_chunk(connection, [(summary, payload)])
+    return land_matches_chunk(connection, [(summary, payload)])
 
 
 def land_matches_chunk(
     connection: Connection[Any],
     items: Sequence[tuple[FetchSummary[MatchKey], Any]],
-) -> None:
+) -> list[MatchKey]:
     """Upsert a chunk of TTBL match payloads in one transaction."""
     if not items:
-        return
+        return []
 
     raw_params: list[tuple[Any, ...]] = []
     for summary, payload in items:
@@ -377,6 +378,7 @@ def land_matches_chunk(
         "ttbl_matches_chunk_landed",
         extra={"matches": len(items) - len(blocked), "blocked": len(blocked)},
     )
+    return [summary.key for summary in blocked]
 
 
 def land_player_raw(
@@ -385,9 +387,9 @@ def land_player_raw(
     payload: Any,
     *,
     build_id: str,
-) -> None:
+) -> list[PlayerKey]:
     """Upsert one TTBL player profile payload into ``ingest_ttbl.players_raw``."""
-    land_players_chunk(connection, [(summary, payload)], build_id=build_id)
+    return land_players_chunk(connection, [(summary, payload)], build_id=build_id)
 
 
 def land_players_chunk(
@@ -395,10 +397,10 @@ def land_players_chunk(
     items: Sequence[tuple[FetchSummary[PlayerKey], Any]],
     *,
     build_id: str,
-) -> None:
+) -> list[PlayerKey]:
     """Upsert a chunk of TTBL player profile payloads in one transaction."""
     if not items:
-        return
+        return []
 
     _validate_non_blank(build_id, name="build_id")
 
@@ -467,3 +469,4 @@ def land_players_chunk(
         "ttbl_players_chunk_landed",
         extra={"players": len(items) - len(blocked), "blocked": len(blocked)},
     )
+    return [summary.key for summary in blocked]

@@ -30,9 +30,9 @@ def land_match_details(
     payload: Any,
     *,
     unpack: bool = True,
-) -> None:
+) -> list[tuple[int, str]]:
     """Upsert one match's detail payload (and optionally unpack player ids)."""
-    land_match_details_chunk(connection, [(summary, payload)], unpack=unpack)
+    return land_match_details_chunk(connection, [(summary, payload)], unpack=unpack)
 
 
 def land_match_details_chunk(
@@ -40,10 +40,14 @@ def land_match_details_chunk(
     items: Sequence[tuple[FetchSummary[tuple[int, str]], Any]],
     *,
     unpack: bool = True,
-) -> None:
-    """Upsert a chunk of match_details payloads in a single transaction."""
+) -> list[tuple[int, str]]:
+    """Upsert a chunk of match_details payloads in a single transaction.
+
+    Returns the ``(event_id, document_code)`` keys rejected by the empty-overwrite
+    or monotonic ``OFFICIAL`` downgrade guards.
+    """
     if not items:
-        return
+        return []
 
     raw_params: list[tuple[Any, ...]] = []
     unpack_params: list[dict[str, Any]] = []
@@ -73,7 +77,7 @@ def land_match_details_chunk(
 
     unpack_sql = load_sql(UNPACK_PLAYERS_SQL_PATH) if unpack else None
 
-    blocked: list[FetchSummary[tuple[int, str]]] = []
+    blocked: list[tuple[FetchSummary[tuple[int, str]], Any]] = []
     with connection.transaction(), connection.cursor() as cursor:
         cursor.executemany(
             """
@@ -87,13 +91,32 @@ def land_match_details_chunk(
             )
             VALUES (%s, %s, %s, %s, %s, %s)
             ON CONFLICT (event_id, document_code) DO UPDATE SET
-                payload = EXCLUDED.payload,
+                payload = CASE
+                    WHEN ingest_wtt.match_details_raw.payload_sha256
+                         = EXCLUDED.payload_sha256
+                    THEN ingest_wtt.match_details_raw.payload
+                    ELSE EXCLUDED.payload
+                END,
                 http_status = EXCLUDED.http_status,
                 payload_sha256 = EXCLUDED.payload_sha256,
+                source = CASE
+                    WHEN ingest_wtt.match_details_raw.payload_sha256
+                         = EXCLUDED.payload_sha256
+                    THEN ingest_wtt.match_details_raw.source
+                    ELSE 'wtt_matchcentre'
+                END,
                 fetched_at = EXCLUDED.fetched_at,
                 ingested_at = now()
-            WHERE ingest_wtt.match_details_raw.payload = '{}'::jsonb
-               OR EXCLUDED.payload <> '{}'::jsonb
+            WHERE (
+                ingest_wtt.match_details_raw.payload = '{}'::jsonb
+                OR EXCLUDED.payload <> '{}'::jsonb
+            )
+              AND (
+                COALESCE(
+                    ingest_wtt.match_details_raw.payload ->> 'resultStatus', ''
+                ) <> 'OFFICIAL'
+                OR COALESCE(EXCLUDED.payload ->> 'resultStatus', '') = 'OFFICIAL'
+            )
             RETURNING 1;
             """,
             raw_params,
@@ -101,7 +124,7 @@ def land_match_details_chunk(
         )
 
         landed_unpack_params: list[dict[str, Any]] = []
-        for index, ((summary, _payload), unpack_param) in enumerate(
+        for index, ((summary, payload), unpack_param) in enumerate(
             zip(items, unpack_params, strict=True)
         ):
             if index > 0 and not cursor.nextset():
@@ -109,15 +132,20 @@ def land_match_details_chunk(
             if cursor.fetchone() is not None:
                 landed_unpack_params.append(unpack_param)
             else:
-                blocked.append(summary)
+                blocked.append((summary, payload))
 
         if unpack_sql is not None and landed_unpack_params:
             cursor.executemany(unpack_sql.encode("utf-8"), landed_unpack_params)
 
-    for summary in blocked:
+    for summary, payload in blocked:
         event_id, document_code = summary.key
+        event_name = (
+            "match_details_empty_overwrite_blocked"
+            if payload == {}
+            else "match_details_official_downgrade_blocked"
+        )
         logger.warning(
-            "match_details_empty_overwrite_blocked",
+            event_name,
             extra={
                 "event_id": event_id,
                 "document_code": document_code,
@@ -130,3 +158,4 @@ def land_match_details_chunk(
         "match_details_chunk_landed",
         extra={"matches": len(items) - len(blocked), "blocked": len(blocked)},
     )
+    return [summary.key for summary, _payload in blocked]

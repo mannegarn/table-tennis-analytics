@@ -178,11 +178,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     def _land_chunk(
         connection: Connection[Any],
         items: Sequence[tuple[FetchSummary[GamedayKey], Any]],
-    ) -> None:
+    ) -> list[GamedayKey]:
         build_id = active_client[0].build_id if active_client else None
         if build_id is None:
             raise RuntimeError("Cannot land gameday chunk without an active buildId")
-        land_gamedays_chunk(connection, items, build_id=build_id)
+        return land_gamedays_chunk(connection, items, build_id=build_id)
 
     return collector_main(
         GAMEDAYS,

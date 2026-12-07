@@ -187,18 +187,18 @@ def land_schedule_raw(
     connection: Connection[Any],
     summary: FetchSummary[ScheduleKey],
     payload: Any,
-) -> None:
+) -> list[ScheduleKey]:
     """Upsert one schedule payload into ``ingest_tleague.schedules_raw``."""
-    land_schedules_chunk(connection, [(summary, payload)])
+    return land_schedules_chunk(connection, [(summary, payload)])
 
 
 def land_schedules_chunk(
     connection: Connection[Any],
     items: Sequence[tuple[FetchSummary[ScheduleKey], Any]],
-) -> None:
+) -> list[ScheduleKey]:
     """Upsert a chunk of season schedule payloads in one transaction."""
     if not items:
-        return
+        return []
 
     raw_params: list[tuple[Any, ...]] = []
     for summary, payload in items:
@@ -260,24 +260,25 @@ def land_schedules_chunk(
         "tleague_schedules_chunk_landed",
         extra={"schedules": len(items) - len(blocked), "blocked": len(blocked)},
     )
+    return [summary.key for summary in blocked]
 
 
 def land_match_raw(
     connection: Connection[Any],
     summary: FetchSummary[MatchKey],
     data: MatchLandingData | dict[str, Any],
-) -> None:
+) -> list[MatchKey]:
     """Upsert one tie payload into ``ingest_tleague.matches_raw``."""
-    land_matches_chunk(connection, [(summary, data)])
+    return land_matches_chunk(connection, [(summary, data)])
 
 
 def land_matches_chunk(
     connection: Connection[Any],
     items: Sequence[tuple[FetchSummary[MatchKey], MatchLandingData | dict[str, Any]]],
-) -> None:
+) -> list[MatchKey]:
     """Upsert a chunk of finished tie payloads and raw HTML in one transaction."""
     if not items:
-        return
+        return []
 
     raw_params: list[tuple[Any, ...]] = []
     for summary, data in items:
@@ -365,27 +366,28 @@ def land_matches_chunk(
         "tleague_matches_chunk_landed",
         extra={"matches": len(items) - len(blocked), "blocked": len(blocked)},
     )
+    return [summary.key for summary in blocked]
 
 
 def land_player_raw(
     connection: Connection[Any],
     summary: FetchSummary[PlayerKey],
     payload: Any,
-) -> None:
+) -> list[PlayerKey]:
     """Upsert one player profile into ``ingest_tleague.players_raw``."""
-    land_players_chunk(connection, [(summary, payload)])
+    return land_players_chunk(connection, [(summary, payload)])
 
 
 def land_players_chunk(
     connection: Connection[Any],
     items: Sequence[tuple[FetchSummary[PlayerKey], Any]],
-) -> None:
+) -> list[PlayerKey]:
     """Upsert a chunk of player profile payloads in one transaction.
 
     Protects against both empty overwrites and older-season downgrades.
     """
     if not items:
-        return
+        return []
 
     raw_params: list[tuple[Any, ...]] = []
     for summary, payload in items:
@@ -459,3 +461,4 @@ def land_players_chunk(
         "tleague_players_chunk_landed",
         extra={"players": len(items) - len(blocked), "blocked": len(blocked)},
     )
+    return [summary.key for summary in blocked]

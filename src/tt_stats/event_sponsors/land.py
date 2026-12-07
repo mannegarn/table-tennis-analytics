@@ -30,7 +30,7 @@ def land_event_sponsors(
     connection: Connection[Any],
     summary: FetchSummary[int],
     payload: Any,
-) -> None:
+) -> list[int]:
     """Upsert one event's raw sponsor payload in a single transaction.
 
     The caller owns the connection (expected ``autocommit=True`` so each
@@ -88,7 +88,7 @@ def land_event_sponsors(
                 "reason": summary.reason,
             },
         )
-        return
+        return [summary.key]
 
     logger.info(
         "event_sponsors_landed",
@@ -98,3 +98,4 @@ def land_event_sponsors(
             "received_count": summary.received_count,
         },
     )
+    return []

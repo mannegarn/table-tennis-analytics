@@ -59,6 +59,9 @@ logger = get_logger(__name__)
 #: Recorded as the hash of a 404 that an endpoint treats as "nothing there".
 EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 
+#: Error recorded in ``ingest_runs`` when a lander's overwrite guard rejects a write.
+BLOCKED_LANDING_ERROR = "landing blocked: overwrite guard rejected payload"
+
 
 class PayloadShapeError(ValueError):
     """The response is not the shape the endpoint documents."""
@@ -148,9 +151,10 @@ async def collect[KeyT, ClientT](
     keys: Sequence[KeyT],
     *,
     client: ClientT,
-    land: Callable[[FetchSummary[KeyT], Any], None] | None = None,
+    land: Callable[[FetchSummary[KeyT], Any], Sequence[KeyT] | None] | None = None,
     land_chunk: (
-        Callable[[Sequence[tuple[FetchSummary[KeyT], Any]]], None] | None
+        Callable[[Sequence[tuple[FetchSummary[KeyT], Any]]], Sequence[KeyT] | None]
+        | None
     ) = None,
     record: Callable[[Sequence[RunRecord]], None] | None = None,
     progress: Callable[[FetchSummary[KeyT]], None] | None = None,
@@ -181,9 +185,12 @@ async def collect[KeyT, ClientT](
         summary, payload = _summarise(endpoint, fetched)
         if summary.error is None and land is not None:
             try:
-                land(summary, payload)
+                blocked = land(summary, payload)
             except Exception as error:
                 summary = replace(summary, error=f"landing failed: {error}")
+            else:
+                if blocked and summary.key in blocked:
+                    summary = replace(summary, error=BLOCKED_LANDING_ERROR)
         elif summary.error is None and land_chunk is not None:
             to_land.append((summary, payload))
 
@@ -199,7 +206,9 @@ async def collect[KeyT, ClientT](
     ) -> None:
         try:
             if land_chunk is not None and to_land:
-                land_chunk(list(to_land))
+                blocked = land_chunk(list(to_land))
+                if blocked:
+                    _mark_blocked(endpoint, runs, settled, blocked)
         except Exception as error:
             # The transaction rolled back, so nothing in to_land was stored.
             # Say so in the run history rather than leaving them "succeeded".
@@ -277,6 +286,32 @@ def _summarise[KeyT](
     return summary, payload
 
 
+def _mark_blocked[KeyT](
+    endpoint: Endpoint[KeyT, Any],
+    runs: list[RunRecord],
+    settled: list[FetchSummary[KeyT]],
+    blocked: Sequence[KeyT],
+) -> None:
+    """Rewrite, in place, the runs and summaries rejected by a lander guard."""
+    blocked_keys = {endpoint.entity_key(key) for key in blocked}
+    runs[:] = [
+        replace(
+            run,
+            status=status_for(BLOCKED_LANDING_ERROR),
+            error=BLOCKED_LANDING_ERROR,
+        )
+        if run.entity_key in blocked_keys and run.error is None
+        else run
+        for run in runs
+    ]
+    settled[:] = [
+        replace(summary, error=BLOCKED_LANDING_ERROR)
+        if endpoint.entity_key(summary.key) in blocked_keys and summary.error is None
+        else summary
+        for summary in settled
+    ]
+
+
 def _mark_unlanded[KeyT](
     endpoint: Endpoint[KeyT, Any],
     runs: list[RunRecord],
@@ -349,9 +384,15 @@ def collector_main[KeyT](
     ids_flag: str,
     ids_help: str,
     queue: QueueFn,
-    land: Callable[[Connection[Any], FetchSummary[KeyT], Any], None] | None = None,
+    land: (
+        Callable[[Connection[Any], FetchSummary[KeyT], Any], Sequence[KeyT] | None]
+        | None
+    ) = None,
     land_chunk: (
-        Callable[[Connection[Any], Sequence[tuple[FetchSummary[KeyT], Any]]], None]
+        Callable[
+            [Connection[Any], Sequence[tuple[FetchSummary[KeyT], Any]]],
+            Sequence[KeyT] | None,
+        ]
         | None
     ) = None,
     ingest_schema: str = "ingest_wtt",
@@ -371,9 +412,15 @@ def collector_main[KeyT, ClientT](
     ids_help: str,
     queue: QueueFn,
     client_factory: Callable[[], AbstractAsyncContextManager[ClientT]],
-    land: Callable[[Connection[Any], FetchSummary[KeyT], Any], None] | None = None,
+    land: (
+        Callable[[Connection[Any], FetchSummary[KeyT], Any], Sequence[KeyT] | None]
+        | None
+    ) = None,
     land_chunk: (
-        Callable[[Connection[Any], Sequence[tuple[FetchSummary[KeyT], Any]]], None]
+        Callable[
+            [Connection[Any], Sequence[tuple[FetchSummary[KeyT], Any]]],
+            Sequence[KeyT] | None,
+        ]
         | None
     ) = None,
     ingest_schema: str = "ingest_wtt",
@@ -392,9 +439,15 @@ def collector_main[KeyT](
     ids_help: str,
     queue: QueueFn,
     client_factory: Callable[[], AbstractAsyncContextManager[Any]] = WttClient,
-    land: Callable[[Connection[Any], FetchSummary[KeyT], Any], None] | None = None,
+    land: (
+        Callable[[Connection[Any], FetchSummary[KeyT], Any], Sequence[KeyT] | None]
+        | None
+    ) = None,
     land_chunk: (
-        Callable[[Connection[Any], Sequence[tuple[FetchSummary[KeyT], Any]]], None]
+        Callable[
+            [Connection[Any], Sequence[tuple[FetchSummary[KeyT], Any]]],
+            Sequence[KeyT] | None,
+        ]
         | None
     ) = None,
     ingest_schema: str = "ingest_wtt",

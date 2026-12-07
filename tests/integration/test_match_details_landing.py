@@ -244,10 +244,12 @@ def test_not_found_and_empty_transitions_and_overwrite_guard(
         reason="new",
     )
     with caplog.at_level(logging.WARNING):
-        land_match_details_chunk(
+        blocked = land_match_details_chunk(
             db_connection,
             [(not_found_summary(DOC_1, t4), {}), (s3, p3)],
         )
+
+    assert blocked == [(EVENT_ID, DOC_1)]
 
     preserved = db_connection.execute(
         "SELECT payload, http_status, fetched_at FROM ingest_wtt.match_details_raw "
@@ -280,3 +282,83 @@ def test_not_found_and_empty_transitions_and_overwrite_guard(
         r.getMessage() == "match_details_empty_overwrite_blocked"
         for r in caplog.records
     )
+
+
+def test_official_downgrade_is_blocked_and_same_sha_advances_fetched_at(
+    db_connection: Connection[Any],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    t1 = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+    t2 = t1 + timedelta(hours=1)
+    t3 = t2 + timedelta(hours=1)
+    t4 = t3 + timedelta(hours=1)
+
+    live_payload = {
+        **_payload(DOC_1, [["101"], ["102"]]),
+        "resultStatus": "LIVE",
+        "score": "1-0",
+    }
+    official_payload = {
+        **_payload(DOC_1, [["101"], ["102"]]),
+        "resultStatus": "OFFICIAL",
+        "score": "3-1",
+    }
+
+    def make_summary(
+        body_obj: dict[str, Any], fetched_at: datetime
+    ) -> FetchSummary[tuple[int, str]]:
+        sha = hashlib.sha256(json.dumps(body_obj).encode()).hexdigest()
+        return FetchSummary(
+            key=(EVENT_ID, DOC_1),
+            status_code=200,
+            received_count=2,
+            payload_sha256=sha,
+            fetched_at=fetched_at,
+            error=None,
+            reason="live",
+        )
+
+    # 1. LIVE -> OFFICIAL upgrade succeeds.
+    assert (
+        land_match_details_chunk(
+            db_connection, [(make_summary(live_payload, t1), live_payload)]
+        )
+        == []
+    )
+    assert (
+        land_match_details_chunk(
+            db_connection, [(make_summary(official_payload, t2), official_payload)]
+        )
+        == []
+    )
+
+    # 2. OFFICIAL -> LIVE downgrade is blocked and returns the blocked key.
+    with caplog.at_level(logging.WARNING):
+        blocked = land_match_details_chunk(
+            db_connection, [(make_summary(live_payload, t3), live_payload)]
+        )
+    assert blocked == [(EVENT_ID, DOC_1)]
+    assert any(
+        r.getMessage() == "match_details_official_downgrade_blocked"
+        for r in caplog.records
+    )
+    row_after_block = db_connection.execute(
+        "SELECT payload, fetched_at FROM ingest_wtt.match_details_raw "
+        "WHERE event_id = %s AND document_code = %s;",
+        (EVENT_ID, DOC_1),
+    ).fetchone()
+    assert row_after_block == {"payload": official_payload, "fetched_at": t2}
+
+    # 3. Same OFFICIAL payload_sha256 succeeds and advances fetched_at.
+    assert (
+        land_match_details_chunk(
+            db_connection, [(make_summary(official_payload, t4), official_payload)]
+        )
+        == []
+    )
+    row_after_same_sha = db_connection.execute(
+        "SELECT payload, fetched_at FROM ingest_wtt.match_details_raw "
+        "WHERE event_id = %s AND document_code = %s;",
+        (EVENT_ID, DOC_1),
+    ).fetchone()
+    assert row_after_same_sha == {"payload": official_payload, "fetched_at": t4}

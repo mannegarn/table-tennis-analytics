@@ -22,18 +22,18 @@ def land_match_commentary(
     connection: Connection[Any],
     summary: FetchSummary[tuple[int, str]],
     payload: Any,
-) -> None:
+) -> list[tuple[int, str]]:
     """Upsert one match's decoded commentary payload."""
-    land_match_commentary_chunk(connection, [(summary, payload)])
+    return land_match_commentary_chunk(connection, [(summary, payload)])
 
 
 def land_match_commentary_chunk(
     connection: Connection[Any],
     items: Sequence[tuple[FetchSummary[tuple[int, str]], Any]],
-) -> None:
+) -> list[tuple[int, str]]:
     """Upsert a chunk of match_commentary payloads in a single transaction."""
     if not items:
-        return
+        return []
 
     raw_params: list[tuple[Any, ...]] = []
     for summary, payload in items:
@@ -106,3 +106,4 @@ def land_match_commentary_chunk(
         "match_commentary_chunk_landed",
         extra={"matches": len(items) - len(blocked), "blocked": len(blocked)},
     )
+    return [summary.key for summary in blocked]
