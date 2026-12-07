@@ -1,7 +1,7 @@
 # Database Data Summary
 
-- **Generated at**: 2026-12-06 17:50:32 UTC
-- **Database**: `tt_stats` (6648 MB)
+- **Generated at**: 2026-12-07 10:09:27 UTC
+- **Database**: `tt_stats` (6712 MB)
 - **Applied migrations**: 29
 
 ## Executive Data Overview
@@ -154,6 +154,7 @@
 | `intermediate_wtt.int_wtt_senior_singles` | 36,090 | 11 MB |
 | `intermediate_wtt.int_event_equipment_sponsors` | 423 | 40 kB |
 | `marts.mart_metadata` | 1 | 8192 bytes |
+| `marts_ttbl.fct_scoring_updates` | 174,206 | 64 MB |
 | `marts_ttbl.fct_senior_singles_matches` | 2,359 | 1800 kB |
 | `marts_ttbl.dim_matches` | 3,022 | 1496 kB |
 | `marts_ttbl.fct_senior_singles_games` | 9,140 | 808 kB |

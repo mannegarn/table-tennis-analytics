@@ -395,7 +395,7 @@ events AS (
                     )
                 )
         END AS actor_name
-    FROM marts.fct_match_commentary AS c
+    FROM marts.fct_match_commentary_wtt AS c
     INNER JOIN match_players AS mp
         ON c.match_sk = mp.match_sk
     WHERE c.action_type IN ('PT', 'SSR', 'DPT')

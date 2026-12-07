@@ -1,7 +1,7 @@
 """Service Win Rate Analytics Page.
 
 Showcases player-level Total, Serve, and Receive point win rates from
-``marts.fct_match_commentary`` across completed, played senior singles matches
+``marts.fct_match_commentary_wtt`` across completed, played senior singles matches
 with complete point-by-point logs (pooling Best of 5 and Best of 7).
 """
 

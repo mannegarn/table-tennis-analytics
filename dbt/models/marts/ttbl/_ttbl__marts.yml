@@ -464,3 +464,110 @@ models:
               arguments:
                 values: [true]
                 quote: false
+
+  - name: ttbl__fct_scoring_updates
+    description: >
+      TTBL point-by-point and umpire scoringUpdates fact table (1 row per
+      scoring_update_id across all TTBL rubbers, singles and doubles), exposed
+      in Postgres as marts_ttbl.fct_scoring_updates.
+    columns:
+      - name: scoring_update_id
+        description: Upstream numeric event ID cast to bigint (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: match_sk
+        description: Surrogate key referencing ttbl__dim_matches.match_sk.
+        data_tests:
+          - not_null
+      - name: event_sk
+        description: Surrogate key referencing ttbl__dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ttbl__dim_events')
+                field: event_sk
+      - name: source_event_id
+        description: Natural TTBL event identifier (season for Bundesliga, season || ':pokal' for Pokal).
+        data_tests:
+          - not_null
+      - name: document_code
+        description: Rubber UUID referencing ttbl__dim_matches.document_code.
+        data_tests:
+          - not_null
+      - name: parent_document_code
+        description: Parent team tie UUID referencing ttbl__dim_matches.parent_document_code.
+        data_tests:
+          - not_null
+      - name: competition
+        description: TTBL competition discriminator ('bundesliga' or 'pokal').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["bundesliga", "pokal"]
+      - name: season
+        description: Season label (e.g. '2025-2026').
+        data_tests:
+          - not_null
+      - name: sequence_ord
+        description: 1-based array ordinality of the event within the rubber.
+        data_tests:
+          - not_null
+      - name: update_index
+        description: Upstream sequential umpire tablet event counter (NULL on early/metadata rows).
+      - name: event_type
+        description: Upstream event discriminator (e.g. Point, EventSetEnd, EventTimeoutStart).
+        data_tests:
+          - not_null
+      - name: set_number
+        description: Set index on the event (NULL on SwitchDoublesGame/Substitution, 0 on rare edge events, 1..5 in play).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2, 3, 4, 5]
+                quote: false
+      - name: score_text
+        description: Raw colon-formatted score after the event (e.g. '11:9').
+      - name: home_points
+        description: Home set points parsed from score_text when matching ^[0-9]{1,4}:[0-9]{1,4}$ (NULL on non-matching anomalous rows such as '-1:0' DecrementPoint).
+      - name: away_points
+        description: Away set points parsed from score_text when matching ^[0-9]{1,4}:[0-9]{1,4}$ (NULL on non-matching anomalous rows such as '-1:0' DecrementPoint).
+      - name: event_ts_utc
+        description: Event timestamp converted from Unix milliseconds to UTC timestamptz.
+        data_tests:
+          - not_null
+      - name: actor_id
+        description: Raw league_player_id (or pipe-delimited doubles pair ID) associated with the event.
+      - name: actor_player_sk
+        description: Unified player surrogate key referencing ttbl__dim_players.player_sk (NULL for doubles pair IDs or non-player events).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('ttbl__dim_players')
+                field: player_sk
+      - name: actor_source_player_sk
+        description: Source-scoped TTBL player surrogate key for actor_id (NULL for doubles pair IDs or non-player events).
+      - name: home_actor_id
+        description: Raw home player/pair ID on Create, SwitchDoublesGame, or Substitution events.
+      - name: away_actor_id
+        description: Raw away player/pair ID on Create, SwitchDoublesGame, or Substitution events.
+      - name: bw_rating
+        description: Upstream Backhand/Winner or rally quality integer rating when scored.
+      - name: is_ace_point
+        description: True on service ace Point events (NULL on non-Point events).
+      - name: is_edge_ball
+        description: True on edge-ball Point events (NULL on non-Point events).
+      - name: is_lucky_shot
+        description: True on lucky-shot Point events (NULL on non-Point events).
+      - name: is_net_roller
+        description: True on net-roller Point events (NULL on non-Point events).
+      - name: is_server_error_point
+        description: True when point ended via server error (NULL on non-Point events).
+      - name: undo_id
+        description: Upstream undo UUID linking tablet corrections.
+      - name: submission_id
+        description: Upstream umpire tablet submission UUID (submissionID).
+      - name: app_version
+        description: Umpire tablet scoring app version number.

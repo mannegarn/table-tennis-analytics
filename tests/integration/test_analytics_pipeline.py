@@ -139,7 +139,7 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
     )
     db_connection.execute(
         """
-        CREATE TABLE marts.fct_match_commentary (
+        CREATE TABLE marts.fct_match_commentary_wtt (
             match_sk bigint NOT NULL,
             sequence_number integer NOT NULL,
             action_type text NOT NULL,
@@ -228,7 +228,7 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
     )
     db_connection.execute(
         """
-        INSERT INTO marts.fct_match_commentary VALUES
+        INSERT INTO marts.fct_match_commentary_wtt VALUES
             (1001, 1, 'PT', 'Point won by CHEN Alice, 1-0'),
             (1001, 2, 'SSR', 'Service change: SATO Cara to serve'),
             (1001, 3, 'PT', 'Point won by SATO Cara, 1-1'),

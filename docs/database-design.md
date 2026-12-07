@@ -16,13 +16,13 @@ Both **Postgres schemas** and **dbt model folders** strictly follow **`level_sou
 | **Seeds** | `seeds` | `dbt/seeds/` | Tables | User-editable CSVs auto-loaded on `make dbt-build` / `make dbt-run`. |
 | **Staging** | `staging_wtt`, `staging_ittf`, `staging_ttbl`, `staging_ttbl_damen`, *(future)* `staging_<league>` | `dbt/models/staging/wtt/`, `dbt/models/staging/ittf/`, `dbt/models/staging/ttbl/`, `dbt/models/staging/ttbl_damen/`, `dbt/models/staging/<league>/` | Views for thin models (`staging_ittf`); **tables for anything that expands JSONB** (`staging_wtt`, `staging_ttbl`, `staging_ttbl_damen`) | 1:1 with raw entities: type casting, trimming, null normalization, column pruning, rubber/set unpacking (`stg_ttbl__rubbers`, `stg_ttbl__sets`, `stg_ttbl_damen__rubbers`, `stg_ttbl_damen__sets`), and parsing of codes embedded in IDs. |
 | **Intermediate** | `intermediate_wtt`, `intermediate_ttbl`, `intermediate_ttbl_damen`, *(future)* `intermediate_<league>` | `dbt/models/intermediate/`, `dbt/models/intermediate/ttbl/`, `dbt/models/intermediate/ttbl_damen/` | Tables | Source-scoped enrichment, player identity resolution (`int_ttbl_player_*`, `int_ttbl_damen_player_*`), and match-cleaning models (`int_event_equipment_sponsors`, `int_wtt_senior_singles*`, `int_ttbl_senior_singles*`, `int_ttbl_damen_senior_singles*`). |
-| **Source Marts** | `marts_wtt`, `marts_ittf` *(view)*, `marts_ttbl`, `marts_ttbl_damen`, *(future)* `marts_<league>` | `dbt/models/marts/wtt/`, `dbt/models/marts/ittf/`, `dbt/models/marts/ttbl/`, `dbt/models/marts/ttbl_damen/`, `dbt/models/marts/<league>/` | Tables *(views for lightweight enrichment like `marts_ittf`)* | Clean, source-scoped business entities (`dim_events`, `dim_players`, `dim_matches`, `fct_senior_singles_matches`, `fct_senior_singles_games`, `fct_match_commentary`; `marts_ittf.dim_player_profiles`). |
-| **Unified Marts** | `marts` | `dbt/models/marts/core/` | **Views** (`mart_metadata` as table) | "Marts of marts": combines `marts_wtt`, `marts_ttbl`, and `marts_ttbl_damen` into `marts.dim_events`, `dim_players`, `dim_matches`, `fct_senior_singles_matches`, `fct_senior_singles_games`, and `fct_match_commentary`, plus `marts.mart_metadata`. |
+| **Source Marts** | `marts_wtt`, `marts_ittf` *(view)*, `marts_ttbl`, `marts_ttbl_damen`, *(future)* `marts_<league>` | `dbt/models/marts/wtt/`, `dbt/models/marts/ittf/`, `dbt/models/marts/ttbl/`, `dbt/models/marts/ttbl_damen/`, `dbt/models/marts/<league>/` | Tables *(views for lightweight enrichment like `marts_ittf`)* | Clean, source-scoped business entities (`dim_events`, `dim_players`, `dim_matches`, `fct_senior_singles_matches`, `fct_senior_singles_games`, `fct_match_commentary`, `fct_scoring_updates`; `marts_ittf.dim_player_profiles`). |
+| **Unified Marts** | `marts` | `dbt/models/marts/core/` | **Views** (`mart_metadata` as table) | "Marts of marts": combines `marts_wtt`, `marts_ttbl`, and `marts_ttbl_damen` into `marts.dim_events`, `dim_players`, `dim_matches`, `fct_senior_singles_matches`, `fct_senior_singles_games`, `fct_match_commentary_wtt`, and `fct_scoring_updates_ttbl`, plus `marts.mart_metadata`. |
 | **Analytics** | `analytics` | *(Python `tt-glicko-build` + `db/migrations/019`–`026`)* | Tables | Downstream sequential Glicko-2 ratings (`fct_glicko_match_ratings`, `fct_table_type_glicko_match_ratings`, `fct_glicko_set_ratings`, `fct_glicko_point_ratings`), `dim_table_brands`, and `glicko_run_metadata`. |
 
 > **dbt note — schema names**: Set `+schema:` per folder in `dbt_project.yml` and use `dbt/macros/generate_schema_name.sql` so dbt writes to `staging_wtt`, `staging_ttbl`, `intermediate_wtt`, `intermediate_ttbl`, `marts_wtt`, `marts_ttbl`, `marts`, etc. literally instead of prefixing them with the profile schema. The macro returns `target.schema` when no custom schema is set and `custom_schema_name | trim` otherwise. The profile's default schema is `dbt_default`; every model sets `+schema`, so that schema stays empty (asserted by `assert_dbt_default_schema_empty`).
 
-> **dbt note — model names must be unique project-wide.** dbt resolves `ref('dim_events')` by file name, regardless of schema, so `marts/wtt/dim_events.sql`, `marts/ttbl/dim_events.sql`, and `marts/core/dim_events.sql` cannot share filenames. Source-scoped marts use `<source>__<name>.sql` (`wtt__dim_events.sql`, `ttbl__dim_events.sql`) with `config(alias='<name>')`, while unified models live in `dbt/models/marts/core/` (`dim_events.sql`, `dim_players.sql`, `dim_matches.sql`, `fct_senior_singles_matches.sql`, `fct_senior_singles_games.sql`, `fct_match_commentary.sql`, `mart_metadata.sql`).
+> **dbt note — model names must be unique project-wide.** dbt resolves `ref('dim_events')` by file name, regardless of schema, so `marts/wtt/dim_events.sql`, `marts/ttbl/dim_events.sql`, and `marts/core/dim_events.sql` cannot share filenames. Source-scoped marts use `<source>__<name>.sql` (`wtt__dim_events.sql`, `ttbl__dim_events.sql`) with `config(alias='<name>')`, while unified models live in `dbt/models/marts/core/` (`dim_events.sql`, `dim_players.sql`, `dim_matches.sql`, `fct_senior_singles_matches.sql`, `fct_senior_singles_games.sql`, `fct_match_commentary_wtt.sql`, `fct_scoring_updates_ttbl.sql`, `mart_metadata.sql`).
 
 > **dbt note — sources**: name dbt sources after the source system: `source('wtt', 'match_details_raw')` reads `ingest_wtt`, `source('ittf', 'ittf_player_profiles')` reads `ingest_ittf`, and `source('ttbl', 'matches_raw')` reads `ingest_ttbl`.
 
@@ -78,7 +78,7 @@ Every `_sk` column gets `unique` and `not_null` tests. They also catch dedupe bu
 - **WTT `player_id` already is the ITTF ID.** Hash WTT players as `'ittf|' || player_id` (not `'wtt|'`) through a dedicated `player_sk()` macro, so a league player with the same ITTF ID lands on the same key.
 - **`player_sk` changes when identity is resolved.** A league-only player keyed by `source_system|source_player_id` gets a new `player_sk` once linked to an ITTF ID or by override. So **facts carry both**: a permanent `p1_source_player_sk`/`p2_source_player_sk`, and `p1_player_sk`/`p2_player_sk` looked up through `intermediate_ttbl.int_ttbl_player_identity` (and future league identity crosswalks) at build time. Never store `player_sk` anywhere outside the marts. Ratings (Glicko-2) are always recomputed from scratch.
 
-> **Why this helps `fct_match_commentary`**: keeping `match_sk` on `dim_matches`, `fct_senior_singles_matches` and `fct_match_commentary` turns a composite `(event_id, document_code)` string join into a single `bigint` join. Commentary also covers doubles and team matches, so it references `dim_matches` (all disciplines), not `fct_senior_singles_matches`.
+> **Why this helps `fct_match_commentary_wtt` and `fct_scoring_updates_ttbl`**: keeping `match_sk` on `dim_matches`, `fct_senior_singles_matches`, `fct_match_commentary_wtt`, and `fct_scoring_updates_ttbl` turns composite natural-key joins into a single `bigint` join. Both play-by-play logs also cover doubles and team matches, so they reference `dim_matches` (all disciplines), not `fct_senior_singles_matches`.
 
 ---
 
@@ -144,8 +144,10 @@ erDiagram
     dim_players ||--o{ fct_senior_singles_matches : "p1 / p2 player_sk"
     dim_players ||--o{ fct_senior_singles_matches : "defaulting_player_sk"
     fct_senior_singles_matches ||--o{ fct_senior_singles_games : "match_sk"
-    dim_matches ||--o{ fct_match_commentary : "match_sk"
-    action_types ||--o{ fct_match_commentary : "action_type"
+    dim_matches ||--o{ fct_match_commentary_wtt : "match_sk"
+    action_types ||--o{ fct_match_commentary_wtt : "action_type"
+    dim_matches ||--o{ fct_scoring_updates_ttbl : "match_sk"
+    dim_players ||--o{ fct_scoring_updates_ttbl : "actor_player_sk"
     int_event_equipment_sponsors ||--o| dim_events : "source_event_id (WTT)"
 
     dim_events {
@@ -215,7 +217,7 @@ erDiagram
         smallint winner_side
     }
 
-    fct_match_commentary {
+    fct_match_commentary_wtt {
         integer event_id PK
         text document_code PK
         integer sequence_number PK
@@ -224,6 +226,19 @@ erDiagram
         text action_name
         text action_category
         text commentary_text
+    }
+
+    fct_scoring_updates_ttbl {
+        bigint scoring_update_id PK
+        bigint match_sk FK
+        bigint event_sk FK
+        bigint actor_player_sk FK
+        integer sequence_ord
+        text event_type
+        smallint set_number
+        smallint home_points
+        smallint away_points
+        timestamptz event_ts_utc
     }
 
     action_types {
@@ -253,7 +268,7 @@ Downstream of `marts.*`, `tt-glicko-build` (`make glicko-run`) writes four ratin
 2. dbt seeds (`seeds.*`) and staging (`staging_wtt`, `staging_ittf`, `staging_ttbl`, `staging_ttbl_damen`)
 3. Intermediate enrichment & identity (`intermediate_wtt`, `intermediate_ttbl`, `intermediate_ttbl_damen`: sponsors, league player identity reconciliation, senior singles cleaning)
 4. Source marts (`marts_wtt`, `marts_ittf`, `marts_ttbl`, `marts_ttbl_damen`)
-5. Unified `marts` views (`dim_events`, `dim_players`, `dim_matches`, `fct_senior_singles_matches`, `fct_senior_singles_games`, `fct_match_commentary`, plus `mart_metadata`)
+5. Unified `marts` views (`dim_events`, `dim_players`, `dim_matches`, `fct_senior_singles_matches`, `fct_senior_singles_games`, `fct_match_commentary_wtt`, `fct_scoring_updates_ttbl`, plus `mart_metadata`)
 6. Downstream Glicko-2 ratings (`make glicko-run` -> `analytics.*`) and Parquet snapshot export (`make app-refresh` -> `app/data/*.parquet`)
 
 ---
@@ -269,7 +284,7 @@ Downstream of `marts.*`, `tt-glicko-build` (`make glicko-run`) writes four ratin
 
 ## 9. Reference Benchmarks & Inspirations
 
-1. **JeffSackmann/tennis_MatchChartingProject & tennis_atp** (`github.com/JeffSackmann`) — Gold-standard racquet-sport separation between match-level results (`fct_senior_singles_matches`) and point-by-point logs (`fct_match_commentary`).
+1. **JeffSackmann/tennis_MatchChartingProject & tennis_atp** (`github.com/JeffSackmann`) — Gold-standard racquet-sport separation between match-level results (`fct_senior_singles_matches`) and point-by-point logs (`fct_match_commentary_wtt`, `fct_scoring_updates_ttbl`).
 2. **dbt-labs/jaffle-shop & jaffle-shop-classic** (`github.com/dbt-labs/jaffle-shop`) — Canonical dbt structure across `staging/` (`stg_*`), `intermediate/` (`int_*`), and `marts/` (`dim_*`, `fct_*`) with YAML schema tests and documentation.
 3. **alan-turing-institute/AIrsenal** (`github.com/alan-turing-institute/AIrsenal`) — Clean separation of raw fixture/result ingestion, relational DB storage, rating/strength estimation, and downstream modeling.
 4. **sublee/glicko2 & ryankirkman/pyglicko2** (`github.com/sublee/glicko2`) — Lightweight Python reference implementations of Glicko-2 (`μ`, `φ`, `σ`) for chronological Polars passes over `fct_senior_singles_matches`.
@@ -332,7 +347,7 @@ Row counts are from `marts_wtt` and `marts_ttbl` `fct_senior_singles_matches` (3
 
 - 57 rows in `match_details_raw` have `resultStatus = 'LIVE'` (2 senior singles, 45 youth singles, 10 doubles/team), and 1 archived youth match (event `2835`) has `resultStatus = 'INTERMEDIATE'`. They were saved mid-match or left non-official upstream, so their scores are incomplete.
 - **Excluded** from `fct_senior_singles_matches` and `fct_senior_singles_games` (which require `result_status = 'OFFICIAL'`).
-- **Kept in `dim_matches`** (`is_live = true` for `LIVE`), so `fct_match_commentary.match_sk` still resolves.
+- **Kept in `dim_matches`** (`is_live = true` for `LIVE`), so `fct_match_commentary_wtt.match_sk` still resolves.
 - A **warn-level** dbt test (`assert_wtt_dim_matches_live_count`) reports the `LIVE` count, so a growing number is visible.
 - **Known gap:** `match_details_pending` downloads a match again only while `window_end` has not passed, or if the last download was no later than `window_end`. It does not check `resultStatus`. Fixing stuck `LIVE` matches needs a new migration (ADR 0004: queues derive from raw, never from dbt).
 

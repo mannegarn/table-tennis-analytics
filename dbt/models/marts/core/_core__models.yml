@@ -242,8 +242,8 @@ models:
         data_tests:
           - not_null
 
-  - name: fct_match_commentary
-    description: Unified match commentary fact view (currently backed by wtt__fct_match_commentary).
+  - name: fct_match_commentary_wtt
+    description: WTT match commentary fact view (backed by wtt__fct_match_commentary).
     columns:
       - name: match_sk
         description: Foreign key to marts.dim_matches.
@@ -261,6 +261,64 @@ models:
         description: Raw commentary action code.
         data_tests:
           - not_null
+
+  - name: fct_scoring_updates_ttbl
+    description: TTBL point-by-point and umpire scoringUpdates fact view (backed by ttbl__fct_scoring_updates).
+    columns:
+      - name: scoring_update_id
+        description: Upstream numeric event ID cast to bigint (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: match_sk
+        description: Foreign key to marts.dim_matches.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_matches')
+                field: match_sk
+      - name: event_sk
+        description: Foreign key to marts.dim_events.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_events')
+                field: event_sk
+      - name: sequence_ord
+        description: 1-based array ordinality of the event within the rubber.
+        data_tests:
+          - not_null
+      - name: event_type
+        description: Upstream event discriminator (e.g. Point, EventSetEnd, EventTimeoutStart).
+        data_tests:
+          - not_null
+      - name: event_ts_utc
+        description: Event timestamp converted from Unix milliseconds to UTC timestamptz.
+        data_tests:
+          - not_null
+      - name: competition
+        description: TTBL competition discriminator ('bundesliga' or 'pokal').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["bundesliga", "pokal"]
+      - name: set_number
+        description: Set index on the event (NULL on SwitchDoublesGame/Substitution, 0 on rare edge events, 1..5 in play).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2, 3, 4, 5]
+                quote: false
+      - name: actor_player_sk
+        description: Foreign key to marts.dim_players.player_sk (NULL for doubles pair IDs or non-player events).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_players')
+                field: player_sk
 
   - name: mart_metadata
     description: Single-row build metadata table stamped whenever dbt builds the marts layer.
