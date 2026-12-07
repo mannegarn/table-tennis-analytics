@@ -28,6 +28,14 @@ models:
         description: Event start date.
         data_tests:
           - not_null
+      - name: total_matches
+        description: Total catalog matches for this event across all disciplines (from marts.dim_matches).
+        data_tests:
+          - not_null
+      - name: senior_singles_matches
+        description: Clean senior singles matches for this event (from marts.fct_senior_singles_matches).
+        data_tests:
+          - not_null
 
   - name: dim_players
     description: >
