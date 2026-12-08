@@ -6,9 +6,9 @@ Table tennis skill ratings and match analytics.
 
 ## What it shows
 
-- **Data:** **203,015 WTT match entries** across 2,970 tournaments (1926-2027), **202,925** of them with detailed stats, plus **6.9M** point-by-point commentary rows. From the **German Men's TTBL & Cup (`1. Bundesliga` & `DTTB-Pokal Herren`)**: **5** seasons (**10** events), **641** finished team ties (**578** league + **63** cup), **3,022** rubbers and **196** players. From the **German Women's 1. Bundesliga & Cup (`1. Bundesliga Damen` & `DTTB-Pokal Damen`)**: **6** seasons (**11** events), **391** finished team ties, **3,555** rubbers and **188** players. From the **Japan Nojima T.League (`tleague`, Men's & Women's)**: **6** seasons (**6** events), **712** finished team ties, **3,050** rubbers and **258** players.
-- **After cleaning:** **43,097 senior singles matches** (36,057 WTT + 2,359 TTBL & DTTB-Pokal Herren + 2,350 1. Bundesliga Damen & DTTB-Pokal Damen + 2,331 Japan T.League) with **166,630** games and **3,564** players from **160** associations, 2021-2026. The dashboard also uses **977,117** points from **13,757** matches.
-- **Table types (headline finding):** compares win rates with what Glicko-2 ratings expected, on Asian (grippy) and European (skiddy) tables. Table brands come from YouTube footage and Gemini Vision. Against non-Chinese opponents, Chinese men beat expectations by **+5.0%** on Asian tables but **-0.7%** on European tables (a **+5.7 pp** gap; a paired test within players gives `p = 0.003`). Clear underdogs (under 40% win probability) pull off **+3.7 pp** more upsets on European tables. Women's singles points the same way (**+7.9%** vs. **+4.3%**; paired test `p = 0.057`).
+- **Data:** **203,020 WTT match entries** across 2,970 tournaments (1926-2027), **202,936** of them with detailed stats, plus **6.9M** point-by-point commentary rows. From the **German Men's TTBL & Cup (`1. Bundesliga` & `DTTB-Pokal Herren`)**: **5** seasons (**10** events), **641** finished team ties (**578** league + **63** cup), **3,022** rubbers and **196** players. From the **German Women's 1. Bundesliga & Cup (`1. Bundesliga Damen` & `DTTB-Pokal Damen`)**: **6** seasons (**11** events), **392** finished team ties, **3,565** rubbers and **188** players. From the **Japan Nojima T.League (`tleague`, Men's & Women's)**: **6** seasons (**6** events), **712** finished team ties, **3,050** rubbers and **257** players.
+- **After cleaning:** **43,115 senior singles matches** (36,070 WTT + 2,359 TTBL & DTTB-Pokal Herren + 2,355 1. Bundesliga Damen & DTTB-Pokal Damen + 2,331 Japan T.League) with **166,690** games and **3,563** players from **160** countries, 2021-2026. The dashboard also uses **977,326** points from **13,760** WTT matches.
+- **Table types (headline finding):** compares win rates with what Glicko-2 ratings expected, on Asian (grippy) and European (skiddy) tables. Table brands come from YouTube footage and Gemini Vision. Against non-Chinese opponents, Chinese men beat expectations by **+4.4%** on Asian tables but **-0.9%** on European tables (a **+5.4 pp** gap; a paired test within players gives `p = 0.003`). Clear underdogs (under 40% win probability) pull off **+3.7 pp** more upsets on European tables. Women's singles points the same way (**+7.7%** vs. **+4.3%**; paired test `p = 0.069`).
 - **Glicko-2 ratings:** WTT, German domestic (TTBL Men's, DTTB-Pokal Herren, 1. Bundesliga Damen, and DTTB-Pokal Damen), and Japan T.League matches are rated together, men and women separately. Ratings become less certain after 30 days without play. Experimental versions rate by sets and by points.
 - **Upsets and unlikely winners:** how often the favourite really wins, and the least likely tournament champions.
 - **Win rates and service:** match and game win rates, and how well players do on serve and receive.
@@ -82,10 +82,12 @@ A second front end, built from scratch, sits in `web/`. It needs **Node.js**
 and reads JSON files made from `app/data/`, never the database.
 
 - **Ratings page:** men and women side by side, with photos and flags, or one
-  list at a time. Show the top 10 to all, sort by rating, win %, matches, age
-  or form, and filter by style, hand, grip, age, matches, continent and
-  country. A Details switch adds age, matches, wins and losses. The view is
-  kept in the address, so a link opens the same list.
+  list at a time. Show the top 10 to all, sort by rating, peak, win %, matches,
+  age or form, and filter by style, hand, grip, age, matches, continent and
+  country. A Details switch adds country code, age, matches, wins, losses,
+  peak rating and date, rating deviation and form, and a Show inactive switch
+  includes players with no match in the last 365 days. The view is kept in the
+  address, so a link opens the same list.
 - **Player pop-up:** tap a player for their stats, rating history chart and
   latest matches.
 - **Head to head page:** pick two men or two women and compare their rating

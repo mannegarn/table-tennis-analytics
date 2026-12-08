@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (November 2026). Extended by ADR 0016.
+Accepted (November 2026). Extended by ADR 0016, ADR 0017, and ADR 0018.
 
 ## Context
 
@@ -10,7 +10,7 @@ The project warehouse runs in a local PostgreSQL instance managed via Docker Com
 
 1. **No public database exposure:** Streamlit Community Cloud runs statelessly from the GitHub repository without access to the local Docker Postgres instance, and hosting a managed public database purely for read-only dashboard traffic adds unnecessary operational cost and security surface.
 2. **Fast cold starts and low memory footprint:** Interactive filtering across events, players, senior singles matches, and game scores should load in sub-second time using Polars without exhausting Streamlit Community Cloud's memory limits.
-3. **Multi-GB point logs cannot live in git:** `marts.fct_match_commentary` contains millions of play-by-play rows (`6.77M`+ rows, multiple gigabytes). Shipping raw point logs in the repository would blow past GitHub repository size limits and stall app startup.
+3. **Multi-GB point logs cannot live in git:** `marts.fct_match_commentary_wtt` contains millions of play-by-play rows (`6.9M`+ rows, multiple gigabytes). Shipping raw point logs in the repository would blow past GitHub repository size limits and stall app startup.
 
 ## Decision
 
@@ -24,7 +24,7 @@ The project warehouse runs in a local PostgreSQL instance managed via Docker Com
    - It also writes `app/data/snapshot_metadata.json` containing `marts_built_at_utc` (from `marts.mart_metadata`), `last_collected_at_utc` (from `ingest_wtt.ingest_runs`), and `exported_at_utc` so the dashboard can surface data freshness accurately.
    - Exports are staged in a sibling temporary directory and fail if any query returns zero rows, ensuring partial or empty snapshots never overwrite existing files.
 2. **Never export raw point logs or player birth dates:**
-   - `marts.fct_match_commentary` is never exported raw to `app/data/`. Any point-level metrics exposed in the dashboard must be pre-aggregated in `src/tt_stats/analytics/` (or a compact summary query) rather than shipping raw commentary rows.
+   - `marts.fct_match_commentary_wtt` is never exported raw to `app/data/`. Any point-level metrics exposed in the dashboard must be pre-aggregated in `src/tt_stats/analytics/` (or a compact summary query) rather than shipping raw commentary rows.
    - Exact dates of birth (`dob`) stay in the private PostgreSQL warehouse; `dim_players.parquet` exports only senior-singles players and integer `age`.
 3. **`.gitignore` split for repository hygiene:**
    - Local raw/intermediate data (`/data/`), all `*.csv` files (including `dbt/seeds/*.csv`), exploratory `notebooks/`, and generic `*.parquet` files stay gitignored, while `!app/data/*.parquet` explicitly tracks the exported dashboard snapshots alongside `app/data/snapshot_metadata.json`.

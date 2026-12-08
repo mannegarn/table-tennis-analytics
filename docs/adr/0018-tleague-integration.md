@@ -45,7 +45,7 @@ Adding the Japan Nojima T.League (Men's and Women's divisions, `tleague.jp`, `20
 
 **Positive**
 
-- Adds `6` seasons (`2021-2022` to `2026-2027`), `712` finished ties (`784` scheduled ties including upcoming and `2` cancelled Jan 2024 Kanazawa ties `706`/`709`), `3,050` catalog rubbers (`3,045` played), `2,331` senior singles matches (`2,124` rating-eligible), `8,494` senior singles games (`10,254` total played games), and `258` players (`158` matched to WTT: `148` automatic + `10` manual overrides; `100` source-only) with `0` dbt warnings.
+- Adds `6` seasons (`2021-2022` to `2026-2027`), `712` finished ties (`784` scheduled ties including upcoming and `2` cancelled Jan 2024 Kanazawa ties `706`/`709`), `3,050` catalog rubbers (`3,045` played), `2,331` senior singles matches (`2,124` rating-eligible), `8,494` senior singles games (`10,254` total played games), and `257` compiled players (`258` raw IDs before 1 intra-league merge; `158` matched to WTT: `148` automatic + `10` manual overrides; `99` source-only) with `0` dbt warnings.
 - Earlier-season fallback recovered `6` player profiles (`10133`, `10138`, `30004`, `30104`, `30112`, `30124`) whose latest season page was removed upstream, and `not_found` sentinels keep `players_pending` at `0`.
 - Raw tie HTML (`180,983` rallies) is already archived locally for Pass 2 serve/receive analytics.
 

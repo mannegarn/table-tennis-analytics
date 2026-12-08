@@ -19,10 +19,11 @@ Split quality and security checks into concentric layers:
    files (`ruff check --fix`, `ruff format`, `mypy`, `sqlfluff`, `gitleaks` on staged
    diffs, and file hygiene). `pytest` runs on `pre-push`.
 2. **GitHub Actions CI (`.github/workflows/ci.yml`)**: Runs on every push to `main` and
-   every pull request with three jobs:
+   every pull request with four jobs:
    - `quality`: `make check` (`ruff`, `mypy`, `sqlfluff`) plus `uv export --no-hashes --no-emit-project | uvx pip-audit -r /dev/stdin`.
    - `test`: `pytest` against a PostgreSQL 16 service container, followed by `dbt build`
      on empty tables.
+   - `web`: `npm ci`, `npm test` (Vitest), and `npm run typecheck` (`tsc --noEmit`) in `web/` on Node 24.
    - `secrets`: Full-history `gitleaks` scan.
 3. **Dependabot (`.github/dependabot.yml`)**: Weekly grouped update PRs for `uv`
    (`python-dependencies`) and `github-actions`, paired with GitHub Dependabot security

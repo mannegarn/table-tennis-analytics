@@ -488,8 +488,10 @@ _render_plot_section(
     subheader="3. Set Win Rate vs Point Win Rate",
     bullets_html=[
         (
-            "<strong>Closest match to theory:</strong> Every set is first to 11 "
-            "(win by 2) in both Bo5 and Bo7, so both formats pool cleanly. "
+            "<strong>Closest match to theory:</strong> Almost every set is "
+            "first to 11 (win by 2) in both Bo5 and Bo7 (Japan T.League "
+            "deciding sets start at <code>6-6</code> and are adjusted to "
+            "actual points played), so both formats pool cleanly. "
             "Winning <strong>52%</strong> of points predicts <strong>57.7%"
             "</strong> of sets, and <strong>55%</strong> predicts <strong>68.7%"
             "</strong>."
@@ -526,16 +528,37 @@ st.divider()
 # ---------------------------------------------------------------------------
 st.markdown('<div id="plot-4-match-point-share"></div>', unsafe_allow_html=True)
 st.subheader("4. Match Point Share vs Match Win Probability (Per-Match)")
+_bo5_stats = _cached_match_point_share_bins(matches_df.height, 5, "All")
+_bo5_m_stats = _cached_match_point_share_bins(matches_df.height, 5, "Men")
+_bo5_w_stats = _cached_match_point_share_bins(matches_df.height, 5, "Women")
+_bo7_stats = _cached_match_point_share_bins(matches_df.height, 7, "All")
+_bo7_m_stats = _cached_match_point_share_bins(matches_df.height, 7, "Men")
+_bo7_w_stats = _cached_match_point_share_bins(matches_df.height, 7, "Women")
+_bo5_n, _bo5_below = _bo5_stats[1], _bo5_stats[2]
+_bo5_m_n, _bo5_m_below = _bo5_m_stats[1], _bo5_m_stats[2]
+_bo5_w_n, _bo5_w_below = _bo5_w_stats[1], _bo5_w_stats[2]
+_bo7_n, _bo7_below = _bo7_stats[1], _bo7_stats[2]
+_bo7_m_n, _bo7_m_below = _bo7_m_stats[1], _bo7_m_stats[2]
+_bo7_w_n, _bo7_w_below = _bo7_w_stats[1], _bo7_w_stats[2]
+_bo5_pct = (100.0 * _bo5_below / _bo5_n) if _bo5_n else 0.0
+_bo5_m_pct = (100.0 * _bo5_m_below / _bo5_m_n) if _bo5_m_n else 0.0
+_bo5_w_pct = (100.0 * _bo5_w_below / _bo5_w_n) if _bo5_w_n else 0.0
+_bo7_pct = (100.0 * _bo7_below / _bo7_n) if _bo7_n else 0.0
+_bo7_m_pct = (100.0 * _bo7_m_below / _bo7_m_n) if _bo7_m_n else 0.0
+_bo7_w_pct = (100.0 * _bo7_w_below / _bo7_w_n) if _bo7_w_n else 0.0
 _render_insight_card(
     [
         (
-            "<strong>Winning with fewer points (~3.9% of matches):</strong> "
+            f"<strong>Winning with fewer points (~{_bo5_pct:.1f}% of Bo5 "
+            "matches):</strong> "
             "Because matches go by sets (first to 3 or 4) rather than total "
-            "points, <strong>1,489</strong> of 37,699 Bo5 winners "
-            "(<code>3.95%</code>; Men <code>4.04%</code>, Women "
-            "<code>3.84%</code>) and <strong>143</strong> of 3,970 Bo7 winners "
-            "(<code>3.60%</code>; Men <code>3.90%</code>, Women "
-            "<code>3.28%</code>) won despite scoring &lt;50% of points."
+            f"points, <strong>{_bo5_below:,}</strong> of {_bo5_n:,} Bo5 winners "
+            f"(<code>{_bo5_pct:.2f}%</code>; Men <code>{_bo5_m_pct:.2f}%</code>, "
+            f"Women <code>{_bo5_w_pct:.2f}%</code>) and "
+            f"<strong>{_bo7_below:,}</strong> of {_bo7_n:,} Bo7 winners "
+            f"(<code>{_bo7_pct:.2f}%</code>; Men <code>{_bo7_m_pct:.2f}%</code>, "
+            f"Women <code>{_bo7_w_pct:.2f}%</code>) won despite scoring "
+            "&lt;50% of points."
         ),
         (
             "<strong>Steeper than career averages:</strong> Across 1% "
@@ -649,8 +672,11 @@ with st.expander(
     st.markdown("#### Plot 3: Point Win % → Set Win % (11-Point Set with Deuce)")
     st.markdown(
         "Let $p$ be the probability of winning a single point and $q = 1 - p$. "
-        "A standard table tennis set is first to **11 points, win by 2**, so "
-        "there are two mutually exclusive ways to win:"
+        "A standard table tennis set is first to **11 points, win by 2** "
+        "(Japan T.League deciding 5th sets start at `6-6` and regular-season "
+        "games 1 to 4 play `11-10` sudden death; match point totals adjust "
+        "the `6-6` start to actual points played), so "
+        "there are two mutually exclusive ways to win a standard set:"
     )
     st.markdown(
         "1. **Straight win ($11\\text{-}0$ through $11\\text{-}9$):** You win "

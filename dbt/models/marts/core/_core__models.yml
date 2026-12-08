@@ -96,9 +96,9 @@ models:
       - name: equipment_sponsor
         description: Latest known player equipment sponsor brand (from TTBL profiles when available).
       - name: ttbl_team_name
-        description: Latest TTBL Bundesliga club name for players with TTBL history.
+        description: Latest German Bundesliga club name for players with TTBL or 1. Bundesliga Damen history.
       - name: ttbl_qttr_value
-        description: Latest non-null German QTTR rating for players with TTBL history.
+        description: Latest non-null German QTTR rating for players with TTBL or 1. Bundesliga Damen history.
 
   - name: dim_matches
     description: Unified match catalog dimension view combining wtt__dim_matches, ttbl__dim_matches, ttbl_damen__dim_matches, and tleague__dim_matches.

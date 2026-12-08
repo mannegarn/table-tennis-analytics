@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (December 2026). Supersedes ADR 0015 §2 (zero RD decay default) and extends ADR 0014 & ADR 0015.
+Accepted (December 2026). Supersedes ADR 0015 §2 (zero RD decay default) and extends ADR 0014 & ADR 0015. Extended by ADR 0017 and ADR 0018.
 
 ## Context
 
@@ -37,5 +37,5 @@ Three major changes evolved the warehouse and analytics pipeline beyond the Nove
 
 **Negative**
 
-- Players active only in unscraped domestic leagues (e.g. Pro A, T.League, MLTT) still experience RD growth between WTT appearances until those leagues are ingested.
-- Snapshot payload size in Git grew from ~1.9 MB to ~8.2 MB to bundle all four Glicko-2 rating tables and serve/receive aggregates.
+- Players active only in unscraped domestic leagues (e.g. Pro A, Superliga, MLTT) still experience RD growth between WTT appearances until those leagues are ingested.
+- Snapshot payload size in Git grew from ~1.9 MB to ~7.9 MB to bundle three Glicko-2 rating tables and serve/receive aggregates.

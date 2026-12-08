@@ -115,12 +115,12 @@ st.markdown(
             </div>
         </div>
         <div class="tt-pipeline-step">
-            <div class="tt-pipeline-num">3 · Analysis</div>
-            <div class="tt-pipeline-title">Parquet + Polars</div>
+            <div class="tt-pipeline-num">3 · Ratings &amp; Export</div>
+            <div class="tt-pipeline-title">Glicko-2 + Parquet + Polars</div>
             <div class="tt-pipeline-desc">
-                Clean tables are exported to Parquet and queried with Polars to
-                compute Glicko-2 ratings, upset probabilities, and win-rate
-                curves.
+                Python computes Glicko-2 ratings from PostgreSQL marts, exports
+                compact Parquet snapshots, and Polars queries them for
+                leaderboards, upsets, and win-rate curves.
             </div>
         </div>
         <div class="tt-pipeline-step">

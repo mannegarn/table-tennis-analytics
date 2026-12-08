@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (November 2026).
+Accepted (November 2026). Extended by ADR 0017 and ADR 0018.
 
 ## Context
 
@@ -24,7 +24,7 @@ WTT match records arrive with several upstream structural quirks that must be so
    - Keep `games_won_*` and `points_won_*` populated for `played` and `draw` matches (`2-2` draws leave `winner_*` / `loser_*` `NULL` with `is_rating_eligible = true`) and `NULL` for default results (`WO`, `INJ`, `RET`, `DSQ`, `DNS`, with `is_rating_eligible = false`).
    - Exclude unplayed team dead rubbers (`overall_scores` NULL or `0-0` without a default suffix), `BYE` rubbers, and Event `2615` R4/R5 rubbers from senior singles facts.
 2. **Mart split & naming (`marts_wtt` & `marts`):**
-   - `dim_matches` (`205k+` rows) retains the full WTT catalog (including youth, Para, doubles, `LIVE`, and detail-less entries) with reconciled parent/child team rounds so 100% of `fct_match_commentary.match_sk` (`6.77M` rows) resolves with zero orphans.
+   - `dim_matches` (`205k+` rows) retains the full WTT catalog (including youth, Para, doubles, `LIVE`, and detail-less entries) with reconciled parent/child team rounds so 100% of `marts_wtt.fct_match_commentary.match_sk` (`6.91M` rows) resolves with zero orphans.
    - `fct_senior_singles_matches` (1 row per match) and `fct_senior_singles_games` (1 row per played/drawn game with unsigned `point_margin`) scope strictly to `OFFICIAL` senior able-bodied `men`/`women` singles.
    - `p1_country_code` / `p2_country_code` use `coalesce(match_player_org, dim_players.organization_code)` (represented association, never birth nationality).
 3. **Player FK integrity (`wtt__dim_players`):**
@@ -35,8 +35,8 @@ WTT match records arrive with several upstream structural quirks that must be so
 **Positive**
 
 - Zero score anomalies (`has_score_anomaly = false`) and zero invalid game scores across all 34,140 senior singles matches and 133,151 games, backed by strict `error` tests and `warn`-level upstream drift monitors.
-- 100% FK integrity from `fct_senior_singles_matches`, `fct_senior_singles_games`, and `fct_match_commentary` into `dim_matches`, `dim_events`, and `dim_players`.
-- `marts.*` exposes stable unified views (`dim_events`, `dim_players`, `dim_matches`, `fct_senior_singles_matches`, `fct_senior_singles_games`, `fct_match_commentary`) ready for future league `UNION ALL` branches.
+- 100% FK integrity from `fct_senior_singles_matches`, `fct_senior_singles_games`, and `marts_wtt.fct_match_commentary` (`marts.fct_match_commentary_wtt`) into `dim_matches`, `dim_events`, and `dim_players`.
+- `marts.*` exposes stable unified views (`dim_events`, `dim_players`, `dim_matches`, `fct_senior_singles_matches`, `fct_senior_singles_games`, `fct_match_commentary_wtt`, plus `fct_scoring_updates_ttbl`) ready for future league `UNION ALL` branches.
 
 **Negative**
 

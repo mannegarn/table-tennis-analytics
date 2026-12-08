@@ -1,9 +1,9 @@
 # dbt project configuration (`level_source` folder and schema layout).
 #
 # Models are organized layer-first, then source-second:
-#   models/staging/wtt, models/staging/ittf, models/staging/ttbl
-#   models/intermediate, models/intermediate/ttbl
-#   models/marts/wtt, models/marts/ittf, models/marts/ttbl, models/marts/core
+#   models/staging/wtt, models/staging/ittf, models/staging/ttbl, models/staging/ttbl_damen, models/staging/tleague
+#   models/intermediate, models/intermediate/ttbl, models/intermediate/ttbl_damen, models/intermediate/tleague
+#   models/marts/wtt, models/marts/ittf, models/marts/ttbl, models/marts/ttbl_damen, models/marts/tleague, models/marts/core
 #
 # Heavy JSONB staging models stay materialized as tables by default;
 # large commentary/scoring logs (stg_match_commentary, stg_ttbl__scoring_updates)

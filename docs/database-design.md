@@ -24,7 +24,7 @@ Both **Postgres schemas** and **dbt model folders** strictly follow **`level_sou
 
 > **dbt note — model names must be unique project-wide.** dbt resolves `ref('dim_events')` by file name, regardless of schema, so `marts/wtt/dim_events.sql`, `marts/ttbl/dim_events.sql`, and `marts/core/dim_events.sql` cannot share filenames. Source-scoped marts use `<source>__<name>.sql` (`wtt__dim_events.sql`, `ttbl__dim_events.sql`) with `config(alias='<name>')`, while unified models live in `dbt/models/marts/core/` (`dim_events.sql`, `dim_players.sql`, `dim_matches.sql`, `fct_senior_singles_matches.sql`, `fct_senior_singles_games.sql`, `fct_match_commentary_wtt.sql`, `fct_scoring_updates_ttbl.sql`, `mart_metadata.sql`).
 
-> **dbt note — sources**: name dbt sources after the source system: `source('wtt', 'match_details_raw')` reads `ingest_wtt`, `source('ittf', 'ittf_player_profiles')` reads `ingest_ittf`, and `source('ttbl', 'matches_raw')` reads `ingest_ttbl`.
+> **dbt note — sources**: name dbt sources after the source system: `source('wtt', 'match_details_raw')` reads `ingest_wtt`, `source('ittf', 'ittf_player_profiles')` reads `ingest_ittf`, `source('ttbl', 'matches_raw')` reads `ingest_ttbl`, `source('ttbl_damen', 'matches_raw')` reads `ingest_ttbl_damen`, and `source('tleague', 'matches_raw')` reads `ingest_tleague`.
 
 > **dbt note — sqlfluff** cannot see custom macros unless `.sqlfluff` has `[sqlfluff:templater:jinja] load_macros_from_path = dbt/macros`.
 
@@ -32,7 +32,7 @@ Both **Postgres schemas** and **dbt model folders** strictly follow **`level_sou
 
 ### Raw-layer control tables
 
-- **`ingest_wtt.ingest_runs`, `ingest_ttbl.ingest_runs`, `ingest_ttbl_damen.ingest_runs`, & `ingest_tleague.ingest_runs`** — append-only records of every fetch attempt (success or failure), local to each scraped source. The `endpoint` column names the route/endpoint (e.g. `wtt_eventcalendar`, `wtt_archived_results`, `ttbl_gameday`, `ttbl_match`, `ttbl_player`, `ttbl_damen_group`, `ttbl_damen_match`, `tleague_schedule`, `tleague_match`, `tleague_player`). `ingest_ttbl.ingest_run_cooldowns`, `ingest_ttbl_damen.ingest_run_cooldowns`, and `ingest_tleague.ingest_run_cooldowns` layer exponential retry backoff (`1h`, `4h`, `24h`, `7d`) over recent failures. ITTF profiles come from a CSV seed and have no run history; future scraped leagues add `ingest_<league>.ingest_runs`.
+- **`ingest_wtt.ingest_runs`, `ingest_ttbl.ingest_runs`, `ingest_ttbl_damen.ingest_runs`, & `ingest_tleague.ingest_runs`** — append-only records of every fetch attempt (success or failure), local to each scraped source. The `endpoint` column names the route/endpoint (e.g. `wtt_eventcalendar`, `wtt_archived_results`, `ttbl_gameday`, `ttbl_match`, `ttbl_player`, `ttbl_damen_group`, `ttbl_damen_match`, `tleague_schedule`, `tleague_match`, `tleague_player`). `ingest_wtt.ingest_run_cooldowns`, `ingest_ttbl.ingest_run_cooldowns`, `ingest_ttbl_damen.ingest_run_cooldowns`, and `ingest_tleague.ingest_run_cooldowns` layer exponential retry backoff (`1h`, `4h`, `24h`, `7d`) over recent failures. ITTF profiles come from a CSV seed and have no run history; future scraped leagues add `ingest_<league>.ingest_runs`.
 - **`ingest_wtt.archived_results_fetches` & `ingest_wtt.archived_results_pending`** (migrations `029_archived_results.sql` and `031_wtt_polling_and_archive_polish.sql`) — tracks per-event fetches of WTT's static `/websitearchivedresults/{event_id}/officialresult/officialresult.json` archive used by `make match-details-archived-collect` to recover unlanded (`NULL`), `404`/`{}`, and non-`'OFFICIAL'` `wtt_matchcentre` rows in `ingest_wtt.match_details_raw` (`source = 'wtt_archived_results'`, accelerated by partial indexes `match_details_raw_event_404_idx` and `match_details_raw_non_official_idx`) without ever overwriting existing `'OFFICIAL'` `200` rows. `WttClient.fetch_match_entries` also falls back to `/websitecacheddata/{event_id}/officialresult/officialresult_minimal.json` when `GetOfficialResult` returns HTTP `500` on archived events.
 - **`public.schema_version`** — the migration ledger (version, checksum, applied_at). Migrations are one numbered sequence for the whole database, so there is one ledger, and it belongs to no source. Migrations create `ingest_wtt`, `ingest_ittf`, `ingest_ttbl`, `ingest_ttbl_damen`, `ingest_tleague`, and `analytics` themselves, so a freshly created test database needs no bootstrap script.
 
@@ -71,12 +71,12 @@ Every `_sk` column gets `unique` and `not_null` tests. They also catch dedupe bu
 |---|---|---|---|
 | **Event** | `event_sk` | `source_system \|\| '\|' \|\| source_event_id` | `source_system`, `source_event_id` |
 | **Match** | `match_sk` | `source_system \|\| '\|' \|\| source_event_id \|\| '\|' \|\| source_match_key` | `source_system`, `source_event_id`, `document_code` (WTT) / `source_match_id` |
-| **Player** | `player_sk` | `coalesce('ittf\|' \|\| ittf_id, source_system \|\| '\|' \|\| source_player_id)` | `ittf_id` (nullable), `source_system`, `source_player_id` |
+| **Player** | `player_sk` | `coalesce('ittf\|' \|\| ittf_id, source_system \|\| '\|' \|\| source_player_id)` | `ittf_id` (nullable); `source_system` / `source_player_id` stay on `marts_<league>.dim_players` |
 | **Source player** | `source_player_sk` | `source_system \|\| '\|' \|\| source_player_id` | Stable even after identity resolution |
 
 ### Player key gotchas
 - **WTT `player_id` already is the ITTF ID.** Hash WTT players as `'ittf|' || player_id` (not `'wtt|'`) through a dedicated `player_sk()` macro, so a league player with the same ITTF ID lands on the same key.
-- **`player_sk` changes when identity is resolved.** A league-only player keyed by `source_system|source_player_id` gets a new `player_sk` once linked to an ITTF ID or by override. So **facts carry both**: a permanent `p1_source_player_sk`/`p2_source_player_sk`, and `p1_player_sk`/`p2_player_sk` looked up through `intermediate_ttbl.int_ttbl_player_identity` (and future league identity crosswalks) at build time. Never store `player_sk` anywhere outside the marts. Ratings (Glicko-2) are always recomputed from scratch.
+- **`player_sk` changes when identity is resolved.** A league-only player keyed by `source_system|source_player_id` gets a new `player_sk` once linked to an ITTF ID or by override. So **facts carry both**: a permanent `p1_source_player_sk`/`p2_source_player_sk`, and `p1_player_sk`/`p2_player_sk` looked up through the league identity crosswalks (`int_ttbl_player_identity`, `int_ttbl_damen_player_identity`, `int_tleague_player_identity`) at build time. Never store `player_sk` anywhere outside the marts. Ratings (Glicko-2) are always recomputed from scratch.
 
 > **Why this helps `fct_match_commentary_wtt` and `fct_scoring_updates_ttbl`**: keeping `match_sk` on `dim_matches`, `fct_senior_singles_matches`, `fct_match_commentary_wtt`, and `fct_scoring_updates_ttbl` turns composite natural-key joins into a single `bigint` join. Both play-by-play logs also cover doubles and team matches, so they reference `dim_matches` (all disciplines), not `fct_senior_singles_matches`.
 
@@ -84,26 +84,26 @@ Every `_sk` column gets `unique` and `not_null` tests. They also catch dedupe bu
 
 ## 3. Master Player List & Identity Resolution (`dim_players`)
 
-National leagues (such as German TTBL) include players without an `ittf_id` and also provide extra attributes (`hand`, `grip`, `dob`, `height_cm`, `weight_kg`, `equipment_sponsor`, `ttbl_team_name`, `ttbl_qttr_value`, and headshot URLs). Player resolution for TTBL is handled in explicit intermediate stages before unified `marts.dim_players`:
+National leagues (`ttbl`, `ttbl_damen`, `tleague`) include players without an `ittf_id` and also provide extra attributes (`hand`, `grip`, `style`, `dob`, `height_cm`, `weight_kg`, `equipment_sponsor`, `ttbl_team_name`, `ttbl_qttr_value`, and headshot URLs). Player resolution for each domestic league runs in explicit intermediate stages before unified `marts.dim_players`:
 
-1. **`intermediate_ttbl.int_ttbl_player_id_map` & `int_ttbl_players`** (intra-TTBL compilation): resolves per-season `league_player_id`s, upstream redirected profiles, and duplicate `permanent_player_id`s via `seeds.player_identity_overrides` into 1 compiled row per unique TTBL human (`canonical_ttbl_player_id`, `ttbl_player_sk`).
-2. **`intermediate_ttbl.int_ttbl_player_identity`** (cross-source crosswalk): maps each compiled TTBL player -> unified `player_sk` (matching WTT's `'ittf|' || ittf_id` key when matched, else keeping `source_player_sk`) with `match_method`:
+1. **`int_<league>_player_id_map` & `int_<league>_players`** (intra-league compilation): resolves per-season IDs, upstream redirected profiles, and duplicate IDs via `seeds.player_identity_overrides` (`target_source_system = source_system`) into 1 compiled row per unique human per league.
+2. **`int_<league>_player_identity`** (cross-source crosswalk): maps each compiled league player -> unified `player_sk` (matching WTT's `'ittf|' || ittf_id` key when matched, else keeping `source_player_sk`) with `match_method`:
    - `manual_override` (from user-editable `dbt/seeds/player_identity_overrides.csv`)
    - `manual_block` (`target_ittf_id = 'NONE'` in `dbt/seeds/player_identity_overrides.csv`; keeps the player unmatched and silences candidate warnings)
    - `ittf_id` (exact WTT/ITTF ID match)
    - `exact_name_country_dob` (exact normalized name + IOC country via `seeds.iso3_to_ioc_country_codes` + DOB; never auto-merges on name alone, or on name and country without a birth date)
    - `source_only` (unmatched league-only player)
-3. **`marts.dim_players`** (unified master list, 1 row per `player_sk`):
+3. **`marts.dim_players`** (unified master list, 1 row per `player_sk` across WTT, TTBL, TTBL Damen, and T.League):
    - `ittf_id` is **nullable** (not the PK).
-   - Reconciled players retain WTT canonical names/metadata while backfilling NULL `dob`, `hand`, `grip`, and `head_shot` from TTBL and attaching TTBL physical/club/QTTR attributes (`height_cm`, `weight_kg`, `equipment_sponsor`, `ttbl_team_name`, `ttbl_qttr_value`); `seeds.player_profile_overrides` fills missing `hand`, `grip`, and `style` across both ITTF-keyed and `(source_system, source_player_id)`-keyed players.
+   - Reconciled players retain WTT canonical names/metadata while backfilling NULL `dob`, `hand`, `grip`, `style`, and `head_shot` across TTBL, TTBL Damen, and T.League (T.League keeps `head_shot = NULL`). `height_cm` coalesces TTBL and T.League; `ttbl_team_name` and `ttbl_qttr_value` coalesce TTBL and TTBL Damen; `weight_kg` and `equipment_sponsor` come from TTBL. `seeds.player_profile_overrides` fills missing `dob`, `hand`, `grip`, and `style` across both ITTF-keyed and `(source_system, source_player_id)`-keyed players.
 
 **Identity edge cases (observed or expected)**
 - **Name collisions & duplicate ITTF IDs (`assert_wtt_dim_players_name_collisions`)**: 39 exact `(player_name, country_code)` collisions are surfaced as a dbt warning in `marts_wtt.dim_players` (grew from 11 after recovering archived youth events; includes 4 likely duplicate senior ITTF IDs left unmerged for now: `Anja HANDEN`, `Luca KUMAHARA`, `Natalia PARTYKA`, and `Merve DEMIR`).
-- TTBL profiles often include a date of birth. Of 196 TTBL players (1. Bundesliga + DTTB-Pokal Herren), 90 match by `exact_name_country_dob`, 49 by `manual_override`, and 57 stay `source_only`. A league without birth dates (`ttbl_damen`) gets no automatic matches: name and country only suggest a pair, and each one is confirmed in `player_identity_overrides.csv` (with `target_ittf_id = 'NONE'` as a `manual_block` sentinel). Of 188 `ttbl_damen` players (league + cup), 88 match by `manual_override` and 100 stay `source_only`. Japan T.League (`tleague`, ADR 0018) has exact birth dates and romanized names on 249 of 258 players (`9` single-season players have no bio page); 148 match by `exact_name_country_dob`, 10 by `manual_override` (including Japanese kanji multiple-reading case `枝廣 愛`, `player_id = 30112`, read `Madoka Edahiro` on `tleague.jp` and `Ai EDAHIRO` on WTT), and 100 stay `source_only`.
+- TTBL profiles often include a date of birth. Of 196 TTBL players (1. Bundesliga + DTTB-Pokal Herren), 96 match by `exact_name_country_dob`, 49 by `manual_override`, and 51 stay `source_only`. A league without birth dates (`ttbl_damen`) gets no automatic matches: name and country only suggest a pair, and each one is confirmed in `player_identity_overrides.csv` (with `target_ittf_id = 'NONE'` as a `manual_block` sentinel). Of 188 `ttbl_damen` players (league + cup), 88 match by `manual_override` and 100 stay `source_only`. Japan T.League (`tleague`, ADR 0018) has exact birth dates and romanized names on 249 of 257 compiled players (`9` single-season players have no bio page; `258` raw IDs before 1 intra-league merge); 148 match by `exact_name_country_dob`, 10 by `manual_override` (including Japanese kanji multiple-reading case `枝廣 愛`, `player_id = 30112`, read `Madoka Edahiro` on `tleague.jp` and `Ai EDAHIRO` on WTT), and 99 stay `source_only`.
 - Expect romanisation variants (`Yun-Ju` / `Yunju`), family-name-first ordering, accents, players changing association, and married-name changes.
 - Use `pg_trgm` (already installed) to **suggest** candidate pairs for the overrides CSV, never to merge automatically.
 - 9,543 of 12,474 players in `marts_wtt.dim_players` have no row in `ingest_ittf.ittf_player_profiles`. For many of them `hand`, `grip` and `style` are NULL because no source has the value. Some WTT Para player profiles also return `DOB: null`, so `dob` is nullable in `stg_wtt_players` and `dim_players`.
-- `player_identity_overrides.csv` points at `target_ittf_id` or a target `(source_system, source_player_id)`, never at a pasted `_sk` hash.
+- `player_identity_overrides.csv` points at `target_ittf_id` (cross-source WTT/ITTF link or `'NONE'` block) or an intra-source `(target_source_system, target_source_player_id)` merge (`target_source_system = source_system`, enforced by dbt tests), never at a pasted `_sk` hash.
 
 ---
 
@@ -132,7 +132,7 @@ Small, human-curated tables live locally in `dbt/seeds/` (gitignored; CI uses he
 - `dbt/seeds/ttbl_match_score_overrides.csv` - verified per-rubber TTBL overrides for unlabelled walkovers/retirements (`WO`/`RET`) and corrupted upstream set scores
 - `dbt/seeds/ttbl_damen_match_score_overrides.csv` - verified per-rubber TTBL Damen overrides for unlabelled walkovers, retirements, and disqualifications (`WO`/`RET`/`DSQ`)
 - `dbt/seeds/tleague_match_score_overrides.csv` - verified per-rubber Japan T.League overrides for walkovers, lineup forfeits, injury withdrawals (`WO`/`DSQ`/`INJ`), and upstream score typos
-- `dbt/seeds/player_profile_overrides.csv` - manual `hand`, `grip`, and `style` overrides across ITTF-keyed and non-ITTF `(source_system, source_player_id)` players, synced via `make player-profile-overrides-sync`
+- `dbt/seeds/player_profile_overrides.csv` - manual `dob`, `hand`, `grip`, and `style` overrides across ITTF-keyed and non-ITTF `(source_system, source_player_id)` players, synced via `make player-profile-overrides-sync`
 - `dbt/seeds/player_identity_overrides.csv` - manual intra-league and cross-source player identity links (active for TTBL <-> ITTF, intra-TTBL merges, TTBL Damen <-> ITTF, and T.League <-> ITTF, including `'NONE'` non-match blocks)
 
 ---
@@ -142,13 +142,15 @@ Small, human-curated tables live locally in `dbt/seeds/` (gitignored; CI uses he
 ```mermaid
 erDiagram
     dim_events ||--o{ dim_matches : "event_sk"
+    dim_events ||--o{ fct_senior_singles_matches : "event_sk"
     dim_matches ||--o| fct_senior_singles_matches : "match_sk"
-    dim_players ||--o{ fct_senior_singles_matches : "p1 / p2 player_sk"
+    dim_players ||--o{ fct_senior_singles_matches : "p1 / p2 / winner / loser player_sk"
     dim_players ||--o{ fct_senior_singles_matches : "defaulting_player_sk"
     fct_senior_singles_matches ||--o{ fct_senior_singles_games : "match_sk"
     dim_matches ||--o{ fct_match_commentary_wtt : "match_sk"
     action_types ||--o{ fct_match_commentary_wtt : "action_type"
     dim_matches ||--o{ fct_scoring_updates_ttbl : "match_sk"
+    dim_events ||--o{ fct_scoring_updates_ttbl : "event_sk"
     dim_players ||--o{ fct_scoring_updates_ttbl : "actor_player_sk"
     int_event_equipment_sponsors ||--o| dim_events : "source_event_id (WTT)"
 
@@ -174,11 +176,11 @@ erDiagram
         text hand
         text grip
         text style
-        integer height_cm "nullable (TTBL)"
+        integer height_cm "nullable (TTBL + T.League)"
         integer weight_kg "nullable (TTBL)"
         text equipment_sponsor "nullable (TTBL)"
-        text ttbl_team_name "nullable (TTBL)"
-        integer ttbl_qttr_value "nullable (TTBL)"
+        text ttbl_team_name "nullable (TTBL + TTBL Damen)"
+        integer ttbl_qttr_value "nullable (TTBL + TTBL Damen)"
     }
 
     dim_matches {
@@ -193,10 +195,13 @@ erDiagram
 
     fct_senior_singles_matches {
         bigint match_sk PK
+        bigint event_sk FK
         bigint p1_player_sk FK
         bigint p2_player_sk FK
         bigint p1_source_player_sk
         bigint p2_source_player_sk
+        bigint winner_player_sk FK
+        bigint loser_player_sk FK
         text match_format
         text scoring_rule
         text result_type "see section 10.2"
@@ -208,6 +213,8 @@ erDiagram
         text overall_score_raw
         smallint games_won_p1
         smallint games_won_p2
+        smallint points_won_p1
+        smallint points_won_p2
         smallint winner_side
     }
 
@@ -220,10 +227,10 @@ erDiagram
     }
 
     fct_match_commentary_wtt {
-        integer event_id PK
-        text document_code PK
+        bigint match_sk PK
         integer sequence_number PK
-        bigint match_sk FK
+        bigint event_id
+        text document_code
         text action_type FK
         text action_name
         text action_category
@@ -250,7 +257,7 @@ erDiagram
     }
 
     int_event_equipment_sponsors {
-        integer event_id PK
+        bigint event_id PK
         text ball_sponsor
         text table_sponsor
     }
@@ -259,6 +266,8 @@ erDiagram
         timestamptz built_at_utc
     }
 ```
+
+*(The diagram shows the key relationships and core columns; see `dbt/models/marts/core/_core__models.yml` for the full column list of each mart.)*
 
 Downstream of `marts.*`, `tt-glicko-build` (`make glicko-run`) writes four rating tables (`analytics.fct_glicko_match_ratings`, `analytics.fct_table_type_glicko_match_ratings`, `analytics.fct_glicko_set_ratings`, `analytics.fct_glicko_point_ratings` — each keyed on `match_sk` with monotonic `rating_seq`), `analytics.dim_table_brands`, and `analytics.glicko_run_metadata` (see [ADR 0015](adr/0015-glicko2-match-ratings.md) and [ADR 0016](adr/0016-ttbl-integration-and-glicko2-rd-decay.md)).
 
@@ -279,7 +288,7 @@ Downstream of `marts.*`, `tt-glicko-build` (`make glicko-run`) writes four ratin
 
 - **Separate tables, not nullable partner columns**: `fct_senior_singles_matches` is **singles only** (`p1_player_sk` and `p2_player_sk`, both `NOT NULL`), keeping 1v1 ratings (Glicko-2) and head-to-head queries clean.
 - **`NOT NULL` alone does not separate singles from doubles**, because player 1 is populated on both sides of a doubles match. The filter is `sub_event_type like '%Singles'` **and** both second-player IDs are NULL. `competitorType` is `H` on every row and is no help. Add a test asserting no `fct_senior_singles_matches` row has a second player.
-- **Team ties are not matches, but their rubbers are**: the 1,559 team entries are whole ties. They stay in `dim_matches` (`discipline = 'team'`) and never appear in `fct_senior_singles_matches`. Where a tie has details, its rubbers are unpacked (`stg_team_match_rubbers`), and the senior singles rubbers do appear there (`is_team_rubber = true`, 3,671 rows).
+- **Team ties are not matches, but their rubbers are**: the 1,564 WTT team entries are whole ties. They stay in `dim_matches` (`discipline = 'team'`) and never appear in `fct_senior_singles_matches`. Where a tie has details, its rubbers are unpacked (`stg_team_match_rubbers`), and the senior singles rubbers do appear there (`is_team_rubber = true`, 3,681 WTT rows).
 - **Doubles deferred**: Doubles and mixed doubles will live in a separate `fct_doubles` table later when needed, sharing `dim_events`, `dim_players`, `dim_matches` and `match_sk` conventions without complicating `fct_senior_singles_matches`.
 
 ---
@@ -295,17 +304,17 @@ Downstream of `marts.*`, `tt-glicko-build` (`make glicko-run`) writes four ratin
 
 ## 10. Match Data Quality Rules
 
-Match data is the hardest part to clean. The counts below were read from the warehouse on 2026-12-06 (after the full archived-results backfill) and will grow. Re-check them when a rule looks wrong.
+Match data is the hardest part to clean. The counts below were read from the warehouse on 2026-12-07 (after Migration `031` archive recovery and lean/incremental dbt) and will grow. Re-check them when a rule looks wrong.
 
 ### 10.1 Coverage
 
 | Fact | Value |
 |---|---|
-| Match entries | 203,015 |
-| Match-detail rows in raw | 203,009 |
-| Non-empty detail payloads (`!= '{}'`) | 202,925 (99.96%) |
-| Senior singles entries with details | 32,481 of 32,502 (99.9%) |
-| Youth singles entries with details | 146,751 of 146,756 (100.0%) |
+| Match entries | 203,020 |
+| Match-detail rows in raw | 203,020 |
+| Non-empty detail payloads (`!= '{}'`) | 202,936 (99.96%) |
+| Senior singles entries with details | 32,482 of 32,502 (99.9%) |
+| Youth singles entries with details | 146,756 of 146,756 (100.0%) |
 | Matches with commentary | 69,011 (34.0%) |
 
 - `dim_matches` keeps **every** match entry and left-joins the details, so nothing is lost.
@@ -320,7 +329,7 @@ The overall score is `"<games>-<games>"`, sometimes followed by a suffix. `dbt/s
 
 | Suffix | `result_type` | WTT rows | TTBL rows | Notes |
 |---|---|---|---|---|
-| *(none)* | `played` | 35,569 | 2,349 | Normal result |
+| *(none)* | `played` | 35,582 | 2,349 | Normal result |
 | *(none)* | `draw` | 31 | 0 | Fixed-games format that ended level. Rating eligible, no winner |
 | `WO` | `walkover` | 365 | 4 | Upstream fabricates `11-0,11-0,11-0` game scores |
 | `INJ` | `injury` | 78 | 0 | Mixed: some real partial scores, some fabricated `11-0` |
@@ -329,7 +338,7 @@ The overall score is `"<games>-<games>"`, sometimes followed by a suffix. `dbt/s
 | `DNS` | `did_not_start` | 1 | 0 | Player never started |
 | *(none, `0-0`)* | `no_score` | 0 | 0 | `OFFICIAL` but `0-0`. No usable result |
 
-Row counts are from `marts_wtt` and `marts_ttbl` `fct_senior_singles_matches` (36,057 and 2,359 rows; `marts_ttbl_damen` adds 2,350 rows and `marts_tleague` adds 2,331 rows for 43,097 unified senior singles matches).
+Row counts are from `marts_wtt` and `marts_ttbl` `fct_senior_singles_matches` (36,070 and 2,359 rows; `marts_ttbl_damen` adds 2,355 rows and `marts_tleague` adds 2,331 rows for 43,115 unified senior singles matches).
 
 **All default results stay in `fct_senior_singles_matches`** so they can be analysed (who receives or causes the most walkovers, injuries, retirements and disqualifications). Columns:
 
@@ -347,7 +356,7 @@ Row counts are from `marts_wtt` and `marts_ttbl` `fct_senior_singles_matches` (3
 
 ### 10.3 `LIVE` and `INTERMEDIATE` matches are excluded
 
-- 57 rows in `match_details_raw` have `resultStatus = 'LIVE'` (2 senior singles, 45 youth singles, 10 doubles/team), and 1 archived youth match (event `2835`) has `resultStatus = 'INTERMEDIATE'`. They were saved mid-match or left non-official upstream, so their scores are incomplete.
+- 48 rows in `match_details_raw` have `resultStatus = 'LIVE'` (down from 57 after Migration `031` archive upgrades), and 1 archived youth match (event `2835`) has `resultStatus = 'INTERMEDIATE'`. They were saved mid-match or left non-official upstream, so their scores are incomplete.
 - **Excluded** from `fct_senior_singles_matches` and `fct_senior_singles_games` (which require `result_status = 'OFFICIAL'`).
 - **Kept in `dim_matches`** (`is_live = true` for `LIVE`), so `fct_match_commentary_wtt.match_sk` still resolves.
 - A **warn-level** dbt test (`assert_wtt_dim_matches_live_count`) reports the `LIVE` count, so a growing number is visible.
@@ -355,7 +364,7 @@ Row counts are from `marts_wtt` and `marts_ttbl` `fct_senior_singles_matches` (3
 
 ### 10.4 Age category
 
-Singles are not all senior. 80.3% of the singles rows in `dim_matches`, team rubbers included, are youth (147,787 of 184,088). The age is read from the fixed-width `document_code`, because only details carry `sub_event_name`.
+Singles are not all senior. 80.3% of the WTT singles rows in `dim_matches`, team rubbers included, are youth (147,787 of 184,098). The age is read from the fixed-width `document_code`, because only details carry `sub_event_name`.
 
 - Regex: `^TTE[MWX](SINGLES|DOUBLES|TEAM)-+U([0-9]{2})` -> `U` + group 2 (`U11`, `U13`, `U15`, `U17`, `U19`, `U21`). No match -> `senior`.
 - The trailing `8` in `U158FNL`, `U198FNL`, `U218FNL` is part of the round code, not the age.
@@ -376,9 +385,9 @@ Singles are not all senior. 80.3% of the singles rows in `dim_matches`, team rub
 
 | Rule | Test | Severity |
 |---|---|---|
-| Only senior able-bodied official singles | `assert_wtt_fct_senior_singles_matches_scope` | error |
-| Winner, loser and default fields agree | `assert_wtt_fct_senior_singles_matches_result_consistency` | error |
-| Match `gender_category` matches both players' gender | `assert_wtt_fct_senior_singles_matches_gender_consistency` | error |
+| Only senior able-bodied official singles | `assert_<source>_fct_senior_singles_matches_scope` (`wtt`, `ttbl`, `ttbl_damen`, `tleague`) | error |
+| Winner, loser and default fields agree | `assert_<source>_fct_senior_singles_matches_result_consistency` (`wtt`, `ttbl`, `ttbl_damen`, `tleague`) | error |
+| Match `gender_category` matches both players' gender | `assert_<source>_fct_senior_singles_matches_gender_consistency` (`wtt`, `ttbl`, `ttbl_damen`, `tleague`) | error |
 | `age_category` is never NULL | schema test on `dim_matches` | error |
 | `match_sk`, `event_sk`, `player_sk` unique and not null | schema tests | error |
 | `result_type` in the allowed set | schema test | error |

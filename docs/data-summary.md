@@ -1,7 +1,7 @@
 # Database Data Summary
 
-- **Generated at**: 2026-12-07 21:46:39 UTC
-- **Database**: `tt_stats` (4842 MB)
+- **Generated at**: 2026-12-07 23:30:54 UTC
+- **Database**: `tt_stats` (4843 MB)
 - **Applied migrations**: 31
 
 ## Executive Data Overview
@@ -86,13 +86,13 @@
 
 | Endpoint | Total Runs | Succeeded | Failed | Last Run |
 | --- | --- | --- | --- | --- |
-| wtt_matchcentre | 212,732 | 212,519 (99.9%) | 213 (0.1%) | 2026-12-07 21:21 UTC |
-| wtt_match_commentary | 212,369 | 212,369 (100.0%) | 0 (0.0%) | 2026-12-07 18:27 UTC |
+| wtt_matchcentre | 212,838 | 212,625 (99.9%) | 213 (0.1%) | 2026-12-07 22:48 UTC |
+| wtt_match_commentary | 212,475 | 212,475 (100.0%) | 0 (0.0%) | 2026-12-07 22:48 UTC |
 | wtt_player_details | 13,213 | 13,213 (100.0%) | 0 (0.0%) | 2026-12-06 17:42 UTC |
-| wtt_getofficialresult | 2,908 | 2,907 (100.0%) | 1 (0.0%) | 2026-12-07 18:27 UTC |
-| wtt_geteventequipmentwithlogo | 2,907 | 2,907 (100.0%) | 0 (0.0%) | 2026-12-07 18:27 UTC |
+| wtt_getofficialresult | 2,909 | 2,908 (100.0%) | 1 (0.0%) | 2026-12-07 22:48 UTC |
+| wtt_geteventequipmentwithlogo | 2,908 | 2,908 (100.0%) | 0 (0.0%) | 2026-12-07 22:48 UTC |
 | wtt_archived_results | 455 | 455 (100.0%) | 0 (0.0%) | 2026-12-07 21:22 UTC |
-| wtt_eventcalendar | 166 | 166 (100.0%) | 0 (0.0%) | 2026-12-07 18:27 UTC |
+| wtt_eventcalendar | 168 | 168 (100.0%) | 0 (0.0%) | 2026-12-07 22:48 UTC |
 
 ## TTBL Ingestion Run History (`ingest_ttbl.ingest_runs`)
 
@@ -100,14 +100,14 @@
 | --- | --- | --- | --- | --- |
 | ttbl_player | 693 | 693 (100.0%) | 0 (0.0%) | 2026-12-06 14:12 UTC |
 | ttbl_match | 641 | 641 (100.0%) | 0 (0.0%) | 2026-12-06 14:12 UTC |
-| ttbl_gameday | 312 | 312 (100.0%) | 0 (0.0%) | 2026-12-07 18:31 UTC |
+| ttbl_gameday | 340 | 340 (100.0%) | 0 (0.0%) | 2026-12-07 22:49 UTC |
 
 ## TTBL Damen Ingestion Run History (`ingest_ttbl_damen.ingest_runs`)
 
 | Endpoint | Total Runs | Succeeded | Failed | Last Run |
 | --- | --- | --- | --- | --- |
 | ttbl_damen_match | 392 | 392 (100.0%) | 0 (0.0%) | 2026-12-07 18:31 UTC |
-| ttbl_damen_group | 49 | 49 (100.0%) | 0 (0.0%) | 2026-12-07 18:31 UTC |
+| ttbl_damen_group | 55 | 55 (100.0%) | 0 (0.0%) | 2026-12-07 22:49 UTC |
 
 ## Japan T.League Ingestion Run History (`ingest_tleague.ingest_runs`)
 
@@ -115,7 +115,7 @@
 | --- | --- | --- | --- | --- |
 | tleague_match | 712 | 712 (100.0%) | 0 (0.0%) | 2026-12-07 13:26 UTC |
 | tleague_player | 277 | 260 (93.9%) | 17 (6.1%) | 2026-12-07 14:27 UTC |
-| tleague_schedule | 8 | 8 (100.0%) | 0 (0.0%) | 2026-12-07 18:31 UTC |
+| tleague_schedule | 9 | 9 (100.0%) | 0 (0.0%) | 2026-12-07 22:49 UTC |
 
 ## Unified Marts & Glicko-2 Ratings
 
@@ -124,43 +124,43 @@
 - **Unified `marts.dim_matches`:** 218,178
 - **Unified `marts.fct_senior_singles_matches`:** 43,115 (WTT: 36,070, TTBL: 2,359, TTBL Damen: 2,355, T.League: 2,331)
 - **Unified `marts.fct_senior_singles_games`:** 166,690
-- **Latest Glicko-2 run (`run_id=19` at 2026-12-07 20:27 UTC):** 42,399 match ratings, 3,505 players rated (mode=`match`, rd_decay=`30.0 days`)
+- **Latest Glicko-2 run (`run_id=20` at 2026-12-07 22:57 UTC):** 42,402 match ratings, 3,505 players rated (mode=`match`, rd_decay=`30.0 days`)
 
 ## Table Inventory (Row Counts & Disk Size)
 
 | Table | Rows | Total Size |
 | --- | --- | --- |
-| `analytics.fct_glicko_match_ratings` | 42,399 | 12 MB |
-| `analytics.fct_glicko_point_ratings` | 42,396 | 12 MB |
-| `analytics.fct_glicko_set_ratings` | 42,399 | 12 MB |
-| `analytics.fct_table_type_glicko_match_ratings` | 35,132 | 11 MB |
+| `analytics.fct_glicko_match_ratings` | 42,402 | 12 MB |
+| `analytics.fct_glicko_point_ratings` | 42,399 | 12 MB |
+| `analytics.fct_glicko_set_ratings` | 42,402 | 12 MB |
+| `analytics.fct_table_type_glicko_match_ratings` | 35,135 | 11 MB |
 | `analytics.dim_table_brands` | 13 | 32 kB |
-| `analytics.glicko_run_metadata` | 19 | 32 kB |
+| `analytics.glicko_run_metadata` | 20 | 32 kB |
 | `ingest_ittf.ittf_player_profiles` | 2,931 | 1752 kB |
 | `ingest_tleague.matches_raw` | 712 | 18 MB |
-| `ingest_tleague.ingest_runs` | 997 | 360 kB |
+| `ingest_tleague.ingest_runs` | 998 | 360 kB |
 | `ingest_tleague.players_raw` | 260 | 272 kB |
-| `ingest_tleague.schedules_raw` | 6 | 144 kB |
+| `ingest_tleague.schedules_raw` | 6 | 152 kB |
 | `ingest_tleague.season_targets` | 6 | 48 kB |
 | `ingest_ttbl.players_raw` | 693 | 45 MB |
 | `ingest_ttbl.matches_raw` | 641 | 18 MB |
-| `ingest_ttbl.gamedays_raw` | 140 | 9600 kB |
-| `ingest_ttbl.ingest_runs` | 1,646 | 616 kB |
-| `ingest_ttbl.gameday_targets` | 140 | 104 kB |
+| `ingest_ttbl.gamedays_raw` | 140 | 9608 kB |
+| `ingest_ttbl.ingest_runs` | 1,674 | 624 kB |
+| `ingest_ttbl.gameday_targets` | 140 | 112 kB |
 | `ingest_ttbl_damen.matches_raw` | 392 | 2288 kB |
-| `ingest_ttbl_damen.groups_raw` | 41 | 240 kB |
-| `ingest_ttbl_damen.ingest_runs` | 441 | 208 kB |
-| `ingest_ttbl_damen.group_targets` | 41 | 64 kB |
+| `ingest_ttbl_damen.groups_raw` | 41 | 256 kB |
+| `ingest_ttbl_damen.ingest_runs` | 447 | 208 kB |
+| `ingest_ttbl_damen.group_targets` | 41 | 72 kB |
 | `ingest_wtt.match_details_raw` | 203,020 | 1447 MB |
 | `ingest_wtt.match_commentary_raw` | 203,020 | 739 MB |
-| `ingest_wtt.ingest_runs` | 444,750 | 174 MB |
+| `ingest_wtt.ingest_runs` | 444,966 | 174 MB |
 | `ingest_wtt.match_details_players_unpacked` | 459,912 | 109 MB |
 | `ingest_wtt.match_entries_unpacked` | 203,020 | 46 MB |
 | `ingest_wtt.player_details_raw` | 13,213 | 15 MB |
-| `ingest_wtt.match_entries_payloads_raw` | 2,846 | 3864 kB |
+| `ingest_wtt.match_entries_payloads_raw` | 2,846 | 3872 kB |
 | `ingest_wtt.event_sponsors_raw` | 2,846 | 904 kB |
 | `ingest_wtt.events_unpacked` | 2,972 | 840 kB |
-| `ingest_wtt.events_by_year_raw` | 102 | 632 kB |
+| `ingest_wtt.events_by_year_raw` | 102 | 640 kB |
 | `ingest_wtt.archived_results_fetches` | 455 | 128 kB |
 | `intermediate_tleague.int_tleague_senior_singles` | 2,331 | 984 kB |
 | `intermediate_tleague.int_tleague_senior_singles_games` | 8,494 | 952 kB |

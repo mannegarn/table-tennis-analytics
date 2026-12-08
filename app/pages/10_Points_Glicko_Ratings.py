@@ -331,7 +331,9 @@ def _render_page() -> None:
     with st.expander("Methodology & Rating Rules", expanded=False):
         st.markdown(
             "- **Fractional point-share Glicko-2:** Each completed match updates "
-            "ratings using `S = points_won_p1 / (points_won_p1 + points_won_p2)`. "
+            "ratings using `S = points_won_p1 / (points_won_p1 + points_won_p2)` "
+            "(Japan T.League deciding 5th games start at `6-6`, so 6 points per "
+            "side are subtracted to count actual points played). "
             "Because typical matches contain 55-120 points, point shares fluctuate "
             "around `0.50` more tightly than binary match results, keeping rating "
             "spreads compact.\n"
@@ -341,7 +343,8 @@ def _render_page() -> None:
             "singles pools (Men's and Women's rated separately) and base "
             "Glicko-2 parameters (`1500.0`, RD `350.0`, volatility `0.06`, `τ = 0.5`) "
             "with **30-day inactivity RD decay** (`rd_decay_days = 30.0`, capped at "
-            "`350.0`).\n"
+            "`350.0`), decayed forward to the anchor date on both leaderboards and "
+            "the Matchup Predictor.\n"
             "- **Two-step theoretical chain (`Point -> Set -> Match`):** Pre-match "
             "expected point share `p_point` maps to an 11-point win-by-2 set "
             "probability via the exact i.i.d. deuce formula, and then to Bo5 / Bo7 "

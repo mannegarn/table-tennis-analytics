@@ -141,12 +141,13 @@ seeds:
 
   - name: player_identity_overrides
     description: >
-      User-maintained manual cross-source player identity links. Points at
-      target_ittf_id or (target_source_system, target_source_player_id), never
-      at a pasted player_sk hash.
+      User-maintained manual player identity links. Points at target_ittf_id
+      (cross-source match to WTT/ITTF, or 'NONE' to block suggestions) or an
+      intra-source (target_source_system, target_source_player_id) merge where
+      target_source_system = source_system, never at a pasted player_sk hash.
     columns:
       - name: source_system
-        description: Source system of the player record to override (e.g. pro_a).
+        description: Source system of the player record to override (e.g. ttbl, ttbl_damen, tleague).
       - name: source_player_id
         description: Natural player identifier in source_system.
       - name: target_ittf_id
@@ -155,19 +156,20 @@ seeds:
           'NONE' to mark a manual check confirming no match (hides suggestions
           without linking), or NULL for intra-source merges.
       - name: target_source_system
-        description: Target source system when linking two non-ITTF league players (nullable).
+        description: Target source system for intra-source merges (must match source_system; nullable).
       - name: target_source_player_id
-        description: Target natural player identifier in target_source_system (nullable).
+        description: Target natural player identifier within source_system for intra-source merges (nullable).
       - name: notes
         description: Free-text rationale or verification notes for the override.
 
   - name: player_profile_overrides
     description: >
-      Unified user-maintained manual overrides for players missing hand, grip,
-      or style across WTT, TTBL, and future leagues. ITTF-registered players key
-      on ittf_id; non-ITTF league-only players leave ittf_id blank and key on
-      (source_system, source_player_id). Synced from the warehouse via
-      tt-player-profile-overrides-sync without overwriting manual edits.
+      Unified user-maintained manual overrides for players missing dob, hand,
+      grip, or style across WTT, TTBL, TTBL Damen, T.League, and future
+      leagues. ITTF-registered players key on ittf_id; non-ITTF league-only
+      players leave ittf_id blank and key on (source_system, source_player_id).
+      Synced from the warehouse via tt-player-profile-overrides-sync without
+      overwriting manual edits.
     columns:
       - name: ittf_id
         description: Natural ITTF/WTT player identifier stored as text (nullable for non-ITTF league-only players).
@@ -176,7 +178,7 @@ seeds:
               config:
                 where: "ittf_id is not null"
       - name: source_system
-        description: Source system key for non-ITTF league-only players (e.g. ttbl); NULL for ITTF-keyed rows.
+        description: Source system key for non-ITTF league-only players (e.g. ttbl, ttbl_damen, tleague); NULL for ITTF-keyed rows.
       - name: source_player_id
         description: Canonical player identifier within source_system for non-ITTF league-only players; NULL for ITTF-keyed rows.
       - name: player_name
@@ -254,9 +256,9 @@ seeds:
 
   - name: result_types
     description: >
-      Lookup table mapping match outcome codes (PLAYED, DRAW, NO_SCORE, and WTT
-      default suffixes WO/INJ/RET/DSQ/DNS) to canonical result_type, default
-      status, and rating eligibility flags.
+      Lookup table mapping match outcome codes (PLAYED, DRAW, NO_SCORE, and
+      default suffixes WO/INJ/RET/DSQ/DNS across all sources) to canonical
+      result_type, default status, and rating eligibility flags.
     columns:
       - name: result_code
         description: Raw outcome or suffix code (PLAYED, DRAW, WO, INJ, RET, DSQ, DNS, NO_SCORE).
@@ -396,9 +398,9 @@ seeds:
       - name: overall_scores
         description: Optional corrected overall score string (e.g. 3-0).
       - name: results_game_scores
-        description: Optional corrected comma-separated per-game scores string.
+        description: Optional corrected comma-separated per-game scores string, or 'OMIT' to clear unreliable game scores.
       - name: result_code
-        description: Optional default result code override (WO, RET, DSQ, INJ, DNS).
+        description: Optional result code override (any code in seeds.result_types, e.g. PLAYED, WO, RET, DSQ, INJ, DNS).
         data_tests:
           - relationships:
               arguments:

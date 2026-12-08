@@ -381,9 +381,10 @@ def _describe_upset_conclusion(
 def _render_page() -> None:
     st.title("Table Types: Do Asian Tables Help Chinese Players?")
     st.caption(
-        "How players perform on different tournament table brands and surfaces "
-        "compared with pre-match Glicko-2 expectations. Men's and Women's "
-        "Singles are analyzed separately."
+        "How players perform on different WTT / ITTF tournament table brands "
+        "and surfaces compared with pre-match Glicko-2 expectations (ratings "
+        "come from the unified 4-source pool; table-brand labels cover WTT "
+        "tournaments only). Men's and Women's Singles are analyzed separately."
     )
 
     if not data_files_exist():
@@ -530,12 +531,14 @@ def _render_page() -> None:
     s1_ctrl, _s1_spacer = st.columns([1.5, 2.0])
     with s1_ctrl:
         chn_h2h_only = st.toggle(
-            "Hide China-vs-China matches (recommended)",
+            "China vs. Non-China matches only (recommended)",
             value=True,
             key="ttv2_chn_h2h_only",
             help=(
                 "When two Chinese players play each other, one wins and one loses, "
-                "which cancels out any table effect."
+                "which cancels out any table effect. In Section 1 this also "
+                "restricts the Non-China bars to matches against China so both "
+                "cohorts mirror the exact same head-to-head pool."
             ),
         )
 
@@ -1062,12 +1065,18 @@ def _render_page() -> None:
             "(\u03bc \u2264 0.6), but approved tables can still grip heavy topspin "
             "and backspin differently (Kamijima & Ushiyama, ITTF Sports Science "
             "Congress, 2011/2013).\n"
-            "2. **Expected win rate baseline:** Computed from pre-match Glicko-2 "
-            "win probabilities in the unified senior singles pool (separately for "
-            "Men's Singles and Women's Singles), controlling for opponent strength.\n"
-            "3. **Why China-vs-China matches are hidden by default:** When two "
-            "Chinese players meet, one wins and one loses, pulling their combined "
-            "average toward 0%.\n"
+            "2. **Expected win rate baseline & scope:** Computed from pre-match "
+            "Glicko-2 win probabilities in the unified 4-source senior singles "
+            "pool (WTT, German Bundesliga/Cups, Japan T.League; Men's and "
+            "Women's rated separately), controlling for opponent strength. "
+            "Table-brand labels currently cover **WTT / ITTF tournaments only** "
+            "(domestic league events have no table-brand label and are excluded "
+            "from surface totals).\n"
+            "3. **Why Section 1 focuses on China vs. Non-China matches by default:** "
+            "When two Chinese players meet, one wins and one loses, pulling their "
+            "combined average toward 0%. Keeping the toggle on also restricts "
+            "Section 1's Non-China bars to matches against China so both series "
+            "reflect the exact same head-to-head matchups.\n"
             "4. **Table brand groupings:**\n"
             f"   - **Asian Tables (Grippy):** {asian_brands} "
             "(**Butterfly is included here for its grippier surface**)\n"

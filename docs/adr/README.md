@@ -11,19 +11,19 @@ Format: Status, Context, Decision, Consequences. Kept deliberately brief.
 | --- | --- | --- |
 | [0001](0001-postgres-and-dbt-as-the-warehouse-stack.md) | Postgres and dbt as the warehouse and transform stack | Accepted |
 | [0002](0002-single-schema-with-level-in-table-names.md) | Single schema, data level encoded in table names | Superseded by 0007 |
-| [0003](0003-unpack-in-sql-at-land-time.md) | Unpack raw payloads in SQL at land time, owned by ingestion | Accepted |
+| [0003](0003-unpack-in-sql-at-land-time.md) | Narrow queue-key unpack at land time; full unpack in dbt staging | Accepted |
 | [0004](0004-ingestion-never-reads-dbt-output.md) | Ingestion never reads dbt output; queues derive from raw | Accepted |
 | [0005](0005-derive-scrape-eligibility-never-store-it.md) | Derive scrape eligibility, never store a scrape flag | Accepted |
 | [0006](0006-fetch-all-match-details-defer-match-logs.md) | Fetch all match details; defer match logs | Accepted (log deferral superseded by 0009) |
 | [0007](0007-ingest-and-analytics-schemas.md) | Separate ingest and analytics schemas | Superseded by 0012 |
-| [0008](0008-match-details-from-the-uncached-matchdata-route.md) | Match details from the uncached matchdata route; logs stay deferred | Superseded by 0009 |
+| [0008](0008-match-details-from-the-uncached-matchdata-route.md) | Match details come from the uncached matchdata route | Superseded by 0009 |
 | [0009](0009-fetch-match-logs-alongside-match-details.md) | Fetch match logs alongside match details for serve and deuce analysis | Accepted |
 | [0010](0010-match-entries-identity-is-event-and-document-code.md) | Match identity is the event plus the document code, not the upstream id | Accepted |
 | [0011](0011-ci-quality-gates-and-dependency-security.md) | Layered CI quality gates and dependency security | Accepted |
-| [0012](0012-level-source-schemas.md) | Layer-and-source (`level_source`) schemas, local run history, and `public` migration ledger | Accepted |
-| [0013](0013-match-cleaning-and-senior-singles-marts.md) | Match cleaning, team-tie rubber unification, and senior singles marts | Accepted |
+| [0012](0012-level-source-schemas.md) | Layer-and-source (`level_source`) schemas, local run history, and `public` migration ledger | Accepted (extended by 0015, 0016, 0017, 0018) |
+| [0013](0013-match-cleaning-and-senior-singles-marts.md) | Match cleaning, team-tie rubber unification, and senior singles marts | Accepted (extended by 0017, 0018) |
 | [0014](0014-parquet-snapshots-for-streamlit-deployment.md) | Pre-computed Parquet snapshots for the Streamlit dashboard | Accepted (extended by 0016, 0017, 0018) |
 | [0015](0015-glicko2-match-ratings.md) | Glicko-2 match ratings in a decoupled `analytics` schema | Accepted (RD decay default superseded by 0016) |
-| [0016](0016-ttbl-integration-and-glicko2-rd-decay.md) | TTBL integration, multi-grain Glicko-2, and 30-day RD inactivity decay | Accepted |
-| [0017](0017-ttbl-damen-integration.md) | German Women's Bundesliga (`ttbl_damen`) integration | Accepted |
+| [0016](0016-ttbl-integration-and-glicko2-rd-decay.md) | TTBL integration, multi-grain Glicko-2, and 30-day RD inactivity decay | Accepted (extended by 0017, 0018) |
+| [0017](0017-ttbl-damen-integration.md) | German Women's Bundesliga (`ttbl_damen`) integration | Accepted (extended by 0018) |
 | [0018](0018-tleague-integration.md) | Japan Nojima T.League (`tleague`) integration | Accepted |

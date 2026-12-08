@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (November 2026). Supersedes ADR 0007.
+Accepted (November 2026). Supersedes ADR 0007. Extended by ADR 0015 (adds `analytics`), ADR 0016, ADR 0017, and ADR 0018.
 
 ## Context
 
@@ -20,7 +20,7 @@ Two control tables also needed a clear home once `ingest` was split by source:
 ## Decision
 
 Organise PostgreSQL schemas and dbt model folders by **`level_source`** (layer first,
-source second), with no bare `ingest` or `analytics` schema:
+source second), with no bare `ingest` schema (a bare `analytics` schema was later added for downstream Python Glicko-2 outputs in ADR 0015):
 
 1. **Raw / landing schemas (`ingest_<source>`)**: `ingest_wtt` owns WTT raw tables,
    narrow `*_unpacked` queue tables, `*_pending` views, and `ingest_wtt.ingest_runs`.

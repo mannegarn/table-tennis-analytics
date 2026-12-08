@@ -7,6 +7,7 @@ with complete point-by-point logs (pooling Best of 5 and Best of 7).
 
 from __future__ import annotations
 
+import math
 from typing import Any, Literal, cast
 
 import polars as pl
@@ -173,10 +174,12 @@ def _table_column_config(metric_view: MetricView) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 st.title("Service Win Rate")
 st.caption(
-    "Point-by-point serve and receive tracking is available for a subset of "
-    "tournaments. This page covers completed senior singles matches with full "
-    "point-by-point logs (Best of 5 and Best of 7 combined), and match counts "
-    "below reflect only those tracked matches."
+    "Point-by-point serve and receive tracking comes from WTT match "
+    "commentary feeds (available for a subset of WTT tournaments; German "
+    "Bundesliga and Japan T.League do not yet feed this page). This page "
+    "covers completed WTT senior singles matches with full point-by-point "
+    "logs (Best of 5 and Best of 7 combined), and match counts below reflect "
+    "only those tracked matches."
 )
 
 if not data_files_exist():
@@ -395,6 +398,35 @@ st.divider()
 # ---------------------------------------------------------------------------
 st.subheader("2. Serve & Receive vs Total Point Win %")
 
+
+def _mean_col(df: pl.DataFrame, col: str) -> float:
+    if df.is_empty():
+        return 0.0
+    val = df[col].mean()
+    if isinstance(val, int | float) and math.isfinite(val):
+        return float(val)
+    return 0.0
+
+
+_sr_10 = sr_df.filter(pl.col("Matches") >= 10)
+_g_serve = kpis.global_serve_win_pct or 0.0
+_g_recv = kpis.global_receive_win_pct or 0.0
+_m_serve = kpis.mens_serve_win_pct or 0.0
+_w_serve = kpis.womens_serve_win_pct or 0.0
+_s_delta = _mean_col(_sr_10, "Serve - Total (pp)")
+_r_delta = _mean_col(_sr_10, "Receive - Total (pp)")
+_gap_all = _mean_col(_sr_10, "Serve - Receive (pp)")
+_gap_men = _mean_col(_sr_10.filter(pl.col("Gender") == "Men"), "Serve - Receive (pp)")
+_gap_women = _mean_col(
+    _sr_10.filter(pl.col("Gender") == "Women"), "Serve - Receive (pp)"
+)
+_gap_def = _mean_col(
+    _sr_10.filter(pl.col("Style") == "Defender"), "Serve - Receive (pp)"
+)
+_gap_att = _mean_col(
+    _sr_10.filter(pl.col("Style") == "Attacker"), "Serve - Receive (pp)"
+)
+
 _render_insight_card(
     [
         (
@@ -404,16 +436,19 @@ _render_insight_card(
         ),
         (
             "<strong>Clear server advantage:</strong> Tour-wide, servers win "
-            "<strong>53.34%</strong> of points vs. <strong>46.66%</strong> on "
-            "receive (Men: <code>53.39%</code>, Women: <code>53.29%</code>). "
+            f"<strong>{_g_serve:.2f}%</strong> of points vs. "
+            f"<strong>{_g_recv:.2f}%</strong> on receive "
+            f"(Men: <code>{_m_serve:.2f}%</code>, Women: "
+            f"<code>{_w_serve:.2f}%</code>). "
             "Among players with 10+ tracked matches, <strong>Serve Win %</strong> "
-            "averages <code>+3.34 pp</code> above Total Point % while "
-            "<strong>Receive Win %</strong> sits <code>&minus;3.34 pp</code> "
-            "below, a <strong>+6.68 pp</strong> serve-over-receive gap "
-            "(<code>+6.86 pp</code> for Men vs. <code>+6.46 pp</code> for "
-            "Women). <strong>Defenders</strong> have a tighter split "
-            "(<code>+5.41 pp</code>) than <strong>Attackers</strong> "
-            "(<code>+6.74 pp</code>)."
+            f"averages <code>{_s_delta:+.2f} pp</code> above Total Point % while "
+            f"<strong>Receive Win %</strong> sits <code>{_r_delta:+.2f} pp</code> "
+            f"below, a <strong>{_gap_all:+.2f} pp</strong> serve-over-receive gap "
+            f"(<code>{_gap_men:+.2f} pp</code> for Men vs. "
+            f"<code>{_gap_women:+.2f} pp</code> for Women). "
+            "<strong>Defenders</strong> have a tighter split "
+            f"(<code>{_gap_def:+.2f} pp</code>) than <strong>Attackers</strong> "
+            f"(<code>{_gap_att:+.2f} pp</code>)."
         ),
         (
             "<strong>Why:</strong> Serving lets a player dictate spin, "
@@ -518,9 +553,12 @@ with st.expander(
     expanded=False,
 ):
     st.markdown(
-        "Point-level counts are pre-aggregated from the curated match commentary "
-        "feed joined to completed, played senior singles matches (excluding "
-        "walkovers, injuries, retirements, and defaults) during snapshot export:"
+        "Point-level counts are pre-aggregated from the curated **WTT** match "
+        "commentary feed (`marts.fct_match_commentary_wtt`) joined to "
+        "completed, played WTT senior singles matches (excluding walkovers, "
+        "injuries, retirements, and defaults) during snapshot export. Domestic "
+        "leagues (TTBL, 1. Bundesliga Damen, and Japan T.League) are not yet "
+        "included on this page:"
     )
     st.markdown(
         "1. **Action types parsed (`PT`, `SSR`, `DPT`):**\n"

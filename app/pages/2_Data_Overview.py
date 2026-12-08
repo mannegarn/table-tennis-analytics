@@ -335,6 +335,11 @@ with st.expander("Methodology & Data Notes", expanded=False):
         "(including historical ITTF archive entries back to 1926 and scheduled "
         "events into 2027), while detailed senior singles match records start "
         "from 2021 onward.\n"
+        "- **Other match formats:** The `Other` bar combines non-standard "
+        "formats such as Japan T.League Best-of-1 Victory Matches (deciding "
+        "match 5 at `2-2`) and fixed-game formats (such as World Cup group "
+        "matches). Victory Matches are kept in the catalog but excluded from "
+        "Glicko-2 ratings and Win Rates.\n"
         "- **Player age privacy:** Ages reflect each player's age at snapshot "
         "export time; raw dates of birth are not exported."
     )

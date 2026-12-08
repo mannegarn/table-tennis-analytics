@@ -21,7 +21,7 @@ Split the responsibility cleanly:
    `events_unpacked`, `match_entries_unpacked`, and `match_details_players_unpacked`.
    Sources whose pending views read `*_raw` directly (`event_sponsors_raw`,
    `match_commentary_raw`, `player_details_raw`) have no `_unpacked` table in `ingest_wtt`.
-2. **dbt staging (`staging_wtt.stg_*`, materialized as `table`)** owns the full analytical
+2. **dbt staging (`staging_wtt.stg_*`, materialized as `table` by default; `view` for large play-by-play logs such as `stg_match_commentary`)** owns the full analytical
    JSONB unpack: turning raw JSON into every column needed downstream, properly typed and
    trimmed, one-to-one with its source, and guarded by `not_null` and uniqueness tests.
 
@@ -38,6 +38,6 @@ Split the responsibility cleanly:
 
 **Negative**
 
-- `dbt staging` models that unpack JSONB are materialized as `table`s rather than `view`s.
+- Most `dbt staging` models that unpack JSONB are materialized as `table`s rather than `view`s (large play-by-play logs like `stg_match_commentary` and `stg_ttbl__scoring_updates` override to `view` so they do not duplicate multi-GB raw data).
 - Protection against upstream key renames shifts from `ingest` `NOT NULL` constraints to
   dbt schema tests (`not_null`, `unique`, `accepted_values`).
