@@ -136,6 +136,120 @@ def test_point_to_set_win_prob_properties() -> None:
     assert p_set > 0.55
     assert point_to_set_win_prob(0.45) == pytest.approx(1.0 - p_set)
 
+    # T.League sudden death and 6-6 decider flatten set win probabilities vs standard
+    p_sd = point_to_set_win_prob(0.55, margin=1, sudden_death_point=11)
+    p_dec = point_to_set_win_prob(
+        0.55, margin=1, starting_points=6, sudden_death_point=11
+    )
+    assert 0.55 < p_dec < p_sd < p_set
+
+
+def test_tleague_rule_aware_binomial_evaluation() -> None:
+    import math
+
+    from app.lib.binomial_eval import binomial_match_win_prob, exact_score_prob
+
+    p_reg = point_to_set_win_prob(0.58, margin=1, sudden_death_point=11)
+    # T.League Game 5 starts at 6-6 and is played win-by-2 (no 10-10 sudden death).
+    p_dec = point_to_set_win_prob(
+        0.58, margin=2, starting_points=6, sudden_death_point=None
+    )
+    # All 6 exact Bo5 scorelines sum to 1.0 even when decider has distinct probability
+    all_probs = [
+        exact_score_prob(p_reg, 3, g2, 5, p_decider_set=p_dec) for g2 in range(3)
+    ] + [exact_score_prob(p_reg, g1, 3, 5, p_decider_set=p_dec) for g1 in range(3)]
+    assert sum(all_probs) == pytest.approx(1.0, abs=1e-12)
+    assert binomial_match_win_prob(p_reg, 5, p_decider_set=p_dec) == pytest.approx(
+        sum(all_probs[:3]), abs=1e-12
+    )
+    # Shorter 6-6 decider reduces favorite match win prob vs standard Bo5
+    assert binomial_match_win_prob(
+        p_reg, 5, p_decider_set=p_dec
+    ) < binomial_match_win_prob(p_reg, 5)
+
+    # Match 103 in _sample_matches is a 2-3 Bo5 (decider played, p1_expected=0.38).
+    tl_reg_matches = _sample_matches().with_columns(
+        pl.lit("tleague").alias("source_system"),
+        pl.lit(11).alias("max_points_per_game"),
+        pl.lit(1).alias("advantage_per_game"),
+        pl.lit(11).alias("sudden_death_point"),
+    )
+    tl_playoff_matches = _sample_matches().with_columns(
+        pl.lit("tleague").alias("source_system"),
+        pl.lit(11).alias("max_points_per_game"),
+        pl.lit(2).alias("advantage_per_game"),
+        pl.lit(99).alias("sudden_death_point"),
+    )
+    null_cfg_matches = _sample_matches().with_columns(
+        pl.lit("wtt").alias("source_system"),
+        pl.lit(None, dtype=pl.Int64).alias("max_points_per_game"),
+        pl.lit(0).alias("advantage_per_game"),
+        pl.lit(None, dtype=pl.Int64).alias("sudden_death_point"),
+    )
+
+    res_std = evaluate_point_vs_match_accuracy(
+        _sample_point_ratings(),
+        _sample_match_ratings(),
+        _sample_matches(),
+        gender="women",
+        best_of_filter=5,
+        min_prior_matches=1,
+    )
+    res_null = evaluate_point_vs_match_accuracy(
+        _sample_point_ratings(),
+        _sample_match_ratings(),
+        null_cfg_matches,
+        gender="women",
+        best_of_filter=5,
+        min_prior_matches=1,
+    )
+    res_tl_reg = evaluate_point_vs_match_accuracy(
+        _sample_point_ratings(),
+        _sample_match_ratings(),
+        tl_reg_matches,
+        gender="women",
+        best_of_filter=5,
+        min_prior_matches=1,
+    )
+    res_tl_po = evaluate_point_vs_match_accuracy(
+        _sample_point_ratings(),
+        _sample_match_ratings(),
+        tl_playoff_matches,
+        gender="women",
+        best_of_filter=5,
+        min_prior_matches=1,
+    )
+    assert res_std.overall is not None
+    assert res_null.overall is not None
+    assert res_tl_reg.overall is not None
+    assert res_tl_po.overall is not None
+    # NULL / 0 scoring config falls back cleanly to standard 11-pt win-by-2
+    assert res_null.overall.point_match_log_loss == pytest.approx(
+        res_std.overall.point_match_log_loss
+    )
+    # T.League Playoff (win-by-2 Games 1-4 + 6-6 Game 5) differs from both WTT and Reg
+    assert res_tl_po.overall.point_match_log_loss != pytest.approx(
+        res_std.overall.point_match_log_loss
+    )
+    assert res_tl_reg.overall.point_match_log_loss != pytest.approx(
+        res_tl_po.overall.point_match_log_loss
+    )
+    # Exact set_log_loss split for 2-3 match 103 (y=0, pp=0.38):
+    # 2 wins + 2 losses at p_reg_103, plus 1 decider loss at p_dec_103.
+    p_reg_103 = point_to_set_win_prob(0.38, margin=1, sudden_death_point=11)
+    p_dec_103 = point_to_set_win_prob(
+        0.38, margin=2, starting_points=6, sudden_death_point=None
+    )
+    expected_set_ll = (
+        -(
+            2 * math.log(p_reg_103)
+            + 2 * math.log(1.0 - p_reg_103)
+            + math.log(1.0 - p_dec_103)
+        )
+        / 5.0
+    )
+    assert res_tl_reg.overall.set_log_loss == pytest.approx(expected_set_ll, abs=1e-9)
+
 
 def test_build_point_glicko_leaderboard_and_time_travel() -> None:
     lb = build_point_glicko_leaderboard(

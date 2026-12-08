@@ -21,7 +21,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import numpy as np
 import polars as pl
 
 from tt_stats.core.config import Settings, get_settings, project_root
@@ -133,6 +132,9 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
             match_format,
             best_of,
             scheduled_games,
+            max_points_per_game,
+            advantage_per_game,
+            sudden_death_point,
             result_type,
             is_default_result,
             is_rating_eligible,
@@ -154,9 +156,13 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
             game_number,
             p1_points,
             p2_points,
+            starting_points,
+            p1_points_played,
+            p2_points_played,
             point_margin,
             winner_side,
-            is_valid_game_score
+            is_valid_game_score,
+            is_rating_eligible
         FROM marts.fct_senior_singles_games
         ORDER BY
             match_sk ASC,
@@ -291,6 +297,62 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
             match_sk ASC
         """,
     ),
+    ExportQuery(
+        filename="player_serve_receive_stats.parquet",
+        sql="""
+        WITH player_source_totals AS (
+            SELECT
+                p.player_sk,
+                p.source_system,
+                COUNT(DISTINCT p.match_sk)::bigint AS matches,
+                SUM(p.points_played)::bigint AS points_played,
+                SUM(p.points_won)::bigint AS points_won,
+                SUM(p.points_lost)::bigint AS points_lost,
+                SUM(p.serve_points)::bigint AS serve_points,
+                SUM(p.serve_won)::bigint AS serve_won,
+                SUM(p.serve_lost)::bigint AS serve_lost,
+                SUM(p.receive_points)::bigint AS receive_points,
+                SUM(p.receive_won)::bigint AS receive_won,
+                SUM(p.receive_lost)::bigint AS receive_lost
+            FROM marts.fct_player_match_point_stats AS p
+            WHERE p.is_rating_eligible
+            GROUP BY
+                p.player_sk,
+                p.source_system
+        )
+        SELECT
+            t.player_sk,
+            t.source_system,
+            COALESCE(dp.player_name, 'Unknown Player') AS "Player",
+            COALESCE(dp.organization_code, '') AS "Organization",
+            CASE
+                WHEN dp.gender = 'M' THEN 'Men'
+                WHEN dp.gender = 'F' THEN 'Women'
+                ELSE 'Unknown'
+            END AS "Gender",
+            COALESCE(NULLIF(BTRIM(dp.style), ''), 'Unknown') AS "Style",
+            COALESCE(NULLIF(BTRIM(dp.grip), ''), 'Unknown') AS "Grip",
+            COALESCE(NULLIF(BTRIM(dp.hand), ''), 'Unknown') AS "Hand",
+            t.matches AS "Matches",
+            t.points_played AS "Points Played",
+            t.points_won AS "Points Won",
+            t.points_lost AS "Points Lost",
+            t.serve_points AS "Serve Points",
+            t.serve_won AS "Serve Won",
+            t.serve_lost AS "Serve Lost",
+            t.receive_points AS "Receive Points",
+            t.receive_won AS "Receive Won",
+            t.receive_lost AS "Receive Lost"
+        FROM player_source_totals AS t
+        INNER JOIN marts.dim_players AS dp
+            ON t.player_sk = dp.player_sk
+        ORDER BY
+            t.matches DESC,
+            t.points_played DESC,
+            t.player_sk ASC,
+            t.source_system ASC
+        """,
+    ),
 )
 
 
@@ -322,284 +384,6 @@ LIMIT 1
 """
 
 SERVE_RECEIVE_FILENAME = "player_serve_receive_stats.parquet"
-
-COMMENTARY_EVENTS_SQL = """
-WITH match_players AS (
-    SELECT
-        m.match_sk,
-        m.p1_player_sk,
-        m.p2_player_sk,
-        UPPER(TRIM(p1.player_family_name || ' ' || p1.player_given_name)) AS p1_fg,
-        UPPER(TRIM(p2.player_family_name || ' ' || p2.player_given_name)) AS p2_fg
-    FROM marts.fct_senior_singles_matches AS m
-    INNER JOIN marts.dim_players AS p1
-        ON m.p1_player_sk = p1.player_sk
-    INNER JOIN marts.dim_players AS p2
-        ON m.p2_player_sk = p2.player_sk
-    WHERE
-        m.has_result
-        AND NOT m.is_default_result
-        AND m.result_type = 'played'
-        AND m.p1_player_sk IS NOT NULL
-        AND m.p2_player_sk IS NOT NULL
-),
-
-events AS (
-    SELECT
-        c.match_sk,
-        c.sequence_number,
-        c.action_type,
-        mp.p1_player_sk,
-        mp.p2_player_sk,
-        mp.p1_fg,
-        mp.p2_fg,
-        CASE
-            WHEN c.action_type = 'PT' THEN
-                UPPER(TRIM(SUBSTRING(c.commentary_text FROM '^Point won by ([^,]+),')))
-            WHEN c.action_type = 'SSR' THEN
-                UPPER(
-                    TRIM(
-                        SUBSTRING(
-                            c.commentary_text FROM '^Service change: (.+) to serve$'
-                        )
-                    )
-                )
-        END AS actor_name
-    FROM marts.fct_match_commentary_wtt AS c
-    INNER JOIN match_players AS mp
-        ON c.match_sk = mp.match_sk
-    WHERE c.action_type IN ('PT', 'SSR', 'DPT')
-),
-
-tagged AS (
-    SELECT
-        match_sk,
-        sequence_number,
-        action_type,
-        p1_player_sk,
-        p2_player_sk,
-        CASE
-            WHEN actor_name IS NULL THEN NULL
-            WHEN actor_name = 'UNKNOWN PLAYER' THEN 0
-            WHEN actor_name = p1_fg THEN 1
-            WHEN actor_name = p2_fg THEN 2
-            ELSE -1
-        END AS raw_side
-    FROM events
-),
-
-match_flags AS (
-    SELECT
-        match_sk,
-        BOOL_OR(raw_side = 1) AS has_p1,
-        BOOL_OR(raw_side = 2) AS has_p2,
-        BOOL_OR(raw_side IS NULL AND action_type = 'PT') AS has_null_pt
-    FROM tagged
-    GROUP BY match_sk
-)
-
-SELECT
-    t.match_sk,
-    t.sequence_number,
-    t.action_type,
-    t.p1_player_sk,
-    t.p2_player_sk,
-    CASE
-        WHEN t.raw_side IN (0, 1, 2) THEN t.raw_side
-        WHEN t.raw_side = -1 AND mf.has_p1 AND NOT mf.has_p2 THEN 2
-        WHEN t.raw_side = -1 AND mf.has_p2 AND NOT mf.has_p1 THEN 1
-        ELSE t.raw_side
-    END AS actor_side
-FROM tagged AS t
-INNER JOIN match_flags AS mf
-    ON t.match_sk = mf.match_sk
-WHERE NOT mf.has_null_pt
-ORDER BY t.match_sk, t.sequence_number
-"""
-
-COMMENTARY_EVENT_SCHEMA: dict[str, pl.DataType] = {
-    "match_sk": pl.Int64(),
-    "sequence_number": pl.Int32(),
-    "action_type": pl.String(),
-    "p1_player_sk": pl.Int64(),
-    "p2_player_sk": pl.Int64(),
-    "actor_side": pl.Int8(),
-}
-
-
-def resolve_commentary_points(events: pl.DataFrame) -> pl.DataFrame:
-    """Resolve server/receiver per point and cancel DPT-deleted points per match.
-
-    Walks ``PT``, ``SSR``, and ``DPT`` commentary rows ordered by
-    ``(match_sk, sequence_number)``, infers the opening server before the first
-    ``SSR`` (accounting for ``UNKNOWN PLAYER`` toggles), flips service on
-    subsequent ``SSR`` events, and pops deleted points on ``DPT``.
-    """
-    if events.is_empty():
-        return pl.DataFrame(
-            schema={
-                "match_sk": pl.Int64(),
-                "p1_player_sk": pl.Int64(),
-                "p2_player_sk": pl.Int64(),
-                "actor_side": pl.Int8(),
-                "server_side": pl.Int8(),
-            }
-        )
-
-    ordered = events.sort(["match_sk", "sequence_number"])
-    m_arr = ordered["match_sk"].to_numpy()
-    at_arr = ordered["action_type"].to_numpy()
-    side_arr = ordered["actor_side"].fill_null(-99).to_numpy()
-
-    n = len(m_arr)
-    keep_pt = np.zeros(n, dtype=bool)
-    server_arr = np.zeros(n, dtype=np.int8)
-
-    i = 0
-    while i < n:
-        j = i
-        ms = m_arr[i]
-        while j < n and m_arr[j] == ms:
-            j += 1
-
-        # Infer opening server before first SSR (many matches log PT before first SSR).
-        cur_server = 0
-        unknown_ssr_before = 0
-        for k in range(i, j):
-            if at_arr[k] == "SSR":
-                s_val = int(side_arr[k])
-                if s_val in (1, 2):
-                    cur_server = (3 - s_val) if (unknown_ssr_before % 2 == 0) else s_val
-                    break
-                unknown_ssr_before += 1
-
-        if cur_server != 0:
-            pt_stack: list[int] = []
-            for k in range(i, j):
-                act = at_arr[k]
-                if act == "SSR":
-                    s_val = int(side_arr[k])
-                    cur_server = s_val if s_val in (1, 2) else (3 - cur_server)
-                elif act == "PT":
-                    s_val = int(side_arr[k])
-                    if s_val in (1, 2):
-                        server_arr[k] = cur_server
-                        keep_pt[k] = True
-                        pt_stack.append(k)
-                elif act == "DPT" and pt_stack:
-                    keep_pt[pt_stack.pop()] = False
-        i = j
-
-    return (
-        ordered.with_columns(
-            pl.Series("server_side", server_arr),
-            pl.Series("keep_pt", keep_pt),
-        )
-        .filter(pl.col("keep_pt"))
-        .select("match_sk", "p1_player_sk", "p2_player_sk", "actor_side", "server_side")
-    )
-
-
-def _clean_profile_attr(col_name: str, alias: str) -> pl.Expr:
-    cleaned = pl.col(col_name).cast(pl.String).str.strip_chars()
-    return (
-        pl.when(cleaned.is_null() | (cleaned == ""))
-        .then(pl.lit("Unknown"))
-        .otherwise(cleaned)
-        .alias(alias)
-    )
-
-
-def build_player_serve_receive_stats(
-    events: pl.DataFrame,
-    players: pl.DataFrame,
-) -> pl.DataFrame:
-    """Aggregate commentary-level point outcomes into per-player serve/receive stats."""
-    pts = resolve_commentary_points(events)
-    if pts.is_empty():
-        return pl.DataFrame()
-
-    p1_pts = pts.select(
-        pl.col("match_sk"),
-        pl.col("p1_player_sk").alias("player_sk"),
-        (pl.col("actor_side") == 1).cast(pl.UInt32).alias("won"),
-        (pl.col("server_side") == 1).cast(pl.UInt32).alias("served"),
-        ((pl.col("server_side") == 1) & (pl.col("actor_side") == 1))
-        .cast(pl.UInt32)
-        .alias("serve_won"),
-        (pl.col("server_side") == 2).cast(pl.UInt32).alias("received"),
-        ((pl.col("server_side") == 2) & (pl.col("actor_side") == 1))
-        .cast(pl.UInt32)
-        .alias("receive_won"),
-    )
-    p2_pts = pts.select(
-        pl.col("match_sk"),
-        pl.col("p2_player_sk").alias("player_sk"),
-        (pl.col("actor_side") == 2).cast(pl.UInt32).alias("won"),
-        (pl.col("server_side") == 2).cast(pl.UInt32).alias("served"),
-        ((pl.col("server_side") == 2) & (pl.col("actor_side") == 2))
-        .cast(pl.UInt32)
-        .alias("serve_won"),
-        (pl.col("server_side") == 1).cast(pl.UInt32).alias("received"),
-        ((pl.col("server_side") == 1) & (pl.col("actor_side") == 2))
-        .cast(pl.UInt32)
-        .alias("receive_won"),
-    )
-
-    norm_players = players.select(
-        pl.col("player_sk").cast(pl.Int64),
-        pl.col("player_name").fill_null("Unknown Player").alias("Player"),
-        pl.col("organization_code").fill_null("").alias("Organization"),
-        pl.when(pl.col("gender") == "M")
-        .then(pl.lit("Men"))
-        .when(pl.col("gender") == "F")
-        .then(pl.lit("Women"))
-        .otherwise(pl.lit("Unknown"))
-        .alias("Gender"),
-        _clean_profile_attr("style", "Style"),
-        _clean_profile_attr("grip", "Grip"),
-        _clean_profile_attr("hand", "Hand"),
-    )
-
-    return (
-        pl.concat([p1_pts, p2_pts])
-        .group_by("player_sk")
-        .agg(
-            pl.col("match_sk").n_unique().cast(pl.Int64).alias("Matches"),
-            pl.len().cast(pl.Int64).alias("Points Played"),
-            pl.col("won").sum().cast(pl.Int64).alias("Points Won"),
-            pl.col("served").sum().cast(pl.Int64).alias("Serve Points"),
-            pl.col("serve_won").sum().cast(pl.Int64).alias("Serve Won"),
-            pl.col("received").sum().cast(pl.Int64).alias("Receive Points"),
-            pl.col("receive_won").sum().cast(pl.Int64).alias("Receive Won"),
-        )
-        .with_columns(
-            (pl.col("Points Played") - pl.col("Points Won")).alias("Points Lost"),
-            (pl.col("Serve Points") - pl.col("Serve Won")).alias("Serve Lost"),
-            (pl.col("Receive Points") - pl.col("Receive Won")).alias("Receive Lost"),
-        )
-        .join(norm_players, on="player_sk", how="inner")
-        .select(
-            "player_sk",
-            "Player",
-            "Organization",
-            "Gender",
-            "Style",
-            "Grip",
-            "Hand",
-            "Matches",
-            "Points Played",
-            "Points Won",
-            "Points Lost",
-            "Serve Points",
-            "Serve Won",
-            "Serve Lost",
-            "Receive Points",
-            "Receive Won",
-            "Receive Lost",
-        )
-        .sort(["Matches", "Points Played", "player_sk"], descending=[True, True, False])
-    )
 
 
 def _format_utc(ts: datetime | None) -> str | None:
@@ -646,7 +430,6 @@ def export_all(settings: Settings, output_dir: Path | None = None) -> dict[str, 
         staged_files: list[Path] = []
 
         with get_connection(settings=settings) as conn:
-            exported_frames: dict[str, pl.DataFrame] = {}
             for item in EXPORT_QUERIES:
                 rows = conn.execute(item.sql).fetchall()
                 if not rows:
@@ -660,7 +443,6 @@ def export_all(settings: Settings, output_dir: Path | None = None) -> dict[str, 
                         f"Export query for {item.filename} produced an empty frame; "
                         "aborting export"
                     )
-                exported_frames[item.filename] = df
                 staged_path = staging_dir / item.filename
                 df.write_parquet(staged_path, compression="zstd")
                 staged_files.append(staged_path)
@@ -674,38 +456,6 @@ def export_all(settings: Settings, output_dir: Path | None = None) -> dict[str, 
                         "size_kb": round(size_kb, 1),
                     },
                 )
-
-            commentary_rows = conn.execute(COMMENTARY_EVENTS_SQL).fetchall()
-            if not commentary_rows:
-                raise RuntimeError(
-                    f"Export query for {SERVE_RECEIVE_FILENAME} returned 0 rows; "
-                    "aborting export"
-                )
-            commentary_events = pl.DataFrame(
-                commentary_rows,
-                schema=COMMENTARY_EVENT_SCHEMA,
-            )
-            sr_df = build_player_serve_receive_stats(
-                commentary_events,
-                exported_frames["dim_players.parquet"],
-            )
-            if sr_df.is_empty() or sr_df.width == 0:
-                raise RuntimeError(
-                    f"Export aggregation for {SERVE_RECEIVE_FILENAME} produced an "
-                    "empty frame; aborting export"
-                )
-            sr_staged_path = staging_dir / SERVE_RECEIVE_FILENAME
-            sr_df.write_parquet(sr_staged_path, compression="zstd")
-            staged_files.append(sr_staged_path)
-            counts[SERVE_RECEIVE_FILENAME] = sr_df.height
-            logger.info(
-                "app_snapshot_exported",
-                extra={
-                    "snapshot_filename": SERVE_RECEIVE_FILENAME,
-                    "rows": sr_df.height,
-                    "size_kb": round(sr_staged_path.stat().st_size / 1024, 1),
-                },
-            )
 
             marts_built_at = _fetch_marts_built_at(conn)
             last_collected_row = conn.execute(LAST_COLLECTED_SQL).fetchone()

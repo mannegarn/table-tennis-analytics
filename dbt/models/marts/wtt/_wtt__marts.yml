@@ -640,6 +640,22 @@ models:
         description: Points scored by competitor 2 in this game.
         data_tests:
           - not_null
+      - name: starting_points
+        description: Starting score per side for this game (0 for WTT).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0]
+                quote: false
+      - name: p1_points_played
+        description: Actual points won by competitor 1 in this game (equals p1_points for WTT).
+        data_tests:
+          - not_null
+      - name: p2_points_played
+        description: Actual points won by competitor 2 in this game (equals p2_points for WTT).
+        data_tests:
+          - not_null
       - name: point_margin
         description: Unsigned absolute point margin abs(p1_points - p2_points).
         data_tests:
@@ -653,5 +669,52 @@ models:
                 quote: false
       - name: is_valid_game_score
         description: True when the game obeys table-tennis scoring rules.
+        data_tests:
+          - not_null
+      - name: is_rating_eligible
+        description: True when the parent match is eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null
+
+  - name: wtt__fct_player_match_point_stats
+    description: >
+      Per-player, per-match serve and receive point totals for played WTT senior
+      singles matches with commentary (2 rows per tracked match), resolved from
+      wtt__fct_match_commentary with PT/SSR/DPT parsing, opening-server
+      inference, and LIFO DPT cancellation. Incremental at match_sk grain.
+    columns:
+      - name: match_sk
+        description: Foreign key to wtt__fct_senior_singles_matches.match_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('wtt__fct_senior_singles_matches')
+                field: match_sk
+      - name: player_sk
+        description: Foreign key to wtt__dim_players.player_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('wtt__dim_players')
+                field: player_sk
+      - name: source_system
+        description: Constant source identifier ('wtt').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["wtt"]
+      - name: player_side
+        description: Side in the match (1 = p1, 2 = p2).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: is_point_log_complete
+        description: True when resolved commentary point count matches fct_senior_singles_matches points_won_p1 + points_won_p2.
         data_tests:
           - not_null

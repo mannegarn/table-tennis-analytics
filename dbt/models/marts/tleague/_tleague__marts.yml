@@ -132,7 +132,12 @@ models:
           - not_null
 
   - name: tleague__fct_senior_singles_games
-    description: Clean Japan T.League senior singles per-game fact table (official scoreboard points).
+    description: >
+      Clean Japan T.League senior singles per-game fact table retaining official
+      scoreboard points in p1_points/p2_points alongside starting_points (6 on
+      6-6 deciding games), actual p1_points_played/p2_points_played, and
+      parent is_rating_eligible (false for Victory Matches and Tie 400 handicap
+      rows).
     columns:
       - name: match_sk
         description: Foreign key to marts_tleague.fct_senior_singles_matches.match_sk.
@@ -152,5 +157,76 @@ models:
           - not_null
       - name: p2_points
         description: Official scoreboard points for competitor 2.
+        data_tests:
+          - not_null
+      - name: starting_points
+        description: Starting score per side for this game (6 on T.League 6-6 deciders, 0 otherwise).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0, 6]
+                quote: false
+      - name: p1_points_played
+        description: Actual points won by competitor 1 (p1_points minus starting_points).
+        data_tests:
+          - not_null
+      - name: p2_points_played
+        description: Actual points won by competitor 2 (p2_points minus starting_points).
+        data_tests:
+          - not_null
+      - name: is_rating_eligible
+        description: True when the parent match is eligible for Glicko-2 ratings (excludes Victory Matches and Tie 400 handicap rows).
+        data_tests:
+          - not_null
+
+  - name: tleague__fct_player_match_point_stats
+    description: >
+      Per-player, per-match serve and receive point totals for played Japan
+      T.League senior singles matches (2 rows per tracked match), aggregated
+      from stg_tleague__rallies with explicit has_6_6_decider and
+      has_sudden_death_11_10 rule flags.
+    columns:
+      - name: match_sk
+        description: Foreign key to tleague__fct_senior_singles_matches.match_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('tleague__fct_senior_singles_matches')
+                field: match_sk
+      - name: player_sk
+        description: Foreign key to tleague__dim_players.player_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('tleague__dim_players')
+                field: player_sk
+      - name: source_system
+        description: Constant source identifier ('tleague').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["tleague"]
+      - name: player_side
+        description: Side in the match (1 = Home/p1, 2 = Away/p2).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: has_6_6_decider
+        description: True when the match included a 6-6 deciding game.
+        data_tests:
+          - not_null
+      - name: has_sudden_death_11_10
+        description: True when played under T.League regular-season 10-10 sudden death.
+        data_tests:
+          - not_null
+      - name: is_point_log_complete
+        description: True when tracked rally total equals fct_senior_singles_matches points_won_p1 + points_won_p2.
         data_tests:
           - not_null

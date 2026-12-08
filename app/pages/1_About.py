@@ -75,7 +75,10 @@ if data_files_exist():
     m2.metric(
         "Point-by-Point Plays",
         f"{insights.commentary_points:,}",
-        help=f"Parsed across {insights.commentary_matches:,} commentary matches.",
+        help=(
+            f"Parsed across {insights.commentary_matches:,} point-tracked matches "
+            "(WTT, TTBL, and T.League)."
+        ),
     )
     m3.metric(
         "Senior Players",

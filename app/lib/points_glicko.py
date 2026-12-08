@@ -108,10 +108,25 @@ class PointAccuracyEvaluationResult:
     score_dist_df: pl.DataFrame
 
 
-def point_to_set_win_prob(p_point: float) -> float:
-    """Convert single-point win probability into 11-point win-by-2 set probability."""
+def point_to_set_win_prob(
+    p_point: float,
+    *,
+    target: int = 11,
+    margin: int = 2,
+    starting_points: int = 0,
+    sudden_death_point: int | None = None,
+) -> float:
+    """Convert single-point probability into set probability under match rules."""
     p = min(max(p_point, 0.0), 1.0)
-    return float(win_set_probability(p))
+    return float(
+        win_set_probability(
+            p,
+            target=target,
+            margin=margin,
+            starting_points=starting_points,
+            sudden_death_point=sudden_death_point,
+        )
+    )
 
 
 def build_point_glicko_leaderboard(
@@ -275,6 +290,7 @@ class _PointEvalRow:
     winner_side: int
     point_p1_prob: float
     p1_set_prob: float
+    p1_decider_set_prob: float
     match_p1_prob: float
 
 
@@ -308,7 +324,8 @@ def _compute_metrics_for_rows(
 
         p_pt = clip_prob(row.point_p1_prob)
         p_set = clip_prob(row.p1_set_prob)
-        p_pt_match = clip_prob(binomial_match_win_prob(p_set, bo))
+        p_dec = clip_prob(row.p1_decider_set_prob)
+        p_pt_match = clip_prob(binomial_match_win_prob(p_set, bo, p_decider_set=p_dec))
         p_match_glicko = clip_prob(row.match_p1_prob)
 
         point_match_ll += -(
@@ -328,8 +345,17 @@ def _compute_metrics_for_rows(
         n_pts += pt1 + pt2
         n_sets += g1 + g2
         point_ll += -(pt1 * math.log(p_pt) + pt2 * math.log(1.0 - p_pt))
-        set_ll += -(g1 * math.log(p_set) + g2 * math.log(1.0 - p_set))
-        p_exact = clip_prob(exact_score_prob(p_set, g1, g2, bo))
+        if g1 + g2 == bo:
+            k_minus_1 = bo // 2
+            set_ll += -(
+                k_minus_1 * math.log(p_set)
+                + k_minus_1 * math.log(1.0 - p_set)
+                + y * math.log(p_dec)
+                + (1.0 - y) * math.log(1.0 - p_dec)
+            )
+        else:
+            set_ll += -(g1 * math.log(p_set) + g2 * math.log(1.0 - p_set))
+        p_exact = clip_prob(exact_score_prob(p_set, g1, g2, bo, p_decider_set=p_dec))
         exact_score_ll += -math.log(p_exact)
 
     return PointFormatAccuracyMetrics(
@@ -379,6 +405,34 @@ def evaluate_point_vs_match_accuracy(
         pl.col("p2_prior_matches").cast(pl.Int64),
     )
 
+    match_select_exprs: list[pl.Expr] = [
+        pl.col("match_sk").cast(pl.Int64),
+        pl.col("best_of").cast(pl.Int64),
+        pl.col("winner_side").cast(pl.Int64),
+        pl.col("games_won_p1").cast(pl.Int64),
+        pl.col("games_won_p2").cast(pl.Int64),
+        (
+            pl.col("source_system").cast(pl.String)
+            if "source_system" in matches.columns
+            else pl.lit(None, dtype=pl.String).alias("source_system")
+        ),
+        (
+            pl.col("max_points_per_game").cast(pl.Int64)
+            if "max_points_per_game" in matches.columns
+            else pl.lit(None, dtype=pl.Int64).alias("max_points_per_game")
+        ),
+        (
+            pl.col("advantage_per_game").cast(pl.Int64)
+            if "advantage_per_game" in matches.columns
+            else pl.lit(None, dtype=pl.Int64).alias("advantage_per_game")
+        ),
+        (
+            pl.col("sudden_death_point").cast(pl.Int64)
+            if "sudden_death_point" in matches.columns
+            else pl.lit(None, dtype=pl.Int64).alias("sudden_death_point")
+        ),
+    ]
+
     joined = (
         with_prior.join(
             scoped_matches_r.select(
@@ -389,13 +443,7 @@ def evaluate_point_vs_match_accuracy(
             how="inner",
         )
         .join(
-            matches.select(
-                pl.col("match_sk").cast(pl.Int64),
-                pl.col("best_of").cast(pl.Int64),
-                pl.col("winner_side").cast(pl.Int64),
-                pl.col("games_won_p1").cast(pl.Int64),
-                pl.col("games_won_p2").cast(pl.Int64),
-            ),
+            matches.select(match_select_exprs),
             on="match_sk",
             how="inner",
         )
@@ -411,29 +459,73 @@ def evaluate_point_vs_match_accuracy(
     if best_of_filter in (5, 7):
         joined = joined.filter(pl.col("best_of") == best_of_filter)
 
-    rows = [
-        _PointEvalRow(
-            best_of=5 if int(bo) == 5 else 7,
-            games_won_p1=int(g1),
-            games_won_p2=int(g2),
-            points_won_p1=int(pt1),
-            points_won_p2=int(pt2),
-            winner_side=int(ws),
-            point_p1_prob=float(pp),
-            p1_set_prob=point_to_set_win_prob(float(pp)),
-            match_p1_prob=float(mp),
+    rows: list[_PointEvalRow] = []
+    for (
+        bo,
+        g1,
+        g2,
+        pt1,
+        pt2,
+        ws,
+        pp,
+        mp,
+        src,
+        max_pts,
+        adv_pts,
+        sd_pt,
+    ) in joined.select(
+        "best_of",
+        "games_won_p1",
+        "games_won_p2",
+        "points_won_p1",
+        "points_won_p2",
+        "winner_side",
+        "point_p1_prob",
+        "match_p1_prob",
+        "source_system",
+        "max_points_per_game",
+        "advantage_per_game",
+        "sudden_death_point",
+    ).iter_rows():
+        bo_fmt: BestOfFormat = 5 if int(bo) == 5 else 7
+        target = int(max_pts) if max_pts is not None and int(max_pts) > 0 else 11
+        margin = int(adv_pts) if adv_pts is not None and int(adv_pts) > 0 else 2
+        sd = int(sd_pt) if sd_pt is not None else None
+        decider_start = 6 if (src == "tleague" and bo_fmt == 5 and target > 6) else 0
+        p_set = point_to_set_win_prob(
+            float(pp),
+            target=target,
+            margin=margin,
+            sudden_death_point=sd,
         )
-        for bo, g1, g2, pt1, pt2, ws, pp, mp in joined.select(
-            "best_of",
-            "games_won_p1",
-            "games_won_p2",
-            "points_won_p1",
-            "points_won_p2",
-            "winner_side",
-            "point_p1_prob",
-            "match_p1_prob",
-        ).iter_rows()
-    ]
+        # All Japan T.League Bo5 Game 5 deciders (both Regular Season and Playoffs)
+        # start at 6-6 and are played win-by-2 with no 10-10 sudden death.
+        p_dec = (
+            point_to_set_win_prob(
+                float(pp),
+                target=target,
+                margin=2,
+                starting_points=decider_start,
+                sudden_death_point=None,
+            )
+            if decider_start > 0
+            else p_set
+        )
+        rows.append(
+            _PointEvalRow(
+                best_of=bo_fmt,
+                games_won_p1=int(g1),
+                games_won_p2=int(g2),
+                points_won_p1=int(pt1),
+                points_won_p2=int(pt2),
+                winner_side=int(ws),
+                point_p1_prob=float(pp),
+                p1_set_prob=p_set,
+                p1_decider_set_prob=p_dec,
+                match_p1_prob=float(mp),
+            )
+        )
+
     shared_items = [
         SetProbEvalItem(
             best_of=r.best_of,
@@ -442,6 +534,7 @@ def evaluate_point_vs_match_accuracy(
             winner_side=r.winner_side,
             p1_set_prob=r.p1_set_prob,
             match_p1_prob=r.match_p1_prob,
+            p1_decider_set_prob=r.p1_decider_set_prob,
         )
         for r in rows
     ]

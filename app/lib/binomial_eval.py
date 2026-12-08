@@ -52,6 +52,7 @@ class SetProbEvalItem:
     winner_side: int
     p1_set_prob: float
     match_p1_prob: float
+    p1_decider_set_prob: float | None = None
 
 
 def clip_prob(prob: float) -> float:
@@ -66,13 +67,17 @@ def implied_decimal_odds(prob: float | None) -> float | None:
     return 1.0 / prob
 
 
-def binomial_match_win_prob(p_set: float, best_of: BestOfFormat) -> float:
-    """Return Bo5/Bo7 match win probability for constant set win prob ``p_set``."""
-    p = min(max(p_set, 0.0), 1.0)
+def binomial_match_win_prob(
+    p_set: float,
+    best_of: BestOfFormat,
+    *,
+    p_decider_set: float | None = None,
+) -> float:
+    """Return Bo5/Bo7 match win probability, optionally with a distinct decider prob."""
     k = best_of // 2 + 1
-    q = 1.0 - p
     return sum(
-        math.comb(k - 1 + losses, losses) * (p**k) * (q**losses) for losses in range(k)
+        exact_score_prob(p_set, k, losses, best_of, p_decider_set=p_decider_set)
+        for losses in range(k)
     )
 
 
@@ -81,14 +86,27 @@ def exact_score_prob(
     g1: int,
     g2: int,
     best_of: BestOfFormat,
+    *,
+    p_decider_set: float | None = None,
 ) -> float:
-    """Return probability of exact final set score ``g1-g2`` in ``best_of``."""
+    """Return probability of exact final set score ``g1-g2`` in ``best_of``.
+
+    When ``p_decider_set`` is provided (for example, a T.League 6-6 Game 5),
+    reaching ``(k - 1, k - 1)`` uses ``p_set`` across the first ``2k - 2``
+    regular sets and the deciding set uses ``p_decider_set``.
+    """
     p = min(max(p_set, 0.0), 1.0)
     q = 1.0 - p
+    pd = min(max(p_decider_set, 0.0), 1.0) if p_decider_set is not None else p
+    qd = 1.0 - pd
     k = best_of // 2 + 1
     if g1 == k and 0 <= g2 < k:
+        if g2 == k - 1:
+            return math.comb(2 * (k - 1), k - 1) * (p ** (k - 1)) * (q ** (k - 1)) * pd
         return math.comb(k - 1 + g2, g2) * (p**k) * (q**g2)
     if g2 == k and 0 <= g1 < k:
+        if g1 == k - 1:
+            return math.comb(2 * (k - 1), k - 1) * (q ** (k - 1)) * (p ** (k - 1)) * qd
         return math.comb(k - 1 + g1, g1) * (q**k) * (p**g1)
     return 0.0
 
@@ -311,7 +329,11 @@ def build_binomial_calibration_frame(
     bins: dict[tuple[str, int], list[tuple[float, float]]] = {}
     for item in items:
         y = 1.0 if item.winner_side == 1 else 0.0
-        p_bin_match = binomial_match_win_prob(item.p1_set_prob, item.best_of)
+        p_bin_match = binomial_match_win_prob(
+            item.p1_set_prob,
+            item.best_of,
+            p_decider_set=item.p1_decider_set_prob,
+        )
         for model_name, prob in (
             (lead_model_name, p_bin_match),
             ("Match Glicko-2", item.match_p1_prob),
@@ -370,8 +392,18 @@ def build_binomial_score_dist_frame(items: Sequence[SetProbEvalItem]) -> pl.Data
         for r in fmt_rows:
             for l_sets in range(k):
                 pred_sums[l_sets] += exact_score_prob(
-                    r.p1_set_prob, k, l_sets, bo
-                ) + exact_score_prob(r.p1_set_prob, l_sets, k, bo)
+                    r.p1_set_prob,
+                    k,
+                    l_sets,
+                    bo,
+                    p_decider_set=r.p1_decider_set_prob,
+                ) + exact_score_prob(
+                    r.p1_set_prob,
+                    l_sets,
+                    k,
+                    bo,
+                    p_decider_set=r.p1_decider_set_prob,
+                )
             win_g = max(r.games_won_p1, r.games_won_p2)
             lose_g = min(r.games_won_p1, r.games_won_p2)
             if win_g == k and 0 <= lose_g < k:

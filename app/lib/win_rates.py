@@ -82,35 +82,66 @@ def win_set_probability(
     *,
     target: int = SET_TARGET,
     margin: int = SET_MARGIN,
+    starting_points: int = 0,
+    sudden_death_point: int | None = None,
 ) -> NDArray[np.float64]:
-    """Return exact set win probability from per-point win probability (with deuce).
+    """Return exact set win probability from per-point win probability.
 
-    A set ends either:
-      1. Straight: reaching ``target`` while the opponent has at most
-         ``target - margin`` points (0..9 for an 11-point set).
-      2. Deuce: both players reach ``target - 1`` (10-10), followed by a
-         win-by-``margin`` geometric race with win probability
-         ``p^margin / (p^margin + (1 - p)^margin)``.
+    Supports standard win-by-``margin`` deuce sets (default 11-point win-by-2),
+    ``6-6`` deciding games (``starting_points=6``), ``10-10`` sudden death
+    (``margin=1`` or ``sudden_death_point=target``), and capped deuce rules
+    (``target < sudden_death_point < 99``).
     """
+    need = target - starting_points
+    if need < 1:
+        msg = (
+            f"target ({target}) must be greater than "
+            f"starting_points ({starting_points})"
+        )
+        raise ValueError(msg)
+    if margin not in (1, 2):
+        msg = f"margin must be 1 or 2, got {margin}"
+        raise ValueError(msg)
+
     p = np.asarray(point_prob, dtype=np.float64)
     q = 1.0 - p
 
+    sd_active = (
+        sudden_death_point is not None
+        and sudden_death_point < 99
+        and sudden_death_point >= target
+    )
+    if margin == 1 or (sd_active and sudden_death_point == target):
+        # First to ``need`` points with sudden death at (need - 1, need - 1).
+        total = np.zeros_like(p, dtype=np.float64)
+        for opp_pts in range(need):
+            total = total + comb(need - 1 + opp_pts, opp_pts) * (p**need) * (q**opp_pts)
+        return np.clip(total, 0.0, 1.0)
+
     straight = np.zeros_like(p, dtype=np.float64)
-    for opp_pts in range(target - margin + 1):
-        straight = straight + comb(target - 1 + opp_pts, opp_pts) * (p**target) * (
+    for opp_pts in range(max(need - margin + 1, 0)):
+        straight = straight + comb(need - 1 + opp_pts, opp_pts) * (p**need) * (
             q**opp_pts
         )
 
-    reach_deuce = comb(2 * (target - 1), target - 1) * ((p * q) ** (target - 1))
-    p_m = p**margin
-    q_m = q**margin
-    denom = p_m + q_m
-    win_deuce = np.divide(
-        p_m,
-        denom,
-        out=np.full_like(p, 0.5, dtype=np.float64),
-        where=denom > 0.0,
-    )
+    reach_deuce = comb(2 * (need - 1), need - 1) * ((p * q) ** (need - 1))
+    if sd_active and sudden_death_point is not None and margin == 2:
+        cap_rounds = sudden_death_point - target
+        tie_round = 2.0 * p * q
+        win_deuce = np.zeros_like(p, dtype=np.float64)
+        for r in range(cap_rounds):
+            win_deuce = win_deuce + (tie_round**r) * (p**2)
+        win_deuce = win_deuce + (tie_round**cap_rounds) * p
+    else:
+        p_m = p**margin
+        q_m = q**margin
+        denom = p_m + q_m
+        win_deuce = np.divide(
+            p_m,
+            denom,
+            out=np.full_like(p, 0.5, dtype=np.float64),
+            where=denom > 0.0,
+        )
     return np.clip(straight + reach_deuce * win_deuce, 0.0, 1.0)
 
 
@@ -314,6 +345,12 @@ def _unpivot_match_set_point_stats(
     6-6 deciding games (Japan T.League) reflect actual points played rather
     than scoreboard totals, falling back to summed game points otherwise.
     """
+    p1_game_pt_col = (
+        "p1_points_played" if "p1_points_played" in games.columns else "p1_points"
+    )
+    p2_game_pt_col = (
+        "p2_points_played" if "p2_points_played" in games.columns else "p2_points"
+    )
     per_match_games = (
         games.filter(pl.col("is_valid_game_score"))
         .group_by("match_sk")
@@ -321,8 +358,8 @@ def _unpivot_match_set_point_stats(
             pl.len().cast(pl.Int64).alias("sets_played"),
             (pl.col("winner_side") == 1).sum().cast(pl.Int64).alias("p1_sets_won"),
             (pl.col("winner_side") == 2).sum().cast(pl.Int64).alias("p2_sets_won"),
-            pl.col("p1_points").sum().cast(pl.Int64).alias("g_p1_points"),
-            pl.col("p2_points").sum().cast(pl.Int64).alias("g_p2_points"),
+            pl.col(p1_game_pt_col).sum().cast(pl.Int64).alias("g_p1_points"),
+            pl.col(p2_game_pt_col).sum().cast(pl.Int64).alias("g_p2_points"),
         )
     )
     has_match_points = {"points_won_p1", "points_won_p2"}.issubset(played.columns)

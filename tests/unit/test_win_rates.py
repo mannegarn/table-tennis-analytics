@@ -48,6 +48,25 @@ def test_binomial_boundary_and_symmetry_invariants() -> None:
     m7_hi = float(binomial_point_to_match_probability(p_hi, 7))
     assert p_hi < s_hi < m5_hi < m7_hi < 1.0
 
+    # Rule-aware set probabilities: standard 11-pt > 10-10 sudden death > 6-6 deciders
+    s_sd = float(win_set_probability(p_hi, margin=1, sudden_death_point=11))
+    s_6_6_po = float(win_set_probability(p_hi, starting_points=6, margin=2))
+    s_6_6_sd = float(
+        win_set_probability(p_hi, starting_points=6, margin=1, sudden_death_point=11)
+    )
+    assert p_hi < s_6_6_sd < s_6_6_po < s_sd < s_hi < 1.0
+    for kwargs in (
+        {"margin": 1, "sudden_death_point": 11},
+        {"starting_points": 6, "margin": 2},
+        {"starting_points": 6, "margin": 1, "sudden_death_point": 11},
+        {"margin": 2, "sudden_death_point": 15},
+    ):
+        vals = win_set_probability(grid, **kwargs)
+        assert vals[0] == pytest.approx(0.0, abs=1e-12)
+        assert vals[3] == pytest.approx(0.5, abs=1e-12)
+        assert vals[-1] == pytest.approx(1.0, abs=1e-12)
+        assert np.allclose(vals + vals[::-1], 1.0, atol=1e-12)
+
 
 def test_binomial_match_probability_rejects_even_best_of() -> None:
     with pytest.raises(ValueError, match="positive odd integer"):

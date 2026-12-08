@@ -1,8 +1,9 @@
 """Service Win Rate Analytics Page.
 
 Showcases player-level Total, Serve, and Receive point win rates from
-``marts.fct_match_commentary_wtt`` across completed, played senior singles matches
-with complete point-by-point logs (pooling Best of 5 and Best of 7).
+``marts.fct_player_match_point_stats`` across completed, rating-eligible senior
+singles matches with point-by-point tracking (WTT commentary, German TTBL Men
+``scoringUpdates``, and Japan T.League rally HTML).
 """
 
 from __future__ import annotations
@@ -20,8 +21,10 @@ from lib.data import (
 )
 from lib.serve_receive import (
     COMPARISON_LABELS,
+    SOURCE_FILTER_OPTIONS,
     MetricView,
     ServeReceiveChartSummary,
+    SourceFilter,
     build_player_table_view,
     build_serve_receive_scatter,
     compute_global_kpis,
@@ -34,10 +37,13 @@ ensure_standalone_shell(load_snapshot_timestamp())
 
 
 @st.cache_data(show_spinner=False)
-def _cached_serve_receive_table(raw_height: int) -> pl.DataFrame:
-    """Enrich and cache per-player serve/receive metrics."""
+def _cached_serve_receive_table(
+    raw_height: int,
+    source: SourceFilter,
+) -> pl.DataFrame:
+    """Enrich and cache per-player serve/receive metrics for a source filter."""
     _ = raw_height
-    return enrich_serve_receive_stats(load_serve_receive_stats())
+    return enrich_serve_receive_stats(load_serve_receive_stats(), source=source)
 
 
 def _render_insight_card(bullets_html: list[str]) -> None:
@@ -92,19 +98,19 @@ def _table_column_config(metric_view: MetricView) -> dict[str, Any]:
             "Matches",
             format="%d",
             width=56 if compact else "small",
-            help="Completed played senior singles matches with full commentary",
+            help="Rating-eligible senior singles matches with point-by-point logs",
         ),
         "Total Won": st.column_config.NumberColumn(
             "Tot W" if compact else "Total Won",
             format="%d",
             width=num_w,
-            help="Total points won across commentary-covered matches",
+            help="Total points won across point-tracked matches",
         ),
         "Total Lost": st.column_config.NumberColumn(
             "Tot L" if compact else "Total Lost",
             format="%d",
             width=num_w,
-            help="Total points lost across commentary-covered matches",
+            help="Total points lost across point-tracked matches",
         ),
         "Total Win %": st.column_config.NumberColumn(
             "Tot %" if compact else "Total Win %",
@@ -174,12 +180,10 @@ def _table_column_config(metric_view: MetricView) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 st.title("Service Win Rate")
 st.caption(
-    "Point-by-point serve and receive tracking comes from WTT match "
-    "commentary feeds (available for a subset of WTT tournaments; German "
-    "Bundesliga and Japan T.League do not yet feed this page). This page "
-    "covers completed WTT senior singles matches with full point-by-point "
-    "logs (Best of 5 and Best of 7 combined), and match counts below reflect "
-    "only those tracked matches."
+    "Point-by-point serve and receive tracking combines WTT match commentary, "
+    "German TTBL Men scoring updates, and Japan T.League rally logs across "
+    "rating-eligible played senior singles matches (Best of 5 and Best of 7 "
+    "combined). German 1. Bundesliga Damen does not publish point-level logs."
 )
 
 if not data_files_exist():
@@ -190,8 +194,31 @@ if not data_files_exist():
     )
     st.stop()
 
+source_filter: SourceFilter = (
+    st.segmented_control(
+        "Source",
+        options=list(SOURCE_FILTER_OPTIONS),
+        default="All",
+        key="sr_source_filter",
+        help="Filter point-level serve/receive stats by competition source.",
+    )
+    or "All"
+)
+
+if source_filter in ("All", "T.League"):
+    st.caption(
+        "T.League rule note: Regular Season matches play 10-10 sudden death "
+        "(11-10 wins) and Game 5 starts at 6-6; Victory Matches (best of 1) "
+        "and Tie 400 handicap matches are excluded."
+    )
+
 raw_sr_df = load_serve_receive_stats()
-sr_df = _cached_serve_receive_table(raw_sr_df.height)
+all_sr_df = _cached_serve_receive_table(raw_sr_df.height, "All")
+sr_df = (
+    all_sr_df
+    if source_filter == "All"
+    else _cached_serve_receive_table(raw_sr_df.height, source_filter)
+)
 kpis = compute_global_kpis(sr_df)
 
 # ---------------------------------------------------------------------------
@@ -257,7 +284,7 @@ st.markdown(
                 <strong>Server advantage:</strong> Because every point has one
                 server and one receiver, tour-wide
                 <strong>Serve Win % + Receive Win % = 100%</strong>. Holding a
-                ~53.3% serve win rate gives servers roughly a <strong>+6.7 pp</strong>
+                ~53.4% serve win rate gives servers roughly a <strong>+6.9 pp</strong>
                 edge over receiving.
             </li>
             <li>
@@ -281,9 +308,9 @@ st.divider()
 # ---------------------------------------------------------------------------
 st.subheader("1. Player Service & Receive Leaderboard")
 
-available_styles = sorted(sr_df["Style"].unique().to_list())
-available_grips = sorted(sr_df["Grip"].unique().to_list())
-available_hands = sorted(sr_df["Hand"].unique().to_list())
+available_styles = sorted(all_sr_df["Style"].unique().to_list())
+available_grips = sorted(all_sr_df["Grip"].unique().to_list())
+available_hands = sorted(all_sr_df["Hand"].unique().to_list())
 
 f1, f2 = st.columns(2)
 with f1:
@@ -399,66 +426,88 @@ st.divider()
 st.subheader("2. Serve & Receive vs Total Point Win %")
 
 
-def _mean_col(df: pl.DataFrame, col: str) -> float:
+def _mean_col(df: pl.DataFrame, col: str) -> float | None:
     if df.is_empty():
-        return 0.0
+        return None
     val = df[col].mean()
     if isinstance(val, int | float) and math.isfinite(val):
         return float(val)
-    return 0.0
+    return None
 
 
 _sr_10 = sr_df.filter(pl.col("Matches") >= 10)
-_g_serve = kpis.global_serve_win_pct or 0.0
-_g_recv = kpis.global_receive_win_pct or 0.0
-_m_serve = kpis.mens_serve_win_pct or 0.0
-_w_serve = kpis.womens_serve_win_pct or 0.0
-_s_delta = _mean_col(_sr_10, "Serve - Total (pp)")
-_r_delta = _mean_col(_sr_10, "Receive - Total (pp)")
-_gap_all = _mean_col(_sr_10, "Serve - Receive (pp)")
-_gap_men = _mean_col(_sr_10.filter(pl.col("Gender") == "Men"), "Serve - Receive (pp)")
-_gap_women = _mean_col(
-    _sr_10.filter(pl.col("Gender") == "Women"), "Serve - Receive (pp)"
-)
-_gap_def = _mean_col(
-    _sr_10.filter(pl.col("Style") == "Defender"), "Serve - Receive (pp)"
-)
-_gap_att = _mean_col(
-    _sr_10.filter(pl.col("Style") == "Attacker"), "Serve - Receive (pp)"
-)
+_insight_bullets: list[str] = [
+    (
+        "<strong>Dashed grey parity line (<code>y = x</code>):</strong> "
+        "Shows where players would sit if serving gave no advantage "
+        "(Serve Win % = Receive Win % = Total Point %)."
+    )
+]
+if kpis.global_serve_win_pct is not None and kpis.global_receive_win_pct is not None:
+    _gender_parts: list[str] = []
+    if kpis.mens_serve_win_pct is not None:
+        _gender_parts.append(f"Men: <code>{kpis.mens_serve_win_pct:.2f}%</code>")
+    if kpis.womens_serve_win_pct is not None:
+        _gender_parts.append(f"Women: <code>{kpis.womens_serve_win_pct:.2f}%</code>")
+    _gender_clause = f" ({', '.join(_gender_parts)})" if _gender_parts else ""
 
-_render_insight_card(
-    [
+    _adv_parts: list[str] = [
         (
-            "<strong>Dashed grey parity line (<code>y = x</code>):</strong> "
-            "Shows where players would sit if serving gave no advantage "
-            "(Serve Win % = Receive Win % = Total Point %)."
-        ),
-        (
-            "<strong>Clear server advantage:</strong> Tour-wide, servers win "
-            f"<strong>{_g_serve:.2f}%</strong> of points vs. "
-            f"<strong>{_g_recv:.2f}%</strong> on receive "
-            f"(Men: <code>{_m_serve:.2f}%</code>, Women: "
-            f"<code>{_w_serve:.2f}%</code>). "
+            "<strong>Clear server advantage:</strong> In this slice, servers win "
+            f"<strong>{kpis.global_serve_win_pct:.2f}%</strong> of points vs. "
+            f"<strong>{kpis.global_receive_win_pct:.2f}%</strong> on receive"
+            f"{_gender_clause}."
+        )
+    ]
+
+    _s_delta = _mean_col(_sr_10, "Serve - Total (pp)")
+    _r_delta = _mean_col(_sr_10, "Receive - Total (pp)")
+    _gap_all = _mean_col(_sr_10, "Serve - Receive (pp)")
+    if _s_delta is not None and _r_delta is not None and _gap_all is not None:
+        _gap_men = _mean_col(
+            _sr_10.filter(pl.col("Gender") == "Men"), "Serve - Receive (pp)"
+        )
+        _gap_women = _mean_col(
+            _sr_10.filter(pl.col("Gender") == "Women"), "Serve - Receive (pp)"
+        )
+        _gap_gender_parts: list[str] = []
+        if _gap_men is not None:
+            _gap_gender_parts.append(f"<code>{_gap_men:+.2f} pp</code> for Men")
+        if _gap_women is not None:
+            _gap_gender_parts.append(f"<code>{_gap_women:+.2f} pp</code> for Women")
+        _gap_gender_clause = (
+            f" ({' vs. '.join(_gap_gender_parts)})" if _gap_gender_parts else ""
+        )
+        _adv_parts.append(
             "Among players with 10+ tracked matches, <strong>Serve Win %</strong> "
             f"averages <code>{_s_delta:+.2f} pp</code> above Total Point % while "
             f"<strong>Receive Win %</strong> sits <code>{_r_delta:+.2f} pp</code> "
-            f"below, a <strong>{_gap_all:+.2f} pp</strong> serve-over-receive gap "
-            f"(<code>{_gap_men:+.2f} pp</code> for Men vs. "
-            f"<code>{_gap_women:+.2f} pp</code> for Women). "
+            f"below, a <strong>{_gap_all:+.2f} pp</strong> serve-over-receive gap"
+            f"{_gap_gender_clause}."
+        )
+
+    _gap_def = _mean_col(
+        _sr_10.filter(pl.col("Style") == "Defender"), "Serve - Receive (pp)"
+    )
+    _gap_att = _mean_col(
+        _sr_10.filter(pl.col("Style") == "Attacker"), "Serve - Receive (pp)"
+    )
+    if _gap_def is not None and _gap_att is not None:
+        _adv_parts.append(
             "<strong>Defenders</strong> have a tighter split "
             f"(<code>{_gap_def:+.2f} pp</code>) than <strong>Attackers</strong> "
             f"(<code>{_gap_att:+.2f} pp</code>)."
-        ),
-        (
-            "<strong>Why:</strong> Serving lets a player dictate spin, "
-            "placement, and length to set up an aggressive third-ball attack, "
-            "especially in the men's game. Defenders rely less on quick "
-            "third-ball winners and neutralize opponents' serves more steadily, "
-            "narrowing the gap between their serve and receive rates."
-        ),
-    ]
+        )
+    _insight_bullets.append(" ".join(_adv_parts))
+
+_insight_bullets.append(
+    "<strong>Why:</strong> Serving lets a player dictate spin, "
+    "placement, and length to set up an aggressive third-ball attack, "
+    "especially in the men's game. Defenders rely less on quick "
+    "third-ball winners and neutralize opponents' serves more steadily, "
+    "narrowing the gap between their serve and receive rates."
 )
+_render_insight_card(_insight_bullets)
 
 c_gender, c_comp = st.columns(2)
 with c_gender:
@@ -486,7 +535,7 @@ with c_comp:
 c_chart_min, c_chart_hl = st.columns([1.4, 1.2], vertical_alignment="bottom")
 with c_chart_min:
     chart_min_matches = st.slider(
-        "Minimum matches (with commentary)",
+        "Minimum matches (with point-by-point logs)",
         min_value=0,
         max_value=100,
         value=10,
@@ -530,6 +579,8 @@ fig, chart_summary = build_serve_receive_scatter(
     show_title=False,
 )
 sr_scope_parts = [f"n = {chart_summary.n_players:,} players", "Bo5 + Bo7 combined"]
+if source_filter != "All":
+    sr_scope_parts.append(source_filter)
 if chart_gender != "All":
     sr_scope_parts.append(chart_gender)
 render_chart(
@@ -549,34 +600,36 @@ st.markdown('<div id="serve-receive-addendum"></div>', unsafe_allow_html=True)
 st.subheader("Methodology & Data Notes")
 
 with st.expander(
-    "Commentary parsing, server inference, and scope rules",
+    "Multi-source parsing, server inference, and scope rules",
     expanded=False,
 ):
     st.markdown(
-        "Point-level counts are pre-aggregated from the curated **WTT** match "
-        "commentary feed (`marts.fct_match_commentary_wtt`) joined to "
-        "completed, played WTT senior singles matches (excluding walkovers, "
-        "injuries, retirements, and defaults) during snapshot export. Domestic "
-        "leagues (TTBL, 1. Bundesliga Damen, and Japan T.League) are not yet "
-        "included on this page:"
+        "Point-level serve and receive totals are built in PostgreSQL/dbt in "
+        "the unified mart `marts.fct_player_match_point_stats` (rating-eligible "
+        "played senior singles only; excluding walkovers, injuries, retirements, "
+        "defaults, T.League Victory Matches, and Tie 400 handicap matches):"
     )
     st.markdown(
-        "1. **Action types parsed (`PT`, `SSR`, `DPT`):**\n"
-        "   - **`PT`** (`Point won by <PLAYER>, ...`): credits one point won to "
-        "the named player (and lost to the opponent) under the active server.\n"
-        "   - **`SSR`** (`Service change: <PLAYER> to serve`): updates the "
-        "active server. When the commentary records `UNKNOWN PLAYER`, the "
-        "active server flips (`1 ↔ 2`).\n"
-        "   - **`DPT`** (deleted point): cancels the most recent non-deleted "
-        "`PT` event in that match using a per-match LIFO stack, matching "
-        "umpire score corrections.\n"
-        "2. **Opening-server inference:** Thousands of matches log their first "
-        "`PT` before the first `SSR` change. For each match, we scan forward to "
-        "the first `SSR` with an identified player $s \\in \\{1, 2\\}$, count "
-        "any `UNKNOWN PLAYER` `SSR` events before it ($u$), and infer the "
-        "opening server as $(3 - s)$ if $u$ is even (or $s$ if $u$ is odd). "
-        "Matches with no identifiable `SSR` or null `PT` actors are excluded.\n"
-        "3. **Why Best of 5 and Best of 7 are pooled:** Unlike match win "
+        "1. **WTT commentary (`marts_wtt.fct_match_commentary`):**\n"
+        "   - Parses `PT` (point won), `SSR` (service change), and `DPT` "
+        "(umpire point deletion).\n"
+        "   - Infers the opening server before the first `SSR` by counting any "
+        "preceding `UNKNOWN PLAYER` `SSR` flips and cancels deleted points "
+        "with exact LIFO stack depth.\n"
+        "2. **German TTBL Men (`marts_ttbl.fct_scoring_updates`):**\n"
+        "   - Uses `Point` and `DecrementPoint` events, rolling back decremented "
+        "scores and deduplicating tablet retransmissions on "
+        "`(match_sk, set_number, home_points, away_points)`.\n"
+        "   - Infers point winner from score increments first (handling "
+        "pre-match substitutions cleanly) and derives server from "
+        "`is_ace_point` / `is_server_error_point` with `EventSetStart` "
+        "2-serve rotation fallback.\n"
+        "3. **Japan T.League (`staging_tleague.stg_tleague__rallies`):**\n"
+        "   - Unpacks rally-level points parsed from `table.game-data-table` "
+        '`class="serve"` HTML cells.\n'
+        "   - Preserves `has_6_6_decider` and `has_sudden_death_11_10` flags "
+        "explicitly in the warehouse so league rule differences stay visible.\n"
+        "4. **Why Best of 5 and Best of 7 are pooled:** Unlike match win "
         "probabilities, a player's per-point win rate on serve or receive has "
         "the same baseline in Bo5 and Bo7 matches."
     )

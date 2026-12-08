@@ -111,6 +111,9 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
             match_format text NOT NULL,
             best_of integer,
             scheduled_games integer,
+            max_points_per_game integer,
+            advantage_per_game integer,
+            sudden_death_point integer,
             result_type text NOT NULL,
             is_default_result boolean NOT NULL,
             is_rating_eligible boolean NOT NULL,
@@ -130,21 +133,42 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
             game_number integer NOT NULL,
             p1_points integer NOT NULL,
             p2_points integer NOT NULL,
+            starting_points integer NOT NULL,
+            p1_points_played integer NOT NULL,
+            p2_points_played integer NOT NULL,
             point_margin integer NOT NULL,
             winner_side integer,
             is_valid_game_score boolean NOT NULL,
+            is_rating_eligible boolean NOT NULL,
             PRIMARY KEY (match_sk, game_number)
         );
         """
     )
     db_connection.execute(
         """
-        CREATE TABLE marts.fct_match_commentary_wtt (
+        CREATE TABLE marts.fct_player_match_point_stats (
             match_sk bigint NOT NULL,
-            sequence_number integer NOT NULL,
-            action_type text NOT NULL,
-            commentary_text text,
-            PRIMARY KEY (match_sk, sequence_number)
+            event_sk bigint NOT NULL,
+            player_sk bigint NOT NULL,
+            opponent_player_sk bigint NOT NULL,
+            player_side smallint NOT NULL,
+            source_system text NOT NULL,
+            gender_category text NOT NULL,
+            best_of integer,
+            is_rating_eligible boolean NOT NULL,
+            has_6_6_decider boolean NOT NULL,
+            has_sudden_death_11_10 boolean NOT NULL,
+            is_point_log_complete boolean NOT NULL,
+            points_played smallint NOT NULL,
+            points_won smallint NOT NULL,
+            points_lost smallint NOT NULL,
+            serve_points smallint NOT NULL,
+            serve_won smallint NOT NULL,
+            serve_lost smallint NOT NULL,
+            receive_points smallint NOT NULL,
+            receive_won smallint NOT NULL,
+            receive_lost smallint NOT NULL,
+            PRIMARY KEY (match_sk, player_sk)
         );
         """
     )
@@ -200,14 +224,14 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
                 1001, 10, 'wtt', false, NULL, NULL, 101, 102, 101, 102, 1, 'women',
                 'SF', 'knockout', 5,
                 '2025-01-12 10:00:00+00', '2025-01-12 19:00:00',
-                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
                 3, 1, 41, 30
             ),
             (
                 1002, 20, 'wtt', false, NULL, NULL, 102, 101, 102, 101, 1, 'women',
                 'F', 'knockout', 6,
                 '2025-02-12 12:00:00+00', '2025-02-12 13:00:00',
-                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
                 3, 2, 49, 44
             );
         """
@@ -215,25 +239,37 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
     db_connection.execute(
         """
         INSERT INTO marts.fct_senior_singles_games VALUES
-            (1001, 1, 11, 7, 4, 1, true),
-            (1001, 2, 11, 9, 2, 1, true),
-            (1001, 3, 8, 11, 3, 2, true),
-            (1001, 4, 11, 3, 8, 1, true),
-            (1002, 1, 11, 9, 2, 1, true),
-            (1002, 2, 7, 11, 4, 2, true),
-            (1002, 3, 11, 8, 3, 1, true),
-            (1002, 4, 9, 11, 2, 2, true),
-            (1002, 5, 11, 5, 6, 1, true);
+            (1001, 1, 11, 7, 0, 11, 7, 4, 1, true, true),
+            (1001, 2, 11, 9, 0, 11, 9, 2, 1, true, true),
+            (1001, 3, 8, 11, 0, 8, 11, 3, 2, true, true),
+            (1001, 4, 11, 3, 0, 11, 3, 8, 1, true, true),
+            (1002, 1, 11, 9, 0, 11, 9, 2, 1, true, true),
+            (1002, 2, 7, 11, 0, 7, 11, 4, 2, true, true),
+            (1002, 3, 11, 8, 0, 11, 8, 3, 1, true, true),
+            (1002, 4, 9, 11, 0, 9, 11, 2, 2, true, true),
+            (1002, 5, 11, 5, 0, 11, 5, 6, 1, true, true);
         """
     )
     db_connection.execute(
         """
-        INSERT INTO marts.fct_match_commentary_wtt VALUES
-            (1001, 1, 'PT', 'Point won by CHEN Alice, 1-0'),
-            (1001, 2, 'SSR', 'Service change: SATO Cara to serve'),
-            (1001, 3, 'PT', 'Point won by SATO Cara, 1-1'),
-            (1001, 4, 'PT', 'Point won by CHEN Alice, 2-1'),
-            (1001, 5, 'DPT', 'Deleted point');
+        INSERT INTO marts.fct_player_match_point_stats VALUES
+            (
+                1001, 10, 101, 102, 1, 'wtt', 'women', 5, true, false, false, true,
+                2, 1, 1, 1, 1, 0, 1, 0, 1
+            ),
+            (
+                1001, 10, 102, 101, 2, 'wtt', 'women', 5, true, false, false, true,
+                2, 1, 1, 1, 1, 0, 1, 0, 1
+            ),
+            -- Non-rating-eligible row (e.g. T.League Victory Match) must be excluded.
+            (
+                1002, 20, 102, 101, 1, 'tleague', 'women', 1, false, false, false, true,
+                20, 11, 9, 10, 6, 4, 10, 5, 5
+            ),
+            (
+                1002, 20, 101, 102, 2, 'tleague', 'women', 1, false, false, false, true,
+                20, 9, 11, 10, 5, 5, 10, 4, 6
+            );
         """
     )
     db_connection.execute(
@@ -351,12 +387,22 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
 
     # Exercise every SQL export query against real PostgreSQL tables.
     counts = export_all(test_settings, output_dir=tmp_path)
-    expected_files = {q.filename for q in EXPORT_QUERIES} | {SERVE_RECEIVE_FILENAME}
+    expected_files = {q.filename for q in EXPORT_QUERIES}
+    assert SERVE_RECEIVE_FILENAME in expected_files
     assert set(counts) == expected_files
     for filename in expected_files:
         path = tmp_path / filename
         assert path.exists()
         assert pl.read_parquet(path).height == counts[filename]
+
+    exported_games = pl.read_parquet(tmp_path / "fct_senior_singles_games.parquet")
+    for col in (
+        "starting_points",
+        "p1_points_played",
+        "p2_points_played",
+        "is_rating_eligible",
+    ):
+        assert col in exported_games.columns
 
     exported_players = pl.read_parquet(tmp_path / "dim_players.parquet")
     assert "dob" not in exported_players.columns
@@ -364,9 +410,10 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
     assert exported_players.height == 2
 
     sr_stats = pl.read_parquet(tmp_path / SERVE_RECEIVE_FILENAME)
+    assert sr_stats.height == 2
+    assert set(sr_stats["source_system"].to_list()) == {"wtt"}
     alice_sr = sr_stats.filter(pl.col("player_sk") == 101).row(0, named=True)
-    # DPT cancelled sequence 4 (CHEN Alice PT), leaving seq 1 (Alice serve won)
-    # and seq 3 (Cara serve won against Alice).
+    assert alice_sr["source_system"] == "wtt"
     assert alice_sr["Matches"] == 1
     assert alice_sr["Points Played"] == 2
     assert alice_sr["Serve Points"] == 1
@@ -406,7 +453,7 @@ def test_glicko_fetch_orders_start_date_local_and_same_day_rounds(
                 'men', 'QUAL', 'qualifying', 11,
                 TIMESTAMPTZ '2023-08-08 14:00:00+00',
                 TIMESTAMP '2023-08-08 11:00:00',
-                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
                 3, 1, 41, 30
             ),
             -- R32 on Aug 10 with NULL UTC timestamp but valid start_date_local.
@@ -416,7 +463,7 @@ def test_glicko_fetch_orders_start_date_local_and_same_day_rounds(
                 'men', 'R32', 'knockout', 50,
                 NULL,
                 TIMESTAMP '2023-08-10 16:20:00',
-                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
                 3, 0, 33, 20
             ),
             -- Same-day AM/PM typo: Final timestamp is earlier than SF,
@@ -426,7 +473,7 @@ def test_glicko_fetch_orders_start_date_local_and_same_day_rounds(
                 'men', 'F', 'knockout', 90,
                 TIMESTAMPTZ '2023-08-13 08:00:00+00',
                 TIMESTAMP '2023-08-13 05:00:00',
-                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
                 3, 2, 50, 48
             ),
             (
@@ -434,7 +481,7 @@ def test_glicko_fetch_orders_start_date_local_and_same_day_rounds(
                 'men', 'SF', 'knockout', 80,
                 TIMESTAMPTZ '2023-08-13 20:00:00+00',
                 TIMESTAMP '2023-08-13 17:00:00',
-                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
                 3, 1, 40, 32
             ),
             -- Cross-stage same-day check (e.g. WTT Muscat: morning GROUP=20
@@ -444,7 +491,7 @@ def test_glicko_fetch_orders_start_date_local_and_same_day_rounds(
                 'men', 'GROUP', 'group', 20,
                 TIMESTAMPTZ '2023-08-07 05:00:00+00',
                 TIMESTAMP '2023-08-07 09:00:00',
-                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
                 3, 1, 40, 32
             ),
             (
@@ -452,7 +499,7 @@ def test_glicko_fetch_orders_start_date_local_and_same_day_rounds(
                 'men', 'QUAL', 'qualifying', 10,
                 TIMESTAMPTZ '2023-08-07 15:00:00+00',
                 TIMESTAMP '2023-08-07 19:00:00',
-                'best_of_5', 5, NULL, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
                 3, 2, 49, 46
             );
         """

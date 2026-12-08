@@ -449,6 +449,22 @@ models:
         description: Away player points in the set.
         data_tests:
           - not_null
+      - name: starting_points
+        description: Starting score per side for this set (0 for TTBL).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0]
+                quote: false
+      - name: p1_points_played
+        description: Actual points won by home player in the set (equals p1_points for TTBL).
+        data_tests:
+          - not_null
+      - name: p2_points_played
+        description: Actual points won by away player in the set (equals p2_points for TTBL).
+        data_tests:
+          - not_null
       - name: point_margin
         description: Unsigned point margin in the set.
         data_tests:
@@ -469,6 +485,10 @@ models:
               arguments:
                 values: [true]
                 quote: false
+      - name: is_rating_eligible
+        description: True when the parent match is eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null
 
   - name: ttbl__fct_scoring_updates
     description: >
@@ -561,7 +581,7 @@ models:
       - name: bw_rating
         description: Upstream Backhand/Winner or rally quality integer rating when scored.
       - name: is_ace_point
-        description: True on service ace Point events (NULL on non-Point events).
+        description: True when the serving player won the Point event (NULL on non-Point events).
       - name: is_edge_ball
         description: True on edge-ball Point events (NULL on non-Point events).
       - name: is_lucky_shot
@@ -569,10 +589,53 @@ models:
       - name: is_net_roller
         description: True on net-roller Point events (NULL on non-Point events).
       - name: is_server_error_point
-        description: True when point ended via server error (NULL on non-Point events).
+        description: True when the receiving player won the Point event (NULL on non-Point events).
       - name: undo_id
         description: Upstream undo UUID linking tablet corrections.
       - name: submission_id
         description: Upstream umpire tablet submission UUID (submissionID).
       - name: app_version
         description: Umpire tablet scoring app version number.
+
+  - name: ttbl__fct_player_match_point_stats
+    description: >
+      Per-player, per-match serve and receive point totals for played German
+      TTBL Men senior singles matches (2 rows per tracked match), resolved from
+      ttbl__fct_scoring_updates after DecrementPoint rollback and duplicate
+      retransmission filtering.
+    columns:
+      - name: match_sk
+        description: Foreign key to ttbl__fct_senior_singles_matches.match_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ttbl__fct_senior_singles_matches')
+                field: match_sk
+      - name: player_sk
+        description: Foreign key to ttbl__dim_players.player_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ttbl__dim_players')
+                field: player_sk
+      - name: source_system
+        description: Constant source identifier ('ttbl').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ttbl"]
+      - name: player_side
+        description: Side in the match (1 = Home/p1, 2 = Away/p2).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: is_point_log_complete
+        description: True when deduplicated point count matches fct_senior_singles_matches points_won_p1 + points_won_p2.
+        data_tests:
+          - not_null

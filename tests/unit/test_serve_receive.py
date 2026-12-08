@@ -70,6 +70,53 @@ def test_enrich_and_global_kpis() -> None:
     assert kpis.n_players == 3
 
 
+def test_enrich_rolls_up_and_filters_by_source_system() -> None:
+    multi_source = pl.DataFrame(
+        {
+            "player_sk": [1, 1, 2],
+            "source_system": ["wtt", "tleague", "ttbl"],
+            "Player": ["Alice CHEN", "Alice CHEN", "Bob MULLER"],
+            "Organization": ["CHN", "CHN", "GER"],
+            "Gender": ["Women", "Women", "Men"],
+            "Style": ["Defender", "Defender", "Attacker"],
+            "Grip": ["Shakehand", "Shakehand", "Penhold"],
+            "Hand": ["Right", "Right", "Left"],
+            "Matches": [10, 6, 8],
+            "Points Played": [100, 60, 80],
+            "Points Won": [56, 34, 42],
+            "Points Lost": [44, 26, 38],
+            "Serve Points": [50, 30, 40],
+            "Serve Won": [30, 18, 22],
+            "Serve Lost": [20, 12, 18],
+            "Receive Points": [50, 30, 40],
+            "Receive Won": [26, 16, 20],
+            "Receive Lost": [24, 14, 20],
+        }
+    )
+
+    all_df = enrich_serve_receive_stats(multi_source, source="All")
+    assert all_df.height == 2
+    alice_all = all_df.filter(pl.col("player_sk") == 1).row(0, named=True)
+    assert alice_all["Matches"] == 16
+    assert alice_all["Points Played"] == 160
+    assert alice_all["Serve Points"] == 80
+    assert alice_all["Serve Won"] == 48
+    assert alice_all["Serve Win %"] == 60.0
+
+    tl_df = enrich_serve_receive_stats(multi_source, source="T.League")
+    assert tl_df.height == 1
+    assert tl_df["Matches"][0] == 6
+    assert tl_df["Points Played"][0] == 60
+
+    ttbl_df = enrich_serve_receive_stats(multi_source, source="TTBL")
+    assert ttbl_df.height == 1
+    assert ttbl_df["Player"][0] == "Bob MULLER"
+
+    wtt_df = enrich_serve_receive_stats(multi_source, source="WTT")
+    assert wtt_df.height == 1
+    assert wtt_df["Matches"][0] == 10
+
+
 def test_filters_and_metric_view_table_columns() -> None:
     enriched = enrich_serve_receive_stats(_sample_stats_df())
 
@@ -199,6 +246,18 @@ def test_service_win_rate_page_renders_and_controls_work(
     assert len(page.dataframe) == 1
     assert "Serve Delta" in list(page.dataframe[0].value.columns)
     assert "Receive Delta" in list(page.dataframe[0].value.columns)
+
+    # Switch through every Source option and back to All; verify no exception,
+    # no fabricated 0.00% women's stat, and profile filters stay populated.
+    for src_opt in ("WTT", "TTBL", "T.League", "All"):
+        page.segmented_control(key="sr_source_filter").set_value(src_opt)
+        page.run(timeout=30)
+        assert not page.exception
+        if src_opt == "TTBL":
+            md_text = "\n".join(m.value for m in page.markdown)
+            assert "Women: <code>0.00%</code>" not in md_text
+    assert len(page.dataframe) == 1
+    assert len(page.dataframe[0].value) > 0
 
     # Switch Metric View to Serve, verify Serve stats + Delta appear
     page.segmented_control(key="sr_table_view").set_value("Serve")

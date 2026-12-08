@@ -259,3 +259,40 @@ models:
           - accepted_values:
               arguments:
                 values: ["Attacker", "Defender"]
+
+  - name: stg_tleague__rallies
+    description: >
+      Lean view unpacking point-level rallies (type = 'point') for played Japan
+      T.League singles rubbers from ingest_tleague.matches_raw.payload
+      (parsed from raw_html game-data-table cells with class="serve").
+    columns:
+      - name: rubber_id
+        description: Natural rubber key (tie_id || ':' || rubber_number).
+        data_tests:
+          - not_null
+      - name: game_number
+        description: 1-based game number within the rubber.
+        data_tests:
+          - not_null
+      - name: rally_seq
+        description: 1-based rally sequence number within the game.
+        data_tests:
+          - not_null
+      - name: starts_at_6_6
+        description: True when the parent game started at 6-6.
+        data_tests:
+          - not_null
+      - name: server_side
+        description: Serving side (1 = Home, 2 = Away; nullable if upstream HTML omits class="serve").
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: winner_side
+        description: Point-winning side (1 = Home, 2 = Away; nullable if upstream score cell is malformed).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false

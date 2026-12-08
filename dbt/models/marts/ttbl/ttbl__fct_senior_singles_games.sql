@@ -14,9 +14,13 @@ select
     g.game_number,
     g.p1_points,
     g.p2_points,
+    0::smallint as starting_points,
+    g.p1_points as p1_points_played,
+    g.p2_points as p2_points_played,
     g.point_margin,
     g.winner_side,
-    g.is_valid_game_score
+    g.is_valid_game_score,
+    fm.is_rating_eligible
 from {{ ref('int_ttbl_senior_singles_games') }} as g
 inner join {{ ref('ttbl__fct_senior_singles_matches') }} as fm
     on

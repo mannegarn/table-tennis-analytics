@@ -229,7 +229,12 @@ models:
       Unified senior able-bodied singles per-game fact view combining
       wtt__fct_senior_singles_games, ttbl__fct_senior_singles_games,
       ttbl_damen__fct_senior_singles_games, and
-      tleague__fct_senior_singles_games.
+      tleague__fct_senior_singles_games. Retains official scoreboard scores in
+      p1_points/p2_points alongside starting_points and actual points played
+      (p1_points_played/p2_points_played) so game sums match
+      fct_senior_singles_matches.points_won_p1/p2. Filter on
+      is_rating_eligible = true for standard rated game analysis (excludes
+      T.League Victory Matches and Tie 400 handicap rows).
     columns:
       - name: match_sk
         description: Foreign key referencing marts.fct_senior_singles_matches.match_sk.
@@ -244,11 +249,31 @@ models:
         data_tests:
           - not_null
       - name: p1_points
-        description: Points scored by competitor 1.
+        description: Official scoreboard points for competitor 1.
         data_tests:
           - not_null
       - name: p2_points
-        description: Points scored by competitor 2.
+        description: Official scoreboard points for competitor 2.
+        data_tests:
+          - not_null
+      - name: starting_points
+        description: Starting score per side for this game (6 on T.League 6-6 deciding games, 0 otherwise).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0, 6]
+                quote: false
+      - name: p1_points_played
+        description: Actual points won by competitor 1 (p1_points minus starting_points).
+        data_tests:
+          - not_null
+      - name: p2_points_played
+        description: Actual points won by competitor 2 (p2_points minus starting_points).
+        data_tests:
+          - not_null
+      - name: is_rating_eligible
+        description: True when the parent match is eligible for Glicko-2 ratings (filter true to exclude Victory Matches and Tie 400 handicap rows).
         data_tests:
           - not_null
 
@@ -329,6 +354,123 @@ models:
               arguments:
                 to: ref('dim_players')
                 field: player_sk
+
+  - name: fct_player_match_point_stats
+    description: >
+      Unified per-player, per-match serve and receive point fact view (2 rows
+      per tracked played senior singles match) combining WTT commentary
+      (wtt__fct_player_match_point_stats), German TTBL Men scoringUpdates
+      (ttbl__fct_player_match_point_stats), and Japan T.League rallies
+      (tleague__fct_player_match_point_stats). Keeps source_system,
+      is_rating_eligible, has_6_6_decider, has_sudden_death_11_10, and
+      is_point_log_complete explicit so rulesets are never mixed silently.
+    columns:
+      - name: match_sk
+        description: Foreign key referencing marts.fct_senior_singles_matches.match_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_senior_singles_matches')
+                field: match_sk
+      - name: event_sk
+        description: Foreign key referencing marts.dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_events')
+                field: event_sk
+      - name: player_sk
+        description: Unified player surrogate key referencing marts.dim_players.player_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_players')
+                field: player_sk
+      - name: opponent_player_sk
+        description: Unified opponent player surrogate key referencing marts.dim_players.player_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_players')
+                field: player_sk
+      - name: player_side
+        description: Player side in the match (1 = p1/Home, 2 = p2/Away).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: source_system
+        description: Source system identifier ('wtt', 'ttbl', or 'tleague').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["wtt", "ttbl", "tleague"]
+      - name: gender_category
+        description: Competition gender category ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: is_rating_eligible
+        description: True when the parent match is eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null
+      - name: has_6_6_decider
+        description: True when the match included a 6-6 deciding game (Japan T.League).
+        data_tests:
+          - not_null
+      - name: has_sudden_death_11_10
+        description: True when played under 10-10 sudden death (Japan T.League regular season).
+        data_tests:
+          - not_null
+      - name: is_point_log_complete
+        description: True when tracked match points equal fct_senior_singles_matches points_won_p1 + points_won_p2.
+        data_tests:
+          - not_null
+      - name: points_played
+        description: Total tracked points played in the match.
+        data_tests:
+          - not_null
+      - name: points_won
+        description: Tracked points won by player_sk.
+        data_tests:
+          - not_null
+      - name: points_lost
+        description: Tracked points lost by player_sk.
+        data_tests:
+          - not_null
+      - name: serve_points
+        description: Tracked points played while player_sk served.
+        data_tests:
+          - not_null
+      - name: serve_won
+        description: Tracked points won while player_sk served.
+        data_tests:
+          - not_null
+      - name: serve_lost
+        description: Tracked points lost while player_sk served.
+        data_tests:
+          - not_null
+      - name: receive_points
+        description: Tracked points played while player_sk received.
+        data_tests:
+          - not_null
+      - name: receive_won
+        description: Tracked points won while player_sk received.
+        data_tests:
+          - not_null
+      - name: receive_lost
+        description: Tracked points lost while player_sk received.
+        data_tests:
+          - not_null
 
   - name: mart_metadata
     description: Single-row build metadata table stamped whenever dbt builds the marts layer.

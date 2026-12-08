@@ -434,6 +434,22 @@ models:
         description: Away player points in the set.
         data_tests:
           - not_null
+      - name: starting_points
+        description: Starting score per side for this set (0 for TTBL Damen).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0]
+                quote: false
+      - name: p1_points_played
+        description: Actual points won by home player in the set (equals p1_points for TTBL Damen).
+        data_tests:
+          - not_null
+      - name: p2_points_played
+        description: Actual points won by away player in the set (equals p2_points for TTBL Damen).
+        data_tests:
+          - not_null
       - name: point_margin
         description: Unsigned point margin in the set.
         data_tests:
@@ -454,3 +470,7 @@ models:
               arguments:
                 values: [true]
                 quote: false
+      - name: is_rating_eligible
+        description: True when the parent match is eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null

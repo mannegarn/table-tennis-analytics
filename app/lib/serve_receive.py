@@ -24,6 +24,21 @@ from .charts import (
 
 MetricView = Literal["All", "Total", "Serve", "Receive"]
 ChartComparison = Literal["serve_vs_total", "receive_vs_total"]
+SourceFilter = Literal["All", "WTT", "TTBL", "T.League"]
+
+SOURCE_FILTER_OPTIONS: tuple[SourceFilter, ...] = (
+    "All",
+    "WTT",
+    "TTBL",
+    "T.League",
+)
+
+SOURCE_FILTER_TO_CODE: dict[SourceFilter, str | None] = {
+    "All": None,
+    "WTT": "wtt",
+    "TTBL": "ttbl",
+    "T.League": "tleague",
+}
 
 COMPARISON_LABELS: dict[str, ChartComparison] = {
     "Serve % vs Total %": "serve_vs_total",
@@ -86,12 +101,49 @@ def _clean_text_attr(col_name: str, alias: str) -> pl.Expr:
     )
 
 
-def enrich_serve_receive_stats(df: pl.DataFrame) -> pl.DataFrame:
-    """Normalize profile columns and compute point, serve, and receive win rates."""
+def enrich_serve_receive_stats(
+    df: pl.DataFrame,
+    *,
+    source: SourceFilter = "All",
+) -> pl.DataFrame:
+    """Normalize profile columns, roll up by source filter, and compute win rates."""
     if df.is_empty():
         return df
 
-    normalized = df.with_columns(
+    scoped = df
+    source_code = SOURCE_FILTER_TO_CODE[source]
+    if "source_system" in scoped.columns:
+        if source_code is not None:
+            scoped = scoped.filter(pl.col("source_system") == source_code)
+        scoped = (
+            scoped.group_by("player_sk")
+            .agg(
+                pl.col("Player").first(),
+                pl.col("Organization").first(),
+                pl.col("Gender").first(),
+                pl.col("Style").first(),
+                pl.col("Grip").first(),
+                pl.col("Hand").first(),
+                pl.col("Matches").sum().cast(pl.Int64),
+                pl.col("Points Played").sum().cast(pl.Int64),
+                pl.col("Points Won").sum().cast(pl.Int64),
+                pl.col("Points Lost").sum().cast(pl.Int64),
+                pl.col("Serve Points").sum().cast(pl.Int64),
+                pl.col("Serve Won").sum().cast(pl.Int64),
+                pl.col("Serve Lost").sum().cast(pl.Int64),
+                pl.col("Receive Points").sum().cast(pl.Int64),
+                pl.col("Receive Won").sum().cast(pl.Int64),
+                pl.col("Receive Lost").sum().cast(pl.Int64),
+            )
+            .sort(
+                ["Matches", "Points Played", "player_sk"],
+                descending=[True, True, False],
+            )
+        )
+    elif source_code is not None and source_code != "wtt":
+        scoped = scoped.head(0)
+
+    normalized = scoped.with_columns(
         pl.col("Player").fill_null("Unknown Player"),
         pl.col("Organization").fill_null(""),
         pl.when(pl.col("Gender") == "M")
@@ -396,7 +448,7 @@ def build_serve_receive_scatter(
                 hovertemplate=(
                     "<b>%{customdata[0]}</b> (%{customdata[1]})<br>"
                     "%{customdata[2]}<br>"
-                    "Commentary Matches: %{customdata[3]:,} · "
+                    "Tracked Matches: %{customdata[3]:,} · "
                     "Points: %{customdata[4]:,}<br>"
                     f"{x_label}: %{{x:.1f}}%<br>"
                     f"{y_label}: %{{y:.1f}}%<br>"
@@ -456,7 +508,7 @@ def build_serve_receive_scatter(
                     hovertemplate=(
                         f"<b>{row['Player']}</b> ({row['Organization']})<br>"
                         f"{row['_profile']}<br>"
-                        f"Commentary Matches: {row['Matches']:,} · "
+                        f"Tracked Matches: {row['Matches']:,} · "
                         f"Points: {row['Points Played']:,}<br>"
                         f"{x_label}: %{{x:.1f}}%<br>"
                         f"{y_label}: %{{y:.1f}}%<br>"

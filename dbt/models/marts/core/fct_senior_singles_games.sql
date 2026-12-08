@@ -3,9 +3,13 @@ select
     game_number,
     p1_points,
     p2_points,
+    starting_points,
+    p1_points_played,
+    p2_points_played,
     point_margin,
     winner_side,
-    is_valid_game_score
+    is_valid_game_score,
+    is_rating_eligible
 from {{ ref('wtt__fct_senior_singles_games') }}
 
 union all
@@ -15,9 +19,13 @@ select
     game_number,
     p1_points,
     p2_points,
+    starting_points,
+    p1_points_played,
+    p2_points_played,
     point_margin,
     winner_side,
-    is_valid_game_score
+    is_valid_game_score,
+    is_rating_eligible
 from {{ ref('ttbl__fct_senior_singles_games') }}
 
 union all
@@ -27,9 +35,13 @@ select
     game_number,
     p1_points,
     p2_points,
+    starting_points,
+    p1_points_played,
+    p2_points_played,
     point_margin,
     winner_side,
-    is_valid_game_score
+    is_valid_game_score,
+    is_rating_eligible
 from {{ ref('ttbl_damen__fct_senior_singles_games') }}
 
 union all
@@ -39,7 +51,11 @@ select
     game_number,
     p1_points,
     p2_points,
+    starting_points,
+    p1_points_played,
+    p2_points_played,
     point_margin,
     winner_side,
-    is_valid_game_score
+    is_valid_game_score,
+    is_rating_eligible
 from {{ ref('tleague__fct_senior_singles_games') }}
