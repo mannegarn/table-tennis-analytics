@@ -1,0 +1,269 @@
+"""Unit tests for ``vm_tests/api_smoke_test.py`` using mocked HTTP transports."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+import pytest
+from vm_tests import api_smoke_test as smoke
+
+
+def _wtt_transport(*, fail_player: bool = False) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "/api/eventcalendar" in url:
+            payload = [
+                {
+                    "rows": [
+                        {
+                            "EventId": 9991,
+                            "Event_Tier_Name": "WTT Series",
+                        }
+                    ]
+                }
+            ]
+            return httpx.Response(200, json=payload)
+        if "GetOfficialResult" in url:
+            payload_list = [
+                {
+                    "documentCode": "TTEMSINGLES-----------FNL-000100--",
+                    "competitior": [{"competitiorId": "123456"}],
+                }
+            ]
+            return httpx.Response(200, json=payload_list)
+        if "Players" in url:
+            if fail_player:
+                return httpx.Response(403, text="Forbidden")
+            return httpx.Response(200, json={"playerId": 123456, "name": "Test"})
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+def _ttbl_transport(*, fail_schedule: bool = False) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "/gameschedule/" in url:
+            if fail_schedule:
+                return httpx.Response(403, text="Blocked")
+            next_data = {
+                "buildId": "build-1234567890",
+                "pageProps": {
+                    "matches": [
+                        {"id": "match-uuid-1", "matchState": "Finished"},
+                    ]
+                },
+            }
+            html = (
+                "<html><body>"
+                f'<script id="__NEXT_DATA__" type="application/json">'
+                f"{json.dumps(next_data)}</script>"
+                "</body></html>"
+            )
+            return httpx.Response(200, text=html)
+        if "/api/internal/match/" in url:
+            return httpx.Response(
+                200,
+                json={
+                    "id": "match-uuid-1",
+                    "games": [{"homePlayer": {"id": "player-uuid-1"}}],
+                },
+            )
+        if "/_next/data/build-1234567890/" in url:
+            return httpx.Response(
+                200,
+                json={"pageProps": {"player": {"id": "player-uuid-1"}}},
+            )
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+def _damen_transport(*, fail_click_tt: bool = False) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "dttb.click-tt.de" in url:
+            if fail_click_tt:
+                return httpx.Response(403, text="Blocked")
+            html = (
+                "<html><body>"
+                '<a href="/cgi-bin/WebObjects/nuLigaTTDE.woa/wa/leaguePage'
+                '?championship=DTTB+26%2F27">DTTB 26/27</a>'
+                "</body></html>"
+            )
+            return httpx.Response(200, text=html)
+        if "spielplan/gesamt" in url:
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "meetings": [
+                            {"2026-09-01": [{"meetingId": 16050605, "matchesHome": 6}]}
+                        ]
+                    }
+                },
+            )
+        if "spielbericht" in url:
+            return httpx.Response(
+                200,
+                json={
+                    "meetingId": 16050605,
+                    "meetingReport": {"match": [{"id": 1}]},
+                },
+            )
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+def _tleague_transport() -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.endswith("/schedule/"):
+            html = (
+                "<html><body>"
+                "<select onchange=\"location.href='?season='+this.value\">"
+                '<option value="2026" selected>2026-2027</option>'
+                "</select>"
+                "</body></html>"
+            )
+            return httpx.Response(200, text=html)
+        if "/schedule/detail.php" in url:
+            return httpx.Response(200, text="<html><body>Match Detail</body></html>")
+        if url.endswith("/player/"):
+            return httpx.Response(200, text="<html><body>Players</body></html>")
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+async def test_all_four_sources_make_three_requests_each_and_pass() -> None:
+    settings = smoke.build_dummy_settings()
+    assert settings.postgres_password == "dummy"  # noqa: S105
+    assert settings.log_to_file is False
+
+    wtt = await smoke.run_wtt_checks(
+        settings, transport=_wtt_transport(), pause_seconds=0.0
+    )
+    ttbl = await smoke.run_ttbl_checks(
+        settings, transport=_ttbl_transport(), pause_seconds=0.0
+    )
+    damen = await smoke.run_ttbl_damen_checks(
+        settings, transport=_damen_transport(), pause_seconds=0.0
+    )
+    tleague = await smoke.run_tleague_checks(
+        settings, transport=_tleague_transport(), pause_seconds=0.0
+    )
+
+    assert len(wtt) == 3
+    assert len(ttbl) == 3
+    assert len(damen) == 3
+    assert len(tleague) == 3
+    assert all(r.ok and r.status_code == 200 for r in (*wtt, *ttbl, *damen, *tleague))
+
+    # Verify TTBL Damen covers both click-tt.de and mytischtennis.de.
+    assert {r.host for r in damen} == {"dttb.click-tt.de", "www.mytischtennis.de"}
+
+
+async def test_failures_are_captured_with_status_code_and_do_not_abort() -> None:
+    settings = smoke.build_dummy_settings()
+
+    wtt = await smoke.run_wtt_checks(
+        settings, transport=_wtt_transport(fail_player=True), pause_seconds=0.0
+    )
+    assert [r.ok for r in wtt] == [True, True, False]
+    assert wtt[2].status_code == 403
+
+    # When click-tt.de fails, mytischtennis.de checks still execute and pass.
+    damen = await smoke.run_ttbl_damen_checks(
+        settings, transport=_damen_transport(fail_click_tt=True), pause_seconds=0.0
+    )
+    assert [r.ok for r in damen] == [False, True, True]
+    assert damen[0].status_code == 403
+
+    # When TTBL schedule fails, match_detail still runs using fallback ID, and
+    # player_profile cleanly reports missing buildId.
+    ttbl = await smoke.run_ttbl_checks(
+        settings, transport=_ttbl_transport(fail_schedule=True), pause_seconds=0.0
+    )
+    assert [r.ok for r in ttbl] == [False, True, False]
+    assert ttbl[0].status_code == 403
+    assert "no buildId" in ttbl[2].detail
+
+
+def test_format_report_and_save_outputs_and_exit_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sample_results = [
+        smoke.CheckResult(
+            source="WTT",
+            check="calendar",
+            host="wtt-website-api.azure-api.net",
+            ok=True,
+            status_code=200,
+            response_bytes=5120,
+            elapsed_ms=120,
+            detail="year=2023, events=10",
+        ),
+        smoke.CheckResult(
+            source="TTBL Damen",
+            check="click_tt_home",
+            host="dttb.click-tt.de",
+            ok=False,
+            status_code=403,
+            response_bytes=0,
+            elapsed_ms=85,
+            detail="HTTP 403 Forbidden\n| Cloudflare",
+        ),
+    ]
+
+    empty_report = smoke.format_report(
+        [],
+        run_at=datetime(2026, 12, 9, 19, 30, 0, tzinfo=UTC),
+        hostname="gcp-vps-test",
+        total_seconds=0.0,
+    )
+    assert "Summary: 0/0 passed, 0 failed" in empty_report
+
+    report = smoke.format_report(
+        sample_results,
+        run_at=datetime(2026, 12, 9, 19, 30, 0, tzinfo=UTC),
+        hostname="gcp-vps-test",
+        total_seconds=1.25,
+    )
+    assert "PASS" in report
+    assert "FAIL" in report
+    assert "403" in report
+    assert "5,120" in report
+    assert "HTTP 403 Forbidden / Cloudflare" in report
+    assert "Summary: 1/2 passed, 1 failed" in report
+
+    async def fake_run_all_checks(
+        settings: object = None, *, pause_seconds: float = 0.0
+    ) -> list[smoke.CheckResult]:
+        _ = (settings, pause_seconds)
+        return sample_results
+
+    monkeypatch.setattr(smoke, "run_all_checks", fake_run_all_checks)
+    exit_code = smoke.main(["--output-dir", str(tmp_path), "--pause", "0"])
+    assert exit_code == 1
+
+    captured = capsys.readouterr().out
+    assert "Summary: 1/2 passed, 1 failed" in captured
+    assert (tmp_path / "latest.txt").exists()
+    latest_json = json.loads((tmp_path / "latest.json").read_text(encoding="utf-8"))
+    assert latest_json["passed"] == 1
+    assert latest_json["failed"] == 1
+    assert len(latest_json["results"]) == 2
+
+    async def fake_passing_checks(
+        settings: object = None, *, pause_seconds: float = 0.0
+    ) -> list[smoke.CheckResult]:
+        _ = (settings, pause_seconds)
+        return [sample_results[0]]
+
+    monkeypatch.setattr(smoke, "run_all_checks", fake_passing_checks)
+    assert smoke.main(["--output-dir", str(tmp_path), "--pause", "0"]) == 0

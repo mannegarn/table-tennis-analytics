@@ -30,6 +30,9 @@ web/public/data/
 # tooling, so the whole directory stays out of the repository.
 scripts/
 
+# Generated output reports from VM smoke tests (the scripts stay in git).
+vm_tests/output/
+
 # Testing and coverage
 .pytest_cache/
 .mypy_cache/

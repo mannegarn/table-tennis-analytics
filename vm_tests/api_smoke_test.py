@@ -1,0 +1,794 @@
+"""Read-only API smoke test for all four PingPongStats upstream sources.
+
+Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
+``.env`` file. Makes 3 polite read-only requests per source (12 total):
+
+* WTT: calendar (2023), match entries, and TTU Connect player details.
+* TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
+  ``_next/data`` profile.
+* TTBL Damen: ``dttb.click-tt.de`` home page, ``mytischtennis.de`` group
+  schedule, and ``mytischtennis.de`` match report.
+* T.League: schedule HTML, match detail HTML, and players roster HTML.
+
+Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
+and exits non-zero if any check fails.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import socket
+import sys
+import time
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+import httpx
+
+from tt_stats.core.clients.http import ApiError, ApiResponse
+from tt_stats.core.clients.tleague_api import TleagueClient, parse_tleague_seasons
+from tt_stats.core.clients.ttbl_api import TtblClient
+from tt_stats.core.clients.ttbl_damen_api import (
+    TtblDamenClient,
+    parse_dttb_championships,
+)
+from tt_stats.core.clients.wtt_api import WttClient
+from tt_stats.core.clients.wtt_routes import (
+    WTT_CALENDAR_URL,
+    WTT_MATCH_ENTRIES_URL,
+    WTT_PLAYER_DETAILS_URL,
+)
+from tt_stats.core.config import Settings, project_root
+from tt_stats.tleague.parse import parse_schedule_html
+
+_WTT_CALENDAR_HOST = urlparse(WTT_CALENDAR_URL).hostname or "wtt-calendar"
+_WTT_MATCH_ENTRIES_HOST = urlparse(WTT_MATCH_ENTRIES_URL).hostname or "wtt-liveevents"
+_WTT_PLAYER_HOST = urlparse(WTT_PLAYER_DETAILS_URL).hostname or "wtt-ttu-connect"
+
+# Verified fallback IDs used only if dynamic extraction from an earlier step
+# fails or yields no usable ID.
+FALLBACK_WTT_EVENT_ID = 3256  # WTT Star Contender Muscat 2026
+FALLBACK_WTT_PLAYER_ID = 100271334
+
+FALLBACK_TTBL_MATCH_ID = "008c09e9-a01d-46ee-a2d5-1ff881fd62aa"
+FALLBACK_TTBL_PLAYER_ID = "a37d0eee-533a-49b0-8f2f-fffe679320fa"
+
+FALLBACK_DAMEN_SEASON_SLUG = "26--27"
+FALLBACK_DAMEN_COMP_TYPE = "ligen"
+FALLBACK_DAMEN_GROUP_SLUG = "1._Bundesliga"
+FALLBACK_DAMEN_GROUP_ID = "518223"
+FALLBACK_DAMEN_MEETING_ID = "16050605"
+
+FALLBACK_TLEAGUE_TIE_ID = "1278"
+
+DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
+DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
+
+
+@dataclass(frozen=True, slots=True)
+class CheckResult:
+    """Outcome of a single read-only API smoke check."""
+
+    source: str
+    check: str
+    host: str
+    ok: bool
+    status_code: int | None
+    response_bytes: int
+    elapsed_ms: int
+    detail: str
+
+
+def build_dummy_settings() -> Settings:
+    """Build read-only Settings without needing PostgreSQL or a ``.env`` file."""
+    return Settings(
+        postgres_password="dummy",  # noqa: S106
+        log_to_file=False,
+        max_retry_attempts=2,
+        request_timeout_seconds=30.0,
+    )
+
+
+def _extract_wtt_event_id(calendar_payload: Any) -> int | None:
+    """Pick the most recently finished WTT Series event ID from a calendar."""
+    if not isinstance(calendar_payload, list):
+        return None
+    today_iso = datetime.now(UTC).strftime("%Y-%m-%d")
+    candidates: list[tuple[bool, bool, str, int]] = []
+    for block in calendar_payload:
+        if not isinstance(block, dict):
+            continue
+        rows = block.get("rows")
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            event_id = row.get("EventId")
+            if isinstance(event_id, bool) or not isinstance(event_id, int):
+                continue
+            is_series = row.get("Event_Tier_Name") == "WTT Series"
+            end_raw = str(row.get("EndDateTime") or row.get("StartDateTime") or "")
+            date_prefix = end_raw[:10]
+            is_finished = bool(date_prefix) and date_prefix <= today_iso
+            candidates.append((is_series, is_finished, date_prefix, event_id))
+    if not candidates:
+        return None
+    candidates.sort(reverse=True)
+    return candidates[0][3]
+
+
+def _extract_wtt_player_id(entries_payload: Any) -> int | None:
+    """Pick a numeric player ID from a WTT match-entries list if present."""
+    if not isinstance(entries_payload, list):
+        return None
+    for entry in entries_payload:
+        if not isinstance(entry, dict):
+            continue
+        competitors = entry.get("competitior") or entry.get("competitiors")
+        if not isinstance(competitors, list):
+            continue
+        for comp in competitors:
+            if not isinstance(comp, dict):
+                continue
+            raw_id = comp.get("competitiorId") or comp.get("playerId")
+            if isinstance(raw_id, int) and not isinstance(raw_id, bool) and raw_id > 0:
+                return raw_id
+            if isinstance(raw_id, str) and raw_id.strip().isdigit():
+                parsed = int(raw_id.strip())
+                if parsed > 0:
+                    return parsed
+    return None
+
+
+def _extract_ttbl_match_id(schedule_data: Any) -> str | None:
+    """Pick a finished match ID from a TTBL schedule ``__NEXT_DATA__`` dict."""
+    if not isinstance(schedule_data, dict):
+        return None
+    page_props = schedule_data.get("pageProps")
+    if not isinstance(page_props, dict):
+        return None
+    matches = page_props.get("matches")
+    if not isinstance(matches, list):
+        return None
+    first_id: str | None = None
+    for match in matches:
+        if not isinstance(match, dict):
+            continue
+        match_id = match.get("id")
+        if not isinstance(match_id, str) or not match_id.strip():
+            continue
+        if first_id is None:
+            first_id = match_id.strip()
+        if str(match.get("matchState", "")).lower() == "finished":
+            return match_id.strip()
+    return first_id
+
+
+def _extract_ttbl_player_id(match_payload: Any) -> str | None:
+    """Pick a ``leaguePlayerId`` from a TTBL match detail JSON payload."""
+    if not isinstance(match_payload, dict):
+        return None
+    games = match_payload.get("games")
+    if not isinstance(games, list):
+        return None
+    for game in games:
+        if not isinstance(game, dict):
+            continue
+        for key in ("homePlayer", "awayPlayer"):
+            player = game.get(key)
+            if not isinstance(player, dict):
+                continue
+            player_id = player.get("id")
+            if isinstance(player_id, str) and player_id.strip():
+                return player_id.strip()
+    return None
+
+
+def _extract_damen_meeting_id(schedule_payload: Any) -> str | None:
+    """Pick a finished meeting ID from a mytischtennis.de schedule payload."""
+    if not isinstance(schedule_payload, dict):
+        return None
+    data = schedule_payload.get("data")
+    if not isinstance(data, dict):
+        return None
+    meetings = data.get("meetings")
+    if not isinstance(meetings, list):
+        return None
+    first_id: str | None = None
+    for bucket in meetings:
+        if not isinstance(bucket, dict):
+            continue
+        for entries in bucket.values():
+            if not isinstance(entries, list):
+                continue
+            for meeting in entries:
+                if not isinstance(meeting, dict):
+                    continue
+                raw_id = meeting.get("meetingId")
+                if raw_id is None or isinstance(raw_id, bool):
+                    continue
+                meeting_id = str(raw_id).strip()
+                if not meeting_id:
+                    continue
+                if first_id is None:
+                    first_id = meeting_id
+                if meeting.get("matchesHome") is not None:
+                    return meeting_id
+    return first_id
+
+
+def _extract_tleague_tie_id(schedule_html: str) -> str | None:
+    """Pick a finished tie ID from a T.League schedule HTML page."""
+    seasons = parse_tleague_seasons(schedule_html)
+    current = next((s for s in seasons if s.is_current_season), None)
+    chosen = current or (seasons[0] if seasons else None)
+    if chosen is None:
+        return None
+    try:
+        parsed = parse_schedule_html(
+            schedule_html,
+            season=chosen.season,
+            season_start_year=chosen.season_start_year,
+        )
+    except ApiError:
+        return None
+    ties = parsed.get("ties")
+    if not isinstance(ties, list):
+        return None
+    first_id: str | None = None
+    for tie in ties:
+        if not isinstance(tie, dict):
+            continue
+        tie_id = tie.get("tie_id")
+        if not isinstance(tie_id, str) or not tie_id.strip():
+            continue
+        if first_id is None:
+            first_id = tie_id.strip()
+        if tie.get("is_finished") is True:
+            return tie_id.strip()
+    return first_id
+
+
+async def _run_check(
+    *,
+    source: str,
+    check: str,
+    host: str,
+    call: Callable[[], Awaitable[ApiResponse]],
+    validate: Callable[[ApiResponse], str],
+    pause_seconds: float,
+) -> tuple[CheckResult, ApiResponse | None]:
+    """Execute one HTTP check, catching errors so the full table always prints."""
+    started = time.perf_counter()
+    try:
+        response = await call()
+        elapsed_ms = round((time.perf_counter() - started) * 1000)
+        detail = validate(response)
+        result = CheckResult(
+            source=source,
+            check=check,
+            host=host,
+            ok=True,
+            status_code=response.status_code,
+            response_bytes=len(response.content),
+            elapsed_ms=elapsed_ms,
+            detail=detail,
+        )
+    except ApiError as error:
+        elapsed_ms = round((time.perf_counter() - started) * 1000)
+        status_code = getattr(error, "status_code", None)
+        result = CheckResult(
+            source=source,
+            check=check,
+            host=host,
+            ok=False,
+            status_code=status_code if isinstance(status_code, int) else None,
+            response_bytes=0,
+            elapsed_ms=elapsed_ms,
+            detail=_truncate(str(error), 70),
+        )
+        response = None
+    except Exception as error:
+        elapsed_ms = round((time.perf_counter() - started) * 1000)
+        result = CheckResult(
+            source=source,
+            check=check,
+            host=host,
+            ok=False,
+            status_code=None,
+            response_bytes=0,
+            elapsed_ms=elapsed_ms,
+            detail=_truncate(f"{type(error).__name__}: {error}", 70),
+        )
+        response = None
+
+    if pause_seconds > 0:
+        await asyncio.sleep(pause_seconds)
+    return result, response
+
+
+def _truncate(text: str, limit: int) -> str:
+    """Keep error/detail strings single-line and table-safe."""
+    cleaned = " ".join(text.replace("|", "/").split())
+    if len(cleaned) <= limit:
+        return cleaned
+    return f"{cleaned[: limit - 3]}..."
+
+
+async def run_wtt_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only checks against WTT / ITTF endpoints."""
+    year = datetime.now(UTC).year
+    results: list[CheckResult] = []
+    async with WttClient(settings=settings, transport=transport) as client:
+        r1, resp1 = await _run_check(
+            source="WTT",
+            check="calendar",
+            host=_WTT_CALENDAR_HOST,
+            call=lambda: client.fetch_events_by_year(year),
+            validate=lambda resp: _validate_wtt_calendar(resp, year),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        event_id = (
+            _extract_wtt_event_id(resp1.data) if resp1 is not None else None
+        ) or FALLBACK_WTT_EVENT_ID
+
+        r2, resp2 = await _run_check(
+            source="WTT",
+            check="match_entries",
+            host=_WTT_MATCH_ENTRIES_HOST,
+            call=lambda: client.fetch_match_entries(event_id),
+            validate=lambda resp: _validate_wtt_entries(resp, event_id),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        player_id = (
+            _extract_wtt_player_id(resp2.data) if resp2 is not None else None
+        ) or FALLBACK_WTT_PLAYER_ID
+
+        r3, _ = await _run_check(
+            source="WTT",
+            check="player_details",
+            host=_WTT_PLAYER_HOST,
+            call=lambda: client.fetch_player_details(player_id),
+            validate=lambda resp: _validate_non_empty_json(
+                resp, f"player_id={player_id}"
+            ),
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_wtt_calendar(resp: ApiResponse, year: int) -> str:
+    if not isinstance(resp.data, list) or not resp.data:
+        raise ValueError("empty WTT calendar payload")
+    rows = resp.data[0].get("rows") if isinstance(resp.data[0], dict) else None
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("missing rows in WTT calendar payload")
+    return f"year={year}, events={len(rows)}"
+
+
+def _validate_wtt_entries(resp: ApiResponse, event_id: int) -> str:
+    if not isinstance(resp.data, list):
+        raise ValueError(f"expected list, got {type(resp.data).__name__}")
+    return f"event_id={event_id}, entries={len(resp.data)}"
+
+
+def _validate_non_empty_json(resp: ApiResponse, label: str) -> str:
+    if not resp.data:
+        raise ValueError(f"empty JSON payload for {label}")
+    return label
+
+
+async def run_ttbl_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only checks against TTBL (``www.ttbl.de``)."""
+    results: list[CheckResult] = []
+    async with TtblClient(settings=settings, transport=transport) as client:
+        r1, resp1 = await _run_check(
+            source="TTBL",
+            check="schedule_page",
+            host="www.ttbl.de",
+            call=lambda: client.fetch_schedule_page(competition="bundesliga"),
+            validate=_validate_ttbl_schedule,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        build_id: str | None = None
+        if resp1 is not None and isinstance(resp1.data, dict):
+            raw_bid = resp1.data.get("buildId")
+            if isinstance(raw_bid, str) and raw_bid.strip():
+                build_id = raw_bid.strip()
+
+        match_id = (
+            _extract_ttbl_match_id(resp1.data) if resp1 is not None else None
+        ) or FALLBACK_TTBL_MATCH_ID
+
+        r2, resp2 = await _run_check(
+            source="TTBL",
+            check="match_detail",
+            host="www.ttbl.de",
+            call=lambda: client.fetch_match(match_id),
+            validate=lambda resp: _validate_ttbl_match(resp, match_id),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        player_id = (
+            _extract_ttbl_player_id(resp2.data) if resp2 is not None else None
+        ) or FALLBACK_TTBL_PLAYER_ID
+
+        if build_id is None:
+            results.append(
+                CheckResult(
+                    source="TTBL",
+                    check="player_profile",
+                    host="www.ttbl.de",
+                    ok=False,
+                    status_code=None,
+                    response_bytes=0,
+                    elapsed_ms=0,
+                    detail="skipped: no buildId from schedule_page",
+                )
+            )
+        else:
+            r3, _ = await _run_check(
+                source="TTBL",
+                check="player_profile",
+                host="www.ttbl.de",
+                call=lambda: client.fetch_player(build_id, player_id),
+                validate=lambda resp: _validate_ttbl_player(resp, player_id),
+                pause_seconds=0.0,
+            )
+            results.append(r3)
+    return results
+
+
+def _validate_ttbl_schedule(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, dict):
+        raise ValueError("expected __NEXT_DATA__ dict")
+    build_id = resp.data.get("buildId")
+    if not isinstance(build_id, str) or not build_id.strip():
+        raise ValueError("missing buildId in __NEXT_DATA__")
+    return f"buildId={build_id[:12]}..."
+
+
+def _validate_ttbl_match(resp: ApiResponse, match_id: str) -> str:
+    if not isinstance(resp.data, dict):
+        raise ValueError("expected match JSON object")
+    games = resp.data.get("games")
+    count = len(games) if isinstance(games, list) else 0
+    return f"match={match_id[:8]}..., games={count}"
+
+
+def _validate_ttbl_player(resp: ApiResponse, player_id: str) -> str:
+    if not isinstance(resp.data, dict) or not isinstance(
+        resp.data.get("pageProps"), dict
+    ):
+        raise ValueError("missing pageProps in TTBL player payload")
+    return f"player={player_id[:8]}..."
+
+
+async def run_ttbl_damen_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only checks against TTBL Damen (click-tt.de + mytischtennis.de)."""
+    results: list[CheckResult] = []
+    async with TtblDamenClient(settings=settings, transport=transport) as client:
+        r1, _ = await _run_check(
+            source="TTBL Damen",
+            check="click_tt_home",
+            host="dttb.click-tt.de",
+            call=client.fetch_click_tt_home,
+            validate=_validate_click_tt_home,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        r2, resp2 = await _run_check(
+            source="TTBL Damen",
+            check="group_schedule",
+            host="www.mytischtennis.de",
+            call=lambda: client.fetch_group_schedule(
+                FALLBACK_DAMEN_SEASON_SLUG,
+                FALLBACK_DAMEN_COMP_TYPE,
+                FALLBACK_DAMEN_GROUP_SLUG,
+                FALLBACK_DAMEN_GROUP_ID,
+            ),
+            validate=_validate_damen_schedule,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        meeting_id = (
+            _extract_damen_meeting_id(resp2.data) if resp2 is not None else None
+        ) or FALLBACK_DAMEN_MEETING_ID
+
+        r3, _ = await _run_check(
+            source="TTBL Damen",
+            check="match_report",
+            host="www.mytischtennis.de",
+            call=lambda: client.fetch_match_report(
+                FALLBACK_DAMEN_SEASON_SLUG,
+                FALLBACK_DAMEN_COMP_TYPE,
+                FALLBACK_DAMEN_GROUP_SLUG,
+                FALLBACK_DAMEN_GROUP_ID,
+                meeting_id,
+            ),
+            validate=lambda resp: _validate_damen_match(resp, meeting_id),
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_click_tt_home(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, str) or not resp.data.strip():
+        raise ValueError("empty click-TT HTML")
+    champs = parse_dttb_championships(resp.data, is_current_season=True)
+    if not champs:
+        raise ValueError("no DTTB championships parsed from click-TT home")
+    return f"championships={len(champs)}"
+
+
+def _validate_damen_schedule(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, dict):
+        raise ValueError("expected Remix schedule object")
+    data = resp.data.get("data")
+    meetings = data.get("meetings") if isinstance(data, dict) else None
+    if not isinstance(meetings, list):
+        raise ValueError("missing data.meetings in schedule payload")
+    return f"group={FALLBACK_DAMEN_GROUP_ID}, buckets={len(meetings)}"
+
+
+def _validate_damen_match(resp: ApiResponse, meeting_id: str) -> str:
+    if not isinstance(resp.data, dict):
+        raise ValueError("expected Remix match report object")
+    report = resp.data.get("meetingReport")
+    if not isinstance(report, dict):
+        raise ValueError("missing meetingReport in match report")
+    matches = report.get("match")
+    count = len(matches) if isinstance(matches, list) else 0
+    return f"meeting={meeting_id}, rubbers={count}"
+
+
+async def run_tleague_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only checks against Japan T.League (``tleague.jp``)."""
+    results: list[CheckResult] = []
+    async with TleagueClient(settings=settings, transport=transport) as client:
+        r1, resp1 = await _run_check(
+            source="T.League",
+            check="schedule",
+            host="tleague.jp",
+            call=client.fetch_schedule,
+            validate=_validate_tleague_schedule,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        tie_id = (
+            _extract_tleague_tie_id(resp1.data)
+            if resp1 is not None and isinstance(resp1.data, str)
+            else None
+        ) or FALLBACK_TLEAGUE_TIE_ID
+
+        r2, _ = await _run_check(
+            source="T.League",
+            check="match_detail",
+            host="tleague.jp",
+            call=lambda: client.fetch_match_detail(tie_id),
+            validate=lambda resp: _validate_non_empty_html(resp, f"tie_id={tie_id}"),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        r3, _ = await _run_check(
+            source="T.League",
+            check="players_index",
+            host="tleague.jp",
+            call=client.fetch_players_index,
+            validate=lambda resp: _validate_non_empty_html(resp, "roster page"),
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_tleague_schedule(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, str) or not resp.data.strip():
+        raise ValueError("empty T.League schedule HTML")
+    seasons = parse_tleague_seasons(resp.data)
+    if not seasons:
+        raise ValueError("no seasons parsed from T.League schedule")
+    return f"seasons={len(seasons)}"
+
+
+def _validate_non_empty_html(resp: ApiResponse, label: str) -> str:
+    if not isinstance(resp.data, str) or not resp.data.strip():
+        raise ValueError(f"empty HTML payload for {label}")
+    return label
+
+
+async def run_all_checks(
+    settings: Settings | None = None,
+    *,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run all 12 read-only smoke checks sequentially across all 4 sources."""
+    resolved = settings or build_dummy_settings()
+    results: list[CheckResult] = []
+    results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_ttbl_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_ttbl_damen_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_tleague_checks(resolved, pause_seconds=pause_seconds))
+    return results
+
+
+def format_report(
+    results: Sequence[CheckResult],
+    *,
+    run_at: datetime,
+    hostname: str,
+    total_seconds: float,
+) -> str:
+    """Format a clean ASCII pass/fail table and summary."""
+    headers = ("Source", "Check", "Host", "Result", "HTTP", "Bytes", "Time", "Detail")
+    rows = [
+        (
+            r.source,
+            r.check,
+            r.host,
+            "PASS" if r.ok else "FAIL",
+            str(r.status_code) if r.status_code is not None else "-",
+            f"{r.response_bytes:,}",
+            f"{r.elapsed_ms}ms",
+            _truncate(r.detail, 70),
+        )
+        for r in results
+    ]
+    widths = [
+        max((len(headers[i]), *(len(row[i]) for row in rows)))
+        for i in range(len(headers))
+    ]
+    right_align = {4, 5, 6}
+
+    def _fmt_row(values: Sequence[str]) -> str:
+        cells = [
+            value.rjust(widths[i]) if i in right_align else value.ljust(widths[i])
+            for i, value in enumerate(values)
+        ]
+        return " | ".join(cells)
+
+    separator = "-+-".join("-" * width for width in widths)
+    passed = sum(1 for r in results if r.ok)
+    failed = len(results) - passed
+
+    lines = [
+        f"PingPongStats API Smoke Test ({run_at.strftime('%Y-%m-%d %H:%M:%S UTC')})",
+        f"Host: {hostname}",
+        "",
+        _fmt_row(headers),
+        separator,
+        *(_fmt_row(row) for row in rows),
+        "",
+        (
+            f"Summary: {passed}/{len(results)} passed, "
+            f"{failed} failed in {total_seconds:.2f}s"
+        ),
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def save_outputs(
+    output_dir: Path,
+    *,
+    report_text: str,
+    results: Sequence[CheckResult],
+    run_at: datetime,
+    hostname: str,
+    total_seconds: float,
+) -> tuple[Path, Path]:
+    """Write timestamped text report plus latest text/JSON files."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    stamp = run_at.strftime("%Y%m%d_%H%M%SZ")
+    timestamped_path = output_dir / f"api_smoke_test_{stamp}.txt"
+    latest_txt = output_dir / "latest.txt"
+    latest_json = output_dir / "latest.json"
+
+    timestamped_path.write_text(report_text, encoding="utf-8")
+    latest_txt.write_text(report_text, encoding="utf-8")
+
+    payload = {
+        "run_at_utc": run_at.isoformat(),
+        "hostname": hostname,
+        "total_seconds": round(total_seconds, 3),
+        "passed": sum(1 for r in results if r.ok),
+        "failed": sum(1 for r in results if not r.ok),
+        "results": [asdict(r) for r in results],
+    }
+    latest_json.write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return timestamped_path, latest_json
+
+
+def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Run read-only API smoke tests across all 4 PingPongStats sources."
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=DEFAULT_OUTPUT_DIR,
+        help="Directory where smoke test reports are written.",
+    )
+    parser.add_argument(
+        "--pause",
+        type=float,
+        default=DEFAULT_REQUEST_PAUSE_SECONDS,
+        help="Polite pause in seconds between requests (default: 0.25).",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry point for ``make api-smoke-test``."""
+    args = _parse_args(argv)
+    run_at = datetime.now(UTC)
+    hostname = socket.gethostname()
+    started = time.perf_counter()
+
+    results = asyncio.run(run_all_checks(pause_seconds=max(args.pause, 0.0)))
+    total_seconds = time.perf_counter() - started
+
+    report_text = format_report(
+        results,
+        run_at=run_at,
+        hostname=hostname,
+        total_seconds=total_seconds,
+    )
+    sys.stdout.write(report_text)
+
+    timestamped_path, _ = save_outputs(
+        args.output_dir,
+        report_text=report_text,
+        results=results,
+        run_at=run_at,
+        hostname=hostname,
+        total_seconds=total_seconds,
+    )
+    sys.stdout.write(f"Saved report: {timestamped_path}\n")
+    return 0 if all(r.ok for r in results) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
