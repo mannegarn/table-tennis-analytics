@@ -364,16 +364,16 @@ class TtblDamenClient(RetryingHttpClient):
             resolved_settings.user_agent or resolved_settings.ttbl_damen_user_agent
         )
 
+    # dttb.click-tt.de Akamai rejects the spoofed Chrome UA over HTTP/1.1 httpx
+    # with 403, while accepting the default python-httpx UA.
     async def fetch_click_tt_home(self) -> ApiResponse:
         """Fetch the ``dttb.click-tt.de`` home HTML page."""
-        route = get_click_tt_home_route(user_agent=self._user_agent)
+        route = get_click_tt_home_route(user_agent=None)
         return await self.get_text(url=route["url"], headers=route["headers"])
 
     async def fetch_click_tt_archive(self, federation: str = "DTTB") -> ApiResponse:
         """Fetch the ``dttb.click-tt.de`` championship archive HTML page."""
-        route = get_click_tt_archive_route(
-            federation=federation, user_agent=self._user_agent
-        )
+        route = get_click_tt_archive_route(federation=federation, user_agent=None)
         return await self.get_text(
             url=route["url"],
             params=route["params"],
@@ -382,9 +382,7 @@ class TtblDamenClient(RetryingHttpClient):
 
     async def fetch_click_tt_league_page(self, championship: str) -> ApiResponse:
         """Fetch one championship's ``leaguePage`` HTML from ``dttb.click-tt.de``."""
-        route = get_click_tt_league_page_route(
-            championship, user_agent=self._user_agent
-        )
+        route = get_click_tt_league_page_route(championship, user_agent=None)
         return await self.get_text(
             url=route["url"],
             params=route["params"],

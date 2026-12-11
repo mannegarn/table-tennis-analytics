@@ -112,25 +112,29 @@ def _build_remix_route(
     }
 
 
+def _build_click_tt_headers(user_agent: str | None) -> dict[str, str]:
+    headers = dict(_CLICK_TT_HTML_HEADERS)
+    if user_agent is not None:
+        headers["user-agent"] = user_agent
+    return headers
+
+
 def get_click_tt_home_route(
     *,
-    user_agent: str = DEFAULT_TTBL_DAMEN_USER_AGENT,
+    user_agent: str | None = DEFAULT_TTBL_DAMEN_USER_AGENT,
 ) -> dict[str, Any]:
     """Build the GET request for the DTTB click-TT home HTML page."""
     return {
         "method": "GET",
         "url": CLICK_TT_HOME_URL,
-        "headers": {
-            **_CLICK_TT_HTML_HEADERS,
-            "user-agent": user_agent,
-        },
+        "headers": _build_click_tt_headers(user_agent),
     }
 
 
 def get_click_tt_archive_route(
     *,
     federation: str = "DTTB",
-    user_agent: str = DEFAULT_TTBL_DAMEN_USER_AGENT,
+    user_agent: str | None = DEFAULT_TTBL_DAMEN_USER_AGENT,
 ) -> dict[str, Any]:
     """Build the GET request for the DTTB click-TT championship archive page."""
     validated_federation = _validate_query_param(federation, name="federation")
@@ -138,17 +142,14 @@ def get_click_tt_archive_route(
         "method": "GET",
         "url": CLICK_TT_ARCHIVE_URL,
         "params": {"federation": validated_federation},
-        "headers": {
-            **_CLICK_TT_HTML_HEADERS,
-            "user-agent": user_agent,
-        },
+        "headers": _build_click_tt_headers(user_agent),
     }
 
 
 def get_click_tt_league_page_route(
     championship: str,
     *,
-    user_agent: str = DEFAULT_TTBL_DAMEN_USER_AGENT,
+    user_agent: str | None = DEFAULT_TTBL_DAMEN_USER_AGENT,
 ) -> dict[str, Any]:
     """Build the GET request for one DTTB click-TT championship ``leaguePage``."""
     validated_championship = _validate_query_param(
@@ -158,10 +159,7 @@ def get_click_tt_league_page_route(
         "method": "GET",
         "url": CLICK_TT_LEAGUE_PAGE_URL,
         "params": {"championship": validated_championship},
-        "headers": {
-            **_CLICK_TT_HTML_HEADERS,
-            "user-agent": user_agent,
-        },
+        "headers": _build_click_tt_headers(user_agent),
     }
 
 

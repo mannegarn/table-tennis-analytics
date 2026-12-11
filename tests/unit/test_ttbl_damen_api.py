@@ -376,13 +376,15 @@ async def test_client_sends_chrome_ua_and_allows_global_override() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen_ua.append(request.headers["user-agent"])
+        if "mytischtennis.de" in request.url.host:
+            return httpx.Response(200, json={"data": {"meetings": []}})
         return httpx.Response(200, text="<html></html>")
 
     async with TtblDamenClient(
         settings=_settings(),
         transport=httpx.MockTransport(handler),
     ) as client:
-        await client.fetch_click_tt_home()
+        await client.fetch_group_schedule("25-26", "ligen", "grp", "492634")
 
     assert seen_ua == [DEFAULT_TTBL_DAMEN_USER_AGENT]
 
@@ -391,10 +393,13 @@ async def test_client_sends_chrome_ua_and_allows_global_override() -> None:
         settings=_settings(user_agent="custom-agent"),
         transport=httpx.MockTransport(handler),
     ) as client:
+        await client.fetch_group_schedule("25-26", "ligen", "grp", "492634")
+        await client.fetch_click_tt_home()
         await client.fetch_click_tt_archive()
         await client.fetch_click_tt_league_page("DTTB 25/26")
 
-    assert seen_ua == ["custom-agent", "custom-agent"]
+    assert seen_ua[0] == "custom-agent"
+    assert all(ua.startswith("python-httpx/") for ua in seen_ua[1:])
 
 
 async def test_client_fetches_remix_json_preserving_raw_bytes() -> None:
