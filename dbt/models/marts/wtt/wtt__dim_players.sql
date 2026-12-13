@@ -44,34 +44,34 @@ match_player_appearances as (
     cross join
         lateral (
             values
-            (d.comp_1_player_1_id, d.comp_1_player_1_name, d.comp_1_player_1_org),
-            (d.comp_1_player_2_id, d.comp_1_player_2_name, d.comp_1_player_2_org),
-            (d.comp_2_player_1_id, d.comp_2_player_1_name, d.comp_2_player_1_org),
-            (d.comp_2_player_2_id, d.comp_2_player_2_name, d.comp_2_player_2_org),
-            (
-                case
-                    when
-                        e.discipline = 'singles'
-                        and d.comp_1_player_1_id is null
-                        and d.comp_1_id ~ '^[0-9]+$'
-                        and d.comp_1_id::bigint > 0
-                        then d.comp_1_id::bigint
-                end,
-                d.comp_1_name,
-                d.comp_1_org
-            ),
-            (
-                case
-                    when
-                        e.discipline = 'singles'
-                        and d.comp_2_player_1_id is null
-                        and d.comp_2_id ~ '^[0-9]+$'
-                        and d.comp_2_id::bigint > 0
-                        then d.comp_2_id::bigint
-                end,
-                d.comp_2_name,
-                d.comp_2_org
-            )
+                (d.comp_1_player_1_id, d.comp_1_player_1_name, d.comp_1_player_1_org),
+                (d.comp_1_player_2_id, d.comp_1_player_2_name, d.comp_1_player_2_org),
+                (d.comp_2_player_1_id, d.comp_2_player_1_name, d.comp_2_player_1_org),
+                (d.comp_2_player_2_id, d.comp_2_player_2_name, d.comp_2_player_2_org),
+                (
+                    case
+                        when
+                            e.discipline = 'singles'
+                            and d.comp_1_player_1_id is null
+                            and d.comp_1_id ~ '^[0-9]+$'
+                            and d.comp_1_id::bigint > 0
+                            then d.comp_1_id::bigint
+                    end,
+                    d.comp_1_name,
+                    d.comp_1_org
+                ),
+                (
+                    case
+                        when
+                            e.discipline = 'singles'
+                            and d.comp_2_player_1_id is null
+                            and d.comp_2_id ~ '^[0-9]+$'
+                            and d.comp_2_id::bigint > 0
+                            then d.comp_2_id::bigint
+                    end,
+                    d.comp_2_name,
+                    d.comp_2_org
+                )
         ) as slot (player_id, player_name, player_org)
     where
         e.discipline <> 'team'
@@ -90,10 +90,10 @@ match_player_appearances as (
     cross join
         lateral (
             values
-            (r.comp_1_player_1_id, r.comp_1_player_1_name, r.comp_1_player_1_org),
-            (r.comp_1_player_2_id, r.comp_1_player_2_name, r.comp_1_player_2_org),
-            (r.comp_2_player_1_id, r.comp_2_player_1_name, r.comp_2_player_1_org),
-            (r.comp_2_player_2_id, r.comp_2_player_2_name, r.comp_2_player_2_org)
+                (r.comp_1_player_1_id, r.comp_1_player_1_name, r.comp_1_player_1_org),
+                (r.comp_1_player_2_id, r.comp_1_player_2_name, r.comp_1_player_2_org),
+                (r.comp_2_player_1_id, r.comp_2_player_1_name, r.comp_2_player_1_org),
+                (r.comp_2_player_2_id, r.comp_2_player_2_name, r.comp_2_player_2_org)
         ) as slot (player_id, player_name, player_org)
     where slot.player_id is not null
 ),

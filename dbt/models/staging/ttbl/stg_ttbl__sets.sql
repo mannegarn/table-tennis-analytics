@@ -37,11 +37,11 @@ from {{ ref('stg_ttbl__rubbers') }} as r
 cross join
     lateral (
         values
-        (1, r.set_1_home_score, r.set_1_away_score),
-        (2, r.set_2_home_score, r.set_2_away_score),
-        (3, r.set_3_home_score, r.set_3_away_score),
-        (4, r.set_4_home_score, r.set_4_away_score),
-        (5, r.set_5_home_score, r.set_5_away_score)
+            (1, r.set_1_home_score, r.set_1_away_score),
+            (2, r.set_2_home_score, r.set_2_away_score),
+            (3, r.set_3_home_score, r.set_3_away_score),
+            (4, r.set_4_home_score, r.set_4_away_score),
+            (5, r.set_5_home_score, r.set_5_away_score)
     ) as s (set_number, home_points, away_points)
 where
     r.game_state = 'Finished'

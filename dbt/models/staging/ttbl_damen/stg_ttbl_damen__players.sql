@@ -45,26 +45,26 @@ with player_slots as (
     cross join
         lateral (
             values
-            (
-                rm.value -> 'mm_player11',
-                m.payload -> 'meetingReport' ->> 'team_home_id',
-                m.payload -> 'meetingReport' ->> 'team_home'
-            ),
-            (
-                rm.value -> 'mm_player12',
-                m.payload -> 'meetingReport' ->> 'team_home_id',
-                m.payload -> 'meetingReport' ->> 'team_home'
-            ),
-            (
-                rm.value -> 'mm_player21',
-                m.payload -> 'meetingReport' ->> 'team_guest_id',
-                m.payload -> 'meetingReport' ->> 'team_guest'
-            ),
-            (
-                rm.value -> 'mm_player22',
-                m.payload -> 'meetingReport' ->> 'team_guest_id',
-                m.payload -> 'meetingReport' ->> 'team_guest'
-            )
+                (
+                    rm.value -> 'mm_player11',
+                    m.payload -> 'meetingReport' ->> 'team_home_id',
+                    m.payload -> 'meetingReport' ->> 'team_home'
+                ),
+                (
+                    rm.value -> 'mm_player12',
+                    m.payload -> 'meetingReport' ->> 'team_home_id',
+                    m.payload -> 'meetingReport' ->> 'team_home'
+                ),
+                (
+                    rm.value -> 'mm_player21',
+                    m.payload -> 'meetingReport' ->> 'team_guest_id',
+                    m.payload -> 'meetingReport' ->> 'team_guest'
+                ),
+                (
+                    rm.value -> 'mm_player22',
+                    m.payload -> 'meetingReport' ->> 'team_guest_id',
+                    m.payload -> 'meetingReport' ->> 'team_guest'
+                )
         ) as slot (player_json, team_id, team_name)
     where
         jsonb_typeof(rm.value) = 'object'

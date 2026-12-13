@@ -76,11 +76,11 @@ upstream_games as (
     cross join
         lateral (
             values
-            (1, e.set_1_home_score, e.set_1_away_score),
-            (2, e.set_2_home_score, e.set_2_away_score),
-            (3, e.set_3_home_score, e.set_3_away_score),
-            (4, e.set_4_home_score, e.set_4_away_score),
-            (5, e.set_5_home_score, e.set_5_away_score)
+                (1, e.set_1_home_score, e.set_1_away_score),
+                (2, e.set_2_home_score, e.set_2_away_score),
+                (3, e.set_3_home_score, e.set_3_away_score),
+                (4, e.set_4_home_score, e.set_4_away_score),
+                (5, e.set_5_home_score, e.set_5_away_score)
         ) as s (game_number, p1_points, p2_points)
     where
         e.result_code = 'PLAYED'
