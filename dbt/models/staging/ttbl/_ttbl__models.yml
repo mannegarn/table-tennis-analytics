@@ -388,7 +388,7 @@ models:
     description: >
       Team-tie schedule and match-level summary table combining ingest_ttbl.gamedays_raw,
       ingest_ttbl.matches_raw, stg_ttbl__teams, and deduplicated stg_ttbl__rubbers totals
-      (1 row per match_id across Finished and upcoming Inactive ties).
+      (1 row per match_id across Finished, live Active, and upcoming Inactive ties).
     columns:
       - name: match_id
         description: TTBL team tie UUID (primary key).
@@ -424,12 +424,12 @@ models:
               arguments:
                 values: ["Normal", "RoundOf16", "QuarterFinals", "SemiFinals", "Finals"]
       - name: match_state
-        description: Current tie state (Finished or Inactive).
+        description: Current tie state (Finished, Active while live, or Inactive).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["Finished", "Inactive"]
+                values: ["Finished", "Active", "Inactive"]
       - name: has_match_detail
         description: True when a payload exists in ingest_ttbl.matches_raw.
         data_tests:
