@@ -185,6 +185,11 @@ def test_streamlit_pages_render_without_error() -> None:
     ).run(timeout=30)
     assert not points_glicko.exception
 
+    win_rates_against = AppTest.from_file(
+        app_dir / "pages" / "11_Win_Rates_Against.py"
+    ).run(timeout=30)
+    assert not win_rates_against.exception
+
 
 def test_pages_handle_missing_parquet_snapshots_gracefully(
     tmp_path: Path,
@@ -202,6 +207,7 @@ def test_pages_handle_missing_parquet_snapshots_gracefully(
             ("Home.py", True),
             ("pages/2_Data_Overview.py", False),
             ("pages/9_Sets_Glicko_Ratings.py", True),
+            ("pages/11_Win_Rates_Against.py", False),
         ):
             page = AppTest.from_file(app_dir / rel_path).run(timeout=30)
             assert not page.exception

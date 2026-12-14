@@ -322,6 +322,16 @@ win_rates_page = st.Page(
     icon=":material/ssid_chart:",
     url_path="win-rates",
 )
+win_rates_against_page = st.Page(
+    "pages/11_Win_Rates_Against.py",
+    title="Win Rates Against...",
+    icon=":material/compare_arrows:",
+    url_path="win-rates-against",
+    help=(
+        "Compare player win rates against left-handers, penholders, choppers, "
+        "and Chinese players against their overall win rate."
+    ),
+)
 service_win_rate_page = st.Page(
     "pages/4_Service_Win_Rate.py",
     title="Service Win Rate",
@@ -385,6 +395,7 @@ overview_pages = [home_page, about_page, overview_page]
 analytics_pages = [
     glicko_ratings_page,
     win_rates_page,
+    win_rates_against_page,
     upsets_page,
     unlikely_winners_page,
     service_win_rate_page,
