@@ -1,4 +1,4 @@
-"""Win rates against specific opponent profiles compared to overall win rate.
+"""Win rates against specific opponent profiles vs their counterpart baseline.
 
 This module is pure Python + Polars with no Streamlit UI calls so all
 aggregations, filters, and summary metrics can be unit-tested directly.
@@ -20,7 +20,7 @@ MatchFormatFilter = Literal["All", "Best of 5", "Best of 7"]
 
 @dataclass(frozen=True)
 class OpponentGroupSpec:
-    """Metadata and opponent filter definition for one matchup table."""
+    """Metadata, target group, and counterpart baseline for one matchup table."""
 
     key: OpponentGroup
     label: str
@@ -31,6 +31,10 @@ class OpponentGroupSpec:
     description: str
     attr_col: Literal["hand", "grip", "style", "org"]
     attr_value: str
+    baseline_short_label: str
+    baseline_prose_label: str
+    baseline_prose_short_label: str
+    baseline_attr_value: str | None
 
 
 @dataclass(frozen=True)
@@ -57,6 +61,10 @@ OPPONENT_GROUP_SPECS: tuple[OpponentGroupSpec, ...] = (
         description="Matches against opponents whose playing hand is listed as Left.",
         attr_col="hand",
         attr_value="Left",
+        baseline_short_label="Right-Handers",
+        baseline_prose_label="right-handers",
+        baseline_prose_short_label="right-handers",
+        baseline_attr_value="Right",
     ),
     OpponentGroupSpec(
         key="penholders",
@@ -68,6 +76,10 @@ OPPONENT_GROUP_SPECS: tuple[OpponentGroupSpec, ...] = (
         description="Matches against opponents using a Penhold grip.",
         attr_col="grip",
         attr_value="Penhold",
+        baseline_short_label="Shakehand",
+        baseline_prose_label="shakehand players",
+        baseline_prose_short_label="shakehand",
+        baseline_attr_value="Shakehand",
     ),
     OpponentGroupSpec(
         key="choppers",
@@ -79,6 +91,10 @@ OPPONENT_GROUP_SPECS: tuple[OpponentGroupSpec, ...] = (
         description="Matches against opponents whose playing style is Defender.",
         attr_col="style",
         attr_value="Defender",
+        baseline_short_label="Attackers",
+        baseline_prose_label="attackers",
+        baseline_prose_short_label="attackers",
+        baseline_attr_value="Attacker",
     ),
     OpponentGroupSpec(
         key="chinese",
@@ -90,6 +106,10 @@ OPPONENT_GROUP_SPECS: tuple[OpponentGroupSpec, ...] = (
         description="Matches against opponents representing China (CHN).",
         attr_col="org",
         attr_value="CHN",
+        baseline_short_label="Non-Chinese",
+        baseline_prose_label="non-Chinese players",
+        baseline_prose_short_label="non-Chinese",
+        baseline_attr_value=None,
     ),
 )
 
@@ -130,11 +150,15 @@ def _empty_matchup_table() -> pl.DataFrame:
             "vs_wins": pl.Int64,
             "vs_losses": pl.Int64,
             "vs_win_pct": pl.Float64,
+            "baseline_matches": pl.Int64,
+            "baseline_wins": pl.Int64,
+            "baseline_losses": pl.Int64,
+            "baseline_win_pct": pl.Float64,
+            "diff_pp": pl.Float64,
             "overall_matches": pl.Int64,
             "overall_wins": pl.Int64,
             "overall_losses": pl.Int64,
             "overall_win_pct": pl.Float64,
-            "diff_pp": pl.Float64,
         }
     )
 
@@ -209,6 +233,42 @@ def _filter_played_matches(
     return matches.filter(mask)
 
 
+def _baseline_opponent_expr(spec: OpponentGroupSpec) -> pl.Expr:
+    """Return the opponent filter for the counterpart baseline group."""
+    if spec.baseline_attr_value is not None:
+        return pl.col("_opp_attr") == spec.baseline_attr_value
+    return (
+        pl.col("_opp_attr").is_not_null()
+        & (~pl.col("_opp_attr").str.to_uppercase().is_in(["", "UNKNOWN"]))
+        & (pl.col("_opp_attr") != spec.attr_value)
+    )
+
+
+def _exact_diff_expr() -> tuple[pl.Expr, pl.Expr]:
+    exact_vs = pl.col("vs_wins").cast(pl.Float64) / pl.col("vs_matches").cast(
+        pl.Float64
+    )
+    exact_baseline = (
+        pl.when(pl.col("baseline_matches") > 0)
+        .then(
+            pl.col("baseline_wins").cast(pl.Float64)
+            / pl.col("baseline_matches").cast(pl.Float64)
+        )
+        .otherwise(None)
+    )
+    return exact_vs, exact_vs - exact_baseline
+
+
+def _sort_and_rank(df: pl.DataFrame) -> pl.DataFrame:
+    """Sort by exact win rate, sample size, exact diff, and player_sk, then rank."""
+    exact_vs, exact_diff = _exact_diff_expr()
+    return df.sort(
+        [exact_vs, pl.col("vs_matches"), exact_diff, pl.col("player_sk")],
+        descending=[True, True, True, False],
+        nulls_last=True,
+    ).with_columns(pl.int_range(1, pl.len() + 1, dtype=pl.Int64).alias("rank"))
+
+
 def available_profile_options(
     players: pl.DataFrame,
 ) -> tuple[list[str], list[str], list[str]]:
@@ -223,20 +283,6 @@ def available_profile_options(
     )
 
 
-def _sort_and_rank(df: pl.DataFrame) -> pl.DataFrame:
-    """Sort by exact win rate, sample size, exact diff, and player_sk, then rank."""
-    exact_vs = pl.col("vs_wins").cast(pl.Float64) / pl.col("vs_matches").cast(
-        pl.Float64
-    )
-    exact_overall = pl.col("overall_wins").cast(pl.Float64) / pl.col(
-        "overall_matches"
-    ).cast(pl.Float64)
-    return df.sort(
-        [exact_vs, pl.col("vs_matches"), exact_vs - exact_overall, pl.col("player_sk")],
-        descending=[True, True, True, False],
-    ).with_columns(pl.int_range(1, pl.len() + 1, dtype=pl.Int64).alias("rank"))
-
-
 def build_win_rates_against_table(
     matches: pl.DataFrame,
     players: pl.DataFrame,
@@ -245,11 +291,12 @@ def build_win_rates_against_table(
     opponent_group: OpponentGroup,
     best_of: int | None = None,
 ) -> pl.DataFrame:
-    """Build per-player win rates against one opponent group vs overall win rate.
+    """Build per-player win rates against one opponent group vs its counterpart.
 
-    Both the opponent-group win rate and the player's overall win rate use the
-    same ``gender`` and ``best_of`` scope so ``diff_pp`` is an apples-to-apples
-    comparison.
+    Compares win rate against the selected group (e.g. left-handers,
+    penholders, choppers, Chinese players) against the disjoint counterpart
+    baseline (right-handers, shakehand, attackers, non-Chinese) while also
+    retaining overall win rate and match count for reference.
     """
     spec = OPPONENT_SPECS_BY_KEY[opponent_group]
     played = _filter_played_matches(matches, gender=gender, best_of=best_of)
@@ -293,9 +340,10 @@ def build_win_rates_against_table(
         )
     )
 
+    with_opp = appearances.join(opp_players, on="opponent_sk", how="inner")
+
     vs_group = (
-        appearances.join(opp_players, on="opponent_sk", how="inner")
-        .filter(pl.col("_opp_attr") == spec.attr_value)
+        with_opp.filter(pl.col("_opp_attr") == spec.attr_value)
         .group_by("player_sk")
         .agg(
             pl.len().cast(pl.Int64).alias("vs_matches"),
@@ -312,8 +360,26 @@ def build_win_rates_against_table(
     if vs_group.is_empty():
         return _empty_matchup_table()
 
+    baseline = (
+        with_opp.filter(_baseline_opponent_expr(spec))
+        .group_by("player_sk")
+        .agg(
+            pl.len().cast(pl.Int64).alias("baseline_matches"),
+            pl.col("won").sum().cast(pl.Int64).alias("baseline_wins"),
+        )
+        .with_columns(
+            (pl.col("baseline_matches") - pl.col("baseline_wins")).alias(
+                "baseline_losses"
+            ),
+            (100.0 * pl.col("baseline_wins") / pl.col("baseline_matches"))
+            .round(1)
+            .alias("baseline_win_pct"),
+        )
+    )
+
     joined = (
-        vs_group.join(overall, on="player_sk", how="inner")
+        vs_group.join(baseline, on="player_sk", how="left")
+        .join(overall, on="player_sk", how="inner")
         .join(norm_players, on="player_sk", how="left")
         .with_columns(
             pl.col("player_name").fill_null("Unknown Player"),
@@ -321,10 +387,16 @@ def build_win_rates_against_table(
             pl.col("style").fill_null("Unknown"),
             pl.col("grip").fill_null("Unknown"),
             pl.col("hand").fill_null("Unknown"),
+            pl.col("baseline_matches").fill_null(0).cast(pl.Int64),
+            pl.col("baseline_wins").fill_null(0).cast(pl.Int64),
+            pl.col("baseline_losses").fill_null(0).cast(pl.Int64),
+            pl.col("baseline_win_pct").cast(pl.Float64),
         )
         .with_columns(
-            (pl.col("vs_win_pct") - pl.col("overall_win_pct"))
-            .round(1)
+            pl.when(pl.col("baseline_win_pct").is_not_null())
+            .then((pl.col("vs_win_pct") - pl.col("baseline_win_pct")).round(1))
+            .otherwise(None)
+            .cast(pl.Float64)
             .alias("diff_pp"),
             (pl.col(spec.attr_col) == spec.attr_value).alias("is_same_group"),
         )
@@ -348,11 +420,15 @@ def build_win_rates_against_table(
         "vs_wins",
         "vs_losses",
         "vs_win_pct",
+        "baseline_matches",
+        "baseline_wins",
+        "baseline_losses",
+        "baseline_win_pct",
+        "diff_pp",
         "overall_matches",
         "overall_wins",
         "overall_losses",
         "overall_win_pct",
-        "diff_pp",
     )
 
 
@@ -389,7 +465,7 @@ def filter_win_rates_against_rows(
 
 
 def compute_matchup_kpis(filtered: pl.DataFrame) -> MatchupSummaryKPIs:
-    """Summarize top win rate and best diff vs overall win rate."""
+    """Summarize top win rate and best diff vs counterpart baseline."""
     if filtered.is_empty():
         return MatchupSummaryKPIs(
             players_shown=0,
@@ -401,33 +477,39 @@ def compute_matchup_kpis(filtered: pl.DataFrame) -> MatchupSummaryKPIs:
             top_diff_detail=None,
         )
 
-    exact_vs = pl.col("vs_wins").cast(pl.Float64) / pl.col("vs_matches").cast(
-        pl.Float64
-    )
-    exact_overall = pl.col("overall_wins").cast(pl.Float64) / pl.col(
-        "overall_matches"
-    ).cast(pl.Float64)
+    exact_vs, exact_diff = _exact_diff_expr()
     top_win = _sort_and_rank(filtered).row(0, named=True)
-    top_diff = filtered.sort(
-        [
-            pl.col("diff_pp"),
-            exact_vs - exact_overall,
-            pl.col("vs_matches"),
-            exact_vs,
-            pl.col("player_sk"),
-        ],
-        descending=[True, True, True, True, False],
-    ).row(0, named=True)
+
+    with_diff = filtered.filter(pl.col("diff_pp").is_not_null())
+    if with_diff.is_empty():
+        top_diff_player: str | None = None
+        top_diff_pp: float | None = None
+        top_diff_detail: str | None = None
+    else:
+        top_diff = with_diff.sort(
+            [
+                pl.col("diff_pp"),
+                exact_diff,
+                pl.col("vs_matches"),
+                exact_vs,
+                pl.col("player_sk"),
+            ],
+            descending=[True, True, True, True, False],
+            nulls_last=True,
+        ).row(0, named=True)
+        top_diff_player = str(top_diff["player_name"])
+        top_diff_pp = float(top_diff["diff_pp"])
+        top_diff_detail = (
+            f"{float(top_diff['vs_win_pct']):.1f}% vs "
+            f"{float(top_diff['baseline_win_pct']):.1f}%"
+        )
 
     return MatchupSummaryKPIs(
         players_shown=filtered.height,
         top_win_player=str(top_win["player_name"]),
         top_win_pct=float(top_win["vs_win_pct"]),
         top_win_record=f"{int(top_win['vs_wins'])}-{int(top_win['vs_losses'])}",
-        top_diff_player=str(top_diff["player_name"]),
-        top_diff_pp=float(top_diff["diff_pp"]),
-        top_diff_detail=(
-            f"{float(top_diff['vs_win_pct']):.1f}% vs "
-            f"{float(top_diff['overall_win_pct']):.1f}% overall"
-        ),
+        top_diff_player=top_diff_player,
+        top_diff_pp=top_diff_pp,
+        top_diff_detail=top_diff_detail,
     )

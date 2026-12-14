@@ -1,8 +1,9 @@
 """Win Rates Against... Analytics Page.
 
 Compares player match win rates against specific opponent profiles
-(left-handers, penholders, choppers, and Chinese players) against each
-player's overall match win rate in the same pool and match format.
+(left-handers, penholders, choppers, and Chinese players) against their
+disjoint counterpart baselines (right-handers, shakehand, attackers, and
+non-Chinese players), keeping overall win rate at the end for reference.
 """
 
 from __future__ import annotations
@@ -79,8 +80,9 @@ def _table_column_config(
         "vs_wins",
         "vs_losses",
         "vs_win_pct",
-        "overall_win_pct",
+        "baseline_win_pct",
         "diff_pp",
+        "overall_win_pct",
         "overall_matches",
     ]
     config: dict[str, Any] = {
@@ -124,23 +126,36 @@ def _table_column_config(
             format="%.1f%%",
             help=f"Match win rate against {spec.prose_label}",
         ),
-        "overall_win_pct": st.column_config.NumberColumn(
-            "Overall Win %",
+        "baseline_win_pct": st.column_config.NumberColumn(
+            f"Win % vs {spec.baseline_short_label}",
             format="%.1f%%",
-            help="Overall match win rate in the same pool and match format",
+            help=(
+                f"Match win rate against {spec.baseline_prose_label} "
+                "in the same pool and match format"
+            ),
         ),
         "diff_pp": st.column_config.NumberColumn(
             "Diff (pp)",
             format="%+.1f pp",
             help=(
-                f"Win % vs {spec.short_label} minus Overall Win % "
-                "(positive = better against this group than overall)"
+                f"Win % vs {spec.short_label} minus "
+                f"Win % vs {spec.baseline_short_label} (percentage points)"
+            ),
+        ),
+        "overall_win_pct": st.column_config.NumberColumn(
+            "Overall Win %",
+            format="%.1f%%",
+            help=(
+                "Overall match win rate across all opponents in the same pool "
+                "and format"
             ),
         ),
         "overall_matches": st.column_config.NumberColumn(
             "Overall Matches",
             format="%d",
-            help="Total played matches in the same pool and match format",
+            help=(
+                "Total played matches across all opponents in the same pool and format"
+            ),
         ),
     }
 
@@ -167,15 +182,20 @@ def _table_column_config(
 # ---------------------------------------------------------------------------
 st.title("Win Rates Against...")
 st.markdown(
-    "Compare each player's match win rate against **left-handers**, "
-    "**penholders**, **choppers**, or **Chinese players** against their "
-    "overall match win rate. Positive `Diff (pp)` means a player performs "
-    "better against that group than they do overall."
+    "Compare each player's match win rate against **left-handers** "
+    "(vs right-handers), **penholders** (vs shakehand), **choppers** "
+    "(vs attackers), or **Chinese players** (vs non-Chinese). "
+    "Positive `Diff (pp)` means a player wins more often against the "
+    "selected group than against its counterpart. Overall win rate is "
+    "included at the end of the table for reference."
 )
 st.caption(
     "Includes rating-eligible played senior singles matches with a decided "
     "winner (excludes walkovers, injuries, retirements, draws, and non-rated "
-    "formats). Click any column header to sort."
+    "formats). Opponents with an unknown hand, grip, style, or association "
+    "are left out of that split's counterpart baseline, while Overall Win % "
+    "includes all played matches in the selected pool and format. Click any "
+    "column header to sort."
 )
 
 if not data_files_exist():
@@ -247,7 +267,10 @@ with c_format:
         selection_mode="single",
         width="stretch",
         key="wra_format",
-        help="Applies to both the matchup win rate and the overall win rate.",
+        help=(
+            "Applies to the matchup win rate, counterpart baseline, "
+            "and overall win rate."
+        ),
     )
     format_choice: MatchFormatFilter = (
         format_raw if format_raw in MATCH_FORMAT_TO_BEST_OF else "All"
@@ -363,17 +386,22 @@ with k3:
         and kpis.top_diff_detail is not None
     ):
         st.metric(
-            "Best diff vs overall",
+            f"Best diff vs {spec.baseline_prose_short_label}",
             kpis.top_diff_player,
             f"{kpis.top_diff_pp:+.1f} pp ({kpis.top_diff_detail})",
             delta_color="off",
             delta_arrow="off",
         )
     else:
+        empty_diff_note = (
+            "No players match"
+            if kpis.players_shown == 0
+            else f"No matches vs {spec.baseline_prose_short_label}"
+        )
         st.metric(
-            "Best diff vs overall",
+            f"Best diff vs {spec.baseline_prose_short_label}",
             "None",
-            "No players match",
+            empty_diff_note,
             delta_color="off",
             delta_arrow="off",
         )
@@ -382,8 +410,8 @@ format_scope_note = (
     "all played formats" if best_of is None else f"Best of {best_of} matches"
 )
 st.caption(
-    f"{spec.description} Overall win % uses the same {pool_label} pool "
-    f"({format_scope_note})."
+    f"{spec.description} Compared against {spec.baseline_prose_label} in the "
+    f"same {pool_label} pool ({format_scope_note})."
 )
 
 if filtered_table.is_empty():
@@ -401,6 +429,6 @@ else:
         column_config=col_config,
         alt=(
             f"{pool_label} player win rates against {spec.prose_label} "
-            "compared to overall win rates"
+            f"compared to {spec.baseline_prose_label}"
         ),
     )

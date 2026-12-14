@@ -78,12 +78,12 @@ def _sample_players() -> pl.DataFrame:
 
 def _sample_matches() -> pl.DataFrame:
     # Men's rating-eligible played matches involving player 1 (Alex RIGHT):
-    # m1: 1 beats 2 (Left, Bo5)
-    # m2: 2 beats 1 (Left, Bo7)
-    # m3: 1 beats 3 (Penhold, Bo5)
-    # m4: 1 beats 4 (Defender/Chopper, Bo5)
-    # m5: 5 beats 1 (Left + CHN, Bo5)
-    # m6: 1 beats 6 (country_code=CHN but org=USA -> NOT Chinese opp, Bo5)
+    # m1: 1 beats 2 (Left, Shakehand, Attacker, FRA, Bo5)
+    # m2: 2 beats 1 (Left, Shakehand, Attacker, FRA, Bo7)
+    # m3: 1 beats 3 (Right, Penhold, Attacker, KOR, Bo5)
+    # m4: 1 beats 4 (Right, Shakehand, Defender/Chopper, JPN, Bo5)
+    # m5: 5 beats 1 (Left, Shakehand, Attacker, CHN, Bo5)
+    # m6: 1 beats 6 (Right, Shakehand, style=None, org=USA/country=CHN, Bo5)
     # Invalid / excluded matches:
     # m7: walkover (1 beats 2) -> excluded
     # m8: draw (1 vs 2, winner_side=None) -> excluded
@@ -156,7 +156,8 @@ def test_build_win_rates_against_all_four_groups() -> None:
     # Player 1 played 6 valid men's matches: won 4 (m1, m3, m4, m6), lost 2 (m2, m5)
     # -> overall: 4/6 = 66.7%
 
-    # 1. Left-handers (players 2 and 5): m1 (W), m2 (L), m5 (L) -> 1/3 = 33.3%
+    # 1. Left-handers (m1 W, m2 L, m5 L -> 1/3 = 33.3%)
+    #    vs Right-handers (m3 W, m4 W, m6 W -> 3/3 = 100.0%) -> diff = -66.7 pp
     vs_left = build_win_rates_against_table(
         matches, players, gender="men", opponent_group="left_handers"
     )
@@ -165,32 +166,44 @@ def test_build_win_rates_against_all_four_groups() -> None:
     assert p1_left["vs_wins"] == 1
     assert p1_left["vs_losses"] == 2
     assert p1_left["vs_win_pct"] == pytest.approx(33.3)
+    assert p1_left["baseline_matches"] == 3
+    assert p1_left["baseline_win_pct"] == pytest.approx(100.0)
+    assert p1_left["diff_pp"] == pytest.approx(-66.7)
     assert p1_left["overall_matches"] == 6
     assert p1_left["overall_win_pct"] == pytest.approx(66.7)
-    assert p1_left["diff_pp"] == pytest.approx(-33.4)
     assert p1_left["is_same_group"] is False
     assert p1_left["flag_url"] == "https://flagcdn.com/w40/de.png"
 
-    # 2. Penholders (player 3): m3 (W) -> 1/1 = 100.0%
+    # 2. Penholders (m3 W -> 1/1 = 100.0%)
+    #    vs Shakehand (m1 W, m2 L, m4 W, m5 L, m6 W -> 3/5 = 60.0%) -> diff = +40.0 pp
     vs_pen = build_win_rates_against_table(
         matches, players, gender="men", opponent_group="penholders"
     )
     p1_pen = vs_pen.filter(pl.col("player_sk") == 1).row(0, named=True)
     assert p1_pen["vs_matches"] == 1
-    assert p1_pen["vs_wins"] == 1
     assert p1_pen["vs_win_pct"] == pytest.approx(100.0)
-    assert p1_pen["diff_pp"] == pytest.approx(33.3)
+    assert p1_pen["baseline_matches"] == 5
+    assert p1_pen["baseline_win_pct"] == pytest.approx(60.0)
+    assert p1_pen["diff_pp"] == pytest.approx(40.0)
+    assert p1_pen["overall_win_pct"] == pytest.approx(66.7)
 
-    # 3. Choppers (player 4): m4 (W) -> 1/1 = 100.0%
+    # 3. Choppers (m4 W -> 1/1 = 100.0%)
+    #    vs Attackers (m1 W, m2 L, m3 W, m5 L -> 2/4 = 50.0%; m6 has style=None so
+    #    excluded from Attackers baseline while still counted in Overall 4/6 = 66.7%)
     vs_chop = build_win_rates_against_table(
         matches, players, gender="men", opponent_group="choppers"
     )
     p1_chop = vs_chop.filter(pl.col("player_sk") == 1).row(0, named=True)
     assert p1_chop["vs_matches"] == 1
-    assert p1_chop["vs_wins"] == 1
     assert p1_chop["vs_win_pct"] == pytest.approx(100.0)
+    assert p1_chop["baseline_matches"] == 4
+    assert p1_chop["baseline_win_pct"] == pytest.approx(50.0)
+    assert p1_chop["diff_pp"] == pytest.approx(50.0)
+    assert p1_chop["overall_matches"] == 6
+    assert p1_chop["overall_win_pct"] == pytest.approx(66.7)
 
-    # 4. Chinese players (org == CHN -> player 5 ONLY, NOT player 6 who reps USA)
+    # 4. Chinese players (m5 L -> 0/1 = 0.0%; player 6 reps USA so Non-Chinese!)
+    #    vs Non-Chinese (m1 W, m2 L, m3 W, m4 W, m6 W -> 4/5 = 80.0%) -> diff = -80.0 pp
     vs_chn = build_win_rates_against_table(
         matches, players, gender="men", opponent_group="chinese"
     )
@@ -199,36 +212,43 @@ def test_build_win_rates_against_all_four_groups() -> None:
     assert p1_chn["vs_wins"] == 0
     assert p1_chn["vs_losses"] == 1
     assert p1_chn["vs_win_pct"] == pytest.approx(0.0)
-    assert p1_chn["diff_pp"] == pytest.approx(-66.7)
+    assert p1_chn["baseline_matches"] == 5
+    assert p1_chn["baseline_win_pct"] == pytest.approx(80.0)
+    assert p1_chn["diff_pp"] == pytest.approx(-80.0)
+    assert p1_chn["overall_win_pct"] == pytest.approx(66.7)
 
 
-def test_org_falls_back_to_country_code_when_org_missing() -> None:
+def test_org_falls_back_to_country_code_and_handles_zero_baseline() -> None:
     players = pl.DataFrame(
         {
-            "player_sk": [10, 11],
-            "player_name": ["Guest", "Fallback CHN"],
-            "organization_code": ["JPN", None],
-            "country_code": ["JPN", "CHN"],
-            "gender": ["M", "M"],
-            "hand": ["Right", "Right"],
-            "grip": ["Shakehand", "Shakehand"],
-            "style": ["Attacker", "Attacker"],
+            "player_sk": [10, 11, 12],
+            "player_name": ["Guest", "Fallback CHN", "Unknown Org Opp"],
+            "organization_code": ["JPN", None, None],
+            "country_code": ["JPN", "CHN", None],
+            "gender": ["M", "M", "M"],
+            "hand": ["Right", "Right", None],
+            "grip": ["Shakehand", "Shakehand", None],
+            "style": ["Attacker", "Attacker", None],
         }
     )
     matches = pl.DataFrame(
         {
-            "match_sk": [1],
-            "p1_player_sk": [10],
-            "p2_player_sk": [11],
-            "winner_side": [1],
-            "gender_category": ["men"],
-            "best_of": [5],
-            "result_type": ["played"],
-            "is_default_result": [False],
-            "is_rating_eligible": [True],
-            "has_result": [True],
+            "match_sk": [1, 2],
+            "p1_player_sk": [10, 10],
+            "p2_player_sk": [11, 12],
+            "winner_side": [1, 2],
+            "gender_category": ["men", "men"],
+            "best_of": [5, 5],
+            "result_type": ["played", "played"],
+            "is_default_result": [False, False],
+            "is_rating_eligible": [True, True],
+            "has_result": [True, True],
         }
     )
+    # Player 10 beat CHN fallback (11) and lost to unknown-org opp (12):
+    # - vs Chinese: 1/1 = 100.0%
+    # - vs Non-Chinese: 0 matches (unknown org excluded) -> baseline & diff None
+    # - Overall: 1/2 = 50.0%
     vs_chn = build_win_rates_against_table(
         matches, players, gender="men", opponent_group="chinese"
     )
@@ -237,32 +257,47 @@ def test_org_falls_back_to_country_code_when_org_missing() -> None:
     assert row["player_sk"] == 10
     assert row["vs_matches"] == 1
     assert row["vs_win_pct"] == pytest.approx(100.0)
+    assert row["baseline_matches"] == 0
+    assert row["baseline_win_pct"] is None
+    assert row["diff_pp"] is None
+    assert row["overall_matches"] == 2
+    assert row["overall_win_pct"] == pytest.approx(50.0)
+
+    kpis = compute_matchup_kpis(vs_chn)
+    assert kpis.top_win_player == "Guest"
+    assert kpis.top_diff_player is None
+    assert kpis.top_diff_pp is None
 
 
-def test_format_filter_scopes_both_vs_and_overall() -> None:
+def test_format_filter_scopes_vs_baseline_and_overall() -> None:
     players = _sample_players()
     matches = _sample_matches()
 
     # In Bo5 only, player 1 played 5 matches (m1 W, m3 W, m4 W, m5 L, m6 W -> 4/5 = 80%)
-    # Against left-handers in Bo5: m1 (W) and m5 (L) -> 1/2 = 50.0%, diff = -30.0 pp
+    # vs Left-Handers in Bo5: m1 W, m5 L -> 1/2 = 50.0%
+    # vs Right-Handers in Bo5: m3 W, m4 W, m6 W -> 3/3 = 100.0% -> diff = -50.0 pp
     vs_left_bo5 = build_win_rates_against_table(
         matches, players, gender="men", opponent_group="left_handers", best_of=5
     )
     p1 = vs_left_bo5.filter(pl.col("player_sk") == 1).row(0, named=True)
     assert p1["vs_matches"] == 2
     assert p1["vs_win_pct"] == pytest.approx(50.0)
+    assert p1["baseline_matches"] == 3
+    assert p1["baseline_win_pct"] == pytest.approx(100.0)
+    assert p1["diff_pp"] == pytest.approx(-50.0)
     assert p1["overall_matches"] == 5
     assert p1["overall_win_pct"] == pytest.approx(80.0)
-    assert p1["diff_pp"] == pytest.approx(-30.0)
 
-    # In Bo7 only, player 1 played 1 match (m2 L vs player 2 Left -> 0%, overall 0%)
+    # In Bo7 only, player 1 played 1 match (m2 L vs player 2 Left -> 0/1, 0 vs Right)
     vs_left_bo7 = build_win_rates_against_table(
         matches, players, gender="men", opponent_group="left_handers", best_of=7
     )
     p1_bo7 = vs_left_bo7.filter(pl.col("player_sk") == 1).row(0, named=True)
     assert p1_bo7["vs_matches"] == 1
+    assert p1_bo7["baseline_matches"] == 0
+    assert p1_bo7["baseline_win_pct"] is None
+    assert p1_bo7["diff_pp"] is None
     assert p1_bo7["overall_matches"] == 1
-    assert p1_bo7["diff_pp"] == pytest.approx(0.0)
 
 
 def test_filters_same_group_exclusion_and_kpis() -> None:
@@ -354,11 +389,60 @@ def test_filters_same_group_exclusion_and_kpis() -> None:
     assert unknown_row["style"] == "Unknown"
     assert unknown_row["flag_url"] is None
 
+    # Player 5 beat player 9 (CHN -> 100%) and beat player 1 (GER -> 100%) -> diff 0.0
+    # Player 1 lost to player 5 (CHN -> 0%) and went 4/5 vs Non-CHN (80%) -> diff -80.0
+    # Player 9 has 0 Non-Chinese matches -> diff None (excluded from top_diff)
     kpis = compute_matchup_kpis(base)
     assert kpis.players_shown == 3
     assert kpis.top_win_player == "Chen CHINA"
     assert kpis.top_win_pct == pytest.approx(100.0)
     assert kpis.top_win_record == "1-0"
+    assert kpis.top_diff_player == "Chen CHINA"
+    assert kpis.top_diff_pp == pytest.approx(0.0)
+    assert kpis.top_diff_detail == "100.0% vs 100.0%"
+
+    # Two players tied at 0/1 vs Chinese: player 1 has lower player_sk and a
+    # negative diff (-80.0 pp), while player 0 has an even lower player_sk and
+    # baseline_matches == 0 (diff_pp is None). Real diffs must sort before nulls.
+    tie_players = pl.DataFrame(
+        {
+            "player_sk": [0, 1, 2, 3, 4],
+            "player_name": [
+                "Null Baseline",
+                "Has Baseline",
+                "China Opp",
+                "Non-China Opp",
+                "Unknown Org Text",
+            ],
+            "organization_code": ["SWE", "GER", "CHN", "FRA", "Unknown"],
+            "country_code": ["SWE", "GER", "CHN", "FRA", "Unknown"],
+            "gender": ["M", "M", "M", "M", "M"],
+            "hand": ["Right", "Right", "Right", "Right", "Right"],
+            "grip": ["Shakehand"] * 5,
+            "style": ["Attacker"] * 5,
+        }
+    )
+    tie_matches = pl.DataFrame(
+        {
+            "match_sk": [1, 2, 3, 4],
+            "p1_player_sk": [0, 0, 1, 1],
+            "p2_player_sk": [2, 4, 2, 3],
+            "winner_side": [2, 1, 2, 1],
+            "gender_category": ["men"] * 4,
+            "best_of": [5] * 4,
+            "result_type": ["played"] * 4,
+            "is_default_result": [False] * 4,
+            "is_rating_eligible": [True] * 4,
+            "has_result": [True] * 4,
+        }
+    )
+    tie_tbl = build_win_rates_against_table(
+        tie_matches, tie_players, gender="men", opponent_group="chinese"
+    )
+    assert tie_tbl["player_sk"].to_list() == [1, 0]
+    p0_row = tie_tbl.filter(pl.col("player_sk") == 0).row(0, named=True)
+    assert p0_row["baseline_matches"] == 0
+    assert p0_row["diff_pp"] is None
 
     empty_kpis = compute_matchup_kpis(base.head(0))
     assert empty_kpis.players_shown == 0
@@ -409,7 +493,6 @@ def test_exact_win_rate_ranking_avoids_rounding_inversions() -> None:
     assert table["vs_win_pct"].to_list() == [60.5, 60.5]
     assert table["rank"].to_list() == [1, 2]
 
-    # Filtering preserves exact-rate rank ordering too
     filtered = filter_win_rates_against_rows(table, min_matches=5)
     assert filtered["player_sk"].to_list() == [1, 2]
     assert compute_matchup_kpis(filtered).top_win_player == "Higher True Rate"
@@ -430,6 +513,7 @@ def test_empty_inputs_and_profile_options() -> None:
             matches.head(0), players, gender="men", opponent_group=spec.key
         )
         assert empty_tbl.is_empty()
+        assert "baseline_win_pct" in empty_tbl.columns
         assert "diff_pp" in empty_tbl.columns
         assert filter_win_rates_against_rows(empty_tbl, min_matches=5).is_empty()
 
@@ -449,8 +533,21 @@ def test_win_rates_against_page_renders_and_controls_work(
     assert at.title[0].value == "Win Rates Against..."
     assert at.slider(key="wra_min_matches").value == 5
     assert len(at.dataframe) == 1
-    initial_rows = len(at.dataframe[0].value)
-    assert initial_rows > 0
+    initial_df = at.dataframe[0].value
+    assert len(initial_df) > 0
+    assert list(initial_df.columns) == [
+        "rank",
+        "flag_url",
+        "player_name",
+        "vs_matches",
+        "vs_wins",
+        "vs_losses",
+        "vs_win_pct",
+        "baseline_win_pct",
+        "diff_pp",
+        "overall_win_pct",
+        "overall_matches",
+    ]
 
     # Switch through all 4 opponent tables and verify each renders cleanly
     for label in ("Penholders", "Choppers", "Chinese Players", "Left-Handers"):

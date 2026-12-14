@@ -329,7 +329,7 @@ win_rates_against_page = st.Page(
     url_path="win-rates-against",
     help=(
         "Compare player win rates against left-handers, penholders, choppers, "
-        "and Chinese players against their overall win rate."
+        "and Chinese players against their counterpart baselines."
     ),
 )
 service_win_rate_page = st.Page(
