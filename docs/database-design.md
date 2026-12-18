@@ -407,6 +407,8 @@ Singles are not all senior. 80.3% of the WTT singles rows in `dim_matches`, team
 
 ### 10.6 Tests that guard these rules
 
+Repeated cross-league rules live as reusable generic tests in `dbt/tests/generic/` (attached in model and seed YAML using canonical `assert_*` and `warn_*` names); source-specific checks remain singular SQL files in `dbt/tests/`.
+
 | Rule | Test | Severity |
 |---|---|---|
 | Only senior able-bodied official singles | `assert_<source>_fct_senior_singles_matches_scope` (`wtt`, `ttbl`, `ttbl_damen`, `tleague`) | error |

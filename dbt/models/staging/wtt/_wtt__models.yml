@@ -5,6 +5,14 @@ models:
     description: >
       Unpacked event calendar rows from ingest_wtt.events_by_year_raw (1 row per
       source_year, event_id; deduplicates intra-year repeats and drops UI/CMS noise).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_events_unique_pk
+          description: Ensure strictly 1 row per (source_year, event_id) in stg_events.
+          arguments:
+            combination_of_columns:
+              - source_year
+              - event_id
     columns:
       - name: source_year
         description: Calendar year whose WTT payload listed this event.
@@ -57,6 +65,14 @@ models:
     description: >
       Unpacked sponsor rows from ingest_wtt.event_sponsors_raw (1 row per event_id,
       event_sponsor_id), trimming blank strings to NULL.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_event_sponsors_unique_pk
+          description: Ensure strictly 1 row per (event_id, event_sponsor_id) in stg_event_sponsors.
+          arguments:
+            combination_of_columns:
+              - event_id
+              - event_sponsor_id
     columns:
       - name: event_id
         description: WTT event identifier.
@@ -90,6 +106,14 @@ models:
       match_card, messagePayload), converts blank/'0001-01-01T00:00:00' dates to NULL,
       and parses discipline, gender_category, age_category, para_class, and round tokens
       from document_code and sub_event_type.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_match_entries_unique_pk
+          description: Ensure strictly 1 row per (event_id, document_code) in stg_match_entries.
+          arguments:
+            combination_of_columns:
+              - event_id
+              - document_code
     columns:
       - name: event_id
         description: WTT event identifier.
@@ -163,6 +187,14 @@ models:
       event_id, document_code). Extracts match metadata, matchConfig rules, parsed
       overall/game scores, and competitor 1/2 attributes + player IDs while excluding the
       raw full_msg blob.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_match_details_unique_pk
+          description: Ensure strictly 1 row per (event_id, document_code) in stg_match_details.
+          arguments:
+            combination_of_columns:
+              - event_id
+              - document_code
     columns:
       - name: event_id
         description: WTT event identifier.
@@ -209,6 +241,14 @@ models:
       where match_result is present). Coalesces camelCase and PascalCase keys
       and classifies rubber_number, team_category, discipline, age_category,
       and raw_round_token.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_team_match_rubbers_unique_pk
+          description: Ensure strictly 1 row per (event_id, document_code) in stg_team_match_rubbers.
+          arguments:
+            combination_of_columns:
+              - event_id
+              - document_code
     columns:
       - name: event_id
         description: WTT event identifier.

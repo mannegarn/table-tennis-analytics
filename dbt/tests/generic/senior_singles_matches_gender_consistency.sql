@@ -1,5 +1,10 @@
--- Assert every T.League senior singles match gender_category matches both
--- players' profile gender.
+{% test senior_singles_matches_gender_consistency(model, dim_players_model) %}
+    {%- if not dim_players_model or dim_players_model is not string -%}
+        {{ exceptions.raise_compiler_error(
+            "senior_singles_matches_gender_consistency requires a non-empty dim_players_model."
+        ) }}
+    {%- endif -%}
+
 select
     fm.match_sk,
     fm.source_event_id,
@@ -7,10 +12,10 @@ select
     fm.gender_category,
     p1.gender as p1_gender,
     p2.gender as p2_gender
-from {{ ref('tleague__fct_senior_singles_matches') }} as fm
-inner join {{ ref('tleague__dim_players') }} as p1
+from {{ model }} as fm
+inner join {{ ref(dim_players_model) }} as p1
     on fm.p1_player_sk = p1.player_sk
-inner join {{ ref('tleague__dim_players') }} as p2
+inner join {{ ref(dim_players_model) }} as p2
     on fm.p2_player_sk = p2.player_sk
 where
     (
@@ -27,3 +32,4 @@ where
             when p2.gender = 'F' then 'women'
         end
     )
+{% endtest %}

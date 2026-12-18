@@ -235,6 +235,14 @@ models:
       fct_senior_singles_matches.points_won_p1/p2. Filter on
       is_rating_eligible = true for standard rated game analysis (excludes
       T.League Victory Matches and Tie 400 handicap rows).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_marts_fct_senior_singles_games_unique_pk
+          description: Ensure strictly 1 row per (match_sk, game_number) across unified marts.fct_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - match_sk
+              - game_number
     columns:
       - name: match_sk
         description: Foreign key referencing marts.fct_senior_singles_matches.match_sk.
@@ -364,6 +372,14 @@ models:
       (tleague__fct_player_match_point_stats). Keeps source_system,
       is_rating_eligible, has_6_6_decider, has_sudden_death_11_10, and
       is_point_log_complete explicit so rulesets are never mixed silently.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_marts_fct_player_match_point_stats_unique_pk
+          description: Ensure strictly 1 row per (match_sk, player_sk) in marts.fct_player_match_point_stats.
+          arguments:
+            combination_of_columns:
+              - match_sk
+              - player_sk
     columns:
       - name: match_sk
         description: Foreign key referencing marts.fct_senior_singles_matches.match_sk.

@@ -84,6 +84,19 @@ models:
       Compiled intra-TTBL player profile table (1 row per unique human in TTBL),
       consolidating latest non-null biographical and club attributes across all
       merged TTBL IDs. Strictly scalar; ready for later WTT/ITTF reconciliation.
+    data_tests:
+      - players_possible_duplicates:
+          name: warn_int_ttbl_players_possible_duplicates
+          description: >
+            Surface distinct canonical_ttbl_player_ids sharing folded sorted name
+            tokens or (dob, nationality) for manual duplicate review.
+          config:
+            severity: warn
+          arguments:
+            id_column: canonical_ttbl_player_id
+            name_column: full_name
+            dob_column: dob
+            country_column: nationality
     columns:
       - name: canonical_ttbl_player_id
         description: Canonical intra-TTBL person UUID (primary key).
@@ -218,6 +231,7 @@ models:
       - name: ittf_id
         description: Matched canonical ITTF/WTT player ID (NULL for TTBL-only players).
         data_tests:
+          - unique
           - relationships:
               arguments:
                 to: ref('wtt__dim_players')
@@ -267,6 +281,14 @@ models:
       (1 row per rubber_id, game_number). Excludes default results (WO/RET) and
       unverified 2022-2023 rubbers marked OMIT in seeds.ttbl_match_score_overrides,
       while applying verified EventSetEnd fixes.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_ttbl_senior_singles_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number) in int_ttbl_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
     columns:
       - name: rubber_id
         description: Parent TTBL rubber UUID referencing int_ttbl_senior_singles.rubber_id.
@@ -350,6 +372,31 @@ models:
       rubber), mirroring int_wtt_senior_singles per ADR 0013. Resolves both players
       through int_ttbl_player_id_map -> int_ttbl_player_identity and applies
       verified overrides from seeds.ttbl_match_score_overrides.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_ttbl_senior_singles_unique_pk
+          description: Ensure strictly 1 row per (match_id, rubber_number) in int_ttbl_senior_singles.
+          arguments:
+            combination_of_columns:
+              - match_id
+              - rubber_number
+      - senior_singles_row_retention:
+          name: assert_int_ttbl_senior_singles_row_retention
+          description: >
+            Verify 100% of Finished singles rubbers from stg_ttbl__rubbers are
+            retained in int_ttbl_senior_singles.
+          arguments:
+            staging_rubbers_model: stg_ttbl__rubbers
+            tie_id_column: match_id
+            rubber_ordinal_column: rubber_index
+            require_assigned_players: false
+      - senior_singles_result_consistency:
+          name: assert_int_ttbl_senior_singles_result_consistency
+          description: >
+            Assert zero score anomalies, valid best-of-5 played scores, full game
+            reconciliation, and NULL game/point totals on defaults in int_ttbl_senior_singles.
+          arguments:
+            expected_winning_games: 3
     columns:
       - name: rubber_id
         description: Upstream TTBL rubber UUID (primary key).

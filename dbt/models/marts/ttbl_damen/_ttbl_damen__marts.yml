@@ -320,6 +320,29 @@ models:
       Clean TTBL Damen senior singles match fact table (1 row per Finished
       2-player singles rubber), mirroring marts_wtt.fct_senior_singles_matches
       and marts_ttbl.fct_senior_singles_matches per ADR 0013.
+    data_tests:
+      - senior_singles_matches_scope:
+          name: assert_ttbl_damen_fct_senior_singles_matches_scope
+          description: >
+            Verify every row in ttbl_damen__fct_senior_singles_matches is an OFFICIAL
+            senior able-bodied women's singles rubber in ttbl_damen__dim_matches and
+            never self-play.
+          arguments:
+            dim_matches_model: ttbl_damen__dim_matches
+            expected_source_system: ttbl_damen
+            expected_gender_category: women
+      - senior_singles_matches_result_consistency:
+          name: assert_ttbl_damen_fct_senior_singles_matches_result_consistency
+          description: >
+            Verify winner, loser, defaulting player, draw, and default score invariants
+            on ttbl_damen__fct_senior_singles_matches.
+      - senior_singles_matches_gender_consistency:
+          name: assert_ttbl_damen_fct_senior_singles_matches_gender_consistency
+          description: >
+            Assert every TTBL Damen senior singles match gender_category matches both
+            players' profile gender.
+          arguments:
+            dim_players_model: ttbl_damen__dim_players
     columns:
       - name: match_sk
         description: Foreign key to ttbl_damen__dim_matches.match_sk (primary key).
@@ -409,6 +432,14 @@ models:
       Clean TTBL Damen senior singles per-set fact table (1 row per played set),
       mirroring marts_wtt.fct_senior_singles_games and marts_ttbl.fct_senior_singles_games
       per ADR 0013.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_ttbl_damen_fct_senior_singles_games_unique_pk
+          description: Ensure strictly 1 row per (match_sk, game_number) in ttbl_damen__fct_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - match_sk
+              - game_number
     columns:
       - name: match_sk
         description: Foreign key to ttbl_damen__fct_senior_singles_matches.match_sk.

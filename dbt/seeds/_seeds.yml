@@ -64,6 +64,18 @@ seeds:
       User-maintained verified overrides for TTBL singles rubbers with unlabelled
       walkovers/retirements (WO/RET) or corrupted upstream set scores (fixed from
       EventSetEnd or nulled when 2022-2023 scoringUpdates are unavailable).
+    data_tests:
+      - match_score_overrides_valid:
+          name: assert_ttbl_match_score_overrides_valid
+          description: >
+            Verify seeds.ttbl_match_score_overrides rows reference valid Finished
+            TTBL singles rubbers, valid result_codes, and well-formed score strings.
+          arguments:
+            staging_rubbers_model: stg_ttbl__rubbers
+            tie_id_column: match_id
+            rubber_ordinal_column: rubber_index
+            unassigned_player_policy: ignore
+            check_finished: true
     columns:
       - name: rubber_id
         description: Upstream TTBL rubber UUID (primary key).
@@ -94,6 +106,24 @@ seeds:
       User-maintained verified overrides for TTBL Damen singles rubbers with
       walkovers, retirements, penalties (WO/RET/DSQ), or corrupted upstream
       set scores.
+    data_tests:
+      - match_score_overrides_valid:
+          name: assert_ttbl_damen_match_score_overrides_valid
+          description: >
+            Verify seeds.ttbl_damen_match_score_overrides rows reference valid Finished
+            2-player singles rubbers, valid result_codes, and well-formed score strings.
+          arguments:
+            staging_rubbers_model: stg_ttbl_damen__rubbers
+            tie_id_column: meeting_id
+            rubber_ordinal_column: rubber_index
+            unassigned_player_policy: disallow_all
+            check_finished: true
+            default_result_code_sql: >-
+              case
+                  when r.home_wo or r.guest_wo then 'WO'
+                  when r.home_penalty or r.guest_penalty then 'DSQ'
+                  else 'PLAYED'
+              end
     columns:
       - name: rubber_id
         description: Upstream Click-TT rubber UUID or meeting_id:rubber_index fallback (primary key).
@@ -358,6 +388,14 @@ seeds:
       resultsGameScores or overallScores defects (e.g. frozen mid-game scores
       or zeroed-out games where comp_1_scores/comp_2_scores hold the verified
       regulation final scores). Keyed by (event_id, document_code).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_match_score_overrides_unique_pk
+          description: Ensure strictly 1 row per (event_id, document_code) in match_score_overrides.
+          arguments:
+            combination_of_columns:
+              - event_id
+              - document_code
     columns:
       - name: event_id
         description: WTT event identifier.
@@ -381,6 +419,18 @@ seeds:
       Curated per-rubber T.League overrides for walkovers, retirements,
       disqualifications, or upstream score fixes. Keyed by rubber_id
       (tie_id || ':' || rubber_number).
+    data_tests:
+      - match_score_overrides_valid:
+          name: assert_tleague_match_score_overrides_valid
+          description: >
+            Verify seeds.tleague_match_score_overrides rows reference valid Finished
+            T.League singles rubbers, valid result_codes, and well-formed score strings.
+          arguments:
+            staging_rubbers_model: stg_tleague__rubbers
+            tie_id_column: tie_id
+            rubber_ordinal_column: rubber_number
+            unassigned_player_policy: disallow_non_default
+            check_finished: true
     columns:
       - name: rubber_id
         description: Canonical T.League rubber identifier (tie_id || ':' || rubber_number).

@@ -1,0 +1,85 @@
+{% test senior_singles_suspected_defaults(
+    model,
+    games_model,
+    staging_rubbers_model,
+    tie_id_column,
+    walkover_marker_column=none,
+    extra_staging_columns=none
+) %}
+    {%- if not games_model or games_model is not string -%}
+        {{ exceptions.raise_compiler_error(
+            "senior_singles_suspected_defaults requires a non-empty games_model."
+        ) }}
+    {%- endif -%}
+    {%- if not staging_rubbers_model or staging_rubbers_model is not string -%}
+        {{ exceptions.raise_compiler_error(
+            "senior_singles_suspected_defaults requires a non-empty staging_rubbers_model."
+        ) }}
+    {%- endif -%}
+    {%- if not tie_id_column or tie_id_column is not string -%}
+        {{ exceptions.raise_compiler_error(
+            "senior_singles_suspected_defaults requires a non-empty tie_id_column."
+        ) }}
+    {%- endif -%}
+    {%- if extra_staging_columns is not none and (
+        extra_staging_columns is string
+        or extra_staging_columns is not sequence
+    ) -%}
+        {{ exceptions.raise_compiler_error(
+            "senior_singles_suspected_defaults extra_staging_columns must be a list of columns."
+        ) }}
+    {%- endif -%}
+    {%- set extra_cols = extra_staging_columns or [] -%}
+
+with consecutive_bagels as (
+    select distinct g1.rubber_id
+    from {{ ref(games_model) }} as g1
+    inner join {{ ref(games_model) }} as g2
+        on
+            g1.rubber_id = g2.rubber_id
+            and g2.game_number = g1.game_number + 1
+    where
+        (
+            g1.p1_points = 11
+            and g1.p2_points = 0
+            and g2.p1_points = 11
+            and g2.p2_points = 0
+        )
+        or (
+            g1.p1_points = 0
+            and g1.p2_points = 11
+            and g2.p1_points = 0
+            and g2.p2_points = 11
+        )
+)
+
+select
+    s.rubber_id,
+    s.{{ tie_id_column }},
+    s.season,
+    s.rubber_number,
+    s.p1_player_name,
+    s.p2_player_name,
+    s.overall_score_raw
+    {%- if walkover_marker_column is not none %},
+    r.{{ walkover_marker_column }}
+    {%- endif %}
+    {%- for col in extra_cols %},
+    r.{{ col }}
+    {%- endfor %}
+from {{ model }} as s
+inner join {{ ref(staging_rubbers_model) }} as r
+    on s.rubber_id = r.rubber_id
+left join consecutive_bagels as cb
+    on s.rubber_id = cb.rubber_id
+where
+    s.result_type = 'played'
+    {%- if walkover_marker_column is not none %}
+    and (
+        cb.rubber_id is not null
+        or r.{{ walkover_marker_column }}
+    )
+    {%- else %}
+    and cb.rubber_id is not null
+    {%- endif %}
+{% endtest %}

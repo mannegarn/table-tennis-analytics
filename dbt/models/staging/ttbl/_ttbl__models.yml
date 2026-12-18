@@ -204,6 +204,14 @@ models:
       duplicate rubber entries, derives winner_side from home_sets vs away_sets first
       (fixing 2 upstream winnerSide contradictions and 642 null Finished winnerSide rows),
       and attributes cards across active, doubles-pair, and tie-bench players.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_ttbl_rubbers_unique_pk
+          description: Ensure deduplication produces strictly 1 row per (match_id, rubber_index).
+          arguments:
+            combination_of_columns:
+              - match_id
+              - rubber_index
     columns:
       - name: rubber_id
         description: Upstream rubber UUID (game.id, primary key).
@@ -581,6 +589,14 @@ models:
     description: >
       Unpivoted played sets (1..5) from Finished rubbers in stg_ttbl__rubbers,
       stripping unplayed (0, 0) padding while flagging non-standard 11-pt scores.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_ttbl_sets_unique_pk
+          description: Ensure strictly 1 unpacked set row per (rubber_id, set_number).
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - set_number
     columns:
       - name: rubber_id
         description: Parent rubber UUID referencing stg_ttbl__rubbers.rubber_id.

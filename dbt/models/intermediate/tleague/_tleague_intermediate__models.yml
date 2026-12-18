@@ -32,6 +32,21 @@ models:
     description: >
       Compiled intra-T.League player table (1 row per canonical_tleague_player_id)
       combining bio profiles with match appearance fallbacks.
+    data_tests:
+      - players_possible_duplicates:
+          name: warn_int_tleague_players_possible_duplicates
+          description: >
+            Surface distinct same-gender canonical_tleague_player_ids sharing folded
+            romanized name tokens, Japanese name, or (dob, country_code).
+          config:
+            severity: warn
+          arguments:
+            id_column: canonical_tleague_player_id
+            name_column: name_en
+            gender_column: gender
+            dob_column: dob
+            country_column: country_code
+            extra_exact_name_column: name_ja
     columns:
       - name: canonical_tleague_player_id
         description: Canonical intra-T.League player identifier (primary key).
@@ -79,6 +94,10 @@ models:
         data_tests:
           - not_null
           - unique
+      - name: ittf_id
+        description: Matched canonical ITTF/WTT player ID (NULL for manual_block and source_only).
+        data_tests:
+          - unique
       - name: match_method
         description: Identity match method.
         data_tests:
@@ -100,6 +119,14 @@ models:
       Per-game scores for Finished 2-player T.League senior singles rubbers,
       keeping official scores in p1_points/p2_points and actual points played
       in p1_points_played/p2_points_played (-6 per side on 6-6 deciding games).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_tleague_senior_singles_games_unique_pk
+          description: Assert (rubber_id, game_number) is unique in int_tleague_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
     columns:
       - name: rubber_id
         description: Parent rubber key (tie_id || ':' || rubber_number).
@@ -135,6 +162,48 @@ models:
       Clean, rating-ready T.League senior singles rubbers (1 row per Finished
       2-player singles rubber). Victory Matches (best_of = 1) and Tie 400
       handicap matches are retained with is_rating_eligible = false.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_tleague_senior_singles_unique_pk
+          description: Ensure strictly 1 row per (tie_id, rubber_number) in int_tleague_senior_singles.
+          arguments:
+            combination_of_columns:
+              - tie_id
+              - rubber_number
+      - senior_singles_row_retention:
+          name: assert_int_tleague_senior_singles_row_retention
+          description: >
+            Verify 100% of Finished 2-player singles rubbers from
+            stg_tleague__rubbers are retained in int_tleague_senior_singles.
+          arguments:
+            staging_rubbers_model: stg_tleague__rubbers
+            tie_id_column: tie_id
+            rubber_ordinal_column: rubber_number
+            require_assigned_players: true
+      - senior_singles_result_consistency:
+          name: assert_int_tleague_senior_singles_result_consistency
+          description: >
+            Assert result, score, and rating-eligibility consistency in
+            int_tleague_senior_singles (including Victory Match and Tie 400 handicap rules).
+          arguments:
+            ineligible_flag_columns:
+              - is_victory_match
+              - has_handicap_advantage
+            require_defaulting_side_without_winner: true
+      - senior_singles_suspected_defaults:
+          name: warn_int_tleague_senior_singles_suspected_defaults
+          description: >
+            Surface played T.League singles rubbers with walkover markers or two
+            consecutive 11-0 or 0-11 games for review in seeds.tleague_match_score_overrides.
+          config:
+            severity: warn
+          arguments:
+            games_model: int_tleague_senior_singles_games
+            staging_rubbers_model: stg_tleague__rubbers
+            tie_id_column: tie_id
+            walkover_marker_column: has_walkover_marker
+            extra_staging_columns:
+              - results_game_scores
     columns:
       - name: rubber_id
         description: Canonical rubber identifier (primary key).

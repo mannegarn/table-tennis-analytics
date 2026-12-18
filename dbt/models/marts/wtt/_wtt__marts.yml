@@ -6,6 +6,14 @@ models:
       Deduplicated WTT events dimension (1 row per WTT event_id, keeping the
       latest source_year), enriched with equipment sponsors and downstream data
       coverage flags.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_wtt_dim_events_unique_natural_key
+          description: Ensure strictly 1 row per (source_system, source_event_id) in wtt__dim_events.
+          arguments:
+            combination_of_columns:
+              - source_system
+              - source_event_id
     columns:
       - name: event_sk
         description: Deterministic 60-bit surrogate key hashed from 'wtt' and source_event_id.
@@ -238,6 +246,15 @@ models:
       deterministic 60-bit match_sk. Includes youth, Para, doubles, LIVE, and
       detail-less entries so every commentary action and downstream fact row
       resolves to dim_matches.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_wtt_dim_matches_unique_natural_key
+          description: Ensure strictly 1 row per (source_system, source_event_id, document_code) in wtt__dim_matches.
+          arguments:
+            combination_of_columns:
+              - source_system
+              - source_event_id
+              - document_code
     columns:
       - name: match_sk
         description: Deterministic 60-bit surrogate key hashed from 'wtt', source_event_id, and document_code.
@@ -388,6 +405,29 @@ models:
       singles rubbers (excluding youth, Para, doubles, LIVE, unplayed dead rubbers,
       BYEs, and Event 2615 R4/R5 corrupted rubbers). Joins dim_players for canonical
       player names and uses match-time represented association for p1/p2_country_code.
+    data_tests:
+      - senior_singles_matches_scope:
+          name: assert_wtt_fct_senior_singles_matches_scope
+          description: >
+            Assert wtt__fct_senior_singles_matches contains strictly senior able-bodied
+            OFFICIAL singles matches (no youth, Para, LIVE, BYE, Event 2615 R4/R5, or self-play).
+          arguments:
+            dim_matches_model: wtt__dim_matches
+            expected_source_system: wtt
+            check_no_bye: true
+            extra_where: "fm.is_team_rubber and fm.source_event_id = 2615 and fm.rubber_number in (4, 5)"
+      - senior_singles_matches_result_consistency:
+          name: assert_wtt_fct_senior_singles_matches_result_consistency
+          description: >
+            Assert winner, loser, defaulting player, draw, and default score invariants
+            on wtt__fct_senior_singles_matches.
+      - senior_singles_matches_gender_consistency:
+          name: assert_wtt_fct_senior_singles_matches_gender_consistency
+          description: >
+            Assert every WTT senior singles match gender_category matches both players'
+            known profile gender.
+          arguments:
+            dim_players_model: wtt__dim_players
     columns:
       - name: match_sk
         description: Primary key and foreign key to wtt__dim_matches.
@@ -619,6 +659,14 @@ models:
     description: >
       Per-game fact table for played and drawn matches in
       wtt__fct_senior_singles_matches, at grain (match_sk, game_number).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_wtt_fct_senior_singles_games_unique_pk
+          description: Ensure strictly 1 row per (match_sk, game_number) in wtt__fct_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - match_sk
+              - game_number
     columns:
       - name: match_sk
         description: Foreign key to wtt__fct_senior_singles_matches.

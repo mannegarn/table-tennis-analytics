@@ -170,6 +170,14 @@ models:
     description: >
       One row per rubber slot within a landed TTBL Damen tie
       (1 row per (meeting_id, rubber_index); primary key rubber_id).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_ttbl_damen_rubbers_unique_pk
+          description: Ensure strictly 1 rubber row per (meeting_id, rubber_index).
+          arguments:
+            combination_of_columns:
+              - meeting_id
+              - rubber_index
     columns:
       - name: rubber_id
         description: Click-TT match_uuid or deterministic meeting_id:rubber_index fallback (PK).
@@ -298,6 +306,14 @@ models:
     description: >
       Unpivoted played sets (1..5) from Finished TTBL Damen rubbers
       (1 row per (rubber_id, set_number)), excluding (0, 0) padding.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_ttbl_damen_sets_unique_pk
+          description: Ensure strictly 1 unpacked set row per (rubber_id, set_number).
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - set_number
     columns:
       - name: rubber_id
         description: Parent rubber_id referencing stg_ttbl_damen__rubbers.
@@ -373,6 +389,16 @@ models:
       Distinct TTBL Damen player-team records per season and competition
       (1 row per (season, competition_type, person_id, team_id)), excluding
       Click-TT absent-slot placeholders.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_ttbl_damen_players_unique_pk
+          description: Ensure strictly 1 player row per (season, competition_type, person_id, team_id).
+          arguments:
+            combination_of_columns:
+              - season
+              - competition_type
+              - person_id
+              - team_id
     columns:
       - name: season
         description: Season label (e.g. 2025-2026).

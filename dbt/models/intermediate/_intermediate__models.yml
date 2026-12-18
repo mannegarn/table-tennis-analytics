@@ -36,6 +36,15 @@ models:
       at grain (event_id, document_code, game_number). Strips 0-0 padding while
       preserving original 1-based game slot numbers, and flags whether each game
       obeys table-tennis scoring rules.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_wtt_senior_singles_games_unique_pk
+          description: Ensure strictly 1 row per (event_id, document_code, game_number) in int_wtt_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - event_id
+              - document_code
+              - game_number
     columns:
       - name: event_id
         description: WTT event identifier.
@@ -84,6 +93,14 @@ models:
       (excluding unplayed team dead rubbers), at grain (event_id, document_code).
       Applies round normalization, match format overrides, result classification,
       game-total aggregation, and anomaly/rating-eligibility flags.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_wtt_senior_singles_unique_pk
+          description: Ensure strictly 1 row per (event_id, document_code) in int_wtt_senior_singles.
+          arguments:
+            combination_of_columns:
+              - event_id
+              - document_code
     columns:
       - name: event_id
         description: WTT event identifier.

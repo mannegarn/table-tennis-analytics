@@ -92,6 +92,27 @@ models:
 
   - name: tleague__fct_senior_singles_matches
     description: Clean Japan T.League senior singles match fact table.
+    data_tests:
+      - senior_singles_matches_scope:
+          name: assert_tleague_fct_senior_singles_matches_scope
+          description: >
+            Assert marts_tleague.fct_senior_singles_matches contains only OFFICIAL senior
+            able-bodied singles rubbers with source_system = 'tleague' and never self-play.
+          arguments:
+            dim_matches_model: tleague__dim_matches
+            expected_source_system: tleague
+      - senior_singles_matches_result_consistency:
+          name: assert_tleague_fct_senior_singles_matches_result_consistency
+          description: >
+            Verify winner, loser, defaulting player, draw, and default score invariants
+            on tleague__fct_senior_singles_matches.
+      - senior_singles_matches_gender_consistency:
+          name: assert_tleague_fct_senior_singles_matches_gender_consistency
+          description: >
+            Assert every T.League senior singles match gender_category matches both
+            players' profile gender.
+          arguments:
+            dim_players_model: tleague__dim_players
     columns:
       - name: match_sk
         description: Foreign key to marts_tleague.dim_matches.match_sk (primary key).
@@ -138,6 +159,14 @@ models:
       6-6 deciding games), actual p1_points_played/p2_points_played, and
       parent is_rating_eligible (false for Victory Matches and Tie 400 handicap
       rows).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_tleague_fct_senior_singles_games_unique_pk
+          description: Assert (match_sk, game_number) is unique in marts_tleague.fct_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - match_sk
+              - game_number
     columns:
       - name: match_sk
         description: Foreign key to marts_tleague.fct_senior_singles_matches.match_sk.

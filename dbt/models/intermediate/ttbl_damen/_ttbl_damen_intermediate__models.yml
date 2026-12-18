@@ -50,6 +50,17 @@ models:
       Compiled intra-source TTBL Damen player profile table (1 row per unique
       canonical_ttbl_damen_player_id), consolidating latest team (preferring
       League over Pokal within the latest season), latest Q-TTR, and nationality.
+    data_tests:
+      - players_possible_duplicates:
+          name: warn_int_ttbl_damen_players_possible_duplicates
+          description: >
+            Surface distinct canonical_ttbl_damen_player_ids sharing folded sorted
+            name tokens for manual duplicate review.
+          config:
+            severity: warn
+          arguments:
+            id_column: canonical_ttbl_damen_player_id
+            name_column: full_name
     columns:
       - name: canonical_ttbl_damen_player_id
         description: Canonical intra-source Click-TT person_id (primary key).
@@ -140,6 +151,7 @@ models:
       - name: ittf_id
         description: Manually confirmed ITTF/WTT player ID (NULL for manual_block and source_only).
         data_tests:
+          - unique
           - relationships:
               arguments:
                 to: ref('wtt__dim_players')
@@ -178,6 +190,14 @@ models:
       singles rubbers (1 row per rubber_id, game_number). Excludes defaults
       (WO/DSQ/RET/INJ/DNS) and rubbers marked OMIT in
       seeds.ttbl_damen_match_score_overrides.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_ttbl_damen_senior_singles_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number) in int_ttbl_damen_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
     columns:
       - name: rubber_id
         description: Parent TTBL Damen rubber_id referencing int_ttbl_damen_senior_singles.rubber_id.
@@ -261,6 +281,54 @@ models:
       2-player singles rubber), mirroring int_ttbl_senior_singles per ADR 0013.
       Excludes unassigned-player walkovers (person_id IS NULL) and applies
       verified overrides from seeds.ttbl_damen_match_score_overrides.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_ttbl_damen_senior_singles_unique_pk
+          description: Ensure strictly 1 row per (meeting_id, rubber_number) in int_ttbl_damen_senior_singles.
+          arguments:
+            combination_of_columns:
+              - meeting_id
+              - rubber_number
+      - senior_singles_row_retention:
+          name: assert_int_ttbl_damen_senior_singles_row_retention
+          description: >
+            Verify 100% of Finished 2-player singles rubbers from
+            stg_ttbl_damen__rubbers are retained in int_ttbl_damen_senior_singles.
+          arguments:
+            staging_rubbers_model: stg_ttbl_damen__rubbers
+            tie_id_column: meeting_id
+            rubber_ordinal_column: rubber_index
+            require_assigned_players: true
+      - senior_singles_result_consistency:
+          name: assert_int_ttbl_damen_senior_singles_result_consistency
+          description: >
+            Assert zero score anomalies, valid best-of-5 played scores, full game
+            reconciliation, and NULL game/point totals on defaults in
+            int_ttbl_damen_senior_singles.
+          arguments:
+            expected_winning_games: 3
+      - senior_singles_suspected_defaults:
+          name: warn_int_ttbl_damen_senior_singles_suspected_defaults
+          description: >
+            Surface played TTBL Damen singles rubbers with two consecutive 11-0 or
+            0-11 sets for walkover/retirement review in seeds.ttbl_damen_match_score_overrides.
+          config:
+            severity: warn
+          arguments:
+            games_model: int_ttbl_damen_senior_singles_games
+            staging_rubbers_model: stg_ttbl_damen__rubbers
+            tie_id_column: meeting_id
+            extra_staging_columns:
+              - set_1_home_score
+              - set_1_away_score
+              - set_2_home_score
+              - set_2_away_score
+              - set_3_home_score
+              - set_3_away_score
+              - set_4_home_score
+              - set_4_away_score
+              - set_5_home_score
+              - set_5_away_score
     columns:
       - name: rubber_id
         description: Upstream Click-TT rubber_id (primary key).

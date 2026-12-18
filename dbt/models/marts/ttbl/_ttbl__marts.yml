@@ -335,6 +335,28 @@ models:
       Clean TTBL senior singles match fact table (1 row per Finished singles rubber
       across Bundesliga and DTTB-Pokal Herren), mirroring
       marts_wtt.fct_senior_singles_matches per ADR 0013.
+    data_tests:
+      - senior_singles_matches_scope:
+          name: assert_ttbl_fct_senior_singles_matches_scope
+          description: >
+            Verify every row in ttbl__fct_senior_singles_matches is an OFFICIAL senior
+            able-bodied men's singles rubber in ttbl__dim_matches and never self-play.
+          arguments:
+            dim_matches_model: ttbl__dim_matches
+            expected_source_system: ttbl
+            expected_gender_category: men
+      - senior_singles_matches_result_consistency:
+          name: assert_ttbl_fct_senior_singles_matches_result_consistency
+          description: >
+            Verify winner, loser, defaulting player, draw, and default score invariants
+            on ttbl__fct_senior_singles_matches.
+      - senior_singles_matches_gender_consistency:
+          name: assert_ttbl_fct_senior_singles_matches_gender_consistency
+          description: >
+            Assert every TTBL senior singles match gender_category matches both players'
+            profile gender.
+          arguments:
+            dim_players_model: ttbl__dim_players
     columns:
       - name: match_sk
         description: Foreign key to ttbl__dim_matches.match_sk (primary key).
@@ -424,6 +446,14 @@ models:
       Clean TTBL senior singles per-set fact table (1 row per played set across
       Bundesliga and DTTB-Pokal Herren), mirroring
       marts_wtt.fct_senior_singles_games per ADR 0013.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_ttbl_fct_senior_singles_games_unique_pk
+          description: Ensure strictly 1 row per (match_sk, game_number) in ttbl__fct_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - match_sk
+              - game_number
     columns:
       - name: match_sk
         description: Foreign key to ttbl__fct_senior_singles_matches.match_sk.
