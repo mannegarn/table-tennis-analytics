@@ -8,18 +8,13 @@ guessing it would produce an empty or rejected response.
 import json
 from typing import Any
 
-WTT_CALENDAR_URL = (
-    "https://wtt-website-api-prod-3-frontdoor-bddnb2haduafdze9.a01.azurefd.net"
-    "/api/eventcalendar"
-)
-
-#: A different host from the calendar: this one serves the live-results API.
-_LIVE_EVENTS_BASE_URL = "https://wttwebsiteprodapi-liveevents.trafficmanager.net"
-WTT_MATCH_ENTRIES_URL = f"{_LIVE_EVENTS_BASE_URL}/api/cms/GetOfficialResult"
-
-#: Frontdoor host serving the event equipment / sponsor logo endpoint.
+#: Shared Frontdoor host serving WTT calendar, live-results, sponsors, and commentary.
 _VM_FRONTDOOR_BASE_URL = (
     "https://wtt-website-api-vm-frontdoor-hhaec5epbhdyfugz.a01.azurefd.net"
+)
+WTT_CALENDAR_URL = f"{_VM_FRONTDOOR_BASE_URL}/primary/api/eventcalendar"
+WTT_MATCH_ENTRIES_URL = (
+    f"{_VM_FRONTDOOR_BASE_URL}/liveeventsapi/api/cms/GetOfficialResult"
 )
 WTT_EVENT_SPONSORS_URL_PREFIX = (
     f"{_VM_FRONTDOOR_BASE_URL}/liveeventsapi/api/cms/GetEventEquipmentwithLogo"

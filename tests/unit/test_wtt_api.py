@@ -455,8 +455,8 @@ async def test_fetch_match_entries_falls_back_to_minimal_on_500(
     assert response.status_code == 200
     assert response.data == [{"documentCode": "TTE1", "eventId": "3216"}]
     assert seen_paths == [
-        "/api/cms/GetOfficialResult",
-        "/api/cms/GetOfficialResult",
+        "/liveeventsapi/api/cms/GetOfficialResult",
+        "/liveeventsapi/api/cms/GetOfficialResult",
         "/websitecacheddata/3216/officialresult/officialresult_minimal.json",
     ]
     assert any(
@@ -484,7 +484,7 @@ async def test_fetch_match_entries_reraises_500_when_minimal_fallback_fails() ->
     assert isinstance(caught.value.__cause__, WttRequestError)
     assert caught.value.__cause__.status_code == 404
     assert seen_paths == [
-        "/api/cms/GetOfficialResult",
+        "/liveeventsapi/api/cms/GetOfficialResult",
         "/websitecacheddata/2751/officialresult/officialresult_minimal.json",
     ]
 
@@ -504,4 +504,4 @@ async def test_fetch_match_entries_does_not_fall_back_on_non_500_error() -> None
             await client.fetch_match_entries(3216)
 
     assert caught.value.status_code == 503
-    assert seen_paths == ["/api/cms/GetOfficialResult"]
+    assert seen_paths == ["/liveeventsapi/api/cms/GetOfficialResult"]
