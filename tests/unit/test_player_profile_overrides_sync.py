@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import date
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -254,9 +255,8 @@ def test_sync_skips_when_dim_players_missing(tmp_path: Path) -> None:
 
     assert result.wrote_file is False
     assert (
-        result.skipped_reason == "marts.dim_players, marts_ttbl.dim_players, "
-        "marts_ttbl_damen.dim_players, or marts_tleague.dim_players "
-        "not built yet"
+        result.skipped_reason
+        == "marts.dim_players or intermediate.int_player_identity not built yet"
     )
     assert not csv_path.exists()
 
@@ -390,13 +390,16 @@ def test_sync_redirects_ttbl_damen_rows_and_appends_damen_missing(
     conn = MagicMock()
     exists_cursor = MagicMock()
     exists_cursor.fetchone.return_value = {"has_dim_players": True}
+    cross_redirect_cursor = MagicMock()
+    cross_redirect_cursor.fetchall.return_value = []
     has_map_cursor = MagicMock()
     has_map_cursor.fetchone.return_value = {"has_id_map": True}
     redirect_cursor = MagicMock()
     redirect_cursor.fetchall.return_value = [
         {
             "raw_player_id": "NU1227864",
-            "canonical_player_id": "NU1227864",
+            "anchor_source_system": "ttbl_damen",
+            "anchor_source_player_id": "NU1227864",
             "ittf_id": "112453",
         }
     ]
@@ -429,6 +432,7 @@ def test_sync_redirects_ttbl_damen_rows_and_appends_damen_missing(
     ]
     conn.execute.side_effect = [
         exists_cursor,
+        cross_redirect_cursor,
         has_map_cursor,
         redirect_cursor,
         exists_cursor,
@@ -496,13 +500,16 @@ def test_sync_redirects_tleague_rows_and_appends_tleague_missing(
     conn = MagicMock()
     exists_cursor = MagicMock()
     exists_cursor.fetchone.return_value = {"has_dim_players": True}
+    cross_redirect_cursor = MagicMock()
+    cross_redirect_cursor.fetchall.return_value = []
     has_map_cursor = MagicMock()
     has_map_cursor.fetchone.return_value = {"has_id_map": True}
     redirect_cursor = MagicMock()
     redirect_cursor.fetchall.return_value = [
         {
             "raw_player_id": "30112",
-            "canonical_player_id": "30112",
+            "anchor_source_system": "tleague",
+            "anchor_source_player_id": "30112",
             "ittf_id": "200893",
         }
     ]
@@ -535,6 +542,7 @@ def test_sync_redirects_tleague_rows_and_appends_tleague_missing(
     ]
     conn.execute.side_effect = [
         exists_cursor,
+        cross_redirect_cursor,
         has_map_cursor,
         redirect_cursor,
         exists_cursor,
@@ -572,4 +580,624 @@ def test_sync_redirects_tleague_rows_and_appends_tleague_missing(
             "style": "",
             "notes": "",
         },
+    ]
+
+
+def test_sync_promotes_cross_league_non_wtt_row_to_anchor_preserving_edits(
+    tmp_path: Path,
+) -> None:
+    csv_path = tmp_path / "player_profile_overrides.csv"
+    csv_path.write_text(
+        render_profile_overrides_csv(
+            [
+                {
+                    "ittf_id": "",
+                    "source_system": "ttbl_damen",
+                    "source_player_id": "NU2200902",
+                    "player_name": "Haruna Sugita",
+                    "country_code": "JPN",
+                    "dob": "",
+                    "hand": "Right",
+                    "grip": "",
+                    "style": "",
+                    "notes": "",
+                },
+                {
+                    "ittf_id": "",
+                    "source_system": "tleague",
+                    "source_player_id": "30019",
+                    "player_name": "Haruna Sugita",
+                    "country_code": "JPN",
+                    "dob": "2002-05-27",
+                    "hand": "Right",
+                    "grip": "Shakehand",
+                    "style": "Attacker",
+                    "notes": "T.League bio",
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    conn = MagicMock()
+    exists_cursor = MagicMock()
+    exists_cursor.fetchone.return_value = {"has_dim_players": True}
+    cross_redirect_cursor = MagicMock()
+    cross_redirect_cursor.fetchall.return_value = [
+        {
+            "raw_source_system": "tleague",
+            "source_priority": 3,
+            "raw_player_id": "30019",
+            "anchor_source_system": "ttbl_damen",
+            "anchor_source_player_id": "NU2200902",
+            "ittf_id": None,
+        }
+    ]
+    has_map_cursor = MagicMock()
+    has_map_cursor.fetchone.return_value = {"has_id_map": True}
+    empty_redirect_cursor = MagicMock()
+    empty_redirect_cursor.fetchall.return_value = []
+    tleague_redirect_cursor = MagicMock()
+    tleague_redirect_cursor.fetchall.return_value = [
+        {
+            "raw_player_id": "30019",
+            "source_priority": 3,
+            "anchor_source_system": "ttbl_damen",
+            "anchor_source_player_id": "NU2200902",
+            "ittf_id": None,
+        }
+    ]
+    rows_cursor = MagicMock()
+    rows_cursor.fetchall.return_value = [
+        {
+            "ittf_id": None,
+            "source_system": "ttbl_damen",
+            "source_player_id": "NU2200902",
+            "player_name": "Haruna Sugita",
+            "country_code": "JPN",
+            "dob": date(2002, 5, 27),
+            "hand": "Right",
+            "grip": "Shakehand",
+            "style": "Attacker",
+            "is_missing_profile": False,
+        }
+    ]
+    conn.execute.side_effect = [
+        exists_cursor,
+        cross_redirect_cursor,
+        has_map_cursor,
+        empty_redirect_cursor,
+        has_map_cursor,
+        tleague_redirect_cursor,
+        exists_cursor,
+        rows_cursor,
+    ]
+
+    result = sync_profile_overrides_csv(csv_path=csv_path, conn=conn)
+
+    assert result.wrote_file is True
+    assert result.added_rows == 0
+    # Pass 1 merges tleague's manual dob/grip/style/notes onto the anchor row;
+    # Pass 2 makes no further warehouse backfill because dob is already filled.
+    assert result.backfilled_rows == 1
+    synced = read_profile_overrides_csv(csv_path)
+    assert synced == [
+        {
+            "ittf_id": "",
+            "source_system": "ttbl_damen",
+            "source_player_id": "NU2200902",
+            "player_name": "Haruna Sugita",
+            "country_code": "JPN",
+            "dob": "2002-05-27",
+            "hand": "Right",
+            "grip": "Shakehand",
+            "style": "Attacker",
+            "notes": "T.League bio",
+        }
+    ]
+
+
+def test_merge_colliding_redirects_prefers_anchor_priority_and_warns_on_conflict(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    existing = [
+        # Alphabetically earlier than ttbl_damen, but lower anchor priority.
+        {
+            "ittf_id": "",
+            "source_system": "tleague",
+            "source_player_id": "30019",
+            "player_name": "杉田 陽南",
+            "country_code": "JPN",
+            "dob": "2002-05-27",
+            "hand": "Right",
+            "grip": "Shakehand",
+            "style": "Attacker",
+            "notes": "T.League bio",
+        },
+        {
+            "ittf_id": "",
+            "source_system": "ttbl_damen",
+            "source_player_id": "NU2200902",
+            "player_name": "Haruna Sugita",
+            "country_code": "JPN",
+            "dob": "",
+            "hand": "Left",
+            "grip": "",
+            "style": "",
+            "notes": "Click-TT video",
+        },
+    ]
+    redirects = {
+        (1, "tleague", "30019"): (0, "210999", ""),
+        (1, "ttbl_damen", "NU2200902"): (0, "210999", ""),
+    }
+
+    with caplog.at_level(logging.WARNING):
+        merged, added, backfilled = merge_profile_override_rows(
+            existing,
+            [],
+            key_redirects=redirects,
+        )
+
+    assert added == 0
+    assert backfilled == 2
+    assert merged == [
+        {
+            "ittf_id": "210999",
+            "source_system": "",
+            "source_player_id": "",
+            "player_name": "Haruna Sugita",
+            "country_code": "JPN",
+            "dob": "2002-05-27",
+            "hand": "Left",
+            "grip": "Shakehand",
+            "style": "Attacker",
+            "notes": "Click-TT video",
+        }
+    ]
+    assert any(
+        "Conflicting hand, notes values" in rec.message for rec in caplog.records
+    )
+
+
+def test_sync_handles_raw_id_map_upgrade_uppercase_source_missing_map_and_future_league(
+    tmp_path: Path,
+) -> None:
+    csv_path = tmp_path / "player_profile_overrides.csv"
+    csv_path.write_text(
+        render_profile_overrides_csv(
+            [
+                # Raw intra-merged TTBL ID with uppercase source_system -> WTT upgrade.
+                {
+                    "ittf_id": "",
+                    "source_system": "TTBL",
+                    "source_player_id": "raw-ttbl-9",
+                    "player_name": "Old TTBL Name",
+                    "country_code": "GER",
+                    "dob": "",
+                    "hand": "Right",
+                    "grip": "",
+                    "style": "",
+                    "notes": "From TTBL raw ID",
+                },
+                # T.League canonical ID when int_tleague_player_id_map is absent,
+                # promoted via fetch_cross_league_key_redirects.
+                {
+                    "ittf_id": "",
+                    "source_system": "TLEAGUE",
+                    "source_player_id": "30019",
+                    "player_name": "Haruna Sugita",
+                    "country_code": "JPN",
+                    "dob": "2002-05-27",
+                    "hand": "Right",
+                    "grip": "Shakehand",
+                    "style": "Attacker",
+                    "notes": "T.League canonical",
+                },
+                # Future League #5 (ettu) canonical key promoted via cross-league query.
+                {
+                    "ittf_id": "",
+                    "source_system": "ETTU",
+                    "source_player_id": "E-42",
+                    "player_name": "Future ETTU Player",
+                    "country_code": "FRA",
+                    "dob": "",
+                    "hand": "Left",
+                    "grip": "Shakehand",
+                    "style": "Attacker",
+                    "notes": "From ETTU",
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    conn = MagicMock()
+    exists_cursor = MagicMock()
+    exists_cursor.fetchone.return_value = {"has_dim_players": True}
+    cross_redirect_cursor = MagicMock()
+    cross_redirect_cursor.fetchall.return_value = [
+        {
+            "raw_source_system": "tleague",
+            "raw_player_id": "30019",
+            "anchor_source_system": "ttbl_damen",
+            "anchor_source_player_id": "NU2200902",
+            "ittf_id": None,
+        },
+        {
+            "raw_source_system": "ettu",
+            "raw_player_id": "E-42",
+            "anchor_source_system": "ttbl",
+            "anchor_source_player_id": "T-10",
+            "ittf_id": None,
+        },
+    ]
+    has_ttbl_map = MagicMock()
+    has_ttbl_map.fetchone.return_value = {"has_id_map": True}
+    ttbl_redirect_cursor = MagicMock()
+    ttbl_redirect_cursor.fetchall.return_value = [
+        {
+            "raw_player_id": "raw-ttbl-9",
+            "anchor_source_system": "ttbl",
+            "anchor_source_player_id": "canon-ttbl-9",
+            "ittf_id": "199001",
+        }
+    ]
+    missing_tleague_map = MagicMock()
+    missing_tleague_map.fetchone.return_value = {"has_id_map": False}
+    rows_cursor = MagicMock()
+    rows_cursor.fetchall.return_value = []
+    conn.execute.side_effect = [
+        exists_cursor,
+        cross_redirect_cursor,
+        has_ttbl_map,
+        ttbl_redirect_cursor,
+        missing_tleague_map,
+        exists_cursor,
+        rows_cursor,
+    ]
+
+    result = sync_profile_overrides_csv(csv_path=csv_path, conn=conn)
+
+    assert result.wrote_file is True
+    assert result.added_rows == 0
+    assert result.backfilled_rows == 3
+    synced = read_profile_overrides_csv(csv_path)
+    assert synced == [
+        {
+            "ittf_id": "199001",
+            "source_system": "",
+            "source_player_id": "",
+            "player_name": "Old TTBL Name",
+            "country_code": "GER",
+            "dob": "",
+            "hand": "Right",
+            "grip": "",
+            "style": "",
+            "notes": "From TTBL raw ID",
+        },
+        {
+            "ittf_id": "",
+            "source_system": "ttbl",
+            "source_player_id": "T-10",
+            "player_name": "Future ETTU Player",
+            "country_code": "FRA",
+            "dob": "",
+            "hand": "Left",
+            "grip": "Shakehand",
+            "style": "Attacker",
+            "notes": "From ETTU",
+        },
+        {
+            "ittf_id": "",
+            "source_system": "ttbl_damen",
+            "source_player_id": "NU2200902",
+            "player_name": "Haruna Sugita",
+            "country_code": "JPN",
+            "dob": "2002-05-27",
+            "hand": "Right",
+            "grip": "Shakehand",
+            "style": "Attacker",
+            "notes": "T.League canonical",
+        },
+    ]
+
+
+def test_read_incomplete_key_warning_never_logs_dob(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    csv_path = tmp_path / "player_profile_overrides.csv"
+    csv_path.write_text(
+        render_profile_overrides_csv(
+            [
+                {
+                    "ittf_id": "",
+                    "source_system": "ttbl",
+                    "source_player_id": "",
+                    "player_name": "Incomplete Row",
+                    "country_code": "GER",
+                    "dob": "1995-05-10",
+                    "hand": "Right",
+                    "grip": "",
+                    "style": "",
+                    "notes": "",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    with caplog.at_level(logging.WARNING):
+        rows = read_profile_overrides_csv(csv_path)
+
+    assert rows == []
+    assert any("Skipping incomplete key" in rec.message for rec in caplog.records)
+    assert "1995-05-10" not in caplog.text
+
+
+def test_merge_blank_dob_redirect_does_not_emit_false_dob_conflict_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    existing = [
+        {
+            "ittf_id": "100",
+            "source_system": "",
+            "source_player_id": "",
+            "player_name": "Manual Player",
+            "country_code": "JPN",
+            "dob": "1995-05-10",
+            "hand": "Right",
+            "grip": "Shakehand",
+            "style": "Attacker",
+            "notes": "Manual DOB",
+        },
+        {
+            "ittf_id": "",
+            "source_system": "tleague",
+            "source_player_id": "30019",
+            "player_name": "Manual Player",
+            "country_code": "JPN",
+            "dob": "",
+            "hand": "Right",
+            "grip": "",
+            "style": "",
+            "notes": "",
+        },
+    ]
+    warehouse = [
+        PlayerProfileMetadata(
+            ittf_id="100",
+            player_name="Manual Player",
+            country_code="JPN",
+            dob=date(1995, 5, 11),
+            hand="Right",
+            grip="Shakehand",
+            style="Attacker",
+            is_missing_profile=False,
+        )
+    ]
+
+    with caplog.at_level(logging.WARNING):
+        merged, added, backfilled = merge_profile_override_rows(
+            existing,
+            warehouse,
+            key_redirects={(1, "tleague", "30019"): (0, "100", "")},
+        )
+
+    assert added == 0
+    assert backfilled == 1
+    assert merged[0]["dob"] == "1995-05-10"
+    assert caplog.records == []
+
+
+def test_merge_uses_live_source_priorities_for_future_leagues() -> None:
+    existing = [
+        # Alphabetically earlier ('ettu' < 'pro_a'), but lower live priority (5 > 4).
+        {
+            "ittf_id": "",
+            "source_system": "ettu",
+            "source_player_id": "E-1",
+            "player_name": "ETTU Name",
+            "country_code": "FRA",
+            "dob": "",
+            "hand": "Right",
+            "grip": "",
+            "style": "",
+            "notes": "ETTU note",
+        },
+        {
+            "ittf_id": "",
+            "source_system": "pro_a",
+            "source_player_id": "P-1",
+            "player_name": "Pro A Name",
+            "country_code": "FRA",
+            "dob": "",
+            "hand": "Left",
+            "grip": "Shakehand",
+            "style": "",
+            "notes": "Pro A note",
+        },
+    ]
+    merged, _, _ = merge_profile_override_rows(
+        existing,
+        [],
+        key_redirects={
+            (1, "ettu", "E-1"): (0, "555555", ""),
+            (1, "pro_a", "P-1"): (0, "555555", ""),
+        },
+        source_priorities={"pro_a": 4, "ettu": 5},
+    )
+
+    assert merged == [
+        {
+            "ittf_id": "555555",
+            "source_system": "",
+            "source_player_id": "",
+            "player_name": "Pro A Name",
+            "country_code": "FRA",
+            "dob": "",
+            "hand": "Left",
+            "grip": "Shakehand",
+            "style": "",
+            "notes": "Pro A note",
+        }
+    ]
+
+
+def test_merge_preserves_redirected_manual_dob_over_warehouse_backfill(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    existing = [
+        {
+            "ittf_id": "",
+            "source_system": "ttbl_damen",
+            "source_player_id": "NU1",
+            "player_name": "Anchor Name",
+            "country_code": "JPN",
+            "dob": "",
+            "hand": "Right",
+            "grip": "",
+            "style": "",
+            "notes": "",
+        },
+        {
+            "ittf_id": "",
+            "source_system": "tleague",
+            "source_player_id": "30001",
+            "player_name": "Secondary Name",
+            "country_code": "JPN",
+            "dob": "2001-03-15",
+            "hand": "Right",
+            "grip": "Shakehand",
+            "style": "Attacker",
+            "notes": "verified",
+        },
+    ]
+    warehouse = [
+        PlayerProfileMetadata(
+            ittf_id=None,
+            source_system="ttbl_damen",
+            source_player_id="NU1",
+            player_name="Warehouse Name",
+            country_code="JPN",
+            dob=date(2001, 3, 14),
+            hand="Right",
+            grip="Shakehand",
+            style="Attacker",
+            is_missing_profile=False,
+        )
+    ]
+
+    with caplog.at_level(logging.WARNING):
+        merged, added, backfilled = merge_profile_override_rows(
+            existing,
+            warehouse,
+            key_redirects={(1, "tleague", "30001"): (1, "ttbl_damen", "NU1")},
+        )
+
+    assert added == 0
+    assert backfilled == 1
+    assert merged == [
+        {
+            "ittf_id": "",
+            "source_system": "ttbl_damen",
+            "source_player_id": "NU1",
+            "player_name": "Anchor Name",
+            "country_code": "JPN",
+            "dob": "2001-03-15",
+            "hand": "Right",
+            "grip": "Shakehand",
+            "style": "Attacker",
+            "notes": "verified",
+        }
+    ]
+    assert caplog.records == []
+
+
+def test_sync_reads_live_source_priority_from_redirect_queries(
+    tmp_path: Path,
+) -> None:
+    csv_path = tmp_path / "player_profile_overrides.csv"
+    csv_path.write_text(
+        render_profile_overrides_csv(
+            [
+                # Alphabetically earlier ('ettu' < 'z_league'), but lower live priority.
+                {
+                    "ittf_id": "",
+                    "source_system": "ettu",
+                    "source_player_id": "E-1",
+                    "player_name": "ETTU Name",
+                    "country_code": "FRA",
+                    "dob": "",
+                    "hand": "Right",
+                    "grip": "",
+                    "style": "",
+                    "notes": "ETTU note",
+                },
+                {
+                    "ittf_id": "",
+                    "source_system": "z_league",
+                    "source_player_id": "Z-1",
+                    "player_name": "Z League Name",
+                    "country_code": "FRA",
+                    "dob": "",
+                    "hand": "Left",
+                    "grip": "Shakehand",
+                    "style": "",
+                    "notes": "Z note",
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    conn = MagicMock()
+    exists_cursor = MagicMock()
+    exists_cursor.fetchone.return_value = {"has_dim_players": True}
+    cross_redirect_cursor = MagicMock()
+    cross_redirect_cursor.fetchall.return_value = [
+        {
+            "raw_source_system": "ettu",
+            "source_priority": 5,
+            "raw_player_id": "E-1",
+            "anchor_source_system": "ettu",
+            "anchor_source_player_id": "E-1",
+            "ittf_id": "777777",
+        },
+        {
+            "raw_source_system": "z_league",
+            "source_priority": 2,
+            "raw_player_id": "Z-1",
+            "anchor_source_system": "z_league",
+            "anchor_source_player_id": "Z-1",
+            "ittf_id": "777777",
+        },
+    ]
+    rows_cursor = MagicMock()
+    rows_cursor.fetchall.return_value = []
+    conn.execute.side_effect = [
+        exists_cursor,
+        cross_redirect_cursor,
+        exists_cursor,
+        rows_cursor,
+    ]
+
+    result = sync_profile_overrides_csv(csv_path=csv_path, conn=conn)
+
+    assert result.wrote_file is True
+    synced = read_profile_overrides_csv(csv_path)
+    assert synced == [
+        {
+            "ittf_id": "777777",
+            "source_system": "",
+            "source_player_id": "",
+            "player_name": "Z League Name",
+            "country_code": "FRA",
+            "dob": "",
+            "hand": "Left",
+            "grip": "Shakehand",
+            "style": "",
+            "notes": "Z note",
+        }
     ]

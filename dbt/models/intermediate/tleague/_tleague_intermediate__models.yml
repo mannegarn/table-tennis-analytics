@@ -74,46 +74,6 @@ models:
               arguments:
                 values: ["M", "F"]
 
-  - name: int_tleague_player_identity
-    description: >
-      Cross-source identity reconciliation mapping every compiled T.League player
-      to marts_wtt.dim_players (ittf_id + unified player_sk).
-    columns:
-      - name: canonical_tleague_player_id
-        description: Canonical intra-T.League player identifier (primary key).
-        data_tests:
-          - not_null
-          - unique
-      - name: source_player_sk
-        description: Stable source_player_sk('tleague', canonical_tleague_player_id).
-        data_tests:
-          - not_null
-          - unique
-      - name: player_sk
-        description: Unified player_sk (ITTF-keyed when matched, else source_player_sk).
-        data_tests:
-          - not_null
-          - unique
-      - name: ittf_id
-        description: Matched canonical ITTF/WTT player ID (NULL for manual_block and source_only).
-        data_tests:
-          - unique
-      - name: match_method
-        description: Identity match method.
-        data_tests:
-          - not_null
-          - accepted_values:
-              arguments:
-                values:
-                  - manual_override
-                  - manual_block
-                  - exact_name_country_dob
-                  - source_only
-      - name: is_wtt_matched
-        description: True when ittf_id is linked to marts_wtt.dim_players.
-        data_tests:
-          - not_null
-
   - name: int_tleague_senior_singles_games
     description: >
       Per-game scores for Finished 2-player T.League senior singles rubbers,
@@ -239,10 +199,42 @@ models:
           - accepted_values:
               arguments:
                 values: ["best_of_5", "best_of_1"]
+      - name: p1_canonical_tleague_player_id
+        description: Canonical intra-T.League player ID for home player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_tleague_players')
+                field: canonical_tleague_player_id
+      - name: p1_source_player_sk
+        description: Permanent T.League surrogate key for home player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_tleague_players')
+                field: tleague_player_sk
       - name: p1_player_sk
         description: Unified player_sk for home player.
         data_tests:
           - not_null
+      - name: p2_canonical_tleague_player_id
+        description: Canonical intra-T.League player ID for away player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_tleague_players')
+                field: canonical_tleague_player_id
+      - name: p2_source_player_sk
+        description: Permanent T.League surrogate key for away player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_tleague_players')
+                field: tleague_player_sk
       - name: p2_player_sk
         description: Unified player_sk for away player.
         data_tests:

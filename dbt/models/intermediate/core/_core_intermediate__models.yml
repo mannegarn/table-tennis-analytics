@@ -1,0 +1,175 @@
+version: 2
+
+models:
+  - name: int_player_identity
+    description: >
+      Shared cross-source player identity crosswalk mapping every compiled
+      domestic league player (1 row per source_system, canonical_source_player_id)
+      to one unified player_sk across WTT and all national leagues. WTT-matched
+      players use ittf|<id>; non-WTT players appearing in multiple leagues share
+      their highest-priority anchor league's source_player_sk using fixed order
+      ttbl -> ttbl_damen -> tleague.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_player_identity_unique_pk
+          description: >
+            Ensure strictly 1 row per (source_system, canonical_source_player_id)
+            in int_player_identity.
+          arguments:
+            combination_of_columns:
+              - source_system
+              - canonical_source_player_id
+      - unique_combination_of_columns:
+          name: assert_int_player_identity_unique_player_sk_per_source
+          description: >
+            Prevent two distinct players in the same league from colliding onto
+            the same unified player_sk (which would fan out joins in marts.dim_players).
+          arguments:
+            combination_of_columns:
+              - source_system
+              - player_sk
+      - unique_combination_of_columns:
+          name: assert_int_player_identity_unique_ittf_id_per_source
+          description: >
+            Prevent two distinct players in the same league from matching the
+            same ITTF/WTT player ID.
+          config:
+            where: "ittf_id is not null"
+          arguments:
+            combination_of_columns:
+              - source_system
+              - ittf_id
+      - unique_combination_of_columns:
+          name: assert_int_player_identity_unique_anchor_per_source
+          description: >
+            Prevent two distinct players in the same league from resolving to
+            the same cross-league anchor player.
+          arguments:
+            combination_of_columns:
+              - source_system
+              - anchor_source_system
+              - anchor_source_player_id
+    columns:
+      - name: source_system
+        description: Domestic league source identifier (ttbl, ttbl_damen, or tleague).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ttbl", "ttbl_damen", "tleague"]
+      - name: source_priority
+        description: Fixed anchor precedence rank (1 = ttbl, 2 = ttbl_damen, 3 = tleague).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3]
+                quote: false
+      - name: canonical_source_player_id
+        description: Canonical intra-league player identifier from int_<league>_players.
+        data_tests:
+          - not_null
+      - name: source_player_sk
+        description: Permanent deterministic surrogate key hashed from (source_system, canonical_source_player_id).
+        data_tests:
+          - not_null
+          - unique
+      - name: player_sk
+        description: >
+          Unified deterministic 60-bit player surrogate key: ittf|<ittf_id> when
+          matched (directly or via anchor), else source_player_sk of the cluster's
+          highest-priority anchor league.
+        data_tests:
+          - not_null
+      - name: ittf_id
+        description: Resolved canonical ITTF/WTT player ID (direct or inherited from anchor; NULL for league-only clusters).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('wtt__dim_players')
+                field: ittf_id
+      - name: own_ittf_id
+        description: Direct per-row WTT/ITTF match before cross-league anchor inheritance (nullable).
+      - name: own_is_wtt_blocked
+        description: True when this row itself has target_ittf_id = 'NONE' in seeds.player_identity_overrides.
+        data_tests:
+          - not_null
+      - name: anchor_source_system
+        description: Source system of the cluster's highest-priority domestic anchor league (self when unlinked).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ttbl", "ttbl_damen", "tleague"]
+      - name: anchor_source_player_id
+        description: Canonical player ID of the cluster's anchor row in anchor_source_system (self when unlinked).
+        data_tests:
+          - not_null
+      - name: match_method
+        description: Provenance of cross-source identity resolution.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - manual_override
+                  - manual_block
+                  - ittf_id
+                  - exact_name_country_dob
+                  - manual_cross_league
+                  - manual_cross_league_block
+                  - exact_cross_league_name_country_dob
+                  - source_only
+      - name: is_wtt_matched
+        description: True when the player (or their cross-league anchor) reconciled to marts_wtt.dim_players.
+        data_tests:
+          - not_null
+      - name: is_wtt_blocked
+        description: True when this player or any member of their cross-league cluster has target_ittf_id = 'NONE' in seeds.player_identity_overrides (blocks WTT auto-matching and WTT candidate warnings only).
+        data_tests:
+          - not_null
+      - name: is_cross_league_blocked
+        description: True when this player or any member of their cross-league cluster has target_source_system = 'NONE' and target_source_player_id = 'NONE' in seeds.player_identity_overrides (blocks cross-league auto-matching and cross-league candidate warnings).
+        data_tests:
+          - not_null
+      - name: is_cross_league_linked
+        description: True when the player is linked to a higher-priority domestic anchor league.
+        data_tests:
+          - not_null
+      - name: source_full_name
+        description: Compiled display name from int_<league>_players.
+        data_tests:
+          - not_null
+      - name: source_match_name
+        description: Romanized/Latin name used for normalized token matching (NULL for Japanese-only T.League appearances without a bio page).
+      - name: source_name_ja
+        description: Japanese display name for T.League players (NULL for non-Japanese leagues).
+      - name: gender
+        description: Player gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: source_dob
+        description: Compiled date of birth from int_<league>_players (nullable).
+      - name: source_nationality_raw
+        description: Raw nationality/country code from int_<league>_players (nullable).
+      - name: source_country_code_ioc
+        description: IOC/ITTF 3-letter country code mapped via seeds.iso3_to_ioc_country_codes where needed (nullable).
+      - name: sorted_tokens
+        description: Precomputed folded, sorted Latin name tokens from source_match_name (NULL when source_match_name is NULL).
+      - name: anchor_full_name
+        description: Compiled display name of the cluster's anchor player.
+        data_tests:
+          - not_null
+      - name: anchor_country_code_ioc
+        description: IOC/ITTF 3-letter country code of the cluster's anchor player (nullable).
+      - name: wtt_player_name
+        description: Matched display name from marts_wtt.dim_players (NULL when not WTT-matched).
+      - name: wtt_dob
+        description: Matched date of birth from marts_wtt.dim_players (NULL when not WTT-matched).
+      - name: wtt_country_code
+        description: Matched birth country code from marts_wtt.dim_players (NULL when not WTT-matched).
+      - name: wtt_organization_code
+        description: Matched represented association code from marts_wtt.dim_players (NULL when not WTT-matched).

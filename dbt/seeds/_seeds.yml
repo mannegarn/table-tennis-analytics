@@ -172,23 +172,37 @@ seeds:
   - name: player_identity_overrides
     description: >
       User-maintained manual player identity links. Points at target_ittf_id
-      (cross-source match to WTT/ITTF, or 'NONE' to block suggestions) or an
-      intra-source (target_source_system, target_source_player_id) merge where
-      target_source_system = source_system, never at a pasted player_sk hash.
+      (cross-source match to WTT/ITTF, or 'NONE' to block WTT auto-matching and
+      WTT candidate suggestions), an intra-source merge
+      (target_source_system = source_system), a cross-league anchor link
+      (target_source_system <> source_system pointing strictly to a higher-priority
+      anchor league), a cross-league block (target_source_system = 'NONE' and
+      target_source_player_id = 'NONE'), or a combined WTT + cross-league block
+      (all three target columns = 'NONE'), never at a pasted player_sk hash.
     columns:
       - name: source_system
         description: Source system of the player record to override (e.g. ttbl, ttbl_damen, tleague).
       - name: source_player_id
-        description: Natural player identifier in source_system.
+        description: Natural player identifier in source_system (raw ID for intra-source merges; canonical ID for WTT or cross-league links).
       - name: target_ittf_id
         description: >
           Canonical ITTF player ID when linking to an ITTF-registered player,
-          'NONE' to mark a manual check confirming no match (hides suggestions
-          without linking), or NULL for intra-source merges.
+          'NONE' to mark a manual check confirming no WTT match (blocks WTT
+          auto-matching and WTT candidate suggestions without blocking
+          cross-league matching; may be combined with target_source_system =
+          'NONE' and target_source_player_id = 'NONE' to block both), or NULL
+          for intra-source merges, cross-league links, or cross-league-only blocks.
       - name: target_source_system
-        description: Target source system for intra-source merges (must match source_system; nullable).
+        description: >
+          Target source system for intra-source merges (same source), cross-league
+          anchor links (higher-priority source), 'NONE' (paired with
+          target_source_player_id = 'NONE') to block cross-league auto-matching
+          and candidate suggestions, or NULL.
       - name: target_source_player_id
-        description: Target natural player identifier within source_system for intra-source merges (nullable).
+        description: >
+          Target natural player identifier in target_source_system for intra-source
+          merges or cross-league anchor links, 'NONE' (paired with
+          target_source_system = 'NONE') for cross-league blocks, or NULL.
       - name: notes
         description: Free-text rationale or verification notes for the override.
 

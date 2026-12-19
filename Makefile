@@ -315,20 +315,20 @@ dbt-build: ## Seed, build and test ALL dbt models across all sources into unifie
 
 dbt-run: dbt-build ## Alias for dbt-build
 
-dbt-wtt: ## Seed, build and test WTT/ITTF dbt models and refresh unified marts
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "+path:models/marts/wtt +path:models/marts/ittf path:models/marts/core"
+dbt-wtt: ## Seed, build and test WTT/ITTF models, shared player identity, and downstream league/unified marts
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds +path:models/marts/wtt +path:models/marts/ittf int_player_identity+ path:models/marts/core"
 	uv run tt-event-sponsors-sync
 	uv run tt-player-profile-overrides-sync
 
-dbt-ttbl: ## Seed, build and test TTBL dbt models and refresh unified marts (skips heavy WTT staging)
+dbt-ttbl: ## Seed, build and test TTBL models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/ttbl+"
 	uv run tt-player-profile-overrides-sync
 
-dbt-ttbl-damen: ## Seed, build and test TTBL Damen dbt models and refresh unified marts (skips heavy WTT staging)
+dbt-ttbl-damen: ## Seed, build and test TTBL Damen models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/ttbl_damen+"
 	uv run tt-player-profile-overrides-sync
 
-dbt-tleague: ## Seed, build and test T.League dbt models and refresh unified marts (skips heavy WTT staging)
+dbt-tleague: ## Seed, build and test T.League models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/tleague+"
 	uv run tt-player-profile-overrides-sync
 

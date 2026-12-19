@@ -5,31 +5,54 @@
 ) }}
 
 -- Japan T.League players dimension (1 row per compiled T.League player), keyed
--- on unified player_sk (matching WTT's player_sk when reconciled, or falling
--- back to source_player_sk for T.League-only players). WTT names, countries,
--- and organizations strictly win when matched; applies source_system = 'tleague'
--- rows from seeds.player_profile_overrides. Keeps head_shot NULL per tleague.jp
--- operating rules (never redistribute scraped player images).
+-- on unified player_sk from intermediate.int_player_identity (WTT ittf|<id>
+-- when matched, or anchor source_player_sk otherwise). WTT names, countries,
+-- and organizations strictly win when matched; applies anchor-keyed and
+-- self-keyed rows from seeds.player_profile_overrides. Keeps head_shot NULL
+-- per tleague.jp operating rules (never redistribute scraped player images).
 select
     i.player_sk,
     i.source_player_sk,
     p.canonical_tleague_player_id,
     i.ittf_id,
-    coalesce(i.wtt_player_name, p.full_name) as player_name,
+    coalesce(i.wtt_player_name, i.anchor_full_name, p.full_name) as player_name,
     null::text as player_given_name,
     null::text as player_family_name,
-    coalesce(i.wtt_country_code, i.tleague_country_code) as country_code,
+    coalesce(
+        i.wtt_country_code,
+        i.anchor_country_code_ioc,
+        i.source_country_code_ioc
+    ) as country_code,
     null::text as country_name,
     coalesce(
         i.wtt_organization_code,
-        i.tleague_country_code
+        i.anchor_country_code_ioc,
+        i.source_country_code_ioc
     ) as organization_code,
     null::text as organization_name,
-    coalesce(i.wtt_dob, p.dob, o.dob) as dob,
+    coalesce(
+        i.wtt_dob,
+        case when i.is_cross_league_linked then o_anchor.dob end,
+        p.dob,
+        o_anchor.dob,
+        o_self.dob
+    ) as dob,
     p.gender,
-    coalesce(nullif(btrim(o.hand), ''), p.hand) as hand,
-    coalesce(nullif(btrim(o.grip), ''), p.grip) as grip,
-    coalesce(nullif(btrim(o.style), ''), p.style) as style,
+    coalesce(
+        nullif(btrim(o_anchor.hand), ''),
+        nullif(btrim(o_self.hand), ''),
+        p.hand
+    ) as hand,
+    coalesce(
+        nullif(btrim(o_anchor.grip), ''),
+        nullif(btrim(o_self.grip), ''),
+        p.grip
+    ) as grip,
+    coalesce(
+        nullif(btrim(o_anchor.style), ''),
+        nullif(btrim(o_self.style), ''),
+        p.style
+    ) as style,
     null::text as head_shot,
     i.is_wtt_matched as has_wtt_profile,
     i.match_method,
@@ -44,10 +67,18 @@ select
     p.latest_team_name_ja,
     p.source_id_count
 from {{ ref('int_tleague_players') }} as p
-inner join {{ ref('int_tleague_player_identity') }} as i
-    on p.canonical_tleague_player_id = i.canonical_tleague_player_id
-left join {{ ref('player_profile_overrides') }} as o
+inner join {{ ref('int_player_identity') }} as i
     on
-        nullif(btrim(o.ittf_id), '') is null
-        and lower(nullif(btrim(o.source_system), '')) = 'tleague'
-        and nullif(btrim(o.source_player_id), '') = p.canonical_tleague_player_id
+        i.source_system = 'tleague'
+        and p.canonical_tleague_player_id = i.canonical_source_player_id
+left join {{ ref('player_profile_overrides') }} as o_anchor
+    on
+        nullif(btrim(o_anchor.ittf_id), '') is null
+        and lower(nullif(btrim(o_anchor.source_system), '')) = i.anchor_source_system
+        and nullif(btrim(o_anchor.source_player_id), '') = i.anchor_source_player_id
+left join {{ ref('player_profile_overrides') }} as o_self
+    on
+        i.is_cross_league_linked
+        and nullif(btrim(o_self.ittf_id), '') is null
+        and lower(nullif(btrim(o_self.source_system), '')) = 'tleague'
+        and nullif(btrim(o_self.source_player_id), '') = p.canonical_tleague_player_id

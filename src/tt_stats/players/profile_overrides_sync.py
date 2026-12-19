@@ -36,25 +36,22 @@ CSV_FIELDNAMES: tuple[str, ...] = (
 
 RowKey = tuple[int, str, str]
 
+# Mirrors anchor priority order in dbt/macros/player_identity.sql so colliding
+# redirected rows prefer the higher-priority anchor league instead of
+# alphabetical source_system order.
+_SOURCE_PRIORITY: dict[str, int] = {
+    "ttbl": 1,
+    "ttbl_damen": 2,
+    "tleague": 3,
+}
+
+_CONFLICT_WARN_FIELDS: tuple[str, ...] = ("dob", "hand", "grip", "style", "notes")
+
 _MISSING_PROFILES_QUERY = """
 select
     p.ittf_id,
-    case
-        when p.ittf_id is null and t.canonical_ttbl_player_id is not null
-            then 'ttbl'
-        when p.ittf_id is null and td.canonical_ttbl_damen_player_id is not null
-            then 'ttbl_damen'
-        when p.ittf_id is null and tl.canonical_tleague_player_id is not null
-            then 'tleague'
-    end as source_system,
-    case
-        when p.ittf_id is null
-            then coalesce(
-                t.canonical_ttbl_player_id,
-                td.canonical_ttbl_damen_player_id,
-                tl.canonical_tleague_player_id
-            )
-    end as source_player_id,
+    a.source_system,
+    a.canonical_source_player_id as source_player_id,
     p.player_name,
     coalesce(p.organization_code, p.country_code) as country_code,
     p.dob,
@@ -67,18 +64,16 @@ select
         or p.style is null
     ) as is_missing_profile
 from marts.dim_players as p
-left join marts_ttbl.dim_players as t
-    on p.player_sk = t.player_sk
-left join marts_ttbl_damen.dim_players as td
-    on p.player_sk = td.player_sk
-left join marts_tleague.dim_players as tl
-    on p.player_sk = tl.player_sk
+left join intermediate.int_player_identity as a
+    on
+        p.player_sk = a.player_sk
+        and p.ittf_id is null
+        and a.ittf_id is null
+        and not a.is_cross_league_linked
 where
     (
         p.ittf_id is not null
-        or t.canonical_ttbl_player_id is not null
-        or td.canonical_ttbl_damen_player_id is not null
-        or tl.canonical_tleague_player_id is not null
+        or a.canonical_source_player_id is not null
     )
     and (
         p.hand is null
@@ -87,68 +82,94 @@ where
         or p.ittf_id = any(%s)
         or (
             p.ittf_id is null
-            and coalesce(
-                'ttbl:' || t.canonical_ttbl_player_id,
-                'ttbl_damen:' || td.canonical_ttbl_damen_player_id,
-                'tleague:' || tl.canonical_tleague_player_id
-            ) = any(%s)
+            and a.source_system || ':' || a.canonical_source_player_id = any(%s)
         )
     )
 order by
     (p.ittf_id is null) asc,
     p.ittf_id asc nulls last,
-    coalesce(
-        t.canonical_ttbl_player_id,
-        td.canonical_ttbl_damen_player_id,
-        tl.canonical_tleague_player_id
-    ) asc nulls last
+    a.source_system asc nulls last,
+    a.canonical_source_player_id asc nulls last
 """
 
 _TTBL_KEY_REDIRECTS_QUERY = """
 select distinct
     m.permanent_player_id as raw_player_id,
-    t.canonical_ttbl_player_id as canonical_player_id,
-    t.ittf_id
+    i.source_priority,
+    i.anchor_source_system,
+    i.anchor_source_player_id,
+    i.ittf_id
 from intermediate_ttbl.int_ttbl_player_id_map as m
-inner join marts_ttbl.dim_players as t
-    on m.canonical_ttbl_player_id = t.canonical_ttbl_player_id
+inner join intermediate.int_player_identity as i
+    on
+        i.source_system = 'ttbl'
+        and m.canonical_ttbl_player_id = i.canonical_source_player_id
 where
     m.permanent_player_id = any(%s)
     and (
-        t.ittf_id is not null
-        or t.canonical_ttbl_player_id <> m.permanent_player_id
+        i.ittf_id is not null
+        or i.anchor_source_system <> 'ttbl'
+        or i.anchor_source_player_id <> m.permanent_player_id
     )
 """
 
 _TTBL_DAMEN_KEY_REDIRECTS_QUERY = """
 select distinct
     m.person_id as raw_player_id,
-    td.canonical_ttbl_damen_player_id as canonical_player_id,
-    td.ittf_id
+    i.source_priority,
+    i.anchor_source_system,
+    i.anchor_source_player_id,
+    i.ittf_id
 from intermediate_ttbl_damen.int_ttbl_damen_player_id_map as m
-inner join marts_ttbl_damen.dim_players as td
-    on m.canonical_ttbl_damen_player_id = td.canonical_ttbl_damen_player_id
+inner join intermediate.int_player_identity as i
+    on
+        i.source_system = 'ttbl_damen'
+        and m.canonical_ttbl_damen_player_id = i.canonical_source_player_id
 where
     m.person_id = any(%s)
     and (
-        td.ittf_id is not null
-        or td.canonical_ttbl_damen_player_id <> m.person_id
+        i.ittf_id is not null
+        or i.anchor_source_system <> 'ttbl_damen'
+        or i.anchor_source_player_id <> m.person_id
     )
 """
 
 _TLEAGUE_KEY_REDIRECTS_QUERY = """
 select distinct
     m.player_id as raw_player_id,
-    tl.canonical_tleague_player_id as canonical_player_id,
-    tl.ittf_id
+    i.source_priority,
+    i.anchor_source_system,
+    i.anchor_source_player_id,
+    i.ittf_id
 from intermediate_tleague.int_tleague_player_id_map as m
-inner join marts_tleague.dim_players as tl
-    on m.canonical_tleague_player_id = tl.canonical_tleague_player_id
+inner join intermediate.int_player_identity as i
+    on
+        i.source_system = 'tleague'
+        and m.canonical_tleague_player_id = i.canonical_source_player_id
 where
     m.player_id = any(%s)
     and (
-        tl.ittf_id is not null
-        or tl.canonical_tleague_player_id <> m.player_id
+        i.ittf_id is not null
+        or i.anchor_source_system <> 'tleague'
+        or i.anchor_source_player_id <> m.player_id
+    )
+"""
+
+_CROSS_LEAGUE_KEY_REDIRECTS_QUERY = """
+select
+    source_system as raw_source_system,
+    source_priority,
+    canonical_source_player_id as raw_player_id,
+    anchor_source_system,
+    anchor_source_player_id,
+    ittf_id
+from intermediate.int_player_identity
+where
+    source_system || ':' || canonical_source_player_id = any(%s)
+    and (
+        ittf_id is not null
+        or anchor_source_system <> source_system
+        or anchor_source_player_id <> canonical_source_player_id
     )
 """
 
@@ -206,6 +227,16 @@ def _sort_key(key: RowKey) -> tuple[int, int, str, str]:
     return (2, 0, primary, secondary)
 
 
+def _merge_order_key(
+    item: tuple[bool, RowKey, Mapping[str, str]],
+    source_priorities: Mapping[str, int],
+) -> tuple[int, int, str, str]:
+    is_redirected, orig_key, _ = item
+    kind, primary, secondary = orig_key
+    source_rank = 0 if kind == 0 else source_priorities.get(primary, 999)
+    return (1 if is_redirected else 0, source_rank, primary, secondary)
+
+
 def read_profile_overrides_csv(csv_path: Path) -> list[dict[str, str]]:
     """Read existing rows from ``player_profile_overrides.csv`` if present."""
     if not csv_path.exists():
@@ -224,10 +255,13 @@ def read_profile_overrides_csv(csv_path: Path) -> list[dict[str, str]]:
                 rows.append(cleaned)
             elif any(cleaned.values()):
                 logger.warning(
-                    "Skipping incomplete key on line %d of %s: %r",
+                    "Skipping incomplete key on line %d of %s: "
+                    "ittf_id=%r source_system=%r source_player_id=%r",
                     line_num,
                     csv_path,
-                    cleaned,
+                    cleaned.get("ittf_id", ""),
+                    cleaned.get("source_system", ""),
+                    cleaned.get("source_player_id", ""),
                 )
     return rows
 
@@ -236,6 +270,7 @@ def merge_profile_override_rows(
     existing_rows: Sequence[Mapping[str, str]],
     warehouse_players: Iterable[PlayerProfileMetadata],
     key_redirects: Mapping[RowKey, RowKey] | None = None,
+    source_priorities: Mapping[str, int] | None = None,
 ) -> tuple[list[dict[str, str]], int, int]:
     """Merge existing manual rows with players missing hand, grip, or style.
 
@@ -253,6 +288,7 @@ def merge_profile_override_rows(
       followed by non-ITTF source-keyed rows), plus ``(added, backfilled)``.
     """
     redirects = key_redirects or {}
+    priorities = {**_SOURCE_PRIORITY, **(source_priorities or {})}
     meta_by_key: dict[RowKey, PlayerProfileMetadata] = {}
     for pl in warehouse_players:
         key = _make_row_key(pl.ittf_id, pl.source_system, pl.source_player_id)
@@ -261,9 +297,12 @@ def merge_profile_override_rows(
 
     merged: dict[RowKey, dict[str, str]] = {}
     backfilled = 0
+    pass1_backfilled_keys: set[RowKey] = set()
 
     # Process non-redirected rows first so existing canonical rows keep priority
-    # over any superseded source-keyed row being promoted onto the same key.
+    # over any superseded source-keyed row being promoted onto the same key,
+    # then order redirected rows by anchor league priority (ttbl -> ttbl_damen
+    # -> tleague -> future leagues) rather than alphabetical source_system.
     ordered_existing: list[tuple[bool, RowKey, Mapping[str, str]]] = []
     for raw in existing_rows:
         ittf_id = raw.get("ittf_id", "").strip()
@@ -274,45 +313,36 @@ def merge_profile_override_rows(
             continue
         is_redirected = orig_key in redirects and redirects[orig_key] != orig_key
         ordered_existing.append((is_redirected, orig_key, raw))
-    ordered_existing.sort(key=lambda item: item[0])
+    ordered_existing.sort(key=lambda item: _merge_order_key(item, priorities))
 
+    # Pass 1: merge all colliding existing CSV rows onto their canonical target
+    # keys using ONLY raw CSV values so manual edits on a redirected row fill
+    # blank fields on the surviving row before any warehouse backfill runs.
     for is_redirected, orig_key, raw in ordered_existing:
         target_key = redirects.get(orig_key, orig_key)
         is_ittf = target_key[0] == 0
-        meta = meta_by_key.get(target_key)
 
-        existing_name = raw.get("player_name", "").strip()
-        existing_country = raw.get("country_code", "").strip()
-        existing_dob = raw.get("dob", "").strip()
-
-        player_name = existing_name
-        if not player_name and meta is not None:
-            player_name = meta.player_name
-
-        country_code = existing_country
-        if not country_code and meta is not None and meta.country_code:
-            country_code = meta.country_code.strip()
-
-        dob_str = existing_dob
-        if not dob_str and meta is not None and meta.dob is not None:
-            dob_str = meta.dob.isoformat()
-
-        candidate = {
-            "ittf_id": target_key[1] if is_ittf else "",
-            "source_system": "" if is_ittf else target_key[1],
-            "source_player_id": "" if is_ittf else target_key[2],
-            "player_name": player_name,
-            "country_code": country_code,
-            "dob": dob_str,
+        raw_fields = {
+            "player_name": raw.get("player_name", "").strip(),
+            "country_code": raw.get("country_code", "").strip(),
+            "dob": raw.get("dob", "").strip(),
             "hand": raw.get("hand", "").strip(),
             "grip": raw.get("grip", "").strip(),
             "style": raw.get("style", "").strip(),
             "notes": raw.get("notes", "").strip(),
         }
 
+        candidate = {
+            "ittf_id": target_key[1] if is_ittf else "",
+            "source_system": "" if is_ittf else target_key[1],
+            "source_player_id": "" if is_ittf else target_key[2],
+            **raw_fields,
+        }
+
         if target_key in merged:
             current = merged[target_key]
             changed = False
+            conflicting_fields: list[str] = []
             for field in (
                 "player_name",
                 "country_code",
@@ -322,20 +352,51 @@ def merge_profile_override_rows(
                 "style",
                 "notes",
             ):
-                if not current[field] and candidate[field]:
-                    current[field] = candidate[field]
+                if not current[field] and raw_fields[field]:
+                    current[field] = raw_fields[field]
                     changed = True
+                elif (
+                    field in _CONFLICT_WARN_FIELDS
+                    and current[field]
+                    and raw_fields[field]
+                    and current[field] != raw_fields[field]
+                ):
+                    conflicting_fields.append(field)
+            if conflicting_fields:
+                logger.warning(
+                    "Conflicting %s values while merging profile override %s into %s; "
+                    "keeping higher-priority row's values",
+                    ", ".join(conflicting_fields),
+                    orig_key,
+                    target_key,
+                )
             if changed or is_redirected:
                 backfilled += 1
+                pass1_backfilled_keys.add(target_key)
         else:
-            if (
-                is_redirected
-                or player_name != existing_name
-                or country_code != existing_country
-                or dob_str != existing_dob
-            ):
+            if is_redirected:
                 backfilled += 1
+                pass1_backfilled_keys.add(target_key)
             merged[target_key] = candidate
+
+    # Pass 2: backfill any still-blank player_name / country_code / dob from
+    # warehouse metadata after all colliding CSV rows have merged.
+    for target_key, row in merged.items():
+        meta = meta_by_key.get(target_key)
+        if meta is None:
+            continue
+        meta_changed = False
+        if not row["player_name"] and meta.player_name:
+            row["player_name"] = meta.player_name
+            meta_changed = True
+        if not row["country_code"] and meta.country_code:
+            row["country_code"] = meta.country_code.strip()
+            meta_changed = True
+        if not row["dob"] and meta.dob is not None:
+            row["dob"] = meta.dob.isoformat()
+            meta_changed = True
+        if meta_changed and target_key not in pass1_backfilled_keys:
+            backfilled += 1
 
     added = 0
     for key in sorted(meta_by_key, key=_sort_key):
@@ -375,20 +436,57 @@ def render_profile_overrides_csv(rows: Sequence[Mapping[str, str]]) -> str:
 
 
 def _required_table_exists(conn: Connection[Any]) -> bool:
-    """Return True when unified, TTBL, TTBL Damen, and T.League dim_players exist."""
+    """Return True when unified dim_players and int_player_identity exist."""
     row = conn.execute(
         """
         select
             to_regclass('marts.dim_players') is not null
-            and to_regclass('marts_ttbl.dim_players') is not null
-            and to_regclass('marts_ttbl_damen.dim_players') is not null
-            and to_regclass('marts_tleague.dim_players') is not null
+            and to_regclass('intermediate.int_player_identity') is not null
                 as has_dim_players
         """
     ).fetchone()
     if row is None:
         return False
     return bool(row["has_dim_players"])
+
+
+def _fetch_source_key_redirects_and_priorities(
+    conn: Connection[Any],
+    *,
+    source_system: str,
+    id_map_table: str,
+    query: str,
+    existing_ids: Sequence[str],
+) -> tuple[dict[RowKey, RowKey], dict[str, int]]:
+    """Return canonical key redirects and live priority for one league's rows."""
+    if not existing_ids:
+        return {}, {}
+    has_map_row = conn.execute(
+        "select to_regclass(%s) is not null as has_id_map",
+        (id_map_table,),
+    ).fetchone()
+    if not has_map_row or not bool(has_map_row["has_id_map"]):
+        return {}, {}
+    rows = conn.execute(query, (list(existing_ids),)).fetchall()
+    redirects: dict[RowKey, RowKey] = {}
+    priorities: dict[str, int] = {}
+    for r in rows:
+        raw_pid = str(r["raw_player_id"])
+        raw_prio = r.get("source_priority")
+        if raw_prio is not None:
+            priorities[source_system] = int(raw_prio)
+        ittf_id = str(r["ittf_id"]).strip() if r["ittf_id"] is not None else ""
+        anchor_sys = str(r["anchor_source_system"] or "").strip().lower()
+        anchor_pid = str(r["anchor_source_player_id"] or "").strip()
+        if ittf_id:
+            redirects[(1, source_system, raw_pid)] = (0, ittf_id, "")
+        elif (
+            anchor_sys
+            and anchor_pid
+            and (anchor_sys != source_system or anchor_pid != raw_pid)
+        ):
+            redirects[(1, source_system, raw_pid)] = (1, anchor_sys, anchor_pid)
+    return redirects, priorities
 
 
 def _fetch_source_key_redirects(
@@ -400,24 +498,60 @@ def _fetch_source_key_redirects(
     existing_ids: Sequence[str],
 ) -> dict[RowKey, RowKey]:
     """Return canonical key redirects for one league's non-ITTF rows."""
-    if not existing_ids:
-        return {}
-    has_map_row = conn.execute(
-        "select to_regclass(%s) is not null as has_id_map",
-        (id_map_table,),
-    ).fetchone()
-    if not has_map_row or not bool(has_map_row["has_id_map"]):
-        return {}
-    rows = conn.execute(query, (list(existing_ids),)).fetchall()
+    redirects, _ = _fetch_source_key_redirects_and_priorities(
+        conn,
+        source_system=source_system,
+        id_map_table=id_map_table,
+        query=query,
+        existing_ids=existing_ids,
+    )
+    return redirects
+
+
+def _fetch_cross_league_redirects_and_priorities(
+    conn: Connection[Any],
+    existing_source_keys: Sequence[str],
+) -> tuple[dict[RowKey, RowKey], dict[str, int]]:
+    """Return redirects and live source_priority ranks from int_player_identity."""
+    if not existing_source_keys:
+        return {}, {}
+    rows = conn.execute(
+        _CROSS_LEAGUE_KEY_REDIRECTS_QUERY,
+        (list(existing_source_keys),),
+    ).fetchall()
     redirects: dict[RowKey, RowKey] = {}
+    priorities: dict[str, int] = {}
     for r in rows:
-        raw_pid = str(r["raw_player_id"])
+        raw_sys = str(r["raw_source_system"] or "").strip().lower()
+        raw_pid = str(r["raw_player_id"] or "").strip()
+        if not raw_sys or not raw_pid:
+            continue
+        raw_prio = r.get("source_priority")
+        if raw_prio is not None:
+            priorities[raw_sys] = int(raw_prio)
         ittf_id = str(r["ittf_id"]).strip() if r["ittf_id"] is not None else ""
-        canonical_pid = str(r["canonical_player_id"]).strip()
+        anchor_sys = str(r["anchor_source_system"] or "").strip().lower()
+        anchor_pid = str(r["anchor_source_player_id"] or "").strip()
         if ittf_id:
-            redirects[(1, source_system, raw_pid)] = (0, ittf_id, "")
-        elif canonical_pid and canonical_pid != raw_pid:
-            redirects[(1, source_system, raw_pid)] = (1, source_system, canonical_pid)
+            redirects[(1, raw_sys, raw_pid)] = (0, ittf_id, "")
+        elif (
+            anchor_sys
+            and anchor_pid
+            and (anchor_sys != raw_sys or anchor_pid != raw_pid)
+        ):
+            redirects[(1, raw_sys, raw_pid)] = (1, anchor_sys, anchor_pid)
+    return redirects, priorities
+
+
+def fetch_cross_league_key_redirects(
+    conn: Connection[Any],
+    existing_source_keys: Sequence[str],
+) -> dict[RowKey, RowKey]:
+    """Return WTT or cross-league anchor redirects directly from int_player_identity."""
+    redirects, _ = _fetch_cross_league_redirects_and_priorities(
+        conn,
+        existing_source_keys,
+    )
     return redirects
 
 
@@ -470,9 +604,8 @@ def fetch_player_profile_metadata(
 ) -> list[PlayerProfileMetadata] | None:
     """Fetch players missing profile attributes plus metadata for existing CSV rows.
 
-    Returns ``None`` if ``marts.dim_players``, ``marts_ttbl.dim_players``,
-    ``marts_ttbl_damen.dim_players``, or ``marts_tleague.dim_players`` has not
-    been built yet.
+    Returns ``None`` if ``marts.dim_players`` or
+    ``intermediate.int_player_identity`` has not been built yet.
     """
     if not _required_table_exists(conn):
         return None
@@ -545,13 +678,55 @@ def sync_profile_overrides_csv(
 
     def _fetch(
         active_conn: Connection[Any],
-    ) -> tuple[list[PlayerProfileMetadata] | None, dict[RowKey, RowKey]]:
+    ) -> tuple[
+        list[PlayerProfileMetadata] | None,
+        dict[RowKey, RowKey],
+        dict[str, int],
+    ]:
         if not _required_table_exists(active_conn):
-            return None, {}
+            return None, {}, {}
+        cross_redirects, cross_priorities = (
+            _fetch_cross_league_redirects_and_priorities(
+                active_conn,
+                existing_source_keys,
+            )
+        )
+        ttbl_redirects, ttbl_priorities = _fetch_source_key_redirects_and_priorities(
+            active_conn,
+            source_system="ttbl",
+            id_map_table="intermediate_ttbl.int_ttbl_player_id_map",
+            query=_TTBL_KEY_REDIRECTS_QUERY,
+            existing_ids=existing_ttbl_ids,
+        )
+        ttbl_damen_redirects, ttbl_damen_priorities = (
+            _fetch_source_key_redirects_and_priorities(
+                active_conn,
+                source_system="ttbl_damen",
+                id_map_table="intermediate_ttbl_damen.int_ttbl_damen_player_id_map",
+                query=_TTBL_DAMEN_KEY_REDIRECTS_QUERY,
+                existing_ids=existing_ttbl_damen_ids,
+            )
+        )
+        tleague_redirects, tleague_priorities = (
+            _fetch_source_key_redirects_and_priorities(
+                active_conn,
+                source_system="tleague",
+                id_map_table="intermediate_tleague.int_tleague_player_id_map",
+                query=_TLEAGUE_KEY_REDIRECTS_QUERY,
+                existing_ids=existing_tleague_ids,
+            )
+        )
+        source_priorities = {
+            **cross_priorities,
+            **ttbl_priorities,
+            **ttbl_damen_priorities,
+            **tleague_priorities,
+        }
         redirects = {
-            **fetch_ttbl_key_redirects(active_conn, existing_ttbl_ids),
-            **fetch_ttbl_damen_key_redirects(active_conn, existing_ttbl_damen_ids),
-            **fetch_tleague_key_redirects(active_conn, existing_tleague_ids),
+            **cross_redirects,
+            **ttbl_redirects,
+            **ttbl_damen_redirects,
+            **tleague_redirects,
         }
         query_ittf_ids = list(
             dict.fromkeys(
@@ -574,20 +749,16 @@ def sync_profile_overrides_csv(
             query_ittf_ids,
             query_source_keys,
         )
-        return meta, redirects
+        return meta, redirects, source_priorities
 
     if conn is None:
         with get_connection() as managed_conn:
-            metadata, key_redirects = _fetch(managed_conn)
+            metadata, key_redirects, source_priorities = _fetch(managed_conn)
     else:
-        metadata, key_redirects = _fetch(conn)
+        metadata, key_redirects, source_priorities = _fetch(conn)
 
     if metadata is None:
-        reason = (
-            "marts.dim_players, marts_ttbl.dim_players, "
-            "marts_ttbl_damen.dim_players, or marts_tleague.dim_players "
-            "not built yet"
-        )
+        reason = "marts.dim_players or intermediate.int_player_identity not built yet"
         logger.warning("Skipping player profile overrides CSV sync: %s", reason)
         return SyncResult(
             csv_path=csv_path,
@@ -603,6 +774,7 @@ def sync_profile_overrides_csv(
         existing_rows,
         metadata,
         key_redirects=key_redirects,
+        source_priorities=source_priorities,
     )
     rendered = render_profile_overrides_csv(merged_rows)
     previous = csv_path.read_text(encoding="utf-8") if csv_path.exists() else ""

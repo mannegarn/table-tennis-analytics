@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (December 2026). Extends ADR 0012, ADR 0013, ADR 0014, and ADR 0016. Extended by ADR 0018.
+Accepted (December 2026). Extends ADR 0012, ADR 0013, ADR 0014, and ADR 0016. Extended by ADR 0018; per-league `int_ttbl_damen_player_identity` superseded by ADR 0019 (`intermediate.int_player_identity`).
 
 ## Context
 

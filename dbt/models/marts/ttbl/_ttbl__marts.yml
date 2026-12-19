@@ -95,8 +95,9 @@ models:
   - name: ttbl__dim_players
     description: >
       TTBL players dimension (1 row per compiled TTBL human across Bundesliga
-      and DTTB-Pokal Herren), keyed on unified player_sk (matching WTT player_sk
-      when reconciled to ittf_id, else TTBL source_player_sk).
+      and DTTB-Pokal Herren), keyed on unified player_sk from
+      intermediate.int_player_identity (WTT ittf|<id> when matched, else anchor
+      source_player_sk).
     columns:
       - name: player_sk
         description: Unified deterministic 60-bit player surrogate key (primary key).
@@ -121,7 +122,7 @@ models:
                 to: ref('wtt__dim_players')
                 field: ittf_id
       - name: player_name
-        description: Canonical display name (WTT name when matched, else TTBL full_name).
+        description: Canonical display name (WTT name when matched, else cross-league anchor or TTBL full_name).
         data_tests:
           - not_null
       - name: player_given_name
@@ -133,7 +134,7 @@ models:
         data_tests:
           - not_null
       - name: country_code
-        description: IOC/ITTF 3-letter country code (WTT country_code when matched, else mapped TTBL IOC code).
+        description: IOC/ITTF 3-letter country code (WTT country_code when matched, else cross-league anchor or mapped TTBL IOC code).
         data_tests:
           - not_null
       - name: country_name
@@ -166,7 +167,11 @@ models:
               arguments:
                 values: ["Shakehand", "Penhold"]
       - name: style
-        description: Playing style (NULL in TTBL source; merged from ITTF/overrides in unified marts).
+        description: Playing style from seeds.player_profile_overrides (anchor key first, then TTBL key; NULL when unpopulated).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Attacker", "Defender"]
       - name: head_shot
         description: Full public HTTPS URL to the player's TTBL headshot PNG (https://www.ttbl.de/uploads/...); used as fallback in unified marts when WTT head_shot is NULL.
       - name: has_wtt_profile
@@ -174,7 +179,7 @@ models:
         data_tests:
           - not_null
       - name: match_method
-        description: Cross-source reconciliation provenance from int_ttbl_player_identity.
+        description: Cross-source reconciliation provenance from int_player_identity.
         data_tests:
           - not_null
           - accepted_values:
@@ -184,6 +189,9 @@ models:
                   - manual_block
                   - ittf_id
                   - exact_name_country_dob
+                  - manual_cross_league
+                  - manual_cross_league_block
+                  - exact_cross_league_name_country_dob
                   - source_only
       - name: height_cm
         description: Latest non-null player height in centimetres from TTBL profile.

@@ -118,72 +118,6 @@ models:
         data_tests:
           - not_null
 
-  - name: int_ttbl_damen_player_identity
-    description: >
-      Cross-source identity crosswalk reconciling each compiled TTBL Damen player
-      (1 row per canonical_ttbl_damen_player_id) against marts_wtt.dim_players.
-      Never matches automatically because Click-TT has no birth dates; uses
-      manual_override, manual_block ('NONE'), or source_only.
-    columns:
-      - name: canonical_ttbl_damen_player_id
-        description: Canonical intra-source Click-TT person_id referencing int_ttbl_damen_players (PK).
-        data_tests:
-          - not_null
-          - unique
-          - relationships:
-              arguments:
-                to: ref('int_ttbl_damen_players')
-                field: canonical_ttbl_damen_player_id
-      - name: source_player_sk
-        description: Permanent deterministic TTBL Damen surrogate key hashed from ('ttbl_damen', canonical_id).
-        data_tests:
-          - not_null
-          - unique
-          - relationships:
-              arguments:
-                to: ref('int_ttbl_damen_players')
-                field: ttbl_damen_player_sk
-      - name: player_sk
-        description: Unified warehouse player surrogate key (ITTF-based when manually linked, source_player_sk otherwise).
-        data_tests:
-          - not_null
-          - unique
-      - name: ittf_id
-        description: Manually confirmed ITTF/WTT player ID (NULL for manual_block and source_only).
-        data_tests:
-          - unique
-          - relationships:
-              arguments:
-                to: ref('wtt__dim_players')
-                field: ittf_id
-      - name: match_method
-        description: Provenance of cross-source identity resolution.
-        data_tests:
-          - not_null
-          - accepted_values:
-              arguments:
-                values: ["manual_override", "manual_block", "source_only"]
-      - name: is_wtt_matched
-        description: True when the player is manually linked to a WTT/ITTF player record.
-        data_tests:
-          - not_null
-      - name: ttbl_damen_full_name
-        description: Compiled display name from int_ttbl_damen_players.
-        data_tests:
-          - not_null
-      - name: ttbl_damen_nationality_raw
-        description: Raw Click-TT nationality code (nullable).
-      - name: ttbl_damen_country_code_ioc
-        description: Click-TT nationality mapped to IOC/ITTF 3-letter country code (nullable).
-      - name: wtt_player_name
-        description: Matched display name from marts_wtt.dim_players (NULL when unlinked).
-      - name: wtt_dob
-        description: Matched date of birth from marts_wtt.dim_players (NULL when unlinked).
-      - name: wtt_country_code
-        description: Matched birth country code from marts_wtt.dim_players (NULL when unlinked).
-      - name: wtt_organization_code
-        description: Matched represented association code from marts_wtt.dim_players (NULL when unlinked).
-
   - name: int_ttbl_damen_senior_singles_games
     description: >
       Unpacked per-set scores for Finished played 2-player TTBL Damen senior
@@ -480,12 +414,16 @@ models:
           - not_null
           - relationships:
               arguments:
-                to: ref('int_ttbl_damen_player_identity')
+                to: ref('int_ttbl_damen_players')
                 field: canonical_ttbl_damen_player_id
       - name: p1_source_player_sk
         description: Permanent TTBL Damen surrogate key for home player.
         data_tests:
           - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_damen_players')
+                field: ttbl_damen_player_sk
       - name: p1_player_sk
         description: Unified warehouse player surrogate key for home player.
         data_tests:
@@ -493,7 +431,7 @@ models:
       - name: p1_ittf_id
         description: Manually confirmed ITTF/WTT player ID for home player (NULL when unlinked).
       - name: p1_player_name
-        description: Display name for home player (WTT canonical name when linked, else Click-TT).
+        description: Display name for home player (WTT canonical name when linked, else cross-league anchor or Click-TT).
         data_tests:
           - not_null
       - name: p1_country_code
@@ -508,12 +446,16 @@ models:
           - not_null
           - relationships:
               arguments:
-                to: ref('int_ttbl_damen_player_identity')
+                to: ref('int_ttbl_damen_players')
                 field: canonical_ttbl_damen_player_id
       - name: p2_source_player_sk
         description: Permanent TTBL Damen surrogate key for away player.
         data_tests:
           - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ttbl_damen_players')
+                field: ttbl_damen_player_sk
       - name: p2_player_sk
         description: Unified warehouse player surrogate key for away player.
         data_tests:
@@ -521,7 +463,7 @@ models:
       - name: p2_ittf_id
         description: Manually confirmed ITTF/WTT player ID for away player (NULL when unlinked).
       - name: p2_player_name
-        description: Display name for away player (WTT canonical name when linked, else Click-TT).
+        description: Display name for away player (WTT canonical name when linked, else cross-league anchor or Click-TT).
         data_tests:
           - not_null
       - name: p2_country_code

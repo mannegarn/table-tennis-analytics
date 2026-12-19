@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (December 2026). Extends ADR 0012, ADR 0013, ADR 0014, ADR 0016, and ADR 0017.
+Accepted (December 2026). Extends ADR 0012, ADR 0013, ADR 0014, ADR 0016, and ADR 0017. Per-league `int_tleague_player_identity` superseded by ADR 0019 (`intermediate.int_player_identity`).
 
 ## Context
 

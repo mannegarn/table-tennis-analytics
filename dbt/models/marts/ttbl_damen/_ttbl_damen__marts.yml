@@ -95,8 +95,8 @@ models:
   - name: ttbl_damen__dim_players
     description: >
       TTBL Damen players dimension (1 row per compiled TTBL Damen human), keyed on
-      unified player_sk (matching WTT player_sk when linked via manual override,
-      else TTBL Damen source_player_sk). WTT names and nationalities win over
+      unified player_sk from intermediate.int_player_identity (WTT ittf|<id> when
+      matched, else anchor source_player_sk). WTT names and nationalities win over
       Click-TT values when linked.
     columns:
       - name: player_sk
@@ -122,7 +122,7 @@ models:
                 to: ref('wtt__dim_players')
                 field: ittf_id
       - name: player_name
-        description: Canonical display name (WTT name when linked, else Click-TT full_name).
+        description: Canonical display name (WTT name when linked, else cross-league anchor or Click-TT full_name).
         data_tests:
           - not_null
       - name: player_given_name
@@ -132,11 +132,11 @@ models:
         data_tests:
           - not_null
       - name: country_code
-        description: IOC/ITTF 3-letter country code (WTT country_code when linked, else mapped Click-TT IOC code).
+        description: IOC/ITTF 3-letter country code (WTT country_code when linked, else cross-league anchor or mapped Click-TT IOC code).
       - name: country_name
         description: Country display name (populated on unified marts merge).
       - name: organization_code
-        description: Represented association 3-letter IOC/ITTF code (WTT organization_code when linked, else mapped Click-TT IOC code).
+        description: Represented association 3-letter IOC/ITTF code (WTT organization_code when linked, else cross-league anchor or mapped Click-TT IOC code).
       - name: organization_name
         description: Represented association display name (populated on unified marts merge).
       - name: dob
@@ -173,12 +173,20 @@ models:
         data_tests:
           - not_null
       - name: match_method
-        description: Cross-source reconciliation provenance from int_ttbl_damen_player_identity.
+        description: Cross-source reconciliation provenance from int_player_identity.
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["manual_override", "manual_block", "source_only"]
+                values:
+                  - manual_override
+                  - manual_block
+                  - ittf_id
+                  - exact_name_country_dob
+                  - manual_cross_league
+                  - manual_cross_league_block
+                  - exact_cross_league_name_country_dob
+                  - source_only
       - name: latest_season
         description: Most recent season in which the player appeared.
         data_tests:

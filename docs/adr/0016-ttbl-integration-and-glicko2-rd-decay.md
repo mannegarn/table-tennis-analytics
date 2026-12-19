@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (December 2026). Supersedes ADR 0015 §2 (zero RD decay default) and extends ADR 0014 & ADR 0015. Extended by ADR 0017 and ADR 0018.
+Accepted (December 2026). Supersedes ADR 0015 §2 (zero RD decay default) and extends ADR 0014 & ADR 0015. Extended by ADR 0017 and ADR 0018; per-league `int_ttbl_player_identity` superseded by ADR 0019 (`intermediate.int_player_identity`).
 
 ## Context
 

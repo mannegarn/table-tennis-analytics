@@ -50,8 +50,15 @@ models:
         data_tests:
           - not_null
           - unique
+      - name: ittf_id
+        description: Reconciled ITTF/WTT player ID (NULL for non-WTT players).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('wtt__dim_players')
+                field: ittf_id
       - name: player_name
-        description: Canonical display name (WTT name when matched, else T.League name).
+        description: Canonical display name (WTT name when matched, else cross-league anchor or T.League name).
         data_tests:
           - not_null
       - name: gender
@@ -61,6 +68,43 @@ models:
           - accepted_values:
               arguments:
                 values: ["M", "F"]
+      - name: hand
+        description: Playing hand from T.League profile or manual overrides (Right, Left, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Right", "Left"]
+      - name: grip
+        description: Playing grip from T.League profile or manual overrides (Shakehand, Penhold, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Shakehand", "Penhold"]
+      - name: style
+        description: Playing style from T.League profile or manual overrides (Attacker, Defender, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Attacker", "Defender"]
+      - name: has_wtt_profile
+        description: True when reconciled to a marts_wtt.dim_players record.
+        data_tests:
+          - not_null
+      - name: match_method
+        description: Cross-source reconciliation provenance from int_player_identity.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - manual_override
+                  - manual_block
+                  - ittf_id
+                  - exact_name_country_dob
+                  - manual_cross_league
+                  - manual_cross_league_block
+                  - exact_cross_league_name_country_dob
+                  - source_only
 
   - name: tleague__dim_matches
     description: Master T.League match dimension covering all unpacked rubbers.

@@ -7,6 +7,7 @@
 dialect = postgres
 templater = jinja
 max_line_length = 100
+large_file_skip_byte_limit = 60000
 # RF04: `year` and `source` are deliberate column names.
 # ST06: column order follows the source payload, not sqlfluff's preference.
 exclude_rules = RF04, ST06

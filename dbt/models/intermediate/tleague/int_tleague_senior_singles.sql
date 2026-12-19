@@ -7,7 +7,7 @@
 -- 2-player singles rubber), mirroring int_ttbl_senior_singles (ADR 0013).
 -- Excludes unassigned-player walkovers (dummy slots 99997/99999 nulled in
 -- stg_tleague__rubbers), resolves Home (p1) and Away (p2) players through
--- int_tleague_player_id_map -> int_tleague_player_identity, applies overrides
+-- int_tleague_player_id_map -> int_player_identity, applies overrides
 -- from seeds.tleague_match_score_overrides, subtracts 6 points per side on
 -- 6-6 deciding games for points_won_p1/p2, and sets is_rating_eligible = false
 -- for Victory Matches (best_of = 1) and Tie 400 (2021-2022 Semifinal 1-game
@@ -110,15 +110,25 @@ base as (
         p1i.source_player_sk as p1_source_player_sk,
         p1i.player_sk as p1_player_sk,
         p1i.ittf_id as p1_ittf_id,
-        coalesce(p1i.wtt_player_name, p1i.tleague_full_name) as p1_player_name,
-        coalesce(p1i.wtt_organization_code, p1i.tleague_country_code) as p1_country_code,
+        coalesce(p1i.wtt_player_name, p1i.anchor_full_name, p1i.source_full_name)
+            as p1_player_name,
+        coalesce(
+            p1i.wtt_organization_code,
+            p1i.anchor_country_code_ioc,
+            p1i.source_country_code_ioc
+        ) as p1_country_code,
         r.away_player_1_id as p2_source_player_id,
         p2m.canonical_tleague_player_id as p2_canonical_tleague_player_id,
         p2i.source_player_sk as p2_source_player_sk,
         p2i.player_sk as p2_player_sk,
         p2i.ittf_id as p2_ittf_id,
-        coalesce(p2i.wtt_player_name, p2i.tleague_full_name) as p2_player_name,
-        coalesce(p2i.wtt_organization_code, p2i.tleague_country_code) as p2_country_code,
+        coalesce(p2i.wtt_player_name, p2i.anchor_full_name, p2i.source_full_name)
+            as p2_player_name,
+        coalesce(
+            p2i.wtt_organization_code,
+            p2i.anchor_country_code_ioc,
+            p2i.source_country_code_ioc
+        ) as p2_country_code,
         upper(coalesce(nullif(btrim(o.result_code), ''), 'PLAYED')) as result_code,
         (upper(coalesce(nullif(btrim(o.results_game_scores), ''), '')) = 'OMIT')
             as is_game_scores_omitted,
@@ -149,12 +159,16 @@ base as (
         on r.tie_id = t.tie_id
     inner join {{ ref('int_tleague_player_id_map') }} as p1m
         on r.home_player_1_id = p1m.player_id
-    inner join {{ ref('int_tleague_player_identity') }} as p1i
-        on p1m.canonical_tleague_player_id = p1i.canonical_tleague_player_id
+    inner join {{ ref('int_player_identity') }} as p1i
+        on
+            p1i.source_system = 'tleague'
+            and p1m.canonical_tleague_player_id = p1i.canonical_source_player_id
     inner join {{ ref('int_tleague_player_id_map') }} as p2m
         on r.away_player_1_id = p2m.player_id
-    inner join {{ ref('int_tleague_player_identity') }} as p2i
-        on p2m.canonical_tleague_player_id = p2i.canonical_tleague_player_id
+    inner join {{ ref('int_player_identity') }} as p2i
+        on
+            p2i.source_system = 'tleague'
+            and p2m.canonical_tleague_player_id = p2i.canonical_source_player_id
     left join {{ ref('tleague_match_score_overrides') }} as o
         on r.rubber_id = nullif(btrim(o.rubber_id), '')
     left join game_totals as gt

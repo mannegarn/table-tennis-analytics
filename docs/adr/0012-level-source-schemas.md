@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (November 2026). Supersedes ADR 0007. Extended by ADR 0015 (adds `analytics`), ADR 0016, ADR 0017, and ADR 0018.
+Accepted (November 2026). Supersedes ADR 0007. Extended by ADR 0015 (adds `analytics`), ADR 0016, ADR 0017, ADR 0018, and ADR 0019 (adds bare `intermediate` for `models/intermediate/core/`).
 
 ## Context
 
@@ -35,10 +35,12 @@ source second), with no bare `ingest` schema (a bare `analytics` schema was late
 3. **Database-wide migration ledger (`public.schema_version`)**: One linear numbered
    migration sequence (`db/migrations/`) governs the whole database, so its ledger
    lives in `public.schema_version` rather than under any source schema.
-4. **dbt schemas (`staging_<source>`, `intermediate_<source>`, `marts_<source>`, `marts`,
+4. **dbt schemas (`staging_<source>`, `intermediate_<source>`, `intermediate`, `marts_<source>`, `marts`,
    `seeds`)**: Every dbt model sets `+schema` and a custom `generate_schema_name` macro
-   writes directly to those schema names. The dbt profile default target schema is
-   `dbt_default`, which must remain empty so an unconfigured model is immediately caught.
+   writes directly to those schema names. Cross-source core models live in bare `intermediate`
+   (`models/intermediate/core/`, added in ADR 0019) and bare `marts` (`models/marts/core/`). The
+   dbt profile default target schema is `dbt_default`, which must remain empty so an
+   unconfigured model is immediately caught.
 
 ## Consequences
 

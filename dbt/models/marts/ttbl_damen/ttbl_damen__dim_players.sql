@@ -5,30 +5,35 @@
 ) }}
 
 -- TTBL Damen players dimension (1 row per compiled TTBL Damen human), keyed on
--- unified player_sk (matching WTT's player_sk when reconciled via manual
--- override, or falling back to source_player_sk for TTBL-Damen-only players).
--- WTT names, countries, and organizations strictly win when matched; applies
--- source_system = 'ttbl_damen' rows from seeds.player_profile_overrides.
+-- unified player_sk from intermediate.int_player_identity (WTT ittf|<id> when
+-- matched, or anchor source_player_sk otherwise). WTT names, countries, and
+-- organizations strictly win when matched; applies anchor-keyed and self-keyed
+-- rows from seeds.player_profile_overrides.
 select
     i.player_sk,
     i.source_player_sk,
     p.canonical_ttbl_damen_player_id,
     i.ittf_id,
-    coalesce(i.wtt_player_name, p.full_name) as player_name,
+    coalesce(i.wtt_player_name, i.anchor_full_name, p.full_name) as player_name,
     p.first_name as player_given_name,
     p.last_name as player_family_name,
-    coalesce(i.wtt_country_code, i.ttbl_damen_country_code_ioc) as country_code,
+    coalesce(
+        i.wtt_country_code,
+        i.anchor_country_code_ioc,
+        i.source_country_code_ioc
+    ) as country_code,
     null::text as country_name,
     coalesce(
         i.wtt_organization_code,
-        i.ttbl_damen_country_code_ioc
+        i.anchor_country_code_ioc,
+        i.source_country_code_ioc
     ) as organization_code,
     null::text as organization_name,
-    coalesce(i.wtt_dob, o.dob) as dob,
+    coalesce(i.wtt_dob, o_anchor.dob, o_self.dob) as dob,
     p.gender,
-    nullif(btrim(o.hand), '') as hand,
-    nullif(btrim(o.grip), '') as grip,
-    nullif(btrim(o.style), '') as style,
+    coalesce(nullif(btrim(o_anchor.hand), ''), nullif(btrim(o_self.hand), '')) as hand,
+    coalesce(nullif(btrim(o_anchor.grip), ''), nullif(btrim(o_self.grip), '')) as grip,
+    coalesce(nullif(btrim(o_anchor.style), ''), nullif(btrim(o_self.style), '')) as style,
     null::text as head_shot,
     i.is_wtt_matched as has_wtt_profile,
     i.match_method,
@@ -41,10 +46,18 @@ select
     p.person_id_count,
     p.season_count
 from {{ ref('int_ttbl_damen_players') }} as p
-inner join {{ ref('int_ttbl_damen_player_identity') }} as i
-    on p.canonical_ttbl_damen_player_id = i.canonical_ttbl_damen_player_id
-left join {{ ref('player_profile_overrides') }} as o
+inner join {{ ref('int_player_identity') }} as i
     on
-        nullif(btrim(o.ittf_id), '') is null
-        and lower(nullif(btrim(o.source_system), '')) = 'ttbl_damen'
-        and nullif(btrim(o.source_player_id), '') = p.canonical_ttbl_damen_player_id
+        i.source_system = 'ttbl_damen'
+        and p.canonical_ttbl_damen_player_id = i.canonical_source_player_id
+left join {{ ref('player_profile_overrides') }} as o_anchor
+    on
+        nullif(btrim(o_anchor.ittf_id), '') is null
+        and lower(nullif(btrim(o_anchor.source_system), '')) = i.anchor_source_system
+        and nullif(btrim(o_anchor.source_player_id), '') = i.anchor_source_player_id
+left join {{ ref('player_profile_overrides') }} as o_self
+    on
+        i.is_cross_league_linked
+        and nullif(btrim(o_self.ittf_id), '') is null
+        and lower(nullif(btrim(o_self.source_system), '')) = 'ttbl_damen'
+        and nullif(btrim(o_self.source_player_id), '') = p.canonical_ttbl_damen_player_id

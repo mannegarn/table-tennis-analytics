@@ -52,5 +52,7 @@ select
 from {{ ref('stg_ttbl__scoring_updates') }} as u
 left join {{ ref('int_ttbl_player_id_map') }} as pm
     on u.actor_id = pm.league_player_id
-left join {{ ref('int_ttbl_player_identity') }} as pi
-    on pm.canonical_ttbl_player_id = pi.canonical_ttbl_player_id
+left join {{ ref('int_player_identity') }} as pi
+    on
+        pi.source_system = 'ttbl'
+        and pm.canonical_ttbl_player_id = pi.canonical_source_player_id

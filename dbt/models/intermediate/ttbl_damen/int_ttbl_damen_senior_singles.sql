@@ -7,7 +7,7 @@
 -- 2-player singles rubber), mirroring int_ttbl_senior_singles (ADR 0013).
 -- Excludes unassigned-player walkovers (person_id IS NULL), resolves Home (p1)
 -- and Away (p2) players through int_ttbl_damen_player_id_map ->
--- int_ttbl_damen_player_identity, and applies verified overrides from
+-- int_player_identity, and applies verified overrides from
 -- seeds.ttbl_damen_match_score_overrides.
 with game_totals as (
     select
@@ -143,15 +143,25 @@ base as (
         p1i.source_player_sk as p1_source_player_sk,
         p1i.player_sk as p1_player_sk,
         p1i.ittf_id as p1_ittf_id,
-        coalesce(p1i.wtt_player_name, p1i.ttbl_damen_full_name) as p1_player_name,
-        coalesce(p1i.wtt_organization_code, p1i.ttbl_damen_country_code_ioc) as p1_country_code,
+        coalesce(p1i.wtt_player_name, p1i.anchor_full_name, p1i.source_full_name)
+            as p1_player_name,
+        coalesce(
+            p1i.wtt_organization_code,
+            p1i.anchor_country_code_ioc,
+            p1i.source_country_code_ioc
+        ) as p1_country_code,
         r.away_player_1_id as p2_person_id,
         p2m.canonical_ttbl_damen_player_id as p2_canonical_ttbl_damen_player_id,
         p2i.source_player_sk as p2_source_player_sk,
         p2i.player_sk as p2_player_sk,
         p2i.ittf_id as p2_ittf_id,
-        coalesce(p2i.wtt_player_name, p2i.ttbl_damen_full_name) as p2_player_name,
-        coalesce(p2i.wtt_organization_code, p2i.ttbl_damen_country_code_ioc) as p2_country_code,
+        coalesce(p2i.wtt_player_name, p2i.anchor_full_name, p2i.source_full_name)
+            as p2_player_name,
+        coalesce(
+            p2i.wtt_organization_code,
+            p2i.anchor_country_code_ioc,
+            p2i.source_country_code_ioc
+        ) as p2_country_code,
         upper(
             coalesce(
                 nullif(btrim(o.result_code), ''),
@@ -212,12 +222,16 @@ base as (
             and t.away_team_id = ff_away.team_id
     inner join {{ ref('int_ttbl_damen_player_id_map') }} as p1m
         on r.home_player_1_id = p1m.person_id
-    inner join {{ ref('int_ttbl_damen_player_identity') }} as p1i
-        on p1m.canonical_ttbl_damen_player_id = p1i.canonical_ttbl_damen_player_id
+    inner join {{ ref('int_player_identity') }} as p1i
+        on
+            p1i.source_system = 'ttbl_damen'
+            and p1m.canonical_ttbl_damen_player_id = p1i.canonical_source_player_id
     inner join {{ ref('int_ttbl_damen_player_id_map') }} as p2m
         on r.away_player_1_id = p2m.person_id
-    inner join {{ ref('int_ttbl_damen_player_identity') }} as p2i
-        on p2m.canonical_ttbl_damen_player_id = p2i.canonical_ttbl_damen_player_id
+    inner join {{ ref('int_player_identity') }} as p2i
+        on
+            p2i.source_system = 'ttbl_damen'
+            and p2m.canonical_ttbl_damen_player_id = p2i.canonical_source_player_id
     left join {{ ref('ttbl_damen_match_score_overrides') }} as o
         on r.rubber_id = nullif(btrim(o.rubber_id), '')
     left join game_totals as gt

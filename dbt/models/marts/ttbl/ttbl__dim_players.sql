@@ -5,26 +5,51 @@
 ) }}
 
 -- TTBL players dimension (1 row per compiled TTBL human), keyed on
--- unified player_sk (matching WTT's player_sk when reconciled to ittf_id, or
--- falling back to source_player_sk for TTBL-only players). Applies TTBL-keyed
--- manual overrides from seeds.player_profile_overrides cleanly.
+-- unified player_sk from intermediate.int_player_identity (WTT ittf|<id> when
+-- matched, or anchor source_player_sk otherwise). Applies anchor-keyed and
+-- self-keyed manual overrides from seeds.player_profile_overrides cleanly.
 select
     i.player_sk,
     i.source_player_sk,
     p.canonical_ttbl_player_id,
     i.ittf_id,
-    coalesce(i.wtt_player_name, p.full_name) as player_name,
+    coalesce(i.wtt_player_name, i.anchor_full_name, p.full_name) as player_name,
     p.first_name as player_given_name,
     p.last_name as player_family_name,
-    coalesce(i.wtt_country_code, i.ttbl_country_code_ioc) as country_code,
+    coalesce(
+        i.wtt_country_code,
+        i.anchor_country_code_ioc,
+        i.source_country_code_ioc
+    ) as country_code,
     null::text as country_name,
-    coalesce(i.wtt_organization_code, i.ttbl_country_code_ioc) as organization_code,
+    coalesce(
+        i.wtt_organization_code,
+        i.anchor_country_code_ioc,
+        i.source_country_code_ioc
+    ) as organization_code,
     null::text as organization_name,
-    coalesce(i.wtt_dob, p.dob, o.dob) as dob,
+    coalesce(
+        i.wtt_dob,
+        case when i.is_cross_league_linked then o_anchor.dob end,
+        p.dob,
+        o_anchor.dob,
+        o_self.dob
+    ) as dob,
     p.gender,
-    coalesce(nullif(btrim(o.hand), ''), p.hand) as hand,
-    coalesce(nullif(btrim(o.grip), ''), p.grip) as grip,
-    nullif(btrim(o.style), '') as style,
+    coalesce(
+        nullif(btrim(o_anchor.hand), ''),
+        nullif(btrim(o_self.hand), ''),
+        p.hand
+    ) as hand,
+    coalesce(
+        nullif(btrim(o_anchor.grip), ''),
+        nullif(btrim(o_self.grip), ''),
+        p.grip
+    ) as grip,
+    coalesce(
+        nullif(btrim(o_anchor.style), ''),
+        nullif(btrim(o_self.style), '')
+    ) as style,
     case
         when p.image_url ~* '^https?://' then p.image_url
         when p.image_url like '/%' then 'https://www.ttbl.de' || p.image_url
@@ -51,10 +76,18 @@ select
     p.youtube_link,
     p.website_link
 from {{ ref('int_ttbl_players') }} as p
-inner join {{ ref('int_ttbl_player_identity') }} as i
-    on p.canonical_ttbl_player_id = i.canonical_ttbl_player_id
-left join {{ ref('player_profile_overrides') }} as o
+inner join {{ ref('int_player_identity') }} as i
     on
-        nullif(btrim(o.ittf_id), '') is null
-        and lower(nullif(btrim(o.source_system), '')) = 'ttbl'
-        and nullif(btrim(o.source_player_id), '') = p.canonical_ttbl_player_id
+        i.source_system = 'ttbl'
+        and p.canonical_ttbl_player_id = i.canonical_source_player_id
+left join {{ ref('player_profile_overrides') }} as o_anchor
+    on
+        nullif(btrim(o_anchor.ittf_id), '') is null
+        and lower(nullif(btrim(o_anchor.source_system), '')) = i.anchor_source_system
+        and nullif(btrim(o_anchor.source_player_id), '') = i.anchor_source_player_id
+left join {{ ref('player_profile_overrides') }} as o_self
+    on
+        i.is_cross_league_linked
+        and nullif(btrim(o_self.ittf_id), '') is null
+        and lower(nullif(btrim(o_self.source_system), '')) = 'ttbl'
+        and nullif(btrim(o_self.source_player_id), '') = p.canonical_ttbl_player_id
