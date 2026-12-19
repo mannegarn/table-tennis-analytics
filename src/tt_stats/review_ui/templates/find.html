@@ -1,0 +1,562 @@
+{% extends "base.html" %}
+{% block title %}Find - PingPongStats Local Corrections{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Find</h1>
+    <p class="subtitle">Search any player, event, or match across all leagues, including unmatched anchors, youth, and doubles.</p>
+  </div>
+</div>
+
+<section class="card">
+  <form class="filter-bar" method="get" action="/find">
+    <div class="field-group">
+      <label for="find-scope">Look up</label>
+      <select id="find-scope" name="scope">
+        <option value="players"{% if find.scope == 'players' %} selected{% endif %}>Players</option>
+        <option value="events"{% if find.scope == 'events' %} selected{% endif %}>Events</option>
+        <option value="matches"{% if find.scope == 'matches' %} selected{% endif %}>Matches (incl. youth &amp; doubles)</option>
+      </select>
+    </div>
+
+    <div class="field-group">
+      <label for="find-source">Source</label>
+      <select id="find-source" name="source">
+        <option value="all"{% if find.source == 'all' %} selected{% endif %}>All sources</option>
+        {% for src in find.available_sources %}
+        <option value="{{ src }}"{% if find.source == src %} selected{% endif %}>{{ src | source_label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="field-group field-grow">
+      <label for="find-q">Query</label>
+      <input id="find-q" name="q" type="search" value="{{ find.query }}" placeholder="Name, ITTF ID, league ID, event name, or document code...">
+    </div>
+
+    {% if find.scope == 'players' %}
+    <label class="check-field" for="find-unmatched">
+      <input id="find-unmatched" type="checkbox" name="unmatched" value="1"{% if find.unmatched_only %} checked{% endif %}>
+      <span>Unmatched anchors only</span>
+    </label>
+    {% endif %}
+
+    <div class="field-actions">
+      <button type="submit" class="btn btn-primary">Search</button>
+      {% if find.query or find.source != 'all' or find.unmatched_only %}
+      <a href="/find?scope={{ find.scope }}" class="btn btn-ghost">Clear</a>
+      {% endif %}
+    </div>
+  </form>
+
+  {% if find.notice %}
+  <div class="notice notice-warn">{{ find.notice }}</div>
+  {% elif not find.query and not find.unmatched_only %}
+  <p class="empty-muted">Enter a player name, ID, event, or match code above (at least 2 characters), or check <strong>Unmatched anchors only</strong> to browse league players needing a manual ITTF ID.</p>
+  {% elif find.scope == 'players' %}
+    {% if not find.players %}
+    <p class="empty-muted">No players matched the current filter.</p>
+    {% else %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Player</th>
+            <th>IDs</th>
+            <th>Country / Gender</th>
+            <th>DOB</th>
+            <th>Hand / Grip / Style</th>
+            <th>Profile Action</th>
+            <th>Identity Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in find.players %}
+          <tr class="{% if p.active_identity_id or p.active_profile_id %}row-state-saved{% endif %}">
+            <td>
+              <div class="cell-primary">{{ p.player_name }}</div>
+              <div class="cell-mono">sk:{{ p.player_sk }}</div>
+            </td>
+            <td class="cell-mono">
+              {% if p.ittf_id %}<div>ittf:{{ p.ittf_id }}</div>{% endif %}
+              {% if p.source_keys %}<div class="cell-muted">{{ p.source_keys }}</div>{% endif %}
+            </td>
+            <td>{{ p.country_code or '-' }} · {{ p.gender or '-' }}</td>
+            <td class="cell-mono">{{ p.dob or '-' }}</td>
+            <td>{{ p.hand or '-' }} / {{ p.grip or '-' }} / {{ p.style or '-' }}</td>
+            <td class="action-cell">
+              {% if p.active_profile_id %}
+              <div class="saved-state-stack">
+                <span class="pill pill-good">Profile override: {{ p.active_profile_summary }}</span>
+                <div class="inline-btn-row">
+                  <form method="post" action="/actions/correction/undo" class="inline-form">
+                    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                    <input type="hidden" name="table_name" value="player_profile">
+                    <input type="hidden" name="correction_id" value="{{ p.active_profile_id }}">
+                    <input type="hidden" name="next" value="{{ current_url }}">
+                    <button type="submit" class="btn btn-sm btn-ghost">Undo</button>
+                  </form>
+                  <a class="cell-link" href="/done?table=player_profile&amp;q={{ p.active_profile_key_query | urlencode }}">Edit in Done</a>
+                </div>
+              </div>
+              {% endif %}
+              {% if p.active_profile_id or p.ittf_id or (p.anchor_source_system and p.anchor_source_player_id) %}
+              <details class="inline-disclosure">
+                <summary>{% if p.active_profile_id %}Edit Profile{% else %}Set Profile{% endif %}</summary>
+                {% if p.active_profile_id %}
+                <form method="post" action="/actions/profile/edit" class="disclosure-form">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                  <input type="hidden" name="correction_id" value="{{ p.active_profile_id }}">
+                  <input type="hidden" name="next" value="{{ current_url }}">
+                  <div class="cell-mono">Key: {{ p.active_profile_key_label }}</div>
+                {% else %}
+                <form method="post" action="/actions/profile/save" class="disclosure-form">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                  <input type="hidden" name="next" value="{{ current_url }}">
+                  {% if p.ittf_id %}
+                  <input type="hidden" name="ittf_id" value="{{ p.ittf_id }}">
+                  {% else %}
+                  <input type="hidden" name="source_system" value="{{ p.anchor_source_system }}">
+                  <input type="hidden" name="source_player_id" value="{{ p.anchor_source_player_id }}">
+                  {% endif %}
+                {% endif %}
+                  <label class="mini-field">
+                    <span>Hand</span>
+                    <select name="hand">
+                      <option value="">{% if p.override_hand %}(clear override / use upstream){% elif p.hand %}(keep upstream: {{ p.hand }}){% else %}(leave blank){% endif %}</option>
+                      {% for h in hands %}
+                      <option value="{{ h }}"{% if p.override_hand == h %} selected{% endif %}>{{ h }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label class="mini-field">
+                    <span>Grip</span>
+                    <select name="grip">
+                      <option value="">{% if p.override_grip %}(clear override / use upstream){% elif p.grip %}(keep upstream: {{ p.grip }}){% else %}(leave blank){% endif %}</option>
+                      {% for g in grips %}
+                      <option value="{{ g }}"{% if p.override_grip == g %} selected{% endif %}>{{ g }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label class="mini-field">
+                    <span>Style</span>
+                    <select name="style">
+                      <option value="">{% if p.override_style %}(clear override / use upstream){% elif p.style %}(keep upstream: {{ p.style }}){% else %}(leave blank){% endif %}</option>
+                      {% for s in styles %}
+                      <option value="{{ s }}"{% if p.override_style == s %} selected{% endif %}>{{ s }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label class="mini-field">
+                    <span>DOB override{% if p.override_dob %} (clear to use upstream){% elif p.dob %} (current: {{ p.dob }}){% endif %}</span>
+                    <input type="date" name="dob" min="1900-01-01" max="{{ today_iso }}" value="{{ p.override_dob }}" autocomplete="off">
+                  </label>
+                  <label class="mini-field">
+                    <span>Note (optional)</span>
+                    <input type="text" name="note" value="{{ p.override_note }}" placeholder="Source (avoid repeating DOB)...">
+                  </label>
+                  <button type="submit" class="btn btn-sm btn-primary">Save profile</button>
+                </form>
+              </details>
+              {% else %}
+              <span class="pill pill-muted">No canonical key</span>
+              {% endif %}
+            </td>
+            <td class="action-cell">
+              {% if p.active_identity_id %}
+              <div class="saved-state-stack">
+                <span class="pill pill-good">Override: {{ p.active_identity_summary }}</span>
+                {% if p.active_identity_unfetched %}
+                <span class="pill pill-info">Unfetched · make refresh-all</span>
+                {% endif %}
+                <div class="inline-btn-row">
+                  <form method="post" action="/actions/correction/undo" class="inline-form">
+                    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                    <input type="hidden" name="table_name" value="player_identity">
+                    <input type="hidden" name="correction_id" value="{{ p.active_identity_id }}">
+                    <input type="hidden" name="next" value="{{ current_url }}">
+                    <button type="submit" class="btn btn-sm btn-ghost">Undo</button>
+                  </form>
+                  <a class="cell-link" href="/done?table=player_identity&amp;q={{ p.anchor_source_player_id | urlencode }}">Edit in Done</a>
+                </div>
+              </div>
+              {% elif p.ittf_id %}
+              <span class="pill pill-good">WTT matched</span>
+              {% elif p.anchor_source_system and p.anchor_source_player_id %}
+                {% if p.is_wtt_blocked %}
+                <span class="pill pill-muted">WTT blocked</span>
+                <a class="cell-link" href="/done?table=player_identity&amp;q={{ p.anchor_source_player_id | urlencode }}">Edit in Done</a>
+                {% else %}
+                <details class="inline-disclosure">
+                  <summary>Assign ITTF ID / Block</summary>
+                  <form method="post" action="/actions/identity/save" class="disclosure-form">
+                    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                    <input type="hidden" name="next" value="{{ current_url }}">
+                    <input type="hidden" name="source_system" value="{{ p.anchor_source_system }}">
+                    <input type="hidden" name="source_player_id" value="{{ p.anchor_source_player_id }}">
+                    <input type="hidden" name="source_name" value="{{ p.player_name }}">
+                    <div class="cell-mono">Anchor: {{ p.anchor_source_system }}:{{ p.anchor_source_player_id }}</div>
+                    <label class="mini-field">
+                      <span>Manual ITTF ID</span>
+                      <input type="text" name="target_ittf_id" inputmode="numeric" pattern="[1-9][0-9]{0,17}" placeholder="e.g. 137237">
+                    </label>
+                    <label class="mini-field">
+                      <span>Note (optional)</span>
+                      <input type="text" name="note" placeholder="Source or reason...">
+                    </label>
+                    <div class="inline-btn-row">
+                      <button type="submit" name="action_type" value="manual_ittf" class="btn btn-sm btn-primary">Save ITTF ID</button>
+                      <button type="submit" name="action_type" value="wtt_block" formnovalidate class="btn btn-sm btn-danger">Block WTT (NONE)</button>
+                    </div>
+                  </form>
+                </details>
+                {% endif %}
+              {% else %}
+              <span class="cell-muted">-</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if find.truncated %}
+    <p class="card-sub">Showing first {{ find.players | length }} matching players. Enter a name, ID, country, or source filter above to narrow down.</p>
+    {% endif %}
+    {% endif %}
+  {% elif find.scope == 'events' %}
+    {% if not find.events %}
+    <p class="empty-muted">No events matched "{{ find.query }}".</p>
+    {% else %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Source / ID</th>
+            <th>Start Date</th>
+            <th>Event</th>
+            <th>Table Sponsor</th>
+            <th>Ball Sponsor</th>
+            <th>Singles</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ev in find.events %}
+          <tr class="{% if ev.active_sponsor_id or ev.active_formats %}row-state-saved{% endif %}">
+            <td class="cell-mono">{{ ev.source_system | source_label }} · {{ ev.source_event_id }}</td>
+            <td>{{ ev.start_date or '-' }}</td>
+            <td class="cell-primary">{{ ev.event_name }}</td>
+            <td>{{ ev.table_sponsor or '-' }}</td>
+            <td>{{ ev.ball_sponsor or '-' }}</td>
+            <td class="cell-num">{{ ev.senior_singles_matches }}</td>
+            <td class="action-cell">
+              {% if ev.source_system == 'wtt' %}
+                {% if ev.active_sponsor_id %}
+                <div class="saved-state-stack">
+                  <span class="pill pill-good">Sponsor: {{ ev.active_sponsor_summary }}</span>
+                  <div class="inline-btn-row">
+                    <form method="post" action="/actions/correction/undo" class="inline-form">
+                      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                      <input type="hidden" name="table_name" value="event_sponsor">
+                      <input type="hidden" name="correction_id" value="{{ ev.active_sponsor_id }}">
+                      <input type="hidden" name="next" value="{{ current_url }}">
+                      <button type="submit" class="btn btn-sm btn-ghost">Undo</button>
+                    </form>
+                    <a class="cell-link" href="/done?table=event_sponsor&amp;q={{ ev.source_event_id | urlencode }}">Edit in Done</a>
+                  </div>
+                </div>
+                {% else %}
+                <details class="inline-disclosure">
+                  <summary>Set Sponsors</summary>
+                  <form method="post" action="/actions/sponsor/save" class="disclosure-form">
+                    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                    <input type="hidden" name="next" value="{{ current_url }}">
+                    <input type="hidden" name="event_id" value="{{ ev.source_event_id }}">
+                    <label class="mini-field">
+                      <span>Table Sponsor</span>
+                      <input type="text" name="table_sponsor" list="sponsor-brands" value="{{ ev.active_table_sponsor }}" placeholder="e.g. Butterfly">
+                    </label>
+                    <label class="mini-field">
+                      <span>Ball Sponsor</span>
+                      <input type="text" name="ball_sponsor" list="sponsor-brands" value="{{ ev.active_ball_sponsor }}" placeholder="e.g. DHS">
+                    </label>
+                    <label class="mini-field">
+                      <span>Note (optional)</span>
+                      <input type="text" name="note" placeholder="Source...">
+                    </label>
+                    <button type="submit" class="btn btn-sm btn-primary">Save sponsors</button>
+                  </form>
+                </details>
+                {% endif %}
+                {% if ev.active_formats %}
+                <div class="saved-state-stack">
+                  {% for f_cid, f_oid, f_sum in ev.active_formats %}
+                  <div>
+                    <span class="pill pill-info">Format: {{ f_sum }}</span>
+                    <div class="inline-btn-row">
+                      <form method="post" action="/actions/correction/undo" class="inline-form">
+                        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                        <input type="hidden" name="table_name" value="wtt_match_format">
+                        <input type="hidden" name="correction_id" value="{{ f_cid }}">
+                        <input type="hidden" name="next" value="{{ current_url }}">
+                        <button type="submit" class="btn btn-sm btn-ghost">Undo format</button>
+                      </form>
+                      <a class="cell-link" href="/done?table=wtt_match_format&amp;q={{ f_oid | urlencode }}">Edit in Done</a>
+                    </div>
+                  </div>
+                  {% endfor %}
+                </div>
+                {% endif %}
+                <details class="inline-disclosure">
+                  <summary>Add Format Override</summary>
+                  <form method="post" action="/actions/format/save" class="disclosure-form">
+                    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                    <input type="hidden" name="next" value="{{ current_url }}">
+                    <input type="hidden" name="event_id" value="{{ ev.source_event_id }}">
+                    <label class="mini-field">
+                      <span>Discipline</span>
+                      <select name="discipline" required>
+                        {% for d in disciplines %}
+                        <option value="{{ d }}">{{ d }}</option>
+                        {% endfor %}
+                      </select>
+                    </label>
+                    <label class="mini-field">
+                      <span>Team Rubber Scope</span>
+                      <select name="is_team_rubber">
+                        <option value="">Both</option>
+                        <option value="true">Team rubbers only</option>
+                        <option value="false">Standalone only</option>
+                      </select>
+                    </label>
+                    <label class="mini-field">
+                      <span>Round Code (optional)</span>
+                      <select name="round_code">
+                        <option value="">(all rounds)</option>
+                        {% for rc in round_codes %}
+                        <option value="{{ rc }}">{{ rc }}</option>
+                        {% endfor %}
+                      </select>
+                    </label>
+                    <label class="mini-field">
+                      <span>Match Format</span>
+                      <select name="match_format" required>
+                        {% for mf in match_formats %}
+                        <option value="{{ mf }}">{{ mf }}</option>
+                        {% endfor %}
+                      </select>
+                    </label>
+                    <label class="mini-field">
+                      <span>Scoring Rule</span>
+                      <select name="scoring_rule" required>
+                        {% for sr in scoring_rules %}
+                        <option value="{{ sr }}">{{ sr }}</option>
+                        {% endfor %}
+                      </select>
+                    </label>
+                    <label class="mini-field">
+                      <span>Override ID (optional)</span>
+                      <input type="text" name="override_id" placeholder="Auto-generated if blank">
+                    </label>
+                    <label class="mini-field">
+                      <span>Note (required)</span>
+                      <input type="text" name="note" placeholder="Reason..." required>
+                    </label>
+                    <button type="submit" class="btn btn-sm btn-primary">Save format</button>
+                  </form>
+                </details>
+              {% else %}
+              <span class="pill pill-muted">WTT only</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if find.truncated %}
+    <p class="card-sub">Showing first {{ find.events | length }} matching events. Enter a more specific event name, ID, or year to narrow down.</p>
+    {% endif %}
+    {% endif %}
+  {% else %}
+    {% if not find.matches %}
+    <p class="empty-muted">No matches matched "{{ find.query }}".</p>
+    {% else %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Source / Date</th>
+            <th>Event</th>
+            <th>Match Key</th>
+            <th>Discipline</th>
+            <th>Players</th>
+            <th>Score / Status</th>
+            <th>Overrides &amp; Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in find.matches %}
+          <tr class="{% if m.active_score_id or m.active_format_id %}row-state-saved{% endif %}">
+            <td>
+              <div><strong>{{ m.source_system | source_label }}</strong></div>
+              <div class="cell-mono">{{ m.start_date or '-' }}</div>
+            </td>
+            <td>{{ m.event_or_season }}</td>
+            <td class="cell-mono">{{ m.match_key }}</td>
+            <td>
+              {{ m.discipline or '-' }}
+              {% if m.is_youth %}<span class="pill pill-info">youth</span>{% endif %}
+            </td>
+            <td class="cell-primary">{{ m.players }}</td>
+            <td>
+              <div class="cell-mono">{{ m.score or '-' }}</div>
+              <div class="cell-muted">{{ m.result_status or '-' }}</div>
+            </td>
+            <td class="action-cell">
+              <div class="saved-state-stack">
+                <div class="pill-group">
+                  {% if m.has_score_override %}<span class="pill pill-good">Score{% if m.active_score_summary %}: {{ m.active_score_summary }}{% endif %}</span>{% endif %}
+                  {% if m.has_format_override %}<span class="pill pill-info">Format{% if m.active_format_summary %}: {{ m.active_format_summary }}{% endif %}</span>{% endif %}
+                  {% if not m.has_score_override and not m.has_format_override %}<span class="pill pill-muted">None</span>{% endif %}
+                </div>
+                {% if m.active_score_id %}
+                <div class="inline-btn-row">
+                  <form method="post" action="/actions/correction/undo" class="inline-form">
+                    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                    <input type="hidden" name="table_name" value="{{ m.active_score_table }}">
+                    <input type="hidden" name="correction_id" value="{{ m.active_score_id }}">
+                    <input type="hidden" name="next" value="{{ current_url }}">
+                    <button type="submit" class="btn btn-sm btn-ghost">Undo score</button>
+                  </form>
+                  <a class="cell-link" href="/done?table={{ m.active_score_table }}&amp;q={{ m.match_key | urlencode }}">Edit score in Done</a>
+                </div>
+                {% endif %}
+                {% if m.active_format_id %}
+                <div class="inline-btn-row">
+                  <form method="post" action="/actions/correction/undo" class="inline-form">
+                    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                    <input type="hidden" name="table_name" value="wtt_match_format">
+                    <input type="hidden" name="correction_id" value="{{ m.active_format_id }}">
+                    <input type="hidden" name="next" value="{{ current_url }}">
+                    <button type="submit" class="btn btn-sm btn-ghost">Undo format</button>
+                  </form>
+                  <a class="cell-link" href="/done?table=wtt_match_format&amp;q={{ m.active_format_override_id | urlencode }}">Edit format in Done</a>
+                </div>
+                {% endif %}
+              </div>
+              {% if m.source_system == 'wtt' and m.discipline == 'team' %}
+              <span class="pill pill-muted">Team tie (select individual rubber)</span>
+              {% elif m.source_system == 'wtt' %}
+              <details class="inline-disclosure">
+                <summary>{% if m.active_score_id %}Replace{% else %}Override{% endif %} WTT Score</summary>
+                <form method="post" action="/actions/wtt-score/save" class="disclosure-form">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                  <input type="hidden" name="next" value="{{ current_url }}">
+                  <input type="hidden" name="event_id" value="{{ m.source_event_id }}">
+                  <input type="hidden" name="document_code" value="{{ m.match_key }}">
+                  <label class="mini-field">
+                    <span>Overall Scores (e.g. 3-1 or 0-3 WO)</span>
+                    <input type="text" name="overall_scores" value="{{ m.active_overall_scores }}" placeholder="3-1 or 0-3 WO">
+                  </label>
+                  <label class="mini-field">
+                    <span>Game Scores</span>
+                    <input type="text" name="results_game_scores" value="{{ m.active_results_game_scores }}" placeholder="11-7,11-8,11-5">
+                  </label>
+                  <label class="mini-field">
+                    <span>Note (required)</span>
+                    <input type="text" name="note" value="{{ m.active_score_note }}" placeholder="Verification source..." required>
+                  </label>
+                  <button type="submit" class="btn btn-sm btn-primary">Save WTT score</button>
+                </form>
+              </details>
+              <details class="inline-disclosure">
+                <summary>Add Format Override</summary>
+                <form method="post" action="/actions/format/save" class="disclosure-form">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                  <input type="hidden" name="next" value="{{ current_url }}">
+                  <input type="hidden" name="event_id" value="{{ m.source_event_id }}">
+                  <input type="hidden" name="document_code" value="{{ m.match_key }}">
+                  {% if m.discipline in disciplines %}
+                  <input type="hidden" name="discipline" value="{{ m.discipline }}">
+                  {% endif %}
+                  <label class="mini-field">
+                    <span>Match Format</span>
+                    <select name="match_format" required>
+                      {% for mf in match_formats %}
+                      <option value="{{ mf }}">{{ mf }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label class="mini-field">
+                    <span>Scoring Rule</span>
+                    <select name="scoring_rule" required>
+                      {% for sr in scoring_rules %}
+                      <option value="{{ sr }}">{{ sr }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label class="mini-field">
+                    <span>Override ID (optional)</span>
+                    <input type="text" name="override_id" placeholder="Auto-generated if blank">
+                  </label>
+                  <label class="mini-field">
+                    <span>Note (required)</span>
+                    <input type="text" name="note" placeholder="Reason..." required>
+                  </label>
+                  <button type="submit" class="btn btn-sm btn-primary">Save format</button>
+                </form>
+              </details>
+              {% elif m.discipline == 'singles' or not m.discipline %}
+              <details class="inline-disclosure">
+                <summary>{% if m.active_score_id %}Replace{% else %}Override{% endif %} Score / Result</summary>
+                <form method="post" action="/actions/league-score/save" class="disclosure-form">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                  <input type="hidden" name="next" value="{{ current_url }}">
+                  <input type="hidden" name="source_system" value="{{ m.source_system }}">
+                  <input type="hidden" name="match_key" value="{{ m.match_key }}">
+                  <label class="mini-field">
+                    <span>Result Code</span>
+                    <select name="result_code">
+                      <option value="">(keep / default)</option>
+                      {% for rc in league_result_codes %}
+                      <option value="{{ rc }}"{% if m.active_result_code == rc %} selected{% endif %}>{{ rc }}</option>
+                      {% endfor %}
+                      {% if m.active_result_code and m.active_result_code not in league_result_codes %}
+                      <option value="{{ m.active_result_code }}" selected>{{ m.active_result_code }}</option>
+                      {% endif %}
+                    </select>
+                  </label>
+                  <label class="mini-field">
+                    <span>Overall Scores (e.g. 3-1)</span>
+                    <input type="text" name="overall_scores" value="{{ m.active_overall_scores }}" placeholder="3-1">
+                  </label>
+                  <label class="mini-field">
+                    <span>Game Scores (or OMIT)</span>
+                    <input type="text" name="results_game_scores" value="{{ m.active_results_game_scores }}" placeholder="11-7,11-8,11-5 or OMIT">
+                  </label>
+                  <label class="mini-field">
+                    <span>Note (required)</span>
+                    <input type="text" name="note" value="{{ m.active_score_note }}" placeholder="Verification source..." required>
+                  </label>
+                  <button type="submit" class="btn btn-sm btn-primary">Save score override</button>
+                </form>
+              </details>
+              {% else %}
+              <span class="pill pill-muted">Singles only</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if find.truncated %}
+    <p class="card-sub">Showing first {{ find.matches | length }} matching matches. Enter a player name, document code, or source filter above to narrow down.</p>
+    {% endif %}
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,991 @@
+"""Starlette web application factory for the local-only Review UI."""
+
+from __future__ import annotations
+
+import secrets
+import threading
+from collections import OrderedDict
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+import jinja2
+from psycopg import Connection
+from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
+from starlette.middleware import Middleware
+from starlette.requests import Request
+from starlette.responses import HTMLResponse, RedirectResponse, Response
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
+from starlette.templating import Jinja2Templates
+
+from tt_stats.core.db import get_connection
+from tt_stats.core.logging_config import get_logger
+from tt_stats.corrections.schema import CORRECTION_TABLES, DEFAULT_SNAPSHOT_PATH
+from tt_stats.health_report import DEFAULT_MANIFEST_PATH, DEFAULT_RUN_RESULTS_PATH
+from tt_stats.review_ui.data import (
+    TABLE_LABELS,
+    BuildFreshness,
+    ReviewMetadata,
+    discover_review_metadata,
+    fetch_build_freshness,
+    fetch_done_page,
+    fetch_log_page,
+    fetch_pending_dashboard,
+    fetch_sponsor_brand_suggestions,
+    format_source_label,
+    search_warehouse,
+)
+from tt_stats.review_ui.identity_actions import (
+    IdentityActionResult,
+    edit_dismissal_correction,
+    edit_identity_correction,
+    save_identity_action,
+)
+from tt_stats.review_ui.match_sponsor_actions import (
+    _MAX_INT64,
+    LEAGUE_RESULT_CODES,
+    MATCH_FORMAT_SPECS,
+    VALID_DISCIPLINES,
+    VALID_RESULT_CODES,
+    VALID_ROUND_CODES,
+    VALID_SCORING_RULES,
+    edit_event_sponsor_correction,
+    edit_league_score_correction,
+    edit_wtt_format_correction,
+    edit_wtt_score_correction,
+    redo_correction_action,
+    save_event_sponsor_action,
+    save_league_score_action,
+    save_score_dismissal_action,
+    save_wtt_format_action,
+    save_wtt_score_action,
+    undo_correction_action,
+)
+from tt_stats.review_ui.profile_actions import (
+    VALID_GRIPS,
+    VALID_HANDS,
+    VALID_STYLES,
+    edit_player_profile_correction,
+    save_player_profile_action,
+)
+from tt_stats.review_ui.security import (
+    SECURITY_HEADERS,
+    LocalSecurityMiddleware,
+    SecurityConfig,
+)
+
+logger = get_logger(__name__)
+
+_PACKAGE_DIR = Path(__file__).resolve().parent
+TEMPLATES_DIR = _PACKAGE_DIR / "templates"
+STATIC_DIR = _PACKAGE_DIR / "static"
+_FLASH_QUERY_KEY = "f"
+_MAX_FLASH_ENTRIES = 64
+
+ConnectionFactory = Callable[[], AbstractContextManager[Connection[Any]]]
+
+
+@dataclass(frozen=True, slots=True)
+class FlashMessage:
+    """One-time server-side flash banner displayed after a PRG POST redirect."""
+
+    kind: str  # "ok" | "warn" | "err"
+    message: str
+    warnings: tuple[str, ...] = ()
+
+
+class _FlashStore:
+    """Thread-safe bounded in-memory store for one-time PRG flash messages."""
+
+    def __init__(self, *, max_entries: int = _MAX_FLASH_ENTRIES) -> None:
+        self._max_entries = max_entries
+        self._lock = threading.Lock()
+        self._items: OrderedDict[str, FlashMessage] = OrderedDict()
+
+    def put(self, flash: FlashMessage) -> str:
+        nonce = secrets.token_urlsafe(12)
+        with self._lock:
+            self._items[nonce] = flash
+            while len(self._items) > self._max_entries:
+                self._items.popitem(last=False)
+        return nonce
+
+    def pop(self, nonce: str | None) -> FlashMessage | None:
+        if not nonce:
+            return None
+        with self._lock:
+            return self._items.pop(nonce, None)
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewUIConfig:
+    """Configuration for a local Review UI Starlette application instance."""
+
+    security: SecurityConfig = field(default_factory=SecurityConfig)
+    manifest_path: Path = DEFAULT_MANIFEST_PATH
+    run_results_path: Path = DEFAULT_RUN_RESULTS_PATH
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH
+    connection_factory: ConnectionFactory = get_connection
+
+
+def _fmt_dt(value: datetime | None) -> str:
+    if value is None:
+        return "not built yet"
+    return value.strftime("%Y-%m-%d %H:%M UTC")
+
+
+def _parse_positive_int(raw: str | None, default: int = 1) -> int:
+    if not raw:
+        return default
+    try:
+        parsed = int(raw)
+    except ValueError:
+        return default
+    if parsed < 1:
+        return default
+    return min(parsed, 1_000_000)
+
+
+def _parse_strict_positive_int(raw: Any) -> int | None:
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text or not text.isdigit():
+        return None
+    val = int(text)
+    return val if 1 <= val <= _MAX_INT64 else None
+
+
+_ALLOWED_REDIRECT_PATHS: frozenset[str] = frozenset({"/", "/done", "/log", "/find"})
+
+
+def _safe_redirect_path(raw_next: Any, fallback: str = "/") -> str:
+    """Validate that a POST redirect target is strictly an allowed local GET route."""
+    if not isinstance(raw_next, str):
+        return fallback
+    candidate = raw_next.strip()
+    if (
+        not candidate
+        or not candidate.startswith("/")
+        or candidate.startswith("//")
+        or "\\" in candidate
+        or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in candidate)
+    ):
+        return fallback
+    parsed = urlsplit(candidate)
+    if parsed.scheme or parsed.netloc:
+        return fallback
+    if parsed.path not in _ALLOWED_REDIRECT_PATHS:
+        return fallback
+    clean_params = [
+        (k, v)
+        for k, v in parse_qsl(parsed.query, keep_blank_values=True)
+        if k != _FLASH_QUERY_KEY
+    ]
+    return urlunsplit(("", "", parsed.path, urlencode(clean_params), ""))
+
+
+def _attach_flash(target_path: str, nonce: str) -> str:
+    parsed = urlsplit(target_path)
+    params = [
+        (k, v)
+        for k, v in parse_qsl(parsed.query, keep_blank_values=True)
+        if k != _FLASH_QUERY_KEY
+    ]
+    params.append((_FLASH_QUERY_KEY, nonce))
+    return urlunsplit(("", "", parsed.path, urlencode(params), ""))
+
+
+def _current_rel_url(request: Request) -> str:
+    path = request.url.path or "/"
+    params = [
+        (k, v)
+        for k, v in parse_qsl(request.url.query, keep_blank_values=True)
+        if k != _FLASH_QUERY_KEY
+    ]
+    return urlunsplit(("", "", path, urlencode(params), ""))
+
+
+def _form_str(form: Any, key: str) -> str:
+    val = form.get(key)
+    return val if isinstance(val, str) else ""
+
+
+def _build_templates() -> Jinja2Templates:
+    env = jinja2.Environment(
+        loader=jinja2.FileSystemLoader(str(TEMPLATES_DIR)),
+        autoescape=jinja2.select_autoescape(["html", "xml"]),
+        trim_blocks=True,
+        lstrip_blocks=True,
+    )
+    env.filters["fmt_dt"] = _fmt_dt
+    env.filters["source_label"] = format_source_label
+    return Jinja2Templates(env=env)
+
+
+def _base_context(
+    *,
+    config: ReviewUIConfig,
+    active_tab: str,
+    freshness: BuildFreshness,
+    metadata: ReviewMetadata,
+    current_url: str,
+    flash: FlashMessage | None = None,
+    pending_badge: int | None = None,
+    sponsor_brands: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    host_fmt = (
+        f"[{config.security.host}]"
+        if ":" in config.security.host
+        else config.security.host
+    )
+    all_sources = metadata.discovered_sources or (
+        "wtt",
+        "ttbl",
+        "ttbl_damen",
+        "tleague",
+    )
+    available_leagues = tuple(s for s in all_sources if s != "wtt")
+    return {
+        "active_tab": active_tab,
+        "csrf_token": config.security.csrf_token,
+        "host_label": f"{host_fmt}:{config.security.port}",
+        "freshness": freshness,
+        "metadata": metadata,
+        "current_url": current_url,
+        "flash": flash,
+        "pending_badge": pending_badge,
+        "table_labels": TABLE_LABELS,
+        "correction_tables": CORRECTION_TABLES,
+        "available_leagues": available_leagues,
+        "sponsor_brands": sponsor_brands,
+        "result_codes": VALID_RESULT_CODES,
+        "league_result_codes": LEAGUE_RESULT_CODES,
+        "disciplines": VALID_DISCIPLINES,
+        "round_codes": VALID_ROUND_CODES,
+        "match_formats": tuple(MATCH_FORMAT_SPECS),
+        "scoring_rules": VALID_SCORING_RULES,
+        "hands": VALID_HANDS,
+        "grips": VALID_GRIPS,
+        "styles": VALID_STYLES,
+        "today_iso": date.today().isoformat(),
+    }
+
+
+def create_app(config: ReviewUIConfig | None = None) -> Starlette:
+    """Build the local-only Starlette Review UI app with strict security."""
+    cfg = config or ReviewUIConfig()
+    templates = _build_templates()
+    flashes = _FlashStore()
+
+    def _load_meta_and_freshness(
+        conn: Connection[Any],
+    ) -> tuple[ReviewMetadata, BuildFreshness]:
+        metadata = discover_review_metadata(cfg.manifest_path)
+        freshness = fetch_build_freshness(
+            conn,
+            metadata=metadata,
+            run_results_path=cfg.run_results_path,
+            snapshot_path=cfg.snapshot_path,
+        )
+        return metadata, freshness
+
+    def _redirect_with_result(
+        result: IdentityActionResult,
+        target: str,
+    ) -> RedirectResponse:
+        nonce = flashes.put(
+            FlashMessage(
+                kind=result.kind,
+                message=result.message,
+                warnings=result.warnings,
+            )
+        )
+        return RedirectResponse(
+            url=_attach_flash(target, nonce),
+            status_code=303,
+        )
+
+    def to_fix_page(request: Request) -> Response:
+        section = (request.query_params.get("section") or "all").strip().lower()
+        if section not in {
+            "all",
+            "identity",
+            "scores",
+            "sponsors",
+            "profiles",
+            "health",
+        }:
+            section = "all"
+        flash = flashes.pop(request.query_params.get(_FLASH_QUERY_KEY))
+        with cfg.connection_factory() as conn:
+            metadata, freshness = _load_meta_and_freshness(conn)
+            dashboard = fetch_pending_dashboard(
+                conn,
+                metadata=metadata,
+                manifest_path=cfg.manifest_path,
+                run_results_path=cfg.run_results_path,
+                built_at_utc=freshness.built_at_utc,
+                unfetched_wtt_ids=frozenset(freshness.unfetched_manual_wtt_ids),
+            )
+            brands = fetch_sponsor_brand_suggestions(conn)
+        ctx = {
+            **_base_context(
+                config=cfg,
+                active_tab="to_fix",
+                freshness=freshness,
+                metadata=metadata,
+                current_url=_current_rel_url(request),
+                flash=flash,
+                pending_badge=dashboard.actionable_total,
+                sponsor_brands=brands,
+            ),
+            "section": section,
+            "dashboard": dashboard,
+        }
+        return templates.TemplateResponse(request, "to_fix.html", ctx)
+
+    def done_page(request: Request) -> Response:
+        table = (request.query_params.get("table") or "all").strip().lower()
+        status = (request.query_params.get("status") or "active").strip().lower()
+        query = request.query_params.get("q") or ""
+        page = _parse_positive_int(request.query_params.get("page"), default=1)
+        flash = flashes.pop(request.query_params.get(_FLASH_QUERY_KEY))
+        with cfg.connection_factory() as conn:
+            metadata, freshness = _load_meta_and_freshness(conn)
+            uncovered = frozenset(
+                s.source_system for s in freshness.sources if not s.covered_in_last_run
+            )
+            done_data = fetch_done_page(
+                conn,
+                built_at_utc=freshness.built_at_utc,
+                last_run_was_partial=freshness.last_run_was_partial,
+                uncovered_sources=uncovered,
+                unfetched_wtt_ids=frozenset(freshness.unfetched_manual_wtt_ids),
+                table=table,
+                status=status,
+                query=query,
+                page=page,
+            )
+            brands = fetch_sponsor_brand_suggestions(conn)
+        ctx = {
+            **_base_context(
+                config=cfg,
+                active_tab="done",
+                freshness=freshness,
+                metadata=metadata,
+                current_url=_current_rel_url(request),
+                flash=flash,
+                sponsor_brands=brands,
+            ),
+            "done": done_data,
+        }
+        return templates.TemplateResponse(request, "done.html", ctx)
+
+    def log_page(request: Request) -> Response:
+        table = (request.query_params.get("table") or "all").strip().lower()
+        action = (request.query_params.get("action") or "all").strip().lower()
+        page = _parse_positive_int(request.query_params.get("page"), default=1)
+        flash = flashes.pop(request.query_params.get(_FLASH_QUERY_KEY))
+        with cfg.connection_factory() as conn:
+            metadata, freshness = _load_meta_and_freshness(conn)
+            log_data = fetch_log_page(
+                conn,
+                table=table,
+                action=action,
+                page=page,
+            )
+        ctx = {
+            **_base_context(
+                config=cfg,
+                active_tab="log",
+                freshness=freshness,
+                metadata=metadata,
+                current_url=_current_rel_url(request),
+                flash=flash,
+            ),
+            "log_data": log_data,
+            "log_tables": (*CORRECTION_TABLES, "snapshot"),
+            "log_actions": (
+                "insert",
+                "update",
+                "revert",
+                "reactivate",
+                "promote",
+                "delete",
+                "restore",
+            ),
+        }
+        return templates.TemplateResponse(request, "log.html", ctx)
+
+    def find_page(request: Request) -> Response:
+        scope = (request.query_params.get("scope") or "players").strip().lower()
+        query = request.query_params.get("q") or ""
+        source = (request.query_params.get("source") or "all").strip().lower()
+        unmatched_raw = (request.query_params.get("unmatched") or "").strip().lower()
+        unmatched_only = unmatched_raw in {"1", "true", "on", "yes"}
+        flash = flashes.pop(request.query_params.get(_FLASH_QUERY_KEY))
+        with cfg.connection_factory() as conn:
+            metadata, freshness = _load_meta_and_freshness(conn)
+            find_data = search_warehouse(
+                conn,
+                metadata=metadata,
+                scope=scope,
+                query=query,
+                source=source,
+                unmatched_only=unmatched_only,
+                unfetched_wtt_ids=frozenset(freshness.unfetched_manual_wtt_ids),
+            )
+            brands = fetch_sponsor_brand_suggestions(conn) if scope == "events" else ()
+        ctx = {
+            **_base_context(
+                config=cfg,
+                active_tab="find",
+                freshness=freshness,
+                metadata=metadata,
+                current_url=_current_rel_url(request),
+                flash=flash,
+                sponsor_brands=brands,
+            ),
+            "find": find_data,
+        }
+        return templates.TemplateResponse(request, "find.html", ctx)
+
+    async def action_identity_save(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/")
+
+        def _work() -> IdentityActionResult:
+            with cfg.connection_factory() as conn:
+                return save_identity_action(
+                    conn,
+                    action_type=_form_str(form, "action_type"),
+                    source_system=_form_str(form, "source_system"),
+                    source_player_id=_form_str(form, "source_player_id"),
+                    target_ittf_id=_form_str(form, "target_ittf_id"),
+                    target_source_system=_form_str(form, "target_source_system"),
+                    target_source_player_id=_form_str(form, "target_source_player_id"),
+                    source_name=_form_str(form, "source_name"),
+                    target_name=_form_str(form, "target_name"),
+                    suggested_action=_form_str(form, "suggested_action"),
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def action_identity_edit(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/done")
+        cid = _parse_strict_positive_int(_form_str(form, "correction_id"))
+        if cid is None:
+            return _redirect_with_result(
+                IdentityActionResult(
+                    ok=False, kind="err", message="Invalid correction ID."
+                ),
+                target,
+            )
+
+        def _work() -> IdentityActionResult:
+            with cfg.connection_factory() as conn:
+                return edit_identity_correction(
+                    conn,
+                    correction_id=cid,
+                    target_ittf_id=_form_str(form, "target_ittf_id"),
+                    target_source_system=_form_str(form, "target_source_system"),
+                    target_source_player_id=_form_str(form, "target_source_player_id"),
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def action_dismissal_edit(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/done")
+        cid = _parse_strict_positive_int(_form_str(form, "correction_id"))
+        if cid is None:
+            return _redirect_with_result(
+                IdentityActionResult(
+                    ok=False, kind="err", message="Invalid dismissal ID."
+                ),
+                target,
+            )
+
+        def _work() -> IdentityActionResult:
+            with cfg.connection_factory() as conn:
+                return edit_dismissal_correction(
+                    conn,
+                    correction_id=cid,
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def action_sponsor_save(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/")
+
+        def _work() -> IdentityActionResult:
+            with cfg.connection_factory() as conn:
+                return save_event_sponsor_action(
+                    conn,
+                    event_id_raw=_form_str(form, "event_id"),
+                    table_sponsor=_form_str(form, "table_sponsor"),
+                    ball_sponsor=_form_str(form, "ball_sponsor"),
+                    table_sponsor_source=_form_str(form, "table_sponsor_source"),
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def action_sponsor_edit(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/done")
+        cid = _parse_strict_positive_int(_form_str(form, "correction_id"))
+        if cid is None:
+            return _redirect_with_result(
+                IdentityActionResult(
+                    ok=False, kind="err", message="Invalid correction ID."
+                ),
+                target,
+            )
+
+        def _work() -> IdentityActionResult:
+            with cfg.connection_factory() as conn:
+                return edit_event_sponsor_correction(
+                    conn,
+                    correction_id=cid,
+                    table_sponsor=_form_str(form, "table_sponsor"),
+                    ball_sponsor=_form_str(form, "ball_sponsor"),
+                    table_sponsor_source=_form_str(form, "table_sponsor_source"),
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def action_league_score_save(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/")
+
+        def _work() -> IdentityActionResult:
+            metadata = discover_review_metadata(cfg.manifest_path)
+            with cfg.connection_factory() as conn:
+                return save_league_score_action(
+                    conn,
+                    metadata=metadata,
+                    source_system=_form_str(form, "source_system"),
+                    match_key=_form_str(form, "match_key"),
+                    tie_id=_form_str(form, "tie_id"),
+                    rubber_ordinal=_form_str(form, "rubber_ordinal"),
+                    overall_scores=_form_str(form, "overall_scores"),
+                    results_game_scores=_form_str(form, "results_game_scores"),
+                    result_code=_form_str(form, "result_code"),
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def action_league_score_edit(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/done")
+        cid = _parse_strict_positive_int(_form_str(form, "correction_id"))
+        if cid is None:
+            return _redirect_with_result(
+                IdentityActionResult(
+                    ok=False, kind="err", message="Invalid correction ID."
+                ),
+                target,
+            )
+
+        def _work() -> IdentityActionResult:
+            metadata = discover_review_metadata(cfg.manifest_path)
+            with cfg.connection_factory() as conn:
+                return edit_league_score_correction(
+                    conn,
+                    metadata=metadata,
+                    correction_id=cid,
+                    overall_scores=_form_str(form, "overall_scores"),
+                    results_game_scores=_form_str(form, "results_game_scores"),
+                    result_code=_form_str(form, "result_code"),
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def action_wtt_score_save(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/")
+
+        def _work() -> IdentityActionResult:
+            with cfg.connection_factory() as conn:
+                return save_wtt_score_action(
+                    conn,
+                    event_id_raw=_form_str(form, "event_id"),
+                    document_code=_form_str(form, "document_code"),
+                    overall_scores=_form_str(form, "overall_scores"),
+                    results_game_scores=_form_str(form, "results_game_scores"),
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def action_wtt_score_edit(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/done")
+        cid = _parse_strict_positive_int(_form_str(form, "correction_id"))
+        if cid is None:
+            return _redirect_with_result(
+                IdentityActionResult(
+                    ok=False, kind="err", message="Invalid correction ID."
+                ),
+                target,
+            )
+
+        def _work() -> IdentityActionResult:
+            with cfg.connection_factory() as conn:
+                return edit_wtt_score_correction(
+                    conn,
+                    correction_id=cid,
+                    overall_scores=_form_str(form, "overall_scores"),
+                    results_game_scores=_form_str(form, "results_game_scores"),
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def action_format_save(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/")
+
+        def _work() -> IdentityActionResult:
+            with cfg.connection_factory() as conn:
+                return save_wtt_format_action(
+                    conn,
+                    override_id=_form_str(form, "override_id"),
+                    event_id_raw=_form_str(form, "event_id"),
+                    discipline=_form_str(form, "discipline"),
+                    is_team_rubber=_form_str(form, "is_team_rubber"),
+                    round_code=_form_str(form, "round_code"),
+                    document_code=_form_str(form, "document_code"),
+                    match_format=_form_str(form, "match_format"),
+                    scoring_rule=_form_str(form, "scoring_rule"),
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def action_format_edit(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/done")
+        cid = _parse_strict_positive_int(_form_str(form, "correction_id"))
+        if cid is None:
+            return _redirect_with_result(
+                IdentityActionResult(
+                    ok=False, kind="err", message="Invalid correction ID."
+                ),
+                target,
+            )
+
+        def _work() -> IdentityActionResult:
+            with cfg.connection_factory() as conn:
+                return edit_wtt_format_correction(
+                    conn,
+                    correction_id=cid,
+                    discipline=_form_str(form, "discipline"),
+                    is_team_rubber=_form_str(form, "is_team_rubber"),
+                    round_code=_form_str(form, "round_code"),
+                    document_code=_form_str(form, "document_code"),
+                    match_format=_form_str(form, "match_format"),
+                    scoring_rule=_form_str(form, "scoring_rule"),
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def action_score_dismiss(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/")
+
+        def _work() -> IdentityActionResult:
+            metadata = discover_review_metadata(cfg.manifest_path)
+            with cfg.connection_factory() as conn:
+                return save_score_dismissal_action(
+                    conn,
+                    metadata=metadata,
+                    check_name=_form_str(form, "check_name"),
+                    source_system=_form_str(form, "source_system"),
+                    item_key=_form_str(form, "item_key"),
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def action_profile_save(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/")
+
+        def _work() -> IdentityActionResult:
+            with cfg.connection_factory() as conn:
+                return save_player_profile_action(
+                    conn,
+                    ittf_id=_form_str(form, "ittf_id"),
+                    source_system=_form_str(form, "source_system"),
+                    source_player_id=_form_str(form, "source_player_id"),
+                    dob=_form_str(form, "dob"),
+                    hand=_form_str(form, "hand"),
+                    grip=_form_str(form, "grip"),
+                    style=_form_str(form, "style"),
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def action_profile_edit(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/done")
+        cid = _parse_strict_positive_int(_form_str(form, "correction_id"))
+        if cid is None:
+            return _redirect_with_result(
+                IdentityActionResult(
+                    ok=False, kind="err", message="Invalid correction ID."
+                ),
+                target,
+            )
+
+        def _work() -> IdentityActionResult:
+            with cfg.connection_factory() as conn:
+                return edit_player_profile_correction(
+                    conn,
+                    correction_id=cid,
+                    dob=_form_str(form, "dob"),
+                    hand=_form_str(form, "hand"),
+                    grip=_form_str(form, "grip"),
+                    style=_form_str(form, "style"),
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def action_correction_undo(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/done")
+        cid = _parse_strict_positive_int(_form_str(form, "correction_id"))
+        if cid is None:
+            return _redirect_with_result(
+                IdentityActionResult(
+                    ok=False, kind="err", message="Invalid correction ID."
+                ),
+                target,
+            )
+        table_name = _form_str(form, "table_name")
+
+        def _work() -> IdentityActionResult:
+            with cfg.connection_factory() as conn:
+                return undo_correction_action(
+                    conn,
+                    table_name=table_name,
+                    correction_id=cid,
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def action_correction_redo(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/done")
+        cid = _parse_strict_positive_int(_form_str(form, "correction_id"))
+        if cid is None:
+            return _redirect_with_result(
+                IdentityActionResult(
+                    ok=False, kind="err", message="Invalid correction ID."
+                ),
+                target,
+            )
+        table_name = _form_str(form, "table_name")
+
+        def _work() -> IdentityActionResult:
+            metadata = discover_review_metadata(cfg.manifest_path)
+            with cfg.connection_factory() as conn:
+                return redo_correction_action(
+                    conn,
+                    metadata=metadata,
+                    table_name=table_name,
+                    correction_id=cid,
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target)
+
+    async def server_error(request: Request, exc: Exception) -> Response:
+        logger.error(
+            "Review UI request failed (%s %s): %s",
+            request.method,
+            request.url.path,
+            type(exc).__name__,
+        )
+        return HTMLResponse(
+            (
+                "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+                "<title>PingPongStats Local Review UI - Error</title></head>"
+                "<body><main><h1>Something went wrong</h1>"
+                "<p>Check PostgreSQL is running (<code>make db-up</code>) "
+                "and see <code>logs/tt_stats.log</code> for details.</p>"
+                "<p><a href='/'>Back to To fix</a></p></main></body></html>"
+            ),
+            status_code=500,
+            headers=dict(SECURITY_HEADERS),
+        )
+
+    routes = [
+        Route("/", endpoint=to_fix_page, methods=["GET"], name="to_fix"),
+        Route("/done", endpoint=done_page, methods=["GET"], name="done"),
+        Route("/log", endpoint=log_page, methods=["GET"], name="log"),
+        Route("/find", endpoint=find_page, methods=["GET"], name="find"),
+        Route(
+            "/actions/identity/save",
+            endpoint=action_identity_save,
+            methods=["POST"],
+            name="action_identity_save",
+        ),
+        Route(
+            "/actions/identity/edit",
+            endpoint=action_identity_edit,
+            methods=["POST"],
+            name="action_identity_edit",
+        ),
+        Route(
+            "/actions/dismissal/edit",
+            endpoint=action_dismissal_edit,
+            methods=["POST"],
+            name="action_dismissal_edit",
+        ),
+        Route(
+            "/actions/sponsor/save",
+            endpoint=action_sponsor_save,
+            methods=["POST"],
+            name="action_sponsor_save",
+        ),
+        Route(
+            "/actions/sponsor/edit",
+            endpoint=action_sponsor_edit,
+            methods=["POST"],
+            name="action_sponsor_edit",
+        ),
+        Route(
+            "/actions/league-score/save",
+            endpoint=action_league_score_save,
+            methods=["POST"],
+            name="action_league_score_save",
+        ),
+        Route(
+            "/actions/league-score/edit",
+            endpoint=action_league_score_edit,
+            methods=["POST"],
+            name="action_league_score_edit",
+        ),
+        Route(
+            "/actions/wtt-score/save",
+            endpoint=action_wtt_score_save,
+            methods=["POST"],
+            name="action_wtt_score_save",
+        ),
+        Route(
+            "/actions/wtt-score/edit",
+            endpoint=action_wtt_score_edit,
+            methods=["POST"],
+            name="action_wtt_score_edit",
+        ),
+        Route(
+            "/actions/format/save",
+            endpoint=action_format_save,
+            methods=["POST"],
+            name="action_format_save",
+        ),
+        Route(
+            "/actions/format/edit",
+            endpoint=action_format_edit,
+            methods=["POST"],
+            name="action_format_edit",
+        ),
+        Route(
+            "/actions/score/dismiss",
+            endpoint=action_score_dismiss,
+            methods=["POST"],
+            name="action_score_dismiss",
+        ),
+        Route(
+            "/actions/profile/save",
+            endpoint=action_profile_save,
+            methods=["POST"],
+            name="action_profile_save",
+        ),
+        Route(
+            "/actions/profile/edit",
+            endpoint=action_profile_edit,
+            methods=["POST"],
+            name="action_profile_edit",
+        ),
+        Route(
+            "/actions/correction/undo",
+            endpoint=action_correction_undo,
+            methods=["POST"],
+            name="action_correction_undo",
+        ),
+        Route(
+            "/actions/correction/redo",
+            endpoint=action_correction_redo,
+            methods=["POST"],
+            name="action_correction_redo",
+        ),
+        Mount(
+            "/static",
+            app=StaticFiles(directory=str(STATIC_DIR)),
+            name="static",
+        ),
+    ]
+
+    middleware = [
+        Middleware(LocalSecurityMiddleware, config=cfg.security),
+    ]
+
+    return Starlette(
+        debug=False,
+        routes=routes,
+        middleware=middleware,
+        exception_handlers={500: server_error},
+    )

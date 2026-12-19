@@ -116,6 +116,11 @@ class Settings(BaseSettings):
     glicko_update_mode: Literal["match", "event", "week"] = "match"
     glicko_separate_gender_pools: bool = True
 
+    # Local-only corrections UI (used by tt-review-ui / make review-ui).
+    # Bound strictly to loopback; non-loopback hosts are refused at startup.
+    review_ui_host: str = "127.0.0.1"
+    review_ui_port: int = 8505
+
     # Local scratch area for captures, logs and notebooks. Defaults to the
     # repository's ``data/`` directory rather than the current working
     # directory, so running a command from elsewhere cannot scatter files.

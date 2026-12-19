@@ -1,8 +1,19 @@
-{{ config(severity='warn') }}
+{{ config(
+    severity='warn',
+    meta={
+        'review_ui': {
+            'tab': 'scores',
+            'check_name': 'senior_singles_suspected_defaults',
+            'source_system': 'ttbl',
+            'key_columns': ['rubber_id'],
+        }
+    },
+) }}
 
 -- Surface any future PLAYED TTBL singles rubber that looks like an unlabelled
 -- walkover (11-0,11-0,11-0), trailing retirement (11-x,11-0,11-0), or rapid
--- umpire-tapped 11-0 set (< 45 seconds in ttbl__fct_scoring_updates).
+-- umpire-tapped 11-0 set (< 45 seconds in ttbl__fct_scoring_updates),
+-- excluding verified PLAYED rubbers in review_dismissals.
 with fast_bagel_rubbers as (
     select
         u.document_code as rubber_id,
@@ -65,4 +76,12 @@ where
             and r.set_3_home_score = 0
             and r.set_3_away_score = 11
         )
+    )
+    and not exists (
+        select 1
+        from {{ ref('review_dismissals') }} as d
+        where
+            d.check_name = 'senior_singles_suspected_defaults'
+            and d.source_system = 'ttbl'
+            and d.item_key = s.rubber_id::text
     )

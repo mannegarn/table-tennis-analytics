@@ -35,6 +35,9 @@ from psycopg import Connection, sql
 from tt_stats.core.config import project_root
 from tt_stats.core.db import get_connection
 from tt_stats.core.logging_config import configure_logging, get_logger
+from tt_stats.corrections.repository import list_corrections, save_correction
+from tt_stats.corrections.schema import DEFAULT_SNAPSHOT_PATH
+from tt_stats.corrections.snapshot import export_snapshot
 from tt_stats.health_report import (
     DEFAULT_MANIFEST_PATH,
     DEFAULT_RUN_RESULTS_PATH,
@@ -173,7 +176,7 @@ class ReviewSyncResult:
 class ApplyResult:
     """Summary returned by ``apply_identity_review_csv``."""
 
-    overrides_path: Path
+    overrides_path: Path | None
     added_rows: int
     upgraded_rows: int
     skipped_existing: int
@@ -1277,7 +1280,7 @@ def plan_identity_override_updates(
             if key in existing_by_key:
                 errors.append(
                     f"Duplicate existing override key in "
-                    f"player_identity_overrides.csv: {key[0]}:{key[1]}."
+                    f"corrections.player_identity: {key[0]}:{key[1]}."
                 )
             existing_by_key[key] = {
                 k: _clean_text(row.get(k)) for k in OVERRIDE_FIELDNAMES
@@ -1452,7 +1455,7 @@ def plan_identity_override_updates(
                 errors.append(
                     f"Cannot auto-apply multi-member cluster row {src_sys}:{src_id} "
                     f"-> {tgt_sys}:{tgt_id} ({action}); edit "
-                    "player_identity_overrides.csv manually."
+                    "corrections.player_identity via `make review-ui`."
                 )
                 continue
             if action in (
@@ -1464,7 +1467,7 @@ def plan_identity_override_updates(
                         f"Cannot apply 'no' to {src_sys}:{src_id} ({action}): "
                         "blocking here would globally hide either all WTT matches "
                         "or all cross-league matches. Leave blank or add the "
-                        "specific NONE block in player_identity_overrides.csv."
+                        "specific NONE block in `make review-ui`."
                     )
                     continue
                 desired_by_key[key].append(
@@ -1610,7 +1613,7 @@ def plan_identity_override_updates(
         else:
             errors.append(
                 f"Conflict for {key[0]}:{key[1]}: already overridden in "
-                f"player_identity_overrides.csv as {ex_kind} "
+                f"corrections.player_identity as {ex_kind} "
                 f"(target_ittf_id={existing['target_ittf_id']!r}, "
                 f"target_source={existing['target_source_system']}:"
                 f"{existing['target_source_player_id']}); review CSV asks "
@@ -1920,10 +1923,58 @@ def _apply_plan_to_text(
     return "".join(out_lines).encode("utf-8")
 
 
+def _read_overrides_from_db(conn: Connection[Any]) -> list[dict[str, str]]:
+    """Read active ``corrections.player_identity`` rows in legacy override shape."""
+    rows = list_corrections(conn, "player_identity", status="active")
+    return [
+        {
+            "source_system": str(r.get("source_system") or ""),
+            "source_player_id": str(r.get("source_player_id") or ""),
+            "target_ittf_id": str(r.get("target_ittf_id") or ""),
+            "target_source_system": str(r.get("target_source_system") or ""),
+            "target_source_player_id": str(r.get("target_source_player_id") or ""),
+            "notes": str(r.get("note") or ""),
+        }
+        for r in rows
+    ]
+
+
+def _apply_plan_to_db(
+    conn: Connection[Any],
+    plan: ApplyPlan,
+    *,
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> None:
+    """Persist planned identity rows to ``corrections.player_identity``."""
+    rows_to_save = [*plan.appends, *plan.upgrades.values()]
+    if not rows_to_save:
+        return
+    with conn.transaction():
+        for row in rows_to_save:
+            save_correction(
+                conn,
+                "player_identity",
+                {
+                    "source_system": _clean_text(row.get("source_system")),
+                    "source_player_id": _clean_text(row.get("source_player_id")),
+                    "target_ittf_id": _clean_text(row.get("target_ittf_id")) or None,
+                    "target_source_system": (
+                        _clean_text(row.get("target_source_system")) or None
+                    ),
+                    "target_source_player_id": (
+                        _clean_text(row.get("target_source_player_id")) or None
+                    ),
+                    "note": _clean_text(row.get("notes")) or None,
+                },
+                auto_export=False,
+            )
+    export_snapshot(conn, snapshot_path=snapshot_path)
+
+
 def sync_identity_review_csv(
     *,
     review_csv_path: Path = DEFAULT_REVIEW_CSV_PATH,
-    overrides_csv_path: Path = DEFAULT_OVERRIDES_CSV_PATH,
+    overrides_csv_path: Path | None = None,
     manifest_path: Path = DEFAULT_MANIFEST_PATH,
     run_results_path: Path = DEFAULT_RUN_RESULTS_PATH,
     include_unmatched: bool = False,
@@ -1938,7 +1989,8 @@ def sync_identity_review_csv(
         )
 
     if (
-        overrides_csv_path.exists()
+        overrides_csv_path is not None
+        and overrides_csv_path.exists()
         and run_results_path.exists()
         and overrides_csv_path.stat().st_mtime > run_results_path.stat().st_mtime
     ):
@@ -1951,12 +2003,21 @@ def sync_identity_review_csv(
 
     specs = load_identity_warning_queries(manifest_path=manifest_path)
     existing_review = read_review_csv(review_csv_path)
-    existing_overrides, _, _ = read_overrides_csv(overrides_csv_path)
-    override_sources, override_targets = _build_override_ref_sets(existing_overrides)
+    csv_overrides: list[dict[str, str]] | None = None
+    if overrides_csv_path is not None:
+        csv_overrides, _, _ = read_overrides_csv(overrides_csv_path)
 
     def _run_queries(
         active_conn: Connection[Any],
     ) -> tuple[list[dict[str, str]], set[OverrideKey]]:
+        existing_overrides = (
+            csv_overrides
+            if csv_overrides is not None
+            else _read_overrides_from_db(active_conn)
+        )
+        override_sources, override_targets = _build_override_ref_sets(
+            existing_overrides
+        )
         fresh: list[dict[str, str]] = []
         for spec in specs:
             rows = _execute_readonly_query(active_conn, spec.sql_text)
@@ -2067,13 +2128,14 @@ def _default_fetch_wtt_players(player_ids: Sequence[str]) -> int:
 def apply_identity_review_csv(
     *,
     review_csv_path: Path = DEFAULT_REVIEW_CSV_PATH,
-    overrides_csv_path: Path = DEFAULT_OVERRIDES_CSV_PATH,
+    overrides_csv_path: Path | None = None,
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
     dry_run: bool = False,
     fetch_missing: bool = False,
     conn: Connection[Any] | None = None,
     fetch_players_fn: Any = None,
 ) -> ApplyResult:
-    """Validate and apply decisions and manual ITTF IDs into overrides."""
+    """Validate and apply decisions and manual ITTF IDs into Postgres or CSV."""
     if not review_csv_path.exists():
         raise RuntimeError(
             f"Missing {review_csv_path}. Run `make player-identity-review` first."
@@ -2087,34 +2149,55 @@ def apply_identity_review_csv(
             ", ".join(p.name for p in review_locks),
         )
 
-    overrides_locks = _find_lock_files(overrides_csv_path)
-    if overrides_locks:
-        names = ", ".join(p.name for p in overrides_locks)
-        if dry_run:
-            logger.warning(
-                "%s is currently locked (%s).", overrides_csv_path.name, names
-            )
-        else:
-            raise RuntimeError(
-                f"Overrides CSV is locked ({names}). "
-                "Close it in Excel or LibreOffice and retry."
-            )
+    raw_lines: list[str] = []
+    newline = "\n"
+    csv_overrides: list[dict[str, str]] | None = None
+    target_label = (
+        str(overrides_csv_path)
+        if overrides_csv_path is not None
+        else "corrections.player_identity"
+    )
+    if overrides_csv_path is not None:
+        overrides_locks = _find_lock_files(overrides_csv_path)
+        if overrides_locks:
+            names = ", ".join(p.name for p in overrides_locks)
+            if dry_run:
+                logger.warning(
+                    "%s is currently locked (%s).", overrides_csv_path.name, names
+                )
+            else:
+                raise RuntimeError(
+                    f"Overrides CSV is locked ({names}). "
+                    "Close it in Excel or LibreOffice and retry."
+                )
+        csv_overrides, raw_lines, newline = read_overrides_csv(overrides_csv_path)
 
     review_rows = read_review_csv(review_csv_path)
-    existing_overrides, raw_lines, newline = read_overrides_csv(overrides_csv_path)
 
-    def _load_ctx() -> LiveIdentityContext:
+    def _load_ctx_and_overrides() -> tuple[LiveIdentityContext, list[dict[str, str]]]:
         if conn is None:
             try:
                 with get_connection() as managed_conn:
-                    return _fetch_live_identity_context(managed_conn)
+                    ctx = _fetch_live_identity_context(managed_conn)
+                    ov = (
+                        csv_overrides
+                        if csv_overrides is not None
+                        else _read_overrides_from_db(managed_conn)
+                    )
+                    return ctx, ov
             except Exception as exc:
                 raise RuntimeError(
                     "Could not connect to PostgreSQL to validate live identity state."
                 ) from exc
-        return _fetch_live_identity_context(conn)
+        ctx = _fetch_live_identity_context(conn)
+        ov = (
+            csv_overrides
+            if csv_overrides is not None
+            else _read_overrides_from_db(conn)
+        )
+        return ctx, ov
 
-    context = _load_ctx()
+    context, existing_overrides = _load_ctx_and_overrides()
     if not context.identity_table_exists and not dry_run:
         raise RuntimeError(
             "intermediate.int_player_identity does not exist yet. "
@@ -2132,7 +2215,7 @@ def apply_identity_review_csv(
         for error in plan.errors:
             logger.error("%s", error)
         raise RuntimeError(
-            f"Refused to update {overrides_csv_path}: "
+            f"Refused to update {target_label}: "
             f"{len(plan.errors)} validation error(s) found."
         )
 
@@ -2160,7 +2243,7 @@ def apply_identity_review_csv(
                     f"(collector exited {exit_code})."
                 )
             fetched_ids = plan.missing_ittf_ids
-            context = _load_ctx()
+            context, existing_overrides = _load_ctx_and_overrides()
             plan = plan_identity_override_updates(
                 review_rows,
                 existing_overrides,
@@ -2172,7 +2255,7 @@ def apply_identity_review_csv(
                 for error in plan.errors:
                     logger.error("%s", error)
                 raise RuntimeError(
-                    f"Refused to update {overrides_csv_path}: "
+                    f"Refused to update {target_label}: "
                     f"{len(plan.errors)} validation error(s) after fetching WTT."
                 )
             if plan.missing_ittf_ids:
@@ -2180,7 +2263,7 @@ def apply_identity_review_csv(
                 raise RuntimeError(
                     "WTT returned no profile for manual ITTF ID(s): "
                     f"{still_missing}. Refused to write unknown_target_ittf_id "
-                    "to player_identity_overrides.csv."
+                    f"to {target_label}."
                 )
 
     if plan.raw_only_ittf_ids:
@@ -2212,7 +2295,7 @@ def apply_identity_review_csv(
             "(%d already applied).",
             len(plan.appends),
             len(plan.upgrades),
-            overrides_csv_path,
+            target_label,
             plan.skipped_existing,
         )
         for row in plan.appends:
@@ -2240,13 +2323,19 @@ def apply_identity_review_csv(
             fetched_ittf_ids=fetched_ids,
         )
 
-    updated_bytes = _apply_plan_to_text(raw_lines, newline, plan)
-    _write_bytes_atomic(overrides_csv_path, updated_bytes)
+    if overrides_csv_path is not None:
+        updated_bytes = _apply_plan_to_text(raw_lines, newline, plan)
+        _write_bytes_atomic(overrides_csv_path, updated_bytes)
+    elif conn is not None:
+        _apply_plan_to_db(conn, plan, snapshot_path=snapshot_path)
+    else:
+        with get_connection() as managed_conn:
+            _apply_plan_to_db(managed_conn, plan, snapshot_path=snapshot_path)
+
     logger.info(
         "Updated %s: +%d added, %d upgraded (%d already applied). "
-        "Next: run `make dbt-build && make glicko-run && make app-refresh && "
-        "make web-data && make player-identity-review`.",
-        overrides_csv_path,
+        "Next: run `make rebuild-all` (or `make dbt-build`).",
+        target_label,
         len(plan.appends),
         len(plan.upgrades),
         plan.skipped_existing,
@@ -2277,8 +2366,11 @@ def review_main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--overrides",
         type=Path,
-        default=DEFAULT_OVERRIDES_CSV_PATH,
-        help="Path to player_identity_overrides.csv.",
+        default=None,
+        help=(
+            "Optional legacy overrides CSV path; omit to read "
+            "PostgreSQL corrections.player_identity."
+        ),
     )
     parser.add_argument(
         "--include-unmatched",
@@ -2316,8 +2408,11 @@ def apply_main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--overrides",
         type=Path,
-        default=DEFAULT_OVERRIDES_CSV_PATH,
-        help="Path to player_identity_overrides.csv.",
+        default=None,
+        help=(
+            "Optional legacy overrides CSV path; omit to read/write "
+            "PostgreSQL corrections.player_identity."
+        ),
     )
     parser.add_argument(
         "--dry-run",

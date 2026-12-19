@@ -11,10 +11,6 @@ from typing import Any
 
 import pytest
 
-from tt_stats.event_sponsors.manual_sync import (
-    read_manual_sponsors_csv,
-    render_manual_sponsors_csv,
-)
 from tt_stats.event_sponsors.video_identify import (
     AUTO_SOURCE_TAG,
     EventIdentificationOutcome,
@@ -35,6 +31,8 @@ from tt_stats.event_sponsors.video_identify import (
     is_within_date_window,
     main,
     parse_yt_upload_date,
+    read_manual_sponsors_csv,
+    render_manual_sponsors_csv,
     score_candidate,
     search_and_resolve_video,
     select_pending_events,

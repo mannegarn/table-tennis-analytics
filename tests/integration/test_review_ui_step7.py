@@ -1,0 +1,930 @@
+"""Integration tests for Step 7 player profile saves and DOB privacy invariants."""
+
+from __future__ import annotations
+
+import json
+import logging
+import stat
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from psycopg import Connection
+from starlette.testclient import TestClient
+
+from tt_stats.corrections import (
+    export_snapshot,
+    list_corrections,
+    save_correction,
+    sync_profile_override_keys,
+)
+from tt_stats.review_ui import ReviewUIConfig, SecurityConfig, create_app
+
+pytestmark = pytest.mark.integration
+
+_TEMP_SCHEMAS = ("intermediate", "intermediate_ttbl", "marts")
+
+
+@pytest.fixture
+def _step7_schemas(db_connection: Connection[Any]) -> Iterator[None]:
+    """Create minimal dbt-like player schemas for Step 7 integration tests."""
+    for schema in _TEMP_SCHEMAS:
+        db_connection.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+        db_connection.execute(f"CREATE SCHEMA {schema};")
+    try:
+        yield
+    finally:
+        for schema in _TEMP_SCHEMAS:
+            db_connection.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+
+
+def _seed_step7_warehouse(conn: Connection[Any], *, built_at: datetime) -> None:
+    conn.execute(
+        """
+        CREATE TABLE marts.mart_metadata (built_at_utc timestamptz NOT NULL);
+        CREATE TABLE marts.dim_players (
+            player_sk bigint PRIMARY KEY,
+            ittf_id text,
+            player_name text NOT NULL,
+            country_code text,
+            gender text,
+            dob date,
+            hand text,
+            grip text,
+            style text
+        );
+        CREATE TABLE marts.fct_senior_singles_matches (
+            match_sk bigint PRIMARY KEY,
+            p1_player_sk bigint NOT NULL,
+            p2_player_sk bigint NOT NULL
+        );
+        CREATE TABLE intermediate.int_player_identity (
+            source_system text NOT NULL,
+            source_priority smallint NOT NULL,
+            canonical_source_player_id text NOT NULL,
+            player_sk bigint NOT NULL,
+            ittf_id text,
+            anchor_source_system text NOT NULL,
+            anchor_source_player_id text NOT NULL,
+            is_wtt_blocked boolean NOT NULL DEFAULT FALSE,
+            wtt_player_name text,
+            anchor_full_name text,
+            source_full_name text
+        );
+        """
+    )
+    conn.execute("INSERT INTO marts.mart_metadata VALUES (%s);", (built_at,))
+    conn.execute(
+        """
+        INSERT INTO marts.dim_players VALUES
+            (101, '210921', 'Wang Chuqin', 'CHN', 'M', '2000-05-11',
+             'Left', 'Shakehand', NULL),
+            (102, NULL, 'Max Mustermann', 'GER', 'M', NULL,
+             NULL, NULL, NULL),
+            (103, '111111', 'Linked Star', 'JPN', 'F', '1999-03-04',
+             'Right', 'Shakehand', 'Attacker'),
+            (104, NULL, 'Secondary Prepromo', 'GER', 'M', NULL,
+             'Right', NULL, NULL);
+        INSERT INTO marts.fct_senior_singles_matches VALUES
+            (1, 101, 102),
+            (2, 101, 103),
+            (3, 102, 104);
+        INSERT INTO intermediate.int_player_identity VALUES
+            ('ttbl', 1, 'ttbl-anchor-1', 102, NULL, 'ttbl', 'ttbl-anchor-1',
+             FALSE, NULL, 'Max Mustermann', 'Max Mustermann'),
+            ('tleague', 3, 'tl-sec-1', 102, NULL, 'ttbl', 'ttbl-anchor-1',
+             FALSE, NULL, 'Max Mustermann', 'Max Mustermann'),
+            ('ttbl', 1, 'ttbl-linked-wtt', 103, '111111', 'ttbl', 'ttbl-linked-wtt',
+             FALSE, 'Linked Star', 'Linked Star', 'Linked Star'),
+            ('ttbl', 1, 'ttbl-prepromo-anc', 104, NULL, 'ttbl', 'ttbl-prepromo-anc',
+             FALSE, NULL, 'Secondary Prepromo', 'Secondary Prepromo'),
+            ('tleague', 3, 'tl-prepromo-sec', 104, NULL, 'ttbl', 'ttbl-prepromo-anc',
+             FALSE, NULL, 'Secondary Prepromo', 'Secondary Prepromo');
+        CREATE TABLE intermediate_ttbl.int_ttbl_player_id_map (
+            permanent_player_id text NOT NULL,
+            canonical_ttbl_player_id text NOT NULL
+        );
+        INSERT INTO intermediate_ttbl.int_ttbl_player_id_map VALUES
+            ('ttbl-anchor-1', 'ttbl-anchor-1'),
+            ('ttbl-prepromo-anc', 'ttbl-prepromo-anc'),
+            ('raw-dup-104', 'ttbl-prepromo-anc');
+        """
+    )
+
+
+def _make_client(
+    conn: Connection[Any],
+    *,
+    manifest_path: Path,
+    run_results_path: Path,
+    snapshot_path: Path,
+) -> tuple[TestClient, SecurityConfig]:
+    @contextmanager
+    def _conn_factory() -> Iterator[Connection[Any]]:
+        yield conn
+
+    sec = SecurityConfig(host="127.0.0.1", port=8505, require_token=True)
+    app = create_app(
+        ReviewUIConfig(
+            security=sec,
+            manifest_path=manifest_path,
+            run_results_path=run_results_path,
+            snapshot_path=snapshot_path,
+            connection_factory=_conn_factory,
+        )
+    )
+    client = TestClient(app, base_url="http://127.0.0.1:8505")
+    boot = client.get(f"/?token={sec.startup_token}", follow_redirects=False)
+    assert boot.status_code == 303
+    return client, sec
+
+
+def _post(
+    client: TestClient,
+    sec: SecurityConfig,
+    path: str,
+    data: dict[str, str],
+) -> Any:
+    return client.post(
+        path,
+        data={"_csrf": sec.csrf_token, **data},
+        headers={"Origin": "http://127.0.0.1:8505"},
+        follow_redirects=False,
+    )
+
+
+@pytest.mark.usefixtures("_step7_schemas")
+def test_step7_profile_saves_edits_undo_redo_and_dob_privacy(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """End-to-end Step 7 flows with strict DOB-never-logged privacy assertions."""
+    caplog.set_level(logging.DEBUG)
+    built_at = datetime.now(UTC) - timedelta(minutes=10)
+    _seed_step7_warehouse(db_connection, built_at=built_at)
+
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps({"nodes": {}}), encoding="utf-8")
+    run_results_path = tmp_path / "run_results.json"
+    run_results_path.write_text(
+        json.dumps({"metadata": {"generated_at": built_at.isoformat()}, "results": []}),
+        encoding="utf-8",
+    )
+    snap = tmp_path / "snapshot.json"
+    client, sec = _make_client(
+        db_connection,
+        manifest_path=manifest_path,
+        run_results_path=run_results_path,
+        snapshot_path=snap,
+    )
+
+    private_dob_1 = "1998-05-17"
+    private_dob_2 = "1998-05-18"
+    private_dob_league = "2001-09-03"
+    bad_dobs = ("17/05/1998", "1998-02-30", "1899-12-31", "2099-01-01")
+
+    # 1. To fix -> Profiles shows ITTF ID, anchor fallback, Set Profile form,
+    #    and Cache-Control: no-store header.
+    home = client.get("/?section=profiles")
+    assert home.status_code == 200
+    assert "no-store" in home.headers.get("cache-control", "")
+    assert "210921" in home.text
+    assert "ttbl:ttbl-anchor-1" in home.text
+    assert "Set Profile" in home.text
+    assert "Step 7" not in home.text
+
+    # 2. Save ITTF-keyed profile with DOB + style.
+    r_save = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "ittf_id": "210921",
+            "style": "Attacker",
+            "dob": private_dob_1,
+            "note": "Verified official bio",
+            "next": "/?section=profiles",
+        },
+    )
+    assert r_save.status_code == 303
+    assert private_dob_1 not in r_save.headers["location"]
+
+    after_save = client.get(r_save.headers["location"])
+    assert after_save.status_code == 200
+    assert "no-store" in after_save.headers.get("cache-control", "")
+    assert "Saved profile override for ittf:210921 (style=Attacker, dob=set)." in (
+        after_save.text
+    )
+    assert "Saved: style=Attacker, dob=set" in after_save.text
+    assert "Edit Profile" in after_save.text
+
+    # Verify DB row + 0o600 snapshot permissions.
+    active_rows = list_corrections(db_connection, "player_profile", status="active")
+    assert len(active_rows) == 1
+    assert active_rows[0]["ittf_id"] == "210921"
+    assert active_rows[0]["dob"] == date(1998, 5, 17)
+    assert active_rows[0]["style"] == "Attacker"
+    assert snap.exists()
+    assert stat.S_IMODE(snap.stat().st_mode) == 0o600
+    cid_ittf = int(active_rows[0]["correction_id"])
+
+    # 3. Edit on Done (change DOB + add hand), no-op edit, and reject clearing all.
+    done_get = client.get("/done?table=player_profile")
+    assert done_get.status_code == 200
+    assert "no-store" in done_get.headers.get("cache-control", "")
+    assert "Save edit" in done_get.text
+    assert "Step 7" not in done_get.text
+
+    # Searching Done by style/ITTF ID works cleanly.
+    done_style = client.get("/done?table=player_profile&q=Attacker")
+    assert "210921" in done_style.text
+
+    r_edit = _post(
+        client,
+        sec,
+        "/actions/profile/edit",
+        {
+            "correction_id": str(cid_ittf),
+            "hand": "Left",
+            "style": "Attacker",
+            "dob": private_dob_2,
+            "note": "Corrected day from federation",
+            "next": "/done?table=player_profile",
+        },
+    )
+    assert r_edit.status_code == 303
+    assert private_dob_2 not in r_edit.headers["location"]
+    edit_page = client.get(r_edit.headers["location"]).text
+    assert (
+        "Updated profile override for ittf:210921 (hand=Left, style=Attacker, dob=set)."
+        in edit_page
+    )
+
+    new_row = list_corrections(db_connection, "player_profile", status="active")[0]
+    new_cid = int(new_row["correction_id"])
+    assert new_row["dob"] == date(1998, 5, 18)
+
+    # Identical edit is a true no-op.
+    r_noop = _post(
+        client,
+        sec,
+        "/actions/profile/edit",
+        {
+            "correction_id": str(new_cid),
+            "hand": "Left",
+            "style": "Attacker",
+            "dob": private_dob_2,
+            "note": "Corrected day from federation",
+            "next": "/done?table=player_profile",
+        },
+    )
+    assert "No changes made" in client.get(r_noop.headers["location"]).text
+
+    # Clearing all 4 fields is rejected.
+    r_empty = _post(
+        client,
+        sec,
+        "/actions/profile/edit",
+        {
+            "correction_id": str(new_cid),
+            "hand": "",
+            "grip": "",
+            "style": "",
+            "dob": "",
+            "note": "cleared all",
+            "next": "/done?table=player_profile",
+        },
+    )
+    assert (
+        "Provide at least one of hand, grip, style, or dob"
+        in client.get(r_empty.headers["location"]).text
+    )
+
+    # 4. Invalid DOBs and enums rejected cleanly without echoing raw DOB.
+    for bad_dob in bad_dobs:
+        r_bad = _post(
+            client,
+            sec,
+            "/actions/profile/edit",
+            {
+                "correction_id": str(new_cid),
+                "hand": "Left",
+                "dob": bad_dob,
+                "next": "/done?table=player_profile",
+            },
+        )
+        assert r_bad.status_code == 303
+        assert bad_dob not in r_bad.headers["location"]
+        bad_html = client.get(r_bad.headers["location"]).text
+        assert bad_dob not in bad_html
+
+    r_bad_hand = _post(
+        client,
+        sec,
+        "/actions/profile/edit",
+        {
+            "correction_id": str(new_cid),
+            "hand": "Ambidextrous",
+            "next": "/done?table=player_profile",
+        },
+    )
+    assert "Invalid hand" in client.get(r_bad_hand.headers["location"]).text
+
+    # 5. Undo and Redo on player_profile.
+    r_undo = _post(
+        client,
+        sec,
+        "/actions/correction/undo",
+        {
+            "table_name": "player_profile",
+            "correction_id": str(new_cid),
+            "next": "/done?table=player_profile&status=all",
+        },
+    )
+    assert "Reverted player_profile" in client.get(r_undo.headers["location"]).text
+    assert list_corrections(db_connection, "player_profile", status="active") == []
+
+    r_redo = _post(
+        client,
+        sec,
+        "/actions/correction/redo",
+        {
+            "table_name": "player_profile",
+            "correction_id": str(new_cid),
+            "next": "/done?table=player_profile&status=all",
+        },
+    )
+    assert "Reactivated player_profile" in client.get(r_redo.headers["location"]).text
+    assert len(list_corrections(db_connection, "player_profile", status="active")) == 1
+
+    # 6. League-only anchor player save + canonical key enforcement + Find -> Players.
+    r_non_canon_sec = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "source_system": "tleague",
+            "source_player_id": "tl-sec-1",
+            "hand": "Right",
+            "next": "/find?scope=players&q=Max",
+        },
+    )
+    assert (
+        "resolves to canonical key ttbl:ttbl-anchor-1"
+        in client.get(r_non_canon_sec.headers["location"]).text
+    )
+
+    r_non_canon_wtt = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "source_system": "ttbl",
+            "source_player_id": "ttbl-linked-wtt",
+            "hand": "Right",
+            "next": "/find?scope=players&q=Linked",
+        },
+    )
+    assert (
+        "resolves to canonical key ittf:111111"
+        in client.get(r_non_canon_wtt.headers["location"]).text
+    )
+
+    r_league_save = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "source_system": "ttbl",
+            "source_player_id": "ttbl-anchor-1",
+            "hand": "Right",
+            "grip": "Penhold",
+            "dob": private_dob_league,
+            "note": "Club roster",
+            "next": "/find?scope=players&q=Max",
+        },
+    )
+    find_after = client.get(r_league_save.headers["location"])
+    assert find_after.status_code == 200
+    assert "no-store" in find_after.headers.get("cache-control", "")
+    assert (
+        "Saved profile override for ttbl:ttbl-anchor-1 "
+        "(hand=Right, grip=Penhold, dob=set)." in find_after.text
+    )
+    assert "Profile override: hand=Right, grip=Penhold, dob=set" in find_after.text
+    assert "Edit Profile" in find_after.text
+
+    # 7. Pre-promotion secondary-key conflict guard: if a secondary key already has
+    #    an active row for player 104, fresh save on anchor key is blocked, while
+    #    editing the existing row via /actions/profile/edit succeeds cleanly.
+    prepromo = save_correction(
+        db_connection,
+        "player_profile",
+        {
+            "source_system": "tleague",
+            "source_player_id": "tl-prepromo-sec",
+            "grip": "Shakehand",
+            "note": "pre-promotion override",
+        },
+        snapshot_path=snap,
+    )
+    r_dup_sk = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "source_system": "ttbl",
+            "source_player_id": "ttbl-prepromo-anc",
+            "style": "Defender",
+            "next": "/?section=profiles",
+        },
+    )
+    assert (
+        "already has an active profile override"
+        in client.get(r_dup_sk.headers["location"]).text
+    )
+
+    r_prepromo_edit = _post(
+        client,
+        sec,
+        "/actions/profile/edit",
+        {
+            "correction_id": str(prepromo.correction_id),
+            "grip": "Shakehand",
+            "style": "Defender",
+            "note": "updated before rebuild",
+            "next": "/done?table=player_profile",
+        },
+    )
+    assert (
+        "Updated profile override for tleague:tl-prepromo-sec"
+        in client.get(r_prepromo_edit.headers["location"]).text
+    )
+
+    # 8. Reject both keys set, unknown ITTF ID, and unknown league ID.
+    r_both = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "ittf_id": "210921",
+            "source_system": "ttbl",
+            "source_player_id": "ttbl-anchor-1",
+            "hand": "Right",
+            "next": "/",
+        },
+    )
+    assert "never both" in client.get(r_both.headers["location"]).text
+
+    r_unk_ittf = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {"ittf_id": "999999999", "hand": "Right", "next": "/"},
+    )
+    assert (
+        "not found in marts.dim_players"
+        in client.get(r_unk_ittf.headers["location"]).text
+    )
+
+    # 9. STRICT DOB PRIVACY AUDIT across logs, corrections.change_log, and /log HTML!
+    sensitive_dobs = (private_dob_1, private_dob_2, private_dob_league, *bad_dobs)
+
+    # 9a. Zero raw DOBs anywhere in Python logs (including httpx URLs on normal flows).
+    for dob_val in sensitive_dobs:
+        assert dob_val not in caplog.text
+
+    # 9b. Searching Done by raw DOB must NOT match (prevents GET URL DOB probing),
+    #     and zero tt_stats log records contain the probed DOB.
+    done_probe = client.get(f"/done?table=player_profile&q={private_dob_2}")
+    assert "210921" not in done_probe.text
+    tt_logs = "\n".join(
+        r.getMessage() for r in caplog.records if r.name.startswith("tt_stats")
+    )
+    for dob_val in sensitive_dobs:
+        assert dob_val not in tt_logs
+
+    # 9c. Zero raw DOBs anywhere in corrections.change_log table.
+    log_rows = db_connection.execute(
+        """
+        SELECT
+            COALESCE(row_key, '') AS row_key,
+            COALESCE(before_row::text, '') AS before_txt,
+            COALESCE(after_row::text, '') AS after_txt,
+            COALESCE(note, '') AS note
+        FROM corrections.change_log
+        WHERE table_name = 'player_profile';
+        """
+    ).fetchall()
+    assert len(log_rows) > 0
+    combined_db_log = "\n".join(
+        f"{r['row_key']} {r['before_txt']} {r['after_txt']} {r['note']}"
+        for r in log_rows
+    )
+    assert "[redacted]" in combined_db_log
+    for dob_val in sensitive_dobs:
+        assert dob_val not in combined_db_log
+
+    # 9d. Zero raw DOBs in /log HTML page.
+    log_page = client.get("/log?table=player_profile")
+    assert log_page.status_code == 200
+    assert "no-store" in log_page.headers.get("cache-control", "")
+    assert "[redacted]" in log_page.text
+    for dob_val in sensitive_dobs:
+        assert dob_val not in log_page.text
+
+
+@pytest.mark.usefixtures("_step7_schemas")
+def test_step7_csrf_origin_open_redirect_and_missing_marts_fail_closed(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+) -> None:
+    """Profile POST routes enforce CSRF, Origin, redirects, and fail closed."""
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps({"nodes": {}}), encoding="utf-8")
+    run_results_path = tmp_path / "run_results.json"
+    run_results_path.write_text("{}", encoding="utf-8")
+    snap = tmp_path / "snapshot.json"
+    client, sec = _make_client(
+        db_connection,
+        manifest_path=manifest_path,
+        run_results_path=run_results_path,
+        snapshot_path=snap,
+    )
+
+    for path in ("/actions/profile/save", "/actions/profile/edit"):
+        no_csrf = client.post(
+            path,
+            data={"next": "/"},
+            headers={"Origin": "http://127.0.0.1:8505"},
+            follow_redirects=False,
+        )
+        assert no_csrf.status_code == 403
+
+        bad_origin = client.post(
+            path,
+            data={"_csrf": sec.csrf_token, "next": "/"},
+            headers={"Origin": "https://evil.example"},
+            follow_redirects=False,
+        )
+        assert bad_origin.status_code == 403
+
+    # Open redirect blocked AND missing marts.dim_players fails closed cleanly.
+    r_fail = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "ittf_id": "210921",
+            "hand": "Left",
+            "next": "https://evil.example/phish",
+        },
+    )
+    assert r_fail.status_code == 303
+    assert r_fail.headers["location"].startswith("/?")
+    assert "evil.example" not in r_fail.headers["location"]
+    assert (
+        "marts.dim_players is not built yet"
+        in client.get(r_fail.headers["location"]).text
+    )
+
+
+@pytest.mark.usefixtures("_step7_schemas")
+def test_step7_blind_privacy_review_regressions(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Cover every Important & Minor regression from the blind Step 7 review."""
+    caplog.set_level(logging.DEBUG)
+    built_at = datetime.now(UTC) - timedelta(minutes=10)
+    _seed_step7_warehouse(db_connection, built_at=built_at)
+    # Add League #5 (fftt) player to verify dynamic multi-league support.
+    db_connection.execute(
+        """
+        INSERT INTO marts.dim_players VALUES
+            (105, NULL, 'French League Player', 'FRA', 'M', NULL,
+             NULL, NULL, NULL);
+        INSERT INTO intermediate.int_player_identity VALUES
+            ('fftt', 5, 'fftt-42', 105, NULL, 'fftt', 'fftt-42',
+             FALSE, NULL, 'French League Player', 'French League Player');
+        """
+    )
+
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps({"nodes": {}}), encoding="utf-8")
+    run_results_path = tmp_path / "run_results.json"
+    run_results_path.write_text(
+        json.dumps({"metadata": {"generated_at": built_at.isoformat()}, "results": []}),
+        encoding="utf-8",
+    )
+    snap = tmp_path / "snapshot.json"
+    client, sec = _make_client(
+        db_connection,
+        manifest_path=manifest_path,
+        run_results_path=run_results_path,
+        snapshot_path=snap,
+    )
+
+    guarded_dob = "1997-04-12"
+
+    # Important 2: DOB repeated in note is rejected and never reaches change_log.
+    r_note_dob = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "ittf_id": "210921",
+            "dob": guarded_dob,
+            "note": f"WTT bio {guarded_dob}",
+            "next": "/?section=profiles",
+        },
+    )
+    note_dob_html = client.get(r_note_dob.headers["location"]).text
+    assert "Do not repeat the birth date inside note" in note_dob_html
+    assert guarded_dob not in note_dob_html
+
+    # Important 1: NUL bytes in source_player_id or note return clean 303 errors.
+    r_nul_pid = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "source_system": "ttbl",
+            "source_player_id": "bad\x00id",
+            "hand": "Right",
+            "next": "/",
+        },
+    )
+    assert r_nul_pid.status_code == 303
+    assert "cannot contain tabs, NUL" in client.get(r_nul_pid.headers["location"]).text
+
+    r_nul_note = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "ittf_id": "210921",
+            "hand": "Left",
+            "note": "bad\x00note",
+            "next": "/",
+        },
+    )
+    assert r_nul_note.status_code == 303
+    assert "NUL" in client.get(r_nul_note.headers["location"]).text
+
+    # Minor 4: Two-tab stale save conflict guard (differing /save rejected).
+    r_first = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "source_system": "fftt",
+            "source_player_id": "fftt-42",
+            "hand": "Left",
+            "dob": guarded_dob,
+            "note": "FFTT licence",
+            "next": "/find?scope=players&q=French",
+        },
+    )
+    assert "Saved profile override for fftt:fftt-42" in (
+        client.get(r_first.headers["location"]).text
+    )
+
+    r_dup_identical = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "source_system": "fftt",
+            "source_player_id": "fftt-42",
+            "hand": "Left",
+            "dob": guarded_dob,
+            "note": "FFTT licence",
+            "next": "/find?scope=players&q=French",
+        },
+    )
+    assert "No changes needed" in client.get(r_dup_identical.headers["location"]).text
+
+    r_stale_tab = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "source_system": "fftt",
+            "source_player_id": "fftt-42",
+            "grip": "Penhold",
+            "next": "/find?scope=players&q=French",
+        },
+    )
+    assert "already has an active profile override" in (
+        client.get(r_stale_tab.headers["location"]).text
+    )
+
+    # Important 5 & HTML checks: autocomplete="off", Referrer-Policy, clear label,
+    # Key: label, and prefixed Done filter query.
+    find_fftt = client.get("/find?scope=players&q=French")
+    assert find_fftt.headers.get("referrer-policy") == "no-referrer"
+    assert 'autocomplete="off"' in find_fftt.text
+    assert "(clear override / use upstream)" in find_fftt.text
+    assert "(clear to use upstream)" in find_fftt.text
+    assert "Key: fftt:fftt-42" in find_fftt.text
+    assert "q=fftt%3Afftt-42" in find_fftt.text
+
+    # Important 3: Intra-league merged raw-ID pre-promotion override on raw-dup-104!
+    raw_ov = save_correction(
+        db_connection,
+        "player_profile",
+        {
+            "source_system": "ttbl",
+            "source_player_id": "raw-dup-104",
+            "dob": guarded_dob,
+            "grip": "Penhold",
+            "note": "pre-merge raw row",
+        },
+        snapshot_path=snap,
+    )
+    # To fix & Find detect the raw-ID override and route to /actions/profile/edit!
+    fix_104 = client.get("/?section=profiles").text
+    assert "Key: ttbl:raw-dup-104" in fix_104
+    assert f'name="correction_id" value="{raw_ov.correction_id}"' in fix_104
+
+    # Fresh save on surviving canonical key is blocked while raw-dup-104 is active.
+    r_dup_raw = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "source_system": "ttbl",
+            "source_player_id": "ttbl-prepromo-anc",
+            "style": "Attacker",
+            "next": "/?section=profiles",
+        },
+    )
+    assert "already has an active profile override" in (
+        client.get(r_dup_raw.headers["location"]).text
+    )
+
+    # Editing the raw-ID pre-promotion override via /actions/profile/edit succeeds!
+    r_edit_raw = _post(
+        client,
+        sec,
+        "/actions/profile/edit",
+        {
+            "correction_id": str(raw_ov.correction_id),
+            "dob": guarded_dob,
+            "grip": "Penhold",
+            "style": "Defender",
+            "note": "edited pre-promotion raw row",
+            "next": "/done?table=player_profile",
+        },
+    )
+    assert "Updated profile override for ttbl:raw-dup-104" in (
+        client.get(r_edit_raw.headers["location"]).text
+    )
+
+    # Promote via sync_profile_override_keys -> raw row reverts, canonical inserts,
+    # and /log redacts DOB on promote!
+    promo_res = sync_profile_override_keys(db_connection, snapshot_path=snap)
+    assert promo_res.promoted_rows == 1
+    log_html = client.get("/log?table=player_profile").text
+    assert "[redacted]" in log_html
+    assert guarded_dob not in log_html
+
+    # Important 6: Redo on the reverted non-canonical raw-ID row is rejected!
+    reverted_raw = next(
+        r
+        for r in list_corrections(db_connection, "player_profile", status="reverted")
+        if r.get("source_player_id") == "raw-dup-104"
+    )
+    r_redo_noncanon = _post(
+        client,
+        sec,
+        "/actions/correction/redo",
+        {
+            "table_name": "player_profile",
+            "correction_id": str(reverted_raw["correction_id"]),
+            "next": "/log?table=player_profile",
+        },
+    )
+    redo_nc_html = client.get(r_redo_noncanon.headers["location"]).text
+    assert "resolves to canonical key ttbl:ttbl-prepromo-anc" in redo_nc_html
+    assert guarded_dob not in redo_nc_html
+
+    # Important 6: Edit on reverted row, unknown ID, non-numeric ID, invalid enums/IDs.
+    r_edit_rev = _post(
+        client,
+        sec,
+        "/actions/profile/edit",
+        {
+            "correction_id": str(reverted_raw["correction_id"]),
+            "hand": "Left",
+            "next": "/done",
+        },
+    )
+    assert "reverted; click Redo first" in (
+        client.get(r_edit_rev.headers["location"]).text
+    )
+    r_edit_unk = _post(
+        client,
+        sec,
+        "/actions/profile/edit",
+        {"correction_id": "999999", "hand": "Left", "next": "/done"},
+    )
+    assert "was not found" in client.get(r_edit_unk.headers["location"]).text
+    r_edit_badid = _post(
+        client,
+        sec,
+        "/actions/profile/edit",
+        {"correction_id": "not-an-int", "hand": "Left", "next": "/done"},
+    )
+    assert "Invalid correction ID" in client.get(r_edit_badid.headers["location"]).text
+
+    for bad_payload, expected in (
+        ({"ittf_id": "210921", "grip": "Claw"}, "Invalid grip"),
+        ({"ittf_id": "210921", "style": "Chopper"}, "Invalid style"),
+        (
+            {"source_system": "wtt", "source_player_id": "123", "hand": "Left"},
+            "Invalid league source_system",
+        ),
+        ({"ittf_id": "0", "hand": "Left"}, "positive integer"),
+        ({"ittf_id": "1" * 19, "hand": "Left"}, "positive integer"),
+    ):
+        r_inv = _post(
+            client,
+            sec,
+            "/actions/profile/save",
+            {**bad_payload, "next": "/"},
+        )
+        assert expected in client.get(r_inv.headers["location"]).text
+
+    # Important 4: After dbt rebuild (mart built_at > override updated_at and
+    # completed overrides applied in dim_players), an applied partial override
+    # on To fix must NOT trigger "saved (needs rebuild)" banner!
+    db_connection.execute(
+        """
+        UPDATE marts.dim_players
+        SET grip = 'Penhold', style = 'Defender'
+        WHERE player_sk = 104;
+        UPDATE marts.dim_players
+        SET hand = 'Left'
+        WHERE player_sk = 105;
+        """
+    )
+    db_connection.execute(
+        "UPDATE marts.mart_metadata SET built_at_utc = %s;",
+        (datetime.now(UTC) + timedelta(minutes=5),),
+    )
+    post_rebuild_html = client.get("/?section=profiles").text
+    assert "saved (needs rebuild)" not in post_rebuild_html
+    assert "Applied override (partial)" in post_rebuild_html
+
+    # Minor 1: No-op export_snapshot tightens loose 0o644 permissions back to 0o600.
+    snap.chmod(0o644)
+    assert stat.S_IMODE(snap.stat().st_mode) == 0o644
+    noop_exp = export_snapshot(db_connection, snapshot_path=snap, force_write=False)
+    assert noop_exp.wrote_file is False
+    assert stat.S_IMODE(snap.stat().st_mode) == 0o600
+
+    # Important 6: Missing intermediate.int_player_identity still allows ITTF save
+    # while failing closed for league save and showing "No canonical key".
+    db_connection.execute("DROP TABLE intermediate.int_player_identity;")
+    r_ittf_ok = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {"ittf_id": "210921", "style": "Attacker", "next": "/?section=profiles"},
+    )
+    assert "Saved profile override for ittf:210921" in (
+        client.get(r_ittf_ok.headers["location"]).text
+    )
+    r_lg_fail = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "source_system": "ttbl",
+            "source_player_id": "ttbl-anchor-1",
+            "hand": "Left",
+            "next": "/?section=profiles",
+        },
+    )
+    assert "intermediate.int_player_identity is not built yet" in (
+        client.get(r_lg_fail.headers["location"]).text
+    )
+    assert "No canonical key" in client.get("/?section=profiles").text
+
+    # Final privacy check: guarded_dob NEVER leaked into Python logs or change_log.
+    assert guarded_dob not in caplog.text
+    cl_rows = db_connection.execute(
+        "SELECT before_row::text AS b, after_row::text AS a, COALESCE(note, '') AS n "
+        "FROM corrections.change_log;"
+    ).fetchall()
+    for cl in cl_rows:
+        assert guarded_dob not in str(cl["b"] or "")
+        assert guarded_dob not in str(cl["a"] or "")
+        assert guarded_dob not in str(cl["n"] or "")

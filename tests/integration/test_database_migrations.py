@@ -130,6 +130,7 @@ def test_migrations_create_the_raw_table(
         "029_archived_results",
         "030_ingest_tleague",
         "031_wtt_polling_and_archive_polish",
+        "032_corrections_schema",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_ittf",
@@ -709,3 +710,90 @@ def test_migrations_create_the_tleague_tables(
         "players_pending",
         "schedules_pending",
     ]
+
+
+def test_migrations_create_the_corrections_schema_objects(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 032 creates the corrections schema, tables, indexes, and triggers."""
+    tables = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.tables
+        WHERE table_schema = 'corrections'
+          AND table_type = 'BASE TABLE'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in tables] == [
+        "change_log",
+        "dismissal",
+        "event_sponsor",
+        "league_match_score",
+        "player_identity",
+        "player_profile",
+        "wtt_match_format",
+        "wtt_match_score",
+    ]
+
+    for tbl in (
+        "dismissal",
+        "event_sponsor",
+        "league_match_score",
+        "player_identity",
+        "player_profile",
+        "wtt_match_format",
+        "wtt_match_score",
+    ):
+        assert _primary_key(db_connection, "corrections", tbl) == ["correction_id"]
+    assert _primary_key(db_connection, "corrections", "change_log") == ["log_id"]
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname
+        FROM pg_indexes
+        WHERE schemaname = 'corrections';
+        """
+    ).fetchall()
+    index_names = {row["indexname"] for row in indexes}
+    assert {
+        "player_identity_active_key_uidx",
+        "player_identity_active_ittf_idx",
+        "player_profile_active_ittf_uidx",
+        "player_profile_active_source_uidx",
+        "event_sponsor_active_event_uidx",
+        "league_match_score_active_key_uidx",
+        "wtt_match_score_active_key_uidx",
+        "wtt_match_format_active_id_uidx",
+        "wtt_match_format_active_doc_uidx",
+        "wtt_match_format_active_scope_uidx",
+        "dismissal_active_key_uidx",
+        "change_log_changed_at_idx",
+        "change_log_table_key_idx",
+    }.issubset(index_names)
+
+    triggers = db_connection.execute(
+        """
+        SELECT trigger_name
+        FROM information_schema.triggers
+        WHERE trigger_schema = 'corrections';
+        """
+    ).fetchall()
+    trigger_names = {row["trigger_name"] for row in triggers}
+    assert {
+        "trg_change_log_immutable",
+        "trg_player_identity_touch_updated_at",
+        "trg_player_identity_audit",
+        "trg_player_profile_touch_updated_at",
+        "trg_player_profile_audit",
+        "trg_event_sponsor_touch_updated_at",
+        "trg_event_sponsor_audit",
+        "trg_league_match_score_touch_updated_at",
+        "trg_league_match_score_audit",
+        "trg_wtt_match_score_touch_updated_at",
+        "trg_wtt_match_score_audit",
+        "trg_wtt_match_format_touch_updated_at",
+        "trg_wtt_match_format_audit",
+        "trg_dismissal_touch_updated_at",
+        "trg_dismissal_audit",
+    }.issubset(trigger_names)

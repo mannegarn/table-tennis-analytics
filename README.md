@@ -52,9 +52,12 @@ make db-check    # prints "Database connection OK"
 | Command | Purpose |
 | --- | --- |
 | `make collect-all` | Download new data from every source |
+| `make review-ui` | Open the local-only corrections UI (`http://127.0.0.1:8505`) |
 | `make dbt-build` | Build and test the tables |
 | `make glicko-run` | Work out all the ratings again |
 | `make app-refresh` | Export the Parquet files for the dashboard |
+| `make rebuild-all` | Run `dbt-build`, `glicko-run`, `app-refresh`, and `web-data` (no collectors) |
+| `make refresh-all` | Run `collect-all` followed by `rebuild-all` |
 | `make app-run` | Run the dashboard on your computer |
 | `make web-data` | Write the JSON files for the web demo from `app/data/` |
 | `make web-run` | Run the web demo on your computer |
@@ -114,9 +117,8 @@ make web-run              # opens on http://localhost:5173
 
 The code is public. The data is not, on purpose:
 
-- **Raw data** stays in the local PostgreSQL database.
-- **Reference files** (`dbt/seeds/*.csv`: score fixes, player links, sponsors and
-  similar) are made by hand, kept out of Git and backed up privately.
+- **Raw data and manual corrections** stay in the local PostgreSQL database (`ingest_*` and `corrections.*`, backed up privately to `data/corrections/snapshot.json`).
+- **Static reference lookup files** (`dbt/seeds/*.csv`: action types, country codes, result types, round codes, and sponsor domains) are kept out of Git and backed up privately.
 - **So** a fresh clone can run the pipeline and collect its own data, but cannot
   rebuild exactly the same tables without those files.
 - **CI** builds and tests every dbt model on empty tables. Checks on real data run

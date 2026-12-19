@@ -1,6 +1,7 @@
 """Identify missing ``table_sponsor`` values using YouTube frames and Gemini Vision.
 
-Pipeline per pending event in ``dbt/seeds/event_sponsors_manual.csv``:
+Pipeline per pending senior WTT event (from PostgreSQL ``corrections.event_sponsor``
+by default, or an explicit legacy CSV via ``--csv``):
 1. Search YouTube via ``yt-dlp`` using the normalized event name and start year.
 2. Score candidates by official channel, year/keyword match, duration, and upload
    date window, then resolve a direct ``<=720p`` stream URL without downloading
@@ -15,6 +16,8 @@ Pipeline per pending event in ``dbt/seeds/event_sponsors_manual.csv``:
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import os
 import re
 import shutil
@@ -32,20 +35,56 @@ import imageio_ffmpeg
 import yt_dlp
 from google import genai
 from google.genai import types
+from psycopg import Connection
 from pydantic import BaseModel, Field
 from tqdm import tqdm
 
 from tt_stats.core.config import get_settings, project_root
+from tt_stats.core.db import get_connection
 from tt_stats.core.logging_config import configure_logging, get_logger
-from tt_stats.event_sponsors.manual_sync import (
-    DEFAULT_CSV_PATH,
-    read_manual_sponsors_csv,
-    render_manual_sponsors_csv,
-)
+from tt_stats.corrections.repository import save_correction
+from tt_stats.corrections.schema import DEFAULT_SNAPSHOT_PATH
+from tt_stats.corrections.snapshot import export_snapshot
 
 logger = get_logger(__name__)
 
 AUTO_SOURCE_TAG = "gemini_youtube"
+DEFAULT_CSV_PATH = project_root() / "dbt" / "seeds" / "event_sponsors_manual.csv"
+CSV_FIELDNAMES: tuple[str, ...] = (
+    "event_id",
+    "ball_sponsor",
+    "table_sponsor",
+    "start_date",
+    "event_name",
+    "table_sponsor_source",
+)
+
+
+def read_manual_sponsors_csv(csv_path: Path) -> list[dict[str, str]]:
+    """Read existing rows from an optional legacy manual-sponsors CSV."""
+    if not csv_path.exists():
+        return []
+    with csv_path.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        return [
+            {k: (v or "").strip() for k, v in row.items() if k is not None}
+            for row in reader
+            if (row.get("event_id") or "").strip()
+        ]
+
+
+def render_manual_sponsors_csv(rows: Sequence[Mapping[str, str]]) -> str:
+    """Serialize manual-sponsor rows to deterministic UTF-8 CSV text (LF newlines)."""
+    buf = io.StringIO()
+    writer = csv.DictWriter(
+        buf,
+        fieldnames=CSV_FIELDNAMES,
+        lineterminator="\n",
+    )
+    writer.writeheader()
+    writer.writerows(rows)
+    return buf.getvalue()
+
 
 CANONICAL_MANUFACTURERS: tuple[str, ...] = (
     "Andro",
@@ -233,7 +272,7 @@ class EventIdentificationOutcome:
 class IdentifyRunSummary:
     """Aggregate summary of one ``tt-event-sponsors-identify`` run."""
 
-    csv_path: Path
+    csv_path: Path | None
     candidates: int
     updated: int
     skipped: int
@@ -698,13 +737,132 @@ def identify_table_manufacturer(
     return TableIdentification.model_validate_json(raw_text)
 
 
-def apply_identifications(
-    rows: Sequence[Mapping[str, str]],
+def _regclass_exists(conn: Connection[Any], qualified_name: str) -> bool:
+    row = conn.execute(
+        "SELECT to_regclass(%s) IS NOT NULL AS exists;", (qualified_name,)
+    ).fetchone()
+    return bool(row and row["exists"])
+
+
+_DB_PENDING_SENIOR_QUERY = """
+WITH senior_events AS (
+    SELECT DISTINCT d.event_id
+    FROM staging_wtt.stg_match_details AS d
+    WHERE d.document_code ~ '^TTE(?:[MW](?:SINGLES|DOUBLES|TEAM)|XTEAM)'
+      AND d.document_code !~ '^TTE[MWX](?:SINGLES|DOUBLES|TEAM)-+U[0-9]{2}'
+)
+SELECT
+    e.source_event_id::bigint AS event_id,
+    e.event_name,
+    e.start_date
+FROM marts_wtt.dim_events AS e
+INNER JOIN senior_events AS s
+    ON e.source_event_id = s.event_id
+LEFT JOIN corrections.event_sponsor AS c
+    ON c.event_id = e.source_event_id
+   AND c.status = 'active'
+WHERE c.table_sponsor IS NULL
+  AND (e.table_sponsor IS NULL OR btrim(e.table_sponsor) = '')
+  AND (e.start_date IS NULL OR e.start_date <= %s)
+ORDER BY e.source_event_id ASC;
+"""
+
+_DB_PENDING_SENIOR_WITH_MART_QUERY = """
+WITH senior_events AS (
+    SELECT DISTINCT d.event_id
+    FROM staging_wtt.stg_match_details AS d
+    WHERE d.document_code ~ '^TTE(?:[MW](?:SINGLES|DOUBLES|TEAM)|XTEAM)'
+      AND d.document_code !~ '^TTE[MWX](?:SINGLES|DOUBLES|TEAM)-+U[0-9]{2}'
+    UNION
+    SELECT DISTINCT e_m.source_event_id AS event_id
+    FROM marts_wtt.fct_senior_singles_matches AS f
+    INNER JOIN marts_wtt.dim_events AS e_m
+        ON e_m.event_sk = f.event_sk
+)
+SELECT
+    e.source_event_id::bigint AS event_id,
+    e.event_name,
+    e.start_date
+FROM marts_wtt.dim_events AS e
+INNER JOIN senior_events AS s
+    ON e.source_event_id = s.event_id
+LEFT JOIN corrections.event_sponsor AS c
+    ON c.event_id = e.source_event_id
+   AND c.status = 'active'
+WHERE c.table_sponsor IS NULL
+  AND (e.table_sponsor IS NULL OR btrim(e.table_sponsor) = '')
+  AND (e.start_date IS NULL OR e.start_date <= %s)
+ORDER BY e.source_event_id ASC;
+"""
+
+
+def fetch_pending_events_from_db(
+    conn: Connection[Any],
+    *,
+    event_ids: Sequence[int] | None = None,
+    limit: int | None = None,
+    today: date | None = None,
+) -> list[PendingEvent] | None:
+    """Query pending senior WTT events missing ``table_sponsor`` from Postgres.
+
+    Returns ``None`` when ``marts_wtt.dim_events``, ``corrections.event_sponsor``,
+    or (when ``event_ids`` is omitted) ``staging_wtt.stg_match_details`` has not
+    been created yet.
+    """
+    if not (
+        _regclass_exists(conn, "marts_wtt.dim_events")
+        and _regclass_exists(conn, "corrections.event_sponsor")
+    ):
+        return None
+
+    if event_ids is not None:
+        rows = conn.execute(
+            """
+            SELECT
+                e.source_event_id::bigint AS event_id,
+                e.event_name,
+                e.start_date
+            FROM marts_wtt.dim_events AS e
+            WHERE e.source_event_id = ANY(%s)
+            ORDER BY e.source_event_id ASC;
+            """,
+            (list(event_ids),),
+        ).fetchall()
+    else:
+        if not _regclass_exists(conn, "staging_wtt.stg_match_details"):
+            return None
+        has_mart = _regclass_exists(conn, "marts_wtt.fct_senior_singles_matches")
+        query = (
+            _DB_PENDING_SENIOR_WITH_MART_QUERY if has_mart else _DB_PENDING_SENIOR_QUERY
+        )
+        reference_day = today or date.today()
+        rows = conn.execute(query, (reference_day,)).fetchall()
+
+    selected: list[PendingEvent] = []
+    for row in rows:
+        event_id = int(row["event_id"])
+        event_name = str(row["event_name"] or "").strip()
+        if not event_name:
+            logger.warning("Skipping event_id=%d: blank event_name", event_id)
+            continue
+        selected.append(
+            PendingEvent(
+                event_id=event_id,
+                event_name=event_name,
+                start_date=row["start_date"],
+            )
+        )
+
+    if limit is not None:
+        return selected[:limit]
+    return selected
+
+
+def _qualifying_identifications(
     outcomes: Sequence[EventIdentificationOutcome],
     *,
     min_confidence: ConfidenceLevel = "high",
-) -> tuple[list[dict[str, str]], int]:
-    """Apply qualifying identifications without overwriting existing table sponsors."""
+) -> dict[int, str]:
     min_rank = CONFIDENCE_RANK[min_confidence]
     qualifying: dict[int, str] = {}
     for outcome in outcomes:
@@ -715,6 +873,17 @@ def apply_identifications(
         if CONFIDENCE_RANK.get(outcome.confidence or "", -1) < min_rank:
             continue
         qualifying[outcome.event_id] = outcome.manufacturer
+    return qualifying
+
+
+def apply_identifications(
+    rows: Sequence[Mapping[str, str]],
+    outcomes: Sequence[EventIdentificationOutcome],
+    *,
+    min_confidence: ConfidenceLevel = "high",
+) -> tuple[list[dict[str, str]], int]:
+    """Apply qualifying identifications without overwriting existing table sponsors."""
+    qualifying = _qualifying_identifications(outcomes, min_confidence=min_confidence)
 
     updated_rows: list[dict[str, str]] = []
     updated_count = 0
@@ -736,6 +905,87 @@ def apply_identifications(
         updated_rows.append(copy_row)
 
     return updated_rows, updated_count
+
+
+def apply_identifications_to_db(
+    conn: Connection[Any],
+    outcomes: Sequence[EventIdentificationOutcome],
+    *,
+    min_confidence: ConfidenceLevel = "high",
+    dry_run: bool = False,
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> tuple[int, bool]:
+    """Persist qualifying identifications into ``corrections.event_sponsor``.
+
+    Preserves existing ``ball_sponsor`` and ``note`` values and never overwrites
+    a non-null ``table_sponsor``.
+    """
+    qualifying = _qualifying_identifications(outcomes, min_confidence=min_confidence)
+    if not qualifying:
+        return 0, False
+
+    if dry_run:
+        rows = conn.execute(
+            """
+            SELECT event_id, table_sponsor
+            FROM corrections.event_sponsor
+            WHERE status = 'active'
+              AND event_id = ANY(%s);
+            """,
+            (list(qualifying),),
+        ).fetchall()
+        existing_by_id = {int(r["event_id"]): r["table_sponsor"] for r in rows}
+        would_update = 0
+        for event_id in sorted(qualifying):
+            existing_table = existing_by_id.get(event_id)
+            if existing_table is not None:
+                logger.info(
+                    "Preserving existing table_sponsor=%r for event_id=%d",
+                    existing_table,
+                    event_id,
+                )
+            else:
+                would_update += 1
+        return would_update, False
+
+    updated_count = 0
+    with conn.transaction():
+        for event_id, manufacturer in sorted(qualifying.items()):
+            existing = conn.execute(
+                """
+                SELECT ball_sponsor, table_sponsor, note
+                FROM corrections.event_sponsor
+                WHERE status = 'active'
+                  AND event_id = %s
+                FOR UPDATE;
+                """,
+                (event_id,),
+            ).fetchone()
+            if existing is not None and existing["table_sponsor"] is not None:
+                logger.info(
+                    "Preserving existing table_sponsor=%r for event_id=%d",
+                    existing["table_sponsor"],
+                    event_id,
+                )
+                continue
+            save_correction(
+                conn,
+                "event_sponsor",
+                {
+                    "event_id": event_id,
+                    "ball_sponsor": existing["ball_sponsor"] if existing else None,
+                    "table_sponsor": manufacturer,
+                    "table_sponsor_source": AUTO_SOURCE_TAG,
+                    "note": existing["note"] if existing else None,
+                },
+                auto_export=False,
+            )
+            updated_count += 1
+
+    if updated_count > 0:
+        export_snapshot(conn, snapshot_path=snapshot_path)
+        return updated_count, True
+    return 0, False
 
 
 def write_manual_sponsors_csv_atomic(
@@ -819,7 +1069,9 @@ def _format_outcome_lines(outcome: EventIdentificationOutcome) -> list[str]:
 
 def identify_missing_sponsors(
     *,
-    csv_path: Path = DEFAULT_CSV_PATH,
+    csv_path: Path | None = None,
+    conn: Connection[Any] | None = None,
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
     api_key: str,
     model: str = DEFAULT_GEMINI_MODEL,
     event_ids: Sequence[int] | None = None,
@@ -838,14 +1090,55 @@ def identify_missing_sponsors(
     extract_fn: Callable[..., list[Path]] = extract_frames,
     identify_fn: Callable[..., TableIdentification] = identify_table_manufacturer,
 ) -> IdentifyRunSummary:
-    """Run the full YouTube -> frames -> Gemini Vision backfill on ``csv_path``."""
-    rows = read_manual_sponsors_csv(csv_path)
-    pending = select_pending_events(
-        rows,
-        event_ids=event_ids,
-        limit=limit,
-        today=today,
-    )
+    """Run YouTube -> frames -> Gemini Vision backfill into Postgres or CSV."""
+    if csv_path is not None and conn is not None:
+        raise ValueError("Pass either csv_path or conn, not both")
+
+    csv_rows: list[dict[str, str]] = []
+    if csv_path is not None:
+        csv_rows = read_manual_sponsors_csv(csv_path)
+        pending = select_pending_events(
+            csv_rows,
+            event_ids=event_ids,
+            limit=limit,
+            today=today,
+        )
+    else:
+        if conn is not None:
+            db_pending = fetch_pending_events_from_db(
+                conn,
+                event_ids=event_ids,
+                limit=limit,
+                today=today,
+            )
+        else:
+            with get_connection() as managed_conn:
+                db_pending = fetch_pending_events_from_db(
+                    managed_conn,
+                    event_ids=event_ids,
+                    limit=limit,
+                    today=today,
+                )
+        if db_pending is None:
+            logger.warning(
+                "Skipping event sponsor identification: required warehouse or "
+                "corrections tables do not exist yet."
+            )
+            if show_progress:
+                print(  # noqa: T201
+                    "Skipped: marts_wtt.dim_events, staging_wtt.stg_match_details, "
+                    "or corrections.event_sponsor not built yet."
+                )
+            return IdentifyRunSummary(
+                csv_path=None,
+                candidates=0,
+                updated=0,
+                skipped=0,
+                errors=0,
+                wrote_file=False,
+                outcomes=(),
+            )
+        pending = db_pending
 
     if show_progress:
         if not pending:
@@ -964,15 +1257,33 @@ def identify_missing_sponsors(
             for line in _format_outcome_lines(outcome):
                 tqdm.write(line)
 
-    updated_rows, updated_count = apply_identifications(
-        rows,
-        outcomes,
-        min_confidence=min_confidence,
-    )
     wrote_file = False
-    if updated_count > 0 and not dry_run:
-        write_manual_sponsors_csv_atomic(csv_path, updated_rows)
-        wrote_file = True
+    if csv_path is not None:
+        updated_rows, updated_count = apply_identifications(
+            csv_rows,
+            outcomes,
+            min_confidence=min_confidence,
+        )
+        if updated_count > 0 and not dry_run:
+            write_manual_sponsors_csv_atomic(csv_path, updated_rows)
+            wrote_file = True
+    elif conn is not None:
+        updated_count, wrote_file = apply_identifications_to_db(
+            conn,
+            outcomes,
+            min_confidence=min_confidence,
+            dry_run=dry_run,
+            snapshot_path=snapshot_path,
+        )
+    else:
+        with get_connection() as managed_conn:
+            updated_count, wrote_file = apply_identifications_to_db(
+                managed_conn,
+                outcomes,
+                min_confidence=min_confidence,
+                dry_run=dry_run,
+                snapshot_path=snapshot_path,
+            )
 
     errors = sum(1 for o in outcomes if o.status == "error")
     skipped = len(outcomes) - updated_count - errors
@@ -1003,16 +1314,20 @@ def _parse_event_ids(raw_values: Sequence[str] | None) -> list[int] | None:
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Identify missing table_sponsor values in "
-            "dbt/seeds/event_sponsors_manual.csv using YouTube frames "
-            "(yt-dlp + ffmpeg) and the Gemini Vision API."
+            "Identify missing table_sponsor values into PostgreSQL "
+            "corrections.event_sponsor (or a legacy CSV via --csv) using "
+            "YouTube frames (yt-dlp + ffmpeg) and the Gemini Vision API."
         )
     )
     parser.add_argument(
         "--csv",
         type=Path,
-        default=DEFAULT_CSV_PATH,
-        help=f"Target manual sponsors CSV path (default: {DEFAULT_CSV_PATH})",
+        default=None,
+        help=(
+            "Optional legacy manual sponsors CSV path; omit to read/write "
+            "PostgreSQL corrections.event_sponsor "
+            f"(legacy default: {DEFAULT_CSV_PATH})."
+        ),
     )
     parser.add_argument(
         "--event-ids",
@@ -1053,7 +1368,10 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Run search, frame extraction, and Gemini without modifying the CSV.",
+        help=(
+            "Run search, frame extraction, and Gemini without modifying "
+            "Postgres or CSV."
+        ),
     )
     parser.add_argument(
         "--save-frames",
@@ -1114,8 +1432,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         show_progress=True,
     )
 
-    mode_note = " (dry-run; CSV not modified)" if args.dry_run else ""
-    wrote_note = f" -> wrote {summary.csv_path}" if summary.wrote_file else ""
+    if summary.csv_path is not None:
+        mode_note = " (dry-run; CSV not modified)" if args.dry_run else ""
+        wrote_note = f" -> wrote {summary.csv_path}" if summary.wrote_file else ""
+    else:
+        mode_note = " (dry-run; database not modified)" if args.dry_run else ""
+        wrote_note = (
+            " -> saved to corrections.event_sponsor" if summary.wrote_file else ""
+        )
     print(  # noqa: T201
         f"Finished {summary.candidates} event(s): "
         f"{summary.updated} updated, {summary.skipped} skipped, "

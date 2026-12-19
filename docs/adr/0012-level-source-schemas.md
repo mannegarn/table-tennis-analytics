@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (November 2026). Supersedes ADR 0007. Extended by ADR 0015 (adds `analytics`), ADR 0016, ADR 0017, ADR 0018, and ADR 0019 (adds bare `intermediate` for `models/intermediate/core/`).
+Accepted (November 2026). Supersedes ADR 0007. Extended by ADR 0015 (adds `analytics`), ADR 0016, ADR 0017, ADR 0018, ADR 0019 (adds bare `intermediate` for `models/intermediate/core/`), and ADR 0020 (adds migration-owned `corrections` and dbt `staging_corrections`).
 
 ## Context
 
@@ -35,11 +35,17 @@ source second), with no bare `ingest` schema (a bare `analytics` schema was late
 3. **Database-wide migration ledger (`public.schema_version`)**: One linear numbered
    migration sequence (`db/migrations/`) governs the whole database, so its ledger
    lives in `public.schema_version` rather than under any source schema.
-4. **dbt schemas (`staging_<source>`, `intermediate_<source>`, `intermediate`, `marts_<source>`, `marts`,
-   `seeds`)**: Every dbt model sets `+schema` and a custom `generate_schema_name` macro
-   writes directly to those schema names. Cross-source core models live in bare `intermediate`
-   (`models/intermediate/core/`, added in ADR 0019) and bare `marts` (`models/marts/core/`). The
-   dbt profile default target schema is `dbt_default`, which must remain empty so an
+4. **Manual corrections (`corrections`)**: Added in ADR 0020 as a migration-owned
+   PostgreSQL schema holding typed manual overrides, warning dismissals, and the
+   append-only `change_log`.
+5. **dbt schemas (`staging_<source>`, `staging_corrections`, `intermediate_<source>`,
+   `intermediate`, `marts_<source>`, `marts`, `seeds`)**: Every dbt model sets
+   `+schema` and a custom `generate_schema_name` macro writes directly to those schema
+   names. Active `corrections.*` rows are exposed as views in `staging_corrections`
+   (`models/staging/corrections/`, added in ADR 0020), while `seeds` holds only static
+   reference lookup CSVs. Cross-source core models live in bare `intermediate`
+   (`models/intermediate/core/`, added in ADR 0019) and bare `marts` (`models/marts/core/`).
+   The dbt profile default target schema is `dbt_default`, which must remain empty so an
    unconfigured model is immediately caught.
 
 ## Consequences

@@ -22,6 +22,8 @@ EVENT_IDS ?=
 PLAYER_IDS ?=
 INCLUDE_UNMATCHED ?=
 FETCH_MISSING ?=
+APPLY ?=
+FORCE ?=
 SELECT ?=
 TEST_DATABASE_NAME ?= tt_stats_test
 TT_LIVE_API_TESTS := $(or $(_CLI_OR_ENV_LIVE_API),0)
@@ -48,12 +50,25 @@ define require
 @test -n "$($(1))" || { printf '%s is empty; set it in .env or pass it on the command line\n' '$(1)' >&2; exit 1; }
 endef
 
+# Promote non-ITTF player_profile overrides onto newly resolved canonical keys;
+# if any row was promoted, refresh the player identity/dimension marts and
+# mart_metadata immediately with --no-write-json (preserving Pass 1's full
+# run_results.json and manifest.json for health-report and review-ui).
+define sync_profile_keys_and_refresh
+	@uv run tt-corrections-sync-profile-keys --exit-code-promoted; sync_rc=$$?; \
+	if [ "$$sync_rc" -eq 10 ]; then \
+		uv run dbt build --no-write-json --project-dir dbt --profiles-dir dbt --select "wtt__dim_players int_player_identity *__dim_players dim_players mart_metadata" --indirect-selection=cautious; \
+	elif [ "$$sync_rc" -ne 0 ]; then \
+		exit "$$sync_rc"; \
+	fi
+endef
+
 .DEFAULT_GOAL := help
 
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ittf-players-seed player-profile-overrides-sync player-identity-review player-identity-apply update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -262,14 +277,29 @@ collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen + T
 ittf-players-seed: ## Seed ingest_ittf.ittf_player_profiles from data/20260615_master_players.csv
 	uv run tt-ittf-players-seed
 
-player-profile-overrides-sync: ## Sync players missing hand/grip/style into dbt/seeds/player_profile_overrides.csv
-	uv run tt-player-profile-overrides-sync
-
 player-identity-review: ## Write flagged player pairs (set INCLUDE_UNMATCHED=1 for all unmatched anchors) to logs/player_identity_review.csv
 	uv run tt-player-identity-review $(if $(filter 1 true yes,$(INCLUDE_UNMATCHED)),--include-unmatched)
 
 player-identity-apply: ## Apply decisions/manual_ittf_id from review CSV into overrides (set FETCH_MISSING=1 to fetch missing WTT IDs)
 	uv run tt-player-identity-apply $(if $(filter 1 true yes,$(FETCH_MISSING)),--fetch-missing)
+
+corrections-export: ## Export corrections.* tables and change_log to data/corrections/snapshot.json
+	uv run tt-corrections-export $(if $(filter 1 true yes,$(FORCE)),--force)
+
+corrections-restore: ## Restore corrections.* tables from data/corrections/snapshot.json (FORCE=1 to replace non-empty tables)
+	uv run tt-corrections-restore $(if $(filter 1 true yes,$(FORCE)),--force)
+
+corrections-guard: ## Verify corrections.* is not empty/behind when data/corrections/snapshot.json has rows
+	uv run tt-corrections-guard
+
+corrections-import-seeds: ## Import the 8 override CSVs into corrections.* (dry-run by default; set APPLY=1 to write)
+	uv run tt-corrections-import-seeds $(if $(filter 1 true yes,$(APPLY)),--apply)
+
+corrections-sync-profile-keys: ## Promote active non-ITTF corrections.player_profile rows onto resolved canonical keys
+	uv run tt-corrections-sync-profile-keys
+
+review-ui: ## Start the local-only corrections UI at http://127.0.0.1:8505
+	uv run tt-review-ui
 
 update-summary: ## Generate docs/data-summary.md from the PostgreSQL database
 	uv run tt-update-summary
@@ -302,27 +332,25 @@ dbt-debug: ## Verify dbt can reach the warehouse
 event-sponsors-identify: ## Identify missing table_sponsor values via YouTube + Gemini Vision (optional: EVENT_IDS="1 2" LIMIT=N)
 	uv run tt-event-sponsors-identify $(strip $(ARGS_events) $(ARGS_limit))
 
-event-sponsors-sync: ## Sync senior match-detail events into dbt/seeds/event_sponsors_manual.csv (preserves manual edits)
-	uv run tt-event-sponsors-sync
-
-event-sponsors-refresh: ## Refresh event models, sync new senior events into event_sponsors_manual.csv, and identify missing table sponsors
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select +wtt__dim_events stg_match_details
-	uv run tt-event-sponsors-sync
+event-sponsors-refresh: ## Refresh event models and identify missing table sponsors into corrections.event_sponsor
+	uv run tt-corrections-guard
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "+wtt__dim_events stg_match_details"
 	uv run tt-event-sponsors-identify $(strip $(ARGS_events) $(ARGS_limit))
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "int_event_equipment_sponsors wtt__dim_events" --indirect-selection=cautious
 
 dbt-build: ## Seed, build and test ALL dbt models across all sources into unified marts (optional: SELECT=model+)
+	uv run tt-corrections-guard
 	@rc=0; \
-	if [ -z "$(SELECT)" ] && [ -f logs/player_identity_review.csv ]; then \
-		uv run tt-player-identity-apply || printf 'Warning: skipped applying logs/player_identity_review.csv (see error above)\n' >&2; \
-	fi; \
 	uv run dbt build --project-dir dbt --profiles-dir dbt $(ARGS_select) || rc=$$?; \
-	if [ "$$rc" -eq 0 ]; then \
-		uv run tt-event-sponsors-sync || rc=$$?; \
-		if [ "$$rc" -eq 0 ] && [ -z "$(SELECT)" ]; then \
-			uv run tt-player-profile-overrides-sync || rc=$$?; \
-			if [ "$$rc" -eq 0 ]; then \
-				uv run tt-player-identity-review --include-unmatched || printf 'Warning: failed to refresh logs/player_identity_review.csv\n' >&2; \
-			fi; \
+	if [ "$$rc" -eq 0 ] && [ -z "$(SELECT)" ]; then \
+		uv run tt-corrections-sync-profile-keys --exit-code-promoted; sync_rc=$$?; \
+		if [ "$$sync_rc" -eq 10 ]; then \
+			uv run dbt build --no-write-json --project-dir dbt --profiles-dir dbt --select "wtt__dim_players int_player_identity *__dim_players dim_players mart_metadata" --indirect-selection=cautious || rc=$$?; \
+		elif [ "$$sync_rc" -ne 0 ]; then \
+			rc=$$sync_rc; \
+		fi; \
+		if [ "$$rc" -eq 0 ]; then \
+			uv run tt-player-identity-review --include-unmatched || printf 'Warning: failed to refresh logs/player_identity_review.csv\n' >&2; \
 		fi; \
 	fi; \
 	if [ -z "$(SELECT)" ] || [ "$$rc" -ne 0 ]; then \
@@ -333,23 +361,27 @@ dbt-build: ## Seed, build and test ALL dbt models across all sources into unifie
 dbt-run: dbt-build ## Alias for dbt-build
 
 dbt-wtt: ## Seed, build and test WTT/ITTF models, shared player identity, and downstream league/unified marts
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds +path:models/marts/wtt +path:models/marts/ittf int_player_identity+ path:models/marts/core"
-	uv run tt-event-sponsors-sync
-	uv run tt-player-profile-overrides-sync
+	uv run tt-corrections-guard
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections +path:models/marts/wtt +path:models/marts/ittf int_player_identity+ path:models/marts/core"
+	$(sync_profile_keys_and_refresh)
 
 dbt-ttbl: ## Seed, build and test TTBL models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/ttbl+"
-	uv run tt-player-profile-overrides-sync
+	uv run tt-corrections-guard
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/ttbl+"
+	$(sync_profile_keys_and_refresh)
 
 dbt-ttbl-damen: ## Seed, build and test TTBL Damen models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/ttbl_damen+"
-	uv run tt-player-profile-overrides-sync
+	uv run tt-corrections-guard
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/ttbl_damen+"
+	$(sync_profile_keys_and_refresh)
 
 dbt-tleague: ## Seed, build and test T.League models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/tleague+"
-	uv run tt-player-profile-overrides-sync
+	uv run tt-corrections-guard
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/tleague+"
+	$(sync_profile_keys_and_refresh)
 
 dbt-test: ## Run dbt data tests (optional: SELECT=model+)
+	uv run tt-corrections-guard
 	uv run dbt test --project-dir dbt --profiles-dir dbt $(ARGS_select)
 
 dbt-clean: ## Remove dbt compiled artifacts and logs (dbt/target, dbt/logs)
@@ -404,4 +436,6 @@ web-run: ## Run the web demo locally (http://localhost:5173)
 	@test -f web/public/data/leaderboard.json || { echo "missing web/public/data/; run: make web-data" >&2; exit 1; }
 	cd web && npm run dev
 
-refresh-all: collect-all dbt-build glicko-run app-refresh web-data ## Run full data refresh (collect-all -> dbt-build -> glicko-run -> app-refresh -> web-data)
+rebuild-all: dbt-build glicko-run app-refresh web-data ## Rebuild marts, ratings, and website data without running collectors
+
+refresh-all: collect-all rebuild-all ## Run full data refresh (collect-all -> dbt-build -> glicko-run -> app-refresh -> web-data)

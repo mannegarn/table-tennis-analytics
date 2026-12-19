@@ -1,11 +1,17 @@
 {% test senior_singles_suspected_defaults(
     model,
+    source_system,
     games_model,
     staging_rubbers_model,
     tie_id_column,
     walkover_marker_column=none,
     extra_staging_columns=none
 ) %}
+    {%- if not source_system or source_system is not string -%}
+        {{ exceptions.raise_compiler_error(
+            "senior_singles_suspected_defaults requires a non-empty source_system."
+        ) }}
+    {%- endif -%}
     {%- if not games_model or games_model is not string -%}
         {{ exceptions.raise_compiler_error(
             "senior_singles_suspected_defaults requires a non-empty games_model."
@@ -74,6 +80,14 @@ left join consecutive_bagels as cb
     on s.rubber_id = cb.rubber_id
 where
     s.result_type = 'played'
+    and not exists (
+        select 1
+        from {{ ref('review_dismissals') }} as d
+        where
+            d.check_name = 'senior_singles_suspected_defaults'
+            and d.source_system = '{{ source_system }}'
+            and d.item_key = s.rubber_id::text
+    )
     {%- if walkover_marker_column is not none %}
     and (
         cb.rubber_id is not null

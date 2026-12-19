@@ -25,6 +25,8 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_ttbl",
     "ingest_ttbl_damen",
     "ingest_tleague",
+    "corrections",
+    "staging_corrections",
     "staging_wtt",
     "staging_ittf",
     "staging_ttbl",

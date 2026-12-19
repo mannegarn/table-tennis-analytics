@@ -56,8 +56,20 @@ ANALYTICS_TABLES = (
     "analytics.glicko_run_metadata",
 )
 
+CORRECTIONS_TABLES = (
+    "corrections.player_identity",
+    "corrections.player_profile",
+    "corrections.event_sponsor",
+    "corrections.league_match_score",
+    "corrections.wtt_match_score",
+    "corrections.wtt_match_format",
+    "corrections.dismissal",
+    "corrections.change_log",
+)
+
 TRUNCATE_SQL = (
-    f"TRUNCATE {', '.join((*INGEST_TABLES, *ANALYTICS_TABLES))} "
+    "TRUNCATE "
+    f"{', '.join((*INGEST_TABLES, *ANALYTICS_TABLES, *CORRECTIONS_TABLES))} "
     "RESTART IDENTITY CASCADE;"
 )
 

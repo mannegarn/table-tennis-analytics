@@ -1,0 +1,1979 @@
+"""Step 6 score, format, event sponsor, and warning dismissal actions.
+
+Validates every write against PostgreSQL CHECK constraints and dbt test rules
+(``match_score_overrides_valid``, ``wtt_match_score``, ``wtt_match_format``,
+``event_sponsor``, and score ``dismissal`` rows) using dynamically discovered
+dbt metadata so future leagues plug in without code changes. Exact birth dates
+are never touched or logged here.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import psycopg
+from psycopg import Connection, sql
+
+from tt_stats.core.logging_config import get_logger
+from tt_stats.corrections.repository import (
+    get_correction,
+    list_corrections,
+    reactivate_correction,
+    revert_correction,
+    save_correction,
+)
+from tt_stats.corrections.schema import DEFAULT_SNAPSHOT_PATH, CorrectionError
+from tt_stats.review_ui.data import (
+    DiscoveredLeagueScoreConfig,
+    ReviewMetadata,
+    _regclass_exists,
+)
+from tt_stats.review_ui.identity_actions import (
+    IdentityActionResult,
+    redo_step5_correction,
+    undo_step5_correction,
+)
+from tt_stats.review_ui.profile_actions import redo_player_profile_correction
+
+logger = get_logger(__name__)
+
+_READONLY_TIMEOUT_MS = "15000ms"
+_MAX_INT16 = 32_767
+_MAX_INT32 = 2_147_483_647
+_MAX_INT64 = 9_223_372_036_854_775_807
+_SAFE_IDENT_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+_OVERRIDE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+_CONTROL_CHAR_RE = re.compile(r"[\r\n\t]")
+_UNSAFE_SQL_EXPR_RE = re.compile(r"(;|--|/\*|\*/|\$\$)")
+_OVERALL_SCORE_RE = re.compile(r"^[0-9]+-[0-9]+$")
+_WTT_OVERALL_SCORE_RE = re.compile(r"^[0-9]+-[0-9]+(?: (?:WO|INJ|RET|DSQ|DNS))?$")
+_WTT_DEFAULT_SUFFIX_RE = re.compile(r" (?:WO|INJ|RET|DSQ|DNS)$")
+_GAME_TOKEN_RE = re.compile(r"^[0-9]+-[0-9]+$")
+_DISALLOWED_LEAGUES = frozenset({"wtt", "ittf", "none"})
+
+VALID_RESULT_CODES: tuple[str, ...] = (
+    "PLAYED",
+    "DRAW",
+    "WO",
+    "INJ",
+    "RET",
+    "DSQ",
+    "DNS",
+    "NO_SCORE",
+)
+LEAGUE_RESULT_CODES: tuple[str, ...] = (
+    "PLAYED",
+    "WO",
+    "RET",
+    "INJ",
+    "DSQ",
+    "DNS",
+)
+DEFAULT_RESULT_CODES: frozenset[str] = frozenset({"WO", "INJ", "RET", "DSQ", "DNS"})
+VALID_DISCIPLINES: tuple[str, ...] = ("singles", "doubles", "mixed_doubles")
+VALID_ROUND_CODES: tuple[str, ...] = (
+    "GROUP",
+    "QUAL",
+    "R128",
+    "R64",
+    "R32",
+    "R16",
+    "QF",
+    "SF",
+    "BRONZE",
+    "F",
+    "CONSOLATION",
+    "PLACEMENT",
+)
+MATCH_FORMAT_SPECS: Mapping[str, tuple[int | None, int | None]] = {
+    "best_of_3": (3, None),
+    "best_of_5": (5, None),
+    "best_of_7": (7, None),
+    "fixed_3_games": (None, 3),
+    "fixed_4_games": (None, 4),
+}
+VALID_SCORING_RULES: tuple[str, ...] = ("games_won", "points_won")
+VALID_SPONSOR_SOURCES: frozenset[str] = frozenset({"manual", "gemini_youtube"})
+SUSPECTED_DEFAULTS_CHECK = "senior_singles_suspected_defaults"
+NON_STANDARD_SCORES_CHECK = "non_standard_set_scores"
+
+EDITABLE_TABLES: frozenset[str] = frozenset(
+    {
+        "player_identity",
+        "player_profile",
+        "dismissal",
+        "event_sponsor",
+        "league_match_score",
+        "wtt_match_score",
+        "wtt_match_format",
+    }
+)
+
+
+def _clean(raw: Any) -> str:
+    if raw is None:
+        return ""
+    return str(raw).strip()
+
+
+def _has_control_chars(value: str) -> bool:
+    return bool(_CONTROL_CHAR_RE.search(value))
+
+
+def _parse_pos_int(
+    raw: Any,
+    field_name: str,
+    *,
+    max_val: int = _MAX_INT32,
+) -> tuple[int | None, str | None]:
+    text = _clean(raw)
+    if not text:
+        return None, None
+    if not text.isdigit():
+        return None, f"{field_name} must be a positive integer."
+    val = int(text)
+    if val <= 0 or val > max_val:
+        return None, f"{field_name} must be between 1 and {max_val}."
+    return val, None
+
+
+def _parse_score_pair_int16(
+    pair: str,
+    field_name: str,
+) -> tuple[tuple[int, int] | None, str | None]:
+    left, right = pair.split("-", 1)
+    a, b = int(left), int(right)
+    if a > _MAX_INT16 or b > _MAX_INT16:
+        return None, f"{field_name} values must be <= {_MAX_INT16} (got {pair!r})."
+    return (a, b), None
+
+
+def _is_standard_11pt_set(p1: int, p2: int) -> bool:
+    hi = max(p1, p2)
+    diff = abs(p1 - p2)
+    return hi >= 11 and diff >= 2 and (hi == 11 or diff == 2)
+
+
+def _parse_optional_bool(raw: Any) -> tuple[bool | None, str | None]:
+    text = _clean(raw).lower()
+    if not text or text in {"any", "both", "null"}:
+        return None, None
+    if text in {"true", "1", "yes", "team"}:
+        return True, None
+    if text in {"false", "0", "no", "standalone"}:
+        return False, None
+    return None, f"Invalid boolean value {raw!r} for is_team_rubber."
+
+
+def normalize_game_scores(
+    raw: Any,
+    *,
+    allow_omit: bool,
+) -> tuple[str | None, str | None]:
+    """Normalize comma-separated ``p1-p2`` game scores (or ``OMIT`` for leagues)."""
+    text = _clean(raw)
+    if not text:
+        return None, None
+    if _has_control_chars(text):
+        return None, "results_game_scores cannot contain tabs or line breaks."
+    if allow_omit and text.upper() == "OMIT":
+        return "OMIT", None
+    tokens = [part.strip() for part in text.split(",")]
+    if not tokens or any(not _GAME_TOKEN_RE.match(tok) for tok in tokens):
+        hint = " (or OMIT)" if allow_omit else ""
+        return (
+            None,
+            f"results_game_scores must be comma-separated scores like "
+            f"'11-7,11-8,11-5'{hint}.",
+        )
+    for tok in tokens:
+        _, bound_err = _parse_score_pair_int16(tok, "results_game_scores")
+        if bound_err:
+            return None, bound_err
+    return ",".join(tokens), None
+
+
+def _derived_games_warning(
+    overall_scores: str | None,
+    game_scores: str | None,
+) -> str | None:
+    """Warn if non-default ``overall_scores`` disagrees with ``results_game_scores``."""
+    if not overall_scores or not game_scores or game_scores == "OMIT":
+        return None
+    if _WTT_DEFAULT_SUFFIX_RE.search(overall_scores):
+        return None
+    base = overall_scores.split(" ", 1)[0]
+    if not _OVERALL_SCORE_RE.match(base):
+        return None
+    p1_ov, p2_ov = (int(x) for x in base.split("-", 1))
+    g1 = 0
+    g2 = 0
+    for tok in game_scores.split(","):
+        a, b = (int(x) for x in tok.split("-", 1))
+        if a == 0 and b == 0:
+            continue
+        if a > b:
+            g1 += 1
+        elif b > a:
+            g2 += 1
+    if (g1, g2) != (p1_ov, p2_ov):
+        return (
+            f"Note: overall_scores ({overall_scores}) differs from derived game "
+            f"winners ({g1}-{g2}) in results_game_scores."
+        )
+    return None
+
+
+def _readonly_one(
+    conn: Connection[Any],
+    query: str | sql.Composed,
+    params: tuple[Any, ...] = (),
+) -> dict[str, Any] | None:
+    with conn.transaction():
+        conn.execute("SET TRANSACTION READ ONLY;")
+        conn.execute(
+            sql.SQL("SET LOCAL statement_timeout = {};").format(
+                sql.Literal(_READONLY_TIMEOUT_MS)
+            )
+        )
+        conn.execute("SET LOCAL jit = off;")
+        row = conn.execute(query, params).fetchone()
+    return dict(row) if row is not None else None
+
+
+def _find_league_config(
+    metadata: ReviewMetadata,
+    source_system: str,
+) -> DiscoveredLeagueScoreConfig | None:
+    for cfg in metadata.league_score_configs:
+        if cfg.league == source_system:
+            return cfg
+    return None
+
+
+def _fetch_staging_rubber(
+    conn: Connection[Any],
+    cfg: DiscoveredLeagueScoreConfig,
+    match_key: str,
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Read one rubber from a dynamically discovered ``stg_<league>__rubbers`` table."""
+    if not (
+        _SAFE_IDENT_RE.match(cfg.staging_schema)
+        and _SAFE_IDENT_RE.match(cfg.staging_rubbers_model)
+        and _SAFE_IDENT_RE.match(cfg.tie_id_column)
+        and _SAFE_IDENT_RE.match(cfg.rubber_ordinal_column)
+    ):
+        return (
+            None,
+            f"Invalid discovered staging identifiers for league {cfg.league!r}.",
+        )
+    qualified = f"{cfg.staging_schema}.{cfg.staging_rubbers_model}"
+    if not _regclass_exists(conn, qualified):
+        return (
+            None,
+            f"Staging table {qualified} is not built yet. Run 'make dbt-build' first.",
+        )
+
+    default_rc_sql = cfg.default_result_code_sql.strip() or "'PLAYED'"
+    if _UNSAFE_SQL_EXPR_RE.search(default_rc_sql):
+        return (
+            None,
+            f"Unsafe default_result_code_sql in manifest.json for {cfg.league!r}.",
+        )
+
+    try:
+        with conn.transaction():
+            conn.execute("SET TRANSACTION READ ONLY;")
+            conn.execute(
+                sql.SQL("SET LOCAL statement_timeout = {};").format(
+                    sql.Literal(_READONLY_TIMEOUT_MS)
+                )
+            )
+            conn.execute("SET LOCAL jit = off;")
+            cols_rows = conn.execute(
+                """
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = %s AND table_name = %s;
+                """,
+                (cfg.staging_schema, cfg.staging_rubbers_model),
+            ).fetchall()
+            avail = {str(r["column_name"]) for r in cols_rows}
+            required = {
+                "rubber_id",
+                "discipline",
+                "game_state",
+                "home_player_1_id",
+                "away_player_1_id",
+                cfg.tie_id_column,
+                cfg.rubber_ordinal_column,
+            }
+            if not required <= avail:
+                return (
+                    None,
+                    f"Staging table {qualified} is missing required columns; "
+                    "run 'make dbt-build' first.",
+                )
+
+            query = sql.SQL(
+                """
+                SELECT
+                    r.rubber_id::text AS rubber_id,
+                    r.discipline::text AS discipline,
+                    r.game_state::text AS game_state,
+                    r.home_player_1_id,
+                    r.away_player_1_id,
+                    r.{tie_col}::text AS stg_tie_id,
+                    r.{ord_col} AS stg_rubber_ordinal,
+                    UPPER(({default_rc_expr})::text) AS upstream_default_result_code
+                FROM {tbl} AS r
+                WHERE r.rubber_id::text = %s
+                LIMIT 1;
+                """
+            ).format(
+                tie_col=sql.Identifier(cfg.tie_id_column),
+                ord_col=sql.Identifier(cfg.rubber_ordinal_column),
+                default_rc_expr=sql.SQL(default_rc_sql),
+                tbl=sql.Identifier(cfg.staging_schema, cfg.staging_rubbers_model),
+            )
+            row = conn.execute(query, (match_key,)).fetchone()
+    except psycopg.Error as exc:
+        return (
+            None,
+            f"Failed to validate rubber against {qualified}: {type(exc).__name__}.",
+        )
+
+    if row is None:
+        return None, f"Rubber {cfg.league}:{match_key} was not found in {qualified}."
+    return dict(row), None
+
+
+def _wtt_event_exists(conn: Connection[Any], event_id: int) -> bool | None:
+    """Return True/False if ``marts_wtt.dim_events`` exists, else None."""
+    if not _regclass_exists(conn, "marts_wtt.dim_events"):
+        return None
+    row = _readonly_one(
+        conn,
+        "SELECT 1 AS ok FROM marts_wtt.dim_events WHERE source_event_id = %s LIMIT 1;",
+        (event_id,),
+    )
+    return row is not None
+
+
+def _wtt_match_exists(
+    conn: Connection[Any],
+    event_id: int,
+    document_code: str,
+) -> bool | None:
+    """Check whether ``(event_id, document_code)`` exists in WTT tables."""
+    checked_any = False
+    if _regclass_exists(conn, "marts.dim_matches"):
+        checked_any = True
+        row = _readonly_one(
+            conn,
+            """
+            SELECT 1 AS ok
+            FROM marts.dim_matches
+            WHERE source_system = 'wtt'
+              AND source_event_id = %s
+              AND document_code = %s
+            LIMIT 1;
+            """,
+            (str(event_id), document_code),
+        )
+        if row is not None:
+            return True
+    if _regclass_exists(conn, "staging_wtt.stg_match_details"):
+        checked_any = True
+        row = _readonly_one(
+            conn,
+            """
+            SELECT 1 AS ok
+            FROM staging_wtt.stg_match_details
+            WHERE event_id = %s AND document_code = %s
+            LIMIT 1;
+            """,
+            (event_id, document_code),
+        )
+        if row is not None:
+            return True
+    if _regclass_exists(conn, "staging_wtt.stg_team_match_rubbers"):
+        checked_any = True
+        row = _readonly_one(
+            conn,
+            """
+            SELECT 1 AS ok
+            FROM staging_wtt.stg_team_match_rubbers
+            WHERE event_id = %s AND document_code = %s
+            LIMIT 1;
+            """,
+            (event_id, document_code),
+        )
+        if row is not None:
+            return True
+    return False if checked_any else None
+
+
+def _has_active_suspected_default_dismissal(
+    conn: Connection[Any],
+    source_system: str,
+    match_key: str,
+) -> bool:
+    if not _regclass_exists(conn, "corrections.dismissal"):
+        return False
+    row = _readonly_one(
+        conn,
+        """
+        SELECT 1 AS ok
+        FROM corrections.dismissal
+        WHERE status = 'active'
+          AND check_name = %s
+          AND source_system = %s
+          AND item_key = %s
+        LIMIT 1;
+        """,
+        (SUSPECTED_DEFAULTS_CHECK, source_system, match_key),
+    )
+    return row is not None
+
+
+def _has_active_default_league_override(
+    conn: Connection[Any],
+    source_system: str,
+    match_key: str,
+) -> bool:
+    if not _regclass_exists(conn, "corrections.league_match_score"):
+        return False
+    row = _readonly_one(
+        conn,
+        """
+        SELECT 1 AS ok
+        FROM corrections.league_match_score
+        WHERE status = 'active'
+          AND source_system = %s
+          AND match_key = %s
+          AND result_code = ANY(%s)
+        LIMIT 1;
+        """,
+        (source_system, match_key, sorted(DEFAULT_RESULT_CODES)),
+    )
+    return row is not None
+
+
+# ---------------------------------------------------------------------------
+# 1. Event Sponsors (corrections.event_sponsor)
+# ---------------------------------------------------------------------------
+def save_event_sponsor_action(
+    conn: Connection[Any],
+    *,
+    event_id_raw: Any,
+    table_sponsor: str = "",
+    ball_sponsor: str = "",
+    table_sponsor_source: str = "",
+    note: str = "",
+    allow_replace: bool = True,
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> IdentityActionResult:
+    """Validate and save one WTT ``corrections.event_sponsor`` override."""
+    event_id, eid_err = _parse_pos_int(event_id_raw, "event_id")
+    if eid_err or event_id is None:
+        return IdentityActionResult(
+            ok=False, kind="err", message=eid_err or "event_id is required."
+        )
+
+    tbl_sp = _clean(table_sponsor)
+    ball_sp = _clean(ball_sponsor)
+    clean_note = _clean(note)
+    raw_src = _clean(table_sponsor_source).lower()
+
+    if _has_control_chars(tbl_sp) or _has_control_chars(ball_sp):
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message="Sponsor names cannot contain tabs or line breaks.",
+        )
+    if not tbl_sp and not ball_sp:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message="Enter at least one of table_sponsor or ball_sponsor.",
+        )
+    if raw_src and raw_src not in VALID_SPONSOR_SOURCES:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=(
+                f"Invalid table_sponsor_source {raw_src!r} "
+                "(expected 'manual' or 'gemini_youtube')."
+            ),
+        )
+
+    exists = _wtt_event_exists(conn, event_id)
+    if exists is None:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=(
+                "marts_wtt.dim_events is not built yet. Run 'make dbt-build' first."
+            ),
+        )
+    if exists is False:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=(f"WTT event {event_id} was not found in marts_wtt.dim_events."),
+        )
+
+    existing = next(
+        (
+            r
+            for r in list_corrections(conn, "event_sponsor", status="active")
+            if int(r["event_id"]) == event_id
+        ),
+        None,
+    )
+    if existing is not None and not allow_replace:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=(
+                f"Event {event_id} already has an active sponsor override "
+                f"(#{existing['correction_id']}). Edit it on Done."
+            ),
+        )
+
+    resolved_source: str | None
+    if not tbl_sp:
+        resolved_source = None
+    elif raw_src in VALID_SPONSOR_SOURCES:
+        resolved_source = raw_src
+    elif existing is not None and _clean(existing.get("table_sponsor")) == tbl_sp:
+        prev_src = existing.get("table_sponsor_source")
+        resolved_source = str(prev_src) if prev_src is not None else None
+    else:
+        resolved_source = "manual"
+
+    payload: dict[str, Any] = {
+        "event_id": event_id,
+        "ball_sponsor": ball_sp or None,
+        "table_sponsor": tbl_sp or None,
+        "table_sponsor_source": resolved_source,
+        "note": clean_note or None,
+    }
+    try:
+        saved = save_correction(
+            conn,
+            "event_sponsor",
+            payload,
+            snapshot_path=snapshot_path,
+        )
+    except CorrectionError as exc:
+        return IdentityActionResult(ok=False, kind="err", message=str(exc))
+
+    if not saved.changed:
+        return IdentityActionResult(
+            ok=True,
+            kind="ok",
+            message=f"No changes needed for event {event_id} sponsors.",
+            table_name="event_sponsor",
+            correction_id=saved.correction_id,
+            changed=False,
+        )
+    parts = []
+    if tbl_sp:
+        parts.append(f"table={tbl_sp}")
+    if ball_sp:
+        parts.append(f"ball={ball_sp}")
+    verb = "Updated" if saved.action == "replaced" else "Saved"
+    return IdentityActionResult(
+        ok=True,
+        kind="ok",
+        message=f"{verb} sponsors for WTT event {event_id} ({', '.join(parts)}).",
+        table_name="event_sponsor",
+        correction_id=saved.correction_id,
+        changed=True,
+    )
+
+
+def edit_event_sponsor_correction(
+    conn: Connection[Any],
+    *,
+    correction_id: int,
+    table_sponsor: str = "",
+    ball_sponsor: str = "",
+    table_sponsor_source: str = "",
+    note: str = "",
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> IdentityActionResult:
+    """Validate and update an active ``corrections.event_sponsor`` row."""
+    existing = get_correction(conn, "event_sponsor", correction_id)
+    if existing is None:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=f"Event sponsor correction #{correction_id} was not found.",
+        )
+    if existing.get("status") != "active":
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=f"Correction #{correction_id} is reverted; click Redo first.",
+        )
+    return save_event_sponsor_action(
+        conn,
+        event_id_raw=existing["event_id"],
+        table_sponsor=table_sponsor,
+        ball_sponsor=ball_sponsor,
+        table_sponsor_source=table_sponsor_source,
+        note=note,
+        allow_replace=True,
+        snapshot_path=snapshot_path,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 2. League Match Scores (corrections.league_match_score)
+# ---------------------------------------------------------------------------
+def _validate_league_score_payload(
+    conn: Connection[Any],
+    *,
+    metadata: ReviewMetadata,
+    source_system: str,
+    match_key: str,
+    tie_id_raw: Any = None,
+    rubber_ordinal_raw: Any = None,
+    overall_scores_raw: Any = None,
+    results_game_scores_raw: Any = None,
+    result_code_raw: Any = None,
+    note_raw: Any = None,
+) -> tuple[dict[str, Any] | None, tuple[str, ...], tuple[str, ...]]:
+    """Validate one ``corrections.league_match_score`` row against dbt rules."""
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    src_sys = _clean(source_system).lower()
+    mkey = _clean(match_key)
+    overall = _clean(overall_scores_raw)
+    rc = _clean(result_code_raw).upper()
+    note = _clean(note_raw)
+
+    if (
+        not src_sys
+        or not _SAFE_IDENT_RE.match(src_sys)
+        or src_sys in _DISALLOWED_LEAGUES
+    ):
+        errors.append(f"Invalid league source_system {src_sys!r}.")
+    if not mkey or _has_control_chars(mkey):
+        errors.append("match_key (rubber_id) is required.")
+    if not note:
+        errors.append("A non-empty note is required for match score overrides.")
+
+    overall_pair: tuple[int, int] | None = None
+    if overall:
+        if not _OVERALL_SCORE_RE.match(overall):
+            errors.append("overall_scores must match '3-1' (non-negative integers).")
+        else:
+            overall_pair, ov_bound_err = _parse_score_pair_int16(
+                overall, "overall_scores"
+            )
+            if ov_bound_err:
+                errors.append(ov_bound_err)
+
+    game_scores, gs_err = normalize_game_scores(
+        results_game_scores_raw, allow_omit=True
+    )
+    if gs_err:
+        errors.append(gs_err)
+
+    if rc and rc not in VALID_RESULT_CODES:
+        errors.append(
+            f"Invalid result_code {rc!r} "
+            f"(expected one of {', '.join(VALID_RESULT_CODES)})."
+        )
+
+    if not overall and not game_scores and not rc:
+        errors.append(
+            "Provide at least one of result_code, overall_scores, or "
+            "results_game_scores."
+        )
+
+    if errors:
+        return None, tuple(errors), tuple(warnings)
+
+    if not metadata.manifest_available:
+        return (
+            None,
+            (
+                "dbt manifest.json is required to validate league score overrides. "
+                "Run 'make dbt-build' first.",
+            ),
+            (),
+        )
+
+    cfg = _find_league_config(metadata, src_sys)
+    if cfg is None:
+        return (
+            None,
+            (
+                f"Unknown league {src_sys!r} (not discovered from "
+                "match_score_overrides_valid in manifest.json).",
+            ),
+            (),
+        )
+
+    tie_id: str | None = _clean(tie_id_raw) or None
+    if tie_id and _has_control_chars(tie_id):
+        errors.append("tie_id cannot contain tabs or line breaks.")
+    rubber_ordinal, ord_err = _parse_pos_int(rubber_ordinal_raw, "rubber_ordinal")
+    if ord_err:
+        errors.append(ord_err)
+
+    effective_rc = rc or "PLAYED"
+    rubber, stg_err = _fetch_staging_rubber(conn, cfg, mkey)
+    if stg_err or rubber is None:
+        errors.append(stg_err or f"Rubber {src_sys}:{mkey} could not be validated.")
+    else:
+        disc = _clean(rubber.get("discipline")).lower()
+        if disc != "singles":
+            errors.append(
+                f"Only singles rubbers can use league_match_score "
+                f"overrides ({src_sys}:{mkey} is {disc or 'unknown'}). "
+                "Use Dismiss instead if verified."
+            )
+        if cfg.check_finished and _clean(rubber.get("game_state")) != "Finished":
+            errors.append(
+                f"Rubber {src_sys}:{mkey} is not Finished "
+                f"(game_state={rubber.get('game_state')!r})."
+            )
+
+        if not rc:
+            upstream_rc = _clean(rubber.get("upstream_default_result_code")).upper()
+            effective_rc = upstream_rc or "PLAYED"
+            if effective_rc not in VALID_RESULT_CODES:
+                errors.append(
+                    f"Upstream default result_code {effective_rc!r} is not valid."
+                )
+
+        has_both_players = (
+            rubber.get("home_player_1_id") is not None
+            and rubber.get("away_player_1_id") is not None
+        )
+        if cfg.unassigned_player_policy == "disallow_all" and not has_both_players:
+            errors.append(
+                f"Rubber {src_sys}:{mkey} has unassigned player(s) "
+                "(disallowed by match_score_overrides_valid)."
+            )
+        elif (
+            cfg.unassigned_player_policy == "disallow_non_default"
+            and effective_rc not in DEFAULT_RESULT_CODES
+            and not has_both_players
+        ):
+            errors.append(
+                f"Non-default override ({effective_rc}) is not allowed on "
+                f"unassigned-player rubber {src_sys}:{mkey}."
+            )
+
+        stg_tie = _clean(rubber.get("stg_tie_id"))
+        raw_ord = rubber.get("stg_rubber_ordinal")
+        if not stg_tie or raw_ord is None or int(raw_ord) <= 0:
+            errors.append(
+                f"Rubber {src_sys}:{mkey} is missing tie_id or "
+                "rubber_ordinal in staging."
+            )
+        else:
+            tie_id = stg_tie
+            rubber_ordinal = int(raw_ord)
+
+    if (tie_id is None) != (rubber_ordinal is None):
+        errors.append(
+            "tie_id and rubber_ordinal must either both be set or both blank."
+        )
+
+    if effective_rc in DEFAULT_RESULT_CODES and game_scores is not None:
+        errors.append(
+            f"results_game_scores must be blank for default result {effective_rc}."
+        )
+
+    # Enforce dynamically discovered downstream dbt consistency rules so UI saves
+    # never pass match_score_overrides_valid only to hard-fail dbt build later.
+    if effective_rc == "PLAYED":
+        if overall_pair is not None:
+            p1_ov, p2_ov = overall_pair
+            if p1_ov == p2_ov:
+                errors.append(
+                    f"PLAYED override cannot have tied overall_scores ({overall})."
+                )
+            elif cfg.expected_winning_games is not None and (
+                max(p1_ov, p2_ov) != cfg.expected_winning_games
+                or not (0 <= min(p1_ov, p2_ov) < cfg.expected_winning_games)
+            ):
+                ewg = cfg.expected_winning_games
+                errors.append(
+                    f"PLAYED overall_scores {overall!r} is invalid for {cfg.league} "
+                    f"(winner must have {ewg} games and loser 0..{ewg - 1})."
+                )
+        if game_scores is not None and game_scores != "OMIT":
+            tokens = game_scores.split(",")
+            if (
+                cfg.expected_winning_games is not None
+                and len(tokens) > 2 * cfg.expected_winning_games - 1
+            ):
+                max_g = 2 * cfg.expected_winning_games - 1
+                errors.append(
+                    f"PLAYED results_game_scores has {len(tokens)} sets, exceeding "
+                    f"maximum {max_g} for {cfg.league}."
+                )
+            g1 = 0
+            g2 = 0
+            for tok in tokens:
+                a_str, b_str = tok.split("-", 1)
+                a, b = int(a_str), int(b_str)
+                if a == b:
+                    errors.append(
+                        f"Set score {tok!r} cannot be tied in a PLAYED league match."
+                    )
+                elif a > b:
+                    g1 += 1
+                else:
+                    g2 += 1
+                if cfg.require_standard_11pt_games and not _is_standard_11pt_set(a, b):
+                    errors.append(
+                        f"Set score {tok!r} violates standard 11-point win-by-2 rules "
+                        f"required by {cfg.league}."
+                    )
+            if overall_pair is not None and (g1, g2) != overall_pair:
+                errors.append(
+                    f"PLAYED overall_scores ({overall}) does not match derived game "
+                    f"winners ({g1}-{g2}) in results_game_scores."
+                )
+            elif (
+                overall_pair is None
+                and cfg.expected_winning_games is not None
+                and (
+                    max(g1, g2) != cfg.expected_winning_games
+                    or not (0 <= min(g1, g2) < cfg.expected_winning_games)
+                )
+            ):
+                ewg = cfg.expected_winning_games
+                errors.append(
+                    f"Derived game score ({g1}-{g2}) from results_game_scores is "
+                    f"invalid for {cfg.league} (winner must have {ewg} games)."
+                )
+    elif effective_rc == "DRAW":
+        if cfg.require_winner_side or cfg.expected_winning_games is not None:
+            errors.append(
+                f"DRAW is not allowed for {cfg.league} (dbt requires a decisive "
+                "winner)."
+            )
+        elif overall_pair is not None and overall_pair[0] != overall_pair[1]:
+            errors.append(f"DRAW requires tied overall_scores (got {overall!r}).")
+    elif effective_rc == "NO_SCORE":
+        if cfg.require_winner_side:
+            errors.append(
+                f"NO_SCORE leaves winner_side NULL, which fails dbt tests for "
+                f"{cfg.league}."
+            )
+    elif effective_rc in DEFAULT_RESULT_CODES and (
+        overall_pair is not None
+        and overall_pair[0] == overall_pair[1]
+        and (cfg.require_winner_side or cfg.require_defaulting_side_without_winner)
+    ):
+        errors.append(
+            f"{effective_rc} with tied overall_scores ({overall}) leaves "
+            f"winner_side/defaulting_side NULL, which fails dbt tests for "
+            f"{cfg.league}."
+        )
+
+    if effective_rc in DEFAULT_RESULT_CODES and _has_active_suspected_default_dismissal(
+        conn, src_sys, mkey
+    ):
+        errors.append(
+            f"An active Verified PLAYED dismissal exists for {src_sys}:{mkey}. "
+            "Undo the dismissal on Done before marking it as a default."
+        )
+
+    if errors:
+        return None, tuple(errors), tuple(warnings)
+
+    if effective_rc != "PLAYED":
+        mismatch_warn = _derived_games_warning(overall or None, game_scores)
+        if mismatch_warn:
+            warnings.append(mismatch_warn)
+
+    payload: dict[str, Any] = {
+        "source_system": src_sys,
+        "match_key": mkey,
+        "tie_id": tie_id,
+        "rubber_ordinal": rubber_ordinal,
+        "overall_scores": overall or None,
+        "results_game_scores": game_scores,
+        "result_code": rc or None,
+        "note": note,
+    }
+    return payload, (), tuple(warnings)
+
+
+def save_league_score_action(
+    conn: Connection[Any],
+    *,
+    metadata: ReviewMetadata,
+    source_system: str,
+    match_key: str,
+    tie_id: str = "",
+    rubber_ordinal: str = "",
+    overall_scores: str = "",
+    results_game_scores: str = "",
+    result_code: str = "",
+    note: str = "",
+    allow_replace: bool = True,
+    auto_default_note: bool = True,
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> IdentityActionResult:
+    """Validate and save one ``corrections.league_match_score`` override."""
+    src_sys = _clean(source_system).lower()
+    mkey = _clean(match_key)
+    rc = _clean(result_code).upper()
+    user_note = _clean(note)
+    if auto_default_note and not user_note and rc in DEFAULT_RESULT_CODES:
+        user_note = f"Marked {rc} in Review UI"
+
+    if not allow_replace and src_sys and mkey:
+        existing = next(
+            (
+                r
+                for r in list_corrections(conn, "league_match_score", status="active")
+                if r["source_system"] == src_sys and r["match_key"] == mkey
+            ),
+            None,
+        )
+        if existing is not None:
+            return IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=(
+                    f"{src_sys}:{mkey} already has an active score override "
+                    f"(#{existing['correction_id']}). Edit or undo it on Done."
+                ),
+            )
+
+    payload, errors, warnings = _validate_league_score_payload(
+        conn,
+        metadata=metadata,
+        source_system=src_sys,
+        match_key=mkey,
+        tie_id_raw=tie_id,
+        rubber_ordinal_raw=rubber_ordinal,
+        overall_scores_raw=overall_scores,
+        results_game_scores_raw=results_game_scores,
+        result_code_raw=rc,
+        note_raw=user_note,
+    )
+    if errors or payload is None:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=" ".join(errors) or "Invalid league score override.",
+            warnings=warnings,
+        )
+
+    try:
+        saved = save_correction(
+            conn,
+            "league_match_score",
+            payload,
+            snapshot_path=snapshot_path,
+        )
+    except CorrectionError as exc:
+        return IdentityActionResult(ok=False, kind="err", message=str(exc))
+
+    if not saved.changed:
+        return IdentityActionResult(
+            ok=True,
+            kind="ok",
+            message=f"No changes needed for {src_sys}:{mkey}.",
+            table_name="league_match_score",
+            correction_id=saved.correction_id,
+            changed=False,
+            warnings=warnings,
+        )
+
+    summary_bits = [
+        f"{k}={payload[k]}"
+        for k in ("result_code", "overall_scores", "results_game_scores")
+        if payload.get(k)
+    ]
+    verb = "Updated" if saved.action == "replaced" else "Saved"
+    return IdentityActionResult(
+        ok=True,
+        kind="warn" if warnings else "ok",
+        message=(
+            f"{verb} score override for {src_sys}:{mkey} ({', '.join(summary_bits)})."
+        ),
+        table_name="league_match_score",
+        correction_id=saved.correction_id,
+        changed=True,
+        warnings=warnings,
+    )
+
+
+def edit_league_score_correction(
+    conn: Connection[Any],
+    *,
+    metadata: ReviewMetadata,
+    correction_id: int,
+    overall_scores: str = "",
+    results_game_scores: str = "",
+    result_code: str = "",
+    note: str = "",
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> IdentityActionResult:
+    """Validate and update an active ``corrections.league_match_score`` row."""
+    existing = get_correction(conn, "league_match_score", correction_id)
+    if existing is None:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=f"League score override #{correction_id} was not found.",
+        )
+    if existing.get("status") != "active":
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=f"Correction #{correction_id} is reverted; click Redo first.",
+        )
+    return save_league_score_action(
+        conn,
+        metadata=metadata,
+        source_system=str(existing["source_system"]),
+        match_key=str(existing["match_key"]),
+        tie_id=str(existing.get("tie_id") or ""),
+        rubber_ordinal=(
+            str(existing["rubber_ordinal"])
+            if existing.get("rubber_ordinal") is not None
+            else ""
+        ),
+        overall_scores=overall_scores,
+        results_game_scores=results_game_scores,
+        result_code=result_code,
+        note=note,
+        allow_replace=True,
+        auto_default_note=False,
+        snapshot_path=snapshot_path,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 3. WTT Match Scores (corrections.wtt_match_score)
+# ---------------------------------------------------------------------------
+def _validate_wtt_score_payload(
+    conn: Connection[Any],
+    *,
+    event_id_raw: Any,
+    document_code: str,
+    overall_scores_raw: Any = None,
+    results_game_scores_raw: Any = None,
+    note_raw: Any = None,
+) -> tuple[dict[str, Any] | None, tuple[str, ...], tuple[str, ...]]:
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    event_id, eid_err = _parse_pos_int(event_id_raw, "event_id")
+    if eid_err or event_id is None:
+        errors.append(eid_err or "event_id is required.")
+
+    doc_code = _clean(document_code)
+    if not doc_code or _has_control_chars(doc_code):
+        errors.append("document_code is required.")
+
+    raw_ov = _clean(overall_scores_raw)
+    if raw_ov:
+        parts = raw_ov.split()
+        overall = (
+            f"{parts[0]} {parts[1].upper()}" if len(parts) == 2 else raw_ov.upper()
+        )
+    else:
+        overall = ""
+    if overall:
+        if not _WTT_OVERALL_SCORE_RE.match(overall):
+            errors.append(
+                "overall_scores must match '3-1' or '0-3 WO' (suffixes: WO, INJ, RET, "
+                "DSQ, DNS)."
+            )
+        else:
+            base_pair = overall.split(" ", 1)[0]
+            _, ov_bound_err = _parse_score_pair_int16(base_pair, "overall_scores")
+            if ov_bound_err:
+                errors.append(ov_bound_err)
+
+    game_scores, gs_err = normalize_game_scores(
+        results_game_scores_raw, allow_omit=False
+    )
+    if gs_err:
+        errors.append(gs_err)
+
+    note = _clean(note_raw)
+    if not note:
+        errors.append("A non-empty note is required for WTT score overrides.")
+
+    if not overall and not game_scores:
+        errors.append("Provide at least one of overall_scores or results_game_scores.")
+    if overall and _WTT_DEFAULT_SUFFIX_RE.search(overall) and game_scores is not None:
+        errors.append(
+            "results_game_scores must be blank when overall_scores has a default "
+            "suffix (WO, INJ, RET, DSQ, DNS)."
+        )
+
+    if errors or event_id is None:
+        return None, tuple(errors), tuple(warnings)
+
+    exists = _wtt_match_exists(conn, event_id, doc_code)
+    if exists is None:
+        return (
+            None,
+            ("WTT match tables are not built yet. Run 'make dbt-build' first.",),
+            (),
+        )
+    if exists is False:
+        return (
+            None,
+            (f"WTT match ({event_id}, {doc_code}) was not found in WTT tables.",),
+            (),
+        )
+
+    mismatch_warn = _derived_games_warning(overall or None, game_scores)
+    if mismatch_warn:
+        warnings.append(mismatch_warn)
+
+    payload: dict[str, Any] = {
+        "event_id": event_id,
+        "document_code": doc_code,
+        "overall_scores": overall or None,
+        "results_game_scores": game_scores,
+        "note": note,
+    }
+    return payload, (), tuple(warnings)
+
+
+def save_wtt_score_action(
+    conn: Connection[Any],
+    *,
+    event_id_raw: Any,
+    document_code: str,
+    overall_scores: str = "",
+    results_game_scores: str = "",
+    note: str = "",
+    allow_replace: bool = True,
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> IdentityActionResult:
+    """Validate and save one ``corrections.wtt_match_score`` override."""
+    payload, errors, warnings = _validate_wtt_score_payload(
+        conn,
+        event_id_raw=event_id_raw,
+        document_code=document_code,
+        overall_scores_raw=overall_scores,
+        results_game_scores_raw=results_game_scores,
+        note_raw=note,
+    )
+    if errors or payload is None:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=" ".join(errors) or "Invalid WTT score override.",
+            warnings=warnings,
+        )
+
+    if not allow_replace:
+        existing = next(
+            (
+                r
+                for r in list_corrections(conn, "wtt_match_score", status="active")
+                if int(r["event_id"]) == payload["event_id"]
+                and r["document_code"] == payload["document_code"]
+            ),
+            None,
+        )
+        if existing is not None:
+            return IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=(
+                    f"WTT match {payload['event_id']}:{payload['document_code']} "
+                    f"already has an active override (#{existing['correction_id']})."
+                ),
+            )
+
+    try:
+        saved = save_correction(
+            conn,
+            "wtt_match_score",
+            payload,
+            snapshot_path=snapshot_path,
+        )
+    except CorrectionError as exc:
+        return IdentityActionResult(ok=False, kind="err", message=str(exc))
+
+    if not saved.changed:
+        return IdentityActionResult(
+            ok=True,
+            kind="ok",
+            message=(
+                f"No changes needed for WTT {payload['event_id']}:"
+                f"{payload['document_code']}."
+            ),
+            table_name="wtt_match_score",
+            correction_id=saved.correction_id,
+            changed=False,
+            warnings=warnings,
+        )
+
+    verb = "Updated" if saved.action == "replaced" else "Saved"
+    return IdentityActionResult(
+        ok=True,
+        kind="warn" if warnings else "ok",
+        message=(
+            f"{verb} WTT score override for "
+            f"{payload['event_id']}:{payload['document_code']}."
+        ),
+        table_name="wtt_match_score",
+        correction_id=saved.correction_id,
+        changed=True,
+        warnings=warnings,
+    )
+
+
+def edit_wtt_score_correction(
+    conn: Connection[Any],
+    *,
+    correction_id: int,
+    overall_scores: str = "",
+    results_game_scores: str = "",
+    note: str = "",
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> IdentityActionResult:
+    """Validate and update an active ``corrections.wtt_match_score`` row."""
+    existing = get_correction(conn, "wtt_match_score", correction_id)
+    if existing is None:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=f"WTT score override #{correction_id} was not found.",
+        )
+    if existing.get("status") != "active":
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=f"Correction #{correction_id} is reverted; click Redo first.",
+        )
+    return save_wtt_score_action(
+        conn,
+        event_id_raw=existing["event_id"],
+        document_code=str(existing["document_code"]),
+        overall_scores=overall_scores,
+        results_game_scores=results_game_scores,
+        note=note,
+        allow_replace=True,
+        snapshot_path=snapshot_path,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 4. WTT Match Formats (corrections.wtt_match_format)
+# ---------------------------------------------------------------------------
+def _auto_format_override_id(
+    *,
+    event_id: int,
+    discipline: str | None,
+    is_team_rubber: bool | None,
+    round_code: str | None,
+    document_code: str | None,
+) -> str:
+    parts = [f"ev_{event_id}"]
+    if document_code:
+        slug = re.sub(r"[^a-z0-9]+", "_", document_code.lower()).strip("_")
+        if len(slug) > 48:
+            digest = hashlib.sha256(document_code.encode("utf-8")).hexdigest()[:6]
+            parts.append(f"{slug[:41]}_{digest}")
+        else:
+            parts.append(slug or "match")
+    else:
+        if is_team_rubber is True:
+            parts.append("team")
+        elif is_team_rubber is False:
+            parts.append("indiv")
+        if discipline:
+            parts.append(discipline)
+        if round_code:
+            parts.append(round_code.lower())
+    return "_".join(parts)
+
+
+def _validate_wtt_format_payload(
+    conn: Connection[Any],
+    *,
+    override_id_raw: str = "",
+    event_id_raw: Any,
+    discipline_raw: str = "",
+    is_team_rubber_raw: Any = "",
+    round_code_raw: str = "",
+    document_code_raw: str = "",
+    match_format_raw: str = "",
+    scoring_rule_raw: str = "games_won",
+    note_raw: str = "",
+    exclude_correction_id: int | None = None,
+) -> tuple[dict[str, Any] | None, tuple[str, ...]]:
+    errors: list[str] = []
+
+    event_id, eid_err = _parse_pos_int(event_id_raw, "event_id")
+    if eid_err or event_id is None:
+        errors.append(eid_err or "event_id is required.")
+
+    disc = _clean(discipline_raw).lower() or None
+    if disc is not None and disc not in VALID_DISCIPLINES:
+        errors.append(
+            f"Invalid discipline {disc!r} (expected {', '.join(VALID_DISCIPLINES)})."
+        )
+
+    is_team, team_err = _parse_optional_bool(is_team_rubber_raw)
+    if team_err:
+        errors.append(team_err)
+
+    rc = _clean(round_code_raw).upper() or None
+    if rc is not None and rc not in VALID_ROUND_CODES:
+        errors.append(
+            f"Invalid round_code {rc!r} (expected {', '.join(VALID_ROUND_CODES)})."
+        )
+
+    doc_code = _clean(document_code_raw) or None
+    if doc_code is not None and _has_control_chars(doc_code):
+        errors.append("document_code cannot contain tabs or line breaks.")
+
+    if disc is None and doc_code is None:
+        errors.append("Provide at least one of discipline or document_code.")
+
+    mf = _clean(match_format_raw).lower()
+    if mf not in MATCH_FORMAT_SPECS:
+        errors.append(
+            f"Invalid match_format {mf!r} (expected {', '.join(MATCH_FORMAT_SPECS)})."
+        )
+
+    sr = (_clean(scoring_rule_raw) or "games_won").lower()
+    if sr not in VALID_SCORING_RULES:
+        errors.append(
+            f"Invalid scoring_rule {sr!r} (expected {', '.join(VALID_SCORING_RULES)})."
+        )
+
+    note = _clean(note_raw)
+    if not note:
+        errors.append("A non-empty note is required for WTT format overrides.")
+
+    if errors or event_id is None:
+        return None, tuple(errors)
+
+    override_id = _clean(override_id_raw).lower() or _auto_format_override_id(
+        event_id=event_id,
+        discipline=disc,
+        is_team_rubber=is_team,
+        round_code=rc,
+        document_code=doc_code,
+    )
+    if not _OVERRIDE_ID_RE.match(override_id):
+        errors.append(
+            f"Invalid override_id {override_id!r} "
+            "(use lowercase letters, digits, hyphens, and underscores)."
+        )
+
+    ev_exists = _wtt_event_exists(conn, event_id)
+    if ev_exists is None:
+        errors.append(
+            "marts_wtt.dim_events is not built yet. Run 'make dbt-build' first."
+        )
+    elif ev_exists is False:
+        errors.append(f"WTT event {event_id} was not found in marts_wtt.dim_events.")
+    elif doc_code is not None:
+        match_exists = _wtt_match_exists(conn, event_id, doc_code)
+        if match_exists is None:
+            errors.append(
+                "WTT match tables are not built yet. Run 'make dbt-build' first."
+            )
+        elif match_exists is False:
+            errors.append(
+                f"WTT match ({event_id}, {doc_code}) was not found in WTT tables."
+            )
+
+    if errors:
+        return None, tuple(errors)
+
+    # Check all three partial unique index constraints against other active rows.
+    # Never allow a fresh save to silently overwrite an existing active override_id.
+    scope_tuple = (
+        event_id,
+        disc or "",
+        "" if is_team is None else ("true" if is_team else "false"),
+        rc or "",
+        doc_code or "",
+    )
+    for active in list_corrections(conn, "wtt_match_format", status="active"):
+        active_id = int(active["correction_id"])
+        if exclude_correction_id is not None and active_id == exclude_correction_id:
+            continue
+        if (
+            doc_code is not None
+            and int(active["event_id"]) == event_id
+            and active.get("document_code") == doc_code
+        ):
+            errors.append(
+                f"Another active format override (#{active_id}, "
+                f"{active['override_id']}) already targets match "
+                f"{event_id}:{doc_code}. Edit it on Done."
+            )
+            break
+        active_team = active.get("is_team_rubber")
+        active_scope = (
+            int(active["event_id"]),
+            str(active.get("discipline") or ""),
+            "" if active_team is None else ("true" if active_team else "false"),
+            str(active.get("round_code") or ""),
+            str(active.get("document_code") or ""),
+        )
+        if active_scope == scope_tuple:
+            errors.append(
+                f"Another active format override (#{active_id}, "
+                f"{active['override_id']}) already covers that exact scope. "
+                "Edit it on Done."
+            )
+            break
+        if active["override_id"] == override_id:
+            errors.append(
+                f"Another active format override (#{active_id}, event "
+                f"{active['event_id']}) already uses override_id {override_id!r}. "
+                "Choose a different override_id or edit it on Done."
+            )
+            break
+
+    if errors:
+        return None, tuple(errors)
+
+    best_of, scheduled_games = MATCH_FORMAT_SPECS[mf]
+    payload: dict[str, Any] = {
+        "override_id": override_id,
+        "event_id": event_id,
+        "discipline": disc,
+        "is_team_rubber": is_team,
+        "round_code": rc,
+        "document_code": doc_code,
+        "match_format": mf,
+        "best_of": best_of,
+        "scheduled_games": scheduled_games,
+        "scoring_rule": sr,
+        "note": note,
+    }
+    return payload, ()
+
+
+def save_wtt_format_action(
+    conn: Connection[Any],
+    *,
+    override_id: str = "",
+    event_id_raw: Any,
+    discipline: str = "",
+    is_team_rubber: Any = "",
+    round_code: str = "",
+    document_code: str = "",
+    match_format: str = "",
+    scoring_rule: str = "games_won",
+    note: str = "",
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> IdentityActionResult:
+    """Validate and save one ``corrections.wtt_match_format`` override."""
+    payload, errors = _validate_wtt_format_payload(
+        conn,
+        override_id_raw=override_id,
+        event_id_raw=event_id_raw,
+        discipline_raw=discipline,
+        is_team_rubber_raw=is_team_rubber,
+        round_code_raw=round_code,
+        document_code_raw=document_code,
+        match_format_raw=match_format,
+        scoring_rule_raw=scoring_rule,
+        note_raw=note,
+    )
+    if errors or payload is None:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=" ".join(errors) or "Invalid WTT format override.",
+        )
+
+    try:
+        saved = save_correction(
+            conn,
+            "wtt_match_format",
+            payload,
+            snapshot_path=snapshot_path,
+        )
+    except CorrectionError as exc:
+        return IdentityActionResult(ok=False, kind="err", message=str(exc))
+
+    if not saved.changed:
+        return IdentityActionResult(
+            ok=True,
+            kind="ok",
+            message=f"No changes needed for format override {payload['override_id']}.",
+            table_name="wtt_match_format",
+            correction_id=saved.correction_id,
+            changed=False,
+        )
+
+    verb = "Updated" if saved.action == "replaced" else "Saved"
+    return IdentityActionResult(
+        ok=True,
+        kind="ok",
+        message=(
+            f"{verb} WTT format override {payload['override_id']} "
+            f"({payload['match_format']}, {payload['scoring_rule']})."
+        ),
+        table_name="wtt_match_format",
+        correction_id=saved.correction_id,
+        changed=True,
+    )
+
+
+def edit_wtt_format_correction(
+    conn: Connection[Any],
+    *,
+    correction_id: int,
+    discipline: str = "",
+    is_team_rubber: Any = "",
+    round_code: str = "",
+    document_code: str = "",
+    match_format: str = "",
+    scoring_rule: str = "games_won",
+    note: str = "",
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> IdentityActionResult:
+    """Validate and update an active ``corrections.wtt_match_format`` row."""
+    existing = get_correction(conn, "wtt_match_format", correction_id)
+    if existing is None:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=f"WTT format override #{correction_id} was not found.",
+        )
+    if existing.get("status") != "active":
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=f"Correction #{correction_id} is reverted; click Redo first.",
+        )
+    payload, errors = _validate_wtt_format_payload(
+        conn,
+        override_id_raw=str(existing["override_id"]),
+        event_id_raw=existing["event_id"],
+        discipline_raw=discipline,
+        is_team_rubber_raw=is_team_rubber,
+        round_code_raw=round_code,
+        document_code_raw=document_code,
+        match_format_raw=match_format,
+        scoring_rule_raw=scoring_rule,
+        note_raw=note,
+        exclude_correction_id=correction_id,
+    )
+    if errors or payload is None:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=" ".join(errors) or "Invalid WTT format edit.",
+        )
+
+    try:
+        saved = save_correction(
+            conn,
+            "wtt_match_format",
+            payload,
+            snapshot_path=snapshot_path,
+        )
+    except CorrectionError as exc:
+        return IdentityActionResult(ok=False, kind="err", message=str(exc))
+
+    if not saved.changed:
+        return IdentityActionResult(
+            ok=True,
+            kind="ok",
+            message=f"No changes made to format override #{correction_id}.",
+            table_name="wtt_match_format",
+            correction_id=saved.correction_id,
+            changed=False,
+        )
+    return IdentityActionResult(
+        ok=True,
+        kind="ok",
+        message=(
+            f"Updated WTT format override {payload['override_id']} "
+            f"({payload['match_format']}, {payload['scoring_rule']})."
+        ),
+        table_name="wtt_match_format",
+        correction_id=saved.correction_id,
+        changed=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 5. Score Warning Dismissals (corrections.dismissal)
+# ---------------------------------------------------------------------------
+def save_score_dismissal_action(
+    conn: Connection[Any],
+    *,
+    metadata: ReviewMetadata,
+    check_name: str,
+    source_system: str,
+    item_key: str,
+    note: str = "",
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> IdentityActionResult:
+    """Dismiss a verified score warning (e.g. verified PLAYED or verified set score)."""
+    cname = _clean(check_name).lower()
+    src_sys = _clean(source_system).lower()
+    ikey = _clean(item_key)
+    clean_note = _clean(note)
+
+    if not cname or not _SAFE_IDENT_RE.match(cname):
+        return IdentityActionResult(
+            ok=False, kind="err", message=f"Invalid check_name {cname!r}."
+        )
+    if not src_sys or not _SAFE_IDENT_RE.match(src_sys) or src_sys == "none":
+        return IdentityActionResult(
+            ok=False, kind="err", message=f"Invalid source_system {src_sys!r}."
+        )
+    if not ikey or _has_control_chars(ikey):
+        return IdentityActionResult(
+            ok=False, kind="err", message="item_key is required for dismissal."
+        )
+
+    if not metadata.manifest_available:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=(
+                "dbt manifest.json is required to validate score dismissals. "
+                "Run 'make dbt-build' first."
+            ),
+        )
+
+    discovered_score_checks = {
+        (t.check_name.lower(), t.source_system.lower())
+        for t in metadata.warning_tests
+        if t.tab == "scores"
+    }
+    if (cname, src_sys) not in discovered_score_checks:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=(
+                f"Unknown score warning check ({cname}, {src_sys}) in manifest.json."
+            ),
+        )
+
+    if cname == SUSPECTED_DEFAULTS_CHECK and _has_active_default_league_override(
+        conn, src_sys, ikey
+    ):
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=(
+                f"Cannot dismiss {src_sys}:{ikey} as verified PLAYED: an active "
+                "default-result override exists in league_match_score. Undo that "
+                "override on Done first."
+            ),
+        )
+
+    if not clean_note:
+        if cname == SUSPECTED_DEFAULTS_CHECK:
+            clean_note = "Verified PLAYED in Review UI"
+        elif cname == NON_STANDARD_SCORES_CHECK:
+            clean_note = "Verified non-standard set score in Review UI"
+        else:
+            clean_note = f"Verified and dismissed ({cname}) in Review UI"
+
+    try:
+        saved = save_correction(
+            conn,
+            "dismissal",
+            {
+                "check_name": cname,
+                "source_system": src_sys,
+                "item_key": ikey,
+                "note": clean_note,
+            },
+            snapshot_path=snapshot_path,
+        )
+    except CorrectionError as exc:
+        return IdentityActionResult(ok=False, kind="err", message=str(exc))
+
+    msg = (
+        f"Dismissed {cname} for {src_sys}:{ikey}."
+        if saved.changed
+        else f"{src_sys}:{ikey} is already dismissed for {cname}."
+    )
+    return IdentityActionResult(
+        ok=True,
+        kind="ok",
+        message=msg,
+        table_name="dismissal",
+        correction_id=saved.correction_id,
+        changed=saved.changed,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 6. Unified Undo / Redo Dispatcher (All 7 correction tables)
+# ---------------------------------------------------------------------------
+def undo_correction_action(
+    conn: Connection[Any],
+    *,
+    table_name: str,
+    correction_id: int,
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> IdentityActionResult:
+    """Revert an active correction across all 7 correction tables."""
+    tbl = _clean(table_name).lower()
+    if tbl in {"player_identity", "dismissal"}:
+        return undo_step5_correction(
+            conn,
+            table_name=tbl,
+            correction_id=correction_id,
+            snapshot_path=snapshot_path,
+        )
+    if tbl not in EDITABLE_TABLES:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=f"Undo for {tbl!r} is not supported.",
+        )
+
+    try:
+        res = revert_correction(
+            conn,
+            tbl,
+            correction_id,
+            snapshot_path=snapshot_path,
+        )
+    except CorrectionError as exc:
+        return IdentityActionResult(ok=False, kind="err", message=str(exc))
+
+    if not res.changed:
+        return IdentityActionResult(
+            ok=True,
+            kind="ok",
+            message=(
+                f"Correction #{correction_id} ({res.row_key}) was already reverted."
+            ),
+            table_name=tbl,
+            correction_id=correction_id,
+            changed=False,
+        )
+    return IdentityActionResult(
+        ok=True,
+        kind="ok",
+        message=f"Reverted {tbl} #{correction_id} ({res.row_key}).",
+        table_name=tbl,
+        correction_id=correction_id,
+        changed=True,
+    )
+
+
+def redo_correction_action(
+    conn: Connection[Any],
+    *,
+    metadata: ReviewMetadata,
+    table_name: str,
+    correction_id: int,
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> IdentityActionResult:
+    """Re-validate and reactivate a reverted correction across all 7 tables."""
+    tbl = _clean(table_name).lower()
+    if tbl == "player_identity":
+        return redo_step5_correction(
+            conn,
+            table_name=tbl,
+            correction_id=correction_id,
+            snapshot_path=snapshot_path,
+        )
+    if tbl == "player_profile":
+        return redo_player_profile_correction(
+            conn,
+            correction_id=correction_id,
+            snapshot_path=snapshot_path,
+        )
+    if tbl == "dismissal":
+        row = get_correction(conn, "dismissal", correction_id)
+        if (
+            row is not None
+            and row.get("status") == "reverted"
+            and row.get("check_name") == SUSPECTED_DEFAULTS_CHECK
+            and _has_active_default_league_override(
+                conn,
+                str(row.get("source_system") or "").lower(),
+                str(row.get("item_key") or ""),
+            )
+        ):
+            return IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=(
+                    f"Cannot reactivate dismissal #{correction_id}: an active "
+                    "default-result override exists in league_match_score. "
+                    "Undo that override first."
+                ),
+            )
+        return redo_step5_correction(
+            conn,
+            table_name=tbl,
+            correction_id=correction_id,
+            snapshot_path=snapshot_path,
+        )
+    if tbl not in EDITABLE_TABLES:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=f"Redo for {tbl!r} is not supported.",
+        )
+
+    row = get_correction(conn, tbl, correction_id)
+    if row is None:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=f"{tbl} correction #{correction_id} was not found.",
+        )
+    if row.get("status") == "active":
+        return IdentityActionResult(
+            ok=True,
+            kind="ok",
+            message=f"Correction #{correction_id} is already active.",
+            table_name=tbl,
+            correction_id=correction_id,
+            changed=False,
+        )
+
+    # Re-validate table-specific invariants before reactivating.
+    warnings: tuple[str, ...] = ()
+    if tbl == "event_sponsor":
+        ev_id, ev_err = _parse_pos_int(row.get("event_id"), "event_id")
+        if ev_err or ev_id is None:
+            return IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=f"Cannot reactivate #{correction_id}: {ev_err or 'bad id'}",
+            )
+        ev_exists = _wtt_event_exists(conn, ev_id)
+        if ev_exists is not True:
+            msg = (
+                "marts_wtt.dim_events is not built yet."
+                if ev_exists is None
+                else f"WTT event {ev_id} no longer exists."
+            )
+            return IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=f"Cannot reactivate #{correction_id}: {msg}",
+            )
+    elif tbl == "league_match_score":
+        validated_payload, errs, warnings = _validate_league_score_payload(
+            conn,
+            metadata=metadata,
+            source_system=str(row["source_system"]),
+            match_key=str(row["match_key"]),
+            tie_id_raw=row.get("tie_id"),
+            rubber_ordinal_raw=row.get("rubber_ordinal"),
+            overall_scores_raw=row.get("overall_scores"),
+            results_game_scores_raw=row.get("results_game_scores"),
+            result_code_raw=row.get("result_code"),
+            note_raw=row.get("note"),
+        )
+        if errs or validated_payload is None:
+            return IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=f"Cannot reactivate #{correction_id}: " + " ".join(errs),
+                warnings=warnings,
+            )
+        if (
+            row.get("tie_id") != validated_payload["tie_id"]
+            or row.get("rubber_ordinal") != validated_payload["rubber_ordinal"]
+        ):
+            return IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=(
+                    f"Cannot reactivate #{correction_id}: stored tie_id/"
+                    f"rubber_ordinal ({row.get('tie_id')}/{row.get('rubber_ordinal')}) "
+                    f"does not match staging ({validated_payload['tie_id']}/"
+                    f"{validated_payload['rubber_ordinal']}). Save a fresh override "
+                    "instead."
+                ),
+                warnings=warnings,
+            )
+    elif tbl == "wtt_match_score":
+        _, errs, warnings = _validate_wtt_score_payload(
+            conn,
+            event_id_raw=row["event_id"],
+            document_code=str(row["document_code"]),
+            overall_scores_raw=row.get("overall_scores"),
+            results_game_scores_raw=row.get("results_game_scores"),
+            note_raw=row.get("note"),
+        )
+        if errs:
+            return IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=f"Cannot reactivate #{correction_id}: " + " ".join(errs),
+                warnings=warnings,
+            )
+    elif tbl == "wtt_match_format":
+        _, errs = _validate_wtt_format_payload(
+            conn,
+            override_id_raw=str(row["override_id"]),
+            event_id_raw=row["event_id"],
+            discipline_raw=str(row.get("discipline") or ""),
+            is_team_rubber_raw=(
+                ""
+                if row.get("is_team_rubber") is None
+                else ("true" if row["is_team_rubber"] else "false")
+            ),
+            round_code_raw=str(row.get("round_code") or ""),
+            document_code_raw=str(row.get("document_code") or ""),
+            match_format_raw=str(row.get("match_format") or ""),
+            scoring_rule_raw=str(row.get("scoring_rule") or "games_won"),
+            note_raw=str(row.get("note") or ""),
+            exclude_correction_id=correction_id,
+        )
+        if errs:
+            return IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=f"Cannot reactivate #{correction_id}: " + " ".join(errs),
+            )
+
+    try:
+        res = reactivate_correction(
+            conn,
+            tbl,
+            correction_id,
+            snapshot_path=snapshot_path,
+        )
+    except CorrectionError as exc:
+        return IdentityActionResult(ok=False, kind="err", message=str(exc))
+
+    return IdentityActionResult(
+        ok=True,
+        kind="warn" if warnings else "ok",
+        message=f"Reactivated {tbl} #{correction_id} ({res.row_key}).",
+        table_name=tbl,
+        correction_id=correction_id,
+        changed=res.changed,
+        warnings=warnings,
+    )

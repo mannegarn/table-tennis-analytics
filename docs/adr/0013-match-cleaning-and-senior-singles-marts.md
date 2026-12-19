@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (November 2026). Extended by ADR 0017 and ADR 0018.
+Accepted (November 2026). Extended by ADR 0017, ADR 0018, and ADR 0020 (format and score overrides moved from CSV seeds to `corrections.*` / `staging_corrections`).
 
 ## Context
 
@@ -18,9 +18,9 @@ WTT match records arrive with several upstream structural quirks that must be so
 
 1. **Canonical score & outcome model (`intermediate_wtt.int_wtt_senior_singles` & `int_wtt_senior_singles_games`):**
    - Use `overall_scores` and `results_game_scores` (with `0-0` padding stripped while preserving 1-based `game_number` slots) as the primary score source.
-   - Apply two explicit, auditable CSV seeds in `seeds`:
-     - `match_format_overrides.csv` (scoped by `is_team_rubber`, `discipline`, `round_code`, and `document_code`).
-     - `match_score_overrides.csv` (45 verified per-match fixes for frozen/corrupted upstream scores).
+   - Apply two explicit, auditable override tables (originally CSV seeds, moved to `corrections.*` and exposed via `staging_corrections` views in ADR 0020):
+     - `match_format_overrides` (`corrections.wtt_match_format`, scoped by `is_team_rubber`, `discipline`, `round_code`, and `document_code`).
+     - `match_score_overrides` (`corrections.wtt_match_score`, verified per-match fixes for frozen/corrupted upstream scores).
    - Keep `games_won_*` and `points_won_*` populated for `played` and `draw` matches (`2-2` draws leave `winner_*` / `loser_*` `NULL` with `is_rating_eligible = true`) and `NULL` for default results (`WO`, `INJ`, `RET`, `DSQ`, `DNS`, with `is_rating_eligible = false`).
    - Exclude unplayed team dead rubbers (`overall_scores` NULL or `0-0` without a default suffix), `BYE` rubbers, and Event `2615` R4/R5 rubbers from senior singles facts.
 2. **Mart split & naming (`marts_wtt` & `marts`):**
@@ -40,4 +40,4 @@ WTT match records arrive with several upstream structural quirks that must be so
 
 **Negative**
 
-- New non-standard tournament formats (e.g. future Mixed Team World Cups `3263` / `3378`) or upstream scoreboard freezes require adding rows to `match_format_overrides.csv` or `match_score_overrides.csv`; `warn` tests surface these automatically without blocking `make dbt-run`.
+- New non-standard tournament formats (e.g. future Mixed Team World Cups `3263` / `3378`) or upstream scoreboard freezes require adding rows via `make review-ui` into `corrections.wtt_match_format` or `corrections.wtt_match_score`; `warn` tests surface these automatically without blocking `make dbt-run`.

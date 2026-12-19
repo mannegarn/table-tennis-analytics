@@ -146,7 +146,7 @@ select
     p.country_name,
     p.organization_code,
     p.organization_name,
-    coalesce(p.dob, o.dob) as dob,
+    coalesce(o.dob, p.dob) as dob,
     p.gender,
     coalesce(nullif(btrim(o.hand), ''), p.normalized_hand, i.hand) as hand,
     coalesce(nullif(btrim(o.grip), ''), p.normalized_grip, i.grip) as grip,

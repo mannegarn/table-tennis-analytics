@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Log - PingPongStats Local Corrections{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Change Log</h1>
+    <p class="subtitle">Append-only audit trail from <code>corrections.change_log</code>. Exact birth dates are always redacted.</p>
+  </div>
+  <span class="pill pill-info">{{ log_data.total_matching }} entries</span>
+</div>
+
+<section class="card">
+  <form class="filter-bar" method="get" action="/log">
+    <div class="field-group">
+      <label for="log-table">Table</label>
+      <select id="log-table" name="table">
+        <option value="all"{% if log_data.selected_table == 'all' %} selected{% endif %}>All tables</option>
+        {% for tbl in log_tables %}
+        <option value="{{ tbl }}"{% if log_data.selected_table == tbl %} selected{% endif %}>{{ table_labels[tbl] }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="field-group">
+      <label for="log-action">Action</label>
+      <select id="log-action" name="action">
+        <option value="all"{% if log_data.selected_action == 'all' %} selected{% endif %}>All actions</option>
+        {% for act in log_actions %}
+        <option value="{{ act }}"{% if log_data.selected_action == act %} selected{% endif %}>{{ act }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="field-actions">
+      <button type="submit" class="btn btn-primary">Filter</button>
+      {% if log_data.selected_table != 'all' or log_data.selected_action != 'all' %}
+      <a href="/log" class="btn btn-ghost">Reset</a>
+      {% endif %}
+    </div>
+  </form>
+
+  {% if not log_data.entries %}
+  <p class="empty-muted">No change-log entries match this filter.</p>
+  {% else %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Log ID</th>
+          <th>Time (UTC)</th>
+          <th>Table / Row</th>
+          <th>Action</th>
+          <th>Changes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in log_data.entries %}
+        <tr>
+          <td class="cell-mono">#{{ entry.log_id }}</td>
+          <td class="cell-mono">{{ entry.logged_at }}</td>
+          <td>
+            <span class="table-tag">{{ entry.table_label }}</span>
+            {% if entry.row_id is not none %}<span class="cell-mono">#{{ entry.row_id }}</span>{% endif %}
+            {% if entry.row_key %}<div class="cell-mono cell-muted">{{ entry.row_key }}</div>{% endif %}
+          </td>
+          <td>
+            <span class="pill action-{{ entry.action }}">{{ entry.action }}</span>
+          </td>
+          <td>
+            {% if entry.diffs %}
+            <ul class="diff-list">
+              {% for d in entry.diffs %}
+              <li>
+                <span class="diff-key">{{ d.field }}:</span>
+                {% if d.before %}
+                <span class="diff-before">{{ d.before }}</span>
+                <span aria-hidden="true">-&gt;</span>
+                {% endif %}
+                <span class="diff-after">{{ d.after or '(cleared)' }}</span>
+              </li>
+              {% endfor %}
+            </ul>
+            {% elif entry.note %}
+            <span class="cell-muted">{{ entry.note }}</span>
+            {% else %}
+            <span class="cell-muted">-</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if log_data.total_pages > 1 %}
+  <nav class="pager" aria-label="Pagination">
+    {% if log_data.page > 1 %}
+    <a class="btn btn-ghost" href="/log?table={{ log_data.selected_table }}&amp;action={{ log_data.selected_action }}&amp;page={{ log_data.page - 1 }}">Previous</a>
+    {% else %}
+    <span class="btn btn-ghost is-disabled">Previous</span>
+    {% endif %}
+    <span class="pager-info">Page {{ log_data.page }} of {{ log_data.total_pages }}</span>
+    {% if log_data.page < log_data.total_pages %}
+    <a class="btn btn-ghost" href="/log?table={{ log_data.selected_table }}&amp;action={{ log_data.selected_action }}&amp;page={{ log_data.page + 1 }}">Next</a>
+    {% else %}
+    <span class="btn btn-ghost is-disabled">Next</span>
+    {% endif %}
+  </nav>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

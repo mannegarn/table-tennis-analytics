@@ -148,7 +148,7 @@ class MissingSponsorEvent:
 
 @dataclass(frozen=True, slots=True)
 class BlankManualSponsorRow:
-    """One row in ``event_sponsors_manual.csv`` missing a ``table_sponsor``."""
+    """One event missing a ``table_sponsor`` in corrections or a legacy CSV."""
 
     event_id: str
     start_date: str
@@ -157,7 +157,7 @@ class BlankManualSponsorRow:
 
 @dataclass(frozen=True, slots=True)
 class SeedPendingSummary:
-    """Summary of pending manual edits in local ``dbt/seeds/`` CSVs."""
+    """Summary of pending manual edits in ``corrections.*`` or legacy CSVs."""
 
     sponsors_csv_exists: bool
     sponsors_total: int
@@ -167,6 +167,7 @@ class SeedPendingSummary:
     profiles_csv_exists: bool
     profiles_total: int
     profiles_missing_any: int
+    source: Literal["csv", "postgres"] = "csv"
 
 
 @dataclass(frozen=True, slots=True)
@@ -884,6 +885,192 @@ def _fetch_live_matches(conn: Connection[Any]) -> list[LiveMatch]:
     ]
 
 
+_HEALTH_PENDING_SPONSORS_DETAIL_QUERY = """
+WITH senior_events AS (
+    SELECT DISTINCT d.event_id
+    FROM staging_wtt.stg_match_details AS d
+    WHERE d.document_code ~ '^TTE(?:[MW](?:SINGLES|DOUBLES|TEAM)|XTEAM)'
+      AND d.document_code !~ '^TTE[MWX](?:SINGLES|DOUBLES|TEAM)-+U[0-9]{2}'
+),
+missing_senior AS (
+    SELECT
+        e.source_event_id::bigint AS event_id,
+        e.start_date,
+        e.event_name
+    FROM marts_wtt.dim_events AS e
+    INNER JOIN senior_events AS s
+        ON e.source_event_id = s.event_id
+    LEFT JOIN corrections.event_sponsor AS c
+        ON c.event_id = e.source_event_id
+       AND c.status = 'active'
+    WHERE c.table_sponsor IS NULL
+      AND (e.table_sponsor IS NULL OR btrim(e.table_sponsor) = '')
+),
+partial_overrides AS (
+    SELECT
+        c.event_id::bigint AS event_id,
+        e.start_date,
+        e.event_name
+    FROM corrections.event_sponsor AS c
+    LEFT JOIN marts_wtt.dim_events AS e
+        ON e.source_event_id = c.event_id
+    WHERE c.status = 'active'
+      AND c.table_sponsor IS NULL
+      AND (e.table_sponsor IS NULL OR btrim(e.table_sponsor) = '')
+)
+SELECT DISTINCT event_id, start_date, event_name
+FROM (
+    SELECT * FROM missing_senior
+    UNION
+    SELECT * FROM partial_overrides
+) AS pending
+ORDER BY start_date DESC NULLS LAST, event_id DESC;
+"""
+
+_HEALTH_PENDING_SPONSORS_WITH_MART_QUERY = """
+WITH senior_events AS (
+    SELECT DISTINCT d.event_id
+    FROM staging_wtt.stg_match_details AS d
+    WHERE d.document_code ~ '^TTE(?:[MW](?:SINGLES|DOUBLES|TEAM)|XTEAM)'
+      AND d.document_code !~ '^TTE[MWX](?:SINGLES|DOUBLES|TEAM)-+U[0-9]{2}'
+    UNION
+    SELECT DISTINCT e_m.source_event_id AS event_id
+    FROM marts_wtt.fct_senior_singles_matches AS f
+    INNER JOIN marts_wtt.dim_events AS e_m
+        ON e_m.event_sk = f.event_sk
+),
+missing_senior AS (
+    SELECT
+        e.source_event_id::bigint AS event_id,
+        e.start_date,
+        e.event_name
+    FROM marts_wtt.dim_events AS e
+    INNER JOIN senior_events AS s
+        ON e.source_event_id = s.event_id
+    LEFT JOIN corrections.event_sponsor AS c
+        ON c.event_id = e.source_event_id
+       AND c.status = 'active'
+    WHERE c.table_sponsor IS NULL
+      AND (e.table_sponsor IS NULL OR btrim(e.table_sponsor) = '')
+),
+partial_overrides AS (
+    SELECT
+        c.event_id::bigint AS event_id,
+        e.start_date,
+        e.event_name
+    FROM corrections.event_sponsor AS c
+    LEFT JOIN marts_wtt.dim_events AS e
+        ON e.source_event_id = c.event_id
+    WHERE c.status = 'active'
+      AND c.table_sponsor IS NULL
+      AND (e.table_sponsor IS NULL OR btrim(e.table_sponsor) = '')
+)
+SELECT DISTINCT event_id, start_date, event_name
+FROM (
+    SELECT * FROM missing_senior
+    UNION
+    SELECT * FROM partial_overrides
+) AS pending
+ORDER BY start_date DESC NULLS LAST, event_id DESC;
+"""
+
+
+def _fetch_corrections_pending_summary(
+    conn: Connection[Any],
+) -> SeedPendingSummary | None:
+    """Summarize pending sponsor and profile work from Postgres ``corrections.*``."""
+    if not (
+        _regclass_exists(conn, "corrections.event_sponsor")
+        and _regclass_exists(conn, "corrections.player_profile")
+    ):
+        return None
+
+    active_sponsor_rows = conn.execute(
+        """
+        SELECT event_id
+        FROM corrections.event_sponsor
+        WHERE status = 'active'
+        ORDER BY event_id ASC;
+        """
+    ).fetchall()
+    sponsor_ids = frozenset(int(r["event_id"]) for r in active_sponsor_rows)
+    sponsors_total = len(sponsor_ids)
+
+    blank_rows: list[BlankManualSponsorRow] = []
+    has_dim_events = _regclass_exists(conn, "marts_wtt.dim_events")
+    has_details = _regclass_exists(conn, "staging_wtt.stg_match_details")
+    if has_dim_events and has_details:
+        has_senior_mart = _regclass_exists(conn, "marts_wtt.fct_senior_singles_matches")
+        pending_query = (
+            _HEALTH_PENDING_SPONSORS_WITH_MART_QUERY
+            if has_senior_mart
+            else _HEALTH_PENDING_SPONSORS_DETAIL_QUERY
+        )
+        pending_sponsor_rows = conn.execute(pending_query).fetchall()
+        for r in pending_sponsor_rows:
+            start_d = r["start_date"]
+            blank_rows.append(
+                BlankManualSponsorRow(
+                    event_id=str(int(r["event_id"])),
+                    start_date=start_d.isoformat() if start_d is not None else "",
+                    event_name=str(r["event_name"] or ""),
+                )
+            )
+    else:
+        partial_rows = conn.execute(
+            """
+            SELECT event_id
+            FROM corrections.event_sponsor
+            WHERE status = 'active'
+              AND table_sponsor IS NULL
+            ORDER BY event_id ASC;
+            """
+        ).fetchall()
+        for r in partial_rows:
+            blank_rows.append(
+                BlankManualSponsorRow(
+                    event_id=str(int(r["event_id"])),
+                    start_date="",
+                    event_name="",
+                )
+            )
+
+    if _regclass_exists(conn, "marts.dim_players"):
+        prof_row = conn.execute(
+            """
+            SELECT
+                COUNT(*) AS total,
+                COUNT(*) FILTER (
+                    WHERE hand IS NULL OR btrim(hand) = ''
+                       OR grip IS NULL OR btrim(grip) = ''
+                       OR style IS NULL OR btrim(style) = ''
+                ) AS missing_any
+            FROM marts.dim_players;
+            """
+        ).fetchone()
+        profiles_total = int(prof_row["total"]) if prof_row is not None else 0
+        profiles_missing_any = (
+            int(prof_row["missing_any"]) if prof_row is not None else 0
+        )
+        profiles_available = True
+    else:
+        profiles_total = 0
+        profiles_missing_any = 0
+        profiles_available = False
+
+    return SeedPendingSummary(
+        sponsors_csv_exists=True,
+        sponsors_total=sponsors_total,
+        sponsors_event_ids=sponsor_ids,
+        sponsors_blank_rows=tuple(blank_rows),
+        sponsors_lock_present=False,
+        profiles_csv_exists=profiles_available,
+        profiles_total=profiles_total,
+        profiles_missing_any=profiles_missing_any,
+        source="postgres",
+    )
+
+
 def _fetch_missing_sponsor_events(
     conn: Connection[Any],
     manual_ids: frozenset[int] | None,
@@ -1221,7 +1408,15 @@ def collect_health_report_data(
                 enriched_items.append(item)
         dbt_summary = replace(dbt_summary, items=tuple(enriched_items))
 
-    seed_summary = read_seed_pending_summary(sponsors_csv_path, profiles_csv_path)
+    use_postgres_summary = (
+        sponsors_csv_path == DEFAULT_SPONSORS_CSV_PATH
+        and profiles_csv_path == DEFAULT_PROFILES_CSV_PATH
+    )
+    seed_summary = (
+        _fetch_corrections_pending_summary(conn) if use_postgres_summary else None
+    )
+    if seed_summary is None:
+        seed_summary = read_seed_pending_summary(sponsors_csv_path, profiles_csv_path)
     identity_review = read_identity_review_summary(identity_review_csv_path)
     manual_ids = (
         seed_summary.sponsors_event_ids if seed_summary.sponsors_csv_exists else None
@@ -1346,7 +1541,11 @@ def render_health_report(
             missing_sp_status,
         ],
         [
-            "Blank `table_sponsor` rows in manual CSV",
+            (
+                "Pending `table_sponsor` rows (`corrections.event_sponsor`)"
+                if seeds.source == "postgres"
+                else "Blank `table_sponsor` rows in manual CSV"
+            ),
             blank_sp_count,
             blank_sp_status,
         ],
@@ -1674,7 +1873,13 @@ def render_health_report(
             )
         manual_lines.append(
             _md_table(
-                ["Event ID", "Start Date", "Event", "Matches", "In Manual CSV"],
+                [
+                    "Event ID",
+                    "Start Date",
+                    "Event",
+                    "Matches",
+                    "In Corrections" if seeds.source == "postgres" else "In Manual CSV",
+                ],
                 missing_rows,
             )
         )
@@ -1686,7 +1891,10 @@ def render_health_report(
             )
 
     manual_lines.append("")
-    manual_lines.append("### Manual Sponsors CSV")
+    if seeds.source == "postgres":
+        manual_lines.append("### Event Sponsor Overrides (`corrections.event_sponsor`)")
+    else:
+        manual_lines.append("### Manual Sponsors CSV")
     manual_lines.append("")
     if seeds.sponsors_lock_present:
         manual_lines.append(
@@ -1698,10 +1906,17 @@ def render_health_report(
     if not seeds.sponsors_csv_exists:
         manual_lines.append("`dbt/seeds/event_sponsors_manual.csv` was not found.")
     elif not seeds.sponsors_blank_rows:
-        manual_lines.append(
-            f"0 blank `table_sponsor` rows "
-            f"(out of {_fmt_int(seeds.sponsors_total)} total)."
-        )
+        if seeds.source == "postgres":
+            manual_lines.append(
+                "0 senior events missing `table_sponsor` "
+                f"({_fmt_int(seeds.sponsors_total)} active rows in "
+                "`corrections.event_sponsor`)."
+            )
+        else:
+            manual_lines.append(
+                f"0 blank `table_sponsor` rows "
+                f"(out of {_fmt_int(seeds.sponsors_total)} total)."
+            )
     else:
         shown_blank = seeds.sponsors_blank_rows[:max_rows]
         blank_table_rows = [
@@ -1722,10 +1937,27 @@ def render_health_report(
             )
 
     manual_lines.append("")
-    manual_lines.append("### Player Profile Overrides CSV")
+    if seeds.source == "postgres":
+        manual_lines.append(
+            "### Player Profile Coverage "
+            "(`marts.dim_players` + `corrections.player_profile`)"
+        )
+    else:
+        manual_lines.append("### Player Profile Overrides CSV")
     manual_lines.append("")
     if not seeds.profiles_csv_exists:
-        manual_lines.append("`dbt/seeds/player_profile_overrides.csv` was not found.")
+        if seeds.source == "postgres":
+            manual_lines.append("Skipped (`marts.dim_players` not built yet).")
+        else:
+            manual_lines.append(
+                "`dbt/seeds/player_profile_overrides.csv` was not found."
+            )
+    elif seeds.source == "postgres":
+        manual_lines.append(
+            f"- {_fmt_int(seeds.profiles_missing_any)} of "
+            f"{_fmt_int(seeds.profiles_total)} players still missing `hand`, "
+            f"`grip`, or `style`."
+        )
     else:
         manual_lines.append(
             f"- {_fmt_int(seeds.profiles_missing_any)} of "
@@ -1930,7 +2162,8 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         type=Path,
         default=DEFAULT_SPONSORS_CSV_PATH,
         help=(
-            f"Path to event_sponsors_manual.csv (default: {DEFAULT_SPONSORS_CSV_PATH})"
+            "Legacy fallback CSV path for event sponsors when corrections.* is "
+            f"unavailable (default: {DEFAULT_SPONSORS_CSV_PATH})"
         ),
     )
     parser.add_argument(
@@ -1938,8 +2171,8 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         type=Path,
         default=DEFAULT_PROFILES_CSV_PATH,
         help=(
-            f"Path to player_profile_overrides.csv "
-            f"(default: {DEFAULT_PROFILES_CSV_PATH})"
+            "Legacy fallback CSV path for player profiles when corrections.* is "
+            f"unavailable (default: {DEFAULT_PROFILES_CSV_PATH})"
         ),
     )
     parser.add_argument(

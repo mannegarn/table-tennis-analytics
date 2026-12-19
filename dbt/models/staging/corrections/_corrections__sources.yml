@@ -1,0 +1,24 @@
+version: 2
+
+sources:
+  - name: corrections
+    schema: corrections
+    description: >
+      Authoritative manual data corrections and warning dismissals managed in
+      PostgreSQL (migration 032) and backed up atomically to
+      data/corrections/snapshot.json.
+    tables:
+      - name: player_identity
+        description: Manual player identity links, intra-league merges, cross-league anchor links, and NONE blocks.
+      - name: player_profile
+        description: Manual player dob, hand, grip, and style overrides keyed by ittf_id or (source_system, source_player_id).
+      - name: event_sponsor
+        description: Verified table and ball sponsor overrides per WTT event_id (manual or gemini_youtube).
+      - name: league_match_score
+        description: Shared non-WTT league match/rubber score and result_code overrides across all domestic leagues.
+      - name: wtt_match_score
+        description: Verified per-match WTT score and default-suffix overrides keyed by (event_id, document_code).
+      - name: wtt_match_format
+        description: Curated WTT matchConfig format overrides by exact document_code or tournament/round scope.
+      - name: dismissal
+        description: Reviewed warning items confirmed not to be data errors (pair/rubber/set dismissals).

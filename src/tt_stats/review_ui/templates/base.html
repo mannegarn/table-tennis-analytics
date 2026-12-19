@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}PingPongStats Local Corrections{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-text">
+            <span class="brand-title">PingPongStats</span>
+            <span class="brand-sub">Corrections</span>
+          </span>
+        </a>
+        <span class="local-pill" title="Bound strictly to local loopback">LOCAL ONLY · {{ host_label }}</span>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Primary">
+        <a href="/" class="nav-tab{% if active_tab == 'to_fix' %} is-active{% endif %}"{% if active_tab == 'to_fix' %} aria-current="page"{% endif %}>
+          <span>To fix</span>
+          {% if pending_badge is not none %}
+          <span class="tab-count{% if pending_badge > 0 %} is-warn{% endif %}">{{ pending_badge }}</span>
+          {% endif %}
+        </a>
+        <a href="/done" class="nav-tab{% if active_tab == 'done' %} is-active{% endif %}"{% if active_tab == 'done' %} aria-current="page"{% endif %}>
+          <span>Done</span>
+          <span class="tab-count">{{ freshness.total_active_corrections }}</span>
+        </a>
+        <a href="/log" class="nav-tab{% if active_tab == 'log' %} is-active{% endif %}"{% if active_tab == 'log' %} aria-current="page"{% endif %}>
+          <span>Log</span>
+        </a>
+        <a href="/find" class="nav-tab{% if active_tab == 'find' %} is-active{% endif %}"{% if active_tab == 'find' %} aria-current="page"{% endif %}>
+          <span>Find</span>
+        </a>
+      </nav>
+
+      <div class="topbar-actions">
+        <button type="button" class="theme-btn" id="theme-toggle" aria-pressed="false">
+          Dark mode
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-wrap">
+    <section class="freshness-bar{% if freshness.needs_rebuild %} is-stale{% else %} is-fresh{% endif %}" aria-label="Build freshness">
+      <div class="freshness-main">
+        <div class="freshness-status">
+          {% if freshness.built_at_utc is none %}
+          <span class="pill pill-warn">Marts not built</span>
+          <span class="freshness-copy">Run <code>make rebuild-all</code> in your terminal to build dbt marts.</span>
+          {% elif freshness.unsynced_change_count > 0 %}
+          <span class="pill pill-warn">Needs rebuild</span>
+          <span class="freshness-copy">
+            <strong>{{ freshness.unsynced_change_count }}</strong> change(s) saved since last dbt build
+            ({{ freshness.built_at_utc | fmt_dt }}).
+            Run
+            {% if freshness.unfetched_manual_wtt_ids %}
+            <code>make refresh-all</code>
+            {% else %}
+            <code>make rebuild-all</code>
+            {% endif %}
+            and <code>gp</code> in your terminal.
+          </span>
+          {% elif freshness.last_run_was_partial %}
+          <span class="pill pill-warn">Partial dbt run</span>
+          <span class="freshness-copy">
+            Last dbt build ({{ freshness.built_at_utc | fmt_dt }}) only covered a subset of sources.
+            Run <code>make rebuild-all</code> for a full refresh.
+          </span>
+          {% else %}
+          <span class="pill pill-good">In sync with dbt</span>
+          <span class="freshness-copy">
+            Last build: <strong>{{ freshness.built_at_utc | fmt_dt }}</strong>
+            {% if freshness.snapshot.exists and freshness.snapshot.row_count is not none %}
+            · Snapshot: <strong>{{ freshness.snapshot.row_count }}</strong> rows
+            {% elif not freshness.snapshot.exists %}
+            · Snapshot file missing
+            {% endif %}
+          </span>
+          {% endif %}
+        </div>
+
+        <div class="freshness-commands">
+          {% if freshness.unfetched_manual_wtt_ids %}
+          <button type="button" class="copy-btn" data-copy="make refresh-all">Copy: make refresh-all</button>
+          {% elif freshness.needs_rebuild %}
+          <button type="button" class="copy-btn" data-copy="make rebuild-all">Copy: make rebuild-all</button>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="freshness-sources">
+        <span class="sources-label">Sources:</span>
+        {% for src in freshness.sources %}
+        <span class="source-chip source-{{ src.status }}" title="{{ src.label }}: {{ src.status }}">
+          <span class="dot" aria-hidden="true"></span>{{ src.label }}
+        </span>
+        {% endfor %}
+        {% if freshness.unfetched_manual_wtt_ids %}
+        <span class="pill pill-info">
+          {{ freshness.unfetched_manual_wtt_ids | length }} WTT ID(s) queued for next make refresh-all
+        </span>
+        {% endif %}
+      </div>
+    </section>
+
+    <main class="main-content">
+      {% if flash %}
+      {% set extra_warnings = [] %}
+      {% for w in flash.warnings %}
+        {% if w not in flash.message %}
+          {% set _ = extra_warnings.append(w) %}
+        {% endif %}
+      {% endfor %}
+      <div class="flash-banner flash-{{ flash.kind }}" role="status" aria-live="polite">
+        <div class="flash-message">{{ flash.message }}</div>
+        {% if extra_warnings %}
+        <ul class="flash-warnings">
+          {% for w in extra_warnings %}
+          <li>{{ w }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% endif %}
+      {% block content %}{% endblock %}
+      {% if sponsor_brands %}
+      <datalist id="sponsor-brands">
+        {% for brand in sponsor_brands %}
+        <option value="{{ brand }}"></option>
+        {% endfor %}
+      </datalist>
+      {% endif %}
+    </main>
+
+    <footer class="page-footer">
+      <span>Local-only corrections app. No network or dbt buttons. All 7 correction tables active with Edit, Undo, and Redo.</span>
+      <span>Exact birth dates stay strictly on localhost (<code>Cache-Control: no-store</code>).</span>
+    </footer>
+  </div>
+</body>
+</html>

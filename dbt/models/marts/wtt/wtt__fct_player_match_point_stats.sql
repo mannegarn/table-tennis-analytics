@@ -5,6 +5,11 @@
     unique_key='match_sk',
     on_schema_change='fail',
     post_hook=[
+        "delete from {{ this }} as t where not exists ("
+        ~ " select 1 from {{ ref('wtt__fct_senior_singles_matches') }} as m"
+        ~ " where m.match_sk = t.match_sk and m.has_result"
+        ~ " and not m.is_default_result and m.result_type = 'played'"
+        ~ " and m.p1_player_sk is not null and m.p2_player_sk is not null)",
         "create unique index if not exists wtt_fct_pmps_match_player_uidx"
         ~ " on {{ this }} (match_sk, player_sk)",
         "create index if not exists wtt_fct_pmps_player_idx"
@@ -15,10 +20,9 @@
 
 -- Per-player, per-match serve and receive point totals for played WTT senior
 -- singles matches with commentary (2 rows per tracked match).
--- Incremental at match grain using source_ingested_at (also picks up newly
--- finalized OFFICIAL matches whose commentary landed earlier). Run with
--- --full-refresh after edits to match_score_overrides.csv,
--- match_format_overrides.csv, or result_types.csv.
+-- Incremental at match grain using source_ingested_at, plus automatic diffing
+-- against match_players (so score/format corrections and undos propagate on a
+-- normal build) and post_hook deletion of matches that become ineligible.
 -- Mirrors PT / SSR / DPT parsing, UNKNOWN PLAYER opening-server parity, and
 -- LIFO DPT point cancellation in pure PostgreSQL window functions.
 with match_players as materialized (
@@ -53,6 +57,41 @@ with match_players as materialized (
     watermark as (
         select coalesce(max(source_ingested_at), '1970-01-01'::timestamptz) as max_ingested_at
         from {{ this }}
+    ),
+
+    changed_matches as materialized (
+        select distinct e.match_sk
+        from {{ this }} as e
+        inner join match_players as mp
+            on e.match_sk = mp.match_sk
+        where
+            e.event_sk is distinct from mp.event_sk
+            or e.gender_category is distinct from mp.gender_category
+            or e.best_of is distinct from mp.best_of
+            or e.is_rating_eligible is distinct from mp.is_rating_eligible
+            or e.has_sudden_death_11_10 is distinct from (
+                coalesce(mp.sudden_death_point, 99) = 11
+                and coalesce(mp.advantage_per_game, 2) = 1
+            )
+            or e.is_point_log_complete is distinct from (
+                mp.points_won_p1 is not null
+                and mp.points_won_p2 is not null
+                and e.points_played = (mp.points_won_p1 + mp.points_won_p2)
+            )
+            or (
+                e.player_side = 1
+                and (
+                    e.player_sk is distinct from mp.p1_player_sk
+                    or e.opponent_player_sk is distinct from mp.p2_player_sk
+                )
+            )
+            or (
+                e.player_side = 2
+                and (
+                    e.player_sk is distinct from mp.p2_player_sk
+                    or e.opponent_player_sk is distinct from mp.p1_player_sk
+                )
+            )
     ),
 {% endif %}
 
@@ -97,6 +136,7 @@ parsed as materialized (
         {% if is_incremental() %}
             and (
                 c.source_ingested_at > (select w.max_ingested_at from watermark as w)
+                or c.match_sk in (select cm.match_sk from changed_matches as cm)
                 or not exists (
                     select 1
                     from {{ this }} as existing

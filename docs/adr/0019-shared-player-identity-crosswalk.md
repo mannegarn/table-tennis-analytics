@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (December 2026). Extends ADR 0012 (adds bare `intermediate` schema for `dbt/models/intermediate/core/`). Supersedes the per-league `int_*_player_identity` crosswalk models in ADR 0016, ADR 0017, and ADR 0018.
+Accepted (December 2026). Extends ADR 0012 (adds bare `intermediate` schema for `dbt/models/intermediate/core/`). Supersedes the per-league `int_*_player_identity` crosswalk models in ADR 0016, ADR 0017, and ADR 0018. Extended by ADR 0020 (identity and profile overrides moved from CSV seeds to `corrections.*` / `staging_corrections` and `profile_overrides_sync.py` was replaced by `src/tt_stats/corrections/profile_keys.py`).
 
 ## Context
 
@@ -25,7 +25,7 @@ That per-league pattern had three structural problems before adding League #5 (E
 3. **Priority-layered resolution and shared safety gate:**
    - Resolve leagues layer by layer (`resolved_layer_1` .. `resolved_layer_N`) driven by `player_identity_sources()`, eliminating recursive CTEs and ensuring multi-hop `manual_cross_league` + `exact_cross_league` chains stay exact across any number of leagues.
    - Automatic matching (both WTT `exact_name_country_dob` and cross-league `exact_cross_league_name_country_dob`) strictly requires exact non-null `(gender, sorted_tokens, IOC country, DOB)` passing a shared ambiguity gate (`exact_key_safety`: `<= 1` WTT player, `<= 1` player per domestic league, zero proven homonym conflicts) and 1-to-1 `(source_system, ittf_id)` and `(source_system, anchor)` uniqueness. Players are never merged automatically by name alone or by name and country.
-   - `dbt/seeds/player_identity_overrides.csv` keeps its 6 columns and supports:
+   - `corrections.player_identity` (exposed as `staging_corrections.player_identity_overrides`, originally `dbt/seeds/player_identity_overrides.csv` before ADR 0020) keeps the same 6 logical override fields and supports:
      - `manual_override` (`target_ittf_id`)
      - `manual_block` (`target_ittf_id = 'NONE'`; blocks WTT auto-matching and WTT candidate warnings only, never blocks non-WTT cross-league linking, and never inherits an `ittf_id` directly or transitively)
      - Intra-source merges (`target_source_system = source_system`)
@@ -33,15 +33,15 @@ That per-league pattern had three structural problems before adding League #5 (E
      - `manual_cross_league_block` (`target_source_system = 'NONE'`, `target_source_player_id = 'NONE'`; may combine with `target_ittf_id = 'NONE'` to silence both WTT and cross-league warnings for non-WTT homonyms)
 4. **Shared validation and cluster-level candidate warnings:**
    - Replace the 6 per-league identity tests with 4 shared tests in `dbt/tests/`:
-     - `assert_int_player_overrides_valid.sql` (validates every row in `seeds.player_identity_overrides`, including lowercase canonical source names, strict anchor direction, no self-loops/chains, and matching genders)
+     - `assert_int_player_overrides_valid.sql` (validates every active row in `staging_corrections.player_identity_overrides`, including lowercase canonical source names, strict anchor direction, no self-loops/chains, and matching genders)
      - `assert_int_player_identity_conflicts.sql` (asserts cluster consistency, cross-league gender agreement on shared `player_sk`, WTT-block isolation, anchor vs secondary WTT agreement, and zero silent splits on unambiguous exact keys)
      - `warn_int_player_identity_unmatched_candidates.sql` (cluster-level WTT candidates across all non-WTT, non-WTT-blocked clusters, backfilling DOB/country/`name_ja` from linked members)
      - `warn_int_player_identity_cross_league_candidates.sql` (cluster-level non-WTT folded-name pairs across non-overlapping leagues, excluding cross-league-blocked clusters)
 5. **Downstream models, profile sync, and `Makefile` selectors:**
    - All 7 downstream league models (`int_*_senior_singles`, `*__dim_players`, `ttbl__fct_scoring_updates`) filter `int_player_identity` by `source_system`, and each league `dim_players` applies anchor-keyed and self-keyed `player_profile_overrides`.
-   - `src/tt_stats/players/profile_overrides_sync.py` joins `marts.dim_players` to non-WTT anchors in `intermediate.int_player_identity`, promotes secondary rows onto their anchor (or `ittf_id` on WTT upgrade) using live `source_priority` in a 2-pass merge before warehouse backfill, and never logs exact birth dates.
-   - `src/tt_stats/summary.py` includes `"intermediate"` in `WAREHOUSE_SCHEMAS`.
-   - `make dbt-wtt` includes `path:seeds` and `int_player_identity+` so WTT debuts and override edits propagate to all domestic league marts and `marts.dim_players`.
+   - `src/tt_stats/corrections/profile_keys.py` (`make corrections-sync-profile-keys`, replacing `profile_overrides_sync.py` in ADR 0020) promotes active non-ITTF rows in `corrections.player_profile` onto their resolved cross-league anchor or `ittf_id` using live `intermediate.int_player_identity` and auto-discovered `int_<league>_player_id_map` tables, and never logs exact birth dates.
+   - `src/tt_stats/summary.py` includes `"intermediate"`, `"corrections"`, and `"staging_corrections"` in `WAREHOUSE_SCHEMAS`.
+   - `make dbt-wtt` includes `path:seeds`, `path:models/staging/corrections`, and `int_player_identity+` so WTT debuts and override edits propagate to all domestic league marts and `marts.dim_players`.
 
 ## Consequences
 

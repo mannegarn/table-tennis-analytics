@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (September 2026).
+Accepted (September 2026). Extended by ADR 0020 (`corrections.*` is migration-owned).
 
 ## Context
 
@@ -27,15 +27,20 @@ The queue is exposed as read-only Postgres views owned by ingestion:
 
 dbt reads one way only: raw and unpacked tables in, marts out.
 
-Three helper steps do read dbt output: the event sponsor sync, the player profile
-sync, and the player identity review/apply helper (`make player-identity-review` and
-`make player-identity-apply`, which reads `dbt/target/manifest.json`, compiled test
-SQL under `dbt/target/compiled/`, `dbt/target/run_results.json`,
-`intermediate.int_player_identity`, `intermediate_<league>.int_<league>_players`,
-`marts_wtt.dim_players`, and `ingest_wtt.player_details_raw`).
-They only write local review or seed files (and opt-in `FETCH_MISSING=1` calls the
-existing `tt-player-details-collect --player-ids` collector directly). They never
-feed the `*_pending` queues.
+Because `corrections.*` is owned by `db/migrations/` (ADR 0020) rather than dbt,
+`ingest_wtt.player_details_pending` may union active numeric `target_ittf_id` values
+from `corrections.player_identity` without violating this rule: ingestion still boots
+and runs with dbt never having executed.
+
+Four helper steps do read dbt output: the YouTube/Gemini table-sponsor identifier
+(`make event-sponsors-identify`), player profile key promotion
+(`make corrections-sync-profile-keys`), the player identity review/apply CLI
+(`make player-identity-review` and `make player-identity-apply`), and the read-only
+queues in the local Review UI (`make review-ui`). They write only local files or
+`corrections.*` rows (and opt-in `FETCH_MISSING=1` calls the existing
+`tt-player-details-collect --player-ids` collector directly). The old CSV sync scripts
+(`manual_sync.py` and `profile_overrides_sync.py`) were retired in ADR 0020. No
+`*_pending` view ever reads a dbt model.
 
 ## Consequences
 

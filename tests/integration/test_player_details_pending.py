@@ -228,3 +228,60 @@ def test_failure_backoff_cooldown_suppresses_and_recovers(
     assert _reason_for(db_connection, 2003) is None
     assert _reason_for(db_connection, 2004) is None
     assert _reason_for(db_connection, 2005) == "new"
+
+
+def test_active_manual_identity_ittf_id_is_queued_for_fetch(
+    db_connection: Connection[Any],
+) -> None:
+    """Manual-only active numeric target_ittf_id enters pending with full lifecycle."""
+    now = datetime.now(tz=UTC)
+    identity_rows = [
+        ("ttbl_damen", "p-manual-new", "300004", None, None, "active", "manual only"),
+        ("ttbl_damen", "p-manual-stale", "300005", None, None, "active", "stale"),
+        ("ttbl_damen", "p-manual-cool", "300006", None, None, "active", "cooldown"),
+        ("ttbl_damen", "p-shared-new", "300001", None, None, "active", "in unpacked"),
+        ("tleague", "p-dup", "300001", None, None, "active", "duplicate WTT link"),
+        ("ttbl_damen", "p-fresh", "300002", None, None, "active", "already fetched"),
+        ("ttbl_damen", "p-reverted", "300003", None, None, "reverted", "undone link"),
+        ("ttbl_damen", "p-blocked", "NONE", None, None, "active", "not in WTT"),
+        ("tleague", "p-cross", None, "ttbl_damen", "p-manual-new", "active", "cross"),
+    ]
+    for params in identity_rows:
+        db_connection.execute(
+            """
+            INSERT INTO corrections.player_identity (
+                source_system,
+                source_player_id,
+                target_ittf_id,
+                target_source_system,
+                target_source_player_id,
+                status,
+                note
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s);
+            """,
+            params,
+        )
+    # 300001 is also in match_details_players_unpacked (verifies deduplication).
+    # 300004, 300005, 300006 are ONLY in corrections.player_identity.
+    _add_seen_player(db_connection, 300001)
+    _add_payload(db_connection, 300002, fetched_at=now - timedelta(days=5))
+    _add_payload(db_connection, 300005, fetched_at=now - timedelta(days=95))
+    _add_run(
+        db_connection,
+        300006,
+        status="failed",
+        finished_at=now - timedelta(minutes=10),
+    )
+
+    assert pending_players(db_connection) == [
+        (300001, "new"),
+        (300004, "new"),
+        (300005, "stale"),
+    ]
+    # Direct WHERE lookup with active 'NONE' rows present must not crash ::bigint.
+    assert _reason_for(db_connection, 300004) == "new"
+    assert _reason_for(db_connection, 300005) == "stale"
+    assert _reason_for(db_connection, 300002) is None
+    assert _reason_for(db_connection, 300003) is None
+    assert _reason_for(db_connection, 300006) is None

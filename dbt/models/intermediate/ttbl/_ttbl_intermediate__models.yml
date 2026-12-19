@@ -92,7 +92,14 @@ models:
             tokens or (dob, nationality) for manual duplicate review.
           config:
             severity: warn
+            meta:
+              review_ui:
+                tab: identity
+                check_name: players_possible_duplicates
+                source_system: ttbl
+                key_columns: ["player_1_id", "player_2_id"]
           arguments:
+            source_system: ttbl
             id_column: canonical_ttbl_player_id
             name_column: full_name
             dob_column: dob

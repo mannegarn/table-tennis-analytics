@@ -30,10 +30,9 @@ select
     null::text as organization_name,
     coalesce(
         i.wtt_dob,
-        case when i.is_cross_league_linked then o_anchor.dob end,
-        p.dob,
         o_anchor.dob,
-        o_self.dob
+        o_self.dob,
+        p.dob
     ) as dob,
     p.gender,
     coalesce(

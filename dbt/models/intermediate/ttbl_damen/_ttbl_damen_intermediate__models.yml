@@ -58,7 +58,14 @@ models:
             name tokens for manual duplicate review.
           config:
             severity: warn
+            meta:
+              review_ui:
+                tab: identity
+                check_name: players_possible_duplicates
+                source_system: ttbl_damen
+                key_columns: ["player_1_id", "player_2_id"]
           arguments:
+            source_system: ttbl_damen
             id_column: canonical_ttbl_damen_player_id
             name_column: full_name
     columns:
@@ -248,7 +255,14 @@ models:
             0-11 sets for walkover/retirement review in seeds.ttbl_damen_match_score_overrides.
           config:
             severity: warn
+            meta:
+              review_ui:
+                tab: scores
+                check_name: senior_singles_suspected_defaults
+                source_system: ttbl_damen
+                key_columns: ["rubber_id"]
           arguments:
+            source_system: ttbl_damen
             games_model: int_ttbl_damen_senior_singles_games
             staging_rubbers_model: stg_ttbl_damen__rubbers
             tie_id_column: meeting_id
