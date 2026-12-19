@@ -33,6 +33,9 @@ DEFAULT_SPONSORS_CSV_PATH = (
 DEFAULT_PROFILES_CSV_PATH = (
     project_root() / "dbt" / "seeds" / "player_profile_overrides.csv"
 )
+DEFAULT_IDENTITY_REVIEW_CSV_PATH = (
+    project_root() / "logs" / "player_identity_review.csv"
+)
 DEFAULT_MAX_ROWS = 50
 DEFAULT_MAX_SAMPLE_ROWS = 5
 DEFAULT_ERROR_MAX_LEN = 160
@@ -158,6 +161,34 @@ class SeedPendingSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class PendingIdentityReviewRow:
+    """One filled row in ``logs/player_identity_review.csv`` (no DOB or notes)."""
+
+    review_type: str
+    decision: str
+    manual_ittf_id: str
+    source_system: str
+    source_id: str
+    source_name: str
+    target_system: str
+    target_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class IdentityReviewSummary:
+    """Summary of ``logs/player_identity_review.csv`` for the health report."""
+
+    csv_exists: bool
+    lock_present: bool
+    wtt_rows: int = 0
+    cross_league_rows: int = 0
+    intra_league_rows: int = 0
+    manual_lookup_rows: int = 0
+    pending_entries: tuple[PendingIdentityReviewRow, ...] = ()
+    error: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class HealthReportData:
     """All inputs rendered into ``logs/health-report.md``."""
 
@@ -170,6 +201,7 @@ class HealthReportData:
     marts_available: bool
     missing_sponsor_events: tuple[MissingSponsorEvent, ...]
     seed_summary: SeedPendingSummary
+    identity_review: IdentityReviewSummary | None = None
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -556,6 +588,75 @@ def read_seed_pending_summary(
     )
 
 
+def read_identity_review_summary(
+    review_csv: Path = DEFAULT_IDENTITY_REVIEW_CSV_PATH,
+) -> IdentityReviewSummary:
+    """Summarize ``logs/player_identity_review.csv`` without reading DOB or notes."""
+    lo_lock = review_csv.parent / f".~lock.{review_csv.name}#"
+    xl_lock = review_csv.parent / f"~${review_csv.name}"
+    lock_present = lo_lock.exists() or xl_lock.exists()
+    if not review_csv.exists():
+        return IdentityReviewSummary(csv_exists=False, lock_present=lock_present)
+
+    wtt_rows = 0
+    cross_rows = 0
+    intra_rows = 0
+    lookup_rows = 0
+    pending: list[PendingIdentityReviewRow] = []
+    try:
+        with review_csv.open("r", encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            if not reader.fieldnames or "review_type" not in reader.fieldnames:
+                return IdentityReviewSummary(
+                    csv_exists=True,
+                    lock_present=lock_present,
+                    error="missing review_type header column",
+                )
+            for row in reader:
+                if not any((v or "").strip() for v in row.values()):
+                    continue
+                rtype = (row.get("review_type") or "").strip()
+                if rtype == "wtt_match":
+                    wtt_rows += 1
+                elif rtype == "cross_league_match":
+                    cross_rows += 1
+                elif rtype == "intra_league_dup":
+                    intra_rows += 1
+                elif rtype == "manual_lookup":
+                    lookup_rows += 1
+                decision = (row.get("decision") or "").strip()
+                manual_ittf_id = (row.get("manual_ittf_id") or "").strip()
+                if decision or manual_ittf_id:
+                    pending.append(
+                        PendingIdentityReviewRow(
+                            review_type=rtype,
+                            decision=decision,
+                            manual_ittf_id=manual_ittf_id,
+                            source_system=(row.get("source_system") or "").strip(),
+                            source_id=(row.get("source_id") or "").strip(),
+                            source_name=(row.get("source_name") or "").strip(),
+                            target_system=(row.get("target_system") or "").strip(),
+                            target_id=(row.get("target_id") or "").strip(),
+                        )
+                    )
+    except (OSError, UnicodeDecodeError, csv.Error) as exc:
+        return IdentityReviewSummary(
+            csv_exists=True,
+            lock_present=lock_present,
+            error=str(exc),
+        )
+
+    return IdentityReviewSummary(
+        csv_exists=True,
+        lock_present=lock_present,
+        wtt_rows=wtt_rows,
+        cross_league_rows=cross_rows,
+        intra_league_rows=intra_rows,
+        manual_lookup_rows=lookup_rows,
+        pending_entries=tuple(pending),
+    )
+
+
 def _regclass_exists(conn: Connection[Any], qualified_name: str) -> bool:
     """Return True when the named relation exists in PostgreSQL."""
     row = conn.execute(
@@ -916,6 +1017,7 @@ def collect_health_report_data(
     manifest_path: Path = DEFAULT_MANIFEST_PATH,
     sponsors_csv_path: Path = DEFAULT_SPONSORS_CSV_PATH,
     profiles_csv_path: Path = DEFAULT_PROFILES_CSV_PATH,
+    identity_review_csv_path: Path = DEFAULT_IDENTITY_REVIEW_CSV_PATH,
     max_sample_rows: int = DEFAULT_MAX_SAMPLE_ROWS,
     now: datetime | None = None,
 ) -> HealthReportData:
@@ -969,6 +1071,7 @@ def collect_health_report_data(
         dbt_summary = replace(dbt_summary, items=tuple(enriched_items))
 
     seed_summary = read_seed_pending_summary(sponsors_csv_path, profiles_csv_path)
+    identity_review = read_identity_review_summary(identity_review_csv_path)
     manual_ids = (
         seed_summary.sponsors_event_ids if seed_summary.sponsors_csv_exists else None
     )
@@ -986,6 +1089,7 @@ def collect_health_report_data(
         marts_available=marts_available,
         missing_sponsor_events=tuple(missing_sponsor_events),
         seed_summary=seed_summary,
+        identity_review=identity_review,
     )
 
 
@@ -1096,6 +1200,61 @@ def render_health_report(
             blank_sp_status,
         ],
     ]
+    id_rev = data.identity_review
+    if id_rev is not None:
+        if not id_rev.csv_exists:
+            glance_rows.append(
+                [
+                    "Flagged player identity pairs (WTT / cross-league / dup)",
+                    "-",
+                    "CSV not found",
+                ]
+            )
+            glance_rows.append(
+                [
+                    "Unapplied edits in identity review CSV",
+                    "-",
+                    "CSV not found",
+                ]
+            )
+        elif id_rev.error:
+            glance_rows.append(
+                [
+                    "Flagged player identity pairs (WTT / cross-league / dup)",
+                    "-",
+                    "unreadable CSV",
+                ]
+            )
+            glance_rows.append(
+                [
+                    "Unapplied edits in identity review CSV",
+                    "-",
+                    "unreadable CSV",
+                ]
+            )
+        else:
+            flagged_total = (
+                id_rev.wtt_rows + id_rev.cross_league_rows + id_rev.intra_league_rows
+            )
+            glance_rows.append(
+                [
+                    "Flagged player identity pairs (WTT / cross-league / dup)",
+                    (
+                        f"{_fmt_int(flagged_total)} "
+                        f"({id_rev.wtt_rows} / {id_rev.cross_league_rows} / "
+                        f"{id_rev.intra_league_rows})"
+                    ),
+                    "ok" if flagged_total == 0 else "review CSV",
+                ]
+            )
+            pending_count = len(id_rev.pending_entries)
+            glance_rows.append(
+                [
+                    "Unapplied edits in identity review CSV",
+                    _fmt_int(pending_count),
+                    "ok" if pending_count == 0 else "run make player-identity-apply",
+                ]
+            )
     sections.append(
         "\n".join(
             [
@@ -1417,6 +1576,85 @@ def render_health_report(
             f"`grip`, or `style`."
         )
 
+    if id_rev is not None:
+        manual_lines.append("")
+        manual_lines.append("### Player Identity Review CSV")
+        manual_lines.append("")
+        if id_rev.lock_present:
+            manual_lines.append(
+                "> **Note:** A spreadsheet lock file is present for "
+                "`logs/player_identity_review.csv`. Save and close the file "
+                "before syncing or applying."
+            )
+            manual_lines.append("")
+        if not id_rev.csv_exists:
+            manual_lines.append(
+                "`logs/player_identity_review.csv` was not found. "
+                "Run `make player-identity-review` to generate it."
+            )
+        elif id_rev.error:
+            manual_lines.append(
+                f"Could not read `logs/player_identity_review.csv`: "
+                f"{_md_cell(id_rev.error)}."
+            )
+        else:
+            flagged_total = (
+                id_rev.wtt_rows + id_rev.cross_league_rows + id_rev.intra_league_rows
+            )
+            manual_lines.append(
+                f"- **Flagged pairs:** {_fmt_int(flagged_total)} "
+                f"({_fmt_int(id_rev.wtt_rows)} `wtt_match`, "
+                f"{_fmt_int(id_rev.cross_league_rows)} `cross_league_match`, "
+                f"{_fmt_int(id_rev.intra_league_rows)} `intra_league_dup`)."
+            )
+            manual_lines.append(
+                f"- **Unmatched manual lookup anchors:** "
+                f"{_fmt_int(id_rev.manual_lookup_rows)} `manual_lookup` rows."
+            )
+            manual_lines.append(
+                f"- **Unapplied filled edits:** "
+                f"{_fmt_int(len(id_rev.pending_entries))} rows with `decision` "
+                "or `manual_ittf_id`."
+            )
+            if id_rev.pending_entries:
+                manual_lines.append("")
+                shown_pending = id_rev.pending_entries[:max_rows]
+                pending_rows = [
+                    [
+                        f"`{_md_cell(p.review_type)}`",
+                        _md_cell(p.decision),
+                        _md_cell(p.manual_ittf_id),
+                        _md_cell(
+                            f"{p.source_system}:{p.source_id} ({p.source_name})"
+                            if p.source_name
+                            else f"{p.source_system}:{p.source_id}"
+                        ),
+                        _md_cell(
+                            f"{p.target_system}:{p.target_id}"
+                            if p.target_id
+                            else p.target_system
+                        ),
+                    ]
+                    for p in shown_pending
+                ]
+                manual_lines.append(
+                    _md_table(
+                        ["Type", "Decision", "Manual ITTF", "Source", "Target"],
+                        pending_rows,
+                    )
+                )
+                if len(id_rev.pending_entries) > max_rows:
+                    manual_lines.append("")
+                    manual_lines.append(
+                        f"_Showing {max_rows} of "
+                        f"{len(id_rev.pending_entries)} pending rows._"
+                    )
+                manual_lines.append("")
+                manual_lines.append(
+                    "Run `make player-identity-apply` (or add `FETCH_MISSING=1` "
+                    "to fetch missing WTT IDs) and then `make dbt-build`."
+                )
+
     sections.append("\n".join(manual_lines))
 
     return "\n\n".join(sections) + "\n"
@@ -1429,6 +1667,7 @@ def build_health_report_markdown(
     manifest_path: Path = DEFAULT_MANIFEST_PATH,
     sponsors_csv_path: Path = DEFAULT_SPONSORS_CSV_PATH,
     profiles_csv_path: Path = DEFAULT_PROFILES_CSV_PATH,
+    identity_review_csv_path: Path = DEFAULT_IDENTITY_REVIEW_CSV_PATH,
     max_rows: int = DEFAULT_MAX_ROWS,
     max_sample_rows: int = DEFAULT_MAX_SAMPLE_ROWS,
     now: datetime | None = None,
@@ -1440,6 +1679,7 @@ def build_health_report_markdown(
         manifest_path=manifest_path,
         sponsors_csv_path=sponsors_csv_path,
         profiles_csv_path=profiles_csv_path,
+        identity_review_csv_path=identity_review_csv_path,
         max_sample_rows=max_sample_rows,
         now=now,
     )
@@ -1473,6 +1713,7 @@ def write_health_report(
     manifest_path: Path = DEFAULT_MANIFEST_PATH,
     sponsors_csv_path: Path = DEFAULT_SPONSORS_CSV_PATH,
     profiles_csv_path: Path = DEFAULT_PROFILES_CSV_PATH,
+    identity_review_csv_path: Path = DEFAULT_IDENTITY_REVIEW_CSV_PATH,
     max_rows: int = DEFAULT_MAX_ROWS,
     max_sample_rows: int = DEFAULT_MAX_SAMPLE_ROWS,
     now: datetime | None = None,
@@ -1485,6 +1726,7 @@ def write_health_report(
             manifest_path=manifest_path,
             sponsors_csv_path=sponsors_csv_path,
             profiles_csv_path=profiles_csv_path,
+            identity_review_csv_path=identity_review_csv_path,
             max_rows=max_rows,
             max_sample_rows=max_sample_rows,
             now=now,
@@ -1538,6 +1780,15 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--identity-review-csv",
+        type=Path,
+        default=DEFAULT_IDENTITY_REVIEW_CSV_PATH,
+        help=(
+            f"Path to player_identity_review.csv "
+            f"(default: {DEFAULT_IDENTITY_REVIEW_CSV_PATH})"
+        ),
+    )
+    parser.add_argument(
         "--max-rows",
         type=int,
         default=DEFAULT_MAX_ROWS,
@@ -1570,6 +1821,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         manifest_path=args.manifest,
         sponsors_csv_path=args.sponsors_csv,
         profiles_csv_path=args.profiles_csv,
+        identity_review_csv_path=args.identity_review_csv,
         max_rows=args.max_rows,
         max_sample_rows=args.max_sample_rows,
     )

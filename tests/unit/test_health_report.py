@@ -19,8 +19,10 @@ from tt_stats.health_report import (
     DbtRunSummary,
     FailedFetch,
     HealthReportData,
+    IdentityReviewSummary,
     LiveMatch,
     MissingSponsorEvent,
+    PendingIdentityReviewRow,
     SeedPendingSummary,
     _clean_readonly_select,
     _fmt_retry_after,
@@ -29,6 +31,7 @@ from tt_stats.health_report import (
     _parse_args,
     _sample_dbt_test_rows,
     load_dbt_run_results,
+    read_identity_review_summary,
     read_seed_pending_summary,
     render_health_report,
     write_health_report,
@@ -649,3 +652,99 @@ def test_fetch_active_failures_suppresses_recovered_wtt_matchcentre_only_for_wtt
     )
     health_report._fetch_active_failures(ttbl_conn, "TTBL", "ingest_ttbl")
     assert "match_details_raw" not in executed_sql[-1]
+
+
+def test_read_and_render_identity_review_summary_hides_dob_and_notes(
+    tmp_path: Path,
+) -> None:
+    missing = read_identity_review_summary(tmp_path / "missing.csv")
+    assert not missing.csv_exists
+    assert not missing.lock_present
+
+    bad = tmp_path / "bad.csv"
+    bad.write_text("col_a,col_b\n1,2\n", encoding="utf-8-sig")
+    bad_summary = read_identity_review_summary(bad)
+    assert bad_summary.csv_exists
+    assert bad_summary.error is not None
+
+    csv_path = tmp_path / "player_identity_review.csv"
+    (tmp_path / f"~${csv_path.name}").write_text("lock", encoding="utf-8")
+    sample_dob = "1997-08-22"
+    csv_path.write_text(
+        "\n".join(
+            [
+                "review_type,decision,manual_ittf_id,source_system,source_id,"
+                "source_name,source_dob,target_system,target_id,target_dob,notes",
+                f"wtt_match,yes,,ttbl,t1,Alex Example,{sample_dob},"
+                f"wtt,101,{sample_dob},private_note_123",
+                f"cross_league_match,,,tleague,30019,Haruna,{sample_dob},ttbl_damen,NU1,,",
+                f"intra_league_dup,,,ttbl,p1,Dup A,{sample_dob},ttbl,p2,{sample_dob},",
+                f"manual_lookup,,204000,ttbl_damen,NU9,Jane Doe,{sample_dob},wtt,,,",
+            ]
+        )
+        + "\n",
+        encoding="utf-8-sig",
+    )
+    summary = read_identity_review_summary(csv_path)
+    assert summary.csv_exists
+    assert summary.lock_present
+    assert summary.error is None
+    assert (
+        summary.wtt_rows,
+        summary.cross_league_rows,
+        summary.intra_league_rows,
+        summary.manual_lookup_rows,
+    ) == (1, 1, 1, 1)
+    assert len(summary.pending_entries) == 2
+
+    data = HealthReportData(
+        generated_at=datetime(2026, 12, 19, 3, 0, tzinfo=UTC),
+        db_name="tt_stats",
+        active_failures=(),
+        historical_failure_counts={},
+        live_matches=(),
+        dbt_summary=DbtRunSummary(state="ok", passed=10, succeeded=5),
+        marts_available=True,
+        missing_sponsor_events=(),
+        seed_summary=SeedPendingSummary(
+            sponsors_csv_exists=True,
+            sponsors_total=1,
+            sponsors_event_ids=frozenset({1}),
+            sponsors_blank_rows=(),
+            sponsors_lock_present=False,
+            profiles_csv_exists=True,
+            profiles_total=1,
+            profiles_missing_any=0,
+        ),
+        identity_review=IdentityReviewSummary(
+            csv_exists=summary.csv_exists,
+            lock_present=summary.lock_present,
+            wtt_rows=summary.wtt_rows,
+            cross_league_rows=summary.cross_league_rows,
+            intra_league_rows=summary.intra_league_rows,
+            manual_lookup_rows=summary.manual_lookup_rows,
+            pending_entries=(
+                *summary.pending_entries,
+                PendingIdentityReviewRow(
+                    review_type="manual_lookup",
+                    decision="",
+                    manual_ittf_id="204001",
+                    source_system="tleague",
+                    source_id="30999",
+                    source_name="Extra Player",
+                    target_system="wtt",
+                    target_id="",
+                ),
+            ),
+        ),
+    )
+    md = render_health_report(data, max_rows=2)
+    assert "Flagged player identity pairs (WTT / cross-league / dup)" in md
+    assert "3 (1 / 1 / 1)" in md
+    assert "Unapplied edits in identity review CSV" in md
+    assert "### Player Identity Review CSV" in md
+    assert "spreadsheet lock file is present" in md
+    assert "1 `manual_lookup` rows" in md
+    assert "_Showing 2 of 3 pending rows._" in md
+    assert sample_dob not in md
+    assert "private_note_123" not in md

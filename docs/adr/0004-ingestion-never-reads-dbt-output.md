@@ -27,8 +27,15 @@ The queue is exposed as read-only Postgres views owned by ingestion:
 
 dbt reads one way only: raw and unpacked tables in, marts out.
 
-Two helper steps do read dbt tables: the event sponsor sync and the player profile
-sync. They only write seed files. They never feed the `*_pending` queues.
+Three helper steps do read dbt output: the event sponsor sync, the player profile
+sync, and the player identity review/apply helper (`make player-identity-review` and
+`make player-identity-apply`, which reads `dbt/target/manifest.json`, compiled test
+SQL under `dbt/target/compiled/`, `dbt/target/run_results.json`,
+`intermediate.int_player_identity`, `intermediate_<league>.int_<league>_players`,
+`marts_wtt.dim_players`, and `ingest_wtt.player_details_raw`).
+They only write local review or seed files (and opt-in `FETCH_MISSING=1` calls the
+existing `tt-player-details-collect --player-ids` collector directly). They never
+feed the `*_pending` queues.
 
 ## Consequences
 
