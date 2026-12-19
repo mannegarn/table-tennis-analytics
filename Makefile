@@ -53,7 +53,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ittf-players-seed player-profile-overrides-sync player-identity-review player-identity-apply update-summary health-report glicko-run app-refresh app-run web-data web-run refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-sync event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ittf-players-seed player-profile-overrides-sync player-identity-review player-identity-apply update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -277,6 +277,9 @@ update-summary: ## Generate docs/data-summary.md from the PostgreSQL database
 health-report: ## Generate a readable failure and warning report in logs/health-report.md
 	uv run tt-health-report
 	@printf 'Health report written to logs/health-report.md\n'
+
+repo-status: ## Generate a static HTML repo status report in docs/repo-status.html
+	uv run tt-repo-status
 
 notebook: ## Start JupyterLab in the browser (workspace venv as the kernel)
 	uv run jupyter lab --notebook-dir notebooks

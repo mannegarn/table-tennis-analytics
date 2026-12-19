@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PingPongStats Repo Status</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f8fa;
+    --surface: #ffffff;
+    --border: #d0d7de;
+    --text: #1f2328;
+    --muted: #656d76;
+    --accent: #0969da;
+    --yes-bg: #dafbe1;
+    --yes-fg: #116329;
+    --no-bg: #eaeef2;
+    --no-fg: #57606a;
+    --notice-bg: #fff8c5;
+    --notice-border: #d4a72c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --yes-bg: #12261e;
+      --yes-fg: #3fb950;
+      --no-bg: #21262d;
+      --no-fg: #8b949e;
+      --notice-bg: #272115;
+      --notice-border: #9e6a03;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  .wrap {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 32px 20px 64px;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px 16px;
+    margin-bottom: 20px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  h1 { margin: 0; font-size: 1.75rem; letter-spacing: -0.02em; }
+  h2 { margin: 36px 0 12px; font-size: 1.25rem; letter-spacing: -0.01em; }
+  h3 { margin: 0 0 12px; font-size: 0.98rem; color: var(--text); }
+  .lead { margin: 0 0 14px; color: var(--text); max-width: 78ch; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.85rem; }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+    margin: 14px 0 18px;
+  }
+  .mini-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 12px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .card-label {
+    font-size: 0.78rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .card-value {
+    font-size: 1.55rem;
+    font-weight: 700;
+    margin: 4px 0 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .card-sub { font-size: 0.8rem; color: var(--muted); }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin: 14px 0;
+  }
+  .artifact-strip { margin-top: 14px; }
+  .two-col {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 14px;
+  }
+  .stack-bar {
+    display: flex;
+    height: 14px;
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .stack-seg { height: 100%; }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin-top: 10px;
+    font-size: 0.84rem;
+  }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+  .legend-item .swatch { margin-right: 0; }
+  .bar-row { margin: 10px 0; }
+  .bar-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.88rem;
+    margin-bottom: 4px;
+  }
+  .bar-name { font-weight: 600; }
+  .bar-sub { font-weight: 400; color: var(--muted); font-size: 0.82rem; }
+  .bar-val {
+    color: var(--muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .bar-track {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .bar-fill { height: 100%; border-radius: 999px; }
+  .table-wrap {
+    overflow-x: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin: 14px 0;
+  }
+  .panel .table-wrap { border: 0; margin: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  th, td {
+    padding: 9px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  tr:last-child td { border-bottom: 0; }
+  th {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+  }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.83rem;
+  }
+  .checklist { list-style: none; padding: 0; margin: 0; }
+  .checklist li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .checklist li:last-child { border-bottom: 0; }
+  .badge {
+    flex: 0 0 auto;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-top: 2px;
+  }
+  .badge-yes { background: var(--yes-bg); color: var(--yes-fg); }
+  .badge-no { background: var(--no-bg); color: var(--no-fg); }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 0.82rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .notice {
+    background: var(--notice-bg);
+    border: 1px solid var(--notice-border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 0.9rem;
+  }
+  .chart { width: 100%; height: auto; display: block; }
+  .svg-axis { stroke: var(--border); stroke-width: 1; }
+  .svg-lbl, .svg-y, .svg-val {
+    fill: var(--muted);
+    font-size: 10px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  .svg-lbl, .svg-val { text-anchor: middle; }
+  .svg-y { text-anchor: end; }
+  footer {
+    margin-top: 40px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>PingPongStats Repo Status</h1>
+      <div class="muted small">
+        Curiosity snapshot of codebase scale, database footprint, and git history.
+        Not a KPI.
+      </div>
+    </div>
+    <div class="muted small">Generated 2026-12-19 14:05 UTC</div>
+  </header>
+
+  <div class="cards"><div class="card"><div class="card-label">Lines of code</div><div class="card-value">92,542</div><div class="card-sub">105,481 total incl. blanks &amp; comments</div></div><div class="card"><div class="card-label">Tracked text files</div><div class="card-value">470</div><div class="card-sub">13 languages · 491 tracked</div></div><div class="card"><div class="card-label">Python defs</div><div class="card-value">1,910</div><div class="card-sub">135 classes · 100.0% return-typed</div></div><div class="card"><div class="card-label">dbt models</div><div class="card-value">76</div><div class="card-sub">25 stg · 16 int · 35 mart</div></div><div class="card"><div class="card-label">Tests &amp; ratio</div><div class="card-value">670</div><div class="card-sub">0.76x test/src lines · 41 SQL tests</div></div><div class="card"><div class="card-label">CLI &amp; schema</div><div class="card-value">34</div><div class="card-sub">80 make targets · 31 migrations</div></div></div>
+  <div class="panel">
+    <h3>Language mix (by code lines)</h3>
+    <div class="stack-bar"><div class="stack-seg" style="width:66.09%;background:#3572A5" title="Python: 61,160 code lines (66.1%)"></div><div class="stack-seg" style="width:17.11%;background:#e38c00" title="SQL: 15,830 code lines (17.1%)"></div><div class="stack-seg" style="width:8.28%;background:#cb171e" title="YAML: 7,662 code lines (8.3%)"></div><div class="stack-seg" style="width:3.64%;background:#3178c6" title="TypeScript: 3,370 code lines (3.6%)"></div><div class="stack-seg" style="width:2.53%;background:#663399" title="CSS: 2,338 code lines (2.5%)"></div><div class="stack-seg" style="width:1.52%;background:#6e7781" title="Markdown: 1,410 code lines (1.5%)"></div></div><div class="legend"><span class="legend-item"><i class="swatch" style="background:#3572A5"></i>Python <strong>66.1%</strong></span><span class="legend-item"><i class="swatch" style="background:#e38c00"></i>SQL <strong>17.1%</strong></span><span class="legend-item"><i class="swatch" style="background:#cb171e"></i>YAML <strong>8.3%</strong></span><span class="legend-item"><i class="swatch" style="background:#3178c6"></i>TypeScript <strong>3.6%</strong></span><span class="legend-item"><i class="swatch" style="background:#663399"></i>CSS <strong>2.5%</strong></span><span class="legend-item"><i class="swatch" style="background:#6e7781"></i>Markdown <strong>1.5%</strong></span></div>
+  </div>
+
+  <section><h2>Scale check: home project vs production system</h2><p class="lead">This repo has 92,542 lines of non-blank code across 470 tracked text files, 76 dbt models, 31 SQL migrations, 34 CLI commands, and 670 Python test functions. By scope and discipline, it sits solidly in serious solo/portfolio data-platform territory: larger and much better tested than a typical weekend script, while intentionally simpler than a multi-team cloud SaaS.</p><div class="two-col"><div class="panel"><h3>What this repo actually has</h3><ul class="checklist"><li><span class="badge badge-yes">Built</span><div><strong>Automated CI workflows</strong><div class="muted small">3 workflow files in .github/workflows/</div></div></li><li><span class="badge badge-yes">Built</span><div><strong>Linting, formatting, types &amp; SQL lint</strong><div class="muted small">ruff, mypy (strict defs), sqlfluff, pre-commit</div></div></li><li><span class="badge badge-yes">Built</span><div><strong>Versioned SQL migrations</strong><div class="muted small">31 numbered files in db/migrations/</div></div></li><li><span class="badge badge-yes">Built</span><div><strong>Layered dbt warehouse + tests</strong><div class="muted small">76 models, 41 singular SQL tests, 5 sources</div></div></li><li><span class="badge badge-yes">Built</span><div><strong>Automated test suites</strong><div class="muted small">670 Python test functions (unit + integration)</div></div></li><li><span class="badge badge-yes">Built</span><div><strong>Architecture Decision Records (ADRs)</strong><div class="muted small">19 ADRs in docs/adr/</div></div></li><li><span class="badge badge-yes">Built</span><div><strong>Dual front ends</strong><div class="muted small">Streamlit dashboard (app/) + static TypeScript demo (web/)</div></div></li><li><span class="badge badge-yes">Built</span><div><strong>Local containerised database</strong><div class="muted small">docker-compose.yml runs PostgreSQL locally</div></div></li></ul></div><div class="panel"><h3>Not built yet (typical of big production systems)</h3><ul class="checklist"><li><span class="badge badge-no">Not yet</span><div><strong>Workflow orchestrator / scheduler</strong><div class="muted small">No Dagster, Airflow, or Prefect detected in tracked files</div></div></li><li><span class="badge badge-no">Not yet</span><div><strong>Remote app hosting / autoscaling</strong><div class="muted small">No Terraform, Kubernetes, or Helm configs detected</div></div></li><li><span class="badge badge-no">Not yet</span><div><strong>Observability stack (metrics / alerts)</strong><div class="muted small">Local health-report Markdown only; no Sentry/Prometheus/Grafana</div></div></li><li><span class="badge badge-no">Not yet</span><div><strong>User auth &amp; multi-tenancy</strong><div class="muted small">Public read-only dashboards; no login or RBAC backend</div></div></li><li><span class="badge badge-no">Not yet</span><div><strong>Replicated HA database &amp; backups</strong><div class="muted small">Single local Postgres instance (manual/Drive backup workflow)</div></div></li></ul></div></div></section>
+
+  <section>
+    <h2>Code by language</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Language</th>
+            <th class="num">Files</th>
+            <th class="num">Total</th>
+            <th class="num">Blank</th>
+            <th class="num">Comment</th>
+            <th class="num">Code</th>
+            <th class="num">Share</th>
+          </tr>
+        </thead>
+        <tbody><tr><td><i class="swatch" style="background:#3572A5"></i>Python</td><td class="num">196</td><td class="num">70,182</td><td class="num">8,129</td><td class="num">893</td><td class="num"><strong>61,160</strong></td><td class="num">66.1%</td></tr><tr><td><i class="swatch" style="background:#e38c00"></i>SQL</td><td class="num">159</td><td class="num">17,471</td><td class="num">685</td><td class="num">956</td><td class="num"><strong>15,830</strong></td><td class="num">17.1%</td></tr><tr><td><i class="swatch" style="background:#cb171e"></i>YAML</td><td class="num">30</td><td class="num">7,873</td><td class="num">133</td><td class="num">78</td><td class="num"><strong>7,662</strong></td><td class="num">8.3%</td></tr><tr><td><i class="swatch" style="background:#3178c6"></i>TypeScript</td><td class="num">31</td><td class="num">4,143</td><td class="num">371</td><td class="num">402</td><td class="num"><strong>3,370</strong></td><td class="num">3.6%</td></tr><tr><td><i class="swatch" style="background:#663399"></i>CSS</td><td class="num">7</td><td class="num">2,944</td><td class="num">427</td><td class="num">179</td><td class="num"><strong>2,338</strong></td><td class="num">2.5%</td></tr><tr><td><i class="swatch" style="background:#6e7781"></i>Markdown</td><td class="num">24</td><td class="num">1,819</td><td class="num">409</td><td class="num">0</td><td class="num"><strong>1,410</strong></td><td class="num">1.5%</td></tr><tr><td><i class="swatch" style="background:#427819"></i>Makefile</td><td class="num">1</td><td class="num">407</td><td class="num">90</td><td class="num">13</td><td class="num"><strong>304</strong></td><td class="num">0.3%</td></tr><tr><td><i class="swatch" style="background:#9c4221"></i>TOML</td><td class="num">2</td><td class="num">190</td><td class="num">19</td><td class="num">4</td><td class="num"><strong>167</strong></td><td class="num">0.2%</td></tr><tr><td><i class="swatch" style="background:#292929"></i>JSON</td><td class="num">7</td><td class="num">108</td><td class="num">0</td><td class="num">0</td><td class="num"><strong>108</strong></td><td class="num">0.1%</td></tr><tr><td><i class="swatch" style="background:#8b949e"></i>Config</td><td class="num">8</td><td class="num">208</td><td class="num">26</td><td class="num">97</td><td class="num"><strong>85</strong></td><td class="num">0.1%</td></tr><tr><td><i class="swatch" style="background:#e34c26"></i>HTML</td><td class="num">3</td><td class="num">57</td><td class="num">0</td><td class="num">3</td><td class="num"><strong>54</strong></td><td class="num">0.1%</td></tr><tr><td><i class="swatch" style="background:#f1e05a"></i>JavaScript</td><td class="num">1</td><td class="num">58</td><td class="num">6</td><td class="num">15</td><td class="num"><strong>37</strong></td><td class="num">0.0%</td></tr><tr><td><i class="swatch" style="background:#a0aec0"></i>Text</td><td class="num">1</td><td class="num">21</td><td class="num">4</td><td class="num">0</td><td class="num"><strong>17</strong></td><td class="num">0.0%</td></tr></tbody>
+      </table>
+    </div>
+    <p class="muted small">Excluded from code totals: 2 lockfiles (5,310 lines), 15 binary assets, 4 empty marker files (.gitkeep, py.typed), and 0 generated report file(s). Private folders (such as Guidance_files/) and local dbt seeds are not tracked in git and are not read.</p>
+  </section>
+
+  <section>
+    <h2>Code by pipeline area</h2>
+    <div class="panel"><div class="bar-row"><div class="bar-meta"><span class="bar-name">tests<span class="bar-sub"> · Unit &amp; integration test suites + fixtures</span></span><span class="bar-val">26,192 lines · 92 files</span></div><div class="bar-track"><div class="bar-fill" style="width:100.00%;background:#3178c6"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">dbt<span class="bar-sub"> · SQL warehouse models, macros, tests &amp; YAML schemas</span></span><span class="bar-val">20,516 lines · 147 files</span></div><div class="bar-track"><div class="bar-fill" style="width:78.33%;background:#3178c6"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">src<span class="bar-sub"> · Python collectors, core library, analytics &amp; reporting</span></span><span class="bar-val">19,106 lines · 78 files</span></div><div class="bar-track"><div class="bar-fill" style="width:72.95%;background:#3178c6"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">app<span class="bar-sub"> · Live Streamlit dashboard &amp; data exporters</span></span><span class="bar-val">15,332 lines · 30 files</span></div><div class="bar-track"><div class="bar-fill" style="width:58.54%;background:#3178c6"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">web<span class="bar-sub"> · Static TypeScript web demo (Vite)</span></span><span class="bar-val">5,854 lines · 45 files</span></div><div class="bar-track"><div class="bar-fill" style="width:22.35%;background:#3178c6"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">db<span class="bar-sub"> · Numbered PostgreSQL migrations &amp; database init</span></span><span class="bar-val">2,491 lines · 34 files</span></div><div class="bar-track"><div class="bar-fill" style="width:9.51%;background:#3178c6"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">docs<span class="bar-sub"> · Architecture docs, ADRs &amp; data summary</span></span><span class="bar-val">1,292 lines · 22 files</span></div><div class="bar-track"><div class="bar-fill" style="width:4.93%;background:#3178c6"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">config<span class="bar-sub"> · Root project config, Makefile, Docker &amp; tooling</span></span><span class="bar-val">843 lines · 15 files</span></div><div class="bar-track"><div class="bar-fill" style="width:3.22%;background:#3178c6"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">other<span class="bar-sub"> · Other tracked files</span></span><span class="bar-val">704 lines · 3 files</span></div><div class="bar-track"><div class="bar-fill" style="width:2.69%;background:#3178c6"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">.github<span class="bar-sub"> · GitHub Actions CI &amp; automation workflows</span></span><span class="bar-val">212 lines · 4 files</span></div><div class="bar-track"><div class="bar-fill" style="width:0.81%;background:#3178c6"></div></div></div></div>
+    <div class="panel">
+      <h3>dbt warehouse layout</h3>
+      <div class="mini-grid"><div class="card"><div class="card-label">Macros</div><div class="card-value">6</div><div class="card-sub">shared Jinja SQL helpers</div></div><div class="card"><div class="card-label">Singular SQL tests</div><div class="card-value">41</div><div class="card-sub">dbt/tests/*.sql</div></div><div class="card"><div class="card-label">YAML data tests</div><div class="card-value">1,239</div><div class="card-sub">parsed across 24 YAML files</div></div><div class="card"><div class="card-label">Sources &amp; seeds</div><div class="card-value">5</div><div class="card-sub">ittf, tleague, ttbl, ttbl_damen, wtt · 13 local CSV seeds</div></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Python &amp; codebase anatomy</h2>
+    <div class="mini-grid"><div class="card"><div class="card-label">Functions / methods</div><div class="card-value">1,910</div><div class="card-sub">1564 fn · 185 async · 161 methods</div></div><div class="card"><div class="card-label">Classes</div><div class="card-value">135</div><div class="card-sub">95 dataclasses</div></div><div class="card"><div class="card-label">Avg def length</div><div class="card-value">29.1 lines</div><div class="card-sub">100.0% have return annotations</div></div><div class="card"><div class="card-label">TODO / FIXME</div><div class="card-value">0</div><div class="card-sub">91 test files · 670 test_* defs</div></div></div>
+    <div class="two-col">
+      <div class="panel">
+        <h3>Largest source files (code lines)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>File</th>
+                <th>Lang</th>
+                <th class="num">Code</th>
+                <th class="num">Total</th>
+              </tr>
+            </thead>
+            <tbody><tr><td><code>src/tt_stats/players/identity_review.py</code></td><td>Python</td><td class="num">2,164</td><td class="num">2,343</td></tr><tr><td><code>src/tt_stats/health_report.py</code></td><td>Python</td><td class="num">1,827</td><td class="num">2,005</td></tr><tr><td><code>app/lib/table_types.py</code></td><td>Python</td><td class="num">1,780</td><td class="num">1,964</td></tr><tr><td><code>app/lib/glicko.py</code></td><td>Python</td><td class="num">1,389</td><td class="num">1,485</td></tr><tr><td><code>src/tt_stats/analytics/glicko2.py</code></td><td>Python</td><td class="num">1,383</td><td class="num">1,551</td></tr><tr><td><code>app/lib/win_rates.py</code></td><td>Python</td><td class="num">1,103</td><td class="num">1,248</td></tr><tr><td><code>src/tt_stats/summary.py</code></td><td>Python</td><td class="num">1,072</td><td class="num">1,163</td></tr><tr><td><code>dbt/models/intermediate/core/int_player_identity.sql</code></td><td>SQL</td><td class="num">1,003</td><td class="num">1,097</td></tr><tr><td><code>src/tt_stats/event_sponsors/video_identify.py</code></td><td>Python</td><td class="num">1,001</td><td class="num">1,128</td></tr><tr><td><code>app/pages/7_Table_Types.py</code></td><td>Python</td><td class="num">989</td><td class="num">1,091</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Longest Python defs (excl. tests)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Function</th><th>Location</th><th class="num">Lines</th></tr>
+            </thead>
+            <tbody><tr><td><code>build_summary_markdown()</code></td><td><code>src/tt_stats/summary.py:176</code></td><td class="num">952</td></tr><tr><td><code>_render_page()</code></td><td><code>app/pages/7_Table_Types.py:381</code></td><td class="num">708</td></tr><tr><td><code>plan_identity_override_updates()</code></td><td><code>src/tt_stats/players/identity_review.py:1257</code></td><td class="num">631</td></tr><tr><td><code>render_health_report()</code></td><td><code>src/tt_stats/health_report.py:1247</code></td><td class="num">571</td></tr><tr><td><code>build_unlikely_winners_table()</code></td><td><code>app/lib/unlikely_winners.py:106</code></td><td class="num">382</td></tr><tr><td><code>build_win_rate_scatter()</code></td><td><code>app/lib/win_rates.py:601</code></td><td class="num">271</td></tr><tr><td><code>build_head_to_head()</code></td><td><code>app/lib/glicko.py:1242</code></td><td class="num">244</td></tr><tr><td><code>build_glicko_leaderboard()</code></td><td><code>app/lib/glicko.py:737</code></td><td class="num">243</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Most-imported top-level Python modules (import statements)</h3>
+      <div class="pills"><span class="pill">tt_stats <strong>487</strong></span><span class="pill">typing <strong>141</strong></span><span class="pill">__future__ <strong>133</strong></span><span class="pill">psycopg <strong>106</strong></span><span class="pill">pytest <strong>84</strong></span><span class="pill">datetime <strong>78</strong></span><span class="pill">collections <strong>73</strong></span><span class="pill">lib <strong>52</strong></span><span class="pill">pathlib <strong>50</strong></span><span class="pill">json <strong>45</strong></span><span class="pill">polars <strong>40</strong></span><span class="pill">dataclasses <strong>37</strong></span></div>
+    </div>
+  </section>
+
+  <section><h2>Database footprint (PostgreSQL)</h2><p class="muted small">Row counts are catalog estimates (<code>pg_stat_user_tables</code> / <code>pg_class</code>) for instant read-only reporting. Exact coverage counts live in <code>docs/data-summary.md</code>.</p><div class="cards"><div class="card"><div class="card-label">Database size</div><div class="card-value">4.7 GB</div><div class="card-sub">tt_stats · Postgres 16.4</div></div><div class="card"><div class="card-label">Tables</div><div class="card-value">109</div><div class="card-sub">34 views · 0 matviews</div></div><div class="card"><div class="card-label">Estimated rows</div><div class="card-value">9,146,381</div><div class="card-sub">from pg_stat_user_tables / pg_class</div></div><div class="card"><div class="card-label">Schemas</div><div class="card-value">24</div><div class="card-sub">31 migrations applied</div></div></div><div class="panel"><h3>Size by schema</h3><div class="bar-row"><div class="bar-meta"><span class="bar-name">ingest_wtt<span class="bar-sub"> · ingest</span></span><span class="bar-val">2.5 GB · 696,784 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:100.00%;background:#e38c00"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">marts_wtt<span class="bar-sub"> · marts</span></span><span class="bar-val">1.9 GB · 7,348,942 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:74.97%;background:#2da44e"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">staging_wtt<span class="bar-sub"> · staging</span></span><span class="bar-val">134.2 MB · 428,657 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:5.29%;background:#3178c6"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">ingest_ttbl<span class="bar-sub"> · ingest</span></span><span class="bar-val">73.8 MB · 3,530 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:2.91%;background:#e38c00"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">marts_ttbl<span class="bar-sub"> · marts</span></span><span class="bar-val">69.6 MB · 195,687 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:2.74%;background:#2da44e"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">analytics<span class="bar-sub"> · analytics</span></span><span class="bar-val">48.3 MB · 162,761 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:1.90%;background:#cf222e"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">intermediate_wtt<span class="bar-sub"> · intermediate</span></span><span class="bar-val">23.1 MB · 176,956 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.91%;background:#663399"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">ingest_tleague<span class="bar-sub"> · ingest</span></span><span class="bar-val">19.2 MB · 2,011 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.76%;background:#e38c00"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">staging_ttbl<span class="bar-sub"> · staging</span></span><span class="bar-val">4.6 MB · 14,734 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.50%;background:#3178c6"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">marts_tleague<span class="bar-sub"> · marts</span></span><span class="bar-val">3.9 MB · 19,044 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.50%;background:#2da44e"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">marts_ttbl_damen<span class="bar-sub"> · marts</span></span><span class="bar-val">3.8 MB · 15,312 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.50%;background:#2da44e"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">intermediate_ttbl<span class="bar-sub"> · intermediate</span></span><span class="bar-val">3.4 MB · 12,541 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.50%;background:#663399"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">ingest_ttbl_damen<span class="bar-sub"> · ingest</span></span><span class="bar-val">2.9 MB · 979 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.50%;background:#e38c00"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">staging_ttbl_damen<span class="bar-sub"> · staging</span></span><span class="bar-val">2.9 MB · 16,477 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.50%;background:#3178c6"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">intermediate_ttbl_damen<span class="bar-sub"> · intermediate</span></span><span class="bar-val">2.4 MB · 11,874 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.50%;background:#663399"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">staging_tleague<span class="bar-sub"> · staging</span></span><span class="bar-val">2.3 MB · 14,525 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.50%;background:#3178c6"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">intermediate_tleague<span class="bar-sub"> · intermediate</span></span><span class="bar-val">2.1 MB · 11,487 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.50%;background:#663399"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">ingest_ittf<span class="bar-sub"> · ingest</span></span><span class="bar-val">1.7 MB · 2,931 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.50%;background:#e38c00"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">seeds<span class="bar-sub"> · seeds</span></span><span class="bar-val">1.0 MB · 10,496 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.50%;background:#8b949e"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">intermediate<span class="bar-sub"> · intermediate</span></span><span class="bar-val">264.0 KB · 642 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.50%;background:#663399"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">public<span class="bar-sub"> · system</span></span><span class="bar-val">32.0 KB · 10 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.50%;background:#6e7781"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">marts<span class="bar-sub"> · marts</span></span><span class="bar-val">8.0 KB · 1 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.50%;background:#2da44e"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">marts_ittf<span class="bar-sub"> · marts</span></span><span class="bar-val">0 B · 0 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.00%;background:#2da44e"></div></div></div><div class="bar-row"><div class="bar-meta"><span class="bar-name">staging_ittf<span class="bar-sub"> · staging</span></span><span class="bar-val">0 B · 0 rows</span></div><div class="bar-track"><div class="bar-fill" style="width:0.00%;background:#3178c6"></div></div></div></div><div class="table-wrap"><table><thead><tr><th>Schema</th><th>Layer</th><th class='num'>Tables</th><th class='num'>Views</th><th class='num'>Rows (est.)</th><th class='num'>Heap</th><th class='num'>Indexes</th><th class='num'>Total</th></tr></thead><tbody><tr><td><code>ingest_wtt</code></td><td>ingest</td><td class="num">11</td><td class="num">9</td><td class="num">696,784</td><td class="num">535.5 MB</td><td class="num">221.8 MB</td><td class="num"><strong>2.5 GB</strong></td></tr><tr><td><code>marts_wtt</code></td><td>marts</td><td class="num">7</td><td class="num">0</td><td class="num">7,348,942</td><td class="num">1.6 GB</td><td class="num">239.0 MB</td><td class="num"><strong>1.9 GB</strong></td></tr><tr><td><code>staging_wtt</code></td><td>staging</td><td class="num">6</td><td class="num">1</td><td class="num">428,657</td><td class="num">133.9 MB</td><td class="num">0 B</td><td class="num"><strong>134.2 MB</strong></td></tr><tr><td><code>ingest_ttbl</code></td><td>ingest</td><td class="num">5</td><td class="num">4</td><td class="num">3,530</td><td class="num">752.0 KB</td><td class="num">520.0 KB</td><td class="num"><strong>73.8 MB</strong></td></tr><tr><td><code>marts_ttbl</code></td><td>marts</td><td class="num">7</td><td class="num">0</td><td class="num">195,687</td><td class="num">59.1 MB</td><td class="num">10.2 MB</td><td class="num"><strong>69.6 MB</strong></td></tr><tr><td><code>analytics</code></td><td>analytics</td><td class="num">6</td><td class="num">0</td><td class="num">162,761</td><td class="num">31.6 MB</td><td class="num">16.6 MB</td><td class="num"><strong>48.3 MB</strong></td></tr><tr><td><code>intermediate_wtt</code></td><td>intermediate</td><td class="num">3</td><td class="num">0</td><td class="num">176,956</td><td class="num">23.0 MB</td><td class="num">0 B</td><td class="num"><strong>23.1 MB</strong></td></tr><tr><td><code>ingest_tleague</code></td><td>ingest</td><td class="num">5</td><td class="num">4</td><td class="num">2,011</td><td class="num">552.0 KB</td><td class="num">312.0 KB</td><td class="num"><strong>19.2 MB</strong></td></tr><tr><td><code>staging_ttbl</code></td><td>staging</td><td class="num">5</td><td class="num">1</td><td class="num">14,734</td><td class="num">4.5 MB</td><td class="num">0 B</td><td class="num"><strong>4.6 MB</strong></td></tr><tr><td><code>marts_tleague</code></td><td>marts</td><td class="num">6</td><td class="num">0</td><td class="num">19,044</td><td class="num">2.8 MB</td><td class="num">1008.0 KB</td><td class="num"><strong>3.9 MB</strong></td></tr><tr><td><code>marts_ttbl_damen</code></td><td>marts</td><td class="num">5</td><td class="num">0</td><td class="num">15,312</td><td class="num">2.7 MB</td><td class="num">1008.0 KB</td><td class="num"><strong>3.8 MB</strong></td></tr><tr><td><code>intermediate_ttbl</code></td><td>intermediate</td><td class="num">4</td><td class="num">0</td><td class="num">12,541</td><td class="num">3.3 MB</td><td class="num">0 B</td><td class="num"><strong>3.4 MB</strong></td></tr><tr><td><code>ingest_ttbl_damen</code></td><td>ingest</td><td class="num">4</td><td class="num">3</td><td class="num">979</td><td class="num">256.0 KB</td><td class="num">192.0 KB</td><td class="num"><strong>2.9 MB</strong></td></tr><tr><td><code>staging_ttbl_damen</code></td><td>staging</td><td class="num">5</td><td class="num">0</td><td class="num">16,477</td><td class="num">2.8 MB</td><td class="num">0 B</td><td class="num"><strong>2.9 MB</strong></td></tr><tr><td><code>intermediate_ttbl_damen</code></td><td>intermediate</td><td class="num">4</td><td class="num">0</td><td class="num">11,874</td><td class="num">2.3 MB</td><td class="num">0 B</td><td class="num"><strong>2.4 MB</strong></td></tr><tr><td><code>staging_tleague</code></td><td>staging</td><td class="num">5</td><td class="num">1</td><td class="num">14,525</td><td class="num">2.2 MB</td><td class="num">0 B</td><td class="num"><strong>2.3 MB</strong></td></tr><tr><td><code>intermediate_tleague</code></td><td>intermediate</td><td class="num">4</td><td class="num">0</td><td class="num">11,487</td><td class="num">2.0 MB</td><td class="num">0 B</td><td class="num"><strong>2.1 MB</strong></td></tr><tr><td><code>ingest_ittf</code></td><td>ingest</td><td class="num">1</td><td class="num">1</td><td class="num">2,931</td><td class="num">1.5 MB</td><td class="num">152.0 KB</td><td class="num"><strong>1.7 MB</strong></td></tr><tr><td><code>seeds</code></td><td>seeds</td><td class="num">13</td><td class="num">0</td><td class="num">10,496</td><td class="num">824.0 KB</td><td class="num">0 B</td><td class="num"><strong>1.0 MB</strong></td></tr><tr><td><code>intermediate</code></td><td>intermediate</td><td class="num">1</td><td class="num">0</td><td class="num">642</td><td class="num">256.0 KB</td><td class="num">0 B</td><td class="num"><strong>264.0 KB</strong></td></tr><tr><td><code>public</code></td><td>system</td><td class="num">1</td><td class="num">0</td><td class="num">10</td><td class="num">8.0 KB</td><td class="num">16.0 KB</td><td class="num"><strong>32.0 KB</strong></td></tr><tr><td><code>marts</code></td><td>marts</td><td class="num">1</td><td class="num">8</td><td class="num">1</td><td class="num">8.0 KB</td><td class="num">0 B</td><td class="num"><strong>8.0 KB</strong></td></tr><tr><td><code>marts_ittf</code></td><td>marts</td><td class="num">0</td><td class="num">1</td><td class="num">0</td><td class="num">0 B</td><td class="num">0 B</td><td class="num"><strong>0 B</strong></td></tr><tr><td><code>staging_ittf</code></td><td>staging</td><td class="num">0</td><td class="num">1</td><td class="num">0</td><td class="num">0 B</td><td class="num">0 B</td><td class="num"><strong>0 B</strong></td></tr></tbody></table></div><div class="panel"><h3>Top 15 largest tables</h3><div class="table-wrap"><table><thead><tr><th>Table</th><th class='num'>Rows (est.)</th><th class='num'>Heap</th><th class='num'>Indexes</th><th class='num'>TOAST</th><th class='num'>Total</th></tr></thead><tbody><tr><td><code>marts_wtt.fct_match_commentary</code></td><td class="num">6,920,969</td><td class="num">1.5 GB</td><td class="num">208.6 MB (11.8%)</td><td class="num">480.0 KB</td><td class="num"><strong>1.7 GB</strong></td></tr><tr><td><code>ingest_wtt.match_details_raw</code></td><td class="num">202,618</td><td class="num">279.7 MB</td><td class="num">27.5 MB (1.9%)</td><td class="num">1.1 GB</td><td class="num"><strong>1.4 GB</strong></td></tr><tr><td><code>ingest_wtt.match_commentary_raw</code></td><td class="num">553</td><td class="num">77.8 MB</td><td class="num">25.7 MB (3.5%)</td><td class="num">636.3 MB</td><td class="num"><strong>739.8 MB</strong></td></tr><tr><td><code>ingest_wtt.ingest_runs</code></td><td class="num">16,309</td><td class="num">93.4 MB</td><td class="num">81.0 MB (46.4%)</td><td class="num">56.0 KB</td><td class="num"><strong>174.4 MB</strong></td></tr><tr><td><code>ingest_wtt.match_details_players_unpacked</code></td><td class="num">460,002</td><td class="num">48.4 MB</td><td class="num">60.8 MB (55.7%)</td><td class="num">48.0 KB</td><td class="num"><strong>109.3 MB</strong></td></tr><tr><td><code>staging_wtt.stg_match_details</code></td><td class="num">202,973</td><td class="num">95.5 MB</td><td class="num">0 B (0.0%)</td><td class="num">64.0 KB</td><td class="num"><strong>95.6 MB</strong></td></tr><tr><td><code>marts_wtt.dim_matches</code></td><td class="num">208,579</td><td class="num">69.0 MB</td><td class="num">23.1 MB (25.1%)</td><td class="num">56.0 KB</td><td class="num"><strong>92.2 MB</strong></td></tr><tr><td><code>marts_ttbl.fct_scoring_updates</code></td><td class="num">177,088</td><td class="num">56.0 MB</td><td class="num">9.2 MB (14.1%)</td><td class="num">48.0 KB</td><td class="num"><strong>65.2 MB</strong></td></tr><tr><td><code>ingest_wtt.match_entries_unpacked</code></td><td class="num">553</td><td class="num">19.9 MB</td><td class="num">25.7 MB (56.3%)</td><td class="num">40.0 KB</td><td class="num"><strong>45.6 MB</strong></td></tr><tr><td><code>ingest_ttbl.players_raw</code></td><td class="num">694</td><td class="num">152.0 KB</td><td class="num">88.0 KB (0.2%)</td><td class="num">45.2 MB</td><td class="num"><strong>45.4 MB</strong></td></tr><tr><td><code>staging_wtt.stg_match_entries</code></td><td class="num">203,057</td><td class="num">33.0 MB</td><td class="num">0 B (0.0%)</td><td class="num">48.0 KB</td><td class="num"><strong>33.0 MB</strong></td></tr><tr><td><code>ingest_tleague.matches_raw</code></td><td class="num">721</td><td class="num">144.0 KB</td><td class="num">64.0 KB (0.3%)</td><td class="num">18.1 MB</td><td class="num"><strong>18.3 MB</strong></td></tr><tr><td><code>ingest_ttbl.matches_raw</code></td><td class="num">649</td><td class="num">144.0 KB</td><td class="num">112.0 KB (0.6%)</td><td class="num">17.9 MB</td><td class="num"><strong>18.2 MB</strong></td></tr><tr><td><code>marts_wtt.fct_senior_singles_matches</code></td><td class="num">36,100</td><td class="num">14.5 MB</td><td class="num">2.0 MB (11.9%)</td><td class="num">40.0 KB</td><td class="num"><strong>16.5 MB</strong></td></tr><tr><td><code>ingest_wtt.player_details_raw</code></td><td class="num">13,213</td><td class="num">14.5 MB</td><td class="num">448.0 KB (2.9%)</td><td class="num">40.0 KB</td><td class="num"><strong>15.0 MB</strong></td></tr></tbody></table></div></div><div class="panel artifact-strip"><h3>Exported snapshots on disk (read by front ends)</h3><div class="mini-grid"><div class="card"><div class="card-label">Parquet files (app/data)</div><div class="card-value">10</div><div class="card-sub">349,075 rows · 8.1 MB</div></div><div class="card"><div class="card-label">Web JSON (web/public/data)</div><div class="card-value">1,864</div><div class="card-sub">20.6 MB</div></div></div></div></section>
+  <section><h2>Git history &amp; momentum</h2><div class="cards"><div class="card"><div class="card-label">Commits</div><div class="card-value">239</div><div class="card-sub">2026-09-11 to 2026-12-19</div></div><div class="card"><div class="card-label">Repo age</div><div class="card-value">100 days</div><div class="card-sub">42 active coding days</div></div><div class="card"><div class="card-label">Longest streak</div><div class="card-value">20 days</div><div class="card-sub">5.7 commits / active day</div></div><div class="card"><div class="card-label">Peak rhythm</div><div class="card-value">Mon</div><div class="card-sub">most commits around 20:00</div></div></div><div class="panel"><h3>Commits per month</h3><svg viewBox="0 0 640 175" class="chart" role="img" aria-label="Commits per month"><line x1="34" y1="147" x2="630" y2="147" class="svg-axis" /><text x="28" y="22" class="svg-y">144</text><text x="28" y="147" class="svg-y">0</text><rect x="57.8" y="143.4" width="101.3" height="3.6" rx="3" fill="#2da44e"><title>26-09: 4</title></rect><text x="108.5" y="139.4" class="svg-val">4</text><text x="108.5" y="167" class="svg-lbl">26-09</text><rect x="206.8" y="138.0" width="101.3" height="9.0" rx="3" fill="#2da44e"><title>26-10: 10</title></rect><text x="257.5" y="134.0" class="svg-val">10</text><text x="257.5" y="167" class="svg-lbl">26-10</text><rect x="355.8" y="18.0" width="101.3" height="129.0" rx="3" fill="#2da44e"><title>26-11: 144</title></rect><text x="406.5" y="14.0" class="svg-val">144</text><text x="406.5" y="167" class="svg-lbl">26-11</text><rect x="504.8" y="74.4" width="101.3" height="72.6" rx="3" fill="#2da44e"><title>26-12: 81</title></rect><text x="555.5" y="70.4" class="svg-val">81</text><text x="555.5" y="167" class="svg-lbl">26-12</text></svg></div><div class="two-col"><div class="panel"><h3>Commits by weekday</h3><svg viewBox="0 0 320 165" class="chart" role="img" aria-label="Commits by weekday"><line x1="34" y1="137" x2="310" y2="137" class="svg-axis" /><text x="28" y="22" class="svg-y">53</text><text x="28" y="137" class="svg-y">0</text><rect x="40.3" y="18.0" width="26.8" height="119.0" rx="3" fill="#3178c6"><title>Mon: 53</title></rect><text x="53.7" y="14.0" class="svg-val">53</text><text x="53.7" y="157" class="svg-lbl">Mon</text><rect x="79.7" y="49.4" width="26.8" height="87.6" rx="3" fill="#3178c6"><title>Tue: 39</title></rect><text x="93.1" y="45.4" class="svg-val">39</text><text x="93.1" y="157" class="svg-lbl">Tue</text><rect x="119.2" y="60.7" width="26.8" height="76.3" rx="3" fill="#3178c6"><title>Wed: 34</title></rect><text x="132.6" y="56.7" class="svg-val">34</text><text x="132.6" y="157" class="svg-lbl">Wed</text><rect x="158.6" y="114.5" width="26.8" height="22.5" rx="3" fill="#3178c6"><title>Thu: 10</title></rect><text x="172.0" y="110.5" class="svg-val">10</text><text x="172.0" y="157" class="svg-lbl">Thu</text><rect x="198.0" y="56.2" width="26.8" height="80.8" rx="3" fill="#3178c6"><title>Fri: 36</title></rect><text x="211.4" y="52.2" class="svg-val">36</text><text x="211.4" y="157" class="svg-lbl">Fri</text><rect x="237.5" y="53.9" width="26.8" height="83.1" rx="3" fill="#3178c6"><title>Sat: 37</title></rect><text x="250.9" y="49.9" class="svg-val">37</text><text x="250.9" y="157" class="svg-lbl">Sat</text><rect x="276.9" y="69.6" width="26.8" height="67.4" rx="3" fill="#3178c6"><title>Sun: 30</title></rect><text x="290.3" y="65.6" class="svg-val">30</text><text x="290.3" y="157" class="svg-lbl">Sun</text></svg></div><div class="panel"><h3>Commits by hour (author timezone)</h3><svg viewBox="0 0 480 165" class="chart" role="img" aria-label="Commits by hour of day"><line x1="34" y1="137" x2="470" y2="137" class="svg-axis" /><text x="28" y="22" class="svg-y">35</text><text x="28" y="137" class="svg-y">0</text><rect x="36.9" y="103.0" width="12.4" height="34.0" rx="3" fill="#e38c00"><title>00: 10</title></rect><text x="43.1" y="157" class="svg-lbl">00</text><rect x="55.1" y="120.0" width="12.4" height="17.0" rx="3" fill="#e38c00"><title>01: 5</title></rect><rect x="73.2" y="130.2" width="12.4" height="6.8" rx="3" fill="#e38c00"><title>02: 2</title></rect><rect x="91.4" y="130.2" width="12.4" height="6.8" rx="3" fill="#e38c00"><title>03: 2</title></rect><text x="97.6" y="157" class="svg-lbl">03</text><rect x="109.6" y="137.0" width="12.4" height="0.0" rx="3" fill="#e38c00"><title>04: 0</title></rect><rect x="127.7" y="137.0" width="12.4" height="0.0" rx="3" fill="#e38c00"><title>05: 0</title></rect><rect x="145.9" y="137.0" width="12.4" height="0.0" rx="3" fill="#e38c00"><title>06: 0</title></rect><text x="152.1" y="157" class="svg-lbl">06</text><rect x="164.1" y="137.0" width="12.4" height="0.0" rx="3" fill="#e38c00"><title>07: 0</title></rect><rect x="182.2" y="130.2" width="12.4" height="6.8" rx="3" fill="#e38c00"><title>08: 2</title></rect><rect x="200.4" y="130.2" width="12.4" height="6.8" rx="3" fill="#e38c00"><title>09: 2</title></rect><text x="206.6" y="157" class="svg-lbl">09</text><rect x="218.6" y="130.2" width="12.4" height="6.8" rx="3" fill="#e38c00"><title>10: 2</title></rect><rect x="236.7" y="123.4" width="12.4" height="13.6" rx="3" fill="#e38c00"><title>11: 4</title></rect><rect x="254.9" y="116.6" width="12.4" height="20.4" rx="3" fill="#e38c00"><title>12: 6</title></rect><text x="261.1" y="157" class="svg-lbl">12</text><rect x="273.1" y="109.8" width="12.4" height="27.2" rx="3" fill="#e38c00"><title>13: 8</title></rect><rect x="291.2" y="103.0" width="12.4" height="34.0" rx="3" fill="#e38c00"><title>14: 10</title></rect><rect x="309.4" y="99.6" width="12.4" height="37.4" rx="3" fill="#e38c00"><title>15: 11</title></rect><text x="315.6" y="157" class="svg-lbl">15</text><rect x="327.6" y="72.4" width="12.4" height="64.6" rx="3" fill="#e38c00"><title>16: 19</title></rect><rect x="345.7" y="103.0" width="12.4" height="34.0" rx="3" fill="#e38c00"><title>17: 10</title></rect><rect x="363.9" y="86.0" width="12.4" height="51.0" rx="3" fill="#e38c00"><title>18: 15</title></rect><text x="370.1" y="157" class="svg-lbl">18</text><rect x="382.1" y="62.2" width="12.4" height="74.8" rx="3" fill="#e38c00"><title>19: 22</title></rect><rect x="400.2" y="18.0" width="12.4" height="119.0" rx="3" fill="#e38c00"><title>20: 35</title></rect><rect x="418.4" y="45.2" width="12.4" height="91.8" rx="3" fill="#e38c00"><title>21: 27</title></rect><text x="424.6" y="157" class="svg-lbl">21</text><rect x="436.6" y="55.4" width="12.4" height="81.6" rx="3" fill="#e38c00"><title>22: 24</title></rect><rect x="454.7" y="58.8" width="12.4" height="78.2" rx="3" fill="#e38c00"><title>23: 23</title></rect><text x="460.9" y="157" class="svg-lbl">23</text></svg></div></div><div class="panel"><h3>Top 10 most-changed files (churn)</h3><div class="table-wrap"><table><thead><tr><th>File</th><th class='num'>Commits</th></tr></thead><tbody><tr><td><code>Makefile</code></td><td class="num">50</td></tr><tr><td><code>README.md</code></td><td class="num">39</td></tr><tr><td><code>app/data/snapshot_metadata.json</code></td><td class="num">38</td></tr><tr><td><code>pyproject.toml</code></td><td class="num">35</td></tr><tr><td><code>tests/integration/test_database_migrations.py</code></td><td class="num">33</td></tr><tr><td><code>app/data/fct_senior_singles_matches.parquet</code></td><td class="num">27</td></tr><tr><td><code>app/data/dim_players.parquet</code></td><td class="num">26</td></tr><tr><td><code>docs/database-design.md</code></td><td class="num">26</td></tr><tr><td><code>app/data/fct_senior_singles_games.parquet</code></td><td class="num">24</td></tr><tr><td><code>app/data/dim_events.parquet</code></td><td class="num">23</td></tr></tbody></table></div></div></section>
+
+  <footer>
+    Regenerate anytime with <code>make repo-status</code>
+    (or <code>uv run tt-repo-status --skip-db</code> when Docker Postgres is stopped).
+    Only aggregate code, git, and catalog counts are included.
+  </footer>
+</div>
+</body>
+</html>
