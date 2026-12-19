@@ -30,6 +30,7 @@ from tt_stats.health_report import (
     _md_cell,
     _parse_args,
     _sample_dbt_test_rows,
+    export_dbt_warnings_csv,
     load_dbt_run_results,
     read_identity_review_summary,
     read_seed_pending_summary,
@@ -748,3 +749,73 @@ def test_read_and_render_identity_review_summary_hides_dob_and_notes(
     assert "_Showing 2 of 3 pending rows._" in md
     assert sample_dob not in md
     assert "private_note_123" not in md
+
+
+def test_export_dbt_warnings_csv_skips_identity_and_redacts_dob(tmp_path: Path) -> None:
+    dbt_summary = DbtRunSummary(
+        state="ok",
+        items=(
+            DbtResultItem(
+                status="warn",
+                node="assert_wtt_dim_matches_live_count",
+                failures=1,
+                message="Got 1 result",
+                summary="LIVE matches",
+                compiled_code="SELECT 1 AS match_sk, '1990-01-01' AS dob",
+            ),
+            DbtResultItem(
+                status="warn",
+                node="warn_int_player_identity_unmatched_candidates",
+                failures=1,
+                message="Got 1 result",
+                summary="Identity",
+                compiled_code="SELECT 1 AS should_skip",
+            ),
+            DbtResultItem(
+                status="warn",
+                node="warn_int_ttbl_players_possible_duplicates",
+                failures=1,
+                message="Got 1 result",
+                summary="Dup",
+                compiled_code="SELECT 1 AS should_skip",
+            ),
+            DbtResultItem(
+                status="warn",
+                node="warn_stg_ttbl_sets_non_standard_scores",
+                failures=1,
+                message="Got 1 result",
+                summary="Bad score",
+                compiled_code="SELECT 'r1' AS rubber_id, 13 AS home_points",
+            ),
+        ),
+    )
+    conn = MagicMock()
+    conn.transaction.return_value = MagicMock()
+    executed: list[str] = []
+
+    def fake_execute(query: Any) -> MagicMock:
+        text = str(query)
+        executed.append(text)
+        cur = MagicMock()
+        if "match_sk" in text:
+            cur.fetchall.return_value = [{"match_sk": "123", "dob": "1990-01-01"}]
+        elif "rubber_id" in text:
+            cur.fetchall.return_value = [{"rubber_id": "r1", "home_points": 13}]
+        else:
+            cur.fetchall.return_value = []
+        return cur
+
+    conn.execute.side_effect = fake_execute
+    out_csv = tmp_path / "dbt_warnings.csv"
+    count = export_dbt_warnings_csv(conn, dbt_summary, out_csv)
+    assert count == 2
+    assert not any("should_skip" in q for q in executed)
+    text = out_csv.read_text(encoding="utf-8-sig")
+    assert "assert_wtt_dim_matches_live_count" in text
+    assert "warn_stg_ttbl_sets_non_standard_scores" in text
+    assert "1990-01-01" not in text
+    assert "[redacted]" in text
+
+    # Lock file skips cleanly without overwriting.
+    (tmp_path / f".~lock.{out_csv.name}#").write_text("lock", encoding="utf-8")
+    assert export_dbt_warnings_csv(conn, dbt_summary, out_csv) == 0

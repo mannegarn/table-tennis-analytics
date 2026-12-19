@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import csv
+import io
 import json
 import os
 import re
@@ -35,6 +36,14 @@ DEFAULT_PROFILES_CSV_PATH = (
 )
 DEFAULT_IDENTITY_REVIEW_CSV_PATH = (
     project_root() / "logs" / "player_identity_review.csv"
+)
+DEFAULT_WARNINGS_CSV_PATH = project_root() / "logs" / "dbt_warnings.csv"
+DEFAULT_WARNINGS_CSV_MAX_ROWS_PER_TEST = 1000
+_IDENTITY_WARNING_NODES: frozenset[str] = frozenset(
+    {
+        "warn_int_player_identity_unmatched_candidates",
+        "warn_int_player_identity_cross_league_candidates",
+    }
 )
 DEFAULT_MAX_ROWS = 50
 DEFAULT_MAX_SAMPLE_ROWS = 5
@@ -949,6 +958,148 @@ def _is_sensitive_column(col_name: str) -> bool:
     )
 
 
+def _is_identity_warning_item(item: DbtResultItem) -> bool:
+    """Return True for dbt tests already exported to player_identity_review.csv."""
+    if item.node in _IDENTITY_WARNING_NODES:
+        return True
+    return item.node.startswith("warn_int_") and item.node.endswith(
+        "_players_possible_duplicates"
+    )
+
+
+def _fetch_dbt_test_rows_for_csv(
+    conn: Connection[Any],
+    compiled_code: str | None,
+    *,
+    row_limit: int = DEFAULT_WARNINGS_CSV_MAX_ROWS_PER_TEST,
+) -> tuple[tuple[str, ...], list[dict[str, str]], str | None]:
+    """Run a read-only query returning sanitized rows for ``dbt_warnings.csv``."""
+    cleaned = _clean_readonly_select(compiled_code)
+    if cleaned is None:
+        return (), [], None
+    query = sql.SQL(
+        "SELECT * FROM (\n{subquery}\n) AS _health_csv LIMIT {limit};"
+    ).format(
+        subquery=sql.SQL(cleaned),
+        limit=sql.Literal(int(row_limit)),
+    )
+    try:
+        with conn.transaction():
+            conn.execute("SET TRANSACTION READ ONLY;")
+            conn.execute("SET LOCAL statement_timeout = '15000ms';")
+            raw_rows = conn.execute(query).fetchall()
+    except Exception as exc:
+        return (), [], str(exc)
+
+    if not raw_rows:
+        return (), [], None
+    cols = tuple(str(col) for col in raw_rows[0])
+    out: list[dict[str, str]] = []
+    for row in raw_rows:
+        out.append(
+            {
+                col: (
+                    "[redacted]"
+                    if _is_sensitive_column(col)
+                    else ""
+                    if row.get(col) is None
+                    else str(row.get(col))
+                )
+                for col in cols
+            }
+        )
+    return cols, out, None
+
+
+def export_dbt_warnings_csv(
+    conn: Connection[Any],
+    dbt_summary: DbtRunSummary,
+    output_path: Path = DEFAULT_WARNINGS_CSV_PATH,
+    *,
+    max_rows_per_test: int = DEFAULT_WARNINGS_CSV_MAX_ROWS_PER_TEST,
+) -> int:
+    """Write non-identity dbt warning/failure rows to an Excel-friendly CSV."""
+    lo_lock = output_path.parent / f".~lock.{output_path.name}#"
+    xl_lock = output_path.parent / f"~${output_path.name}"
+    if lo_lock.exists() or xl_lock.exists():
+        logger.warning(
+            "Skipping %s: spreadsheet lock file is present.", output_path.name
+        )
+        return 0
+
+    records: list[dict[str, str]] = []
+    extra_cols: list[str] = []
+    seen_extra: set[str] = set()
+
+    if dbt_summary.state == "ok":
+        for item in dbt_summary.items:
+            if item.status not in ("warn", "fail") or _is_identity_warning_item(item):
+                continue
+            cols, rows, err = _fetch_dbt_test_rows_for_csv(
+                conn,
+                item.compiled_code,
+                row_limit=max_rows_per_test,
+            )
+            if err:
+                records.append(
+                    {
+                        "warning_name": item.node,
+                        "status": item.status,
+                        "summary": f"Unavailable: {err}",
+                    }
+                )
+                continue
+            for col in cols:
+                if col not in seen_extra and col not in (
+                    "warning_name",
+                    "status",
+                    "summary",
+                ):
+                    seen_extra.add(col)
+                    extra_cols.append(col)
+            for row in rows:
+                records.append(
+                    {
+                        "warning_name": item.node,
+                        "status": item.status,
+                        "summary": item.summary or item.message,
+                        **{
+                            k: v
+                            for k, v in row.items()
+                            if k not in ("warning_name", "status", "summary")
+                        },
+                    }
+                )
+
+    fieldnames = ["warning_name", "status", "summary", *extra_cols]
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=fieldnames, lineterminator="\n")
+    writer.writeheader()
+    for rec in records:
+        writer.writerow({k: rec.get(k, "") for k in fieldnames})
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = output_path.with_name(f".{output_path.name}.{os.getpid()}.tmp")
+    try:
+        tmp_path.write_bytes(buf.getvalue().encode("utf-8-sig"))
+        tmp_path.replace(output_path)
+    except PermissionError:
+        tmp_path.unlink(missing_ok=True)
+        logger.warning(
+            "Skipping %s: close it in Excel or LibreOffice and retry.", output_path.name
+        )
+        return 0
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+    logger.info(
+        "dbt_warnings_csv_written",
+        extra={"path": str(output_path), "rows": len(records)},
+    )
+    return len(records)
+
+
 def _sample_dbt_test_rows(
     conn: Connection[Any],
     compiled_code: str | None,
@@ -1415,6 +1566,12 @@ def render_health_report(
                 for item in shown_items
             ]
             dbt_lines.append(_md_table(["Status", "Test", "Rows", "Summary"], dbt_rows))
+            dbt_lines.append("")
+            dbt_lines.append(
+                "_Full non-identity warning/failure rows: `logs/dbt_warnings.csv` "
+                "(player-identity candidates live in "
+                "`logs/player_identity_review.csv`)._"
+            )
             if len(dbt.items) > max_rows:
                 dbt_lines.append("")
                 dbt_lines.append(
@@ -1714,6 +1871,7 @@ def write_health_report(
     sponsors_csv_path: Path = DEFAULT_SPONSORS_CSV_PATH,
     profiles_csv_path: Path = DEFAULT_PROFILES_CSV_PATH,
     identity_review_csv_path: Path = DEFAULT_IDENTITY_REVIEW_CSV_PATH,
+    warnings_csv_path: Path | None = None,
     max_rows: int = DEFAULT_MAX_ROWS,
     max_sample_rows: int = DEFAULT_MAX_SAMPLE_ROWS,
     now: datetime | None = None,
@@ -1731,6 +1889,11 @@ def write_health_report(
             max_sample_rows=max_sample_rows,
             now=now,
         )
+        if warnings_csv_path is not None:
+            dbt_summary = load_dbt_run_results(
+                run_results_path, manifest_path=manifest_path
+            )
+            export_dbt_warnings_csv(conn, dbt_summary, warnings_csv_path)
     _write_text_atomic(output_path, markdown)
     logger.info("health_report_written", extra={"path": str(output_path)})
     return output_path
@@ -1789,6 +1952,15 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--warnings-csv",
+        type=Path,
+        default=DEFAULT_WARNINGS_CSV_PATH,
+        help=(
+            f"Path to non-identity dbt warnings CSV "
+            f"(default: {DEFAULT_WARNINGS_CSV_PATH})"
+        ),
+    )
+    parser.add_argument(
         "--max-rows",
         type=int,
         default=DEFAULT_MAX_ROWS,
@@ -1822,6 +1994,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         sponsors_csv_path=args.sponsors_csv,
         profiles_csv_path=args.profiles_csv,
         identity_review_csv_path=args.identity_review_csv,
+        warnings_csv_path=args.warnings_csv,
         max_rows=args.max_rows,
         max_sample_rows=args.max_sample_rows,
     )

@@ -333,22 +333,18 @@ dbt-wtt: ## Seed, build and test WTT/ITTF models, shared player identity, and do
 	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds +path:models/marts/wtt +path:models/marts/ittf int_player_identity+ path:models/marts/core"
 	uv run tt-event-sponsors-sync
 	uv run tt-player-profile-overrides-sync
-	uv run tt-player-identity-review --include-unmatched || printf 'Warning: failed to refresh logs/player_identity_review.csv\n' >&2
 
 dbt-ttbl: ## Seed, build and test TTBL models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/ttbl+"
 	uv run tt-player-profile-overrides-sync
-	uv run tt-player-identity-review --include-unmatched || printf 'Warning: failed to refresh logs/player_identity_review.csv\n' >&2
 
 dbt-ttbl-damen: ## Seed, build and test TTBL Damen models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/ttbl_damen+"
 	uv run tt-player-profile-overrides-sync
-	uv run tt-player-identity-review --include-unmatched || printf 'Warning: failed to refresh logs/player_identity_review.csv\n' >&2
 
 dbt-tleague: ## Seed, build and test T.League models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/tleague+"
 	uv run tt-player-profile-overrides-sync
-	uv run tt-player-identity-review --include-unmatched || printf 'Warning: failed to refresh logs/player_identity_review.csv\n' >&2
 
 dbt-test: ## Run dbt data tests (optional: SELECT=model+)
 	uv run dbt test --project-dir dbt --profiles-dir dbt $(ARGS_select)
