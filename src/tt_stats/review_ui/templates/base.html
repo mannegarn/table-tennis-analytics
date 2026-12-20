@@ -12,13 +12,12 @@
     <div class="topbar-inner">
       <div class="brand-group">
         <a class="brand" href="/">
-          <span class="brand-mark" aria-hidden="true"></span>
           <span class="brand-text">
             <span class="brand-title">PingPongStats</span>
-            <span class="brand-sub">Corrections</span>
+            <span class="brand-sub">corrections</span>
           </span>
         </a>
-        <span class="local-pill" title="Bound strictly to local loopback">LOCAL ONLY · {{ host_label }}</span>
+        <span class="local-pill" title="Listens on this computer only">local · {{ host_label }}</span>
       </div>
 
       <nav class="nav-tabs" aria-label="Primary">
@@ -170,8 +169,8 @@
     </main>
 
     <footer class="page-footer">
-      <span>Local-only corrections app. No network or dbt buttons. All 7 correction tables active with Edit, Undo, and Redo.</span>
-      <span>Exact birth dates stay strictly on localhost (<code>Cache-Control: no-store</code>).</span>
+      <span>Runs on this computer only. This page does not run dbt or collectors.</span>
+      <span>Birth dates are shown here only. Pages are sent with <code>Cache-Control: no-store</code>.</span>
     </footer>
   </div>
 </body>

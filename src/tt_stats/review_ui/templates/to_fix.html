@@ -359,7 +359,7 @@
     <div>
       <h2>Match Scores &amp; Formats</h2>
       <p class="card-sub">
-        Discovered dynamically from dbt checks across
+        dbt score checks for
         {% if metadata.league_score_configs %}
           {% for lc in metadata.league_score_configs %}
             <strong>{{ lc.league | source_label }}</strong>{% if not loop.last %}, {% endif %}

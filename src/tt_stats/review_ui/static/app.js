@@ -53,6 +53,35 @@
       });
     }
 
+    // Saving state: a save can take a second, so show it and block a second
+    // click (no double save). Buttons are not disabled, because a disabled
+    // submit button drops its name=value (for example action_type) from the form.
+    document.querySelectorAll('form[method="post"]').forEach(function (form) {
+      form.addEventListener("submit", function (event) {
+        if (form.getAttribute("data-busy") === "1") {
+          event.preventDefault();
+          return;
+        }
+        form.setAttribute("data-busy", "1");
+        const btn = event.submitter;
+        if (btn && btn.tagName === "BUTTON") {
+          btn.setAttribute("data-label", btn.textContent || "");
+          btn.textContent = "Saving...";
+          btn.classList.add("is-busy");
+        }
+      });
+    });
+    // Back button can restore a page from cache with "Saving..." still shown.
+    window.addEventListener("pageshow", function () {
+      document.querySelectorAll('form[data-busy="1"]').forEach(function (form) {
+        form.removeAttribute("data-busy");
+      });
+      document.querySelectorAll("button.is-busy").forEach(function (btn) {
+        btn.textContent = btn.getAttribute("data-label") || btn.textContent;
+        btn.classList.remove("is-busy");
+      });
+    });
+
     const copyButtons = document.querySelectorAll("[data-copy]");
     copyButtons.forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -64,7 +93,7 @@
         navigator.clipboard
           .writeText(text)
           .then(function () {
-            btn.textContent = "Copied!";
+            btn.textContent = "Copied";
             window.setTimeout(function () {
               btn.textContent = orig;
             }, 1400);
