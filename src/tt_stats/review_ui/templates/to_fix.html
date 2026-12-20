@@ -30,7 +30,7 @@
     Profiles <span class="count">{% if 'marts.dim_players' in freshness.missing_core_relations %}?{% else %}{{ dashboard.pending_profiles_total }}{% endif %}</span>
   </a>
   <a href="/?section=health" class="filter-pill{% if section == 'health' %} is-active{% endif %}">
-    Pipeline Health <span class="count">{{ dashboard.health_count }}</span>
+    Pipeline Health{% if dashboard.health_checked %} <span class="count">{{ dashboard.health_count }}</span>{% endif %}
   </a>
 </nav>
 
@@ -855,7 +855,7 @@
 </section>
 {% endif %}
 
-{% if section in ('all', 'health') %}
+{% if section == 'health' %}
 <section class="card">
   <div class="card-head">
     <div>

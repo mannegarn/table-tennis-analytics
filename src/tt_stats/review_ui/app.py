@@ -333,6 +333,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 run_results_path=cfg.run_results_path,
                 built_at_utc=freshness.built_at_utc,
                 unfetched_wtt_ids=freshness.flagged_manual_wtt_ids,
+                include_health=section == "health",
             )
             brands = fetch_sponsor_brand_suggestions(conn)
         ctx = {

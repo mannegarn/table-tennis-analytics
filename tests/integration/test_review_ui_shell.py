@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
@@ -16,6 +17,7 @@ from starlette.testclient import TestClient
 
 from tt_stats.corrections import revert_correction, save_correction
 from tt_stats.review_ui import ReviewUIConfig, SecurityConfig, create_app
+from tt_stats.review_ui import data as review_data
 from tt_stats.review_ui.security import CSP_POLICY
 
 pytestmark = pytest.mark.integration
@@ -619,3 +621,54 @@ def test_review_ui_banner_stays_calm_after_a_clean_build(
     assert "is-failed" not in text
     assert "Wrong ITTF ID" not in text
     assert "Profiles could not be listed" not in text
+
+
+@pytest.mark.usefixtures("_review_ui_schemas")
+def test_review_ui_loads_slow_health_queries_only_on_the_health_tab(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """To fix skips the slow health queries; the Health tab runs them."""
+    calls: list[str] = []
+    real_live = review_data._fetch_live_matches
+    real_failures = review_data._fetch_active_failures
+
+    def _live(*a: Any, **k: Any) -> Any:
+        calls.append("live")
+        return real_live(*a, **k)
+
+    def _failures(*a: Any, **k: Any) -> Any:
+        calls.append("failures")
+        return real_failures(*a, **k)
+
+    monkeypatch.setattr(review_data, "_fetch_live_matches", _live)
+    monkeypatch.setattr(review_data, "_fetch_active_failures", _failures)
+
+    _seed_warehouse(
+        db_connection,
+        built_at=datetime.now(UTC) - timedelta(minutes=10),
+        sample_dob=date(1997, 9, 14),
+    )
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps({"nodes": {}}), encoding="utf-8")
+    client = _make_client(
+        db_connection,
+        manifest_path=manifest_path,
+        run_results_path=tmp_path / "absent_run_results.json",
+        snapshot_path=tmp_path / "snapshot.json",
+    )
+
+    for url in ("/", "/?section=identity", "/?section=profiles"):
+        page = client.get(url)
+        assert page.status_code == 200
+        assert "Pipeline Health (Read-Only)" not in page.text
+        # No fake count on the tab pill when health was not checked.
+        assert re.search(r"Pipeline Health\s*</a>", page.text)
+    assert calls == []
+
+    health = client.get("/?section=health")
+    assert health.status_code == 200
+    assert "Pipeline Health (Read-Only)" in health.text
+    assert "live" in calls
+    assert re.search(r'Pipeline Health <span class="count">\d+</span>', health.text)

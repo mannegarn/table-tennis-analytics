@@ -956,6 +956,8 @@ class PendingDashboard:
     other_dbt_warnings: tuple[DbtResultItem, ...]
     dbt_summary: DbtRunSummary
     sponsors_error: str | None = None
+    # False when the slow health queries were skipped (Health tab not open).
+    health_checked: bool = True
 
     @property
     def score_error_count(self) -> int:
@@ -1632,8 +1634,13 @@ def fetch_pending_dashboard(
     run_results_path: Path = DEFAULT_RUN_RESULTS_PATH,
     built_at_utc: datetime | None = None,
     unfetched_wtt_ids: frozenset[str] = frozenset(),
+    include_health: bool = True,
 ) -> PendingDashboard:
-    """Query all live pending items and read-only health warnings."""
+    """Query all live pending items and read-only health warnings.
+
+    ``include_health=False`` skips the fetch-failure and LIVE-match queries
+    (about 3 s on the full warehouse); the Health tab loads them on its own.
+    """
     wtt_rows: list[dict[str, str]] = []
     cross_rows: list[dict[str, str]] = []
     intra_rows: list[dict[str, str]] = []
@@ -2089,12 +2096,14 @@ def fetch_pending_dashboard(
 
     # 5. Read-only pipeline health (fetch failures, LIVE matches, other dbt warns).
     active_failures: list[FailedFetch] = []
-    ingest_schemas = _discover_ingest_schemas(conn)
-    with _readonly_scope(conn):
-        for label, schema in ingest_schemas:
-            src_failures, _ = _fetch_active_failures(conn, label, schema)
-            active_failures.extend(src_failures)
-        live_matches = _fetch_live_matches(conn)
+    live_matches: list[LiveMatch] = []
+    if include_health:
+        ingest_schemas = _discover_ingest_schemas(conn)
+        with _readonly_scope(conn):
+            for label, schema in ingest_schemas:
+                src_failures, _ = _fetch_active_failures(conn, label, schema)
+                active_failures.extend(src_failures)
+            live_matches = list(_fetch_live_matches(conn))
     dbt_summary = load_dbt_run_results(run_results_path, manifest_path=manifest_path)
     other_warnings = [
         item
@@ -2118,6 +2127,7 @@ def fetch_pending_dashboard(
         live_matches=tuple(live_matches),
         other_dbt_warnings=tuple(other_warnings),
         dbt_summary=dbt_summary,
+        health_checked=include_health,
     )
 
 
