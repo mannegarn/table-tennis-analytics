@@ -161,7 +161,33 @@
     }
   }
 
+  // At phone size each table row is shown as a card (style.css). Copy each
+  // column name onto its cells so every value keeps its label there.
+  function labelTableCells() {
+    document.querySelectorAll("table.data-table").forEach(function (table) {
+      const heads = Array.prototype.map.call(
+        table.querySelectorAll("thead th"),
+        function (th) {
+          return (th.textContent || "").trim();
+        }
+      );
+      if (heads.length === 0) {
+        return;
+      }
+      table.querySelectorAll("tbody tr").forEach(function (tr) {
+        Array.prototype.forEach.call(tr.children, function (cell, i) {
+          if (cell.tagName === "TD") {
+            cell.setAttribute("data-label", heads[i] || "");
+          }
+        });
+      });
+      table.classList.add("has-labels");
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
+    labelTableCells();
+
     const toggleBtn = document.getElementById("theme-toggle");
     if (toggleBtn) {
       applyTheme(root.getAttribute("data-theme") || "light");

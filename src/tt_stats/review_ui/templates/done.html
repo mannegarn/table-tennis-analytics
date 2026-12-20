@@ -98,7 +98,7 @@
             <span class="pill pill-info">Waiting for fetch · make refresh-all</span>
             {% endif %}
           </td>
-          <td class="cell-muted cell-wrap">{{ row.note or '-' }}</td>
+          <td class="cell-muted cell-wrap cell-note">{{ row.note or '-' }}</td>
           <td class="cell-mono">{{ row.updated_at }}</td>
           <td class="action-cell">
             {% if row.table_name == 'player_identity' %}

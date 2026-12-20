@@ -645,7 +645,6 @@ code {
   font-size: 12px;
   color: var(--soft);
   font-weight: 700;
-  white-space: nowrap;
 }
 
 .cell-primary {
@@ -669,9 +668,32 @@ code {
   white-space: nowrap;
 }
 
+/* overflow-wrap only breaks a word that cannot fit, so the column keeps a
+   sensible width ("word-break: break-word" let it shrink to one letter). */
 .cell-wrap {
   max-width: 340px;
-  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+/* Long status labels in table cells wrap instead of widening the table. */
+.data-table td .pill {
+  white-space: normal;
+}
+
+.cell-note {
+  min-width: 160px;
+}
+
+.cell-players {
+  min-width: 190px;
+}
+
+/* Long IDs (UUIDs) in tables may wrap, so the Action column stays on
+   screen. min-width stops a column from shrinking to one letter. */
+.data-table .cell-mono {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 14ch;
 }
 
 /* Row states */
@@ -1095,6 +1117,12 @@ form.has-error {
 
 /* Phone layout (375px) */
 @media (max-width: 640px) {
+  /* The bar wraps to three lines here, so it scrolls away instead of
+     covering the page. */
+  .topbar {
+    position: static;
+  }
+
   .topbar-inner {
     padding: 0 10px;
   }
@@ -1126,5 +1154,72 @@ form.has-error {
 
   .field-actions .btn {
     flex: 1 1 auto;
+  }
+
+  /* Tables become one card per row. app.js copies each column name onto its
+     cells (data-label) and adds .has-labels; without it the table scrolls. */
+  .data-table.has-labels,
+  .data-table.has-labels tbody,
+  .data-table.has-labels tr,
+  .data-table.has-labels td {
+    display: block;
+    width: 100%;
+  }
+
+  .data-table.has-labels {
+    border: 0;
+  }
+
+  .data-table.has-labels thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .data-table.has-labels tr {
+    margin-bottom: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .data-table.has-labels td {
+    border: 0;
+    border-bottom: 1px solid var(--row-line);
+    padding: 6px 8px;
+    max-width: none;
+    min-width: 0;
+  }
+
+  .data-table.has-labels td:last-child {
+    border-bottom: 0;
+  }
+
+  .data-table.has-labels td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font: 700 11px/1.3 var(--font-text);
+    color: var(--muted);
+  }
+
+  .data-table.has-labels td[data-label=""]::before {
+    display: none;
+  }
+
+  .data-table.has-labels .cell-mono,
+  .data-table.has-labels .cell-num {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+
+  .data-table.has-labels .action-cell,
+  .data-table.has-labels .row-action-form,
+  .data-table.has-labels .disclosure-form,
+  .data-table.has-labels .inline-note {
+    min-width: 0;
   }
 }

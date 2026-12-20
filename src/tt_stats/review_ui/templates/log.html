@@ -5,7 +5,7 @@
 <div class="page-head">
   <div>
     <h1>History</h1>
-    <p class="subtitle">Read only. Every save, edit and undo, newest first. Exact birth dates are always hidden.</p>
+    <p class="subtitle">Read only. Every save, edit and undo, newest first. Click a <code>#</code> number to open that fix. Exact birth dates are always hidden.</p>
   </div>
   <span class="pill pill-info">{{ log_data.total_matching }} entries</span>
 </div>
@@ -61,7 +61,7 @@
           <td class="cell-mono">{{ entry.logged_at }}</td>
           <td>
             <span class="table-tag">{{ entry.table_label }}</span>
-            {% if entry.row_id is not none %}<span class="cell-mono">#{{ entry.row_id }}</span>{% endif %}
+            {% if entry.row_id is not none and entry.table_name in correction_tables %}<a class="cell-mono" href="/done?table={{ entry.table_name }}&amp;status=all&amp;q={{ ('#' ~ entry.row_id) | urlencode }}" title="Open this fix on Saved fixes">#{{ entry.row_id }}</a>{% elif entry.row_id is not none %}<span class="cell-mono">#{{ entry.row_id }}</span>{% endif %}
             {% if entry.row_key %}<div class="cell-mono cell-muted">{{ entry.row_key }}</div>{% endif %}
           </td>
           <td>
@@ -72,7 +72,7 @@
             <ul class="diff-list">
               {% for d in entry.diffs %}
               <li>
-                <span class="diff-key">{{ d.field }}:</span>
+                <span class="diff-key">{{ d.field | field_label }}:</span>
                 {% if d.before %}
                 <span class="diff-before">{{ d.before }}</span>
                 <span aria-hidden="true">-&gt;</span>

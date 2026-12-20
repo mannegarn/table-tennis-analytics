@@ -405,9 +405,11 @@
         <div class="table-wrap">
           <table class="data-table">
             <thead>
+              {% set show_players = grp.row_meta | selectattr('players') | list | length > 0 %}
               <tr>
+                {% if show_players %}<th>Players</th>{% endif %}
                 {% for col in grp.columns %}
-                <th>{{ col }}</th>
+                <th title="{{ col }}">{{ col | field_label }}</th>
                 {% endfor %}
                 <th>Action</th>
               </tr>
@@ -416,6 +418,7 @@
               {% for row in grp.rows %}
               {% set rm = grp.row_meta[loop.index0] if loop.index0 < (grp.row_meta | length) else {} %}
               <tr class="{% if rm.saved_correction_id %}row-state-saved{% endif %}">
+                {% if show_players %}<td class="cell-primary cell-players">{{ rm.players or '-' }}</td>{% endif %}
                 {% for col in grp.columns %}
                 <td class="{% if col in grp.key_columns %}cell-mono{% endif %}">{{ row[col] if row[col] is not none else '-' }}</td>
                 {% endfor %}

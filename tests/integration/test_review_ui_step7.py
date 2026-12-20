@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -1032,3 +1033,53 @@ def test_failed_save_sends_typed_values_back_once_but_never_a_dob(
 
     assert typed_dob not in caplog.text
     assert "17/05/1998" not in caplog.text
+
+
+@pytest.mark.usefixtures("_step7_schemas")
+def test_history_links_each_fix_and_uses_plain_field_names(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+) -> None:
+    """History shows "Hand:", not "hand:", and "#id" opens that one fix."""
+    built_at = datetime.now(UTC) - timedelta(minutes=10)
+    _seed_step7_warehouse(db_connection, built_at=built_at)
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps({"nodes": {}}), encoding="utf-8")
+    client, sec = _make_client(
+        db_connection,
+        manifest_path=manifest_path,
+        run_results_path=tmp_path / "run_results.json",
+        snapshot_path=tmp_path / "snapshot.json",
+    )
+    for ittf_id, hand in (("210921", "Right"), ("111111", "Left")):
+        r = _post(
+            client,
+            sec,
+            "/actions/profile/save",
+            {
+                "ittf_id": ittf_id,
+                "hand": hand,
+                "note": "see #9999999",
+                "next": "/?section=profiles",
+            },
+        )
+        assert r.status_code == 303
+
+    log_page = client.get("/log").text
+    assert '<span class="diff-key">Hand:</span>' in log_page
+    assert '<span class="diff-key">ITTF ID:</span>' in log_page
+    # A new row is always active, so History does not repeat it.
+    assert '<span class="diff-key">Status:</span>' not in log_page
+
+    ids = re.findall(
+        r"/done\?table=player_profile&amp;status=all&amp;q=%23(\d+)", log_page
+    )
+    assert len(set(ids)) == 2
+    one = client.get(f"/done?table=player_profile&status=all&q=%23{ids[0]}").text
+    assert f"#{ids[0]}</div>" in one
+    other = {i for i in ids if i != ids[0]}.pop()
+    assert f"#{other}</div>" not in one
+    assert "1 matching" in one
+    # "#id" is an exact ID search: a note that contains "#9999999" is no match.
+    no_fix = client.get("/done?table=all&status=all&q=%239999999").text
+    assert "0 matching" in no_fix

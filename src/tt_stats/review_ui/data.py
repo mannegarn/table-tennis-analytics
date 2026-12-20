@@ -92,6 +92,31 @@ def table_label(table_name: str) -> str:
     return TABLE_LABELS.get(table_name, table_name)
 
 
+# Short words kept in capitals when a column name is turned into words.
+_FIELD_WORD_CAPS: dict[str, str] = {
+    "id": "ID",
+    "ittf": "ITTF",
+    "wtt": "WTT",
+    "dob": "DOB",
+    "sk": "SK",
+}
+
+
+def field_label(column: str) -> str:
+    """Turn a column name into words: ``target_ittf_id`` -> ``Target ITTF ID``.
+
+    Used for score check columns and History changes, so new dbt checks and
+    new correction columns get readable names with no extra code.
+    """
+    words = [w for w in column.strip().split("_") if w]
+    if not words:
+        return column
+    out = [_FIELD_WORD_CAPS.get(w.lower(), w.lower()) for w in words]
+    first = out[0]
+    out[0] = first if first.isupper() else first[:1].upper() + first[1:]
+    return " ".join(out)
+
+
 _SOURCE_LABELS: dict[str, str] = {
     "wtt": "WTT",
     "ittf": "ITTF",
@@ -1152,12 +1177,34 @@ def fetch_sponsor_brand_suggestions(conn: Connection[Any]) -> tuple[str, ...]:
     return tuple(sorted(brands, key=str.lower))
 
 
-def _fetch_rubber_disciplines(
+def _side_names_sql(side: str, columns: set[str]) -> sql.Composable:
+    """Return SQL for one side's player names ("A" or "A / B"), or NULL."""
+    parts: list[sql.Composable] = []
+    for n in (1, 2):
+        # Leagues name this column differently; T.League only has Japanese names.
+        for col in (f"{side}_player_{n}_name", f"{side}_player_{n}_name_ja"):
+            if col in columns:
+                parts.append(
+                    sql.SQL("NULLIF(TRIM({c}::text), '')").format(c=sql.Identifier(col))
+                )
+                break
+    if not parts:
+        return sql.SQL("NULL::text")
+    return sql.SQL("NULLIF(CONCAT_WS(' / ', {p}), '')").format(
+        p=sql.SQL(", ").join(parts)
+    )
+
+
+def _fetch_rubber_context(
     conn: Connection[Any],
     cfg: DiscoveredLeagueScoreConfig | None,
     rubber_ids: Sequence[str],
-) -> dict[str, str]:
-    """Batch-fetch ``rubber_id -> discipline`` from a league staging rubbers table."""
+) -> dict[str, tuple[str, str]]:
+    """Batch-fetch ``rubber_id -> (discipline, "home v away")`` for score rows.
+
+    The players give each flagged row context without a second page. Name
+    columns are found per league, so a league without them still works.
+    """
     if not rubber_ids or cfg is None:
         return {}
     if not (
@@ -1168,15 +1215,40 @@ def _fetch_rubber_disciplines(
     qualified = f"{cfg.staging_schema}.{cfg.staging_rubbers_model}"
     if not _regclass_exists(conn, qualified):
         return {}
+    columns = {
+        str(r["column_name"])
+        for r in _run_readonly_query(
+            conn,
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_schema = %s AND table_name = %s;",
+            (cfg.staging_schema, cfg.staging_rubbers_model),
+        )
+    }
     rows = _run_readonly_query(
         conn,
         sql.SQL(
-            "SELECT rubber_id::text AS rid, COALESCE(discipline, '') AS disc "
+            "SELECT rubber_id::text AS rid, {disc} AS disc, "
+            "{home} AS home, {away} AS away "
             "FROM {tbl} WHERE rubber_id::text = ANY(%s);"
-        ).format(tbl=sql.Identifier(cfg.staging_schema, cfg.staging_rubbers_model)),
+        ).format(
+            disc=(
+                sql.SQL("COALESCE(discipline::text, '')")
+                if "discipline" in columns
+                else sql.SQL("''")
+            ),
+            home=_side_names_sql("home", columns),
+            away=_side_names_sql("away", columns),
+            tbl=sql.Identifier(cfg.staging_schema, cfg.staging_rubbers_model),
+        ),
         (list(rubber_ids),),
     )
-    return {str(r["rid"]): str(r["disc"]).strip().lower() for r in rows}
+    out: dict[str, tuple[str, str]] = {}
+    for r in rows:
+        home = str(r.get("home") or "")
+        away = str(r.get("away") or "")
+        players = f"{home or '?'} v {away or '?'}" if (home or away) else ""
+        out[str(r["rid"])] = (str(r["disc"]).strip().lower(), players)
+    return out
 
 
 def _league_score_clears_warning(
@@ -2006,7 +2078,7 @@ def fetch_pending_dashboard(
                     if str(r.get("rubber_id") or "").strip()
                 }
             )
-            disc_map = _fetch_rubber_disciplines(conn, lcfg, rids)
+            rubber_ctx = _fetch_rubber_context(conn, lcfg, rids)
 
             meta_list: list[dict[str, Any]] = []
             for row in res_rows:
@@ -2025,7 +2097,7 @@ def fetch_pending_dashboard(
                     else row.get("source_event_id")
                 )
                 ev_id_str = str(raw_ev_id).strip() if raw_ev_id is not None else ""
-                disc = disc_map.get(mkey, "")
+                disc, players = rubber_ctx.get(mkey, ("", ""))
 
                 if test.source_system == "wtt":
                     can_override = bool(ev_id_str and mkey)
@@ -2096,6 +2168,7 @@ def fetch_pending_dashboard(
                         "match_key": mkey,
                         "event_id": ev_id_str,
                         "discipline": disc,
+                        "players": players,
                         "can_override_score": can_override,
                         "saved_correction_id": saved_cid,
                         "saved_table": saved_tbl,
@@ -2510,6 +2583,8 @@ def fetch_done_page(
     selected_status = status if status in {"active", "reverted", "all"} else "active"
     cleaned_query = query.strip()
     query_lower = cleaned_query.lower()
+    id_match = _FIX_ID_QUERY_RE.fullmatch(cleaned_query)
+    id_query = int(id_match.group(1)) if id_match else None
 
     event_names, ittf_names, source_player_names = _enrich_done_lookups(conn)
     counts_by_table: dict[str, int] = dict.fromkeys(CORRECTION_TABLES, 0)
@@ -2569,6 +2644,12 @@ def fetch_done_page(
                     if v.table_name == "player_profile"
                     else v.value_summary.lower()
                 )
+                if id_query is not None:
+                    # "#216" finds exactly fix 216 (History links here), not
+                    # a note or label that happens to contain "#216".
+                    if v.correction_id == id_query:
+                        filtered_views.append(v)
+                    continue
                 if (
                     query_lower in v.key_summary.lower()
                     or query_lower in v.context_label.lower()
@@ -2647,6 +2728,10 @@ _LOG_ALLOWED_ACTIONS = frozenset(
     {"insert", "update", "revert", "reactivate", "promote", "delete", "restore"}
 )
 _LOG_SKIP_DIFF_COLS = frozenset({"correction_id", "created_at", "updated_at"})
+# "#216" on Saved fixes means fix 216 only.
+_FIX_ID_QUERY_RE = re.compile(r"#(\d{1,18})")
+# Stored status values in the words the pages use.
+_LOG_STATUS_WORDS = {"active": "Active", "reverted": "Undone"}
 
 
 def _safe_log_val(key: str, val: Any) -> str:
@@ -2672,8 +2757,15 @@ def _compute_log_diffs(
     for key in all_keys:
         b_val = _safe_log_val(key, before.get(key))
         a_val = _safe_log_val(key, after.get(key))
-        if b_val != a_val:
-            diffs.append(LogDiffItem(field=key, before=b_val, after=a_val))
+        if b_val == a_val:
+            continue
+        if key == "status":
+            if not before:
+                # A new row is always active; the action already says "Saved".
+                continue
+            b_val = _LOG_STATUS_WORDS.get(b_val, b_val)
+            a_val = _LOG_STATUS_WORDS.get(a_val, a_val)
+        diffs.append(LogDiffItem(field=key, before=b_val, after=a_val))
     return tuple(diffs)
 
 

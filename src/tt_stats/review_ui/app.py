@@ -40,6 +40,7 @@ from tt_stats.review_ui.data import (
     fetch_log_page,
     fetch_pending_dashboard,
     fetch_sponsor_brand_suggestions,
+    field_label,
     format_source_label,
     search_warehouse,
 )
@@ -261,6 +262,7 @@ def _build_templates() -> Jinja2Templates:
     )
     env.filters["fmt_dt"] = _fmt_dt
     env.filters["source_label"] = format_source_label
+    env.filters["field_label"] = field_label
     return Jinja2Templates(env=env)
 
 
