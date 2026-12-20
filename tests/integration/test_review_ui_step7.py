@@ -880,7 +880,8 @@ def test_step7_blind_privacy_review_regressions(
         "UPDATE marts.mart_metadata SET built_at_utc = %s;",
         (datetime.now(UTC) + timedelta(minutes=5),),
     )
-    post_rebuild_html = client.get("/?section=profiles").text
+    # Player 105 has no rated match, so it is only listed with unrated=1.
+    post_rebuild_html = client.get("/?section=profiles&unrated=1").text
     assert "saved (needs rebuild)" not in post_rebuild_html
     assert "Applied fix (partial)" in post_rebuild_html
     # League-only players missing ITTF ID expose Assign ITTF ID directly on Profiles.
@@ -1083,3 +1084,58 @@ def test_history_links_each_fix_and_uses_plain_field_names(
     # "#id" is an exact ID search: a note that contains "#9999999" is no match.
     no_fix = client.get("/done?table=all&status=all&q=%239999999").text
     assert "0 matching" in no_fix
+
+
+@pytest.mark.usefixtures("_step7_schemas")
+def test_player_details_filters_and_counts_only_rated_players(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+) -> None:
+    """Player details counts rated players and filters by ITTF ID."""
+    built_at = datetime.now(UTC) - timedelta(minutes=10)
+    _seed_step7_warehouse(db_connection, built_at=built_at)
+    # A player with an ITTF ID, missing details, and no rated match.
+    db_connection.execute(
+        """
+        INSERT INTO marts.dim_players VALUES
+            (106, '222222', 'No Rated Matches', 'FRA', 'F', NULL, NULL, NULL, NULL);
+        """
+    )
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps({"nodes": {}}), encoding="utf-8")
+    client, _ = _make_client(
+        db_connection,
+        manifest_path=manifest_path,
+        run_results_path=tmp_path / "run_results.json",
+        snapshot_path=tmp_path / "snapshot.json",
+    )
+
+    # Gaps with a rated match: 101 (has ITTF ID), 102 and 104 (no ITTF ID).
+    page = client.get("/?section=profiles").text
+    assert 'Player details <span class="count">3</span>' in page
+    assert 'All <span class="count">3</span>' in page
+    assert 'No ITTF ID <span class="count">2</span>' in page
+    assert 'Has ITTF ID, missing details <span class="count">1</span>' in page
+    assert "No Rated Matches" not in page
+    assert "Also show 1 players with no rated matches" in page
+
+    no_ittf = client.get("/?section=profiles&profile=no_ittf").text
+    assert "Max Mustermann" in no_ittf
+    assert "Secondary Prepromo" in no_ittf
+    assert "Wang Chuqin" not in no_ittf
+
+    details = client.get("/?section=profiles&profile=details").text
+    assert "Wang Chuqin" in details
+    assert "Max Mustermann" not in details
+
+    # The unrated player shows only when asked, and the tab count stays 3.
+    unrated = client.get("/?section=profiles&profile=details&unrated=1").text
+    assert "No Rated Matches" in unrated
+    assert 'Has ITTF ID, missing details <span class="count">2</span>' in unrated
+    assert 'Player details <span class="count">3</span>' in unrated
+    assert "Hide players with no rated matches" in unrated
+
+    # An unknown filter value falls back to All, not an error.
+    bad = client.get("/?section=profiles&profile=%27%3B--").text
+    assert "Max Mustermann" in bad
+    assert "Wang Chuqin" in bad

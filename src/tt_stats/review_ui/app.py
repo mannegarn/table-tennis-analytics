@@ -31,6 +31,7 @@ from tt_stats.corrections.schema import CORRECTION_TABLES, DEFAULT_SNAPSHOT_PATH
 from tt_stats.health_report import DEFAULT_MANIFEST_PATH, DEFAULT_RUN_RESULTS_PATH
 from tt_stats.review_ui.data import (
     LOG_ACTION_LABELS,
+    PROFILE_FILTERS,
     TABLE_LABELS,
     BuildFreshness,
     ReviewMetadata,
@@ -367,6 +368,11 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
             "health",
         }:
             section = "all"
+        # Player details filter, kept in the URL so saves return to it.
+        profile_filter = (request.query_params.get("profile") or "all").strip().lower()
+        if profile_filter not in PROFILE_FILTERS:
+            profile_filter = "all"
+        include_unrated = request.query_params.get("unrated") == "1"
         flash = flashes.pop(request.query_params.get(_FLASH_QUERY_KEY))
         with cfg.connection_factory() as conn:
             metadata, freshness = _load_meta_and_freshness(conn)
@@ -378,6 +384,8 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 built_at_utc=freshness.built_at_utc,
                 unfetched_wtt_ids=freshness.flagged_manual_wtt_ids,
                 include_health=section == "health",
+                profile_filter=profile_filter,
+                include_unrated_profiles=include_unrated,
             )
             brands = fetch_sponsor_brand_suggestions(conn)
         ctx = {

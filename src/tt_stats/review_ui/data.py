@@ -1031,6 +1031,41 @@ class PendingProfileItem:
     active_identity_unfetched: str = ""
 
 
+# Player details filters: every gap, league-only players with no ITTF ID,
+# or players with an ITTF ID who only lack hand, grip or style.
+PROFILE_FILTERS: tuple[str, ...] = ("all", "no_ittf", "details")
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileQueueCounts:
+    """Player details counts. "rated" means at least 1 rated singles match."""
+
+    rated_all: int = 0
+    rated_no_ittf: int = 0
+    rated_details: int = 0
+    any_all: int = 0
+    any_no_ittf: int = 0
+    any_details: int = 0
+    # False when marts.fct_senior_singles_matches is missing.
+    match_counts_available: bool = True
+
+    def count_for(self, profile_filter: str, *, include_unrated: bool) -> int:
+        """Players in view for one filter."""
+        prefix = "any" if include_unrated else "rated"
+        name = profile_filter if profile_filter in PROFILE_FILTERS else "all"
+        return int(getattr(self, f"{prefix}_{name}"))
+
+    @property
+    def tab_count(self) -> int:
+        """Number on the To fix tab: rated players, or all if not countable."""
+        return self.rated_all if self.match_counts_available else self.any_all
+
+    @property
+    def unrated_count(self) -> int:
+        """Players missing details who have no rated match."""
+        return self.any_all - self.rated_all
+
+
 @dataclass(frozen=True, slots=True)
 class PendingDashboard:
     """Complete read-only payload for the To Fix tab."""
@@ -1051,6 +1086,9 @@ class PendingDashboard:
     sponsors_error: str | None = None
     # False when the slow health queries were skipped (Health tab not open).
     health_checked: bool = True
+    profile_counts: ProfileQueueCounts = ProfileQueueCounts()
+    profile_filter: str = "all"
+    profile_include_unrated: bool = False
 
     @property
     def score_error_count(self) -> int:
@@ -1530,93 +1568,121 @@ def _fetch_player_identity_keys(
     return anchors_by_sk, members_by_sk
 
 
+_PROFILE_MATCH_COUNTS_SQL = """
+    SELECT player_sk, COUNT(*) AS matches_played
+    FROM (
+        SELECT p1_player_sk AS player_sk FROM marts.fct_senior_singles_matches
+        UNION ALL
+        SELECT p2_player_sk AS player_sk FROM marts.fct_senior_singles_matches
+    ) AS u
+    GROUP BY player_sk
+"""
+# Used when the match fact is not built: no match counts at all.
+_PROFILE_NO_MATCH_COUNTS_SQL = """
+    SELECT NULL::bigint AS player_sk, 0::bigint AS matches_played WHERE false
+"""
+# Players missing hand, grip or style, with their rated match count and
+# whether they lack an ITTF ID (league-only players).
+_PROFILE_GAPS_SQL = """
+    SELECT
+        p.player_sk,
+        COALESCE(p.ittf_id, '') AS ittf_id,
+        COALESCE(p.player_name, '') AS player_name,
+        COALESCE(p.country_code, '') AS country_code,
+        COALESCE(p.gender, '') AS gender,
+        p.dob,
+        COALESCE(p.hand, '') AS hand,
+        COALESCE(p.grip, '') AS grip,
+        COALESCE(p.style, '') AS style,
+        COALESCE(mc.matches_played, 0) AS matches_played,
+        (p.ittf_id IS NULL OR btrim(p.ittf_id) = '') AS no_ittf_id
+    FROM marts.dim_players AS p
+    LEFT JOIN match_counts AS mc ON mc.player_sk = p.player_sk
+    WHERE p.hand IS NULL OR btrim(p.hand) = ''
+       OR p.grip IS NULL OR btrim(p.grip) = ''
+       OR p.style IS NULL OR btrim(p.style) = ''
+"""
+
+
 def _fetch_pending_profiles(
     conn: Connection[Any],
     *,
     built_at_utc: datetime | None = None,
     active_pi_by_key: Mapping[tuple[str, str], Mapping[str, Any]] | None = None,
     unfetched_wtt_ids: frozenset[str] = frozenset(),
+    profile_filter: str = "all",
+    include_unrated: bool = False,
     limit: int = 50,
-) -> tuple[list[PendingProfileItem], int]:
-    if not _regclass_exists(conn, "marts.dim_players"):
-        return [], 0
+) -> tuple[list[PendingProfileItem], int, ProfileQueueCounts]:
+    """Players missing hand, grip or style, for the Player details section.
 
-    total_rows = _run_readonly_query(
-        conn,
-        """
-        SELECT COUNT(*) AS n
-        FROM marts.dim_players
-        WHERE hand IS NULL OR btrim(hand) = ''
-           OR grip IS NULL OR btrim(grip) = ''
-           OR style IS NULL OR btrim(style) = '';
-        """,
-    )
-    total = int(total_rows[0]["n"]) if total_rows else 0
-    if total == 0:
-        return [], 0
+    By default only players with at least 1 rated senior singles match are
+    listed and counted: other gaps do not change any rating.
+    ``profile_filter`` narrows to ``no_ittf`` (league-only players) or
+    ``details`` (has an ITTF ID). Returns (top rows, rows in view, counts).
+    """
+    if profile_filter not in PROFILE_FILTERS:
+        profile_filter = "all"
+    if not _regclass_exists(conn, "marts.dim_players"):
+        return [], 0, ProfileQueueCounts()
 
     has_matches = _regclass_exists(conn, "marts.fct_senior_singles_matches")
-    if has_matches:
-        rows = _run_readonly_query(
-            conn,
-            """
-            WITH match_counts AS (
-                SELECT player_sk, COUNT(*) AS matches_played
-                FROM (
-                    SELECT p1_player_sk AS player_sk
-                    FROM marts.fct_senior_singles_matches
-                    UNION ALL
-                    SELECT p2_player_sk AS player_sk
-                    FROM marts.fct_senior_singles_matches
-                ) AS u
-                GROUP BY player_sk
-            )
-            SELECT
-                p.player_sk,
-                COALESCE(p.ittf_id, '') AS ittf_id,
-                COALESCE(p.player_name, '') AS player_name,
-                COALESCE(p.country_code, '') AS country_code,
-                COALESCE(p.gender, '') AS gender,
-                p.dob,
-                COALESCE(p.hand, '') AS hand,
-                COALESCE(p.grip, '') AS grip,
-                COALESCE(p.style, '') AS style,
-                COALESCE(mc.matches_played, 0) AS matches_played
-            FROM marts.dim_players AS p
-            LEFT JOIN match_counts AS mc
-                ON mc.player_sk = p.player_sk
-            WHERE p.hand IS NULL OR btrim(p.hand) = ''
-               OR p.grip IS NULL OR btrim(p.grip) = ''
-               OR p.style IS NULL OR btrim(p.style) = ''
-            ORDER BY COALESCE(mc.matches_played, 0) DESC, p.player_name ASC
-            LIMIT %s;
-            """,
-            (limit,),
-        )
-    else:
-        rows = _run_readonly_query(
-            conn,
-            """
-            SELECT
-                player_sk,
-                COALESCE(ittf_id, '') AS ittf_id,
-                COALESCE(player_name, '') AS player_name,
-                COALESCE(country_code, '') AS country_code,
-                COALESCE(gender, '') AS gender,
-                dob,
-                COALESCE(hand, '') AS hand,
-                COALESCE(grip, '') AS grip,
-                COALESCE(style, '') AS style,
-                0 AS matches_played
-            FROM marts.dim_players
-            WHERE hand IS NULL OR btrim(hand) = ''
-               OR grip IS NULL OR btrim(grip) = ''
-               OR style IS NULL OR btrim(style) = ''
-            ORDER BY player_name ASC
-            LIMIT %s;
-            """,
-            (limit,),
-        )
+    if not has_matches:
+        # No match counts to rank or filter by: list every gap.
+        include_unrated = True
+    match_counts_sql = (
+        _PROFILE_MATCH_COUNTS_SQL if has_matches else _PROFILE_NO_MATCH_COUNTS_SQL
+    )
+    ctes = sql.SQL("WITH match_counts AS ({mc}), gaps AS ({gaps}) ").format(
+        mc=sql.SQL(match_counts_sql), gaps=sql.SQL(_PROFILE_GAPS_SQL)
+    )
+
+    count_rows = _run_readonly_query(
+        conn,
+        ctes
+        + sql.SQL("""
+        SELECT
+            COUNT(*) FILTER (WHERE matches_played > 0) AS rated_all,
+            COUNT(*) FILTER (WHERE matches_played > 0 AND no_ittf_id) AS rated_no_ittf,
+            COUNT(*) FILTER (WHERE matches_played > 0 AND NOT no_ittf_id)
+                AS rated_details,
+            COUNT(*) AS any_all,
+            COUNT(*) FILTER (WHERE no_ittf_id) AS any_no_ittf,
+            COUNT(*) FILTER (WHERE NOT no_ittf_id) AS any_details
+        FROM gaps;
+        """),
+    )
+    c = count_rows[0] if count_rows else {}
+    counts = ProfileQueueCounts(
+        rated_all=int(c.get("rated_all") or 0),
+        rated_no_ittf=int(c.get("rated_no_ittf") or 0),
+        rated_details=int(c.get("rated_details") or 0),
+        any_all=int(c.get("any_all") or 0),
+        any_no_ittf=int(c.get("any_no_ittf") or 0),
+        any_details=int(c.get("any_details") or 0),
+        match_counts_available=has_matches,
+    )
+    total = counts.count_for(profile_filter, include_unrated=include_unrated)
+    if total == 0:
+        return [], 0, counts
+
+    rows = _run_readonly_query(
+        conn,
+        ctes
+        + sql.SQL("""
+        SELECT *
+        FROM gaps
+        WHERE (%s::boolean OR matches_played > 0)
+          AND (
+              %s::text = 'all'
+              OR (%s::text = 'no_ittf' AND no_ittf_id)
+              OR (%s::text = 'details' AND NOT no_ittf_id)
+          )
+        ORDER BY matches_played DESC, player_name ASC
+        LIMIT %s;
+        """),
+        (include_unrated, profile_filter, profile_filter, profile_filter, limit),
+    )
 
     sks = [int(r["player_sk"]) for r in rows]
     anchors_by_sk, members_by_sk = _fetch_player_identity_keys(conn, sks)
@@ -1738,7 +1804,7 @@ def _fetch_pending_profiles(
                 active_identity_unfetched=active_id_unfetched,
             )
         )
-    return items, total
+    return items, total, counts
 
 
 def _format_identity_saved_badge(row: Mapping[str, Any]) -> str:
@@ -1775,11 +1841,15 @@ def fetch_pending_dashboard(
     built_at_utc: datetime | None = None,
     unfetched_wtt_ids: frozenset[str] = frozenset(),
     include_health: bool = True,
+    profile_filter: str = "all",
+    include_unrated_profiles: bool = False,
 ) -> PendingDashboard:
     """Query all live pending items and read-only health warnings.
 
     ``include_health=False`` skips the fetch-failure and LIVE-match queries
     (about 3 s on the full warehouse); the Health tab loads them on its own.
+    ``profile_filter`` and ``include_unrated_profiles`` pick which Player
+    details rows are listed (see ``_fetch_pending_profiles``).
     """
     wtt_rows: list[dict[str, str]] = []
     cross_rows: list[dict[str, str]] = []
@@ -2227,11 +2297,15 @@ def fetch_pending_dashboard(
     )
 
     # 4. Pending player profiles (top 50 ranked by matches played).
-    pending_profiles, pending_profiles_total = _fetch_pending_profiles(
+    if profile_filter not in PROFILE_FILTERS:
+        profile_filter = "all"
+    pending_profiles, pending_profiles_total, profile_counts = _fetch_pending_profiles(
         conn,
         built_at_utc=built_at_utc,
         active_pi_by_key=active_pi_by_key,
         unfetched_wtt_ids=unfetched_wtt_ids,
+        profile_filter=profile_filter,
+        include_unrated=include_unrated_profiles,
         limit=50,
     )
 
@@ -2269,6 +2343,12 @@ def fetch_pending_dashboard(
         other_dbt_warnings=tuple(other_warnings),
         dbt_summary=dbt_summary,
         health_checked=include_health,
+        profile_counts=profile_counts,
+        profile_filter=profile_filter,
+        # Without match counts every gap is listed (see _fetch_pending_profiles).
+        profile_include_unrated=(
+            include_unrated_profiles or not profile_counts.match_counts_available
+        ),
     )
 
 

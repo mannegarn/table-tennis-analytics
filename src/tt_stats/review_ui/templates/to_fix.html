@@ -27,7 +27,7 @@
     Sponsors <span class="count">{% if dashboard.sponsors_error %}?{% else %}{{ dashboard.sponsors_count }}{% endif %}</span>
   </a>
   <a href="/?section=profiles" class="filter-pill{% if section == 'profiles' %} is-active{% endif %}">
-    Player details <span class="count">{% if 'marts.dim_players' in freshness.missing_core_relations %}?{% else %}{{ dashboard.pending_profiles_total }}{% endif %}</span>
+    Player details <span class="count">{% if 'marts.dim_players' in freshness.missing_core_relations %}?{% else %}{{ dashboard.profile_counts.tab_count }}{% endif %}</span>
   </a>
   <a href="/?section=health" class="filter-pill{% if section == 'health' %} is-active{% endif %}">
     Pipeline (read only){% if dashboard.health_checked %} <span class="count">{{ dashboard.health_count }}</span>{% endif %}
@@ -537,7 +537,7 @@
                     </details>
                   {% else %}
                     {% if rm.discipline and rm.discipline != 'singles' %}
-                    <span class="pill pill-info">{{ rm.discipline }} (dismiss only)</span>
+                    <span class="pill pill-info" title="Only singles are rated, so a {{ rm.discipline | replace('_', ' ') }} score fix would change nothing. A dismissal hides this one warning; undo it on Saved fixes.">{{ rm.discipline | replace('_', ' ') | capitalize }}: not rated, dismiss only</span>
                     {% endif %}
                     <form method="post" action="/actions/score/dismiss" class="row-action-form">
                       <input type="hidden" name="_csrf" value="{{ csrf_token }}">
@@ -629,20 +629,22 @@
 {% endif %}
 
 {% if section in ('all', 'profiles') %}
+{% set pc = dashboard.profile_counts %}
+{% set unrated = dashboard.profile_include_unrated %}
+{% set unrated_q = '&unrated=1' if unrated else '' %}
 <section class="card">
   <div class="card-head">
     <div>
       <h2>Player details</h2>
       <p class="card-sub">
         {% if 'marts.dim_players' not in freshness.missing_core_relations %}Top {{ dashboard.pending_profiles | length }} of <strong>{{ dashboard.pending_profiles_total }}</strong>{% else %}Top 50{% endif %}
-        players missing <code>hand</code>, <code>grip</code>, or <code>style</code>, ranked by senior singles matches.
+        players missing <code>hand</code>, <code>grip</code>, or <code>style</code>{% if not unrated %} who have at least 1 rated singles match{% endif %}, most matches first.
+        No ITTF ID means a league-only player: link them with Assign ITTF ID.
       </p>
     </div>
     <div class="pill-group">
       {% if 'marts.dim_players' in freshness.missing_core_relations %}
       <span class="pill pill-bad">Not checked</span>
-      {% else %}
-      <span class="pill pill-info">{{ dashboard.pending_profiles_total }} total</span>
       {% endif %}
       {% if dashboard.profiles_saved_count > 0 %}
       <span class="pill pill-good">{{ dashboard.profiles_saved_count }} saved in top {{ dashboard.pending_profiles | length }}</span>
@@ -650,10 +652,27 @@
     </div>
   </div>
 
+  {% if 'marts.dim_players' not in freshness.missing_core_relations %}
+  <nav class="sub-filters" aria-label="Player details filters">
+    {% for key, label in (('all', 'All'), ('no_ittf', 'No ITTF ID'), ('details', 'Has ITTF ID, missing details')) %}
+    <a href="/?section=profiles&amp;profile={{ key }}{{ unrated_q }}" class="filter-pill{% if dashboard.profile_filter == key %} is-active{% endif %}">
+      {{ label }} <span class="count">{{ pc.count_for(key, include_unrated=unrated) }}</span>
+    </a>
+    {% endfor %}
+  </nav>
+  {% if not pc.match_counts_available %}
+  <div class="notice notice-warn">Match counts could not be read (<code>marts.fct_senior_singles_matches</code> is missing), so every player is listed, not only rated ones.</div>
+  {% elif unrated %}
+  <p class="card-sub"><a class="cell-link" href="/?section=profiles&amp;profile={{ dashboard.profile_filter }}">Hide players with no rated matches</a></p>
+  {% elif pc.unrated_count > 0 %}
+  <p class="card-sub"><a class="cell-link" href="/?section=profiles&amp;profile={{ dashboard.profile_filter }}&amp;unrated=1">Also show {{ pc.unrated_count }} players with no rated matches</a> (youth, doubles only, or no senior singles yet)</p>
+  {% endif %}
+  {% endif %}
+
   {% if 'marts.dim_players' in freshness.missing_core_relations %}
   <div class="notice notice-bad">Profiles could not be listed because <code>marts.dim_players</code> is missing (see the bar above). The 0 here is not real.</div>
   {% elif not dashboard.pending_profiles %}
-  <p class="empty-ok">No players missing hand, grip, or style.</p>
+  <p class="empty-ok">No players here{% if not unrated and pc.unrated_count %} with a rated match{% endif %}.</p>
   {% else %}
   <div class="table-wrap">
     <table class="data-table">

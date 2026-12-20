@@ -463,11 +463,11 @@ def test_step6_sponsors_league_wtt_scores_formats_and_undo_redo(
     )
 
     # 1. To fix shows quick WO/RET/DSQ/INJ + Verified PLAYED on singles row,
-    #    doubles (dismiss only) on doubles row, and inline Sponsor form!
+    #    Doubles: not rated, dismiss only on doubles row, and inline Sponsor form!
     home = client.get("/")
     assert home.status_code == 200
     assert "Match was played" in home.text
-    assert "doubles (dismiss only)" in home.text
+    assert "Doubles: not rated, dismiss only" in home.text
     assert "WTT Contender Missing 2026" in home.text
 
     # 2. Event Sponsor save -> clears pending queue, supports edit/undo/redo,
@@ -681,7 +681,7 @@ def test_step6_sponsors_league_wtt_scores_formats_and_undo_redo(
     )
     dis_html = client.get(r_dis_dbl.headers["location"]).text
     assert "Dismissed non_standard_set_scores for ttbl:ttbl-rub-dbl|4" in dis_html
-    assert "doubles (dismiss only)" not in dis_html
+    assert "Doubles: not rated, dismiss only" not in dis_html
     assert "ttbl-rub-dbl" not in client.get("/?section=scores").text
 
     # Edit league_match_score on Done (rejects blank note, accepts valid edit).
