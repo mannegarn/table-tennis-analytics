@@ -31,6 +31,7 @@ from tt_stats.review_ui.data import (
     DiscoveredLeagueScoreConfig,
     ReviewMetadata,
     _regclass_exists,
+    table_label,
 )
 from tt_stats.review_ui.identity_actions import (
     IdentityActionResult,
@@ -542,7 +543,7 @@ def save_event_sponsor_action(
             kind="err",
             message=(
                 f"Event {event_id} already has an active sponsor override "
-                f"(#{existing['correction_id']}). Edit it on Done."
+                f"(#{existing['correction_id']}). Edit it on Saved fixes."
             ),
         )
 
@@ -892,8 +893,8 @@ def _validate_league_score_payload(
         conn, src_sys, mkey
     ):
         errors.append(
-            f"An active Verified PLAYED dismissal exists for {src_sys}:{mkey}. "
-            "Undo the dismissal on Done before marking it as a default."
+            f"{src_sys}:{mkey} is already marked as played (a dismissal). "
+            "Undo the dismissal on Saved fixes before marking it as a default."
         )
 
     if errors:
@@ -956,7 +957,7 @@ def save_league_score_action(
                 kind="err",
                 message=(
                     f"{src_sys}:{mkey} already has an active score override "
-                    f"(#{existing['correction_id']}). Edit or undo it on Done."
+                    f"(#{existing['correction_id']}). Edit or undo it on Saved fixes."
                 ),
             )
 
@@ -1428,7 +1429,7 @@ def _validate_wtt_format_payload(
             errors.append(
                 f"Another active format override (#{active_id}, "
                 f"{active['override_id']}) already targets match "
-                f"{event_id}:{doc_code}. Edit it on Done."
+                f"{event_id}:{doc_code}. Edit it on Saved fixes."
             )
             break
         active_team = active.get("is_team_rubber")
@@ -1443,14 +1444,14 @@ def _validate_wtt_format_payload(
             errors.append(
                 f"Another active format override (#{active_id}, "
                 f"{active['override_id']}) already covers that exact scope. "
-                "Edit it on Done."
+                "Edit it on Saved fixes."
             )
             break
         if active["override_id"] == override_id:
             errors.append(
                 f"Another active format override (#{active_id}, event "
                 f"{active['event_id']}) already uses override_id {override_id!r}. "
-                "Choose a different override_id or edit it on Done."
+                "Choose a different override_id or edit it on Saved fixes."
             )
             break
 
@@ -1686,7 +1687,7 @@ def save_score_dismissal_action(
             message=(
                 f"Cannot dismiss {src_sys}:{ikey} as verified PLAYED: an active "
                 "default-result override exists in league_match_score. Undo that "
-                "override on Done first."
+                "override on Saved fixes first."
             ),
         )
 
@@ -1769,7 +1770,7 @@ def undo_correction_action(
             ok=True,
             kind="ok",
             message=(
-                f"Correction #{correction_id} ({res.row_key}) was already reverted."
+                f"Correction #{correction_id} ({res.row_key}) was already undone."
             ),
             table_name=tbl,
             correction_id=correction_id,
@@ -1778,7 +1779,7 @@ def undo_correction_action(
     return IdentityActionResult(
         ok=True,
         kind="ok",
-        message=f"Reverted {tbl} #{correction_id} ({res.row_key}).",
+        message=f"Undone: {table_label(tbl)} #{correction_id} ({res.row_key}).",
         table_name=tbl,
         correction_id=correction_id,
         changed=True,
@@ -1971,7 +1972,7 @@ def redo_correction_action(
     return IdentityActionResult(
         ok=True,
         kind="warn" if warnings else "ok",
-        message=f"Reactivated {tbl} #{correction_id} ({res.row_key}).",
+        message=f"Redone: {table_label(tbl)} #{correction_id} ({res.row_key}).",
         table_name=tbl,
         correction_id=correction_id,
         changed=res.changed,

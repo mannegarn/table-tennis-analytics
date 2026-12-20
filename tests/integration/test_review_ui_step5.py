@@ -331,9 +331,9 @@ def test_step5_identity_saves_edit_undo_redo_and_pending_queue(
     assert "<th>ITTF ID</th>" in r_home.text
     assert "sk:100" in r_home.text
     assert "100001" in r_home.text
-    assert "WTT Match Candidates (1)" in r_home.text
-    assert "Cross-League Candidates (1)" in r_home.text
-    assert "Intra-League Possible Duplicates (1)" in r_home.text
+    assert "Same as a WTT player? (1)" in r_home.text
+    assert "Same player in two leagues? (1)" in r_home.text
+    assert "Listed twice in one league? (1)" in r_home.text
 
     # 2. Approve WTT candidate -> saves player_identity + snapshot + Saved badge.
     r_approve = _post(
@@ -470,7 +470,7 @@ def test_step5_identity_saves_edit_undo_redo_and_pending_queue(
     assert (
         "Dismissed distinct ttbl pair (ttbl-lukas|ttbl-lukas-dup)" in r_after_dis.text
     )
-    assert "Intra-League Possible Duplicates" not in r_after_dis.text
+    assert "Listed twice in one league?" not in r_after_dis.text
 
     dismissals = list_corrections(db_connection, "dismissal", status="active")
     assert len(dismissals) == 1
@@ -538,7 +538,8 @@ def test_step5_identity_saves_edit_undo_redo_and_pending_queue(
             "next": "/done?table=dismissal&status=all",
         },
     )
-    assert "Reverted dismissal" in client.get(r_dis_undo.headers["location"]).text
+    undone_page = client.get(r_dis_undo.headers["location"]).text
+    assert "Undone: Dismissed warning" in undone_page
 
     r_merge = _post(
         client,
@@ -646,7 +647,7 @@ def test_step5_identity_saves_edit_undo_redo_and_pending_queue(
             "next": "/done?table=player_identity&status=all",
         },
     )
-    assert "Reverted player_identity" in client.get(r_undo.headers["location"]).text
+    assert "Undone: Player link" in client.get(r_undo.headers["location"]).text
 
     r_claim = _post(
         client,
@@ -690,9 +691,7 @@ def test_step5_identity_saves_edit_undo_redo_and_pending_queue(
             "next": "/done?table=player_identity&status=all",
         },
     )
-    assert (
-        "Reactivated player_identity" in client.get(r_redo_ok.headers["location"]).text
-    )
+    assert "Redone: Player link" in client.get(r_redo_ok.headers["location"]).text
 
     # 8. Exact DOB never leaks into logs, notes, or change_log!
     assert sample_dob.isoformat() not in caplog.text

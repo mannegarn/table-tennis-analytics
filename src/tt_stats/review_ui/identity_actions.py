@@ -42,6 +42,7 @@ from tt_stats.players.identity_review import (
     _read_overrides_from_db,
     _same_override_effect,
 )
+from tt_stats.review_ui.data import table_label
 
 logger = get_logger(__name__)
 
@@ -662,7 +663,7 @@ def validate_identity_candidate(
                     f"{ex_kind} (target_ittf_id={existing['target_ittf_id']!r}, "
                     f"target_source={existing['target_source_system']}:"
                     f"{existing['target_source_player_id']}). Edit or undo the "
-                    "existing correction on Done first.",
+                    "existing correction on Saved fixes first.",
                 ),
             )
 
@@ -826,7 +827,7 @@ def validate_identity_candidate(
                     errors.append(
                         f"Cannot merge {src_sys}:{src_id} -> {tgt_id}: an active "
                         "dismissal marks this pair as distinct players. Undo the "
-                        "dismissal on Done first."
+                        "dismissal on Saved fixes first."
                     )
 
         for other_k, other_r in final_state.items():
@@ -1097,7 +1098,7 @@ def save_identity_action(
     note: str = "",
     snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
 ) -> IdentityActionResult:
-    """Validate and persist one identity decision from ``To fix`` or ``Find``."""
+    """Validate and persist one identity decision from To fix or Search."""
     action = _clean_text(action_type).lower()
     src_sys = _clean_text(source_system).lower()
     src_id = _clean_text(source_player_id)
@@ -1126,7 +1127,7 @@ def save_identity_action(
             message=(
                 "Cannot auto-link a multi-member cluster row "
                 "(repoint_lower_cluster_members_to_higher); update member rows "
-                "individually on Done."
+                "individually on Saved fixes."
             ),
         )
 
@@ -1361,8 +1362,8 @@ def _save_intra_dismissal(
                 kind="err",
                 message=(
                     f"Cannot dismiss {src_sys} pair ({p1}, {p2}): an active "
-                    "intra-league merge already links them. Undo the merge on Done "
-                    "first."
+                    "intra-league merge already links them. Undo the merge on "
+                    "Saved fixes first."
                 ),
             )
 
@@ -1625,7 +1626,7 @@ def undo_step5_correction(
             ok=True,
             kind="ok",
             message=(
-                f"Correction #{correction_id} ({res.row_key}) was already reverted."
+                f"Correction #{correction_id} ({res.row_key}) was already undone."
             ),
             table_name=tbl,
             correction_id=correction_id,
@@ -1634,7 +1635,7 @@ def undo_step5_correction(
     return IdentityActionResult(
         ok=True,
         kind="ok",
-        message=f"Reverted {tbl} #{correction_id} ({res.row_key}).",
+        message=f"Undone: {table_label(tbl)} #{correction_id} ({res.row_key}).",
         table_name=tbl,
         correction_id=correction_id,
         changed=True,
@@ -1762,7 +1763,7 @@ def redo_step5_correction(
     except CorrectionError as exc:
         return IdentityActionResult(ok=False, kind="err", message=str(exc))
 
-    msg = f"Reactivated {tbl} #{correction_id} ({res.row_key})."
+    msg = f"Redone: {table_label(tbl)} #{correction_id} ({res.row_key})."
     if unfetched:
         msg += (
             f" WTT {unfetched} is waiting for fetch; the player stays unlinked "

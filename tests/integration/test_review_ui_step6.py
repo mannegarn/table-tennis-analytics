@@ -466,7 +466,7 @@ def test_step6_sponsors_league_wtt_scores_formats_and_undo_redo(
     #    doubles (dismiss only) on doubles row, and inline Sponsor form!
     home = client.get("/")
     assert home.status_code == 200
-    assert "Verified PLAYED" in home.text
+    assert "Match was played" in home.text
     assert "doubles (dismiss only)" in home.text
     assert "WTT Contender Missing 2026" in home.text
 
@@ -737,9 +737,7 @@ def test_step6_sponsors_league_wtt_scores_formats_and_undo_redo(
             "next": "/done?table=league_match_score&status=all",
         },
     )
-    assert (
-        "Reverted league_match_score" in client.get(r_lg_undo.headers["location"]).text
-    )
+    assert "Undone: League score" in client.get(r_lg_undo.headers["location"]).text
 
     r_vp = _post(
         client,
@@ -768,7 +766,7 @@ def test_step6_sponsors_league_wtt_scores_formats_and_undo_redo(
         },
     )
     assert (
-        "Verified PLAYED dismissal exists"
+        "is already marked as played"
         in client.get(r_lg_redo_blocked.headers["location"]).text
     )
 
@@ -906,9 +904,7 @@ def test_step6_sponsors_league_wtt_scores_formats_and_undo_redo(
             "next": "/done?table=wtt_match_format&status=all",
         },
     )
-    assert (
-        "Reverted wtt_match_format" in client.get(r_fmt_undo.headers["location"]).text
-    )
+    assert "Undone: WTT format" in client.get(r_fmt_undo.headers["location"]).text
     r_fmt_redo = _post(
         client,
         sec,
@@ -919,10 +915,7 @@ def test_step6_sponsors_league_wtt_scores_formats_and_undo_redo(
             "next": "/done?table=wtt_match_format&status=all",
         },
     )
-    assert (
-        "Reactivated wtt_match_format"
-        in client.get(r_fmt_redo.headers["location"]).text
-    )
+    assert "Redone: WTT format" in client.get(r_fmt_redo.headers["location"]).text
 
 
 @pytest.mark.usefixtures("_step6_schemas")
@@ -1045,7 +1038,7 @@ def test_step6_blind_review_regressions(
     # Blocker 5: Find -> Matches hides WTT score/format forms on discipline='team'.
     team_html = client.get("/find?scope=matches&q=TTEMTEAM").text
     assert "Team tie (select individual rubber)" in team_html
-    assert "Add Format Override" not in team_html
+    assert "Add format fix" not in team_html
 
     # Blocker 2: PLAYED override on suspected_defaults does NOT falsely hide actions.
     save_correction(
@@ -1064,8 +1057,8 @@ def test_step6_blind_review_regressions(
         snapshot_path=snap,
     )
     scores_html = client.get("/?section=scores").text
-    assert "Verified PLAYED" in scores_html
-    assert "Active override:" in scores_html
+    assert "Match was played" in scores_html
+    assert "Current fix:" in scores_html
     assert 'value="11-5,11-0,11-0"' in scores_html
 
     # Blocker 4: Redo rejects a reverted league_match_score with stale tie_id.

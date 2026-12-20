@@ -364,7 +364,7 @@ def test_review_ui_pages_freshness_xss_and_dob_redaction(
     r_done = client.get("/done?status=all")
     assert r_done.status_code == 200
     assert "Needs rebuild" in r_done.text
-    assert "Reverted" in r_done.text
+    assert "Undone" in r_done.text
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in r_done.text
     assert "<script>alert(1)</script>" not in r_done.text
 
@@ -378,7 +378,7 @@ def test_review_ui_pages_freshness_xss_and_dob_redaction(
     r_find_p = client.get("/find?scope=players&q=Kaneyoshi")
     assert r_find_p.status_code == 200
     assert "Yuka Kaneyoshi" in r_find_p.text
-    assert "Profile override" in r_find_p.text
+    assert 'pill-good">Saved: ' in r_find_p.text
 
     r_find_e = client.get("/find?scope=events&q=Contender")
     assert r_find_e.status_code == 200
@@ -547,7 +547,7 @@ def test_review_ui_flags_failed_build_missing_views_and_wrong_ittf_id(
     # Queues never show a calm green 0 when their data is missing.
     r_fix = client.get("/")
     assert "Not checked" in r_fix.text
-    assert "Identity checks could not run because the last dbt build failed" in (
+    assert "Player link checks could not run because the last dbt build failed" in (
         r_fix.text
     )
     assert "Profiles could not be listed" in r_fix.text
@@ -570,7 +570,7 @@ def test_review_ui_before_first_build_never_shows_a_green_zero(
     db_connection: Connection[Any],
     tmp_path: Path,
 ) -> None:
-    """No mart_metadata yet: yellow "Marts not built", queues say Not checked."""
+    """No mart_metadata yet: yellow "Not built yet", queues say Not checked."""
     manifest_path = tmp_path / "manifest.json"
     manifest_path.write_text(json.dumps({"nodes": {}}), encoding="utf-8")
     client = _make_client(
@@ -580,7 +580,7 @@ def test_review_ui_before_first_build_never_shows_a_green_zero(
         snapshot_path=tmp_path / "snapshot.json",
     )
     text = client.get("/").text
-    assert "Marts not built" in text
+    assert "Not built yet" in text
     assert "Last dbt build failed" not in text
     assert "Profiles could not be listed" in text
     assert "No players missing hand, grip, or style." not in text
@@ -662,13 +662,15 @@ def test_review_ui_loads_slow_health_queries_only_on_the_health_tab(
     for url in ("/", "/?section=identity", "/?section=profiles"):
         page = client.get(url)
         assert page.status_code == 200
-        assert "Pipeline Health (Read-Only)" not in page.text
+        assert "<h2>Pipeline (read only)</h2>" not in page.text
         # No fake count on the tab pill when health was not checked.
-        assert re.search(r"Pipeline Health\s*</a>", page.text)
+        assert re.search(r"Pipeline \(read only\)\s*</a>", page.text)
     assert calls == []
 
     health = client.get("/?section=health")
     assert health.status_code == 200
-    assert "Pipeline Health (Read-Only)" in health.text
+    assert "<h2>Pipeline (read only)</h2>" in health.text
     assert "live" in calls
-    assert re.search(r'Pipeline Health <span class="count">\d+</span>', health.text)
+    assert re.search(
+        r'Pipeline \(read only\) <span class="count">\d+</span>', health.text
+    )

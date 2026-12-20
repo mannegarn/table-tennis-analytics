@@ -194,7 +194,7 @@ def test_step7_profile_saves_edits_undo_redo_and_dob_privacy(
     assert "no-store" in home.headers.get("cache-control", "")
     assert "210921" in home.text
     assert "ttbl:ttbl-anchor-1" in home.text
-    assert "Set Profile" in home.text
+    assert "Add details" in home.text
     assert "Step 7" not in home.text
 
     # 2. Save ITTF-keyed profile with DOB + style.
@@ -220,7 +220,7 @@ def test_step7_profile_saves_edits_undo_redo_and_dob_privacy(
         after_save.text
     )
     assert "Saved: style=Attacker, dob=set" in after_save.text
-    assert "Edit Profile" in after_save.text
+    assert "Edit details" in after_save.text
 
     # Verify DB row + 0o600 snapshot permissions.
     active_rows = list_corrections(db_connection, "player_profile", status="active")
@@ -345,7 +345,7 @@ def test_step7_profile_saves_edits_undo_redo_and_dob_privacy(
             "next": "/done?table=player_profile&status=all",
         },
     )
-    assert "Reverted player_profile" in client.get(r_undo.headers["location"]).text
+    assert "Undone: Player details" in client.get(r_undo.headers["location"]).text
     assert list_corrections(db_connection, "player_profile", status="active") == []
 
     r_redo = _post(
@@ -358,7 +358,7 @@ def test_step7_profile_saves_edits_undo_redo_and_dob_privacy(
             "next": "/done?table=player_profile&status=all",
         },
     )
-    assert "Reactivated player_profile" in client.get(r_redo.headers["location"]).text
+    assert "Redone: Player details" in client.get(r_redo.headers["location"]).text
     assert len(list_corrections(db_connection, "player_profile", status="active")) == 1
 
     # 6. League-only anchor player save + canonical key enforcement + Find -> Players.
@@ -415,8 +415,8 @@ def test_step7_profile_saves_edits_undo_redo_and_dob_privacy(
         "Saved profile override for ttbl:ttbl-anchor-1 "
         "(hand=Right, grip=Penhold, dob=set)." in find_after.text
     )
-    assert "Profile override: hand=Right, grip=Penhold, dob=set" in find_after.text
-    assert "Edit Profile" in find_after.text
+    assert "Saved: hand=Right, grip=Penhold, dob=set" in find_after.text
+    assert "Edit details" in find_after.text
 
     # 7. Pre-promotion secondary-key conflict guard: if a secondary key already has
     #    an active row for player 104, fresh save on anchor key is blocked, while
@@ -730,8 +730,8 @@ def test_step7_blind_privacy_review_regressions(
     find_fftt = client.get("/find?scope=players&q=French")
     assert find_fftt.headers.get("referrer-policy") == "same-origin"
     assert 'autocomplete="off"' in find_fftt.text
-    assert "(clear override / use upstream)" in find_fftt.text
-    assert "(clear to use upstream)" in find_fftt.text
+    assert "(remove fix, use source value)" in find_fftt.text
+    assert "(clear to use source value)" in find_fftt.text
     assert "Key: fftt:fftt-42" in find_fftt.text
     assert "q=fftt%3Afftt-42" in find_fftt.text
 
@@ -881,7 +881,7 @@ def test_step7_blind_privacy_review_regressions(
     )
     post_rebuild_html = client.get("/?section=profiles").text
     assert "saved (needs rebuild)" not in post_rebuild_html
-    assert "Applied override (partial)" in post_rebuild_html
+    assert "Applied fix (partial)" in post_rebuild_html
     # League-only players missing ITTF ID expose Assign ITTF ID directly on Profiles.
     assert "Assign ITTF ID" in post_rebuild_html
     # Find -> Players shows Matches and orders active players before 0-match rows.
@@ -903,7 +903,7 @@ def test_step7_blind_privacy_review_regressions(
     assert stat.S_IMODE(snap.stat().st_mode) == 0o600
 
     # Important 6: Missing intermediate.int_player_identity still allows ITTF save
-    # while failing closed for league save and showing "No canonical key".
+    # while failing closed for league save and showing "No ID to save against".
     db_connection.execute("DROP TABLE intermediate.int_player_identity;")
     r_ittf_ok = _post(
         client,
@@ -928,7 +928,7 @@ def test_step7_blind_privacy_review_regressions(
     assert "intermediate.int_player_identity is not built yet" in (
         client.get(r_lg_fail.headers["location"]).text
     )
-    assert "No canonical key" in client.get("/?section=profiles").text
+    assert "No ID to save against" in client.get("/?section=profiles").text
 
     # Final privacy check: guarded_dob NEVER leaked into Python logs or change_log.
     assert guarded_dob not in caplog.text

@@ -27,15 +27,15 @@
           <span class="tab-count{% if pending_badge > 0 %} is-warn{% endif %}">{{ pending_badge }}</span>
           {% endif %}
         </a>
+        <a href="/find" class="nav-tab{% if active_tab == 'find' %} is-active{% endif %}"{% if active_tab == 'find' %} aria-current="page"{% endif %}>
+          <span>Search</span>
+        </a>
         <a href="/done" class="nav-tab{% if active_tab == 'done' %} is-active{% endif %}"{% if active_tab == 'done' %} aria-current="page"{% endif %}>
-          <span>Done</span>
+          <span>Saved fixes</span>
           <span class="tab-count">{{ freshness.total_active_corrections }}</span>
         </a>
         <a href="/log" class="nav-tab{% if active_tab == 'log' %} is-active{% endif %}"{% if active_tab == 'log' %} aria-current="page"{% endif %}>
-          <span>Log</span>
-        </a>
-        <a href="/find" class="nav-tab{% if active_tab == 'find' %} is-active{% endif %}"{% if active_tab == 'find' %} aria-current="page"{% endif %}>
-          <span>Find</span>
+          <span>History</span>
         </a>
       </nav>
 
@@ -62,11 +62,11 @@
             {% if freshness.missing_core_relations %}
             {{ freshness.missing_core_relations | length }} view(s) the site needs are missing.
             {% endif %}
-            The website data was not rebuilt. If a correction caused this, fix or undo it on <a href="/done">Done</a>, then run <code>{{ next_cmd }}</code>.
+            The website data was not rebuilt. If a correction caused this, fix or undo it on <a href="/done">Saved fixes</a>, then run <code>{{ next_cmd }}</code>.
           </span>
           {% elif freshness.built_at_utc is none %}
-          <span class="pill pill-warn">Marts not built</span>
-          <span class="freshness-copy">Run <code>{{ next_cmd }}</code> in your terminal to build dbt marts.</span>
+          <span class="pill pill-warn">Not built yet</span>
+          <span class="freshness-copy">Run <code>{{ next_cmd }}</code> in your terminal to build the data.</span>
           {% elif freshness.unsynced_change_count > 0 %}
           <span class="pill pill-warn">Needs rebuild</span>
           <span class="freshness-copy">
@@ -77,17 +77,17 @@
           {% elif freshness.last_run_was_partial %}
           <span class="pill pill-warn">Partial dbt run</span>
           <span class="freshness-copy">
-            Last dbt build ({{ freshness.built_at_utc | fmt_dt }}) only covered a subset of sources.
+            Last dbt build ({{ freshness.built_at_utc | fmt_dt }}) only covered some sources.
             Run <code>{{ next_cmd }}</code> for a full refresh.
           </span>
           {% else %}
-          <span class="pill pill-good">In sync with dbt</span>
+          <span class="pill pill-good">Up to date</span>
           <span class="freshness-copy">
             Last build: <strong>{{ freshness.built_at_utc | fmt_dt }}</strong>
             {% if freshness.snapshot.exists and freshness.snapshot.row_count is not none %}
-            · Snapshot: <strong>{{ freshness.snapshot.row_count }}</strong> rows
+            · Backup: <strong>{{ freshness.snapshot.row_count }}</strong> rows
             {% elif not freshness.snapshot.exists %}
-            · Snapshot file missing
+            · Backup file missing
             {% endif %}
           </span>
           {% endif %}
@@ -120,7 +120,7 @@
       {% for bad in freshness.bad_manual_wtt_ids %}
       <p class="build-bad-id">
         <span class="pill pill-bad">Wrong ITTF ID</span>
-        WTT has no player <code>{{ bad.ittf_id }}</code> (saved for {{ bad.source_keys | join(', ') }}). The player stays unlinked. Fix or undo it on <a href="/done">Done</a>.
+        WTT has no player <code>{{ bad.ittf_id }}</code> (saved for {{ bad.source_keys | join(', ') }}). The player stays unlinked. Fix or undo it on <a href="/done">Saved fixes</a>.
       </p>
       {% endfor %}
 

@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Log - PingPongStats Local Corrections{% endblock %}
+{% block title %}History - PingPongStats Local Corrections{% endblock %}
 
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Change Log</h1>
-    <p class="subtitle">Append-only audit trail from <code>corrections.change_log</code>. Exact birth dates are always redacted.</p>
+    <h1>History</h1>
+    <p class="subtitle">Read only. Every save, edit and undo, newest first. Exact birth dates are always hidden.</p>
   </div>
   <span class="pill pill-info">{{ log_data.total_matching }} entries</span>
 </div>
@@ -13,9 +13,9 @@
 <section class="card">
   <form class="filter-bar" method="get" action="/log">
     <div class="field-group">
-      <label for="log-table">Table</label>
+      <label for="log-table">Kind</label>
       <select id="log-table" name="table">
-        <option value="all"{% if log_data.selected_table == 'all' %} selected{% endif %}>All tables</option>
+        <option value="all"{% if log_data.selected_table == 'all' %} selected{% endif %}>All kinds</option>
         {% for tbl in log_tables %}
         <option value="{{ tbl }}"{% if log_data.selected_table == tbl %} selected{% endif %}>{{ table_labels[tbl] }}</option>
         {% endfor %}
@@ -27,7 +27,7 @@
       <select id="log-action" name="action">
         <option value="all"{% if log_data.selected_action == 'all' %} selected{% endif %}>All actions</option>
         {% for act in log_actions %}
-        <option value="{{ act }}"{% if log_data.selected_action == act %} selected{% endif %}>{{ act }}</option>
+        <option value="{{ act }}"{% if log_data.selected_action == act %} selected{% endif %}>{{ log_action_labels.get(act, act) }}</option>
         {% endfor %}
       </select>
     </div>
@@ -41,7 +41,7 @@
   </form>
 
   {% if not log_data.entries %}
-  <p class="empty-muted">No change-log entries match this filter.</p>
+  <p class="empty-muted">No history matches this filter.</p>
   {% else %}
   <div class="table-wrap">
     <table class="data-table">
@@ -49,7 +49,7 @@
         <tr>
           <th>Log ID</th>
           <th>Time (UTC)</th>
-          <th>Table / Row</th>
+          <th>Kind / row</th>
           <th>Action</th>
           <th>Changes</th>
         </tr>
@@ -65,7 +65,7 @@
             {% if entry.row_key %}<div class="cell-mono cell-muted">{{ entry.row_key }}</div>{% endif %}
           </td>
           <td>
-            <span class="pill action-{{ entry.action }}">{{ entry.action }}</span>
+            <span class="pill action-{{ entry.action }}">{{ log_action_labels.get(entry.action, entry.action) }}</span>
           </td>
           <td>
             {% if entry.diffs %}

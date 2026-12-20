@@ -27,7 +27,7 @@ from tt_stats.corrections.repository import (
     save_correction,
 )
 from tt_stats.corrections.schema import DEFAULT_SNAPSHOT_PATH, CorrectionError
-from tt_stats.review_ui.data import _regclass_exists
+from tt_stats.review_ui.data import _regclass_exists, table_label
 from tt_stats.review_ui.identity_actions import IdentityActionResult
 
 _READONLY_TIMEOUT_MS = "15000ms"
@@ -474,7 +474,7 @@ def _validate_player_profile_payload(
                     (
                         f"Player {_format_profile_key(requested_key)} already has an "
                         f"active profile override (#{active_id}). Reload the page and "
-                        f"use Edit Profile (or edit #{active_id} on Done).",
+                        f"use Edit details (or edit #{active_id} on Saved fixes).",
                     ),
                 )
             continue
@@ -484,8 +484,8 @@ def _validate_player_profile_payload(
                 (
                     f"This player already has an active profile override "
                     f"(#{active_id}) under {_format_profile_key(active_key)}. "
-                    f"Edit or undo #{active_id} on Done (or run make rebuild-all "
-                    "to promote its key).",
+                    f"Edit or undo #{active_id} on Saved fixes "
+                    "(or run make rebuild-all to promote its key).",
                 ),
             )
 
@@ -718,7 +718,9 @@ def redo_player_profile_correction(
     return IdentityActionResult(
         ok=True,
         kind="ok",
-        message=f"Reactivated player_profile #{correction_id} ({res.row_key}).",
+        message=(
+            f"Redone: {table_label('player_profile')} #{correction_id} ({res.row_key})."
+        ),
         table_name="player_profile",
         correction_id=correction_id,
         changed=res.changed,

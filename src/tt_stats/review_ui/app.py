@@ -30,6 +30,7 @@ from tt_stats.core.logging_config import get_logger
 from tt_stats.corrections.schema import CORRECTION_TABLES, DEFAULT_SNAPSHOT_PATH
 from tt_stats.health_report import DEFAULT_MANIFEST_PATH, DEFAULT_RUN_RESULTS_PATH
 from tt_stats.review_ui.data import (
+    LOG_ACTION_LABELS,
     TABLE_LABELS,
     BuildFreshness,
     ReviewMetadata,
@@ -296,6 +297,7 @@ def _base_context(
         "flash": flash,
         "pending_badge": pending_badge,
         "table_labels": TABLE_LABELS,
+        "log_action_labels": LOG_ACTION_LABELS,
         "correction_tables": CORRECTION_TABLES,
         "available_leagues": available_leagues,
         "sponsor_brands": sponsor_brands,

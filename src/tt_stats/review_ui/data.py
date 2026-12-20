@@ -63,16 +63,34 @@ _INT_SENIOR_SINGLES_GAMES_RE = re.compile(
     r"ref\(['\"]int_([a-z0-9_]+)_senior_singles_games['\"]\)"
 )
 
+# The same words name each kind of fix on every page and in every message.
 TABLE_LABELS: dict[str, str] = {
-    "player_identity": "Player Identity",
-    "player_profile": "Player Profile",
-    "event_sponsor": "Event Sponsor",
-    "league_match_score": "League Match Score",
-    "wtt_match_score": "WTT Match Score",
-    "wtt_match_format": "WTT Match Format",
-    "dismissal": "Dismissal",
-    "snapshot": "Snapshot",
+    "player_identity": "Player link",
+    "player_profile": "Player details",
+    "event_sponsor": "Sponsor",
+    "league_match_score": "League score",
+    "wtt_match_score": "WTT score",
+    "wtt_match_format": "WTT format",
+    "dismissal": "Dismissed warning",
+    "snapshot": "Backup",
 }
+
+# change_log.action values in plain words. The stored values stay the same.
+LOG_ACTION_LABELS: dict[str, str] = {
+    "insert": "Saved",
+    "update": "Edited",
+    "revert": "Undone",
+    "reactivate": "Redone",
+    "promote": "Moved to ITTF ID",
+    "delete": "Deleted",
+    "restore": "Restored from backup",
+}
+
+
+def table_label(table_name: str) -> str:
+    """Return the plain name for a corrections table, for pages and messages."""
+    return TABLE_LABELS.get(table_name, table_name)
+
 
 _SOURCE_LABELS: dict[str, str] = {
     "wtt": "WTT",
@@ -1352,7 +1370,7 @@ def _match_active_profile(
 
 
 def _profile_key_query(rec: Mapping[str, Any]) -> str:
-    """Return a DOB-free prefixed key for exact ``Done`` filtering."""
+    """Return a DOB-free prefixed key for exact Saved fixes filtering."""
     if rec.get("ittf_id"):
         return f"ittf:{rec['ittf_id']}"
     src = str(rec.get("source_system") or "").lower()
@@ -2202,7 +2220,7 @@ class DoneRowView:
 
 @dataclass(frozen=True, slots=True)
 class DonePageData:
-    """Filtered, paginated corrections history payload for the Done tab."""
+    """Filtered, paginated payload for the Saved fixes tab (/done)."""
 
     selected_table: str
     selected_status: str
@@ -2218,7 +2236,7 @@ class DonePageData:
 def _enrich_done_lookups(
     conn: Connection[Any],
 ) -> tuple[dict[int, str], dict[str, str], dict[tuple[str, str], str]]:
-    """Fetch lightweight event/player display labels for the Done tab."""
+    """Fetch lightweight event/player display labels for the Saved fixes tab."""
     event_names: dict[int, str] = {}
     if _regclass_exists(conn, "marts_wtt.dim_events"):
         for r in _run_readonly_query(
@@ -2589,7 +2607,7 @@ def fetch_done_page(
 
 @dataclass(frozen=True, slots=True)
 class LogDiffItem:
-    """One field change rendered on the Change Log tab."""
+    """One field change rendered on the History tab (/log)."""
 
     field: str
     before: str
@@ -2613,7 +2631,7 @@ class LogEntryView:
 
 @dataclass(frozen=True, slots=True)
 class LogPageData:
-    """Filtered, paginated audit log payload for the Log tab."""
+    """Filtered, paginated audit log payload for the History tab (/log)."""
 
     selected_table: str
     selected_action: str
@@ -2766,7 +2784,7 @@ def fetch_log_page(
 
 @dataclass(frozen=True, slots=True)
 class FindPlayerResult:
-    """One player hit on the Find tab."""
+    """One player hit on the Search tab."""
 
     player_sk: int
     ittf_id: str
@@ -2799,7 +2817,7 @@ class FindPlayerResult:
 
 @dataclass(frozen=True, slots=True)
 class FindEventResult:
-    """One event hit on the Find tab."""
+    """One event hit on the Search tab."""
 
     source_system: str
     source_event_id: str
@@ -2819,7 +2837,7 @@ class FindEventResult:
 
 @dataclass(frozen=True, slots=True)
 class FindMatchResult:
-    """One match or rubber hit on the Find tab (includes youth and doubles)."""
+    """One match or rubber hit on the Search tab (includes youth and doubles)."""
 
     source_system: str
     source_event_id: str
@@ -2850,7 +2868,7 @@ class FindMatchResult:
 
 @dataclass(frozen=True, slots=True)
 class FindPageData:
-    """Search results payload for the Find tab."""
+    """Search results payload for the Search tab (/find)."""
 
     scope: str
     query: str
