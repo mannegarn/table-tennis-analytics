@@ -128,6 +128,7 @@ def _seed_warehouse(
             p2_player_name text,
             overall_score_raw text
         );
+        CREATE TABLE marts.fct_senior_singles_games (match_sk bigint NOT NULL);
         """
     )
     conn.execute("INSERT INTO marts.mart_metadata VALUES (%s);", (built_at,))
@@ -352,7 +353,7 @@ def test_review_ui_pages_freshness_xss_and_dob_redaction(
     assert r_fix.headers["cache-control"] == "no-store, max-age=0"
     assert "Needs rebuild" in r_fix.text
     assert "make refresh-all" in r_fix.text
-    assert "1 WTT ID(s) queued" in r_fix.text
+    assert "1 WTT ID(s) waiting for fetch" in r_fix.text
     assert "rub-99" in r_fix.text
     assert "WTT Contender Test 2026" in r_fix.text
     assert "Yuka Kaneyoshi" in r_fix.text
@@ -401,3 +402,220 @@ def test_review_ui_pages_freshness_xss_and_dob_redaction(
 
     # 5. Exact birth date must NEVER appear in application logs.
     assert sample_dob.isoformat() not in caplog.text
+
+
+@pytest.mark.usefixtures("_review_ui_schemas")
+def test_review_ui_flags_failed_build_missing_views_and_wrong_ittf_id(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+) -> None:
+    """A failed dbt run, a dropped view, and an empty WTT fetch all show in red."""
+    built_at = datetime.now(UTC) - timedelta(minutes=10)
+    _seed_warehouse(db_connection, built_at=built_at, sample_dob=date(1997, 9, 14))
+    # A failed build drops dependent views with CASCADE and skips recreating them.
+    db_connection.execute("DROP TABLE marts.dim_players;")
+    db_connection.execute("DROP TABLE staging_wtt.stg_match_details;")
+
+    snap = tmp_path / "snapshot.json"
+    # A wrong ID that was undone must not be flagged.
+    old = save_correction(
+        db_connection,
+        "player_identity",
+        {
+            "source_system": "ttbl",
+            "source_player_id": "ttbl-unmatched-1",
+            "target_ittf_id": "88888888",
+            "note": "older typo, undone",
+        },
+        snapshot_path=snap,
+    )
+    revert_correction(
+        db_connection, "player_identity", old.correction_id, snapshot_path=snap
+    )
+    save_correction(
+        db_connection,
+        "player_identity",
+        {
+            "source_system": "ttbl",
+            "source_player_id": "ttbl-unmatched-1",
+            "target_ittf_id": "99999999",
+            "note": "typo in manual lookup",
+        },
+        snapshot_path=snap,
+    )
+    # A second, genuinely unfetched ID makes the next command refresh-all.
+    save_correction(
+        db_connection,
+        "player_identity",
+        {
+            "source_system": "ttbl",
+            "source_player_id": "ttbl-waiting-1",
+            "target_ittf_id": "777777",
+            "note": "looked up, not fetched yet",
+        },
+        snapshot_path=snap,
+    )
+    # The player-details fetch answered: WTT has no such player.
+    for empty_id in (99999999, 88888888):
+        db_connection.execute(
+            """
+            INSERT INTO ingest_wtt.player_details_raw (
+                player_id, payload, http_status, received_count,
+                payload_sha256, fetched_at
+            )
+            VALUES (%s, '{"Result": []}'::jsonb, 200, 0, %s, now());
+            """,
+            (empty_id, "0" * 64),
+        )
+
+    manifest = {
+        "nodes": {
+            "test.tt_stats.warn_broken_scores": {
+                "resource_type": "test",
+                "name": "warn_broken_scores",
+                "compiled_code": "SELECT * FROM marts.this_view_was_dropped",
+                "config": {
+                    "meta": {
+                        "review_ui": {
+                            "tab": "scores",
+                            "check_name": "non_standard_set_scores",
+                            "source_system": "ttbl",
+                            "key_columns": ["rubber_id", "set_number"],
+                        }
+                    }
+                },
+            }
+        }
+    }
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    run_results = {
+        "metadata": {"generated_at": "2026-12-20T00:36:40.123456Z"},
+        "results": [
+            {
+                "unique_id": (
+                    "test.tt_stats.assert_int_player_overrides_valid.5f1c2a3b"
+                ),
+                "status": "fail",
+                "failures": 2,
+            },
+            {"unique_id": "model.tt_stats.int_player_identity", "status": "skipped"},
+            {"unique_id": "model.tt_stats.dim_players", "status": "skipped"},
+            {"unique_id": "test.tt_stats.warn_x.abc", "status": "warn", "failures": 3},
+            {"unique_id": "model.tt_stats.ttbl__dim_players", "status": "success"},
+        ],
+    }
+    run_results_path = tmp_path / "run_results.json"
+    run_results_path.write_text(json.dumps(run_results), encoding="utf-8")
+
+    client = _make_client(
+        db_connection,
+        manifest_path=manifest_path,
+        run_results_path=run_results_path,
+        snapshot_path=snap,
+    )
+
+    for path in ("/", "/done", "/log", "/find"):
+        page = client.get(path)
+        assert page.status_code == 200
+        # Only the freshness banner; the Health card may list warnings too.
+        banner_start = page.text.index('<section class="freshness-bar')
+        text = page.text[banner_start : page.text.index("</section>", banner_start)]
+        # Red build banner on every page, naming the failed check, not the warning.
+        assert "Last dbt build failed" in text
+        assert "is-failed" in text
+        assert "assert_int_player_overrides_valid" in text
+        assert "2 row(s)" in text
+        assert "warn_x" not in text
+        assert "<strong>2</strong> step(s) were skipped" in text
+        assert "2026-12-20 00:36 UTC" in text
+        assert "marts.dim_players" in text
+        # The wrong ID is called out by ID and player, not shown as "waiting";
+        # the undone wrong ID is not flagged at all.
+        assert "Wrong ITTF ID" in text
+        assert "99999999" in text
+        assert "ttbl:ttbl-unmatched-1" in text
+        assert "88888888" not in text
+        assert "1 WTT ID(s) waiting for fetch" in text
+        # Text and copy button name the same command.
+        assert "then run <code>make refresh-all</code>" in text
+        assert 'data-copy="make refresh-all"' in text
+        assert "make rebuild-all" not in text
+
+    # Queues never show a calm green 0 when their data is missing.
+    r_fix = client.get("/")
+    assert "Not checked" in r_fix.text
+    assert "Identity checks could not run because the last dbt build failed" in (
+        r_fix.text
+    )
+    assert "Profiles could not be listed" in r_fix.text
+    assert "No players missing hand, grip, or style." not in r_fix.text
+    assert "1 check(s) could not run" in r_fix.text
+    assert "0 flagged match score warnings" not in r_fix.text
+    assert "Sponsors could not be checked because staging_wtt.stg_match_details" in (
+        r_fix.text
+    )
+    assert "All senior WTT events have a table sponsor" not in r_fix.text
+
+    # The Done row of the wrong ID carries its own red label.
+    r_done = client.get("/done")
+    assert "Wrong ITTF ID · WTT has no such player" in r_done.text
+    assert "Waiting for fetch · make refresh-all" in r_done.text
+
+
+@pytest.mark.usefixtures("_review_ui_schemas")
+def test_review_ui_before_first_build_never_shows_a_green_zero(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+) -> None:
+    """No mart_metadata yet: yellow "Marts not built", queues say Not checked."""
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps({"nodes": {}}), encoding="utf-8")
+    client = _make_client(
+        db_connection,
+        manifest_path=manifest_path,
+        run_results_path=tmp_path / "absent_run_results.json",
+        snapshot_path=tmp_path / "snapshot.json",
+    )
+    text = client.get("/").text
+    assert "Marts not built" in text
+    assert "Last dbt build failed" not in text
+    assert "Profiles could not be listed" in text
+    assert "No players missing hand, grip, or style." not in text
+    assert "All senior WTT events have a table sponsor" not in text
+
+
+@pytest.mark.usefixtures("_review_ui_schemas")
+def test_review_ui_banner_stays_calm_after_a_clean_build(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+) -> None:
+    """A clean run with all views present shows no failure banner or red notes."""
+    built_at = datetime.now(UTC) - timedelta(minutes=10)
+    _seed_warehouse(db_connection, built_at=built_at, sample_dob=date(1997, 9, 14))
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps({"nodes": {}}), encoding="utf-8")
+    run_results_path = tmp_path / "run_results.json"
+    run_results_path.write_text(
+        json.dumps(
+            {
+                "metadata": {"generated_at": built_at.isoformat()},
+                "results": [
+                    {"unique_id": "test.tt_stats.ok.abc", "status": "pass"},
+                    {"unique_id": "test.tt_stats.w.abc", "status": "warn"},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    client = _make_client(
+        db_connection,
+        manifest_path=manifest_path,
+        run_results_path=run_results_path,
+        snapshot_path=tmp_path / "snapshot.json",
+    )
+    text = client.get("/").text
+    assert "Last dbt build failed" not in text
+    assert "is-failed" not in text
+    assert "Wrong ITTF ID" not in text
+    assert "Profiles could not be listed" not in text

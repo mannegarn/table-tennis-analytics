@@ -49,30 +49,37 @@
   </header>
 
   <div class="page-wrap">
-    <section class="freshness-bar{% if freshness.needs_rebuild %} is-stale{% else %} is-fresh{% endif %}" aria-label="Build freshness">
+    {# One command everywhere: refresh-all also fetches manual ITTF IDs first. #}
+    {% set next_cmd = 'make refresh-all' if freshness.unfetched_manual_wtt_ids else 'make rebuild-all' %}
+    <section class="freshness-bar{% if freshness.build_failed %} is-failed{% elif freshness.needs_rebuild %} is-stale{% else %} is-fresh{% endif %}" aria-label="Build freshness">
       <div class="freshness-main">
         <div class="freshness-status">
-          {% if freshness.built_at_utc is none %}
+          {% if freshness.build_failed %}
+          <span class="pill pill-bad">Last dbt build failed</span>
+          <span class="freshness-copy">
+            {% if freshness.failed_build_nodes %}
+            <strong>{{ freshness.failed_build_nodes | length }}</strong> dbt step(s) failed{% if freshness.skipped_build_node_count %} and <strong>{{ freshness.skipped_build_node_count }}</strong> step(s) were skipped{% endif %}{% if freshness.dbt_run_generated_at %} in the dbt run at {{ freshness.dbt_run_generated_at[:16] | replace('T', ' ') }} UTC{% endif %}.
+            {% endif %}
+            {% if freshness.missing_core_relations %}
+            {{ freshness.missing_core_relations | length }} view(s) the site needs are missing.
+            {% endif %}
+            The website data was not rebuilt. If a correction caused this, fix or undo it on <a href="/done">Done</a>, then run <code>{{ next_cmd }}</code>.
+          </span>
+          {% elif freshness.built_at_utc is none %}
           <span class="pill pill-warn">Marts not built</span>
-          <span class="freshness-copy">Run <code>make rebuild-all</code> in your terminal to build dbt marts.</span>
+          <span class="freshness-copy">Run <code>{{ next_cmd }}</code> in your terminal to build dbt marts.</span>
           {% elif freshness.unsynced_change_count > 0 %}
           <span class="pill pill-warn">Needs rebuild</span>
           <span class="freshness-copy">
             <strong>{{ freshness.unsynced_change_count }}</strong> change(s) saved since last dbt build
             ({{ freshness.built_at_utc | fmt_dt }}).
-            Run
-            {% if freshness.unfetched_manual_wtt_ids %}
-            <code>make refresh-all</code>
-            {% else %}
-            <code>make rebuild-all</code>
-            {% endif %}
-            and <code>gp</code> in your terminal.
+            Run <code>{{ next_cmd }}</code> and <code>gp</code> in your terminal.
           </span>
           {% elif freshness.last_run_was_partial %}
           <span class="pill pill-warn">Partial dbt run</span>
           <span class="freshness-copy">
             Last dbt build ({{ freshness.built_at_utc | fmt_dt }}) only covered a subset of sources.
-            Run <code>make rebuild-all</code> for a full refresh.
+            Run <code>{{ next_cmd }}</code> for a full refresh.
           </span>
           {% else %}
           <span class="pill pill-good">In sync with dbt</span>
@@ -88,13 +95,35 @@
         </div>
 
         <div class="freshness-commands">
-          {% if freshness.unfetched_manual_wtt_ids %}
-          <button type="button" class="copy-btn" data-copy="make refresh-all">Copy: make refresh-all</button>
-          {% elif freshness.needs_rebuild %}
-          <button type="button" class="copy-btn" data-copy="make rebuild-all">Copy: make rebuild-all</button>
+          {% if freshness.needs_rebuild or freshness.unfetched_manual_wtt_ids %}
+          <button type="button" class="copy-btn" data-copy="{{ next_cmd }}">Copy: {{ next_cmd }}</button>
           {% endif %}
         </div>
       </div>
+
+      {% if freshness.build_failed %}
+      <ul class="build-failures" aria-label="Failed dbt steps">
+        {% for node in freshness.failed_build_nodes[:6] %}
+        <li>
+          <code>{{ node.name }}</code>
+          <span class="cell-muted">{{ node.resource_type }} {{ node.status }}{% if node.failures %}, {{ node.failures }} row(s){% endif %}</span>
+        </li>
+        {% endfor %}
+        {% if freshness.failed_build_nodes | length > 6 %}
+        <li class="cell-muted">and {{ freshness.failed_build_nodes | length - 6 }} more in <code>dbt/target/run_results.json</code></li>
+        {% endif %}
+        {% for rel in freshness.missing_core_relations %}
+        <li><code>{{ rel }}</code> <span class="cell-muted">missing</span></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+
+      {% for bad in freshness.bad_manual_wtt_ids %}
+      <p class="build-bad-id">
+        <span class="pill pill-bad">Wrong ITTF ID</span>
+        WTT has no player <code>{{ bad.ittf_id }}</code> (saved for {{ bad.source_keys | join(', ') }}). The player stays unlinked. Fix or undo it on <a href="/done">Done</a>.
+      </p>
+      {% endfor %}
 
       <div class="freshness-sources">
         <span class="sources-label">Sources:</span>
@@ -105,7 +134,7 @@
         {% endfor %}
         {% if freshness.unfetched_manual_wtt_ids %}
         <span class="pill pill-info">
-          {{ freshness.unfetched_manual_wtt_ids | length }} WTT ID(s) queued for next make refresh-all
+          {{ freshness.unfetched_manual_wtt_ids | length }} WTT ID(s) waiting for fetch: players stay unlinked until make refresh-all
         </span>
         {% endif %}
       </div>

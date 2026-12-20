@@ -672,6 +672,82 @@ def test_assert_int_player_overrides_valid_rejects_invalid_rows(
         assert ("tleague", "L1", "invalid_cross_league_none_block") in violations_2
 
 
+def test_unfetched_manual_ittf_id_warns_and_blocks_auto_match(
+    test_settings: Settings,
+) -> None:
+    """An unfetched manual ITTF ID only warns and keeps the player WTT-blocked."""
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+        conn.execute(
+            "insert into pg_temp.iso3_to_ioc_country_codes "
+            "values ('JPN', 'JPN', 'Japan')"
+        )
+        conn.execute(
+            """
+            insert into pg_temp.wtt__dim_players
+            values ('300001', 'TANAKA Ren', 'Ren', 'Tanaka', 'M', %s, 'JPN', 'JPN')
+            """,
+            (date(2001, 3, 3),),
+        )
+        conn.execute(
+            """
+            insert into pg_temp.int_ttbl_players
+            values (%s, %s, 'Ren Tanaka', 'M', %s, 'JPN', null)
+            """,
+            ("T-pend", _sk(conn, "ttbl", "T-pend"), date(2001, 3, 3)),
+        )
+        conn.execute("insert into pg_temp.stg_ttbl__players values ('T-pend')")
+
+        # Without an override the exact key auto-links the player to 300001.
+        baseline = _rebuild_identity(conn)
+        assert baseline[("ttbl", "T-pend")]["ittf_id"] == "300001"
+
+        # A saved but unfetched manual ID must not auto-link to someone else.
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('ttbl', 'T-pend', '999001', null, null, 'manual ITTF lookup')
+            """
+        )
+        pending = _rebuild_identity(conn)
+        assert pending[("ttbl", "T-pend")]["ittf_id"] is None
+        assert pending[("ttbl", "T-pend")]["is_wtt_blocked"] is True
+
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+            ).fetchall()
+            == []
+        )
+        warned = [
+            (r["source_system"], r["source_id"], r["target_ittf_id"])
+            for r in conn.execute(
+                _render_dbt_sql(
+                    "tests/warn_int_player_overrides_unfetched_ittf_ids.sql"
+                )
+            ).fetchall()
+        ]
+        assert warned == [("ttbl", "T-pend", "999001")]
+
+        # Once the player is fetched, the manual link applies and the warning clears.
+        conn.execute(
+            """
+            insert into pg_temp.wtt__dim_players
+            values ('999001', 'TANAKA Ren', 'Ren', 'Tanaka', 'M', null, 'JPN', 'JPN')
+            """
+        )
+        fetched = _rebuild_identity(conn)
+        assert fetched[("ttbl", "T-pend")]["ittf_id"] == "999001"
+        assert (
+            conn.execute(
+                _render_dbt_sql(
+                    "tests/warn_int_player_overrides_unfetched_ittf_ids.sql"
+                )
+            ).fetchall()
+            == []
+        )
+
+
 def test_assert_int_player_identity_conflicts_detects_secondary_wtt_mismatch(
     test_settings: Settings,
 ) -> None:

@@ -2262,7 +2262,7 @@ def apply_identity_review_csv(
                 still_missing = " ".join(plan.missing_ittf_ids)
                 raise RuntimeError(
                     "WTT returned no profile for manual ITTF ID(s): "
-                    f"{still_missing}. Refused to write unknown_target_ittf_id "
+                    f"{still_missing}. Refused to write an unknown target_ittf_id "
                     f"to {target_label}."
                 )
 

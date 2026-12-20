@@ -5,7 +5,7 @@
 <div class="page-head">
   <div>
     <h1>To fix</h1>
-    <p class="subtitle">Live queue from PostgreSQL and compiled dbt checks. Save changes here, then run <code>make rebuild-all</code> (or <code>make refresh-all</code>) and <code>gp</code>.</p>
+    <p class="subtitle">Live queue from PostgreSQL and compiled dbt checks. Save changes here, then run the command shown in the bar above, then <code>gp</code>.</p>
   </div>
   {% set total_saved = dashboard.identity_saved_count + dashboard.scores_saved_count + dashboard.profiles_saved_count %}
   {% if total_saved > 0 %}
@@ -15,19 +15,19 @@
 
 <nav class="sub-filters" aria-label="Queue sections">
   <a href="/?section=all" class="filter-pill{% if section == 'all' %} is-active{% endif %}">
-    All <span class="count">{{ dashboard.actionable_total }}</span>
+    All <span class="count">{{ dashboard.actionable_total }}{% if dashboard.identity_error or dashboard.score_error_count or dashboard.sponsors_error %}+?{% endif %}</span>
   </a>
   <a href="/?section=identity" class="filter-pill{% if section == 'identity' %} is-active{% endif %}">
-    Player Identity <span class="count">{{ dashboard.identity_count }}</span>
+    Player Identity <span class="count">{% if dashboard.identity_error %}?{% else %}{{ dashboard.identity_count }}{% endif %}</span>
   </a>
   <a href="/?section=scores" class="filter-pill{% if section == 'scores' %} is-active{% endif %}">
-    Match Scores <span class="count">{{ dashboard.scores_count }}</span>
+    Match Scores <span class="count">{{ dashboard.scores_count }}{% if dashboard.score_error_count %}+?{% endif %}</span>
   </a>
   <a href="/?section=sponsors" class="filter-pill{% if section == 'sponsors' %} is-active{% endif %}">
-    Event Sponsors <span class="count">{{ dashboard.sponsors_count }}</span>
+    Event Sponsors <span class="count">{% if dashboard.sponsors_error %}?{% else %}{{ dashboard.sponsors_count }}{% endif %}</span>
   </a>
   <a href="/?section=profiles" class="filter-pill{% if section == 'profiles' %} is-active{% endif %}">
-    Profiles <span class="count">{{ dashboard.pending_profiles_total }}</span>
+    Profiles <span class="count">{% if 'marts.dim_players' in freshness.missing_core_relations %}?{% else %}{{ dashboard.pending_profiles_total }}{% endif %}</span>
   </a>
   <a href="/?section=health" class="filter-pill{% if section == 'health' %} is-active{% endif %}">
     Pipeline Health <span class="count">{{ dashboard.health_count }}</span>
@@ -47,17 +47,23 @@
       </p>
     </div>
     <div class="pill-group">
+      {% if dashboard.identity_error %}
+      <span class="pill pill-bad">Not checked</span>
+      {% else %}
       <span class="pill{% if dashboard.identity_count > 0 %} pill-warn{% else %} pill-good{% endif %}">
         {{ dashboard.identity_count }} pending
       </span>
+      {% endif %}
       {% if dashboard.identity_saved_count > 0 %}
       <span class="pill pill-good">{{ dashboard.identity_saved_count }} saved</span>
       {% endif %}
     </div>
   </div>
 
-  {% if dashboard.identity_error %}
-  <div class="notice notice-warn">{{ dashboard.identity_error }}</div>
+  {% if dashboard.identity_error and freshness.build_failed %}
+  <div class="notice notice-bad">Identity checks could not run because the last dbt build failed (see the red bar above). There may be pairs to review that are not shown here. <span class="cell-muted">Detail: {{ dashboard.identity_error }}</span></div>
+  {% elif dashboard.identity_error %}
+  <div class="notice notice-bad">{{ dashboard.identity_error }}</div>
   {% elif not dashboard.identity_wtt and not dashboard.identity_cross_league and not dashboard.identity_intra_league %}
   <p class="empty-ok">0 flagged player identity pairs right now.</p>
   {% else %}
@@ -106,8 +112,10 @@
               {% if r.saved_correction_id %}
               <div class="saved-state-stack">
                 <span class="pill pill-good">Saved: {{ r.saved_summary }}</span>
-                {% if r.saved_unfetched %}
-                <span class="pill pill-info">Unfetched · make refresh-all</span>
+                {% if r.saved_unfetched in freshness.bad_manual_wtt_id_set %}
+                <span class="pill pill-bad">Wrong ITTF ID · WTT has no such player</span>
+                {% elif r.saved_unfetched %}
+                <span class="pill pill-info">Waiting for fetch · make refresh-all</span>
                 {% endif %}
                 <div class="inline-btn-row">
                   <form method="post" action="/actions/correction/undo" class="inline-form">
@@ -190,8 +198,10 @@
               {% if r.saved_correction_id %}
               <div class="saved-state-stack">
                 <span class="pill pill-good">Saved: {{ r.saved_summary }}</span>
-                {% if r.saved_unfetched %}
-                <span class="pill pill-info">Unfetched · make refresh-all</span>
+                {% if r.saved_unfetched in freshness.bad_manual_wtt_id_set %}
+                <span class="pill pill-bad">Wrong ITTF ID · WTT has no such player</span>
+                {% elif r.saved_unfetched %}
+                <span class="pill pill-info">Waiting for fetch · make refresh-all</span>
                 {% endif %}
                 <div class="inline-btn-row">
                   <form method="post" action="/actions/correction/undo" class="inline-form">
@@ -361,7 +371,10 @@
       </p>
     </div>
     <div class="pill-group">
-      <span class="pill{% if dashboard.scores_count > 0 %} pill-warn{% else %} pill-good{% endif %}">
+      {% if dashboard.score_error_count %}
+      <span class="pill pill-bad">{{ dashboard.score_error_count }} check(s) could not run</span>
+      {% endif %}
+      <span class="pill{% if dashboard.scores_count > 0 %} pill-warn{% elif dashboard.score_error_count %} pill-info{% else %} pill-good{% endif %}">
         {{ dashboard.scores_count }} flagged
       </span>
       {% if dashboard.scores_saved_count > 0 %}
@@ -372,12 +385,12 @@
 
   {% if not dashboard.score_groups %}
   <div class="notice notice-muted">No compiled score warning checks discovered yet (run <code>make dbt-build</code>).</div>
-  {% elif dashboard.scores_count == 0 and dashboard.scores_saved_count == 0 %}
+  {% elif dashboard.scores_count == 0 and dashboard.scores_saved_count == 0 and not dashboard.score_error_count %}
   <p class="empty-ok">0 flagged match score warnings across {{ dashboard.score_groups | length }} checks.</p>
   {% else %}
     {% for grp in dashboard.score_groups %}
       {% if grp.error %}
-      <div class="notice notice-warn">
+      <div class="notice notice-bad">
         <strong>{{ grp.source_label }} · {{ grp.check_name }}:</strong> {{ grp.error }}
       </div>
       {% elif grp.rows %}
@@ -556,12 +569,18 @@
       <h2>Event Sponsors</h2>
       <p class="card-sub">Senior WTT tournaments missing a <code>table_sponsor</code> in <code>corrections.event_sponsor</code> and WTT sponsor links.</p>
     </div>
+    {% if dashboard.sponsors_error %}
+    <span class="pill pill-bad">Not checked</span>
+    {% else %}
     <span class="pill{% if dashboard.sponsors_count > 0 %} pill-warn{% else %} pill-good{% endif %}">
       {{ dashboard.sponsors_count }} missing
     </span>
+    {% endif %}
   </div>
 
-  {% if not dashboard.pending_sponsors %}
+  {% if dashboard.sponsors_error %}
+  <div class="notice notice-bad">{{ dashboard.sponsors_error }} The 0 here is not real.</div>
+  {% elif not dashboard.pending_sponsors %}
   <p class="empty-ok">All senior WTT events have a table sponsor ({{ freshness.active_counts_by_table.get('event_sponsor', 0) }} active overrides).</p>
   {% else %}
   <div class="table-wrap">
@@ -612,19 +631,25 @@
     <div>
       <h2>Player Profiles</h2>
       <p class="card-sub">
-        Top {{ dashboard.pending_profiles | length }} of <strong>{{ dashboard.pending_profiles_total }}</strong>
+        {% if 'marts.dim_players' not in freshness.missing_core_relations %}Top {{ dashboard.pending_profiles | length }} of <strong>{{ dashboard.pending_profiles_total }}</strong>{% else %}Top 50{% endif %}
         players missing <code>hand</code>, <code>grip</code>, or <code>style</code>, ranked by senior singles matches.
       </p>
     </div>
     <div class="pill-group">
+      {% if 'marts.dim_players' in freshness.missing_core_relations %}
+      <span class="pill pill-bad">Not checked</span>
+      {% else %}
       <span class="pill pill-info">{{ dashboard.pending_profiles_total }} total</span>
+      {% endif %}
       {% if dashboard.profiles_saved_count > 0 %}
       <span class="pill pill-good">{{ dashboard.profiles_saved_count }} saved in top {{ dashboard.pending_profiles | length }}</span>
       {% endif %}
     </div>
   </div>
 
-  {% if not dashboard.pending_profiles %}
+  {% if 'marts.dim_players' in freshness.missing_core_relations %}
+  <div class="notice notice-bad">Profiles could not be listed because <code>marts.dim_players</code> is missing (see the bar above). The 0 here is not real.</div>
+  {% elif not dashboard.pending_profiles %}
   <p class="empty-ok">No players missing hand, grip, or style.</p>
   {% else %}
   <div class="table-wrap">
@@ -656,14 +681,86 @@
               <span class="cell-muted">-</span>
               {% if p.anchor_source_system and p.anchor_source_player_id %}
               <div class="cell-muted">{{ p.anchor_source_system }}:{{ p.anchor_source_player_id }}</div>
+                {% if p.active_identity_id %}
+                <div class="saved-state-stack">
+                  <span class="pill pill-good">{{ p.active_identity_summary }}</span>
+                  {% if p.active_identity_unfetched in freshness.bad_manual_wtt_id_set %}
+                  <span class="pill pill-bad">Wrong ITTF ID · WTT has no such player</span>
+                  {% elif p.active_identity_unfetched %}
+                  <span class="pill pill-info">Waiting for fetch · make refresh-all</span>
+                  {% endif %}
+                  <form method="post" action="/actions/correction/undo" class="inline-form">
+                    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                    <input type="hidden" name="table_name" value="player_identity">
+                    <input type="hidden" name="correction_id" value="{{ p.active_identity_id }}">
+                    <input type="hidden" name="next" value="{{ current_url }}">
+                    <button type="submit" class="btn btn-sm btn-ghost">Undo</button>
+                  </form>
+                </div>
+                {% elif p.is_wtt_blocked %}
+                <span class="pill pill-muted">WTT blocked</span>
+                {% else %}
+                <details class="inline-disclosure">
+                  <summary>Assign ITTF ID</summary>
+                  <form method="post" action="/actions/identity/save" class="disclosure-form">
+                    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                    <input type="hidden" name="next" value="{{ current_url }}">
+                    <input type="hidden" name="source_system" value="{{ p.anchor_source_system }}">
+                    <input type="hidden" name="source_player_id" value="{{ p.anchor_source_player_id }}">
+                    <input type="hidden" name="source_name" value="{{ p.player_name }}">
+                    <label class="mini-field">
+                      <span>Manual ITTF ID</span>
+                      <input type="text" name="target_ittf_id" inputmode="numeric" pattern="[1-9][0-9]{0,17}" placeholder="e.g. 137237">
+                    </label>
+                    <label class="mini-field">
+                      <span>Note (optional)</span>
+                      <input type="text" name="note" placeholder="Source or reason...">
+                    </label>
+                    <div class="inline-btn-row">
+                      <button type="submit" name="action_type" value="manual_ittf" class="btn btn-sm btn-primary">Save ITTF ID</button>
+                      <button type="submit" name="action_type" value="wtt_block" formnovalidate class="btn btn-sm btn-danger">Block WTT</button>
+                    </div>
+                  </form>
+                </details>
+                {% endif %}
               {% endif %}
             {% endif %}
           </td>
           <td>{{ p.country_code or '-' }} · {{ p.gender or '-' }}</td>
-          <td class="cell-mono">{{ p.dob or '-' }}</td>
-          <td>{% if p.hand %}{{ p.hand }}{% else %}<span class="missing-chip">missing</span>{% endif %}</td>
-          <td>{% if p.grip %}{{ p.grip }}{% else %}<span class="missing-chip">missing</span>{% endif %}</td>
-          <td>{% if p.style %}{{ p.style }}{% else %}<span class="missing-chip">missing</span>{% endif %}</td>
+          <td class="cell-mono">
+            {% if p.override_dob %}
+              {{ p.override_dob }} <span class="pill pill-good">saved</span>
+            {% else %}
+              {{ p.dob or '-' }}
+            {% endif %}
+          </td>
+          <td>
+            {% if p.override_hand %}
+              {{ p.override_hand }} <span class="pill pill-good">saved</span>
+            {% elif p.hand %}
+              {{ p.hand }}
+            {% else %}
+              <span class="missing-chip">missing</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if p.override_grip %}
+              {{ p.override_grip }} <span class="pill pill-good">saved</span>
+            {% elif p.grip %}
+              {{ p.grip }}
+            {% else %}
+              <span class="missing-chip">missing</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if p.override_style %}
+              {{ p.override_style }} <span class="pill pill-good">saved</span>
+            {% elif p.style %}
+              {{ p.style }}
+            {% else %}
+              <span class="missing-chip">missing</span>
+            {% endif %}
+          </td>
           <td class="cell-num">{{ p.matches_played }}</td>
           <td class="action-cell">
             {% if p.active_profile_id %}

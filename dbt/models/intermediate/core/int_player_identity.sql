@@ -15,8 +15,9 @@
 --
 -- Resolution order per player:
 --   A. Explicit/direct links from seeds.player_identity_overrides & upstream IDs:
---      - manual_override           (target_ittf_id <> 'NONE')
---      - manual_block              (target_ittf_id = 'NONE'; blocks WTT only)
+--      - manual_override           (target_ittf_id <> 'NONE', found in wtt__dim_players)
+--      - manual_block              (target_ittf_id = 'NONE'; blocks WTT only; also
+--                                   used while a manual target_ittf_id is not fetched yet)
 --      - manual_cross_league       (target_source_system <> source_system, <> 'NONE')
 --      - manual_cross_league_block (target_source_system/player_id = 'NONE')
 --      - ittf_id                   (direct upstream wtt_id valid in wtt__dim_players)
@@ -127,23 +128,41 @@ overrides_clean as (
     from {{ ref('player_identity_overrides') }}
 ),
 
+manual_ittf_overrides_all as (
+    select
+        o.source_system,
+        o.source_player_id as canonical_source_player_id,
+        o.target_ittf_id,
+        exists(
+            select 1
+            from {{ ref('wtt__dim_players') }} as w
+            where w.ittf_id = o.target_ittf_id
+        ) as is_target_known
+    from overrides_clean as o
+    where
+        o.source_system is not null
+        and o.source_player_id is not null
+        and o.target_ittf_id is not null
+        and upper(o.target_ittf_id) <> 'NONE'
+        and o.target_source_system is null
+        and o.target_source_player_id is null
+),
+
 manual_ittf_overrides as (
     select
         source_system,
-        source_player_id as canonical_source_player_id,
+        canonical_source_player_id,
         target_ittf_id
-    from overrides_clean
-    where
-        source_system is not null
-        and source_player_id is not null
-        and target_ittf_id is not null
-        and upper(target_ittf_id) <> 'NONE'
-        and target_source_system is null
-        and target_source_player_id is null
+    from manual_ittf_overrides_all
+    where is_target_known
 ),
 
+-- A manual ITTF ID that is not in wtt__dim_players yet (saved in the review UI,
+-- waiting for the next player-details fetch) acts as a temporary WTT block, so
+-- the player can never be auto-linked to a different WTT player meanwhile.
+-- warn_int_player_overrides_unfetched_ittf_ids lists these rows.
 manual_wtt_blocks as (
-    select distinct
+    select
         source_system,
         source_player_id as canonical_source_player_id
     from overrides_clean
@@ -158,6 +177,14 @@ manual_wtt_blocks as (
                 and upper(coalesce(target_source_player_id, '')) = 'NONE'
             )
         )
+
+    union
+
+    select
+        source_system,
+        canonical_source_player_id
+    from manual_ittf_overrides_all
+    where not is_target_known
 ),
 
 manual_cross_league_blocks as (

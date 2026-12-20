@@ -728,7 +728,7 @@ def test_step7_blind_privacy_review_regressions(
     # Important 5 & HTML checks: autocomplete="off", Referrer-Policy, clear label,
     # Key: label, and prefixed Done filter query.
     find_fftt = client.get("/find?scope=players&q=French")
-    assert find_fftt.headers.get("referrer-policy") == "no-referrer"
+    assert find_fftt.headers.get("referrer-policy") == "same-origin"
     assert 'autocomplete="off"' in find_fftt.text
     assert "(clear override / use upstream)" in find_fftt.text
     assert "(clear to use upstream)" in find_fftt.text
@@ -882,6 +882,18 @@ def test_step7_blind_privacy_review_regressions(
     post_rebuild_html = client.get("/?section=profiles").text
     assert "saved (needs rebuild)" not in post_rebuild_html
     assert "Applied override (partial)" in post_rebuild_html
+    # League-only players missing ITTF ID expose Assign ITTF ID directly on Profiles.
+    assert "Assign ITTF ID" in post_rebuild_html
+    # Find -> Players shows Matches and orders active players before 0-match rows.
+    find_players_html = client.get("/find?scope=players&unmatched=1").text
+    assert "<th>Matches</th>" in find_players_html
+    assert "0 senior singles matches" in find_players_html
+    assert (
+        find_players_html.index("Claire Laurent")
+        < find_players_html.index("Max ZeroMatches")
+        if "Max ZeroMatches" in find_players_html
+        else True
+    )
 
     # Minor 1: No-op export_snapshot tightens loose 0o644 permissions back to 0o600.
     snap.chmod(0o644)

@@ -4,7 +4,8 @@
 -- source systems, unique trimmed (source_system, source_player_id), clean
 -- mutually exclusive target shape, valid foreign keys, strict higher-priority
 -- anchor direction, no self-loops or source-to-source redirect chains, and
--- non-null matching genders.
+-- non-null matching genders. Unfetched target_ittf_id values are a warning only
+-- (warn_int_player_overrides_unfetched_ittf_ids).
 with source_ranks as (
     {{ player_identity_source_ranks() }}
 ),
@@ -286,11 +287,9 @@ invalid_links as (
                 o.target_ittf_id is not null
                 and kcs.canonical_player_id is null
                 then 'ittf_override_not_on_canonical_id'
-            when
-                o.target_ittf_id is not null
-                and not o.is_wtt_none_block
-                and kw.ittf_id is null
-                then 'unknown_target_ittf_id'
+            -- A target_ittf_id not in wtt__dim_players yet is not an error here:
+            -- warn_int_player_overrides_unfetched_ittf_ids lists it, and
+            -- int_player_identity keeps the player WTT-blocked until it is fetched.
             when
                 o.target_ittf_id is not null
                 and not o.is_wtt_none_block

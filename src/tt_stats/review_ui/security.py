@@ -59,7 +59,7 @@ SECURITY_HEADERS: tuple[tuple[str, str], ...] = (
     ("pragma", "no-cache"),
     ("x-content-type-options", "nosniff"),
     ("x-frame-options", "DENY"),
-    ("referrer-policy", "no-referrer"),
+    ("referrer-policy", "same-origin"),
 )
 
 
@@ -430,8 +430,22 @@ class LocalSecurityMiddleware:
 
             origin = (raw_origin or "").strip().lower().rstrip("/")
             referer = (raw_referer or "").strip()
+            # Some browsers send Origin: null on same-origin POSTs under strict
+            # privacy settings; allow it ONLY when Sec-Fetch-Site proves
+            # same-origin (cross-site sandboxed iframes send cross-site and are
+            # already blocked above, and cookie + CSRF token are still required).
+            if origin == "null" and sec_fetch_site == "same-origin":
+                origin = ""
             if origin:
                 if origin not in self._allowed_origins:
+                    logger.warning(
+                        "review_ui_blocked_origin",
+                        extra={
+                            "path": path,
+                            "origin": origin[:120],
+                            "sec_fetch_site": sec_fetch_site,
+                        },
+                    )
                     await _send_response(
                         send,
                         status=403,
@@ -442,6 +456,14 @@ class LocalSecurityMiddleware:
             elif referer:
                 ref_origin = _extract_origin_from_referer(referer)
                 if not ref_origin or ref_origin not in self._allowed_origins:
+                    logger.warning(
+                        "review_ui_blocked_referer",
+                        extra={
+                            "path": path,
+                            "referer_origin": (ref_origin or "")[:120],
+                            "sec_fetch_site": sec_fetch_site,
+                        },
+                    )
                     await _send_response(
                         send,
                         status=403,
@@ -450,6 +472,10 @@ class LocalSecurityMiddleware:
                     )
                     return
             elif sec_fetch_site != "same-origin":
+                logger.warning(
+                    "review_ui_blocked_missing_origin",
+                    extra={"path": path, "sec_fetch_site": sec_fetch_site},
+                )
                 await _send_response(
                     send,
                     status=403,

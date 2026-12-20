@@ -65,6 +65,7 @@
             <th>Player</th>
             <th>IDs</th>
             <th>Country / Gender</th>
+            <th>Matches</th>
             <th>DOB</th>
             <th>Hand / Grip / Style</th>
             <th>Profile Action</th>
@@ -83,8 +84,28 @@
               {% if p.source_keys %}<div class="cell-muted">{{ p.source_keys }}</div>{% endif %}
             </td>
             <td>{{ p.country_code or '-' }} · {{ p.gender or '-' }}</td>
-            <td class="cell-mono">{{ p.dob or '-' }}</td>
-            <td>{{ p.hand or '-' }} / {{ p.grip or '-' }} / {{ p.style or '-' }}</td>
+            <td class="cell-num">
+              {% if p.matches_played > 0 %}
+                {{ p.matches_played }}
+              {% else %}
+                <span class="pill pill-muted" title="0 senior singles matches (may be youth, doubles-only, or non-playing roster)">0</span>
+              {% endif %}
+            </td>
+            <td class="cell-mono">
+              {% if p.override_dob %}
+                {{ p.override_dob }} <span class="pill pill-good">saved</span>
+              {% else %}
+                {{ p.dob or '-' }}
+              {% endif %}
+            </td>
+            <td>
+              {{ p.override_hand or p.hand or '-' }} /
+              {{ p.override_grip or p.grip or '-' }} /
+              {{ p.override_style or p.style or '-' }}
+              {% if p.override_hand or p.override_grip or p.override_style %}
+                <span class="pill pill-good">saved</span>
+              {% endif %}
+            </td>
             <td class="action-cell">
               {% if p.active_profile_id %}
               <div class="saved-state-stack">
@@ -167,8 +188,10 @@
               {% if p.active_identity_id %}
               <div class="saved-state-stack">
                 <span class="pill pill-good">Override: {{ p.active_identity_summary }}</span>
-                {% if p.active_identity_unfetched %}
-                <span class="pill pill-info">Unfetched · make refresh-all</span>
+                {% if p.active_identity_unfetched in freshness.bad_manual_wtt_id_set %}
+                <span class="pill pill-bad">Wrong ITTF ID · WTT has no such player</span>
+                {% elif p.active_identity_unfetched %}
+                <span class="pill pill-info">Waiting for fetch · make refresh-all</span>
                 {% endif %}
                 <div class="inline-btn-row">
                   <form method="post" action="/actions/correction/undo" class="inline-form">

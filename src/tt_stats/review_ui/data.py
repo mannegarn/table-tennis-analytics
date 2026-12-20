@@ -410,6 +410,36 @@ class SnapshotStatus:
 
 
 @dataclass(frozen=True, slots=True)
+class FailedBuildNode:
+    """One dbt node that failed or errored in the last ``run_results.json``."""
+
+    name: str
+    resource_type: str
+    status: str
+    failures: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class BadManualWttId:
+    """An active manual ITTF ID whose WTT fetch came back with no player."""
+
+    ittf_id: str
+    source_keys: tuple[str, ...]
+
+
+# Relations the review UI or the website export reads. A failed dbt build can
+# drop these views (DROP ... CASCADE on rebuilt parents) and then skip
+# recreating them.
+CORE_REVIEW_RELATIONS: tuple[str, ...] = (
+    "intermediate.int_player_identity",
+    "marts.dim_players",
+    "marts.dim_events",
+    "marts.fct_senior_singles_matches",
+    "marts.fct_senior_singles_games",
+)
+
+
+@dataclass(frozen=True, slots=True)
 class BuildFreshness:
     """Warehouse build freshness and pending-rebuild banner state."""
 
@@ -423,6 +453,31 @@ class BuildFreshness:
     snapshot: SnapshotStatus
     active_counts_by_table: dict[str, int]
     reverted_counts_by_table: dict[str, int]
+    failed_build_nodes: tuple[FailedBuildNode, ...] = ()
+    skipped_build_node_count: int = 0
+    missing_core_relations: tuple[str, ...] = ()
+    bad_manual_wtt_ids: tuple[BadManualWttId, ...] = ()
+
+    @property
+    def build_failed(self) -> bool:
+        """Return True when the last dbt run failed or core views went missing.
+
+        Before the first build (no ``mart_metadata``) missing views are expected:
+        the "Marts not built" bar covers that, and the queues still say "Not
+        checked" instead of a green 0.
+        """
+        return bool(self.failed_build_nodes) or (
+            bool(self.missing_core_relations) and self.built_at_utc is not None
+        )
+
+    @property
+    def bad_manual_wtt_id_set(self) -> frozenset[str]:
+        return frozenset(b.ittf_id for b in self.bad_manual_wtt_ids)
+
+    @property
+    def flagged_manual_wtt_ids(self) -> frozenset[str]:
+        """IDs whose rows get a pill: waiting for fetch, or wrong (fetch empty)."""
+        return frozenset(self.unfetched_manual_wtt_ids) | self.bad_manual_wtt_id_set
 
     @property
     def needs_rebuild(self) -> bool:
@@ -431,6 +486,7 @@ class BuildFreshness:
             self.built_at_utc is None
             or self.unsynced_change_count > 0
             or self.last_run_was_partial
+            or self.build_failed
         )
 
     @property
@@ -461,24 +517,46 @@ def _read_snapshot_status(snapshot_path: Path) -> SnapshotStatus:
         return SnapshotStatus(path=snapshot_path, exists=True, error=str(exc))
 
 
-def _load_run_results_models(
-    run_results_path: Path,
-) -> tuple[str | None, set[str], set[str]]:
-    """Return ``(generated_at, attempted_models, succeeded_models)``."""
+@dataclass(frozen=True, slots=True)
+class RunResultsSummary:
+    """The parts of ``dbt/target/run_results.json`` the banner needs."""
+
+    generated_at: str | None = None
+    attempted_models: frozenset[str] = frozenset()
+    succeeded_models: frozenset[str] = frozenset()
+    failed_nodes: tuple[FailedBuildNode, ...] = ()
+    skipped_count: int = 0
+
+
+_FAILED_NODE_STATUSES = frozenset({"fail", "error", "runtime error"})
+
+
+def _node_short_name(unique_id: str) -> str:
+    """``test.tt_stats.assert_x.abc123`` -> ``assert_x``; models keep the last part."""
+    parts = unique_id.split(".")
+    if parts[0] == "test" and len(parts) >= 4:
+        return parts[2]
+    return parts[-1] if parts else unique_id
+
+
+def _load_run_results(run_results_path: Path) -> RunResultsSummary:
+    """Parse ``run_results.json``; a missing or broken file is an empty summary."""
     if not run_results_path.exists():
-        return None, set(), set()
+        return RunResultsSummary()
     try:
         raw = json.loads(run_results_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return None, set(), set()
+        return RunResultsSummary()
     if not isinstance(raw, dict):
-        return None, set(), set()
+        return RunResultsSummary()
     raw_meta = raw.get("metadata")
     meta: dict[str, Any] = raw_meta if isinstance(raw_meta, dict) else {}
     raw_gen = meta.get("generated_at")
     gen_at = str(raw_gen) if isinstance(raw_gen, str) else None
     attempted: set[str] = set()
     succeeded: set[str] = set()
+    failed: list[FailedBuildNode] = []
+    skipped = 0
     results = raw.get("results")
     if isinstance(results, list):
         for entry in results:
@@ -486,6 +564,23 @@ def _load_run_results_models(
                 continue
             uid = str(entry.get("unique_id") or "")
             status = str(entry.get("status") or "").lower()
+            if status == "skipped":
+                skipped += 1
+            if status in _FAILED_NODE_STATUSES and uid:
+                raw_failures = entry.get("failures")
+                failed.append(
+                    FailedBuildNode(
+                        name=_node_short_name(uid),
+                        resource_type=uid.split(".")[0],
+                        status=status,
+                        failures=(
+                            raw_failures
+                            if isinstance(raw_failures, int)
+                            and not isinstance(raw_failures, bool)
+                            else None
+                        ),
+                    )
+                )
             if uid.startswith("model."):
                 parts = uid.split(".")
                 if len(parts) >= 3:
@@ -493,7 +588,72 @@ def _load_run_results_models(
                     attempted.add(model_name)
                     if status == "success":
                         succeeded.add(model_name)
-    return gen_at, attempted, succeeded
+    failed.sort(key=lambda n: (n.resource_type != "test", n.name))
+    return RunResultsSummary(
+        generated_at=gen_at,
+        attempted_models=frozenset(attempted),
+        succeeded_models=frozenset(succeeded),
+        failed_nodes=tuple(failed),
+        skipped_count=skipped,
+    )
+
+
+def _fetch_bad_manual_wtt_ids(conn: Connection[Any]) -> tuple[BadManualWttId, ...]:
+    """Active manual ITTF IDs whose fetch returned an empty WTT profile.
+
+    Same rule as ``identity_actions``: ``received_count = 0`` in
+    ``ingest_wtt.player_details_raw`` means WTT has no player with that ID.
+    Such an ID keeps the player WTT-blocked in dbt until it is fixed or undone.
+    """
+    if not (
+        _regclass_exists(conn, "corrections.player_identity")
+        and _regclass_exists(conn, "ingest_wtt.player_details_raw")
+    ):
+        return ()
+    # Like identity_actions: an ID already in marts_wtt.dim_players is real.
+    mart_clause = (
+        sql.SQL(
+            """
+            AND NOT EXISTS (
+                SELECT 1 FROM marts_wtt.dim_players AS w
+                WHERE w.ittf_id = pi.target_ittf_id
+            )
+            """
+        )
+        if _regclass_exists(conn, "marts_wtt.dim_players")
+        else sql.SQL("")
+    )
+    rows = _run_readonly_query(
+        conn,
+        sql.SQL(
+            """
+            SELECT
+                pi.target_ittf_id,
+                pi.source_system || ':' || pi.source_player_id AS source_key
+            FROM corrections.player_identity AS pi
+            INNER JOIN ingest_wtt.player_details_raw AS r
+                ON r.player_id = CASE
+                    WHEN pi.target_ittf_id ~ '^[1-9][0-9]{{0,17}}$'
+                    THEN pi.target_ittf_id::bigint
+                END
+            WHERE pi.status = 'active'
+              AND pi.target_ittf_id ~ '^[1-9][0-9]{{0,17}}$'
+              AND r.received_count = 0
+              {mart_clause}
+            ORDER BY pi.target_ittf_id, source_key;
+            """
+        ).format(mart_clause=mart_clause),
+    )
+    by_id: dict[str, list[str]] = {}
+    for r in rows:
+        by_id.setdefault(str(r["target_ittf_id"]), []).append(str(r["source_key"]))
+    return tuple(
+        BadManualWttId(ittf_id=k, source_keys=tuple(v)) for k, v in by_id.items()
+    )
+
+
+def _fetch_missing_core_relations(conn: Connection[Any]) -> tuple[str, ...]:
+    return tuple(r for r in CORE_REVIEW_RELATIONS if not _regclass_exists(conn, r))
 
 
 def fetch_build_freshness(
@@ -620,9 +780,16 @@ def fetch_build_freshness(
         )
         unfetched_ids = [str(r["target_ittf_id"]) for r in unfetched_rows]
 
-    dbt_gen_at, attempted_models, succeeded_models = _load_run_results_models(
-        run_results_path
-    )
+    # IDs the fetch already answered with "no such player" are not waiting: they
+    # are wrong and get their own red line in the banner.
+    bad_ids = _fetch_bad_manual_wtt_ids(conn)
+    bad_id_set = {b.ittf_id for b in bad_ids}
+    unfetched_ids = [i for i in unfetched_ids if i not in bad_id_set]
+
+    run_summary = _load_run_results(run_results_path)
+    dbt_gen_at = run_summary.generated_at
+    attempted_models = run_summary.attempted_models
+    succeeded_models = run_summary.succeeded_models
     sources = metadata.discovered_sources or ("wtt", "ttbl", "ttbl_damen", "tleague")
     source_states: list[SourceFreshness] = []
     any_partial = False
@@ -692,6 +859,10 @@ def fetch_build_freshness(
         snapshot=_read_snapshot_status(snapshot_path),
         active_counts_by_table=active_counts,
         reverted_counts_by_table=reverted_counts,
+        failed_build_nodes=run_summary.failed_nodes,
+        skipped_build_node_count=run_summary.skipped_count,
+        missing_core_relations=_fetch_missing_core_relations(conn),
+        bad_manual_wtt_ids=bad_ids,
     )
 
 
@@ -761,6 +932,10 @@ class PendingProfileItem:
     override_grip: str = ""
     override_style: str = ""
     override_note: str = ""
+    is_wtt_blocked: bool = False
+    active_identity_id: int | None = None
+    active_identity_summary: str = ""
+    active_identity_unfetched: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -780,6 +955,12 @@ class PendingDashboard:
     live_matches: tuple[LiveMatch, ...]
     other_dbt_warnings: tuple[DbtResultItem, ...]
     dbt_summary: DbtRunSummary
+    sponsors_error: str | None = None
+
+    @property
+    def score_error_count(self) -> int:
+        """Score checks that could not run (their 0 rows are not real)."""
+        return sum(1 for g in self.score_groups if g.error)
 
     @property
     def identity_count(self) -> int:
@@ -965,12 +1146,19 @@ def _format_wtt_score_summary(rec: Mapping[str, Any]) -> str:
     return ", ".join(bits) if bits else "saved"
 
 
+_SPONSOR_QUEUE_RELATIONS = (
+    "marts_wtt.dim_events",
+    "staging_wtt.stg_match_details",
+    "corrections.event_sponsor",
+)
+
+
+def _missing_sponsor_relations(conn: Connection[Any]) -> tuple[str, ...]:
+    return tuple(r for r in _SPONSOR_QUEUE_RELATIONS if not _regclass_exists(conn, r))
+
+
 def _fetch_pending_sponsors(conn: Connection[Any]) -> list[PendingSponsorItem]:
-    if not (
-        _regclass_exists(conn, "marts_wtt.dim_events")
-        and _regclass_exists(conn, "staging_wtt.stg_match_details")
-        and _regclass_exists(conn, "corrections.event_sponsor")
-    ):
+    if _missing_sponsor_relations(conn):
         return []
 
     has_mart = _regclass_exists(conn, "marts_wtt.fct_senior_singles_matches")
@@ -1204,6 +1392,8 @@ def _fetch_pending_profiles(
     conn: Connection[Any],
     *,
     built_at_utc: datetime | None = None,
+    active_pi_by_key: Mapping[tuple[str, str], Mapping[str, Any]] | None = None,
+    unfetched_wtt_ids: frozenset[str] = frozenset(),
     limit: int = 50,
 ) -> tuple[list[PendingProfileItem], int]:
     if not _regclass_exists(conn, "marts.dim_players"):
@@ -1288,13 +1478,39 @@ def _fetch_pending_profiles(
 
     sks = [int(r["player_sk"]) for r in rows]
     anchors_by_sk, members_by_sk = _fetch_player_identity_keys(conn, sks)
+    blocked_sks: set[int] = set()
+    if sks and _regclass_exists(conn, "intermediate.int_player_identity"):
+        for br in _run_readonly_query(
+            conn,
+            """
+            SELECT DISTINCT player_sk
+            FROM intermediate.int_player_identity
+            WHERE player_sk = ANY(%s)
+              AND is_wtt_blocked;
+            """,
+            (sks,),
+        ):
+            blocked_sks.add(int(br["player_sk"]))
     by_ittf, by_source = _load_active_profile_maps(conn)
+    pi_lookup = active_pi_by_key or {}
 
     items: list[PendingProfileItem] = []
     for r in rows:
         psk = int(r["player_sk"])
         iid = str(r["ittf_id"] or "")
         anc_sys, anc_pid = anchors_by_sk.get(psk, ("", ""))
+        active_id_row = (
+            pi_lookup.get((anc_sys, anc_pid)) if anc_sys and anc_pid else None
+        )
+        active_id_cid: int | None = None
+        active_id_sum = ""
+        active_id_unfetched = ""
+        if active_id_row is not None:
+            active_id_cid = int(active_id_row["correction_id"])
+            active_id_sum = _format_identity_saved_badge(active_id_row)
+            tgt_ittf = str(active_id_row.get("target_ittf_id") or "")
+            if tgt_ittf and tgt_ittf in unfetched_wtt_ids:
+                active_id_unfetched = tgt_ittf
         matched = _match_active_profile(
             ittf_id=iid,
             anchor_source_system=anc_sys,
@@ -1374,6 +1590,10 @@ def _fetch_pending_profiles(
                 override_grip=ov_grip,
                 override_style=ov_style,
                 override_note=ov_note,
+                is_wtt_blocked=psk in blocked_sks,
+                active_identity_id=active_id_cid,
+                active_identity_summary=active_id_sum,
+                active_identity_unfetched=active_id_unfetched,
             )
         )
     return items, total
@@ -1502,8 +1722,8 @@ def fetch_pending_dashboard(
                 "Failed to run identity warning queries: %s", type(exc).__name__
             )
             identity_error = (
-                "Identity warning queries could not run yet "
-                "(run `make dbt-build` if marts are missing)."
+                "Identity checks could not run, so pairs to review may be "
+                "missing here. Rebuild dbt, then reload this page."
             )
     else:
         identity_error = metadata.error
@@ -1550,7 +1770,7 @@ def fetch_pending_dashboard(
                     active_kind == "wtt_link"
                     and str(active.get("target_ittf_id") or "") in unfetched_wtt_ids
                 ):
-                    saved_unfetched = "1"
+                    saved_unfetched = str(active.get("target_ittf_id") or "")
         r["saved_correction_id"] = saved_id
         r["saved_table"] = "player_identity" if saved_id else ""
         r["saved_summary"] = saved_summary
@@ -1596,7 +1816,7 @@ def fetch_pending_dashboard(
                     active_kind == "wtt_link"
                     and str(active.get("target_ittf_id") or "") in unfetched_wtt_ids
                 ):
-                    saved_unfetched = "1"
+                    saved_unfetched = str(active.get("target_ittf_id") or "")
         if not saved_id and sugg == "link_lower_to_higher":
             tgt_k = (r["target_system"].lower(), r["target_id"])
             tgt_active = active_pi_by_key.get(tgt_k)
@@ -1849,11 +2069,21 @@ def fetch_pending_dashboard(
 
     # 3. Pending senior WTT event sponsors.
     pending_sponsors = _fetch_pending_sponsors(conn)
+    missing_sponsor_rels = _missing_sponsor_relations(conn)
+    sponsors_error = (
+        "Sponsors could not be checked because "
+        + ", ".join(missing_sponsor_rels)
+        + " is missing."
+        if missing_sponsor_rels
+        else None
+    )
 
     # 4. Pending player profiles (top 50 ranked by matches played).
     pending_profiles, pending_profiles_total = _fetch_pending_profiles(
         conn,
         built_at_utc=built_at_utc,
+        active_pi_by_key=active_pi_by_key,
+        unfetched_wtt_ids=unfetched_wtt_ids,
         limit=50,
     )
 
@@ -1881,6 +2111,7 @@ def fetch_pending_dashboard(
         identity_error=identity_error,
         score_groups=tuple(score_groups),
         pending_sponsors=tuple(pending_sponsors),
+        sponsors_error=sponsors_error,
         pending_profiles=tuple(pending_profiles),
         pending_profiles_total=pending_profiles_total,
         active_failures=tuple(active_failures),
@@ -2488,12 +2719,13 @@ class FindPlayerResult:
     grip: str
     style: str
     has_profile_override: bool
+    matches_played: int = 0
     anchor_source_system: str = ""
     anchor_source_player_id: str = ""
     is_wtt_blocked: bool = False
     active_identity_id: int | None = None
     active_identity_summary: str = ""
-    active_identity_unfetched: bool = False
+    active_identity_unfetched: str = ""
     active_profile_id: int | None = None
     active_profile_summary: str = ""
     active_profile_key_query: str = ""
@@ -2623,11 +2855,38 @@ def search_warehouse(
                 source=selected_source,
                 available_sources=available_sources,
                 unmatched_only=only_unmatched,
-                notice="marts.dim_players is not built yet; run `make dbt-build`.",
+                notice=(
+                    "marts.dim_players is not built yet, or a failed dbt build "
+                    "dropped it. See the bar above for the command."
+                ),
             )
         has_identity = _regclass_exists(conn, "intermediate.int_player_identity")
         has_prof_corr = _regclass_exists(conn, "corrections.player_profile")
         has_id_corr = _regclass_exists(conn, "corrections.player_identity")
+        has_matches = _regclass_exists(conn, "marts.fct_senior_singles_matches")
+        mc_cte = (
+            sql.SQL(
+                """
+                , match_counts AS (
+                    SELECT player_sk, COUNT(*) AS matches_played
+                    FROM (
+                        SELECT p1_player_sk AS player_sk
+                        FROM marts.fct_senior_singles_matches
+                        UNION ALL
+                        SELECT p2_player_sk AS player_sk
+                        FROM marts.fct_senior_singles_matches
+                    ) AS u
+                    GROUP BY player_sk
+                )
+                """
+            )
+            if has_matches
+            else sql.SQL(
+                ", match_counts AS ("
+                "SELECT NULL::bigint AS player_sk, 0::bigint AS matches_played "
+                "WHERE FALSE)"
+            )
+        )
 
         active_pi_by_key: dict[tuple[str, str], dict[str, Any]] = {}
         if has_id_corr:
@@ -2737,6 +2996,7 @@ def search_warehouse(
                             canonical_source_player_id ASC
                     )
                     {ov_cte}
+                    {mc_cte}
                     SELECT
                         p.player_sk,
                         COALESCE(p.ittf_id, '') AS ittf_id,
@@ -2752,6 +3012,7 @@ def search_warehouse(
                         COALESCE(p.hand, '') AS hand,
                         COALESCE(p.grip, '') AS grip,
                         COALESCE(p.style, '') AS style,
+                        COALESCE(mc.matches_played, 0) AS matches_played,
                         (ap.player_sk IS NOT NULL) AS has_profile_override
                     FROM marts.dim_players AS p
                     LEFT JOIN id_agg AS ia
@@ -2760,11 +3021,16 @@ def search_warehouse(
                         ON an.player_sk = p.player_sk
                     LEFT JOIN active_profile_sks AS ap
                         ON ap.player_sk = p.player_sk
+                    LEFT JOIN match_counts AS mc
+                        ON mc.player_sk = p.player_sk
                     {where_sql}
-                    ORDER BY (p.ittf_id IS NULL) ASC, p.player_name ASC
+                    ORDER BY
+                        COALESCE(mc.matches_played, 0) DESC,
+                        (p.ittf_id IS NULL) ASC,
+                        p.player_name ASC
                     LIMIT %s;
                     """
-                ).format(ov_cte=ov_cte, where_sql=where_sql),
+                ).format(ov_cte=ov_cte, mc_cte=mc_cte, where_sql=where_sql),
                 params,
                 timeout_ms=_SEARCH_TIMEOUT_MS,
             )
@@ -2790,31 +3056,58 @@ def search_warehouse(
                 else sql.SQL("")
             )
             fb_params.append(limit + 1)
+            fb_mc_cte = (
+                sql.SQL(
+                    """
+                    WITH match_counts AS (
+                        SELECT player_sk, COUNT(*) AS matches_played
+                        FROM (
+                            SELECT p1_player_sk AS player_sk
+                            FROM marts.fct_senior_singles_matches
+                            UNION ALL
+                            SELECT p2_player_sk AS player_sk
+                            FROM marts.fct_senior_singles_matches
+                        ) AS u
+                        GROUP BY player_sk
+                    )
+                    """
+                )
+                if has_matches
+                else sql.SQL(
+                    "WITH match_counts AS ("
+                    "SELECT NULL::bigint AS player_sk, 0::bigint AS matches_played "
+                    "WHERE FALSE)"
+                )
+            )
             rows = _run_readonly_query(
                 conn,
                 sql.SQL(
                     """
+                    {fb_mc_cte}
                     SELECT
-                        player_sk,
-                        COALESCE(ittf_id, '') AS ittf_id,
+                        p.player_sk,
+                        COALESCE(p.ittf_id, '') AS ittf_id,
                         '' AS source_keys,
                         '' AS anchor_source_system,
                         '' AS anchor_source_player_id,
                         FALSE AS is_wtt_blocked,
-                        COALESCE(player_name, '') AS player_name,
-                        COALESCE(country_code, '') AS country_code,
-                        COALESCE(gender, '') AS gender,
-                        dob,
-                        COALESCE(hand, '') AS hand,
-                        COALESCE(grip, '') AS grip,
-                        COALESCE(style, '') AS style,
+                        COALESCE(p.player_name, '') AS player_name,
+                        COALESCE(p.country_code, '') AS country_code,
+                        COALESCE(p.gender, '') AS gender,
+                        p.dob,
+                        COALESCE(p.hand, '') AS hand,
+                        COALESCE(p.grip, '') AS grip,
+                        COALESCE(p.style, '') AS style,
+                        COALESCE(mc.matches_played, 0) AS matches_played,
                         FALSE AS has_profile_override
-                    FROM marts.dim_players
+                    FROM marts.dim_players AS p
+                    LEFT JOIN match_counts AS mc
+                        ON mc.player_sk = p.player_sk
                     {fb_where_sql}
-                    ORDER BY player_name ASC
+                    ORDER BY COALESCE(mc.matches_played, 0) DESC, p.player_name ASC
                     LIMIT %s;
                     """
-                ).format(fb_where_sql=fb_where_sql),
+                ).format(fb_mc_cte=fb_mc_cte, fb_where_sql=fb_where_sql),
                 fb_params,
                 timeout_ms=_SEARCH_TIMEOUT_MS,
             )
@@ -2842,13 +3135,13 @@ def search_warehouse(
             )
             active_cid: int | None = None
             active_sum = ""
-            active_unfetched = False
+            active_unfetched = ""
             if active_id_row is not None:
                 active_cid = int(active_id_row["correction_id"])
                 active_sum = _format_identity_saved_badge(active_id_row)
                 tgt_ittf = str(active_id_row.get("target_ittf_id") or "")
                 if tgt_ittf and tgt_ittf in unfetched_wtt_ids:
-                    active_unfetched = True
+                    active_unfetched = tgt_ittf
 
             prof_row = _match_active_profile(
                 ittf_id=iid,
@@ -2896,6 +3189,7 @@ def search_warehouse(
                     has_profile_override=(
                         bool(r["has_profile_override"]) or prof_cid is not None
                     ),
+                    matches_played=int(r.get("matches_played") or 0),
                     anchor_source_system=anc_sys,
                     anchor_source_player_id=anc_pid,
                     is_wtt_blocked=bool(r.get("is_wtt_blocked")),
@@ -2931,7 +3225,10 @@ def search_warehouse(
                 query=cleaned_q,
                 source=selected_source,
                 available_sources=available_sources,
-                notice="marts.dim_events is not built yet; run `make dbt-build`.",
+                notice=(
+                    "marts.dim_events is not built yet, or a failed dbt build "
+                    "dropped it. See the bar above for the command."
+                ),
             )
         has_sp_corr = _regclass_exists(conn, "corrections.event_sponsor")
         has_fmt_corr = _regclass_exists(conn, "corrections.wtt_match_format")
@@ -3076,7 +3373,10 @@ def search_warehouse(
             query=cleaned_q,
             source=selected_source,
             available_sources=available_sources,
-            notice="marts.dim_matches is not built yet; run `make dbt-build`.",
+            notice=(
+                "marts.dim_matches is not built yet, or a failed dbt build "
+                "dropped it. See the bar above for the command."
+            ),
         )
 
     has_fct = _regclass_exists(conn, "marts.fct_senior_singles_matches")

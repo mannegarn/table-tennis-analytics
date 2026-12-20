@@ -120,7 +120,7 @@ def test_startup_token_bootstrap_and_unauthenticated_gate() -> None:
     assert unauth.headers["cache-control"] == "no-store, max-age=0"
     assert unauth.headers["x-content-type-options"] == "nosniff"
     assert unauth.headers["x-frame-options"] == "DENY"
-    assert unauth.headers["referrer-policy"] == "no-referrer"
+    assert unauth.headers["referrer-policy"] == "same-origin"
 
     static_unauth = client.get("/static/style.css")
     assert static_unauth.status_code == 403
@@ -290,7 +290,7 @@ def test_http_500_response_still_sets_all_security_headers() -> None:
     assert r500.headers["cache-control"] == "no-store, max-age=0"
     assert r500.headers["x-content-type-options"] == "nosniff"
     assert r500.headers["x-frame-options"] == "DENY"
-    assert r500.headers["referrer-policy"] == "no-referrer"
+    assert r500.headers["referrer-policy"] == "same-origin"
     assert "simulated db outage" not in r500.text
 
 
@@ -522,3 +522,43 @@ def test_non_loopback_peer_socket_blocked_in_middleware() -> None:
     assert not reached_inner
     assert sent[0]["status"] == 403
     assert b"non-loopback client" in sent[1]["body"]
+
+
+def test_origin_null_allowed_only_with_same_origin_sec_fetch_site() -> None:
+    sec = SecurityConfig(host="127.0.0.1", port=8505, require_token=True)
+
+    async def _ok(request: Request) -> JSONResponse:
+        return JSONResponse({"ok": True})
+
+    app = Starlette(
+        routes=[Route("/write", _ok, methods=["POST"])],
+        middleware=[Middleware(LocalSecurityMiddleware, config=sec)],
+    )
+    client = TestClient(app, base_url="http://127.0.0.1:8505")
+    client.cookies.set(SESSION_COOKIE_NAME, sec.session_cookie_value)
+
+    # Same-origin POST where browser privacy settings send Origin: null -> allowed
+    # because Sec-Fetch-Site is browser-enforced "same-origin" + cookie + CSRF.
+    ok_resp = client.post(
+        "/write",
+        data={"_csrf": sec.csrf_token},
+        headers={"Origin": "null", "Sec-Fetch-Site": "same-origin"},
+    )
+    assert ok_resp.status_code == 200
+    assert ok_resp.json() == {"ok": True}
+
+    # Cross-site sandboxed iframe (Origin: null + cross-site) stays blocked.
+    cross_resp = client.post(
+        "/write",
+        data={"_csrf": sec.csrf_token},
+        headers={"Origin": "null", "Sec-Fetch-Site": "cross-site"},
+    )
+    assert cross_resp.status_code == 403
+
+    # Origin: null without Sec-Fetch-Site: same-origin -> blocked.
+    bare_resp = client.post(
+        "/write",
+        data={"_csrf": sec.csrf_token},
+        headers={"Origin": "null"},
+    )
+    assert bare_resp.status_code == 403

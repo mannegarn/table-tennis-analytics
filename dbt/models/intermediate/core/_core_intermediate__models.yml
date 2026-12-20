@@ -91,7 +91,7 @@ models:
       - name: own_ittf_id
         description: Direct per-row WTT/ITTF match before cross-league anchor inheritance (nullable).
       - name: own_is_wtt_blocked
-        description: True when this row itself has target_ittf_id = 'NONE' in seeds.player_identity_overrides.
+        description: True when this row itself has target_ittf_id = 'NONE' in seeds.player_identity_overrides, or a manual target_ittf_id not in wtt__dim_players yet (waiting for fetch).
         data_tests:
           - not_null
       - name: anchor_source_system
@@ -125,7 +125,7 @@ models:
         data_tests:
           - not_null
       - name: is_wtt_blocked
-        description: True when this player or any member of their cross-league cluster has target_ittf_id = 'NONE' in seeds.player_identity_overrides (blocks WTT auto-matching and WTT candidate warnings only).
+        description: True when this player or any member of their cross-league cluster has target_ittf_id = 'NONE' in seeds.player_identity_overrides, or a manual target_ittf_id still waiting for fetch (blocks WTT auto-matching and WTT candidate warnings only).
         data_tests:
           - not_null
       - name: is_cross_league_blocked

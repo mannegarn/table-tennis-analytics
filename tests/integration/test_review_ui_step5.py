@@ -436,8 +436,8 @@ def test_step5_identity_saves_edit_undo_redo_and_pending_queue(
     )
     assert r_manual.status_code == 303
     r_manual_page = client.get(r_manual.headers["location"])
-    assert "queued automatically for your next" in r_manual_page.text
-    assert "Unfetched" in r_manual_page.text
+    assert "the player stays unlinked until your next" in r_manual_page.text
+    assert "Waiting for fetch" in r_manual_page.text
     assert "make refresh-all" in r_manual_page.text
 
     # Confirm unfetched numeric target_ittf_id is queued in player_details_pending!

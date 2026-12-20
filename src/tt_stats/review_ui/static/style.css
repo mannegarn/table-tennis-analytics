@@ -267,6 +267,47 @@ code {
   color: var(--warn-ink);
 }
 
+.freshness-bar.is-failed {
+  background: var(--red-bg);
+  border-color: var(--red-ink);
+  color: var(--red-ink);
+}
+
+.freshness-bar.is-failed a,
+.build-bad-id a {
+  color: inherit;
+  font-weight: 600;
+}
+
+.build-failures {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.build-failures code,
+.build-bad-id code {
+  overflow-wrap: anywhere;
+}
+
+.build-bad-id {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--red-ink);
+}
+
+.build-bad-id .pill {
+  margin-right: 6px;
+}
+
+.freshness-sources .pill {
+  white-space: normal;
+}
+
 .freshness-main {
   display: flex;
   align-items: center;
@@ -542,6 +583,12 @@ code {
   background: var(--warn-bg);
   border: 1px solid var(--warn-line);
   color: var(--warn-ink);
+}
+
+.notice-bad {
+  background: var(--red-bg);
+  border: 1px solid var(--red-ink);
+  color: var(--red-ink);
 }
 
 .notice-muted {

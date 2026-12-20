@@ -332,7 +332,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 manifest_path=cfg.manifest_path,
                 run_results_path=cfg.run_results_path,
                 built_at_utc=freshness.built_at_utc,
-                unfetched_wtt_ids=frozenset(freshness.unfetched_manual_wtt_ids),
+                unfetched_wtt_ids=freshness.flagged_manual_wtt_ids,
             )
             brands = fetch_sponsor_brand_suggestions(conn)
         ctx = {
@@ -367,7 +367,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 built_at_utc=freshness.built_at_utc,
                 last_run_was_partial=freshness.last_run_was_partial,
                 uncovered_sources=uncovered,
-                unfetched_wtt_ids=frozenset(freshness.unfetched_manual_wtt_ids),
+                unfetched_wtt_ids=freshness.flagged_manual_wtt_ids,
                 table=table,
                 status=status,
                 query=query,
@@ -440,7 +440,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 query=query,
                 source=source,
                 unmatched_only=unmatched_only,
-                unfetched_wtt_ids=frozenset(freshness.unfetched_manual_wtt_ids),
+                unfetched_wtt_ids=freshness.flagged_manual_wtt_ids,
             )
             brands = fetch_sponsor_brand_suggestions(conn) if scope == "events" else ()
         ctx = {

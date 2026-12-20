@@ -92,8 +92,10 @@
           </td>
           <td class="cell-wrap">
             <div>{{ row.value_summary }}</div>
-            {% if row.unfetched_wtt_id %}
-            <span class="pill pill-info">Unfetched · queued for make refresh-all</span>
+            {% if row.unfetched_wtt_id in freshness.bad_manual_wtt_id_set %}
+            <span class="pill pill-bad">Wrong ITTF ID · WTT has no such player</span>
+            {% elif row.unfetched_wtt_id %}
+            <span class="pill pill-info">Waiting for fetch · make refresh-all</span>
             {% endif %}
           </td>
           <td class="cell-muted cell-wrap">{{ row.note or '-' }}</td>

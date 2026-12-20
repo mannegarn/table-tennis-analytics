@@ -773,8 +773,8 @@ def validate_identity_candidate(
             if allow_unfetched_wtt_id:
                 unfetched_wtt_id = tgt_ittf
                 warnings.append(
-                    f"WTT ID {tgt_ittf} is not fetched yet; it is queued "
-                    "automatically for your next `make refresh-all`."
+                    f"WTT ID {tgt_ittf} is not fetched yet. The player stays "
+                    "unlinked until your next `make refresh-all` fetches it."
                 )
             else:
                 errors.append(
@@ -1272,7 +1272,8 @@ def save_identity_action(
     elif validation.unfetched_wtt_id:
         msg = (
             f"Saved {src_sys}:{src_id} -> WTT {validation.unfetched_wtt_id} "
-            "(unfetched; queued automatically for your next `make refresh-all`)."
+            "(waiting for fetch; the player stays unlinked until your next "
+            "`make refresh-all`)."
         )
         extra_warnings = tuple(
             w for w in validation.warnings if "not fetched yet" not in w
@@ -1496,8 +1497,8 @@ def edit_identity_correction(
     extra_warnings = validation.warnings
     if validation.unfetched_wtt_id:
         msg += (
-            f" (WTT {validation.unfetched_wtt_id} is unfetched; queued for "
-            "`make refresh-all`)."
+            f" (WTT {validation.unfetched_wtt_id} is waiting for fetch; the player "
+            "stays unlinked until your next `make refresh-all`)."
         )
         extra_warnings = tuple(
             w for w in validation.warnings if "not fetched yet" not in w
@@ -1763,7 +1764,10 @@ def redo_step5_correction(
 
     msg = f"Reactivated {tbl} #{correction_id} ({res.row_key})."
     if unfetched:
-        msg += f" WTT {unfetched} is queued for your next `make refresh-all`."
+        msg += (
+            f" WTT {unfetched} is waiting for fetch; the player stays unlinked "
+            "until your next `make refresh-all`."
+        )
     return IdentityActionResult(
         ok=True,
         kind="warn" if (unfetched or warnings) else "ok",
