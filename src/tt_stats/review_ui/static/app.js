@@ -37,6 +37,130 @@
 
   applyTheme(resolveInitialTheme());
 
+  // After a failed save the server sends back what was typed (#form-restore,
+  // from server memory only). Put it back into the same form, open that form,
+  // and scroll to it, so nothing has to be typed again.
+  function pathOf(url) {
+    try {
+      return new URL(url, window.location.href).pathname;
+    } catch (_err) {
+      return "";
+    }
+  }
+
+  function namedFields(form) {
+    return Array.prototype.filter.call(form.elements, function (el) {
+      return (
+        el.name &&
+        el.name !== "_csrf" &&
+        el.name !== "next" &&
+        el.tagName !== "BUTTON" &&
+        el.type !== "submit"
+      );
+    });
+  }
+
+  function restoreFailedForm() {
+    const box = document.getElementById("form-restore");
+    if (!box) {
+      return;
+    }
+    const action = box.getAttribute("data-action") || "";
+    const sent = {};
+    box.querySelectorAll("input[data-name]").forEach(function (inp) {
+      const name = inp.getAttribute("data-name") || "";
+      (sent[name] = sent[name] || []).push(inp.value);
+    });
+    box.remove();
+
+    function postsToAction(form) {
+      if (pathOf(form.getAttribute("action") || "") === action) {
+        return true;
+      }
+      return Array.prototype.some.call(
+        form.querySelectorAll("[formaction]"),
+        function (btn) {
+          return pathOf(btn.getAttribute("formaction") || "") === action;
+        }
+      );
+    }
+
+    // The row's hidden IDs must match what was sent. The server leaves out
+    // date-like values, so a hidden field it did not send back is skipped,
+    // but at least one hidden ID has to match.
+    function sameRow(form) {
+      let matched = 0;
+      const ok = namedFields(form).every(function (el) {
+        if (el.type !== "hidden") {
+          return true;
+        }
+        const vals = sent[el.name];
+        if (vals === undefined) {
+          return true;
+        }
+        if (vals.indexOf(el.value) === -1) {
+          return false;
+        }
+        matched += 1;
+        return true;
+      });
+      return ok && matched > 0;
+    }
+
+    const matches = Array.prototype.filter.call(
+      document.querySelectorAll('form[method="post"]'),
+      function (form) {
+        return postsToAction(form) && sameRow(form);
+      }
+    );
+    if (matches.length !== 1) {
+      // Not found, or not sure which form: leave the page as it is.
+      return;
+    }
+    const form = matches[0];
+
+    const used = {};
+    namedFields(form).forEach(function (el) {
+      if (el.type === "hidden") {
+        return;
+      }
+      const vals = sent[el.name] || [];
+      if (el.type === "checkbox" || el.type === "radio") {
+        el.checked = vals.indexOf(el.value) !== -1;
+        return;
+      }
+      const i = used[el.name] || 0;
+      used[el.name] = i + 1;
+      if (i < vals.length) {
+        el.value = vals[i];
+      }
+    });
+
+    let details = form.closest("details");
+    while (details) {
+      details.open = true;
+      details = details.parentElement
+        ? details.parentElement.closest("details")
+        : null;
+    }
+
+    form.classList.add("has-error");
+    const flashText = document.querySelector(".flash-banner .flash-message");
+    if (flashText) {
+      const note = document.createElement("p");
+      note.className = "form-error-msg";
+      note.textContent = "Not saved: " + flashText.textContent;
+      form.insertBefore(note, form.firstChild);
+    }
+    form.scrollIntoView({ block: "center" });
+    const first = namedFields(form).find(function (el) {
+      return el.type !== "hidden" && !el.disabled;
+    });
+    if (first) {
+      first.focus({ preventScroll: true });
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     const toggleBtn = document.getElementById("theme-toggle");
     if (toggleBtn) {
@@ -52,6 +176,8 @@
         }
       });
     }
+
+    restoreFailedForm();
 
     // Saving state: a save can take a second, so show it and block a second
     // click (no double save). Buttons are not disabled, because a disabled

@@ -940,3 +940,95 @@ def test_step7_blind_privacy_review_regressions(
         assert guarded_dob not in str(cl["b"] or "")
         assert guarded_dob not in str(cl["a"] or "")
         assert guarded_dob not in str(cl["n"] or "")
+
+
+@pytest.mark.usefixtures("_step7_schemas")
+def test_failed_save_sends_typed_values_back_once_but_never_a_dob(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A failed save keeps what was typed for the next page, except dates."""
+    caplog.set_level(logging.DEBUG)
+    built_at = datetime.now(UTC) - timedelta(minutes=10)
+    _seed_step7_warehouse(db_connection, built_at=built_at)
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps({"nodes": {}}), encoding="utf-8")
+    run_results_path = tmp_path / "run_results.json"
+    run_results_path.write_text(
+        json.dumps({"metadata": {"generated_at": built_at.isoformat()}, "results": []}),
+        encoding="utf-8",
+    )
+    client, sec = _make_client(
+        db_connection,
+        manifest_path=manifest_path,
+        run_results_path=run_results_path,
+        snapshot_path=tmp_path / "snapshot.json",
+    )
+    typed_dob = "1998-05-17"
+
+    # Rejected (bad hand): note and hand come back, the DOB does not.
+    r_bad = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "ittf_id": "210921",
+            "hand": "Ambidextrous",
+            "style": "Attacker",
+            "dob": typed_dob,
+            "note": "Seen on federation site",
+            "next": "/?section=profiles",
+        },
+    )
+    assert r_bad.status_code == 303
+    assert typed_dob not in r_bad.headers["location"]
+    page = client.get(r_bad.headers["location"]).text
+    assert "Invalid hand" in page
+    assert 'id="form-restore"' in page
+    assert 'data-action="/actions/profile/save"' in page
+    assert 'data-name="note" value="Seen on federation site"' in page
+    assert 'data-name="hand" value="Ambidextrous"' in page
+    assert 'data-name="ittf_id" value="210921"' in page
+    assert 'data-name="dob"' not in page
+    assert 'data-name="_csrf"' not in page
+    assert 'data-name="next"' not in page
+    assert typed_dob not in page
+
+    # The values are used once: a reload no longer has them.
+    assert 'id="form-restore"' not in client.get(r_bad.headers["location"]).text
+
+    # A date typed into a note is not sent back either.
+    r_note_date = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "ittf_id": "210921",
+            "hand": "Ambidextrous",
+            "note": "born 17/05/1998",
+            "next": "/?section=profiles",
+        },
+    )
+    page_note = client.get(r_note_date.headers["location"]).text
+    assert 'data-name="hand" value="Ambidextrous"' in page_note
+    assert "17/05/1998" not in page_note
+
+    # A good save sends nothing back.
+    r_ok = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "ittf_id": "210921",
+            "hand": "Left",
+            "note": "Seen on federation site",
+            "next": "/?section=profiles",
+        },
+    )
+    page_ok = client.get(r_ok.headers["location"]).text
+    assert "Saved profile override" in page_ok
+    assert 'id="form-restore"' not in page_ok
+
+    assert typed_dob not in caplog.text
+    assert "17/05/1998" not in caplog.text

@@ -149,6 +149,14 @@
       {% endfor %}
       <div class="flash-banner flash-{{ flash.kind }}" role="status" aria-live="polite">
         <div class="flash-message">{{ flash.message }}</div>
+        {% if flash.restore_fields %}
+        {# What was typed into the failed form. app.js puts it back. #}
+        <div id="form-restore" hidden data-action="{{ flash.restore_action }}">
+          {% for name, value in flash.restore_fields %}
+          <input type="hidden" data-name="{{ name }}" value="{{ value }}">
+          {% endfor %}
+        </div>
+        {% endif %}
         {% if extra_warnings %}
         <ul class="flash-warnings">
           {% for w in extra_warnings %}

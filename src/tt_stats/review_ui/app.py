@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 import threading
 from collections import OrderedDict
@@ -75,6 +76,7 @@ from tt_stats.review_ui.profile_actions import (
     save_player_profile_action,
 )
 from tt_stats.review_ui.security import (
+    CSRF_FORM_FIELD,
     SECURITY_HEADERS,
     LocalSecurityMiddleware,
     SecurityConfig,
@@ -98,6 +100,10 @@ class FlashMessage:
     kind: str  # "ok" | "warn" | "err"
     message: str
     warnings: tuple[str, ...] = ()
+    # After a failed save: the form's action path and what was typed, so the
+    # page can put the values back into the same form (see app.js).
+    restore_action: str = ""
+    restore_fields: tuple[tuple[str, str], ...] = ()
 
 
 class _FlashStore:
@@ -217,6 +223,34 @@ def _form_str(form: Any, key: str) -> str:
     return val if isinstance(val, str) else ""
 
 
+_RESTORE_SKIP_FIELDS = frozenset({CSRF_FORM_FIELD, "next", "dob"})
+_RESTORE_MAX_FIELDS = 60
+_RESTORE_MAX_CHARS = 4000
+# Any date-like text, e.g. 1998-05-17 or 17/05/1998 (also inside a note).
+_DATE_LIKE_RE = re.compile(r"\d{1,4}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{1,4}")
+
+
+def _form_restore_fields(form: Any) -> tuple[tuple[str, str], ...]:
+    """Return what was typed into a failed form, to put back on the next page.
+
+    The values live only in the in-memory flash store (one use) and in the
+    no-store HTML of the next page. They are never logged, never put in a URL,
+    and never written to browser storage. A rejected birth date must never be
+    shown back, so ``dob`` and any value that looks like a date are left out:
+    those few fields have to be typed again.
+    """
+    fields: list[tuple[str, str]] = []
+    for key, val in form.multi_items():
+        if not isinstance(key, str) or not isinstance(val, str):
+            continue
+        if key in _RESTORE_SKIP_FIELDS or _DATE_LIKE_RE.search(val):
+            continue
+        fields.append((key[:100], val[:_RESTORE_MAX_CHARS]))
+        if len(fields) >= _RESTORE_MAX_FIELDS:
+            break
+    return tuple(fields)
+
+
 def _build_templates() -> Jinja2Templates:
     env = jinja2.Environment(
         loader=jinja2.FileSystemLoader(str(TEMPLATES_DIR)),
@@ -299,12 +333,18 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
     def _redirect_with_result(
         result: IdentityActionResult,
         target: str,
+        request: Request | None = None,
+        form: Any = None,
     ) -> RedirectResponse:
+        # Only a failed save brings its typed values back; a good save clears them.
+        keep_input = not result.ok and request is not None and form is not None
         nonce = flashes.put(
             FlashMessage(
                 kind=result.kind,
                 message=result.message,
                 warnings=result.warnings,
+                restore_action=request.url.path if keep_input and request else "",
+                restore_fields=_form_restore_fields(form) if keep_input else (),
             )
         )
         return RedirectResponse(
@@ -480,7 +520,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def action_identity_edit(request: Request) -> Response:
         form = await request.form()
@@ -507,7 +547,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def action_dismissal_edit(request: Request) -> Response:
         form = await request.form()
@@ -531,7 +571,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def action_sponsor_save(request: Request) -> Response:
         form = await request.form()
@@ -550,7 +590,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def action_sponsor_edit(request: Request) -> Response:
         form = await request.form()
@@ -577,7 +617,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def action_league_score_save(request: Request) -> Response:
         form = await request.form()
@@ -601,7 +641,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def action_league_score_edit(request: Request) -> Response:
         form = await request.form()
@@ -630,7 +670,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def action_wtt_score_save(request: Request) -> Response:
         form = await request.form()
@@ -649,7 +689,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def action_wtt_score_edit(request: Request) -> Response:
         form = await request.form()
@@ -675,7 +715,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def action_format_save(request: Request) -> Response:
         form = await request.form()
@@ -698,7 +738,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def action_format_edit(request: Request) -> Response:
         form = await request.form()
@@ -728,7 +768,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def action_score_dismiss(request: Request) -> Response:
         form = await request.form()
@@ -748,7 +788,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def action_profile_save(request: Request) -> Response:
         form = await request.form()
@@ -770,7 +810,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def action_profile_edit(request: Request) -> Response:
         form = await request.form()
@@ -798,7 +838,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def action_correction_undo(request: Request) -> Response:
         form = await request.form()
@@ -823,7 +863,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def action_correction_redo(request: Request) -> Response:
         form = await request.form()
@@ -850,7 +890,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 )
 
         result = await run_in_threadpool(_work)
-        return _redirect_with_result(result, target)
+        return _redirect_with_result(result, target, request, form)
 
     async def server_error(request: Request, exc: Exception) -> Response:
         logger.error(

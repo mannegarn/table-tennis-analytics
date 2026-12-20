@@ -820,6 +820,19 @@ code {
   color: var(--red-ink);
 }
 
+/* Set by app.js on the form whose save failed. */
+form.has-error {
+  outline: 2px solid var(--red);
+  outline-offset: 3px;
+}
+
+.form-error-msg {
+  margin: 0 0 4px;
+  color: var(--red-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 /* Set by app.js while a save is on its way. */
 .btn.is-busy {
   opacity: 0.65;
