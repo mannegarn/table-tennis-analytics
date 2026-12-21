@@ -22,7 +22,19 @@ from tt_stats.corrections import (
     save_correction,
     sync_profile_override_keys,
 )
-from tt_stats.review_ui import ReviewUIConfig, SecurityConfig, create_app
+from tt_stats.corrections.repository import revert_correction
+from tt_stats.corrections.schema import CorrectionError
+from tt_stats.review_ui import (
+    ReviewUIConfig,
+    SecurityConfig,
+    create_app,
+    profile_actions,
+)
+from tt_stats.review_ui.profile_actions import (
+    MAX_PROFILE_BATCH_ROWS,
+    ProfileBatchRow,
+    save_player_profiles_batch,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -557,7 +569,11 @@ def test_step7_csrf_origin_open_redirect_and_missing_marts_fail_closed(
         snapshot_path=snap,
     )
 
-    for path in ("/actions/profile/save", "/actions/profile/edit"):
+    for path in (
+        "/actions/profile/save",
+        "/actions/profile/save-all",
+        "/actions/profile/edit",
+    ):
         no_csrf = client.post(
             path,
             data={"next": "/"},
@@ -1143,3 +1159,254 @@ def test_player_details_filters_and_counts_only_rated_players(
     bad = client.get("/?section=profiles&profile=%27%3B--").text
     assert "Max Mustermann" in bad
     assert "Wang Chuqin" in bad
+
+
+@pytest.mark.usefixtures("_step7_schemas")
+def test_save_all_rolls_back_every_row_when_a_write_fails(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If the 2nd row's write fails, the 1st row is rolled back too."""
+    _seed_step7_warehouse(db_connection, built_at=datetime.now(UTC))
+    snap = tmp_path / "snapshot.json"
+    real_save = profile_actions.save_correction
+    calls = {"n": 0}
+
+    def _fail_second(*args: Any, **kwargs: Any) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise CorrectionError("simulated write failure")
+        return real_save(*args, **kwargs)
+
+    monkeypatch.setattr(profile_actions, "save_correction", _fail_second)
+    rows = [
+        ProfileBatchRow(label="Wang Chuqin", ittf_id="210921", style="Attacker"),
+        ProfileBatchRow(
+            label="Max Mustermann",
+            source_system="ttbl",
+            source_player_id="ttbl-anchor-1",
+            hand="Right",
+        ),
+    ]
+    result, changed = save_player_profiles_batch(
+        db_connection, rows, snapshot_path=snap
+    )
+    assert not result.ok
+    assert result.message.startswith("Nothing was saved.")
+    assert changed == (0, 1)
+    assert calls["n"] == 2
+    assert _active_profiles(db_connection) == []
+    assert not snap.exists()
+
+    # A fix that was undone meanwhile, or does not exist, is refused.
+    monkeypatch.setattr(profile_actions, "save_correction", real_save)
+    ok, _ = save_player_profiles_batch(db_connection, rows[:1], snapshot_path=snap)
+    assert ok.ok
+    wang = _active_profiles(db_connection)[0]
+    revert_correction(
+        db_connection, "player_profile", wang["correction_id"], auto_export=False
+    )
+    stale, _ = save_player_profiles_batch(
+        db_connection,
+        [
+            ProfileBatchRow(
+                label="Wang Chuqin",
+                correction_id=wang["correction_id"],
+                style="Defender",
+            ),
+            ProfileBatchRow(label="Ghost", correction_id=987654, hand="Left"),
+        ],
+        snapshot_path=snap,
+    )
+    assert not stale.ok
+    assert "Wang Chuqin: fix #" in stale.message
+    assert "was undone meanwhile" in stale.message
+    assert "Ghost: fix #987654 was not found." in stale.message
+    assert _active_profiles(db_connection) == []
+
+
+def _active_profiles(conn: Connection[Any]) -> list[dict[str, Any]]:
+    return list(list_corrections(conn, "player_profile", status="active"))
+
+
+@pytest.mark.usefixtures("_step7_schemas")
+def test_save_all_saves_changed_rows_together_or_none(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """One Save all button: every changed row is saved, or none is."""
+    caplog.set_level(logging.DEBUG)
+    built_at = datetime.now(UTC) - timedelta(minutes=10)
+    _seed_step7_warehouse(db_connection, built_at=built_at)
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps({"nodes": {}}), encoding="utf-8")
+    snap = tmp_path / "snapshot.json"
+    client, sec = _make_client(
+        db_connection,
+        manifest_path=manifest_path,
+        run_results_path=tmp_path / "run_results.json",
+        snapshot_path=snap,
+    )
+
+    # The page has one Save all form; row fields join it, no row Save buttons.
+    page = client.get("/?section=profiles").text
+    assert page.count('id="profiles-save-all"') == 1
+    assert 'action="/actions/profile/save-all"' in page
+    assert 'form="profiles-save-all" name="p0-hand"' in page
+    assert "Save details" not in page
+    assert 'action="/actions/profile/save"' not in page
+
+    # 1. Nothing changed: nothing is saved.
+    r_none = _post(
+        client,
+        sec,
+        "/actions/profile/save-all",
+        {
+            "p0-name": "Wang Chuqin",
+            "p0-ittf_id": "210921",
+            "next": "/?section=profiles",
+        },
+    )
+    assert "No changes to save." in client.get(r_none.headers["location"]).text
+    assert _active_profiles(db_connection) == []
+
+    # 2. One good row and one bad row: NOTHING is saved, both rows are named
+    #    only if bad, and only the changed rows come back (never the DOB).
+    typed_dob = "1998-05-17"
+    r_bad = _post(
+        client,
+        sec,
+        "/actions/profile/save-all",
+        {
+            "p0-name": "Wang Chuqin",
+            "p0-ittf_id": "210921",
+            "p0-style": "Attacker",
+            "p0-dob": typed_dob,
+            "p1-name": "Max Mustermann",
+            "p1-source_system": "ttbl",
+            "p1-source_player_id": "ttbl-anchor-1",
+            "p1-hand": "Ambidextrous",
+            "p1-note": "club website",
+            "p2-name": "Untouched Row",
+            "p2-ittf_id": "111111",
+            "next": "/?section=profiles",
+        },
+    )
+    assert r_bad.status_code == 303
+    assert typed_dob not in r_bad.headers["location"]
+    bad_page = client.get(r_bad.headers["location"]).text
+    assert "Nothing was saved." in bad_page
+    assert "Max Mustermann: Invalid hand" in bad_page
+    assert 'class="save-bar is-error"' in bad_page
+    assert 'data-action="/actions/profile/save-all"' in bad_page
+    assert 'data-name="p1-hand" value="Ambidextrous"' in bad_page
+    assert 'data-name="p0-style" value="Attacker"' in bad_page
+    assert 'data-name="p2-ittf_id"' not in bad_page  # unchanged row
+    assert 'data-name="p0-dob"' not in bad_page
+    assert typed_dob not in bad_page
+    assert _active_profiles(db_connection) == []
+
+    # 3. Two good rows: both saved in one go, one History entry each,
+    #    one backup written, and a green bar naming both players.
+    r_ok = _post(
+        client,
+        sec,
+        "/actions/profile/save-all",
+        {
+            "p0-name": "Wang Chuqin",
+            "p0-ittf_id": "210921",
+            "p0-style": "Attacker",
+            "p0-dob": typed_dob,
+            "p1-name": "Max Mustermann",
+            "p1-source_system": "ttbl",
+            "p1-source_player_id": "ttbl-anchor-1",
+            "p1-hand": "Right",
+            "p2-name": "Untouched Row",
+            "p2-ittf_id": "111111",
+            "next": "/?section=profiles",
+        },
+    )
+    ok_page = client.get(r_ok.headers["location"]).text
+    assert "Saved details for 2 players: Wang Chuqin, Max Mustermann." in ok_page
+    assert 'class="save-bar is-saved"' in ok_page
+    assert typed_dob not in r_ok.headers["location"]
+    active = _active_profiles(db_connection)
+    assert {(r["ittf_id"], r["source_player_id"]) for r in active} == {
+        ("210921", None),
+        (None, "ttbl-anchor-1"),
+    }
+    inserts = db_connection.execute(
+        "SELECT count(*) AS n FROM corrections.change_log "
+        "WHERE table_name = 'player_profile' AND action = 'insert';"
+    ).fetchone()
+    assert inserts is not None
+    assert inserts["n"] == 2
+    assert snap.exists()
+
+    # 4. Edit rows: a row that matches its saved fix is skipped; a changed
+    #    one is updated (Edited in History). Two rows for one player fail.
+    wang = next(r for r in active if r["ittf_id"] == "210921")
+    max_ = next(r for r in active if r["source_player_id"] == "ttbl-anchor-1")
+    r_edit = _post(
+        client,
+        sec,
+        "/actions/profile/save-all",
+        {
+            "p0-name": "Wang Chuqin",
+            "p0-correction_id": str(wang["correction_id"]),
+            "p0-style": "Defender",
+            "p0-dob": typed_dob,
+            "p1-name": "Max Mustermann",
+            "p1-correction_id": str(max_["correction_id"]),
+            "p1-hand": "Right",
+            "next": "/?section=profiles",
+        },
+    )
+    edit_page = client.get(r_edit.headers["location"]).text
+    assert "Saved details for 1 player: Wang Chuqin." in edit_page
+    styles = {r["ittf_id"]: r["style"] for r in _active_profiles(db_connection)}
+    assert styles["210921"] == "Defender"
+
+    r_dup = _post(
+        client,
+        sec,
+        "/actions/profile/save-all",
+        {
+            "p0-name": "Linked Star",
+            "p0-ittf_id": "111111",
+            "p0-hand": "Left",
+            "p1-name": "Linked Star again",
+            "p1-ittf_id": "111111",
+            "p1-hand": "Right",
+            "next": "/?section=profiles",
+        },
+    )
+    dup_page = client.get(r_dup.headers["location"]).text
+    assert "Nothing was saved." in dup_page
+    assert "the same player as Linked Star" in dup_page
+    assert "111111" not in {r["ittf_id"] for r in _active_profiles(db_connection)}
+
+    # A forged fix number is refused, never treated as a new row.
+    r_forged = _post(
+        client,
+        sec,
+        "/actions/profile/save-all",
+        {"p0-name": "X", "p0-correction_id": "abc", "p0-hand": "Left", "next": "/"},
+    )
+    assert "invalid fix number" in client.get(r_forged.headers["location"]).text
+
+    # Too many rows (only a forged request) is refused, not cut short.
+    many = {f"p{i}-ittf_id": str(100000 + i) for i in range(MAX_PROFILE_BATCH_ROWS + 1)}
+    r_many = _post(client, sec, "/actions/profile/save-all", {**many, "next": "/"})
+    assert "at most 100 players" in client.get(r_many.headers["location"]).text
+
+    # Birth dates never reach the logs or the change log text.
+    assert typed_dob not in caplog.text
+    for cl in db_connection.execute(
+        "SELECT before_row::text AS b, after_row::text AS a "
+        "FROM corrections.change_log;"
+    ).fetchall():
+        assert typed_dob not in str(cl["b"] or "")
+        assert typed_dob not in str(cl["a"] or "")

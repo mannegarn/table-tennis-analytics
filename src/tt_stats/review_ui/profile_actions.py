@@ -12,7 +12,8 @@ in flash messages or validation errors, and NEVER placed in URLs or
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,7 @@ from tt_stats.corrections.repository import (
     save_correction,
 )
 from tt_stats.corrections.schema import DEFAULT_SNAPSHOT_PATH, CorrectionError
+from tt_stats.corrections.snapshot import export_snapshot
 from tt_stats.review_ui.data import _regclass_exists, table_label
 from tt_stats.review_ui.identity_actions import (
     ITTF_ID_RE,
@@ -574,6 +576,205 @@ def save_player_profile_action(
         table_name="player_profile",
         correction_id=saved.correction_id,
         changed=True,
+    )
+
+
+# Save all on Player details: the page lists at most 50 players.
+MAX_PROFILE_BATCH_ROWS = 100
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileBatchRow:
+    """One Player details row sent by the Save all form.
+
+    ``correction_id`` is set when the row edits a saved fix; otherwise the
+    row adds a new fix keyed by ``ittf_id`` or ``source_system`` plus
+    ``source_player_id``. ``label`` is the player name, for messages only.
+    """
+
+    label: str = ""
+    correction_id: int | None = None
+    bad_correction_id: bool = False
+    ittf_id: str = ""
+    source_system: str = ""
+    source_player_id: str = ""
+    dob: str = ""
+    hand: str = ""
+    grip: str = ""
+    style: str = ""
+    note: str = ""
+
+
+def _row_matches_saved_fix(existing: Mapping[str, Any], row: ProfileBatchRow) -> bool:
+    """True when the row shows exactly what the saved fix already holds."""
+    dob_val, dob_err = parse_dob_strict(row.dob)
+    if dob_err:
+        return False
+    return (
+        (_clean(existing.get("hand")) or None) == (_clean(row.hand) or None)
+        and (_clean(existing.get("grip")) or None) == (_clean(row.grip) or None)
+        and (_clean(existing.get("style")) or None) == (_clean(row.style) or None)
+        and (_clean(existing.get("note")) or None) == (_clean(row.note) or None)
+        and existing.get("dob") == dob_val
+    )
+
+
+def save_player_profiles_batch(
+    conn: Connection[Any],
+    rows: Sequence[ProfileBatchRow],
+    *,
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> tuple[IdentityActionResult, tuple[int, ...]]:
+    """Save every changed Player details row, all or nothing.
+
+    Unchanged rows are skipped: a new row with nothing filled in, or an edit
+    row that matches its saved fix. Every changed row is checked first, each
+    check in its own read-only transaction. Only if all pass are they written
+    in one transaction (one History entry per row, as a single save makes),
+    and the backup file is written once after the commit.
+
+    Returns the result and the positions in ``rows`` that counted as changed,
+    so a failed save can put back only what was typed there. Messages never
+    contain a birth date.
+    """
+    if len(rows) > MAX_PROFILE_BATCH_ROWS:
+        return (
+            IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=f"Nothing was saved: at most {MAX_PROFILE_BATCH_ROWS} "
+                "players per save.",
+            ),
+            (),
+        )
+
+    changed: list[int] = []
+    errors: list[str] = []
+    payloads: list[tuple[int, dict[str, Any]]] = []
+
+    for i, row in enumerate(rows):
+        label = _clean(row.label)[:80] or f"Row {i + 1}"
+        if row.bad_correction_id:
+            changed.append(i)
+            errors.append(f"{label}: invalid fix number.")
+            continue
+        if row.correction_id is None:
+            if not any(
+                _clean(v) for v in (row.hand, row.grip, row.style, row.dob, row.note)
+            ):
+                continue
+            changed.append(i)
+            payload, errs = _validate_player_profile_payload(
+                conn,
+                ittf_id_raw=row.ittf_id,
+                source_system_raw=row.source_system,
+                source_player_id_raw=row.source_player_id,
+                dob_raw=row.dob,
+                hand_raw=row.hand,
+                grip_raw=row.grip,
+                style_raw=row.style,
+                note_raw=row.note,
+                require_canonical_key=True,
+                allow_same_key_replace=False,
+            )
+        else:
+            existing = get_correction(conn, "player_profile", row.correction_id)
+            if existing is not None and _row_matches_saved_fix(existing, row):
+                continue
+            changed.append(i)
+            if existing is None:
+                errors.append(f"{label}: fix #{row.correction_id} was not found.")
+                continue
+            if existing.get("status") != "active":
+                errors.append(
+                    f"{label}: fix #{row.correction_id} was undone meanwhile. "
+                    "Reload the page."
+                )
+                continue
+            payload, errs = _validate_player_profile_payload(
+                conn,
+                ittf_id_raw=existing.get("ittf_id"),
+                source_system_raw=existing.get("source_system"),
+                source_player_id_raw=existing.get("source_player_id"),
+                dob_raw=row.dob,
+                hand_raw=row.hand,
+                grip_raw=row.grip,
+                style_raw=row.style,
+                note_raw=row.note,
+                require_canonical_key=False,
+                allow_same_key_replace=True,
+                exclude_correction_id=row.correction_id,
+            )
+        if errs or payload is None:
+            errors.append(f"{label}: {' '.join(errs) or 'not valid.'}")
+            continue
+        payloads.append((i, payload))
+
+    if not changed:
+        return (
+            IdentityActionResult(ok=True, kind="ok", message="No changes to save."),
+            (),
+        )
+
+    # Two rows for the same player would overwrite each other.
+    seen: dict[ProfileKey, int] = {}
+    for i, payload in payloads:
+        key = _row_profile_key(payload)
+        if key in seen:
+            errors.append(
+                f"{_clean(rows[i].label) or f'Row {i + 1}'}: the same player as "
+                f"{_clean(rows[seen[key]].label) or f'row {seen[key] + 1}'}."
+            )
+        seen.setdefault(key, i)
+
+    if errors:
+        return (
+            IdentityActionResult(
+                ok=False,
+                kind="err",
+                message="Nothing was saved. Fix these, then save again: "
+                + " | ".join(errors),
+            ),
+            tuple(changed),
+        )
+
+    saved_labels: list[str] = []
+    try:
+        with conn.transaction():
+            for i, payload in payloads:
+                res = save_correction(
+                    conn, "player_profile", payload, auto_export=False
+                )
+                if res.changed:
+                    saved_labels.append(
+                        _clean(rows[i].label)
+                        or _format_profile_key(_row_profile_key(payload))
+                    )
+    except CorrectionError as exc:
+        return (
+            IdentityActionResult(
+                ok=False, kind="err", message=f"Nothing was saved. {exc}"
+            ),
+            tuple(changed),
+        )
+
+    if not saved_labels:
+        return (
+            IdentityActionResult(ok=True, kind="ok", message="No changes to save."),
+            (),
+        )
+    export_snapshot(conn, snapshot_path=snapshot_path)
+    count = len(saved_labels)
+    noun = "player" if count == 1 else "players"
+    return (
+        IdentityActionResult(
+            ok=True,
+            kind="ok",
+            message=f"Saved details for {count} {noun}: {', '.join(saved_labels)}.",
+            table_name="player_profile",
+            changed=True,
+        ),
+        (),
     )
 
 

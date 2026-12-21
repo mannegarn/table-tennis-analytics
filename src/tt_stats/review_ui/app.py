@@ -72,11 +72,14 @@ from tt_stats.review_ui.match_sponsor_actions import (
     undo_correction_action,
 )
 from tt_stats.review_ui.profile_actions import (
+    MAX_PROFILE_BATCH_ROWS,
     VALID_GRIPS,
     VALID_HANDS,
     VALID_STYLES,
+    ProfileBatchRow,
     edit_player_profile_correction,
     save_player_profile_action,
+    save_player_profiles_batch,
 )
 from tt_stats.review_ui.security import (
     CSRF_FORM_FIELD,
@@ -107,6 +110,8 @@ class FlashMessage:
     # page can put the values back into the same form (see app.js).
     restore_action: str = ""
     restore_fields: tuple[tuple[str, str], ...] = ()
+    # The action path that made this message (the Save all bar shows its own).
+    origin: str = ""
 
 
 class _FlashStore:
@@ -233,25 +238,85 @@ _RESTORE_MAX_CHARS = 4000
 _DATE_LIKE_RE = re.compile(r"\d{1,4}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{1,4}")
 
 
-def _form_restore_fields(form: Any) -> tuple[tuple[str, str], ...]:
+def _form_restore_fields(
+    form: Any,
+    *,
+    keep: Callable[[str], bool] | None = None,
+    max_fields: int = _RESTORE_MAX_FIELDS,
+) -> tuple[tuple[str, str], ...]:
     """Return what was typed into a failed form, to put back on the next page.
 
     The values live only in the in-memory flash store (one use) and in the
     no-store HTML of the next page. They are never logged, never put in a URL,
     and never written to browser storage. A rejected birth date must never be
-    shown back, so ``dob`` and any value that looks like a date are left out:
-    those few fields have to be typed again.
+    shown back, so ``dob`` (also a Save all row's ``p3-dob``) and any value
+    that looks like a date are left out: those few fields have to be typed
+    again. ``keep`` limits the fields to some names (Save all: changed rows).
     """
     fields: list[tuple[str, str]] = []
     for key, val in form.multi_items():
         if not isinstance(key, str) or not isinstance(val, str):
             continue
-        if key in _RESTORE_SKIP_FIELDS or _DATE_LIKE_RE.search(val):
+        # An empty p3-dob (a cleared birth date) leaks nothing and is sent
+        # back, so the saved date does not quietly reappear in that row.
+        if (
+            key in _RESTORE_SKIP_FIELDS
+            or (key.endswith("-dob") and val)
+            or _DATE_LIKE_RE.search(val)
+        ):
+            continue
+        if keep is not None and not keep(key):
             continue
         fields.append((key[:100], val[:_RESTORE_MAX_CHARS]))
-        if len(fields) >= _RESTORE_MAX_FIELDS:
+        if len(fields) >= max_fields:
             break
     return tuple(fields)
+
+
+# Save all on Player details: row fields are named p<row>-<field>.
+_BATCH_FIELD_RE = re.compile(
+    r"p(\d{1,3})-(correction_id|ittf_id|source_system|source_player_id|name"
+    r"|dob|hand|grip|style|note)"
+)
+
+
+def _parse_profile_batch(form: Any) -> tuple[list[ProfileBatchRow], list[int]]:
+    """Group the Save all form's p<row>-<field> values into rows.
+
+    Returns the rows in page order and each row's page number, so a failed
+    save can send back only the rows that changed.
+    """
+    raw: dict[int, dict[str, str]] = {}
+    for key, val in form.multi_items():
+        if not isinstance(key, str) or not isinstance(val, str):
+            continue
+        m = _BATCH_FIELD_RE.fullmatch(key)
+        if m is None:
+            continue
+        # At most 1000 rows (3 digits); the batch refuses more than its limit.
+        raw.setdefault(int(m.group(1)), {})[m.group(2)] = val
+    order = sorted(raw)
+    rows: list[ProfileBatchRow] = []
+    for idx in order:
+        f = raw[idx]
+        cid_text = f.get("correction_id", "")
+        cid = _parse_strict_positive_int(cid_text) if cid_text else None
+        rows.append(
+            ProfileBatchRow(
+                label=f.get("name", ""),
+                correction_id=cid,
+                bad_correction_id=bool(cid_text) and cid is None,
+                ittf_id=f.get("ittf_id", ""),
+                source_system=f.get("source_system", ""),
+                source_player_id=f.get("source_player_id", ""),
+                dob=f.get("dob", ""),
+                hand=f.get("hand", ""),
+                grip=f.get("grip", ""),
+                style=f.get("style", ""),
+                note=f.get("note", ""),
+            )
+        )
+    return rows, order
 
 
 def _build_templates() -> Jinja2Templates:
@@ -340,16 +405,20 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
         target: str,
         request: Request | None = None,
         form: Any = None,
+        restore_fields: tuple[tuple[str, str], ...] | None = None,
     ) -> RedirectResponse:
         # Only a failed save brings its typed values back; a good save clears them.
         keep_input = not result.ok and request is not None and form is not None
+        if keep_input and restore_fields is None:
+            restore_fields = _form_restore_fields(form)
         nonce = flashes.put(
             FlashMessage(
                 kind=result.kind,
                 message=result.message,
                 warnings=result.warnings,
                 restore_action=request.url.path if keep_input and request else "",
-                restore_fields=_form_restore_fields(form) if keep_input else (),
+                restore_fields=(restore_fields or ()) if keep_input else (),
+                origin=request.url.path if request is not None else "",
             )
         )
         return RedirectResponse(
@@ -824,6 +893,27 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
         result = await run_in_threadpool(_work)
         return _redirect_with_result(result, target, request, form)
 
+    async def action_profile_save_all(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/")
+        rows, page_numbers = _parse_profile_batch(form)
+
+        def _work() -> tuple[IdentityActionResult, tuple[int, ...]]:
+            with cfg.connection_factory() as conn:
+                return save_player_profiles_batch(
+                    conn, rows, snapshot_path=cfg.snapshot_path
+                )
+
+        result, changed = await run_in_threadpool(_work)
+        # A failed save sends back only what was typed in the changed rows.
+        changed_prefixes = tuple(f"p{page_numbers[i]}-" for i in changed)
+        restore = _form_restore_fields(
+            form,
+            keep=lambda key: key.startswith(changed_prefixes),
+            max_fields=8 * MAX_PROFILE_BATCH_ROWS,
+        )
+        return _redirect_with_result(result, target, request, form, restore)
+
     async def action_profile_edit(request: Request) -> Response:
         form = await request.form()
         target = _safe_redirect_path(_form_str(form, "next"), fallback="/done")
@@ -1006,6 +1096,12 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
             endpoint=action_profile_save,
             methods=["POST"],
             name="action_profile_save",
+        ),
+        Route(
+            "/actions/profile/save-all",
+            endpoint=action_profile_save_all,
+            methods=["POST"],
+            name="action_profile_save_all",
         ),
         Route(
             "/actions/profile/edit",

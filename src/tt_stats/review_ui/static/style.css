@@ -842,6 +842,93 @@ code {
   color: var(--red-ink);
 }
 
+/* Save all bar (Player details). It sticks to the bottom of the screen while
+   its table is on screen. Grey: nothing to save. Amber: unsaved changes.
+   Green: saved. Red: not saved (error). app.js sets is-dirty. */
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.save-bar-form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.save-bar-status {
+  margin: 0;
+  flex: 1 1 260px;
+  font-weight: 600;
+  color: var(--soft);
+}
+
+.btn-save-all {
+  height: 44px;
+  min-width: 220px;
+  padding: 0 20px;
+  font-size: 15px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn-save-all:hover {
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+
+.btn-save-all:disabled {
+  background: var(--head);
+  color: var(--soft);
+  cursor: default;
+}
+
+.save-bar.is-dirty {
+  background: var(--warn-bg);
+  border-color: var(--warn-line);
+}
+
+.save-bar.is-dirty .save-bar-status {
+  color: var(--warn-ink);
+}
+
+.save-bar.is-saved {
+  background: var(--good-bg);
+  border-color: var(--good);
+}
+
+.save-bar.is-saved .save-bar-status {
+  color: var(--good-ink);
+}
+
+.save-bar.is-error {
+  background: var(--red-bg);
+  border-color: var(--red);
+}
+
+.save-bar.is-error .save-bar-status,
+.save-bar .form-error-msg {
+  color: var(--red-ink);
+}
+
+.save-bar .form-error-msg {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* A row with unsaved changes (app.js). */
+tr.row-dirty > td {
+  background: var(--warn-bg);
+}
+
 /* Set by app.js on the form whose save failed. */
 form.has-error {
   outline: 2px solid var(--red);
@@ -1141,6 +1228,11 @@ form.has-error {
 
   .card {
     padding: 8px 8px 10px;
+  }
+
+  .btn-save-all {
+    width: 100%;
+    min-width: 0;
   }
 
   .field-group {

@@ -732,7 +732,7 @@
                     <input type="hidden" name="source_name" value="{{ p.player_name }}">
                     <label class="mini-field">
                       <span>ITTF ID</span>
-                      <input type="text" name="target_ittf_id" inputmode="numeric" pattern="[1-9][0-9]{0,17}" placeholder="e.g. 137237">
+                      <input type="text" name="target_ittf_id" inputmode="numeric" pattern="[1-9][0-9]{4,5}" title="5 or 6 digits" placeholder="e.g. 137237">
                     </label>
                     <label class="mini-field">
                       <span>Note (optional)</span>
@@ -807,28 +807,24 @@
             </div>
             {% endif %}
             {% if p.active_profile_id or p.ittf_id or (p.anchor_source_system and p.anchor_source_player_id) %}
+            {# Fields belong to the one Save all form below the table (form attribute). #}
+            {% set pf = 'p' ~ loop.index0 ~ '-' %}
             <details class="inline-disclosure">
               <summary>{% if p.active_profile_id %}Edit details{% else %}Add details{% endif %}</summary>
-              {% if p.active_profile_id %}
-              <form method="post" action="/actions/profile/edit" class="disclosure-form">
-                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-                <input type="hidden" name="correction_id" value="{{ p.active_profile_id }}">
-                <input type="hidden" name="next" value="{{ current_url }}">
+              <div class="disclosure-form">
+                <input type="hidden" form="profiles-save-all" name="{{ pf }}name" value="{{ p.player_name }}">
+                {% if p.active_profile_id %}
+                <input type="hidden" form="profiles-save-all" name="{{ pf }}correction_id" value="{{ p.active_profile_id }}">
                 <div class="cell-mono">Key: {{ p.active_profile_key_label }}</div>
-              {% else %}
-              <form method="post" action="/actions/profile/save" class="disclosure-form">
-                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-                <input type="hidden" name="next" value="{{ current_url }}">
-                {% if p.ittf_id %}
-                <input type="hidden" name="ittf_id" value="{{ p.ittf_id }}">
+                {% elif p.ittf_id %}
+                <input type="hidden" form="profiles-save-all" name="{{ pf }}ittf_id" value="{{ p.ittf_id }}">
                 {% else %}
-                <input type="hidden" name="source_system" value="{{ p.anchor_source_system }}">
-                <input type="hidden" name="source_player_id" value="{{ p.anchor_source_player_id }}">
+                <input type="hidden" form="profiles-save-all" name="{{ pf }}source_system" value="{{ p.anchor_source_system }}">
+                <input type="hidden" form="profiles-save-all" name="{{ pf }}source_player_id" value="{{ p.anchor_source_player_id }}">
                 {% endif %}
-              {% endif %}
                 <label class="mini-field">
                   <span>Hand</span>
-                  <select name="hand">
+                  <select form="profiles-save-all" name="{{ pf }}hand">
                     <option value="">{% if p.override_hand %}(remove fix, use source value){% elif p.hand %}(keep source value: {{ p.hand }}){% else %}(leave blank){% endif %}</option>
                     {% for h in hands %}
                     <option value="{{ h }}"{% if p.override_hand == h %} selected{% endif %}>{{ h }}</option>
@@ -837,7 +833,7 @@
                 </label>
                 <label class="mini-field">
                   <span>Grip</span>
-                  <select name="grip">
+                  <select form="profiles-save-all" name="{{ pf }}grip">
                     <option value="">{% if p.override_grip %}(remove fix, use source value){% elif p.grip %}(keep source value: {{ p.grip }}){% else %}(leave blank){% endif %}</option>
                     {% for g in grips %}
                     <option value="{{ g }}"{% if p.override_grip == g %} selected{% endif %}>{{ g }}</option>
@@ -846,7 +842,7 @@
                 </label>
                 <label class="mini-field">
                   <span>Style</span>
-                  <select name="style">
+                  <select form="profiles-save-all" name="{{ pf }}style">
                     <option value="">{% if p.override_style %}(remove fix, use source value){% elif p.style %}(keep source value: {{ p.style }}){% else %}(leave blank){% endif %}</option>
                     {% for s in styles %}
                     <option value="{{ s }}"{% if p.override_style == s %} selected{% endif %}>{{ s }}</option>
@@ -855,14 +851,13 @@
                 </label>
                 <label class="mini-field">
                   <span>Birth date{% if p.override_dob %} (clear to use source value){% elif p.dob %} (current: {{ p.dob }}){% endif %}</span>
-                  <input type="date" name="dob" min="1900-01-01" max="{{ today_iso }}" value="{{ p.override_dob }}" autocomplete="off">
+                  <input type="date" form="profiles-save-all" name="{{ pf }}dob" min="1900-01-01" max="{{ today_iso }}" value="{{ p.override_dob }}" autocomplete="off">
                 </label>
                 <label class="mini-field">
                   <span>Note (optional)</span>
-                  <input type="text" name="note" value="{{ p.override_note }}" placeholder="Source (avoid repeating DOB)...">
+                  <input type="text" form="profiles-save-all" name="{{ pf }}note" value="{{ p.override_note }}" placeholder="Source (avoid repeating DOB)...">
                 </label>
-                <button type="submit" class="btn btn-sm btn-primary">Save details</button>
-              </form>
+              </div>
             </details>
             {% else %}
             <span class="pill pill-muted">No ID to save against</span>
@@ -872,6 +867,19 @@
         {% endfor %}
       </tbody>
     </table>
+  </div>
+  {% set bar_flash = flash if (flash and flash.origin == '/actions/profile/save-all') else none %}
+  {# One Save all button for every row above. It stays at the bottom of the
+     screen while this table is on screen. app.js counts unsaved changes. #}
+  <div class="save-bar{% if bar_flash and bar_flash.kind == 'ok' %} is-saved{% elif bar_flash %} is-error{% endif %}" data-save-bar>
+    <form id="profiles-save-all" method="post" action="/actions/profile/save-all" class="save-bar-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ current_url }}">
+      <p class="save-bar-status" data-save-status aria-live="polite">
+        {% if bar_flash and bar_flash.kind == 'ok' %}{{ bar_flash.message }}{% elif bar_flash %}Not saved. Nothing was changed: fix the players named at the top, then save again.{% else %}Open Add details or Edit details on any players, then save them all here.{% endif %}
+      </p>
+      <button type="submit" class="btn btn-save-all">Save all changes</button>
+    </form>
   </div>
   {% endif %}
 </section>
