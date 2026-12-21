@@ -2,7 +2,7 @@
 
 -- Verify Finished rubbers have unpacked sets matching home_sets and away_sets totals.
 -- Warn-only on raw staging so future upstream set-score issues surface without blocking
--- builds once fixed in seeds.ttbl_damen_match_score_overrides.
+-- builds once fixed in staging_corrections.ttbl_damen_match_score_overrides.
 with set_totals as (
     select
         rubber_id,

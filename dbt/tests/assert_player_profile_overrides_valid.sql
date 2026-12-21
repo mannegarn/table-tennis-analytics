@@ -1,4 +1,4 @@
--- Every row in seeds.player_profile_overrides must identify a player cleanly:
+-- Every row in staging_corrections.player_profile_overrides must identify a player cleanly:
 -- either by ittf_id (with blank source_system/source_player_id) OR by
 -- (source_system, source_player_id) (with blank ittf_id), with no duplicate
 -- trimmed keys.

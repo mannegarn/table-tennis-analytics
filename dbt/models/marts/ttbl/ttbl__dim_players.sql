@@ -7,7 +7,7 @@
 -- TTBL players dimension (1 row per compiled TTBL human), keyed on
 -- unified player_sk from intermediate.int_player_identity (WTT ittf|<id> when
 -- matched, or anchor source_player_sk otherwise). Applies anchor-keyed and
--- self-keyed manual overrides from seeds.player_profile_overrides cleanly.
+-- self-keyed manual overrides from staging_corrections.player_profile_overrides cleanly.
 select
     i.player_sk,
     i.source_player_sk,

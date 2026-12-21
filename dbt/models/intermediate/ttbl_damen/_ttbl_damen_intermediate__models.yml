@@ -6,7 +6,7 @@ models:
       Tall intra-source TTBL Damen player identity crosswalk (1 row per distinct
       Click-TT person_id) resolving duplicate upstream person_ids into one
       canonical_ttbl_damen_player_id and ttbl_damen_player_sk per human using
-      seeds.player_identity_overrides.
+      staging_corrections.player_identity_overrides.
     columns:
       - name: person_id
         description: Raw Click-TT person_id referenced in matches (primary key).
@@ -34,7 +34,7 @@ models:
                 to: ref('int_ttbl_damen_players')
                 field: ttbl_damen_player_sk
       - name: is_merged_person_id
-        description: True when person_id was merged into another person_id via seeds.player_identity_overrides.
+        description: True when person_id was merged into another person_id via staging_corrections.player_identity_overrides.
         data_tests:
           - not_null
       - name: resolution_method
@@ -130,7 +130,7 @@ models:
       Unpacked per-set scores for Finished played 2-player TTBL Damen senior
       singles rubbers (1 row per rubber_id, game_number). Excludes defaults
       (WO/DSQ/RET/INJ/DNS) and rubbers marked OMIT in
-      seeds.ttbl_damen_match_score_overrides.
+      staging_corrections.ttbl_damen_match_score_overrides.
     data_tests:
       - unique_combination_of_columns:
           name: assert_int_ttbl_damen_senior_singles_games_unique_pk
@@ -221,7 +221,7 @@ models:
       Clean, rating-ready TTBL Damen senior singles rubbers (1 row per Finished
       2-player singles rubber), mirroring int_ttbl_senior_singles per ADR 0013.
       Excludes unassigned-player walkovers (person_id IS NULL) and applies
-      verified overrides from seeds.ttbl_damen_match_score_overrides.
+      verified overrides from staging_corrections.ttbl_damen_match_score_overrides.
     data_tests:
       - unique_combination_of_columns:
           name: assert_int_ttbl_damen_senior_singles_unique_pk
@@ -252,7 +252,7 @@ models:
           name: warn_int_ttbl_damen_senior_singles_suspected_defaults
           description: >
             Surface played TTBL Damen singles rubbers with two consecutive 11-0 or
-            0-11 sets for walkover/retirement review in seeds.ttbl_damen_match_score_overrides.
+            0-11 sets for walkover/retirement review in staging_corrections.ttbl_damen_match_score_overrides.
           config:
             severity: warn
             meta:

@@ -6,7 +6,7 @@
 -- Unpacked per-set scores for Finished TTBL senior singles rubbers, mirroring
 -- int_wtt_senior_singles_games (ADR 0013). Excludes default results (WO/RET)
 -- and rubbers whose unverified 2022-2023 set scores are explicitly marked OMIT
--- in seeds.ttbl_match_score_overrides, while applying verified EventSetEnd fixes.
+-- in staging_corrections.ttbl_match_score_overrides, while applying verified EventSetEnd fixes.
 with eligible_rubbers as (
     select
         r.rubber_id,

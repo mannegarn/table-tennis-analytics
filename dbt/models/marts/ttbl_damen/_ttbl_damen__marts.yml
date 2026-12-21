@@ -149,19 +149,19 @@ models:
               arguments:
                 values: ["F"]
       - name: hand
-        description: Playing hand from seeds.player_profile_overrides (Right, Left, or NULL).
+        description: Playing hand from staging_corrections.player_profile_overrides (Right, Left, or NULL).
         data_tests:
           - accepted_values:
               arguments:
                 values: ["Right", "Left"]
       - name: grip
-        description: Playing grip from seeds.player_profile_overrides (Shakehand, Penhold, or NULL).
+        description: Playing grip from staging_corrections.player_profile_overrides (Shakehand, Penhold, or NULL).
         data_tests:
           - accepted_values:
               arguments:
                 values: ["Shakehand", "Penhold"]
       - name: style
-        description: Playing style from seeds.player_profile_overrides (Attacker, Defender, or NULL).
+        description: Playing style from staging_corrections.player_profile_overrides (Attacker, Defender, or NULL).
         data_tests:
           - accepted_values:
               arguments:

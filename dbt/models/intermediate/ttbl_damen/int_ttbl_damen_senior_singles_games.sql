@@ -6,7 +6,7 @@
 -- Unpacked per-set scores for Finished 2-player TTBL Damen senior singles rubbers,
 -- mirroring int_ttbl_senior_singles_games (ADR 0013). Excludes default results
 -- (WO/DSQ/RET/INJ/DNS) and rubbers marked OMIT in
--- seeds.ttbl_damen_match_score_overrides, while applying verified score fixes.
+-- staging_corrections.ttbl_damen_match_score_overrides, while applying verified score fixes.
 with eligible_rubbers as (
     select
         r.rubber_id,

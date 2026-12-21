@@ -6,7 +6,7 @@
 -- Tall crosswalk mapping every distinct Click-TT person_id from
 -- stg_ttbl_damen__players to one canonical intra-source player ID
 -- (canonical_ttbl_damen_player_id) and surrogate key (ttbl_damen_player_sk),
--- applying verified intra-source merges from seeds.player_identity_overrides.
+-- applying verified intra-source merges from staging_corrections.player_identity_overrides.
 with distinct_persons as (
     select distinct person_id
     from {{ ref('stg_ttbl_damen__players') }}

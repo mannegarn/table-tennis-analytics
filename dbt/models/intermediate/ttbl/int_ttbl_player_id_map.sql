@@ -6,7 +6,7 @@
 -- Tall crosswalk mapping every raw TTBL league_player_id (379 rows) to one
 -- canonical intra-TTBL person ID (canonical_ttbl_player_id) and surrogate key
 -- (ttbl_player_sk), applying verified intra-TTBL merges from
--- seeds.player_identity_overrides.
+-- staging_corrections.player_identity_overrides.
 with ttbl_merges as (
     select
         nullif(btrim(source_player_id), '') as source_permanent_player_id,

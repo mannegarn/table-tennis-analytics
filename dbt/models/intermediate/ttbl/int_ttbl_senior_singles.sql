@@ -6,7 +6,7 @@
 -- Clean, rating-ready TTBL senior singles rubbers (1 row per Finished singles
 -- rubber), mirroring int_wtt_senior_singles (ADR 0013). Resolves Home (p1) and
 -- Away (p2) players through int_ttbl_player_id_map -> int_player_identity
--- and applies verified overrides from seeds.ttbl_match_score_overrides.
+-- and applies verified overrides from staging_corrections.ttbl_match_score_overrides.
 with game_totals as (
     select
         rubber_id,

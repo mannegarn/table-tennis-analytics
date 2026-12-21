@@ -9,8 +9,9 @@ Workflow:
        ``decision`` column, and save.
     3. ``make player-identity-apply`` validates every decision against existing
        overrides and live warehouse state, then writes approved rows into
-       ``dbt/seeds/player_identity_overrides.csv`` (keeping it as the single
-       source of truth for dbt).
+       ``corrections.player_identity`` (read by dbt through
+       ``staging_corrections.player_identity_overrides``). A CSV is written
+       instead only when an overrides CSV path is passed.
 
 Exact birth dates appear only in the local gitignored review CSV so a human can
 verify pairs side by side. Birth dates are never written to logs, error

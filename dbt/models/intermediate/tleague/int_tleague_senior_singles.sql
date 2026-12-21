@@ -8,7 +8,7 @@
 -- Excludes unassigned-player walkovers (dummy slots 99997/99999 nulled in
 -- stg_tleague__rubbers), resolves Home (p1) and Away (p2) players through
 -- int_tleague_player_id_map -> int_player_identity, applies overrides
--- from seeds.tleague_match_score_overrides, subtracts 6 points per side on
+-- from staging_corrections.tleague_match_score_overrides, subtracts 6 points per side on
 -- 6-6 deciding games for points_won_p1/p2, and sets is_rating_eligible = false
 -- for Victory Matches (best_of = 1) and Tie 400 (2021-2022 Semifinal 1-game
 -- handicap advantage).

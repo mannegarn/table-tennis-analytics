@@ -1,4 +1,4 @@
--- Verify ALL rows in seeds.player_identity_overrides (intra-source merges,
+-- Verify ALL rows in staging_corrections.player_identity_overrides (intra-source merges,
 -- cross-league anchor links, cross-league 'NONE'/'NONE' blocks, manual WTT/ITTF
 -- links, and explicit 'NONE' WTT blocks) have strictly canonical lowercase known
 -- source systems, unique trimmed (source_system, source_player_id), clean

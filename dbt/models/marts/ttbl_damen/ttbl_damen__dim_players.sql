@@ -8,7 +8,7 @@
 -- unified player_sk from intermediate.int_player_identity (WTT ittf|<id> when
 -- matched, or anchor source_player_sk otherwise). WTT names, countries, and
 -- organizations strictly win when matched; applies anchor-keyed and self-keyed
--- rows from seeds.player_profile_overrides.
+-- rows from staging_corrections.player_profile_overrides.
 select
     i.player_sk,
     i.source_player_sk,

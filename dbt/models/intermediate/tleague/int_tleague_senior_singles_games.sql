@@ -6,7 +6,7 @@
 -- Unpacked per-game scores for Finished 2-player T.League senior singles
 -- rubbers, mirroring int_ttbl_senior_singles_games (ADR 0013). Excludes
 -- default results (WO/DSQ/INJ/RET/DNS) and OMIT overrides, applies verified
--- score fixes from seeds.tleague_match_score_overrides, keeps official
+-- score fixes from staging_corrections.tleague_match_score_overrides, keeps official
 -- scoreboard scores in p1_points/p2_points, and computes actual points played
 -- in p1_points_played/p2_points_played (-6 per side on 6-6 deciding games).
 with eligible_rubbers as (

@@ -162,7 +162,7 @@ models:
       - name: start_date_local
         description: Local match start timestamp without timezone (nullable).
       - name: match_format
-        description: Canonical match format after applying seeds.match_format_overrides.
+        description: Canonical match format after applying staging_corrections.match_format_overrides.
         data_tests:
           - not_null
           - accepted_values:

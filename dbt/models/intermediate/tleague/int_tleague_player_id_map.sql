@@ -7,7 +7,7 @@
 -- stg_tleague__players and played match appearances in stg_tleague__rubbers)
 -- to one canonical intra-T.League person ID and deterministic source surrogate
 -- key (tleague_player_sk), applying any verified intra-T.League merges from
--- seeds.player_identity_overrides.
+-- staging_corrections.player_identity_overrides.
 with known_players as (
     select player_id
     from {{ ref('stg_tleague__players') }}

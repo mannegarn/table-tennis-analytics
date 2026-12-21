@@ -161,7 +161,7 @@ models:
           name: warn_int_tleague_senior_singles_suspected_defaults
           description: >
             Surface played T.League singles rubbers with walkover markers or two
-            consecutive 11-0 or 0-11 games for review in seeds.tleague_match_score_overrides.
+            consecutive 11-0 or 0-11 games for review in staging_corrections.tleague_match_score_overrides.
           config:
             severity: warn
             meta:

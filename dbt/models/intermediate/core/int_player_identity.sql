@@ -14,7 +14,7 @@
 --   3. tleague
 --
 -- Resolution order per player:
---   A. Explicit/direct links from seeds.player_identity_overrides & upstream IDs:
+--   A. Explicit/direct links from staging_corrections.player_identity_overrides & upstream IDs:
 --      - manual_override           (target_ittf_id <> 'NONE', found in wtt__dim_players)
 --      - manual_block              (target_ittf_id = 'NONE'; blocks WTT only; also
 --                                   used while a manual target_ittf_id is not fetched yet)

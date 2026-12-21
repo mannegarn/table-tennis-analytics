@@ -167,7 +167,7 @@ models:
               arguments:
                 values: ["Shakehand", "Penhold"]
       - name: style
-        description: Playing style from seeds.player_profile_overrides (anchor key first, then TTBL key; NULL when unpopulated).
+        description: Playing style from staging_corrections.player_profile_overrides (anchor key first, then TTBL key; NULL when unpopulated).
         data_tests:
           - accepted_values:
               arguments:

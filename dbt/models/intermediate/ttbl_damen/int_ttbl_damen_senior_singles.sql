@@ -8,7 +8,7 @@
 -- Excludes unassigned-player walkovers (person_id IS NULL), resolves Home (p1)
 -- and Away (p2) players through int_ttbl_damen_player_id_map ->
 -- int_player_identity, and applies verified overrides from
--- seeds.ttbl_damen_match_score_overrides.
+-- staging_corrections.ttbl_damen_match_score_overrides.
 with game_totals as (
     select
         rubber_id,
