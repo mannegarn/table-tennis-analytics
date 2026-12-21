@@ -17,6 +17,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+import psycopg
 from psycopg import Connection, sql
 
 from tt_stats.core.logging_config import get_logger
@@ -38,6 +39,7 @@ from tt_stats.health_report import (
     _fetch_active_failures,
     _fetch_live_matches,
     _is_sensitive_column,
+    load_dbt_manifest_info,
     load_dbt_run_results,
 )
 from tt_stats.players.identity_review import (
@@ -132,6 +134,180 @@ def format_source_label(source_system: str) -> str:
     if key in _SOURCE_LABELS:
         return _SOURCE_LABELS[key]
     return key.replace("_", " ").upper()
+
+
+def _parse_iso_date(raw: str) -> date | None:
+    text = raw.strip()
+    if not text:
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def _dob_diff_label(src_dob: str, tgt_dob: str) -> str:
+    d1 = _parse_iso_date(src_dob)
+    d2 = _parse_iso_date(tgt_dob)
+    if d1 is not None and d2 is not None:
+        if d1.month == d2.month and d1.day == d2.day and d1.year != d2.year:
+            years = abs(d1.year - d2.year)
+            return f"Differs ({years} yr)"
+        days = abs((d1 - d2).days)
+        if days <= 31:
+            return f"Differs ({days}d)"
+    return "Differs"
+
+
+def describe_identity_fields(
+    row: Mapping[str, str],
+) -> dict[str, tuple[str, str] | None]:
+    """Return per-field ``(pill_tone, label)`` badges for an identity candidate row.
+
+    Keys: ``name``, ``dob``, ``country``, and ``conflict`` (set only when all
+    three fields match so the reviewer sees why dbt did not auto-match).
+    """
+    reason = (row.get("match_reason") or "").strip().lower()
+    review_type = (row.get("review_type") or "").strip().lower()
+    src_name = (row.get("source_name") or "").strip()
+    tgt_name = (row.get("target_name") or "").strip()
+    src_dob = (row.get("source_dob") or "").strip()
+    tgt_dob = (row.get("target_dob") or "").strip()
+    src_country = (row.get("source_country") or "").strip()
+    tgt_country = (row.get("target_country") or "").strip()
+    same_country = (row.get("same_country") or "").strip().lower()
+    try:
+        siblings = int(row.get("sibling_count") or "1")
+    except ValueError:
+        siblings = 1
+
+    # 1. Name
+    if not src_name or not tgt_name:
+        name_pill: tuple[str, str] = ("muted", "Missing")
+    elif "name" in reason and "surname" not in reason:
+        name_pill = ("good", "Matches")
+    elif "surname" in reason:
+        name_pill = ("warn", "Same surname")
+    elif reason in ("dob_country", "dob"):
+        name_pill = ("bad", "Differs")
+    elif src_name.casefold() == tgt_name.casefold():
+        name_pill = ("good", "Matches")
+    else:
+        name_pill = ("bad", "Differs")
+
+    # 2. Birth date
+    if src_dob and tgt_dob:
+        if src_dob == tgt_dob:
+            dob_pill: tuple[str, str] = ("good", "Matches")
+        else:
+            dob_pill = ("bad", _dob_diff_label(src_dob, tgt_dob))
+    elif not src_dob and tgt_dob:
+        dob_pill = (
+            "muted",
+            "No league DOB" if review_type == "wtt_match" else "Missing DOB",
+        )
+    elif src_dob and not tgt_dob:
+        dob_pill = (
+            "muted",
+            "No WTT DOB" if review_type == "wtt_match" else "Missing DOB",
+        )
+    else:
+        dob_pill = ("muted", "No DOB")
+
+    # 3. Country
+    country_pill: tuple[str, str] | None = None
+    if same_country == "true":
+        country_pill = ("good", "Matches")
+    elif same_country == "false":
+        country_pill = ("bad", "Differs")
+    elif src_country and tgt_country:
+        country_pill = (
+            ("good", "Matches")
+            if src_country.upper() == tgt_country.upper()
+            else ("bad", "Differs")
+        )
+    elif src_country or tgt_country:
+        country_pill = ("muted", "Missing")
+
+    # 4. Gender, only for rows that carry the other side's gender (WTT rows get
+    # target_gender from the WTT player catalog; other row types have none).
+    src_gender = (row.get("gender") or "").strip().upper()
+    tgt_gender = (row.get("target_gender") or "").strip().upper()
+    gender_pill: tuple[str, str] | None = None
+    if "target_gender" not in row:
+        pass
+    elif src_gender and tgt_gender:
+        gender_pill = (
+            ("good", "Matches") if src_gender == tgt_gender else ("bad", "Differs")
+        )
+    elif src_gender or tgt_gender:
+        gender_pill = ("muted", "Missing")
+
+    # 5. If every field matches, explain why dbt held it back from auto-matching.
+    all_match = (
+        name_pill[0] == "good"
+        and dob_pill[0] == "good"
+        and (country_pill is None or country_pill[0] == "good")
+        and (gender_pill is None or gender_pill[0] == "good")
+    )
+    conflict_pill: tuple[str, str] | None = None
+    if all_match:
+        if siblings > 1:
+            conflict_pill = (
+                "warn",
+                "Multiple WTT IDs"
+                if review_type == "wtt_match"
+                else "Multiple matches",
+            )
+        else:
+            conflict_pill = ("warn", "Needs check")
+
+    return {
+        "name": name_pill,
+        "dob": dob_pill,
+        "country": country_pill,
+        "gender": gender_pill,
+        "conflict": conflict_pill,
+    }
+
+
+def _annotate_wtt_target_profile(
+    conn: Connection[Any], rows: Sequence[dict[str, str]]
+) -> None:
+    """Add the WTT side's gender and organization to WTT candidate rows.
+
+    The dbt warning test only returns the WTT name, DOB and country, so the
+    page reads gender and organization from the WTT player catalog. Rows keep
+    empty strings when the catalog is missing or has no value.
+    """
+    for r in rows:
+        r.setdefault("target_gender", "")
+        r.setdefault("target_org", "")
+    ids = sorted({r["target_id"] for r in rows if r.get("target_id")})
+    if not ids or not _regclass_exists(conn, "intermediate_wtt.int_wtt_player_catalog"):
+        return
+    try:
+        found = _run_readonly_query(
+            conn,
+            """
+            SELECT ittf_id,
+                   COALESCE(gender, '') AS gender,
+                   COALESCE(organization_code, '') AS organization_code
+            FROM intermediate_wtt.int_wtt_player_catalog
+            WHERE ittf_id = ANY(%s);
+            """,
+            [ids],
+        )
+    except psycopg.Error as exc:
+        # Display-only extra: the page still works without it.
+        logger.warning("WTT catalog lookup failed: %s", type(exc).__name__)
+        return
+    by_id = {str(f["ittf_id"]): f for f in found}
+    for r in rows:
+        hit = by_id.get(r.get("target_id", ""))
+        if hit is not None:
+            r["target_gender"] = str(hit["gender"]).strip()
+            r["target_org"] = str(hit["organization_code"]).strip()
 
 
 def _regclass_exists(conn: Connection[Any], qualified_name: str) -> bool:
@@ -703,19 +879,46 @@ def _fetch_bad_manual_wtt_ids(conn: Connection[Any]) -> tuple[BadManualWttId, ..
         and _regclass_exists(conn, "ingest_wtt.player_details_raw")
     ):
         return ()
-    # Like identity_actions: an ID already in marts_wtt.dim_players is real.
-    mart_clause = (
-        sql.SQL(
-            """
-            AND NOT EXISTS (
-                SELECT 1 FROM marts_wtt.dim_players AS w
-                WHERE w.ittf_id = pi.target_ittf_id
+    # Like identity_actions: an ID already in int_wtt_player_catalog,
+    # marts_wtt.dim_players, or ingest_wtt.player_directory_raw is real.
+    known_clauses: list[sql.Composable] = []
+    if _regclass_exists(conn, "intermediate_wtt.int_wtt_player_catalog"):
+        known_clauses.append(
+            sql.SQL(
+                """
+                AND NOT EXISTS (
+                    SELECT 1 FROM intermediate_wtt.int_wtt_player_catalog AS w
+                    WHERE w.ittf_id = pi.target_ittf_id
+                )
+                """
             )
-            """
         )
-        if _regclass_exists(conn, "marts_wtt.dim_players")
-        else sql.SQL("")
-    )
+    if _regclass_exists(conn, "marts_wtt.dim_players"):
+        known_clauses.append(
+            sql.SQL(
+                """
+                AND NOT EXISTS (
+                    SELECT 1 FROM marts_wtt.dim_players AS w
+                    WHERE w.ittf_id = pi.target_ittf_id
+                )
+                """
+            )
+        )
+    if _regclass_exists(conn, "ingest_wtt.player_directory_raw"):
+        known_clauses.append(
+            sql.SQL(
+                """
+                AND NOT EXISTS (
+                    SELECT 1 FROM ingest_wtt.player_directory_raw AS d
+                    WHERE d.player_id = CASE
+                        WHEN pi.target_ittf_id ~ '^[1-9][0-9]{0,17}$'
+                        THEN pi.target_ittf_id::bigint
+                    END
+                )
+                """
+            )
+        )
+    mart_clause = sql.SQL("\n").join(known_clauses) if known_clauses else sql.SQL("")
     rows = _run_readonly_query(
         conn,
         sql.SQL(
@@ -828,26 +1031,55 @@ def fetch_build_freshness(
             unsynced_count = int(cnt[0]["n"]) if cnt else 0
 
     # Check active manual numeric WTT IDs waiting to be fetched on next refresh-all.
-    # Matches identity_actions.py: an ID already present in marts_wtt.dim_players
-    # or fetched with received_count > 0 in ingest_wtt.player_details_raw is not
-    # unfetched.
+    # Matches identity_actions.py: an ID already present in int_wtt_player_catalog,
+    # marts_wtt.dim_players, ingest_wtt.player_directory_raw, or fetched with
+    # received_count > 0 in ingest_wtt.player_details_raw is not unfetched.
     unfetched_ids: list[str] = []
     if _regclass_exists(conn, "corrections.player_identity") and _regclass_exists(
         conn, "ingest_wtt.player_details_raw"
     ):
-        has_wtt_mart = _regclass_exists(conn, "marts_wtt.dim_players")
-        wtt_mart_clause = (
-            sql.SQL(
-                """
-                AND NOT EXISTS (
-                    SELECT 1
-                    FROM marts_wtt.dim_players AS w
-                    WHERE w.ittf_id = pi.target_ittf_id
+        known_wtt_clauses: list[sql.Composable] = []
+        if _regclass_exists(conn, "intermediate_wtt.int_wtt_player_catalog"):
+            known_wtt_clauses.append(
+                sql.SQL(
+                    """
+                    AND NOT EXISTS (
+                        SELECT 1
+                        FROM intermediate_wtt.int_wtt_player_catalog AS w
+                        WHERE w.ittf_id = pi.target_ittf_id
+                    )
+                    """
                 )
-                """
             )
-            if has_wtt_mart
-            else sql.SQL("")
+        if _regclass_exists(conn, "marts_wtt.dim_players"):
+            known_wtt_clauses.append(
+                sql.SQL(
+                    """
+                    AND NOT EXISTS (
+                        SELECT 1
+                        FROM marts_wtt.dim_players AS w
+                        WHERE w.ittf_id = pi.target_ittf_id
+                    )
+                    """
+                )
+            )
+        if _regclass_exists(conn, "ingest_wtt.player_directory_raw"):
+            known_wtt_clauses.append(
+                sql.SQL(
+                    """
+                    AND NOT EXISTS (
+                        SELECT 1
+                        FROM ingest_wtt.player_directory_raw AS d
+                        WHERE d.player_id = CASE
+                            WHEN pi.target_ittf_id ~ '^[1-9][0-9]{0,17}$'
+                            THEN pi.target_ittf_id::bigint
+                        END
+                    )
+                    """
+                )
+            )
+        wtt_mart_clause = (
+            sql.SQL("\n").join(known_wtt_clauses) if known_wtt_clauses else sql.SQL("")
         )
         unfetched_rows = _run_readonly_query(
             conn,
@@ -1066,6 +1298,195 @@ class ProfileQueueCounts:
         return self.any_all - self.rated_all
 
 
+BUILD_ERROR_FIX_KINDS: tuple[str, ...] = ("correction", "download", "code")
+_BUILD_ERROR_ROW_LIMIT = 20
+_BUILD_ERROR_SAMPLE_TIMEOUT_MS = "5000ms"
+_FIX_COMMAND_RE = re.compile(r"^make [a-z0-9_\-]+(?: [A-Za-z0-9_=+\-.]+)*$")
+_FIX_HINT_MAX = 500
+
+
+@dataclass(frozen=True, slots=True)
+class BuildErrorFix:
+    """What to do about a failed dbt step, from the test's ``meta.review_ui_fix``.
+
+    ``kind`` is one of ``BUILD_ERROR_FIX_KINDS`` or ``"unknown"`` (not tagged).
+    ``table`` names a corrections table for "correction" fixes; ``command`` is
+    a ``make`` command for "download" fixes.
+    """
+
+    kind: str
+    hint: str = ""
+    table: str = ""
+    command: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class BuildError:
+    """One dbt test or model that failed or errored in the last build."""
+
+    node: str
+    unique_id: str
+    resource_type: str
+    status: str
+    failures: int | None
+    summary: str
+    message: str
+    file_path: str
+    fix: BuildErrorFix
+    columns: tuple[str, ...] = ()
+    rows: tuple[tuple[str, ...], ...] = ()
+    # True when the test's SQL was re-run for this page load.
+    checked_now: bool = False
+    check_error: str | None = None
+
+    @property
+    def fixed_since_build(self) -> bool:
+        """The test SQL returns no rows now, so a rebuild should clear it."""
+        return self.checked_now and not self.rows and self.check_error is None
+
+
+_BUILD_FIX_CACHE: dict[_FileKey, dict[str, tuple[BuildErrorFix | None, str]]] = {}
+
+
+def _parse_build_fix(meta: Mapping[str, Any]) -> BuildErrorFix | None:
+    """Read and validate ``meta.review_ui_fix``; None when absent or invalid."""
+    raw = meta.get("review_ui_fix")
+    if not isinstance(raw, Mapping):
+        return None
+    kind = str(raw.get("kind") or "").strip().lower()
+    if kind not in BUILD_ERROR_FIX_KINDS:
+        return None
+    hint = " ".join(str(raw.get("hint") or "").split())[:_FIX_HINT_MAX]
+    table = str(raw.get("table") or "").strip().lower()
+    if table not in CORRECTION_TABLES:
+        table = ""
+    command = " ".join(str(raw.get("command") or "").split())
+    if not _FIX_COMMAND_RE.match(command):
+        command = ""
+    return BuildErrorFix(kind=kind, hint=hint, table=table, command=command)
+
+
+def _build_fix_info(
+    manifest_path: Path,
+) -> dict[str, tuple[BuildErrorFix | None, str]]:
+    """Map dbt unique_id -> (fix tag, source file path), cached per manifest."""
+    key = _file_key(manifest_path)
+    if key is not None and key in _BUILD_FIX_CACHE:
+        return _BUILD_FIX_CACHE[key]
+    nodes, _ = load_dbt_manifest_info(manifest_path)
+    info: dict[str, tuple[BuildErrorFix | None, str]] = {}
+    for uid, node in nodes.items():
+        if node.get("resource_type") not in ("test", "model"):
+            continue
+        raw_cfg = node.get("config")
+        cfg: Mapping[str, Any] = raw_cfg if isinstance(raw_cfg, Mapping) else {}
+        raw_meta = cfg.get("meta")
+        meta: Mapping[str, Any] = raw_meta if isinstance(raw_meta, Mapping) else {}
+        if not meta and isinstance(node.get("meta"), Mapping):
+            meta = node["meta"]
+        raw_path = str(node.get("original_file_path") or "").strip()
+        info[uid] = (_parse_build_fix(meta), f"dbt/{raw_path}" if raw_path else "")
+    if key is not None:
+        _BUILD_FIX_CACHE.clear()
+        _BUILD_FIX_CACHE[key] = info
+    return info
+
+
+def _sample_failing_rows(
+    conn: Connection[Any], compiled_code: str | None
+) -> tuple[bool, tuple[str, ...], tuple[tuple[str, ...], ...], str | None]:
+    """Re-run one failed test read-only; DOB columns are hidden.
+
+    Returns (checked_now, columns, rows, error). ``checked_now`` is False when
+    there is no plain SELECT to run (model errors, unusual tests).
+    """
+    cleaned = _clean_readonly_select(compiled_code)
+    if cleaned is None:
+        return False, (), (), None
+    query = sql.SQL(
+        "SELECT * FROM (\n{subquery}\n) AS _build_error LIMIT {lim};"
+    ).format(subquery=sql.SQL(cleaned), lim=sql.Literal(_BUILD_ERROR_ROW_LIMIT))
+    try:
+        found = _run_readonly_query(
+            conn, query, timeout_ms=_BUILD_ERROR_SAMPLE_TIMEOUT_MS
+        )
+    except psycopg.Error as exc:
+        logger.warning("Build error re-check failed: %s", type(exc).__name__)
+        return True, (), (), f"Could not re-run the test ({type(exc).__name__})."
+    if not found:
+        return True, (), (), None
+    cols = tuple(str(c) for c in found[0])
+    rows = tuple(
+        tuple(
+            "hidden" if _is_sensitive_column(c) else _short_cell(r.get(c)) for c in cols
+        )
+        for r in found
+    )
+    return True, cols, rows, None
+
+
+def _short_cell(value: object, max_len: int = 120) -> str:
+    if value is None:
+        return "-"
+    text = " ".join(str(value).split())
+    if len(text) > max_len:
+        text = text[: max_len - 3].rstrip() + "..."
+    return text or "-"
+
+
+def load_build_errors(
+    conn: Connection[Any],
+    dbt_summary: DbtRunSummary,
+    manifest_path: Path,
+) -> tuple[BuildError, ...]:
+    """Failed and errored dbt steps from the last build, with failing rows now."""
+    if dbt_summary.state != "ok":
+        return ()
+    failed = [i for i in dbt_summary.items if i.status in ("fail", "error")]
+    if not failed:
+        return ()
+    fix_info = _build_fix_info(manifest_path)
+    out: list[BuildError] = []
+    for item in failed:
+        tagged, file_path = fix_info.get(item.unique_id, (None, ""))
+        resource_type = item.unique_id.split(".")[0] if item.unique_id else ""
+        if tagged is not None:
+            fix = tagged
+        elif item.status == "error":
+            fix = BuildErrorFix(
+                kind="code",
+                hint=(
+                    "dbt could not run this step (SQL or setup error), so it "
+                    "is not about your data. The message below says why."
+                ),
+            )
+        else:
+            fix = BuildErrorFix(kind="unknown")
+        checked, cols, rows, err = (
+            _sample_failing_rows(conn, item.compiled_code)
+            if item.status == "fail"
+            else (False, (), (), None)
+        )
+        out.append(
+            BuildError(
+                node=item.node,
+                unique_id=item.unique_id,
+                resource_type=resource_type,
+                status=item.status,
+                failures=item.failures,
+                summary=item.summary,
+                message=" ".join(item.message.split()),
+                file_path=file_path,
+                fix=fix,
+                columns=cols,
+                rows=rows,
+                checked_now=checked,
+                check_error=err,
+            )
+        )
+    return tuple(out)
+
+
 @dataclass(frozen=True, slots=True)
 class PendingDashboard:
     """Complete read-only payload for the To Fix tab."""
@@ -1089,6 +1510,7 @@ class PendingDashboard:
     profile_counts: ProfileQueueCounts = ProfileQueueCounts()
     profile_filter: str = "all"
     profile_include_unrated: bool = False
+    build_errors: tuple[BuildError, ...] = ()
 
     @property
     def score_error_count(self) -> int:
@@ -1958,6 +2380,12 @@ def fetch_pending_dashboard(
             }
         )
 
+    _annotate_wtt_target_profile(conn, wtt_rows)
+    # The cross-league and duplicate checks only pair players of the same
+    # gender, so the one gender value they return is both players' gender.
+    for r in (*cross_rows, *intra_rows):
+        r.setdefault("target_gender", r.get("gender", ""))
+
     # Annotate identity candidates with sibling counts & saved-needs-rebuild state.
     wtt_counts: dict[tuple[str, str], int] = {}
     for r in wtt_rows:
@@ -2320,11 +2748,15 @@ def fetch_pending_dashboard(
                 active_failures.extend(src_failures)
             live_matches = list(_fetch_live_matches(conn))
     dbt_summary = _cached_dbt_run_results(run_results_path, manifest_path)
+    # Failures and errors get their own Build errors section; Pipeline keeps
+    # the other warnings.
+    build_errors = load_build_errors(conn, dbt_summary, manifest_path)
     other_warnings = [
         item
         for item in dbt_summary.items
         if item.node not in handled_warning_nodes
         and item.node != "assert_wtt_dim_matches_live_count"
+        and item.status not in ("fail", "error")
     ]
 
     return PendingDashboard(
@@ -2341,6 +2773,7 @@ def fetch_pending_dashboard(
         active_failures=tuple(active_failures),
         live_matches=tuple(live_matches),
         other_dbt_warnings=tuple(other_warnings),
+        build_errors=build_errors,
         dbt_summary=dbt_summary,
         health_checked=include_health,
         profile_counts=profile_counts,
@@ -3039,6 +3472,21 @@ class FindMatchResult:
 
 
 @dataclass(frozen=True, slots=True)
+class FindDirectoryResult:
+    """One WTT/ITTF player directory hit on the Search tab."""
+
+    ittf_id: str
+    player_name: str
+    country_code: str
+    country_name: str
+    gender: str
+    dob: str
+    hand: str
+    grip: str
+    in_warehouse: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class FindPageData:
     """Search results payload for the Search tab (/find)."""
 
@@ -3049,6 +3497,7 @@ class FindPageData:
     unmatched_only: bool = False
     truncated: bool = False
     players: tuple[FindPlayerResult, ...] = ()
+    directory: tuple[FindDirectoryResult, ...] = ()
     events: tuple[FindEventResult, ...] = ()
     matches: tuple[FindMatchResult, ...] = ()
     notice: str | None = None
@@ -3065,8 +3514,10 @@ def search_warehouse(
     unfetched_wtt_ids: frozenset[str] = frozenset(),
     limit: int = 50,
 ) -> FindPageData:
-    """Search players, events, or matches (including youth/doubles) read-only."""
-    selected_scope = scope if scope in {"players", "events", "matches"} else "players"
+    """Search players, WTT directory, events, or matches read-only."""
+    selected_scope = (
+        scope if scope in {"players", "directory", "events", "matches"} else "players"
+    )
     cleaned_q = query.strip()
     available_sources = metadata.discovered_sources or (
         "wtt",
@@ -3096,6 +3547,168 @@ def search_warehouse(
         )
 
     pattern = f"%{_escape_like(cleaned_q)}%" if cleaned_q else ""
+
+    if selected_scope == "directory":
+        has_stg_dir = _regclass_exists(conn, "staging_wtt.stg_wtt_player_directory")
+        has_raw_dir = _regclass_exists(conn, "ingest_wtt.player_directory_raw")
+        stg_has_rows = bool(
+            has_stg_dir
+            and _run_readonly_query(
+                conn,
+                "SELECT 1 FROM staging_wtt.stg_wtt_player_directory LIMIT 1;",
+                timeout_ms=_SEARCH_TIMEOUT_MS,
+            )
+        )
+        raw_has_rows = bool(
+            not stg_has_rows
+            and has_raw_dir
+            and _run_readonly_query(
+                conn,
+                "SELECT 1 FROM ingest_wtt.player_directory_raw LIMIT 1;",
+                timeout_ms=_SEARCH_TIMEOUT_MS,
+            )
+        )
+        if not stg_has_rows and not raw_has_rows:
+            return FindPageData(
+                scope=selected_scope,
+                query=cleaned_q,
+                source=selected_source,
+                available_sources=available_sources,
+                notice=(
+                    "WTT player directory is not loaded yet. Run "
+                    "`make player-directory-collect` and `make dbt-build`."
+                ),
+            )
+        has_dim_players = _regclass_exists(conn, "marts.dim_players")
+        in_wh_sql = (
+            sql.SQL(
+                "EXISTS (SELECT 1 FROM marts.dim_players AS dp "
+                "WHERE dp.ittf_id = d.ittf_id)"
+            )
+            if has_dim_players
+            else sql.SQL("FALSE")
+        )
+        if stg_has_rows:
+            dir_rows = _run_readonly_query(
+                conn,
+                sql.SQL(
+                    """
+                    SELECT
+                        d.ittf_id,
+                        COALESCE(d.player_name, '') AS player_name,
+                        COALESCE(d.country_code, '') AS country_code,
+                        COALESCE(d.country_name, '') AS country_name,
+                        COALESCE(d.gender, '') AS gender,
+                        d.dob,
+                        COALESCE(d.normalized_hand, d.handedness, '') AS hand,
+                        COALESCE(d.normalized_grip, d.grip, '') AS grip,
+                        {in_wh_sql} AS in_warehouse
+                    FROM staging_wtt.stg_wtt_player_directory AS d
+                    WHERE
+                        COALESCE(d.player_name, '') ILIKE %s ESCAPE '\\'
+                        OR d.ittf_id ILIKE %s ESCAPE '\\'
+                        OR COALESCE(d.country_code, '') ILIKE %s ESCAPE '\\'
+                        OR COALESCE(d.country_name, '') ILIKE %s ESCAPE '\\'
+                    ORDER BY
+                        (d.ittf_id = %s) DESC,
+                        ({in_wh_sql}) DESC,
+                        COALESCE(d.player_name, '') ASC,
+                        d.player_id ASC
+                    LIMIT %s;
+                    """
+                ).format(in_wh_sql=in_wh_sql),
+                (pattern, pattern, pattern, pattern, cleaned_q, limit + 1),
+                timeout_ms=_SEARCH_TIMEOUT_MS,
+            )
+        else:
+            dir_rows = _run_readonly_query(
+                conn,
+                sql.SQL(
+                    """
+                    WITH d AS (
+                        SELECT
+                            r.player_id,
+                            r.player_id::text AS ittf_id,
+                            NULLIF(btrim(r.payload ->> 'PlayerName'), '')
+                                AS player_name,
+                            NULLIF(btrim(r.payload ->> 'CountryCode'), '')
+                                AS country_code,
+                            NULLIF(btrim(r.payload ->> 'CountryName'), '')
+                                AS country_name,
+                            NULLIF(btrim(r.payload ->> 'Gender'), '') AS gender,
+                            CASE
+                                WHEN NULLIF(btrim(r.payload ->> 'DOB'), '')
+                                    ~ '^[0-9]{{2}}/[0-9]{{2}}/[0-9]{{4}} 00:00:00$'
+                                THEN to_date(
+                                    btrim(r.payload ->> 'DOB'),
+                                    'MM/DD/YYYY 00:00:00'
+                                )
+                            END AS dob,
+                            NULLIF(btrim(r.payload ->> 'Handedness'), '') AS hand,
+                            NULLIF(btrim(r.payload ->> 'Grip'), '') AS grip
+                        FROM ingest_wtt.player_directory_raw AS r
+                    )
+                    SELECT
+                        d.ittf_id,
+                        COALESCE(d.player_name, '') AS player_name,
+                        COALESCE(d.country_code, '') AS country_code,
+                        COALESCE(d.country_name, '') AS country_name,
+                        COALESCE(d.gender, '') AS gender,
+                        d.dob,
+                        COALESCE(d.hand, '') AS hand,
+                        COALESCE(d.grip, '') AS grip,
+                        {in_wh_sql} AS in_warehouse
+                    FROM d
+                    WHERE
+                        COALESCE(d.player_name, '') ILIKE %s ESCAPE '\\'
+                        OR d.ittf_id ILIKE %s ESCAPE '\\'
+                        OR COALESCE(d.country_code, '') ILIKE %s ESCAPE '\\'
+                        OR COALESCE(d.country_name, '') ILIKE %s ESCAPE '\\'
+                    ORDER BY
+                        (d.ittf_id = %s) DESC,
+                        ({in_wh_sql}) DESC,
+                        COALESCE(d.player_name, '') ASC,
+                        d.player_id ASC
+                    LIMIT %s;
+                    """
+                ).format(in_wh_sql=in_wh_sql),
+                (pattern, pattern, pattern, pattern, cleaned_q, limit + 1),
+                timeout_ms=_SEARCH_TIMEOUT_MS,
+            )
+
+        dir_truncated = len(dir_rows) > limit
+        if dir_truncated:
+            dir_rows = dir_rows[:limit]
+
+        dir_hits: list[FindDirectoryResult] = []
+        for r in dir_rows:
+            raw_dob = r.get("dob")
+            dob_s = (
+                raw_dob.isoformat()
+                if isinstance(raw_dob, date)
+                else (str(raw_dob) if raw_dob is not None else "")
+            )
+            dir_hits.append(
+                FindDirectoryResult(
+                    ittf_id=str(r["ittf_id"]),
+                    player_name=str(r.get("player_name") or ""),
+                    country_code=str(r.get("country_code") or ""),
+                    country_name=str(r.get("country_name") or ""),
+                    gender=str(r.get("gender") or ""),
+                    dob=dob_s,
+                    hand=str(r.get("hand") or ""),
+                    grip=str(r.get("grip") or ""),
+                    in_warehouse=bool(r.get("in_warehouse")),
+                )
+            )
+        return FindPageData(
+            scope=selected_scope,
+            query=cleaned_q,
+            source=selected_source,
+            available_sources=available_sources,
+            truncated=dir_truncated,
+            directory=tuple(dir_hits),
+        )
 
     if selected_scope == "players":
         if not _regclass_exists(conn, "marts.dim_players"):

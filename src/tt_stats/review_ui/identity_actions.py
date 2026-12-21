@@ -32,6 +32,7 @@ from tt_stats.corrections.schema import (
     DEFAULT_SNAPSHOT_PATH,
     CorrectionError,
 )
+from tt_stats.corrections.snapshot import export_snapshot
 from tt_stats.players.identity_review import (
     LiveIdentityContext,
     OverrideKey,
@@ -74,6 +75,22 @@ class IdentityValidationOutcome:
     unfetched_wtt_id: str | None = None
     errors: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
+
+
+MAX_IDENTITY_BATCH_ROWS = 200
+
+
+@dataclass(frozen=True, slots=True)
+class IdentityBatchRow:
+    """One queued player-link row submitted by the batch Update database bar."""
+
+    action_type: str = ""
+    source_system: str = ""
+    source_player_id: str = ""
+    target_ittf_id: str = ""
+    source_name: str = ""
+    target_name: str = ""
+    note: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1293,6 +1310,235 @@ def save_identity_action(
         changed=saved.changed,
         unfetched_wtt_id=validation.unfetched_wtt_id,
         warnings=extra_warnings,
+    )
+
+
+def save_identity_batch(
+    conn: Connection[Any],
+    rows: Sequence[IdentityBatchRow],
+    *,
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> tuple[IdentityActionResult, tuple[int, ...]]:
+    """Validate and save queued WTT player-link decisions in one transaction.
+
+    All or nothing: every queued row is checked against live warehouse state
+    plus earlier rows in the same batch before any row is written, so
+    conflicting choices (such as approving two candidates for the same player)
+    leave the database untouched. Returns ``(result, changed_indices)``.
+    """
+    if len(rows) > MAX_IDENTITY_BATCH_ROWS:
+        return (
+            IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=(
+                    f"Too many rows in one batch ({len(rows)}; limit is "
+                    f"{MAX_IDENTITY_BATCH_ROWS})."
+                ),
+            ),
+            (),
+        )
+
+    changed: list[int] = []
+    errors: list[str] = []
+    queued: list[tuple[int, str, dict[str, Any]]] = []
+
+    for idx, row in enumerate(rows):
+        action = _clean_text(row.action_type).lower()
+        src_sys = _clean_text(row.source_system).lower()
+        src_id = _clean_text(row.source_player_id)
+        tgt_ittf = _clean_text(row.target_ittf_id)
+        src_name = _clean_text(row.source_name)
+        tgt_name = _clean_text(row.target_name)
+        note = _clean_text(row.note)
+        key_label = f"{src_sys}:{src_id}" if (src_sys or src_id) else f"Row {idx + 1}"
+        label = src_name or key_label
+
+        if not action:
+            if note:
+                changed.append(idx)
+                errors.append(
+                    f"{label}: choose Approve or Not in WTT (or clear the note)."
+                )
+            continue
+
+        changed.append(idx)
+        if action not in {"wtt_approve", "wtt_block"}:
+            errors.append(f"{label}: unsupported batch action {action!r}.")
+            continue
+
+        if action == "wtt_approve":
+            if not tgt_ittf:
+                errors.append(f"{label}: missing target ITTF ID.")
+                continue
+            default_note = (
+                f"{src_name} -> {tgt_name} (wtt_approve)"
+                if src_name and tgt_name
+                else f"manual WTT link -> {tgt_ittf}"
+            )
+            candidate: dict[str, Any] = {
+                "source_system": src_sys,
+                "source_player_id": src_id,
+                "target_ittf_id": tgt_ittf,
+                "target_source_system": None,
+                "target_source_player_id": None,
+                "note": note or default_note,
+            }
+        else:
+            default_note = (
+                f"{src_name} (not in WTT)" if src_name else "no WTT profile (NONE)"
+            )
+            candidate = {
+                "source_system": src_sys,
+                "source_player_id": src_id,
+                "target_ittf_id": "NONE",
+                "target_source_system": None,
+                "target_source_player_id": None,
+                "note": note or default_note,
+            }
+        queued.append((idx, label, candidate))
+
+    if not changed:
+        return (
+            IdentityActionResult(
+                ok=True, kind="ok", message="No player links queued to save."
+            ),
+            (),
+        )
+
+    if errors:
+        return (
+            IdentityActionResult(
+                ok=False,
+                kind="err",
+                message="Nothing was saved. Fix these, then update again: "
+                + " | ".join(errors),
+            ),
+            tuple(changed),
+        )
+
+    ctx = _fetch_live_identity_context(conn)
+    sup = _fetch_supplemental_state(conn)
+    working_overrides = list(_read_overrides_from_db(conn))
+
+    to_write: list[tuple[str, str, dict[str, Any]]] = []
+    all_warnings: list[str] = []
+    unfetched_ids: list[str] = []
+
+    for _idx, label, candidate in queued:
+        validation = validate_identity_candidate(
+            candidate,
+            working_overrides,
+            context=ctx,
+            known_raw_ids=sup.known_raw_ids,
+            known_raw_genders=sup.known_raw_genders,
+            manual_match_methods=sup.manual_match_methods,
+            own_ittf_by_key=sup.own_ittf_by_key,
+            empty_raw_wtt_ids=sup.empty_raw_wtt_ids,
+            active_dup_dismissal_pairs=sup.active_dup_dismissal_pairs,
+            has_live_db_state=sup.has_live_db_state,
+            allow_replace_key=False,
+            allow_unfetched_wtt_id=True,
+        )
+        if not validation.ok or validation.normalized_row is None:
+            err_msg = " ".join(validation.errors) or "Invalid identity override."
+            errors.append(f"{label}: {err_msg}")
+            continue
+        if validation.noop:
+            continue
+
+        norm = validation.normalized_row
+        # Add to working overrides so later rows in the same batch see this claim.
+        working_overrides.append(
+            {
+                "source_system": str(norm.get("source_system") or ""),
+                "source_player_id": str(norm.get("source_player_id") or ""),
+                "target_ittf_id": str(norm.get("target_ittf_id") or ""),
+                "target_source_system": str(norm.get("target_source_system") or ""),
+                "target_source_player_id": str(
+                    norm.get("target_source_player_id") or ""
+                ),
+                "notes": str(norm.get("note") or ""),
+            }
+        )
+        to_write.append((label, validation.kind, norm))
+        if validation.unfetched_wtt_id:
+            unfetched_ids.append(validation.unfetched_wtt_id)
+        for w in validation.warnings:
+            if w not in all_warnings:
+                all_warnings.append(w)
+
+    if errors:
+        return (
+            IdentityActionResult(
+                ok=False,
+                kind="err",
+                message="Nothing was saved. Fix these, then update again: "
+                + " | ".join(errors),
+            ),
+            tuple(changed),
+        )
+
+    if not to_write:
+        return (
+            IdentityActionResult(
+                ok=True,
+                kind="ok",
+                message="No changes needed: queued player links are already active.",
+                table_name="player_identity",
+                changed=False,
+            ),
+            (),
+        )
+
+    approved_count = 0
+    blocked_count = 0
+    saved_count = 0
+    try:
+        with conn.transaction():
+            for _label, kind, norm in to_write:
+                res = save_correction(conn, "player_identity", norm, auto_export=False)
+                if res.changed:
+                    saved_count += 1
+                    if kind == "wtt_link":
+                        approved_count += 1
+                    else:
+                        blocked_count += 1
+    except CorrectionError as exc:
+        return (
+            IdentityActionResult(
+                ok=False, kind="err", message=f"Nothing was saved. {exc}"
+            ),
+            tuple(changed),
+        )
+
+    if saved_count == 0:
+        return (
+            IdentityActionResult(
+                ok=True, kind="ok", message="No changes to save.", changed=False
+            ),
+            (),
+        )
+
+    export_snapshot(conn, snapshot_path=snapshot_path)
+    parts: list[str] = []
+    if approved_count:
+        parts.append(f"{approved_count} approved")
+    if blocked_count:
+        parts.append(f"{blocked_count} marked Not in WTT")
+    noun = "player link" if saved_count == 1 else "player links"
+    detail = f" ({', '.join(parts)})" if parts else ""
+    return (
+        IdentityActionResult(
+            ok=True,
+            kind="warn" if (unfetched_ids or all_warnings) else "ok",
+            message=f"Updated database with {saved_count} {noun}{detail}.",
+            table_name="player_identity",
+            changed=True,
+            unfetched_wtt_id=unfetched_ids[0] if unfetched_ids else None,
+            warnings=tuple(all_warnings),
+        ),
+        (),
     )
 
 

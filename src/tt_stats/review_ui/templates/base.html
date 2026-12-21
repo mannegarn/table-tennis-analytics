@@ -62,7 +62,7 @@
             {% if freshness.missing_core_relations %}
             {{ freshness.missing_core_relations | length }} view(s) the site needs are missing.
             {% endif %}
-            The website data was not rebuilt. If a correction caused this, fix or undo it on <a href="/done">Saved fixes</a>, then run <code>{{ next_cmd }}</code>.
+            The website data was not rebuilt. <a href="/?section=errors">See Build errors</a> for the failing rows and what to do, then run <code>{{ next_cmd }}</code>.
           </span>
           {% elif freshness.built_at_utc is none %}
           <span class="pill pill-warn">Not built yet</span>

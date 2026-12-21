@@ -74,7 +74,7 @@ wtt_players as materialized (
                         ''
                     )
         end as sorted_tokens_gf
-    from {{ ref('wtt__dim_players') }}
+    from {{ ref('int_wtt_player_catalog') }}
     where gender in ('M', 'F')
 ),
 

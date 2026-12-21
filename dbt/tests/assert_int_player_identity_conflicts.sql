@@ -1,3 +1,13 @@
+{{ config(meta={'review_ui_fix': {
+    'kind': 'correction',
+    'table': 'player_identity',
+    'hint': (
+        'Rows that should be one player disagree (gender, ITTF ID, or a Not in '
+        'WTT block). Usually one saved player link is wrong: look up the IDs in '
+        'the rows, then edit or undo that link.'
+    )
+}}) }}
+
 -- Assert cluster consistency and zero WTT/cross-league identity conflicts in
 -- intermediate.int_player_identity:
 --   1. Every cross-league-linked row's anchor is itself self-anchored, strictly
@@ -125,7 +135,7 @@ wtt_players as materialized (
                         ''
                     )
         end as sorted_tokens_gf
-    from {{ ref('wtt__dim_players') }} as w
+    from {{ ref('int_wtt_player_catalog') }} as w
     where
         w.gender in ('M', 'F')
         and w.dob is not null

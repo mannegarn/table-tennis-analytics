@@ -7,6 +7,11 @@
     check_finished=true,
     default_result_code_sql="'PLAYED'"
 ) %}
+    {{ config(meta={'review_ui_fix': {
+        'kind': 'correction',
+        'table': 'league_match_score',
+        'hint': 'A saved league score fix does not fit its rubber (unknown rubber, wrong player, or an impossible score). Find it by the IDs in the rows, then edit or undo it.'
+    }}) }}
     {%- if not staging_rubbers_model or staging_rubbers_model is not string -%}
         {{ exceptions.raise_compiler_error(
             "match_score_overrides_valid requires a non-empty staging_rubbers_model."

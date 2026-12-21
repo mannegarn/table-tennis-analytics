@@ -1,7 +1,7 @@
 {{ config(severity='warn') }}
 
 -- List active manual WTT/ITTF links whose target_ittf_id is not in
--- wtt__dim_players yet. The review UI can save an ID before its player details
+-- int_wtt_player_catalog yet. The review UI can save an ID before its player details
 -- are fetched; ingest_wtt.player_details_pending queues it for the next
 -- `make refresh-all`. Until then int_player_identity keeps the player
 -- WTT-blocked, so the build keeps running. A row that stays here after a
@@ -29,6 +29,6 @@ where
     and o.target_source_id is null
     and not exists (
         select 1
-        from {{ ref('wtt__dim_players') }} as w
+        from {{ ref('int_wtt_player_catalog') }} as w
         where w.ittf_id = o.target_ittf_id
     )

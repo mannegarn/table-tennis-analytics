@@ -1,3 +1,13 @@
+{{ config(meta={'review_ui_fix': {
+    'kind': 'correction',
+    'table': 'player_identity',
+    'hint': (
+        'A saved player link breaks a rule (unknown ID, wrong direction, a '
+        'chain, or different genders). Find it by the IDs in the rows, then '
+        'edit or undo it.'
+    )
+}}) }}
+
 -- Verify ALL rows in staging_corrections.player_identity_overrides (intra-source merges,
 -- cross-league anchor links, cross-league 'NONE'/'NONE' blocks, manual WTT/ITTF
 -- links, and explicit 'NONE' WTT blocks) have strictly canonical lowercase known
@@ -143,7 +153,7 @@ known_wtt_ids as (
     select
         ittf_id,
         gender
-    from {{ ref('wtt__dim_players') }}
+    from {{ ref('int_wtt_player_catalog') }}
 ),
 
 duplicate_sources as (
@@ -287,7 +297,7 @@ invalid_links as (
                 o.target_ittf_id is not null
                 and kcs.canonical_player_id is null
                 then 'ittf_override_not_on_canonical_id'
-            -- A target_ittf_id not in wtt__dim_players yet is not an error here:
+            -- A target_ittf_id not in int_wtt_player_catalog yet is not an error here:
             -- warn_int_player_overrides_unfetched_ittf_ids lists it, and
             -- int_player_identity keeps the player WTT-blocked until it is fetched.
             when

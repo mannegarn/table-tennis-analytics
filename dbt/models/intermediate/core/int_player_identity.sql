@@ -15,12 +15,12 @@
 --
 -- Resolution order per player:
 --   A. Explicit/direct links from staging_corrections.player_identity_overrides & upstream IDs:
---      - manual_override           (target_ittf_id <> 'NONE', found in wtt__dim_players)
+--      - manual_override           (target_ittf_id <> 'NONE', found in int_wtt_player_catalog)
 --      - manual_block              (target_ittf_id = 'NONE'; blocks WTT only; also
 --                                   used while a manual target_ittf_id is not fetched yet)
 --      - manual_cross_league       (target_source_system <> source_system, <> 'NONE')
 --      - manual_cross_league_block (target_source_system/player_id = 'NONE')
---      - ittf_id                   (direct upstream wtt_id valid in wtt__dim_players)
+--      - ittf_id                   (direct upstream wtt_id valid in int_wtt_player_catalog)
 --   B. Shared exact-key safety gate across WTT and all domestic leagues:
 --      An exact (gender, sorted_tokens, IOC country, DOB) tuple is eligible for
 --      automatic matching (WTT or cross-league) ONLY when it has <= 1 WTT player,
@@ -135,7 +135,7 @@ manual_ittf_overrides_all as (
         o.target_ittf_id,
         exists(
             select 1
-            from {{ ref('wtt__dim_players') }} as w
+            from {{ ref('int_wtt_player_catalog') }} as w
             where w.ittf_id = o.target_ittf_id
         ) as is_target_known
     from overrides_clean as o
@@ -157,7 +157,7 @@ manual_ittf_overrides as (
     where is_target_known
 ),
 
--- A manual ITTF ID that is not in wtt__dim_players yet (saved in the review UI,
+-- A manual ITTF ID that is not in int_wtt_player_catalog yet (saved in the review UI,
 -- waiting for the next player-details fetch) acts as a temporary WTT block, so
 -- the player can never be auto-linked to a different WTT player meanwhile.
 -- warn_int_player_overrides_unfetched_ittf_ids lists these rows.
@@ -249,7 +249,7 @@ wtt_players as materialized (
                         ''
                     )
         end as sorted_tokens_gf
-    from {{ ref('wtt__dim_players') }} as w
+    from {{ ref('int_wtt_player_catalog') }} as w
 ),
 
 wtt_exact_keys as materialized (
@@ -1120,5 +1120,5 @@ select
     w.country_code as wtt_country_code,
     w.organization_code as wtt_organization_code
 from resolved as r
-left join {{ ref('wtt__dim_players') }} as w
+left join {{ ref('int_wtt_player_catalog') }} as w
     on r.ittf_id = w.ittf_id

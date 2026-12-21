@@ -131,6 +131,7 @@ def test_migrations_create_the_raw_table(
         "030_ingest_tleague",
         "031_wtt_polling_and_archive_polish",
         "032_corrections_schema",
+        "033_wtt_player_directory",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_ittf",

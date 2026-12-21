@@ -10,6 +10,7 @@ from tt_stats.core.clients.http import (
     RetryingHttpClient,
 )
 from tt_stats.core.clients.wtt_routes import (
+    DEFAULT_WTT_PLAYER_DIRECTORY_PAGE_SIZE,
     get_archived_results_route,
     get_event_sponsors_route,
     get_events_year_route,
@@ -18,6 +19,7 @@ from tt_stats.core.clients.wtt_routes import (
     get_match_entries_minimal_route,
     get_match_entries_route,
     get_player_details_route,
+    get_player_directory_page_route,
 )
 from tt_stats.core.config import Settings, get_settings
 from tt_stats.core.logging_config import get_logger
@@ -167,6 +169,26 @@ class WttClient(RetryingHttpClient):
         """Fetch one player's details from the TTU Connect Players endpoint."""
         route = get_player_details_route(
             player_id,
+            api_key=self._settings.wtt_api_key,
+            ttu_api_key=self._settings.wtt_ttu_api_key,
+            user_agent=self._user_agent,
+        )
+        return await self.get_json(
+            url=route["url"],
+            params=route["params"],
+            headers=route["headers"],
+        )
+
+    async def fetch_player_directory_page(
+        self,
+        page: int,
+        *,
+        page_size: int = DEFAULT_WTT_PLAYER_DIRECTORY_PAGE_SIZE,
+    ) -> WttResponse:
+        """Fetch one page of the full WTT player directory."""
+        route = get_player_directory_page_route(
+            page,
+            page_size=page_size,
             api_key=self._settings.wtt_api_key,
             ttu_api_key=self._settings.wtt_ttu_api_key,
             user_agent=self._user_agent,

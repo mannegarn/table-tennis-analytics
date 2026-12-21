@@ -13,9 +13,9 @@
   --ink: #1b1b1b;
   --soft: #333333;
   --muted: #5f5f5f;
-  --line: #c4c4c4;
-  --line-strong: #8f8f8f;
-  --row-line: #d6d6d6;
+  --line: #b4b4b4;
+  --line-strong: #6f6f6f;
+  --row-line: #bdbdbd;
   --bar: #2a2a2a;
   --on-bar: #ffffff;
   --on-bar-soft: #cfcfcf;
@@ -434,6 +434,83 @@ code {
   color: var(--ink);
 }
 
+.filter-pill-bad {
+  border-color: var(--red);
+  color: var(--red-ink);
+}
+
+.filter-pill-bad .count {
+  background: var(--red-bg);
+  color: var(--red-ink);
+}
+
+/* Build errors: one block per failed dbt step. */
+.card-bad {
+  border-color: var(--red);
+  border-left-width: 4px;
+}
+
+.build-error {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px 10px 10px;
+  margin-top: 10px;
+}
+
+.build-error-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--row-line);
+}
+
+.build-error-name {
+  font: 700 13px/1.3 var(--font-mono);
+}
+
+.build-error-facts {
+  display: grid;
+  grid-template-columns: 9em 1fr;
+  gap: 6px 12px;
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.build-error-facts dt {
+  font-weight: 700;
+  color: var(--soft);
+}
+
+.build-error-facts dd {
+  margin: 0;
+}
+
+.build-error-facts dd .pill {
+  margin-right: 4px;
+}
+
+.build-error-facts dd .cell-link,
+.build-error-facts dd .copy-btn {
+  margin-left: 6px;
+}
+
+.build-error-message {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.build-error-rows-label {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--soft);
+}
+
 /* Section boxes */
 .card {
   background: var(--surface);
@@ -532,6 +609,83 @@ code {
   background: var(--sunken);
   border-color: var(--line);
   color: var(--muted);
+}
+
+.match-pills,
+.field-inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.save-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.choice-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.choice-opt {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.choice-opt input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.choice-opt span {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 3px;
+  border: 1px solid var(--line-strong);
+  background: var(--sunken);
+  color: var(--muted);
+  font: 600 12px/1.3 var(--font-text);
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.choice-opt:hover span {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+.choice-opt input[type="radio"]:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.choice-skip input[type="radio"]:checked + span {
+  background: var(--surface);
+  border-color: var(--line-strong);
+  color: var(--soft);
+}
+
+.choice-good input[type="radio"]:checked + span {
+  background: var(--good-bg);
+  border-color: var(--good);
+  color: var(--good-ink);
+}
+
+.choice-bad input[type="radio"]:checked + span {
+  background: var(--red-bg);
+  border-color: var(--red);
+  color: var(--red-ink);
 }
 
 .missing-chip {
@@ -925,7 +1079,108 @@ code {
 }
 
 /* A row with unsaved changes (app.js). */
-tr.row-dirty > td {
+tr.row-dirty > td,
+tbody.row-dirty > tr > td,
+tbody.row-dirty > tr > th {
+  background: var(--warn-bg);
+}
+
+/* Compare tables (Player links). One tbody per candidate holds a league
+   line, a WTT line and a check line, so values and their Matches / Differs
+   labels sit in fixed columns. A thick rule separates candidates. */
+.compare-table {
+  min-width: 1080px;
+}
+
+.compare-table tbody.cand {
+  border-top: 3px solid var(--line-strong);
+}
+
+.compare-table tbody.cand > tr > th,
+.compare-table tbody.cand > tr > td {
+  vertical-align: middle;
+}
+
+/* Wide enough for a league UUID on one line. */
+.compare-table .col-side {
+  width: 27em;
+}
+
+.compare-table .col-dob {
+  width: 9em;
+}
+
+.compare-table .col-country {
+  width: 11em;
+}
+
+.compare-table .col-gender {
+  width: 6em;
+}
+
+.compare-table .col-decision {
+  width: 19em;
+}
+
+.compare-table .cand-side {
+  background: var(--sunken);
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.compare-table .cand-side .cell-mono {
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.compare-table .cand-side,
+.compare-table td .pill {
+  white-space: nowrap;
+}
+
+.side-label {
+  display: inline-block;
+  min-width: 10.5em;
+  margin-right: 4px;
+  font: 700 11px/1.4 var(--font-text);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--soft);
+}
+
+.compare-table td.cell-mono {
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.compare-table td .cell-muted {
+  margin-left: 6px;
+}
+
+.compare-table .cand-check > th,
+.compare-table .cand-check > td {
+  background: var(--sunken);
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+.compare-table .cand-check .pill {
+  margin-right: 4px;
+}
+
+.compare-table .action-cell {
+  border-left: 2px solid var(--line-strong);
+}
+
+.row-state-saved th,
+.compare-table .row-state-saved .cand-check > th,
+.compare-table .row-state-saved .cand-check > td {
+  background: var(--good-bg);
+}
+
+/* A queued decision tints the whole candidate, check line included. */
+.compare-table tbody.row-dirty > tr > th,
+.compare-table tbody.row-dirty > tr > td {
   background: var(--warn-bg);
 }
 

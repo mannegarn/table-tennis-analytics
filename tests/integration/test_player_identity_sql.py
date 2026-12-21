@@ -87,6 +87,8 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             country_code text,
             organization_code text
         );
+        create temp view pg_temp.int_wtt_player_catalog as
+        select * from pg_temp.wtt__dim_players;
         create temp table pg_temp.iso3_to_ioc_country_codes (
             iso3_code text,
             ioc_code text,

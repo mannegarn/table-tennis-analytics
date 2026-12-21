@@ -17,3 +17,5 @@ sources:
         description: One raw WTT match commentary response per (event_id, document_code), decoded to a JSONB array.
       - name: player_details_raw
         description: One raw WTT GetPlayers response per player_id.
+      - name: player_directory_raw
+        description: Full WTT GetPlayers directory (one raw player object per player_id, refreshed weekly).

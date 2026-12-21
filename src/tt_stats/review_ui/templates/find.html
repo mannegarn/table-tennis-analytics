@@ -15,6 +15,7 @@
       <label for="find-scope">Look up</label>
       <select id="find-scope" name="scope">
         <option value="players"{% if find.scope == 'players' %} selected{% endif %}>Players</option>
+        <option value="directory"{% if find.scope == 'directory' %} selected{% endif %}>WTT directory (all ITTF IDs)</option>
         <option value="events"{% if find.scope == 'events' %} selected{% endif %}>Events</option>
         <option value="matches"{% if find.scope == 'matches' %} selected{% endif %}>Matches (incl. youth &amp; doubles)</option>
       </select>
@@ -53,7 +54,47 @@
   {% if find.notice %}
   <div class="notice notice-warn">{{ find.notice }}</div>
   {% elif not find.query and not find.unmatched_only %}
-  <p class="empty-muted">Enter a player name, ID, event, or match code above (at least 2 characters), or tick <strong>League players with no ITTF ID</strong> to list them.</p>
+  <p class="empty-muted">{% if find.scope == 'directory' %}Enter a player name, ITTF ID, or country above (at least 2 characters) to search the full WTT player directory locally.{% else %}Enter a player name, ID, event, or match code above (at least 2 characters), or tick <strong>League players with no ITTF ID</strong> to list them.{% endif %}</p>
+  {% elif find.scope == 'directory' %}
+    {% if not find.directory %}
+    <p class="empty-muted">No WTT directory players matched "{{ find.query }}".</p>
+    {% else %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>ITTF ID</th>
+            <th>Player</th>
+            <th>Country / gender</th>
+            <th>DOB</th>
+            <th>Hand / grip</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in find.directory %}
+          <tr>
+            <td class="cell-mono">{{ d.ittf_id }}</td>
+            <td class="cell-primary">{{ d.player_name or '-' }}</td>
+            <td>{{ d.country_code or '-' }}{% if d.country_name %} ({{ d.country_name }}){% endif %} · {{ d.gender or '-' }}</td>
+            <td class="cell-mono">{{ d.dob or '-' }}</td>
+            <td>{{ d.hand or '-' }} / {{ d.grip or '-' }}</td>
+            <td>
+              {% if d.in_warehouse %}
+              <a class="cell-link" href="/find?scope=players&amp;q={{ d.ittf_id | urlencode }}"><span class="pill pill-good">In warehouse</span></a>
+              {% else %}
+              <span class="pill pill-muted">Directory only</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if find.truncated %}
+    <p class="card-sub">Showing first {{ find.directory | length }} matching directory players. Enter a more specific name or ITTF ID to narrow down.</p>
+    {% endif %}
+    {% endif %}
   {% elif find.scope == 'players' %}
     {% if not find.players %}
     <p class="empty-muted">No players matched the current filter.</p>
@@ -230,7 +271,7 @@
                     </label>
                     <div class="inline-btn-row">
                       <button type="submit" name="action_type" value="manual_ittf" class="btn btn-sm btn-primary">Save ITTF ID</button>
-                      <button type="submit" name="action_type" value="wtt_block" formnovalidate class="btn btn-sm btn-danger">Block WTT</button>
+                      <button type="submit" name="action_type" value="wtt_block" formnovalidate class="btn btn-sm btn-danger" title="Marks this league player as having no WTT/ITTF ID (stops WTT suggestions).">Not in WTT</button>
                     </div>
                   </form>
                 </details>

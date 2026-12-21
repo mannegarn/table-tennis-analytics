@@ -566,6 +566,19 @@ def _fetch_live_identity_context(conn: Connection[Any]) -> LiveIdentityContext:
                 if wid:
                     known_wtt_genders[wid] = _clean_text(wr.get("gender"))
 
+        catalog_reg = conn.execute(
+            "select to_regclass('intermediate_wtt.int_wtt_player_catalog') "
+            "is not null as ok"
+        ).fetchone()
+        if catalog_reg and bool(catalog_reg["ok"]):
+            cat_rows = conn.execute(
+                "select ittf_id, gender from intermediate_wtt.int_wtt_player_catalog"
+            ).fetchall()
+            for cr in cat_rows:
+                cid = _clean_text(cr.get("ittf_id"))
+                if cid and cid not in known_wtt_genders:
+                    known_wtt_genders[cid] = _clean_text(cr.get("gender"))
+
         raw_reg = conn.execute(
             "select to_regclass('ingest_wtt.player_details_raw') is not null as ok"
         ).fetchone()
@@ -583,6 +596,23 @@ def _fetch_live_identity_context(conn: Connection[Any]) -> LiveIdentityContext:
                 rid = _clean_text(rr.get("ittf_id"))
                 if rid:
                     known_raw_wtt_genders[rid] = _clean_text(rr.get("gender"))
+
+        dir_reg = conn.execute(
+            "select to_regclass('ingest_wtt.player_directory_raw') is not null as ok"
+        ).fetchone()
+        if dir_reg and bool(dir_reg["ok"]):
+            dir_rows = conn.execute(
+                """
+                select
+                    player_id::text as ittf_id,
+                    payload ->> 'Gender' as gender
+                from ingest_wtt.player_directory_raw
+                """
+            ).fetchall()
+            for dr in dir_rows:
+                did = _clean_text(dr.get("ittf_id"))
+                if did and did not in known_raw_wtt_genders:
+                    known_raw_wtt_genders[did] = _clean_text(dr.get("gender"))
 
     if not identity_table_exists:
         logger.warning(

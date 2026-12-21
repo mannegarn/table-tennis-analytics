@@ -13,6 +13,7 @@ from tt_stats.core.clients.wtt_routes import (
     get_match_entries_minimal_route,
     get_match_entries_route,
     get_player_details_route,
+    get_player_directory_page_route,
 )
 
 
@@ -123,6 +124,24 @@ def test_player_details_route_targets_ttu_connect_with_ittf_id() -> None:
     assert route["method"] == "GET"
     assert route["url"].endswith("/Players/GetPlayers")
     assert route["params"] == {"IttfId": "121558"}
+    assert "json_payload" not in route
+    assert route["headers"]["apikey"] == "ttu-key"
+    assert route["headers"]["secapimkey"] == "test-key"
+    assert route["headers"]["user-agent"] == "test-agent"
+
+
+def test_player_directory_page_route_sends_limit_and_page() -> None:
+    route = get_player_directory_page_route(
+        3,
+        page_size=1000,
+        api_key="test-key",
+        ttu_api_key="ttu-key",
+        user_agent="test-agent",
+    )
+
+    assert route["method"] == "GET"
+    assert route["url"].endswith("/Players/GetPlayers")
+    assert route["params"] == {"limit": "1000", "page": "3"}
     assert "json_payload" not in route
     assert route["headers"]["apikey"] == "ttu-key"
     assert route["headers"]["secapimkey"] == "test-key"

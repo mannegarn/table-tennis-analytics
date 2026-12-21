@@ -34,6 +34,7 @@ INGEST_TABLES = (
     "ingest_ttbl.gameday_targets",
     "ingest_ttbl.ingest_runs",
     "ingest_ittf.ittf_player_profiles",
+    "ingest_wtt.player_directory_raw",
     "ingest_wtt.player_details_raw",
     "ingest_wtt.archived_results_fetches",
     "ingest_wtt.match_commentary_raw",

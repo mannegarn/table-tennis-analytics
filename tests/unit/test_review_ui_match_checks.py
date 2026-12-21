@@ -1,0 +1,166 @@
+"""Unit tests for inline identity field comparison badges in Review UI."""
+
+from tt_stats.review_ui.data import describe_identity_fields
+
+
+def test_dob_country_match_marks_name_differs_and_dob_country_match() -> None:
+    fields = describe_identity_fields(
+        {
+            "review_type": "wtt_match",
+            "match_reason": "dob_country",
+            "source_name": "Cheng Jing Qi",
+            "target_name": "CHENG Jingqi",
+            "source_dob": "1994-03-07",
+            "target_dob": "1994-03-07",
+            "source_country": "CHN",
+            "target_country": "CHN",
+            "same_country": "true",
+            "sibling_count": "1",
+        }
+    )
+    assert fields == {
+        "name": ("bad", "Differs"),
+        "dob": ("good", "Matches"),
+        "country": ("good", "Matches"),
+        "gender": None,
+        "conflict": None,
+    }
+
+
+def test_dob_off_by_days_and_years_are_called_out_inline() -> None:
+    one_day = describe_identity_fields(
+        {
+            "review_type": "wtt_match",
+            "match_reason": "name_tokens",
+            "source_name": "Senri TSUKASA",
+            "target_name": "Senri TSUKASA",
+            "source_dob": "2005-10-30",
+            "target_dob": "2005-10-29",
+            "source_country": "JPN",
+            "target_country": "JPN",
+            "same_country": "true",
+            "sibling_count": "1",
+        }
+    )
+    assert one_day["name"] == ("good", "Matches")
+    assert one_day["dob"] == ("bad", "Differs (1d)")
+    assert one_day["country"] == ("good", "Matches")
+    assert one_day["conflict"] is None
+
+    one_year = describe_identity_fields(
+        {
+            "review_type": "wtt_match",
+            "match_reason": "name_tokens",
+            "source_name": "Xu Chenhao",
+            "target_name": "XU Chenhao",
+            "source_dob": "1996-03-29",
+            "target_dob": "1995-03-29",
+            "source_country": "CHN",
+            "target_country": "CHN",
+            "same_country": "true",
+            "sibling_count": "1",
+        }
+    )
+    assert one_year["dob"] == ("bad", "Differs (1 yr)")
+
+
+def test_country_switch_and_missing_dob_cases() -> None:
+    country_diff = describe_identity_fields(
+        {
+            "review_type": "wtt_match",
+            "match_reason": "name_tokens",
+            "source_name": "Yui Hamamoto",
+            "target_name": "Yui HAMAMOTO",
+            "source_dob": "1998-07-28",
+            "target_dob": "1998-07-28",
+            "source_country": "JPN",
+            "target_country": "AUT",
+            "same_country": "false",
+            "sibling_count": "1",
+        }
+    )
+    assert country_diff == {
+        "name": ("good", "Matches"),
+        "dob": ("good", "Matches"),
+        "country": ("bad", "Differs"),
+        "gender": None,
+        "conflict": None,
+    }
+
+    no_league_dob = describe_identity_fields(
+        {
+            "review_type": "wtt_match",
+            "match_reason": "name_tokens",
+            "source_name": "Test Player",
+            "target_name": "Test PLAYER",
+            "source_dob": "",
+            "target_dob": "1999-01-01",
+            "source_country": "GER",
+            "target_country": "GER",
+            "same_country": "true",
+            "sibling_count": "1",
+        }
+    )
+    assert no_league_dob == {
+        "name": ("good", "Matches"),
+        "dob": ("muted", "No league DOB"),
+        "country": ("good", "Matches"),
+        "gender": None,
+        "conflict": None,
+    }
+
+
+def test_wtt_gender_is_compared_only_when_the_row_carries_it() -> None:
+    base = {
+        "review_type": "wtt_match",
+        "match_reason": "name_and_dob_country",
+        "source_name": "Mima Ito",
+        "target_name": "Mima ITO",
+        "source_dob": "2000-10-21",
+        "target_dob": "2000-10-21",
+        "source_country": "JPN",
+        "target_country": "JPN",
+        "same_country": "true",
+        "sibling_count": "1",
+        "gender": "F",
+    }
+    same = describe_identity_fields({**base, "target_gender": "F"})
+    assert same["gender"] == ("good", "Matches")
+    assert same["conflict"] == ("warn", "Needs check")
+
+    other = describe_identity_fields({**base, "target_gender": "M"})
+    assert other["gender"] == ("bad", "Differs")
+    assert other["conflict"] is None
+
+    unknown = describe_identity_fields({**base, "target_gender": ""})
+    assert unknown["gender"] == ("muted", "Missing")
+
+    # Cross-league rows have no target_gender key: no gender check, and the
+    # all-match conflict note still shows.
+    cross = describe_identity_fields({**base, "review_type": "cross_league_match"})
+    assert cross["gender"] is None
+    assert cross["conflict"] == ("warn", "Needs check")
+
+
+def test_all_fields_matching_flags_multiple_wtt_ids() -> None:
+    multi = describe_identity_fields(
+        {
+            "review_type": "wtt_match",
+            "match_reason": "name_and_dob_country",
+            "source_name": "Laurens Devos",
+            "target_name": "Laurens DEVOS",
+            "source_dob": "2000-08-15",
+            "target_dob": "2000-08-15",
+            "source_country": "BEL",
+            "target_country": "BEL",
+            "same_country": "true",
+            "sibling_count": "2",
+        }
+    )
+    assert multi == {
+        "name": ("good", "Matches"),
+        "dob": ("good", "Matches"),
+        "country": ("good", "Matches"),
+        "gender": None,
+        "conflict": ("warn", "Multiple WTT IDs"),
+    }

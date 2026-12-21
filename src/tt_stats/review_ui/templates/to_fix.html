@@ -17,6 +17,11 @@
   <a href="/?section=all" class="filter-pill{% if section == 'all' %} is-active{% endif %}">
     All <span class="count">{{ dashboard.actionable_total }}{% if dashboard.identity_error or dashboard.score_error_count or dashboard.sponsors_error %}+?{% endif %}</span>
   </a>
+  {% if dashboard.build_errors or section == 'errors' %}
+  <a href="/?section=errors" class="filter-pill filter-pill-bad{% if section == 'errors' %} is-active{% endif %}">
+    Build errors <span class="count">{{ dashboard.build_errors | length }}</span>
+  </a>
+  {% endif %}
   <a href="/?section=identity" class="filter-pill{% if section == 'identity' %} is-active{% endif %}">
     Player links <span class="count">{% if dashboard.identity_error %}?{% else %}{{ dashboard.identity_count }}{% endif %}</span>
   </a>
@@ -33,6 +38,90 @@
     Pipeline (read only){% if dashboard.health_checked %} <span class="count">{{ dashboard.health_count }}</span>{% endif %}
   </a>
 </nav>
+
+{% if section == 'errors' or (section == 'all' and dashboard.build_errors) %}
+<section class="card card-bad" id="build-errors">
+  <div class="card-head">
+    <div>
+      <h2>Build errors</h2>
+      <p class="card-sub">
+        dbt steps that failed in the last build{% if dashboard.dbt_summary.generated_at %} ({{ dashboard.dbt_summary.generated_at[:16] | replace('T', ' ') }} UTC){% endif %}.
+        The website data is not rebuilt until these pass. Each one says what kind of fix it needs.
+      </p>
+    </div>
+    <span class="pill{% if dashboard.build_errors %} pill-bad{% else %} pill-good{% endif %}">{{ dashboard.build_errors | length }} failed</span>
+  </div>
+
+  {% if not dashboard.build_errors %}
+  <p class="empty-ok">No failed dbt steps in the last build.</p>
+  {% endif %}
+
+  {% for e in dashboard.build_errors %}
+  <article class="build-error">
+    <header class="build-error-head">
+      <span class="pill pill-bad">{{ 'Error' if e.status == 'error' else 'Failed' }}</span>
+      <code class="build-error-name">{{ e.node }}</code>
+      <span class="cell-muted">{{ e.resource_type or 'step' }}{% if e.failures is not none %} · {{ e.failures }} row(s) at build time{% endif %}</span>
+    </header>
+
+    <dl class="build-error-facts">
+      {% if e.status == 'error' %}
+      <dt>What happened</dt>
+      <dd class="build-error-message">{{ e.message or e.summary or '-' }}</dd>
+      {% else %}
+      <dt>What it checks</dt>
+      <dd>{{ e.summary or e.message or '-' }}</dd>
+      {% endif %}
+
+      <dt>What to do</dt>
+      <dd>
+        {% if e.fix.kind == 'correction' %}
+        <span class="pill pill-good">Fix here</span>
+        {{ e.fix.hint or 'A saved fix caused this. Edit or undo it, then rebuild.' }}
+        {% if e.fix.table %}<a class="cell-link" href="/done?table={{ e.fix.table | urlencode }}">Open saved {{ e.fix.table | replace('_', ' ') }} fixes</a>{% endif %}
+        {% elif e.fix.kind == 'download' %}
+        <span class="pill pill-info">Download again</span>
+        {{ e.fix.hint or 'The downloaded data is incomplete. Download it again, then rebuild.' }}
+        {% if e.fix.command %}<button type="button" class="copy-btn" data-copy="{{ e.fix.command }}">Copy: {{ e.fix.command }}</button>{% endif %}
+        {% elif e.fix.kind == 'code' %}
+        <span class="pill pill-warn">Code change</span>
+        {{ e.fix.hint or 'The data changed in a way the SQL does not handle yet. The SQL needs updating; nothing to save here.' }}
+        {% else %}
+        <span class="pill pill-muted">Not tagged</span>
+        This test has no fix type yet. Read the rows below and the test file. If a saved fix is named in the rows, undo it on <a href="/done">Saved fixes</a>; otherwise it needs a code change.
+        {% endif %}
+      </dd>
+
+      {% if e.file_path %}
+      <dt>Test file</dt>
+      <dd><code>{{ e.file_path }}</code></dd>
+      {% endif %}
+
+    </dl>
+
+    {% if e.check_error %}
+    <div class="notice notice-bad">{{ e.check_error }}</div>
+    {% elif e.fixed_since_build %}
+    <div class="notice notice-warn">Checked now: no rows fail any more, so it was fixed after the build. Run <code>make rebuild-all</code> to clear it.</div>
+    {% elif e.rows %}
+    <p class="build-error-rows-label">Failing rows now{% if e.rows | length >= 20 %} (first 20){% endif %}. Birth dates are hidden.</p>
+    <div class="table-wrap">
+      <table class="data-table build-error-table">
+        <thead>
+          <tr>{% for c in e.columns %}<th>{{ c }}</th>{% endfor %}</tr>
+        </thead>
+        <tbody>
+          {% for row in e.rows %}
+          <tr>{% for v in row %}<td class="cell-mono">{{ v }}</td>{% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
 
 {% if section in ('all', 'identity') %}
 <section class="card">
@@ -67,48 +156,73 @@
   {% elif not dashboard.identity_wtt and not dashboard.identity_cross_league and not dashboard.identity_intra_league %}
   <p class="empty-ok">No player links to check.</p>
   {% else %}
+    {# Compare tables: one tbody per candidate. Line 1 and line 2 are the two
+       players, line 3 holds the Matches / Differs labels, so every value and
+       its label sit in fixed columns. The caller fills the action cell. #}
+    {% macro cand_head(action_label) -%}
+        <thead>
+          <tr>
+            <th class="col-side">Source</th>
+            <th class="col-name">Name</th>
+            <th class="col-dob">Born</th>
+            <th class="col-country">Country</th>
+            <th class="col-gender">Gender</th>
+            <th class="col-decision">{{ action_label }}</th>
+          </tr>
+        </thead>
+    {%- endmacro %}
+    {% macro cand_block(r, src_label, src_note, tgt_label, tgt_note) -%}
+    {% set fc = r | field_checks %}
+        <tbody class="cand{% if r.saved_correction_id %} row-state-saved{% endif %}">
+          <tr class="cand-first">
+            <th scope="row" class="cand-side">
+              <span class="side-label">{{ src_label }}</span>
+              <span class="cell-mono">{{ r.source_id }}</span>
+            </th>
+            <td>
+              <span class="cell-primary">{{ r.source_name or '-' }}</span>
+              {% if src_note %}<span class="cell-muted">{{ src_note }}</span>{% endif %}
+            </td>
+            <td class="cell-mono">{{ r.source_dob or '-' }}</td>
+            <td class="cell-mono">{{ r.source_country or '-' }}</td>
+            <td class="cell-mono">{{ r.gender or '-' }}</td>
+            <td class="action-cell" rowspan="3">{{ caller() }}</td>
+          </tr>
+          <tr class="cand-second">
+            <th scope="row" class="cand-side">
+              <span class="side-label">{{ tgt_label }}</span>
+              <span class="cell-mono">{{ r.target_id }}</span>
+            </th>
+            <td>
+              <span class="cell-primary">{{ r.target_name or '-' }}</span>
+              {% if tgt_note %}<span class="cell-muted">{{ tgt_note }}</span>{% endif %}
+            </td>
+            <td class="cell-mono">{{ r.target_dob or '-' }}</td>
+            <td class="cell-mono">{{ r.target_country or '-' }}{% if r.target_org and r.target_org != r.target_country %} <span class="cell-muted">plays for {{ r.target_org }}</span>{% endif %}</td>
+            <td class="cell-mono">{{ r.target_gender or '-' }}</td>
+          </tr>
+          <tr class="cand-check">
+            <th scope="row" class="cand-side">
+              <span class="side-label">Check</span>
+              {% if fc.conflict %}<span class="pill pill-{{ fc.conflict[0] }}">{{ fc.conflict[1] }}</span>{% endif %}
+              {% if r.sibling_count | int > 1 %}<span class="pill pill-info">{{ r.sibling_count }} candidates</span>{% endif %}
+            </th>
+            <td>{% if fc.name %}<span class="pill pill-{{ fc.name[0] }}">{{ fc.name[1] }}</span>{% endif %}</td>
+            <td>{% if fc.dob %}<span class="pill pill-{{ fc.dob[0] }}">{{ fc.dob[1] }}</span>{% endif %}</td>
+            <td>{% if fc.country %}<span class="pill pill-{{ fc.country[0] }}">{{ fc.country[1] }}</span>{% endif %}</td>
+            <td>{% if fc.gender %}<span class="pill pill-{{ fc.gender[0] }}">{{ fc.gender[1] }}</span>{% endif %}</td>
+          </tr>
+        </tbody>
+    {%- endmacro %}
+
     {% if dashboard.identity_wtt %}
     <h3 class="subhead">Same as a WTT player? ({{ dashboard.identity_wtt | length }})</h3>
     <div class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Player</th>
-            <th>DOB / country</th>
-            <th>WTT player</th>
-            <th>WTT DOB / country</th>
-            <th>Why flagged</th>
-            <th>Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for r in dashboard.identity_wtt %}
-          <tr class="{% if r.saved_correction_id %}row-state-saved{% endif %}">
-            <td>
-              <div class="cell-primary">{{ r.source_name or '-' }}</div>
-              <div class="cell-mono">{{ r.source_system }}:{{ r.source_id }}</div>
-              {% if r.source_details %}<div class="cell-muted">{{ r.source_details }}</div>{% endif %}
-            </td>
-            <td>
-              <div class="cell-mono">{{ r.source_dob or '-' }}</div>
-              <div class="cell-muted">{{ r.source_country or '-' }} · {{ r.gender or '-' }}</div>
-            </td>
-            <td>
-              <div class="cell-primary">{{ r.target_name or '-' }}</div>
-              <div class="cell-mono">ittf:{{ r.target_id }}</div>
-              {% if r.target_details %}<div class="cell-muted">{{ r.target_details }}</div>{% endif %}
-            </td>
-            <td>
-              <div class="cell-mono">{{ r.target_dob or '-' }}</div>
-              <div class="cell-muted">{{ r.target_country or '-' }}</div>
-            </td>
-            <td class="cell-muted">
-              <div>{{ r.match_reason or '-' }}</div>
-              {% if r.sibling_count | int > 1 %}
-              <span class="pill pill-info">{{ r.sibling_count }} candidates</span>
-              {% endif %}
-            </td>
-            <td class="action-cell">
+      <table class="data-table compare-table">
+        {{ cand_head('Decision') }}
+        {% for r in dashboard.identity_wtt %}
+        {% set pf = 'i' ~ loop.index0 ~ '-' %}
+        {% call cand_block(r, r.source_system | source_label, r.source_details, 'WTT', '') %}
               {% if r.saved_correction_id %}
               <div class="saved-state-stack">
                 <span class="pill pill-good">Saved: {{ r.saved_summary }}</span>
@@ -129,72 +243,57 @@
                 </div>
               </div>
               {% else %}
-              <form method="post" action="/actions/identity/save" class="row-action-form">
-                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-                <input type="hidden" name="next" value="{{ current_url }}">
-                <input type="hidden" name="source_system" value="{{ r.source_system }}">
-                <input type="hidden" name="source_player_id" value="{{ r.source_id }}">
-                <input type="hidden" name="target_ittf_id" value="{{ r.target_id }}">
-                <input type="hidden" name="source_name" value="{{ r.source_name }}">
-                <input type="hidden" name="target_name" value="{{ r.target_name }}">
-                <input type="text" name="note" class="inline-note" placeholder="Optional note...">
-                <div class="inline-btn-row">
-                  <button type="submit" name="action_type" value="wtt_approve" class="btn btn-sm btn-good">Approve</button>
-                  <button type="submit" name="action_type" value="wtt_block" class="btn btn-sm btn-danger">{% if r.sibling_count | int > 1 %}Block all WTT{% else %}Block WTT{% endif %}</button>
+              {# Fields belong to the Update database bar below (form attribute). #}
+              <div class="row-action-form">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}source_system" value="{{ r.source_system }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}source_player_id" value="{{ r.source_id }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}target_ittf_id" value="{{ r.target_id }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}source_name" value="{{ r.source_name }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}target_name" value="{{ r.target_name }}">
+                <div class="choice-group" role="radiogroup" aria-label="Decision for {{ r.source_name or r.source_id }}">
+                  <label class="choice-opt choice-skip">
+                    <input type="radio" form="identity-save-all" name="{{ pf }}action_type" value="" checked>
+                    <span>Skip</span>
+                  </label>
+                  <label class="choice-opt choice-good">
+                    <input type="radio" form="identity-save-all" name="{{ pf }}action_type" value="wtt_approve">
+                    <span>Approve</span>
+                  </label>
+                  <label class="choice-opt choice-bad" title="Marks this league player as having no WTT/ITTF ID (hides all WTT suggestions for them).">
+                    <input type="radio" form="identity-save-all" name="{{ pf }}action_type" value="wtt_block">
+                    <span>{% if r.sibling_count | int > 1 %}Not in WTT (none){% else %}Not in WTT{% endif %}</span>
+                  </label>
                 </div>
-              </form>
+                <input type="text" form="identity-save-all" name="{{ pf }}note" class="inline-note" placeholder="Optional note...">
+              </div>
               {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
+        {% endcall %}
+        {% endfor %}
       </table>
+    </div>
+    {% set id_bar_flash = flash if (flash and flash.origin == '/actions/identity/save-all') else none %}
+    <div class="save-bar{% if id_bar_flash and id_bar_flash.kind == 'ok' %} is-saved{% elif id_bar_flash %} is-error{% endif %}" data-save-bar data-save-label="Update database" data-save-noun="player link|player links">
+      <form id="identity-save-all" method="post" action="/actions/identity/save-all" class="save-bar-form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="next" value="{{ current_url }}">
+        <p class="save-bar-status" data-save-status aria-live="polite">
+          {% if id_bar_flash and id_bar_flash.kind == 'ok' %}{{ id_bar_flash.message }}{% elif id_bar_flash %}Not saved. Nothing was changed: fix the players named at the top, then update again.{% else %}Pick Approve or Not in WTT on any rows above, then click Update database.{% endif %}
+        </p>
+        <div class="save-bar-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-save-reset hidden>Clear</button>
+          <button type="submit" class="btn btn-save-all">Update database</button>
+        </div>
+      </form>
     </div>
     {% endif %}
 
     {% if dashboard.identity_cross_league %}
     <h3 class="subhead">Same player in two leagues? ({{ dashboard.identity_cross_league | length }})</h3>
     <div class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Player</th>
-            <th>DOB / country</th>
-            <th>Player in the other league</th>
-            <th>Their DOB / country</th>
-            <th>Why flagged</th>
-            <th>Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for r in dashboard.identity_cross_league %}
-          <tr class="{% if r.saved_correction_id %}row-state-saved{% endif %}">
-            <td>
-              <div class="cell-primary">{{ r.source_name or '-' }}</div>
-              <div class="cell-mono">{{ r.source_system }}:{{ r.source_id }}</div>
-              {% if r.source_details %}<div class="cell-muted">{{ r.source_details }}</div>{% endif %}
-            </td>
-            <td>
-              <div class="cell-mono">{{ r.source_dob or '-' }}</div>
-              <div class="cell-muted">{{ r.source_country or '-' }} · {{ r.gender or '-' }}</div>
-            </td>
-            <td>
-              <div class="cell-primary">{{ r.target_name or '-' }}</div>
-              <div class="cell-mono">{{ r.target_system }}:{{ r.target_id }}</div>
-              {% if r.target_details %}<div class="cell-muted">{{ r.target_details }}</div>{% endif %}
-            </td>
-            <td>
-              <div class="cell-mono">{{ r.target_dob or '-' }}</div>
-              <div class="cell-muted">{{ r.target_country or '-' }}</div>
-            </td>
-            <td class="cell-muted">
-              <div>{{ r.match_reason or '-' }}</div>
-              <div class="cell-mono">{{ r.suggested_action }}</div>
-              {% if r.sibling_count | int > 1 %}
-              <span class="pill pill-info">{{ r.sibling_count }} candidates</span>
-              {% endif %}
-            </td>
-            <td class="action-cell">
+      <table class="data-table compare-table">
+        {{ cand_head('Action') }}
+        {% for r in dashboard.identity_cross_league %}
+        {% call cand_block(r, r.source_system | source_label, r.source_details, r.target_system | source_label, r.target_details) %}
               {% if r.saved_correction_id %}
               <div class="saved-state-stack">
                 <span class="pill pill-good">Saved: {{ r.saved_summary }}</span>
@@ -251,10 +350,8 @@
                 </div>
               </form>
               {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
+        {% endcall %}
+        {% endfor %}
       </table>
     </div>
     {% endif %}
@@ -262,40 +359,10 @@
     {% if dashboard.identity_intra_league %}
     <h3 class="subhead">Listed twice in one league? ({{ dashboard.identity_intra_league | length }})</h3>
     <div class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Merge this player</th>
-            <th>DOB / country</th>
-            <th>Into this player</th>
-            <th>DOB / country</th>
-            <th>Why flagged</th>
-            <th>Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for r in dashboard.identity_intra_league %}
-          <tr class="{% if r.saved_correction_id %}row-state-saved{% endif %}">
-            <td>
-              <div class="cell-primary">{{ r.source_name or '-' }}</div>
-              <div class="cell-mono">{{ r.source_system }}:{{ r.source_id }}</div>
-              {% if r.source_details %}<div class="cell-muted">{{ r.source_details }}</div>{% endif %}
-            </td>
-            <td>
-              <div class="cell-mono">{{ r.source_dob or '-' }}</div>
-              <div class="cell-muted">{{ r.source_country or '-' }}</div>
-            </td>
-            <td>
-              <div class="cell-primary">{{ r.target_name or '-' }}</div>
-              <div class="cell-mono">{{ r.target_system }}:{{ r.target_id }}</div>
-              {% if r.target_details %}<div class="cell-muted">{{ r.target_details }}</div>{% endif %}
-            </td>
-            <td>
-              <div class="cell-mono">{{ r.target_dob or '-' }}</div>
-              <div class="cell-muted">{{ r.target_country or '-' }}</div>
-            </td>
-            <td class="cell-muted">{{ r.match_reason or '-' }}</td>
-            <td class="action-cell">
+      <table class="data-table compare-table">
+        {{ cand_head('Action') }}
+        {% for r in dashboard.identity_intra_league %}
+        {% call cand_block(r, 'Merge ' ~ (r.source_system | source_label), r.source_details | replace('MERGE_AWAY; ', ''), 'Into ' ~ (r.target_system | source_label), r.target_details | replace('KEEP; ', '')) %}
               {% if r.saved_correction_id %}
               <div class="saved-state-stack">
                 <span class="pill pill-good">Saved: {{ r.saved_summary }}</span>
@@ -342,10 +409,8 @@
                 </form>
               </details>
               {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
+        {% endcall %}
+        {% endfor %}
       </table>
     </div>
     {% endif %}
@@ -740,7 +805,7 @@
                     </label>
                     <div class="inline-btn-row">
                       <button type="submit" name="action_type" value="manual_ittf" class="btn btn-sm btn-primary">Save ITTF ID</button>
-                      <button type="submit" name="action_type" value="wtt_block" formnovalidate class="btn btn-sm btn-danger">Block WTT</button>
+                      <button type="submit" name="action_type" value="wtt_block" formnovalidate class="btn btn-sm btn-danger" title="Marks this league player as having no WTT/ITTF ID (stops WTT suggestions).">Not in WTT</button>
                     </div>
                   </form>
                 </details>
@@ -949,7 +1014,8 @@
   {% endif %}
 
   {% if dashboard.other_dbt_warnings %}
-  <h3 class="subhead">Other dbt warnings and failures ({{ dashboard.other_dbt_warnings | length }})</h3>
+  <h3 class="subhead">Other dbt warnings ({{ dashboard.other_dbt_warnings | length }})</h3>
+  {% if dashboard.build_errors %}<p class="cell-muted">Failed steps are under <a href="/?section=errors">Build errors</a>.</p>{% endif %}
   <div class="table-wrap">
     <table class="data-table">
       <thead>

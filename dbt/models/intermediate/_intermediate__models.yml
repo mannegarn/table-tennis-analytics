@@ -1,6 +1,57 @@
 version: 2
 
 models:
+  - name: int_wtt_player_catalog
+    description: >
+      Full known WTT/ITTF player catalog (1 row per ittf_id) uniting wtt__dim_players
+      (match players and stubs, priority 1) with remaining profiles from
+      stg_wtt_player_directory (enriched with ITTF profiles and manual
+      player_profile_overrides). Powers cross-source identity matching and
+      marts.dim_players enrichment without adding unplayed players to marts.dim_players.
+    columns:
+      - name: player_sk
+        description: Deterministic 60-bit WTT/ITTF surrogate key (ittf|<ittf_id>).
+        data_tests:
+          - not_null
+          - unique
+      - name: ittf_id
+        description: Canonical ITTF/WTT player identifier.
+        data_tests:
+          - not_null
+          - unique
+      - name: gender
+        description: Player gender (M or F; nullable for rare legacy directory rows or stubs).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: hand
+        description: Playing hand (Left, Right, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Left", "Right"]
+      - name: grip
+        description: Playing grip (Shakehand, Penhold, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Shakehand", "Penhold"]
+      - name: style
+        description: Playing style (Attacker, Defender, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Attacker", "Defender"]
+      - name: has_wtt_profile
+        description: True when backed by a WTT GetPlayers profile or directory row.
+        data_tests:
+          - not_null
+      - name: in_wtt_dim_players
+        description: True when the player is in marts_wtt.dim_players (match player or fetched override).
+        data_tests:
+          - not_null
+
   - name: int_event_equipment_sponsors
     description: >
       Event-level table and ball sponsors (1 row per event_id). Prioritizes the

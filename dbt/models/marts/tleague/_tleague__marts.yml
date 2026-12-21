@@ -55,7 +55,7 @@ models:
         data_tests:
           - relationships:
               arguments:
-                to: ref('wtt__dim_players')
+                to: ref('int_wtt_player_catalog')
                 field: ittf_id
       - name: player_name
         description: Canonical display name (WTT name when matched, else cross-league anchor or T.League name).

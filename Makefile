@@ -20,6 +20,7 @@ SEASONS ?=
 LIMIT ?=
 EVENT_IDS ?=
 PLAYER_IDS ?=
+PAGES ?=
 INCLUDE_UNMATCHED ?=
 FETCH_MISSING ?=
 APPLY ?=
@@ -33,6 +34,7 @@ ARGS_seasons := $(if $(SEASONS),--seasons $(SEASONS))
 ARGS_limit := $(if $(LIMIT),--limit $(LIMIT))
 ARGS_events := $(if $(EVENT_IDS),--event-ids $(EVENT_IDS))
 ARGS_players := $(if $(PLAYER_IDS),--player-ids $(PLAYER_IDS))
+ARGS_pages := $(if $(PAGES),--pages $(PAGES))
 ARGS_select := $(if $(SELECT),--select $(SELECT))
 
 # WTT/ITTF collectors, in dependency order: calendars first, then sponsors and
@@ -41,7 +43,7 @@ ARGS_select := $(if $(SELECT),--select $(SELECT))
 # players last (reads match_details_players_unpacked).
 COLLECT_WTT_PRE := events-collect event-sponsors-collect matches-collect
 COLLECT_WTT_PARALLEL := match-details-collect match-commentary-collect
-COLLECT_WTT_POST := match-details-archived-collect player-details-collect ittf-players-seed event-sponsors-refresh
+COLLECT_WTT_POST := match-details-archived-collect player-details-collect player-directory-collect ittf-players-seed event-sponsors-refresh
 COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen collect-tleague
 
 # Abort a recipe whose required variable is empty, instead of running it with a
@@ -57,7 +59,7 @@ endef
 define sync_profile_keys_and_refresh
 	@uv run tt-corrections-sync-profile-keys --exit-code-promoted; sync_rc=$$?; \
 	if [ "$$sync_rc" -eq 10 ]; then \
-		uv run dbt build --no-write-json --project-dir dbt --profiles-dir dbt --select "wtt__dim_players int_player_identity *__dim_players dim_players mart_metadata" --indirect-selection=cautious; \
+		uv run dbt build --no-write-json --project-dir dbt --profiles-dir dbt --select "wtt__dim_players int_wtt_player_catalog int_player_identity *__dim_players dim_players mart_metadata" --indirect-selection=cautious; \
 	elif [ "$$sync_rc" -ne 0 ]; then \
 		exit "$$sync_rc"; \
 	fi
@@ -68,7 +70,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect player-directory-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -155,6 +157,9 @@ event-sponsors-collect: ## Collect sponsor details for pending events into inges
 
 player-details-collect: ## Collect player details for pending players into ingest_wtt.player_details_raw
 	uv run tt-player-details-collect $(strip $(ARGS_players) $(ARGS_limit))
+
+player-directory-collect: ## Collect full WTT player directory into ingest_wtt.player_directory_raw (weekly Monday reset; FORCE=1 to run now)
+	uv run tt-player-directory-collect $(strip $(ARGS_pages) $(ARGS_limit) $(if $(filter 1 true yes,$(FORCE)),--force))
 
 collect-wtt: ## Run all WTT and ITTF collectors (details + commentary in parallel); report failures at the end
 	@failed=""; \
@@ -345,7 +350,7 @@ dbt-build: ## Seed, build and test ALL dbt models across all sources into unifie
 	if [ "$$rc" -eq 0 ] && [ -z "$(SELECT)" ]; then \
 		uv run tt-corrections-sync-profile-keys --exit-code-promoted; sync_rc=$$?; \
 		if [ "$$sync_rc" -eq 10 ]; then \
-			uv run dbt build --no-write-json --project-dir dbt --profiles-dir dbt --select "wtt__dim_players int_player_identity *__dim_players dim_players mart_metadata" --indirect-selection=cautious || rc=$$?; \
+			uv run dbt build --no-write-json --project-dir dbt --profiles-dir dbt --select "wtt__dim_players int_wtt_player_catalog int_player_identity *__dim_players dim_players mart_metadata" --indirect-selection=cautious || rc=$$?; \
 		elif [ "$$sync_rc" -ne 0 ]; then \
 			rc=$$sync_rc; \
 		fi; \
@@ -362,7 +367,7 @@ dbt-run: dbt-build ## Alias for dbt-build
 
 dbt-wtt: ## Seed, build and test WTT/ITTF models, shared player identity, and downstream league/unified marts
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections +path:models/marts/wtt +path:models/marts/ittf int_player_identity+ path:models/marts/core"
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections +path:models/marts/wtt +path:models/marts/ittf +int_wtt_player_catalog int_player_identity+ path:models/marts/core"
 	$(sync_profile_keys_and_refresh)
 
 dbt-ttbl: ## Seed, build and test TTBL models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)

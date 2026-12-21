@@ -35,6 +35,7 @@ from tt_stats.review_ui.data import (
     TABLE_LABELS,
     BuildFreshness,
     ReviewMetadata,
+    describe_identity_fields,
     discover_review_metadata,
     fetch_build_freshness,
     fetch_done_page,
@@ -46,10 +47,13 @@ from tt_stats.review_ui.data import (
     search_warehouse,
 )
 from tt_stats.review_ui.identity_actions import (
+    MAX_IDENTITY_BATCH_ROWS,
     IdentityActionResult,
+    IdentityBatchRow,
     edit_dismissal_correction,
     edit_identity_correction,
     save_identity_action,
+    save_identity_batch,
 )
 from tt_stats.review_ui.match_sponsor_actions import (
     _MAX_INT64,
@@ -273,6 +277,41 @@ def _form_restore_fields(
     return tuple(fields)
 
 
+# Save all on Player links: row fields are named i<row>-<field>.
+_IDENTITY_BATCH_FIELD_RE = re.compile(
+    r"i(\d{1,3})-(action_type|source_system|source_player_id|target_ittf_id"
+    r"|source_name|target_name|note)"
+)
+
+
+def _parse_identity_batch(form: Any) -> tuple[list[IdentityBatchRow], list[int]]:
+    """Group the Player links batch form's i<row>-<field> values into rows."""
+    raw: dict[int, dict[str, str]] = {}
+    for key, val in form.multi_items():
+        if not isinstance(key, str) or not isinstance(val, str):
+            continue
+        m = _IDENTITY_BATCH_FIELD_RE.fullmatch(key)
+        if m is None:
+            continue
+        raw.setdefault(int(m.group(1)), {})[m.group(2)] = val
+    order = sorted(raw)
+    rows: list[IdentityBatchRow] = []
+    for idx in order:
+        fields = raw[idx]
+        rows.append(
+            IdentityBatchRow(
+                action_type=fields.get("action_type", ""),
+                source_system=fields.get("source_system", ""),
+                source_player_id=fields.get("source_player_id", ""),
+                target_ittf_id=fields.get("target_ittf_id", ""),
+                source_name=fields.get("source_name", ""),
+                target_name=fields.get("target_name", ""),
+                note=fields.get("note", ""),
+            )
+        )
+    return rows, order
+
+
 # Save all on Player details: row fields are named p<row>-<field>.
 _BATCH_FIELD_RE = re.compile(
     r"p(\d{1,3})-(correction_id|ittf_id|source_system|source_player_id|name"
@@ -329,6 +368,7 @@ def _build_templates() -> Jinja2Templates:
     env.filters["fmt_dt"] = _fmt_dt
     env.filters["source_label"] = format_source_label
     env.filters["field_label"] = field_label
+    env.filters["field_checks"] = describe_identity_fields
     return Jinja2Templates(env=env)
 
 
@@ -430,6 +470,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
         section = (request.query_params.get("section") or "all").strip().lower()
         if section not in {
             "all",
+            "errors",
             "identity",
             "scores",
             "sponsors",
@@ -602,6 +643,24 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
 
         result = await run_in_threadpool(_work)
         return _redirect_with_result(result, target, request, form)
+
+    async def action_identity_save_all(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/")
+        rows, page_numbers = _parse_identity_batch(form)
+
+        def _work() -> tuple[IdentityActionResult, tuple[int, ...]]:
+            with cfg.connection_factory() as conn:
+                return save_identity_batch(conn, rows, snapshot_path=cfg.snapshot_path)
+
+        result, changed = await run_in_threadpool(_work)
+        changed_prefixes = tuple(f"i{page_numbers[i]}-" for i in changed)
+        restore = _form_restore_fields(
+            form,
+            keep=lambda key: key.startswith(changed_prefixes),
+            max_fields=7 * MAX_IDENTITY_BATCH_ROWS,
+        )
+        return _redirect_with_result(result, target, request, form, restore)
 
     async def action_identity_edit(request: Request) -> Response:
         form = await request.form()
@@ -1024,6 +1083,12 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
             endpoint=action_identity_save,
             methods=["POST"],
             name="action_identity_save",
+        ),
+        Route(
+            "/actions/identity/save-all",
+            endpoint=action_identity_save_all,
+            methods=["POST"],
+            name="action_identity_save_all",
         ),
         Route(
             "/actions/identity/edit",

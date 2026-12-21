@@ -129,7 +129,12 @@
       }
       const vals = sent[el.name] || [];
       if (el.type === "checkbox" || el.type === "radio") {
-        el.checked = vals.indexOf(el.value) !== -1;
+        if (vals.length > 0) {
+          el.checked = vals.indexOf(el.value) !== -1;
+          if (el.checked) {
+            restored.push(el);
+          }
+        }
         return;
       }
       const i = used[el.name] || 0;
@@ -173,24 +178,19 @@
     }
   }
 
-  // Save all bar: count the players whose fields differ from what the page
-  // loaded with. Grey = nothing to save, amber = unsaved, green = saved,
-  // red = the last save failed (kept until you change something).
+  // Save all bars (Player links + Player details): count rows whose fields
+  // differ from what the page loaded with. Grey = nothing to save, amber =
+  // queued/unsaved, green = saved, red = the last save failed.
   function setupSaveBar() {
-    const bar = document.querySelector("[data-save-bar]");
-    if (!bar) {
+    const bars = Array.prototype.slice.call(
+      document.querySelectorAll("[data-save-bar]")
+    );
+    if (bars.length === 0) {
       return;
     }
-    const form = bar.querySelector("form");
-    const status = bar.querySelector("[data-save-status]");
-    const btn = bar.querySelector('button[type="submit"]');
-    if (!form || !status || !btn) {
-      return;
-    }
-    const startText = (status.textContent || "").trim();
-    let showError = bar.classList.contains("is-error");
+
+    const states = [];
     let submitting = false;
-    let dirtyCount = 0;
 
     function loadedValue(el) {
       if (el.tagName === "SELECT") {
@@ -203,77 +203,145 @@
       return el.defaultValue;
     }
 
-    function update() {
-      const rows = new Set();
-      Array.prototype.forEach.call(form.elements, function (el) {
-        if (
-          !el.name ||
-          el.type === "hidden" ||
-          el.tagName === "BUTTON" ||
-          el.value === loadedValue(el)
-        ) {
-          return;
-        }
-        rows.add(el.closest("tr") || el);
-      });
-      document.querySelectorAll("tr.row-dirty").forEach(function (tr) {
-        if (!rows.has(tr)) {
-          tr.classList.remove("row-dirty");
-        }
-      });
-      rows.forEach(function (row) {
-        row.classList.add("row-dirty");
-      });
-      dirtyCount = rows.size;
-      const players = dirtyCount + (dirtyCount === 1 ? " player" : " players");
+    function isFieldDirty(el) {
+      if (!el.name || el.type === "hidden" || el.tagName === "BUTTON") {
+        return false;
+      }
+      if (el.type === "radio" || el.type === "checkbox") {
+        return el.checked !== el.defaultChecked;
+      }
+      return el.value !== loadedValue(el);
+    }
 
-      // After a failed save keep the server's text and allow a retry.
-      if (showError) {
-        btn.disabled = false;
-        btn.textContent = "Save all changes";
+    function totalDirty() {
+      return states.reduce(function (sum, s) {
+        return sum + s.dirtyCount;
+      }, 0);
+    }
+
+    bars.forEach(function (bar) {
+      const form = bar.querySelector("form");
+      const status = bar.querySelector("[data-save-status]");
+      const btn = bar.querySelector('button[type="submit"]');
+      const resetBtn = bar.querySelector("[data-save-reset]");
+      if (!form || !status || !btn) {
         return;
       }
-      if (dirtyCount > 0) {
-        bar.classList.remove("is-saved", "is-error");
-        bar.classList.add("is-dirty");
-        status.textContent = players + " changed, not saved yet.";
-        btn.disabled = false;
-        btn.textContent = "Save all changes (" + dirtyCount + ")";
-      } else {
-        bar.classList.remove("is-dirty");
-        status.textContent = startText;
-        btn.disabled = true;
-        btn.textContent = "Save all changes";
+      const startText = (status.textContent || "").trim();
+      const baseLabel =
+        (bar.getAttribute("data-save-label") || "Save all changes").trim();
+      const nounParts = (
+        bar.getAttribute("data-save-noun") || "player|players"
+      ).split("|");
+      const singular = nounParts[0] || "player";
+      const plural = nounParts[1] || singular + "s";
+
+      const state = {
+        bar: bar,
+        form: form,
+        showError: bar.classList.contains("is-error"),
+        dirtyCount: 0,
+      };
+      states.push(state);
+
+      function update() {
+        const rows = new Set();
+        const formRows = new Set();
+        Array.prototype.forEach.call(form.elements, function (el) {
+          // A compare table groups one candidate's lines in a tbody.
+          const tr = el.closest("tbody.cand") || el.closest("tr");
+          if (tr) {
+            formRows.add(tr);
+          }
+          if (isFieldDirty(el)) {
+            rows.add(tr || el);
+          }
+        });
+        formRows.forEach(function (tr) {
+          if (rows.has(tr)) {
+            tr.classList.add("row-dirty");
+          } else {
+            tr.classList.remove("row-dirty");
+          }
+        });
+        state.dirtyCount = rows.size;
+        const labelCount =
+          state.dirtyCount + " " + (state.dirtyCount === 1 ? singular : plural);
+        if (resetBtn) {
+          resetBtn.hidden = state.dirtyCount === 0;
+        }
+
+        if (state.showError) {
+          btn.disabled = false;
+          btn.textContent = baseLabel;
+          return;
+        }
+        if (state.dirtyCount > 0) {
+          bar.classList.remove("is-saved", "is-error");
+          bar.classList.add("is-dirty");
+          status.textContent = labelCount + " queued, not saved yet.";
+          btn.disabled = false;
+          btn.textContent = baseLabel + " (" + state.dirtyCount + ")";
+        } else {
+          bar.classList.remove("is-dirty");
+          status.textContent = startText;
+          btn.disabled = true;
+          btn.textContent = baseLabel;
+        }
       }
-    }
+
+      state.update = update;
+
+      if (resetBtn) {
+        resetBtn.addEventListener("click", function () {
+          form.reset();
+          state.showError = false;
+          bar.classList.remove("is-error");
+          update();
+        });
+      }
+      update();
+    });
 
     function onEdit(event) {
       const el = event.target;
-      if (el && el.form === form) {
-        showError = false;
-        bar.classList.remove("is-error");
-        update();
+      if (!el || !el.form) {
+        return;
       }
+      states.forEach(function (s) {
+        if (s.form === el.form) {
+          s.showError = false;
+          s.bar.classList.remove("is-error");
+          s.update();
+        }
+      });
     }
     document.addEventListener("input", onEdit);
     document.addEventListener("change", onEdit);
-    // Another form's button (Undo, Assign ITTF ID) would reload the page and
-    // lose unsaved changes, so ask first. This runs in the capture phase,
-    // before the saving-state handler, so "Cancel" leaves that form usable.
+
     document.addEventListener(
       "submit",
       function (event) {
-        if (event.target === form) {
+        const own = states.some(function (s) {
+          return s.form === event.target;
+        });
+        const otherDirty = states.reduce(function (sum, s) {
+          return s.form === event.target ? sum : sum + s.dirtyCount;
+        }, 0);
+        if (own && otherDirty === 0) {
           submitting = true;
           return;
         }
-        if (dirtyCount === 0) {
+        const unsaved = own ? otherDirty : totalDirty();
+        if (unsaved === 0) {
           return;
         }
-        const players = dirtyCount + (dirtyCount === 1 ? " player" : " players");
+        const items = unsaved + (unsaved === 1 ? " item" : " items");
         if (
           window.confirm(
-            "Changes for " + players + " are not saved yet and will be lost. Continue?"
+            "Queued changes for " +
+              items +
+              " are not saved yet and will be lost. Continue?"
           )
         ) {
           submitting = true;
@@ -284,9 +352,8 @@
       },
       true
     );
-    // Leaving by a link or closing the tab would also lose them.
     window.addEventListener("beforeunload", function (event) {
-      if (!submitting && dirtyCount > 0) {
+      if (!submitting && totalDirty() > 0) {
         event.preventDefault();
         event.returnValue = "";
       }
@@ -294,13 +361,16 @@
     window.addEventListener("pageshow", function () {
       submitting = false;
     });
-    update();
   }
 
   // At phone size each table row is shown as a card (style.css). Copy each
   // column name onto its cells so every value keeps its label there.
+  // Compare tables stay tables (side scroll) so league and WTT lines line up.
   function labelTableCells() {
     document.querySelectorAll("table.data-table").forEach(function (table) {
+      if (table.classList.contains("compare-table")) {
+        return;
+      }
       const heads = Array.prototype.map.call(
         table.querySelectorAll("thead th"),
         function (th) {

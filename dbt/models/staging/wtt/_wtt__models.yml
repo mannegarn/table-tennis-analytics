@@ -540,3 +540,64 @@ models:
         description: Raw trimmed grip (normalized in players mart).
       - name: head_shot
         description: Relative path/URL to player headshot image (nullable).
+
+  - name: stg_wtt_player_directory
+    description: >
+      Unpacked full WTT/ITTF player directory from ingest_wtt.player_directory_raw
+      (1 row per player_id). Used for cross-league identity matching, review candidates,
+      and local ITTF ID lookup without bloating marts.dim_players with unplayed players.
+    columns:
+      - name: player_id
+        description: WTT/ITTF player identifier.
+        data_tests:
+          - not_null
+          - unique
+      - name: ittf_id
+        description: WTT/ITTF player identifier cast to text.
+        data_tests:
+          - not_null
+          - unique
+      - name: player_name
+        description: Full display name (nullable for a small subset of legacy directory rows).
+      - name: player_given_name
+        description: Given name (nullable).
+      - name: player_family_name
+        description: Family name (nullable).
+      - name: country_code
+        description: Three-letter IOC/ITTF country code.
+        data_tests:
+          - not_null
+      - name: country_name
+        description: Country name (nullable).
+      - name: organization_code
+        description: Three-letter organization code.
+        data_tests:
+          - not_null
+      - name: organization_name
+        description: Organization name (nullable).
+      - name: gender
+        description: Player gender (M or F; nullable for rare legacy directory rows).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['M', 'F']
+      - name: dob
+        description: Date of birth cast to date (nullable).
+      - name: handedness
+        description: Raw trimmed handedness string (nullable).
+      - name: grip
+        description: Raw trimmed grip string (nullable).
+      - name: normalized_hand
+        description: Normalized playing hand (Left, Right, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Left', 'Right']
+      - name: normalized_grip
+        description: Normalized playing grip (Shakehand, Penhold, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Shakehand', 'Penhold']
+      - name: head_shot
+        description: Relative path/URL to player headshot image (nullable).

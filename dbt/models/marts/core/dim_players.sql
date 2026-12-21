@@ -19,7 +19,7 @@ country_lookup as (
     select
         country_code,
         max(country_name) as country_name
-    from {{ ref('wtt__dim_players') }}
+    from {{ ref('int_wtt_player_catalog') }}
     where
         country_code is not null
         and country_name is not null
@@ -30,7 +30,7 @@ org_lookup as (
     select
         organization_code,
         max(organization_name) as organization_name
-    from {{ ref('wtt__dim_players') }}
+    from {{ ref('int_wtt_player_catalog') }}
     where
         organization_code is not null
         and organization_name is not null
@@ -96,7 +96,7 @@ merged as (
         coalesce(t.latest_team_name, td.latest_team_name) as ttbl_team_name,
         coalesce(t.latest_qttr_value, td.latest_qttr_value) as ttbl_qttr_value
     from all_keys as k
-    left join {{ ref('wtt__dim_players') }} as w
+    left join {{ ref('int_wtt_player_catalog') }} as w
         on k.player_sk = w.player_sk
     left join {{ ref('ttbl__dim_players') }} as t
         on k.player_sk = t.player_sk

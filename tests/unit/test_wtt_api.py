@@ -505,3 +505,24 @@ async def test_fetch_match_entries_does_not_fall_back_on_non_500_error() -> None
 
     assert caught.value.status_code == 503
     assert seen_paths == ["/liveeventsapi/api/cms/GetOfficialResult"]
+
+
+async def test_fetch_player_directory_page_sends_limit_and_page() -> None:
+    seen: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json={"StatusCode": 200, "Result": [{"IttfId": "102937"}]},
+        )
+
+    async with WttClient(
+        settings=_settings(), transport=httpx.MockTransport(handler)
+    ) as client:
+        response = await client.fetch_player_directory_page(2, page_size=500)
+
+    assert response.status_code == 200
+    assert seen[0].url.path.endswith("/Players/GetPlayers")
+    assert seen[0].url.params["limit"] == "500"
+    assert seen[0].url.params["page"] == "2"

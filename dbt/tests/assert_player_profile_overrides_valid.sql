@@ -1,3 +1,12 @@
+{{ config(meta={'review_ui_fix': {
+    'kind': 'correction',
+    'table': 'player_profile',
+    'hint': (
+        'A saved player detail fix names its player twice or in two ways. Find '
+        'it by the IDs in the rows, then edit or undo it.'
+    )
+}}) }}
+
 -- Every row in staging_corrections.player_profile_overrides must identify a player cleanly:
 -- either by ittf_id (with blank source_system/source_player_id) OR by
 -- (source_system, source_player_id) (with blank ittf_id), with no duplicate

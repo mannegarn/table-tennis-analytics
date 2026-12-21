@@ -42,6 +42,7 @@ _TTU_CONNECT_BASE_URL = (
 )
 WTT_PLAYER_DETAILS_URL = f"{_TTU_CONNECT_BASE_URL}/Players/GetPlayers"
 DEFAULT_WTT_TTU_API_KEY = "2bf8b222-532c-4c60-8ebe-eb6fdfebe84a"
+DEFAULT_WTT_PLAYER_DIRECTORY_PAGE_SIZE = 1000
 
 #: Every match-list request uses the same document code. Measured against a
 #: 2025 event (306 rows) and late-2021 events (215-368 rows): one code covers
@@ -286,6 +287,28 @@ def get_player_details_route(
         "method": "GET",
         "url": WTT_PLAYER_DETAILS_URL,
         "params": {"IttfId": str(player_id)},
+        "headers": {
+            **_COMMON_HEADERS,
+            "apikey": ttu_api_key,
+            "secapimkey": api_key,
+            "user-agent": user_agent,
+        },
+    }
+
+
+def get_player_directory_page_route(
+    page: int,
+    *,
+    page_size: int = DEFAULT_WTT_PLAYER_DIRECTORY_PAGE_SIZE,
+    api_key: str = DEFAULT_WTT_API_KEY,
+    ttu_api_key: str = DEFAULT_WTT_TTU_API_KEY,
+    user_agent: str = DEFAULT_WTT_USER_AGENT,
+) -> dict[str, Any]:
+    """Build the GET request for one page of the full WTT player directory."""
+    return {
+        "method": "GET",
+        "url": WTT_PLAYER_DETAILS_URL,
+        "params": {"limit": str(page_size), "page": str(page)},
         "headers": {
             **_COMMON_HEADERS,
             "apikey": ttu_api_key,
