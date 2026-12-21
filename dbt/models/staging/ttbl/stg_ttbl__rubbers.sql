@@ -324,7 +324,14 @@ card_stats as (
         )::integer as home_yellow_red_cards,
         count(*) filter (
             where card_type = 'YellowRed' and card_player_id = any(away_roster_ids)
-        )::integer as away_yellow_red_cards
+        )::integer as away_yellow_red_cards,
+        -- Straight red cards (first seen 2026-2027, on a doubles pair).
+        count(*) filter (
+            where card_type = 'Red' and card_player_id = any(home_roster_ids)
+        )::integer as home_red_cards,
+        count(*) filter (
+            where card_type = 'Red' and card_player_id = any(away_roster_ids)
+        )::integer as away_red_cards
     from rubber_cards
     group by rubber_id
 )
@@ -392,6 +399,8 @@ select
     coalesce(cs.away_yellow_cards, 0) as away_yellow_cards,
     coalesce(cs.home_yellow_red_cards, 0) as home_yellow_red_cards,
     coalesce(cs.away_yellow_red_cards, 0) as away_yellow_red_cards,
+    coalesce(cs.home_red_cards, 0) as home_red_cards,
+    coalesce(cs.away_red_cards, 0) as away_red_cards,
     ep.scoring_updates_count
 from enriched_players as ep
 left join card_stats as cs

@@ -387,6 +387,18 @@ models:
         description: Yellow-red cards attributed to the away team roster/pair.
         data_tests:
           - not_null
+      - name: home_red_cards
+        description: >
+          Straight red cards attributed to the home team roster/pair. Staging
+          only: the shared singles models have no red-card column yet.
+        data_tests:
+          - not_null
+      - name: away_red_cards
+        description: >
+          Straight red cards attributed to the away team roster/pair. Staging
+          only: the shared singles models have no red-card column yet.
+        data_tests:
+          - not_null
       - name: scoring_updates_count
         description: Number of scoringUpdates objects stored on the rubber.
         data_tests:
