@@ -20,9 +20,9 @@ def _sample_context() -> LiveIdentityContext:
     return LiveIdentityContext(
         source_priorities={"ttbl": 1, "ttbl_damen": 2, "tleague": 3},
         known_ittf_by_key={
-            ("ttbl", "m_known"): "1001",
-            ("ttbl_damen", "f_known"): "2001",
-            ("tleague", "tl_known"): "1002",
+            ("ttbl", "m_known"): "100001",
+            ("ttbl_damen", "f_known"): "200001",
+            ("tleague", "tl_known"): "100002",
         },
         known_wtt_blocked_keys={("ttbl", "m_blocked")},
         existing_canonical_ids={
@@ -50,19 +50,19 @@ def _sample_context() -> LiveIdentityContext:
             ("tleague", "tl_known"): "M",
         },
         known_wtt_genders={
-            "1001": "M",
-            "1002": "M",
-            "1003": "M",
-            "2001": "F",
-            "2002": "F",
+            "100001": "M",
+            "100002": "M",
+            "100003": "M",
+            "200001": "F",
+            "200002": "F",
         },
         known_raw_wtt_genders={
-            "1001": "M",
-            "1002": "M",
-            "1003": "M",
-            "2001": "F",
-            "2002": "F",
-            "3001": "M",  # raw-only (not yet in marts_wtt)
+            "100001": "M",
+            "100002": "M",
+            "100003": "M",
+            "200001": "F",
+            "200002": "F",
+            "300001": "M",  # raw-only (not yet in marts_wtt)
         },
         identity_table_exists=True,
     )
@@ -80,7 +80,7 @@ def _review_row(**overrides: str) -> dict[str, str]:
         "source_dob": "",
         "source_details": "",
         "target_system": "wtt",
-        "target_id": "1003",
+        "target_id": "100003",
         "target_name": "Player Target",
         "target_country": "GER",
         "target_dob": "",
@@ -106,7 +106,7 @@ def test_parity_with_plan_identity_override_updates_valid_and_invalid() -> None:
         {
             "source_system": "ttbl",
             "source_player_id": "m_2",
-            "target_ittf_id": "1003",
+            "target_ittf_id": "100003",
             "note": "parity test",
         },
         [],
@@ -118,13 +118,13 @@ def test_parity_with_plan_identity_override_updates_valid_and_invalid() -> None:
 
     # 2. Same-league ITTF collision rejected by both.
     plan_col = plan_identity_override_updates(
-        [_review_row(target_id="1001")], [], context=ctx
+        [_review_row(target_id="100001")], [], context=ctx
     )
     ui_col = validate_identity_candidate(
         {
             "source_system": "ttbl",
             "source_player_id": "m_2",
-            "target_ittf_id": "1001",
+            "target_ittf_id": "100001",
         },
         [],
         context=ctx,
@@ -134,15 +134,15 @@ def test_parity_with_plan_identity_override_updates_valid_and_invalid() -> None:
     assert any("Same-league ITTF collision" in e for e in ui_col.errors)
 
     # 3. Transitive same-league ITTF collision (ttbl:m_1 linked to tleague:tl_1;
-    #    setting ittf=1002 collides with tleague:tl_known which already has 1002).
+    #    setting ittf=100002 collides with tleague:tl_known which already has 100002).
     plan_trans = plan_identity_override_updates(
-        [_review_row(source_id="m_1", target_id="1002")], [], context=ctx
+        [_review_row(source_id="m_1", target_id="100002")], [], context=ctx
     )
     ui_trans = validate_identity_candidate(
         {
             "source_system": "ttbl",
             "source_player_id": "m_1",
-            "target_ittf_id": "1002",
+            "target_ittf_id": "100002",
         },
         [],
         context=ctx,
@@ -153,13 +153,13 @@ def test_parity_with_plan_identity_override_updates_valid_and_invalid() -> None:
 
     # 4. Gender mismatch on WTT link rejected by both.
     plan_gen = plan_identity_override_updates(
-        [_review_row(source_id="m_2", target_id="2002")], [], context=ctx
+        [_review_row(source_id="m_2", target_id="200002")], [], context=ctx
     )
     ui_gen = validate_identity_candidate(
         {
             "source_system": "ttbl",
             "source_player_id": "m_2",
-            "target_ittf_id": "2002",
+            "target_ittf_id": "200002",
         },
         [],
         context=ctx,
@@ -170,13 +170,13 @@ def test_parity_with_plan_identity_override_updates_valid_and_invalid() -> None:
 
     # 5. WTT-blocked player cannot receive WTT link in either.
     plan_blk = plan_identity_override_updates(
-        [_review_row(source_id="m_blocked", target_id="1003")], [], context=ctx
+        [_review_row(source_id="m_blocked", target_id="100003")], [], context=ctx
     )
     ui_blk = validate_identity_candidate(
         {
             "source_system": "ttbl",
             "source_player_id": "m_blocked",
-            "target_ittf_id": "1003",
+            "target_ittf_id": "100003",
         },
         [],
         context=ctx,
@@ -348,13 +348,13 @@ def test_cross_league_gender_and_unfetched_wtt_and_edit_before_rebuild() -> None
         {
             "source_system": "ttbl",
             "source_player_id": "m_2",
-            "target_ittf_id": "999888777",
+            "target_ittf_id": "999887",
         },
         [],
         context=ctx,
     )
     assert unfetched.ok
-    assert unfetched.unfetched_wtt_id == "999888777"
+    assert unfetched.unfetched_wtt_id == "999887"
     assert any("make refresh-all" in w for w in unfetched.warnings)
 
     # Raw-only WTT ID is allowed with rebuild warning (and still checks gender!).
@@ -362,7 +362,7 @@ def test_cross_league_gender_and_unfetched_wtt_and_edit_before_rebuild() -> None
         {
             "source_system": "ttbl",
             "source_player_id": "m_2",
-            "target_ittf_id": "3001",
+            "target_ittf_id": "300001",
         },
         [],
         context=ctx,
@@ -375,7 +375,7 @@ def test_cross_league_gender_and_unfetched_wtt_and_edit_before_rebuild() -> None
         {
             "source_system": "ttbl_damen",
             "source_player_id": "f_2",
-            "target_ittf_id": "3001",  # M in raw
+            "target_ittf_id": "300001",  # M in raw
         },
         [],
         context=ctx,
@@ -388,7 +388,7 @@ def test_cross_league_gender_and_unfetched_wtt_and_edit_before_rebuild() -> None
         {
             "source_system": "ttbl",
             "source_player_id": "m_blocked",
-            "target_ittf_id": "1003",
+            "target_ittf_id": "100003",
         },
         [
             {
@@ -409,8 +409,8 @@ def test_cross_league_gender_and_unfetched_wtt_and_edit_before_rebuild() -> None
     ctx_inherited = LiveIdentityContext(
         source_priorities=ctx.source_priorities,
         known_ittf_by_key={
-            ("ttbl", "m_1"): "1001",
-            ("tleague", "tl_1"): "1001",  # inherited from m_1
+            ("ttbl", "m_1"): "100001",
+            ("tleague", "tl_1"): "100001",  # inherited from m_1
         },
         known_wtt_blocked_keys=set(),
         existing_canonical_ids=ctx.existing_canonical_ids,
@@ -424,20 +424,20 @@ def test_cross_league_gender_and_unfetched_wtt_and_edit_before_rebuild() -> None
         {
             "source_system": "ttbl",
             "source_player_id": "m_1",
-            "target_ittf_id": "1003",
+            "target_ittf_id": "100003",
         },
         [
             {
                 "source_system": "ttbl",
                 "source_player_id": "m_1",
-                "target_ittf_id": "1001",
+                "target_ittf_id": "100001",
                 "target_source_system": "",
                 "target_source_player_id": "",
                 "notes": "old link",
             }
         ],
         context=ctx_inherited,
-        own_ittf_by_key={("ttbl", "m_1"): "1001"},  # child has no own_ittf_id
+        own_ittf_by_key={("ttbl", "m_1"): "100001"},  # child has no own_ittf_id
         allow_replace_key=True,
     )
     assert edit_anchor.ok
@@ -501,23 +501,23 @@ def test_adr0019_blockers_secondary_wtt_shared_gender_raw_gender_and_3league() -
     sec_wtt = validate_identity_candidate(
         {
             "source_system": "tleague",
-            "source_player_id": "tl_known",  # has ittf=1002
+            "source_player_id": "tl_known",  # has ittf=100002
             "target_source_system": "ttbl",
             "target_source_player_id": "m_2",  # unmatched, not blocked
         },
         [],
         context=ctx,
-        own_ittf_by_key={("tleague", "tl_known"): "1002"},
+        own_ittf_by_key={("tleague", "tl_known"): "100002"},
         has_live_db_state=True,
     )
     assert not sec_wtt.ok
-    assert any("set target_ittf_id=1002 on ttbl:m_2" in e for e in sec_wtt.errors)
+    assert any("set target_ittf_id=100002 on ttbl:m_2" in e for e in sec_wtt.errors)
 
     # Blocker 1b: undoing anchor's wtt_link while linked child has own_ittf_id.
     anchor_row = {
         "source_system": "ttbl",
         "source_player_id": "m_1",
-        "target_ittf_id": "1001",
+        "target_ittf_id": "100001",
         "target_source_system": "",
         "target_source_player_id": "",
         "notes": "anchor link",
@@ -528,8 +528,8 @@ def test_adr0019_blockers_secondary_wtt_shared_gender_raw_gender_and_3league() -
         context=ctx,
         manual_match_methods={("ttbl", "m_1"): "manual_override"},
         own_ittf_by_key={
-            ("ttbl", "m_1"): "1001",
-            ("tleague", "tl_1"): "1001",
+            ("ttbl", "m_1"): "100001",
+            ("tleague", "tl_1"): "100001",
         },
         has_live_db_state=True,
     )
@@ -548,8 +548,8 @@ def test_adr0019_blockers_secondary_wtt_shared_gender_raw_gender_and_3league() -
         context=ctx,
         manual_match_methods={("ttbl", "m_1"): "manual_override"},
         own_ittf_by_key={
-            ("ttbl", "m_1"): "1001",
-            ("tleague", "tl_1"): "1001",
+            ("ttbl", "m_1"): "100001",
+            ("tleague", "tl_1"): "100001",
         },
         has_live_db_state=True,
         allow_replace_key=True,
@@ -602,9 +602,9 @@ def test_adr0019_blockers_secondary_wtt_shared_gender_raw_gender_and_3league() -
     ctx3 = LiveIdentityContext(
         source_priorities={"ttbl": 1, "ttbl_damen": 2, "tleague": 3, "ettu": 4},
         known_ittf_by_key={
-            ("ttbl", "m_1"): "1001",
-            ("tleague", "tl_1"): "1001",
-            ("ettu", "e_other"): "1001",
+            ("ttbl", "m_1"): "100001",
+            ("tleague", "tl_1"): "100001",
+            ("ettu", "e_other"): "100001",
         },
         known_wtt_blocked_keys=set(),
         existing_canonical_ids={
@@ -620,8 +620,8 @@ def test_adr0019_blockers_secondary_wtt_shared_gender_raw_gender_and_3league() -
             ("ettu", "e_2"): "M",
             ("ettu", "e_other"): "M",
         },
-        known_wtt_genders={"1001": "M"},
-        known_raw_wtt_genders={"1001": "M"},
+        known_wtt_genders={"100001": "M"},
+        known_raw_wtt_genders={"100001": "M"},
         identity_table_exists=True,
     )
     # Transitive same-league ITTF collision in ettu via depth-2 root ttbl:m_1.
@@ -634,7 +634,7 @@ def test_adr0019_blockers_secondary_wtt_shared_gender_raw_gender_and_3league() -
         },
         [],
         context=ctx3,
-        own_ittf_by_key={("ttbl", "m_1"): "1001", ("ettu", "e_other"): "1001"},
+        own_ittf_by_key={("ttbl", "m_1"): "100001", ("ettu", "e_other"): "100001"},
         has_live_db_state=True,
     )
     assert not ettu_ittf_col.ok
@@ -672,12 +672,15 @@ def test_adr0019_blockers_secondary_wtt_shared_gender_raw_gender_and_3league() -
         {
             "source_system": "tleague",
             "source_player_id": "tl_2",
-            "target_ittf_id": "1001",
+            "target_ittf_id": "100001",
         },
         [],  # tl_1's manual_cross_league to ttbl:m_1 was just undone!
         context=LiveIdentityContext(
             source_priorities=ctx.source_priorities,
-            known_ittf_by_key={("ttbl", "m_1"): "1001", ("tleague", "tl_1"): "1001"},
+            known_ittf_by_key={
+                ("ttbl", "m_1"): "100001",
+                ("tleague", "tl_1"): "100001",
+            },
             known_wtt_blocked_keys=set(),
             existing_canonical_ids=ctx.existing_canonical_ids,
             known_linked_anchor_by_key={("tleague", "tl_1"): ("ttbl", "m_1")},
@@ -687,7 +690,7 @@ def test_adr0019_blockers_secondary_wtt_shared_gender_raw_gender_and_3league() -
             identity_table_exists=True,
         ),
         manual_match_methods={("tleague", "tl_1"): "manual_cross_league"},
-        own_ittf_by_key={("ttbl", "m_1"): "1001"},
+        own_ittf_by_key={("ttbl", "m_1"): "100001"},
         has_live_db_state=True,
     )
     assert pre_rebuild_ok.ok

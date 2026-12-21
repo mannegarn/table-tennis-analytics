@@ -50,7 +50,12 @@ IDENTITY_DISMISSAL_CHECK = "players_possible_duplicates"
 STEP5_EDITABLE_TABLES: frozenset[str] = frozenset({"player_identity", "dismissal"})
 
 _SAFE_IDENT_RE = re.compile(r"^[a-z][a-z0-9_]*$")
-_ITTF_ID_RE = re.compile(r"^[1-9][0-9]{0,17}$")
+# Every ITTF ID in the warehouse has 5 or 6 digits (90051, then 100001 to
+# 228311 on 2026-12-21), so a typed ID with more or fewer digits is a typo.
+# Only new input is checked this strictly; backup restore stays lenient.
+# ASCII digits only ([0-9], not \d, which also matches other scripts' digits).
+ITTF_ID_RE = re.compile(r"[1-9][0-9]{4,5}")
+ITTF_ID_RULE = "ITTF IDs have 5 or 6 digits, for example 121558"
 _FLOAT_ID_RE = re.compile(r"^(?:[0-9]+\.0+|[0-9]+(?:\.[0-9]+)?[eE][+-]?[0-9]+)$")
 _CONTROL_CHAR_RE = re.compile(r"[\r\n\t]")
 _DISALLOWED_SOURCE_SYSTEMS = frozenset({"wtt", "ittf", "none"})
@@ -588,11 +593,8 @@ def validate_identity_candidate(
             "NONE/NONE), or dual block NONE/NONE/NONE."
         )
 
-    if kind == "wtt_link" and not _ITTF_ID_RE.match(tgt_ittf):
-        errors.append(
-            f"Invalid target_ittf_id {tgt_ittf!r} "
-            "(must be a positive integer ITTF ID up to 18 digits)."
-        )
+    if kind == "wtt_link" and not ITTF_ID_RE.fullmatch(tgt_ittf):
+        errors.append(f"ITTF ID {tgt_ittf} is not valid. {ITTF_ID_RULE}.")
 
     if kind in ("cross_link", "intra_merge"):
         if tgt_sys in _DISALLOWED_SOURCE_SYSTEMS or not _SAFE_IDENT_RE.match(tgt_sys):
@@ -1162,7 +1164,7 @@ def save_identity_action(
             return IdentityActionResult(
                 ok=False,
                 kind="err",
-                message="Enter a valid positive integer ITTF ID.",
+                message=f"Enter an ITTF ID. {ITTF_ID_RULE}.",
             )
         candidate = {
             "source_system": src_sys,

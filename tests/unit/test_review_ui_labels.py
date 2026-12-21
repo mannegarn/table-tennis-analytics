@@ -4,8 +4,36 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from tt_stats.review_ui import data as review_data
 from tt_stats.review_ui.data import _compute_log_diffs, _side_names_sql, field_label
+from tt_stats.review_ui.identity_actions import ITTF_ID_RE
+
+
+@pytest.mark.parametrize(
+    ("value", "ok"),
+    [
+        ("90051", True),  # the one 5-digit ID in the warehouse
+        ("100001", True),
+        ("228311", True),
+        ("999999", True),  # room for new players
+        ("9005", False),
+        ("1000010", False),
+        ("99999999", False),
+        ("012345", False),
+        ("12a456", False),
+        ("12 456", False),
+        ("123456\n", False),
+        ("-12345", False),
+        ("12345.0", False),
+        ("\uff11\uff12\uff13\uff14\uff15\uff16", False),  # full-width digits
+        ("NONE", False),  # NONE is handled before this check
+    ],
+)
+def test_ittf_id_rule_accepts_only_5_or_6_digits(value: str, *, ok: bool) -> None:
+    assert bool(ITTF_ID_RE.fullmatch(value)) is ok
+
 
 _STATIC = Path(review_data.__file__).parent / "static"
 

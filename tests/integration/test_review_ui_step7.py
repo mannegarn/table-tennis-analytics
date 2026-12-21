@@ -485,7 +485,7 @@ def test_step7_profile_saves_edits_undo_redo_and_dob_privacy(
         client,
         sec,
         "/actions/profile/save",
-        {"ittf_id": "999999999", "hand": "Right", "next": "/"},
+        {"ittf_id": "999999", "hand": "Right", "next": "/"},
     )
     assert (
         "not found in marts.dim_players"
@@ -852,8 +852,12 @@ def test_step7_blind_privacy_review_regressions(
             {"source_system": "wtt", "source_player_id": "123", "hand": "Left"},
             "Invalid league source_system",
         ),
-        ({"ittf_id": "0", "hand": "Left"}, "positive integer"),
-        ({"ittf_id": "1" * 19, "hand": "Left"}, "positive integer"),
+        ({"ittf_id": "0", "hand": "Left"}, "ITTF IDs have 5 or 6 digits"),
+        ({"ittf_id": "1" * 19, "hand": "Left"}, "ITTF IDs have 5 or 6 digits"),
+        # One digit missing or one too many: a typo, never a real ITTF ID.
+        ({"ittf_id": "2109", "hand": "Left"}, "ITTF IDs have 5 or 6 digits"),
+        ({"ittf_id": "2109211", "hand": "Left"}, "ITTF IDs have 5 or 6 digits"),
+        ({"ittf_id": "021092", "hand": "Left"}, "ITTF IDs have 5 or 6 digits"),
     ):
         r_inv = _post(
             client,

@@ -28,11 +28,14 @@ from tt_stats.corrections.repository import (
 )
 from tt_stats.corrections.schema import DEFAULT_SNAPSHOT_PATH, CorrectionError
 from tt_stats.review_ui.data import _regclass_exists, table_label
-from tt_stats.review_ui.identity_actions import IdentityActionResult
+from tt_stats.review_ui.identity_actions import (
+    ITTF_ID_RE,
+    ITTF_ID_RULE,
+    IdentityActionResult,
+)
 
 _READONLY_TIMEOUT_MS = "15000ms"
 _SAFE_IDENT_RE = re.compile(r"^[a-z][a-z0-9_]*$")
-_ITTF_ID_RE = re.compile(r"^[1-9][0-9]{0,17}$")
 _ISO_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 _CONTROL_CHAR_RE = re.compile(r"[\x00\r\n\t]")
 _DISALLOWED_LEAGUES = frozenset({"wtt", "ittf", "none"})
@@ -378,8 +381,8 @@ def _validate_player_profile_payload(
             "source_player_id (never both)."
         )
     else:
-        if ittf_id is not None and not _ITTF_ID_RE.fullmatch(ittf_id):
-            errors.append("ittf_id must be a positive integer (1 to 18 digits).")
+        if ittf_id is not None and not ITTF_ID_RE.fullmatch(ittf_id):
+            errors.append(f"ITTF ID {ittf_id} is not valid. {ITTF_ID_RULE}.")
         if src_sys is not None and (
             not _SAFE_IDENT_RE.fullmatch(src_sys) or src_sys in _DISALLOWED_LEAGUES
         ):
