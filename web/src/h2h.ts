@@ -76,14 +76,16 @@ function playerCard(page: Page, player: PlayerEntry, index: number): HTMLElement
       el("div", { className: "card-meta" }, [
         flag(player),
         el("span", {
-          text: `${player.country} · ${player.gender === "men" ? "Men" : "Women"} #${player.rank}`,
+          text: `${player.country} · ${player.gender === "men" ? "Men" : "Women"}${player.defaultRank != null ? ` #${player.defaultRank}` : ""}`,
         }),
       ]),
       el("div", { className: "card-stats" }, [
         el("span", { className: "num card-rating", text: formatRating(player.rating) }),
         el("span", { text: `±${Math.round(player.rd)}` }),
         el("span", { text: peak }),
-        el("span", { text: `${player.wins}–${player.losses} (${player.matches} matches)` }),
+        el("span", {
+          text: `${player.wins}–${player.losses} (${player.matches} ${player.matches === 1 ? "match" : "matches"})`,
+        }),
       ]),
     ]),
     remove,
@@ -187,9 +189,13 @@ function quickPicks(
   data: LeaderboardData,
   onPick: (player: PlayerEntry) => void,
 ): HTMLElement {
-  const tops = [data.men.players[0], data.women.players[0]]
-    .map((p) => (p ? players.get(p.player_sk) : undefined))
-    .filter((p): p is PlayerEntry => p !== undefined);
+  const topFor = (gender: "men" | "women"): PlayerEntry | undefined => {
+    const list = data[gender].players
+      .map((p) => players.get(p.player_sk))
+      .filter((p): p is PlayerEntry => p !== undefined);
+    return list.find((p) => p.defaultRank === 1) ?? list[0];
+  };
+  const tops = [topFor("men"), topFor("women")].filter((p): p is PlayerEntry => p !== undefined);
   const buttons = tops.map((player) => {
     const button = el("button", { className: "btn", text: player.name, attrs: { type: "button" } });
     button.addEventListener("click", () => onPick(player));

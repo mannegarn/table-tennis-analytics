@@ -1,8 +1,9 @@
 // Which players a board shows, and in what order. Pure functions with no
 // page code, so they can be tested (board-view.test.ts).
 //
-// The pipeline for each board: keep active players (if asked) and give them
-// their rating rank, then filter, then sort, then cut to Top N.
+// The pipeline for each board: keep eligible players (active if asked, and
+// at least minMatches) and give them their rating rank, then filter, then
+// sort, then cut to Top N.
 
 import type { GenderBoard, Player } from "./types";
 
@@ -23,9 +24,11 @@ export interface Filters {
   orgs: string[];
   ageMin: number | null;
   ageMax: number | null;
-  /** 0 means no minimum beyond the one the data already has. */
+  /** Fewest rated matches required to appear on the board (default 5). */
   minMatches: number;
 }
+
+export const DEFAULT_MIN_MATCHES = 5;
 
 /** Which boards are on screen: both side by side, or just one. */
 export type BoardShow = "both" | "men" | "women";
@@ -48,7 +51,7 @@ export function noFilters(): Filters {
     orgs: [],
     ageMin: null,
     ageMax: null,
-    minMatches: 0,
+    minMatches: DEFAULT_MIN_MATCHES,
   };
 }
 
@@ -56,7 +59,7 @@ export function noFilters(): Filters {
 export function activeFilterCount(f: Filters): number {
   const lists = [f.styles, f.hands, f.grips, f.continents, f.orgs].filter((l) => l.length > 0).length;
   const age = f.ageMin !== null || f.ageMax !== null ? 1 : 0;
-  return lists + age + (f.minMatches > 0 ? 1 : 0);
+  return lists + age + (f.minMatches !== DEFAULT_MIN_MATCHES ? 1 : 0);
 }
 
 /** True when the player passes every filter that is on. */
@@ -130,9 +133,11 @@ export function sortPlayers<T extends { player: Player }>(items: T[], sort: Sort
  */
 export function boardView(board: GenderBoard, view: ViewState): { poolSize: number; shown: RankedPlayer[] } {
   // The JSON is in rating order, so the index is the rating rank.
-  const ranked = (
-    view.hideInactive ? board.players.filter((p) => isActive(p, board.latest_match_date)) : board.players
-  ).map((player, index) => ({ player, ratingRank: index + 1 }));
+  // Both activity and minMatches define the ranked pool (matching Streamlit),
+  // so default ranks start at #1 with no gaps from 1-4 match players.
+  const ranked = board.players
+    .filter((p) => p.matches >= view.filters.minMatches && (!view.hideInactive || isActive(p, board.latest_match_date)))
+    .map((player, index) => ({ player, ratingRank: index + 1 }));
   const pool = ranked.filter((r) => matchesFilters(r.player, view.filters));
   const sorted = sortPlayers(pool, view.sort, view.dir);
   const shown = view.limit === "all" ? sorted : sorted.slice(0, view.limit);

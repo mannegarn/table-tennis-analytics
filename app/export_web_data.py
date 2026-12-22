@@ -5,8 +5,8 @@ This script reads the Parquet snapshots in app/data/ and writes to
 web/public/data/:
 
 - leaderboard.json: the men's and women's Glicko-2 leaderboards, built with
-  ``build_glicko_leaderboard`` and the same settings as the Streamlit Glicko
-  page, so both sites show the same rankings.
+  ``build_glicko_leaderboard`` for all rated players (1+ matches) so the web
+  page's Matches played slider can filter down to 1 (defaulting to 5 in UI).
 - history/<player_sk>.json: one file per listed player with their rating
   after every match, built with ``build_player_rating_history``. The head
   to head page downloads a file only when you pick that player.
@@ -36,8 +36,9 @@ DATA_DIR = APP_DIR / "data"
 PLACEHOLDERS_DIR = APP_DIR / "assets" / "placeholders"
 OUTPUT_DIR = APP_DIR.parent / "web" / "public" / "data"
 
-# Same settings as app/pages/5_Glicko_Ratings.py with its default slider value.
-MIN_MATCHES = 5
+# Export every rated player (1+ matches) so the web page's Matches played
+# slider can go all the way down to 1 (defaulting to 5 in the UI).
+MIN_MATCHES = 1
 TREND_DAYS = 90
 
 Gender = Literal["men", "women"]

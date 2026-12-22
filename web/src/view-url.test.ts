@@ -48,6 +48,17 @@ describe("view in the address bar", () => {
     expect(view.dir).toBe("desc");
   });
 
+  it("keeps min=1 and min=200 in the address and omits default min=5", () => {
+    const allPlayers = { ...DEFAULT_VIEW, filters: { ...noFilters(), minMatches: 1 } };
+    expect(viewToQuery(allPlayers)).toBe("min=1");
+    expect(viewFromQuery("?min=1")).toEqual(allPlayers);
+    expect(viewFromQuery("?min=5")).toEqual(DEFAULT_VIEW);
+    expect(viewFromQuery("?min=0")).toEqual(DEFAULT_VIEW);
+    const highMin = { ...DEFAULT_VIEW, filters: { ...noFilters(), minMatches: 200 } };
+    expect(viewToQuery(highMin)).toBe("min=200");
+    expect(viewFromQuery("?min=200")).toEqual(highMin);
+  });
+
   it("ignores broken values", () => {
     const view = viewFromQuery("?show=kids&top=7&sort=height&age=old&min=-3&hand=,,");
     expect(view).toEqual(DEFAULT_VIEW);

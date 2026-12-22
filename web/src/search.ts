@@ -133,7 +133,7 @@ export function createPlayerSearch(
                 el("span", { className: "s-meta" }, [
                   flag(player),
                   el("span", {
-                    text: `${player.org ?? ""} · ${player.gender === "men" ? "M" : "W"} #${player.rank}`,
+                    text: `${player.org ?? ""} · ${player.gender === "men" ? "M" : "W"}${player.defaultRank != null ? ` #${player.defaultRank}` : ""}`,
                   }),
                 ]),
                 el("span", { className: "s-rating num", text: formatRating(player.rating) }),

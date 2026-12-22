@@ -185,23 +185,31 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
   const matchesInput = el("input", {
     attrs: {
       type: "range",
-      min: "0",
+      min: "1",
       max: String(options.matchesHigh),
-      step: "5",
+      step: "1",
       "aria-label": "Fewest matches played",
     },
   });
+  const matchesFill = el("div", { className: "range-fill" });
   const matchesValue = el("span", { className: "f-value" });
   matchesInput.addEventListener("input", () => {
     filters.minMatches = Number(matchesInput.value);
     changed();
   });
   syncs.push(() => {
-    matchesInput.value = String(filters.minMatches);
-    matchesInput.style.setProperty("--fill", `${(filters.minMatches / options.matchesHigh) * 100}%`);
-    matchesValue.textContent = filters.minMatches > 0 ? `At least ${filters.minMatches}` : "Any number";
+    const clamped = Math.min(Math.max(filters.minMatches, 1), options.matchesHigh);
+    matchesInput.value = String(clamped);
+    const pct = ((clamped - 1) / (options.matchesHigh - 1 || 1)) * 100;
+    matchesFill.style.left = "0%";
+    matchesFill.style.right = `${100 - pct}%`;
+    matchesValue.textContent = filters.minMatches <= 1 ? "Any (1+)" : `At least ${filters.minMatches}`;
   });
-  const matchesSection = group("Matches played", matchesValue, matchesInput);
+  const matchesSection = group(
+    "Matches played",
+    matchesValue,
+    el("div", { className: "single-range" }, [el("div", { className: "range-track" }, [matchesFill]), matchesInput]),
+  );
 
   // ---------- Country: search and tick ----------
   const orgSearch = el("input", {

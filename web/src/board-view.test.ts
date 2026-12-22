@@ -45,10 +45,11 @@ function player(name: string, over: Partial<Player> = {}): Player {
 const board: GenderBoard = {
   latest_match_date: "2026-12-01",
   players: [
-    player("A", { rating: 2400, age: 30, win_pct: 70, matches: 100, trend: -5 }),
+    player("A", { rating: 2400, age: 30, win_pct: 70, matches: 100, trend: -5, hand: "Left" }),
+    player("New", { rating: 2350, age: 21, win_pct: 100, matches: 2, trend: 20 }),
     player("B", { rating: 2300, age: 19, win_pct: 80, matches: 40, trend: 30 }),
     player("Old", { rating: 2250, age: 35, last_match_date: "2024-06-01" }),
-    player("C", { rating: 2200, age: 19, win_pct: 60, matches: 200, trend: 10 }),
+    player("C", { rating: 2200, age: 19, win_pct: 60, matches: 200, trend: 10, hand: "Left" }),
     player("D", { rating: 2100, age: null, win_pct: 55, matches: 10, trend: 0 }),
   ],
 };
@@ -99,8 +100,8 @@ describe("boardView", () => {
   });
 
   it("sorts by peak rating, highest first, keeping the rating rank", () => {
-    // A, B, Old (inactive), C, D: the peak order differs from the rating order.
-    const peakOf = [2450, 2500, 2600, 2300, 2480];
+    // A, New (<5 matches), B, Old (inactive), C, D: the peak order differs from the rating order.
+    const peakOf = [2450, 2700, 2500, 2600, 2300, 2480];
     const peaks = { ...board, players: board.players.map((p, i) => ({ ...p, peak_rating: peakOf[i] ?? 0 })) };
     const { shown } = boardView(peaks, view({ sort: "peak_rating", dir: "desc" }));
     expect(names(shown)).toEqual(["B", "D", "A", "C"]);
@@ -119,13 +120,27 @@ describe("boardView", () => {
 });
 
 describe("filters", () => {
-  it("lets everyone through when no filter is on", () => {
-    expect(board.players.every((p) => matchesFilters(p, noFilters()))).toBe(true);
+  it("applies the default 5-match floor and counts 0 active filters", () => {
+    expect(board.players.filter((p) => matchesFilters(p, noFilters())).map((p) => p.name)).toEqual([
+      "A",
+      "B",
+      "Old",
+      "C",
+      "D",
+    ]);
     expect(activeFilterCount(noFilters())).toBe(0);
+    expect(activeFilterCount(filters({ minMatches: 1 }))).toBe(1);
+  });
+
+  it("includes low-match players and updates ranks when minMatches is lowered to 1", () => {
+    const { poolSize, shown } = boardView(board, view({ filters: filters({ minMatches: 1 }) }));
+    expect(poolSize).toBe(5);
+    expect(names(shown)).toEqual(["A", "New", "B", "C", "D"]);
+    expect(shown.map((s) => s.ratingRank)).toEqual([1, 2, 3, 4, 5]);
   });
 
   it("keeps the real rating rank and cuts to Top N after filtering", () => {
-    const { poolSize, shown } = boardView(board, view({ limit: 10, filters: filters({ minMatches: 50 }) }));
+    const { poolSize, shown } = boardView(board, view({ limit: 10, filters: filters({ hands: ["Left"] }) }));
     expect(poolSize).toBe(2);
     expect(names(shown)).toEqual(["A", "C"]);
     expect(shown.map((s) => s.ratingRank)).toEqual([1, 3]);

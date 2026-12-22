@@ -130,7 +130,9 @@ function playerRow(
   // The number is always the rating rank, so "3" means the same in any sort.
   // The top 3 get the ball badges (tt-theme.css).
   const podium = ratingRank <= 3 ? ` podium rank-${ratingRank}` : "";
-  const poolText = state.hideInactive ? "among active players" : "including inactive players";
+  const basePool = state.hideInactive ? "among active players" : "including inactive players";
+  const poolText =
+    state.filters.minMatches > 1 ? `${basePool} (${state.filters.minMatches}+ matches)` : basePool;
   // Every row holds all the details. With Details off, home.css hides most
   // of them, so the switch flips at once without redrawing the boards.
   const row = el("li", { className: `row${podium}`, attrs: { style: `--i: ${stagger}` } }, [
@@ -426,9 +428,11 @@ function detailsControl(boards: HTMLElement): HTMLElement {
 
 // ---------- Page ----------
 
-function snapshotText(data: LeaderboardData): string {
+function snapshotText(data: LeaderboardData, minMatches: number): string {
   const built = data.snapshot.marts_built_at_utc ?? data.snapshot.exported_at_utc;
-  const parts = [`Senior singles. Players with at least ${data.min_matches} rated matches.`];
+  const eligibility =
+    minMatches <= 1 ? "All rated players." : `Players with at least ${minMatches} rated matches.`;
+  const parts = [`Senior singles. ${eligibility}`];
   if (built) parts.push(`Data built ${built}.`);
   return parts.join(" ");
 }
@@ -452,11 +456,13 @@ function renderPage(app: HTMLElement, bar: HTMLElement, data: LeaderboardData): 
   const popup = createPlayerPopup(data.trend_days);
   openPlayer = popup.open;
   const boardsBox = el("div", { className: "boards" }, [men.section, women.section]);
+  const lead = el("p", { className: "lead" });
 
   function redraw(): void {
     // Rows show the number they are sorted by in bold, and keep it even with
     // Details off (home.css).
     boardsBox.dataset.sort = state.sort;
+    lead.textContent = snapshotText(data, state.filters.minMatches);
     const [menCount = 0, womenCount = 0] = boards.map((board) => drawBoard(board, data.trend_days));
     filters.update();
     const people = (n: number, one: string, many: string): string =>
@@ -473,7 +479,7 @@ function renderPage(app: HTMLElement, bar: HTMLElement, data: LeaderboardData): 
     // The table-hero wrapper draws the header as a table (tt-theme.css part 3).
     el("section", { className: "table-hero" }, [
       el("h1", { text: "Glicko-2 ratings" }),
-      el("p", { className: "lead", text: snapshotText(data) }),
+      lead,
       el("div", { className: "controls" }, [
         limitControl(redraw),
         sortControl(redraw),

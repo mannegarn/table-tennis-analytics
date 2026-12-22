@@ -246,8 +246,11 @@ html:has(.filter-sheet[open]) {
   accent-color: var(--accent);
 }
 
-/* Two handles on one track: two range inputs stacked on top of each
-   other. Only the handles take clicks, so both can be dragged. */
+/* Custom glass sliders: single-range (Matches played) and dual-range (Age)
+   share the same track, fill and glowing thumb. In dual-range, only the
+   handles take clicks so both can be dragged; in single-range, clicking
+   anywhere on the track jumps the handle. */
+.single-range,
 .dual-range {
   position: relative;
   height: 28px;
@@ -273,20 +276,30 @@ html:has(.filter-sheet[open]) {
   background: var(--accent);
 }
 
+.single-range input[type="range"],
 .dual-range input[type="range"] {
   position: absolute;
   inset: 0;
   margin: 0;
   background: none;
-  pointer-events: none;
   appearance: none;
   -webkit-appearance: none;
 }
 
+.single-range input[type="range"] {
+  cursor: pointer;
+}
+
+.dual-range input[type="range"] {
+  pointer-events: none;
+}
+
+.single-range input[type="range"]::-webkit-slider-runnable-track,
 .dual-range input[type="range"]::-webkit-slider-runnable-track {
   background: none;
 }
 
+.single-range input[type="range"]::-webkit-slider-thumb,
 .dual-range input[type="range"]::-webkit-slider-thumb {
   pointer-events: auto;
   -webkit-appearance: none;
@@ -301,6 +314,7 @@ html:has(.filter-sheet[open]) {
   cursor: grab;
 }
 
+.single-range input[type="range"]::-moz-range-thumb,
 .dual-range input[type="range"]::-moz-range-thumb {
   pointer-events: auto;
   width: 22px;
@@ -314,6 +328,7 @@ html:has(.filter-sheet[open]) {
   cursor: grab;
 }
 
+.single-range input[type="range"]::-moz-range-track,
 .dual-range input[type="range"]::-moz-range-track {
   background: none;
 }

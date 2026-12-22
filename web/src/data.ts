@@ -1,4 +1,5 @@
-import type { HistoryFile, LeaderboardData, PlayerEntry, SurprisesData } from "./types";
+import { DEFAULT_MIN_MATCHES, isActive } from "./board-view";
+import type { Gender, GenderBoard, HistoryFile, LeaderboardData, PlayerEntry, SurprisesData } from "./types";
 
 let dataVersion: string | null = null;
 const historyCache = new Map<string, Promise<HistoryFile>>();
@@ -54,12 +55,17 @@ export function loadSurprises(version: string | null = dataVersion): Promise<Sur
   );
 }
 
-/** Men and women in one list, each tagged with their gender. */
+function entriesForBoard(board: GenderBoard, gender: Gender): PlayerEntry[] {
+  let rank = 0;
+  return board.players.map((p): PlayerEntry => {
+    const qualified = p.matches >= DEFAULT_MIN_MATCHES && isActive(p, board.latest_match_date);
+    return { ...p, gender, defaultRank: qualified ? ++rank : null };
+  });
+}
+
+/** Men and women in one list, each tagged with their gender and default rank. */
 export function allPlayers(data: LeaderboardData): PlayerEntry[] {
-  return [
-    ...data.men.players.map((p): PlayerEntry => ({ ...p, gender: "men" })),
-    ...data.women.players.map((p): PlayerEntry => ({ ...p, gender: "women" })),
-  ];
+  return [...entriesForBoard(data.men, "men"), ...entriesForBoard(data.women, "women")];
 }
 
 /** One player's rating history. Each file is downloaded once per snapshot version. */

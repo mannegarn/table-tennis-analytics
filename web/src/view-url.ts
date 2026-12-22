@@ -7,6 +7,7 @@
 import {
   type BoardShow,
   DEFAULT_DIR,
+  DEFAULT_MIN_MATCHES,
   type Limit,
   noFilters,
   type SortDir,
@@ -45,7 +46,7 @@ export function viewToQuery(view: ViewState): string {
   ];
   for (const [key, values] of lists) if (values.length > 0) q.set(key, values.join(","));
   if (f.ageMin !== null || f.ageMax !== null) q.set("age", `${f.ageMin ?? ""}-${f.ageMax ?? ""}`);
-  if (f.minMatches > 0) q.set("min", String(f.minMatches));
+  if (f.minMatches !== DEFAULT_MIN_MATCHES) q.set("min", String(f.minMatches));
   // Keep commas readable in the address bar.
   return q.toString().replaceAll("%2C", ",");
 }
@@ -85,6 +86,6 @@ export function viewFromQuery(search: string): ViewState {
     f.ageMax = age[2] ? Number(age[2]) : null;
   }
   const min = Number(q.get("min"));
-  if (Number.isInteger(min) && min > 0) f.minMatches = min;
+  if (Number.isInteger(min) && min >= 1) f.minMatches = min;
   return view;
 }

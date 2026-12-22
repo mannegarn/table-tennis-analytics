@@ -45,6 +45,8 @@ export interface Snapshot {
 /** A listed player plus which list they are on. */
 export interface PlayerEntry extends Player {
   gender: Gender;
+  /** Rank on the default leaderboard (active, 5+ matches), or null if unranked. */
+  defaultRank?: number | null;
 }
 
 /** One match in a player's rating history (history/<player_sk>.json). */

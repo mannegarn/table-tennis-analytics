@@ -181,8 +181,11 @@ def test_build_payload_uses_min_matches() -> None:
 
     payload = export.build_payload(_ratings(), _players(), {"exported_at_utc": "x"})
 
-    # One match each is below the 5-match minimum, so nobody is listed.
-    assert payload["women"]["players"] == []
+    # All rated players (1+ matches) are exported; the web UI defaults to 5+.
+    assert [r["name"] for r in payload["women"]["players"]] == [
+        "Alice CHEN",
+        "Cara SATO",
+    ]
     assert payload["men"]["players"] == []
     assert payload["min_matches"] == export.MIN_MATCHES
     assert payload["snapshot"] == {"exported_at_utc": "x"}
