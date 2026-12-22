@@ -23,13 +23,13 @@
             "players_possible_duplicates requires a non-empty name_column."
         ) }}
     {%- endif -%}
-    {%- if (dob_column is none) != (country_column is none) -%}
+    {%- if dob_column is not none and country_column is none -%}
         {{ exceptions.raise_compiler_error(
-            "players_possible_duplicates requires both dob_column and country_column together."
+            "players_possible_duplicates requires country_column when dob_column is set."
         ) }}
     {%- endif -%}
 
-with normalized as materialized (
+with normalized_base as materialized (
     select
         {{ id_column }} as player_id,
         {{ name_column }} as player_name,
@@ -38,6 +38,8 @@ with normalized as materialized (
         {%- endif %}
     {%- if dob_column is not none %}
         {{ dob_column }} as player_dob,
+        {%- endif %}
+    {%- if country_column is not none %}
         {{ country_column }} as player_country,
         {%- endif %}
     {%- if extra_exact_name_column is not none %}
@@ -50,24 +52,70 @@ with normalized as materialized (
     from {{ model }}
 ),
 
-candidates as (
+normalized as materialized (
+    select
+        *,
+    {%- if country_column is not none %}
+        {{ distinct_name_tokens('sorted_name_tokens') }} as distinct_tokens
+        {%- else %}
+        '{}'::text[] as distinct_tokens
+        {%- endif %}
+    from normalized_base
+),
+
+candidate_pairs as (
     select
         p1.player_id as player_1_id,
         p1.player_name as player_1_name,
         p2.player_id as player_2_id,
-        p2.player_name as player_2_name
-    {%- if gender_column is not none %},
-        p1.player_gender as gender
+        p2.player_name as player_2_name,
+    {%- if gender_column is not none %}
+        p1.player_gender as gender,
         {%- endif %}
-    {%- if dob_column is not none %},
+    {%- if dob_column is not none %}
         p1.player_dob as player_1_dob,
         p2.player_dob as player_2_dob,
-        p1.player_country as player_1_country,
-        p2.player_country as player_2_country
         {%- endif %}
-    {%- if extra_exact_name_column is not none %},
+    {%- if country_column is not none %}
+        p1.player_country as player_1_country,
+        p2.player_country as player_2_country,
+        {%- endif %}
+    {%- if extra_exact_name_column is not none %}
         p1.player_extra_name as player_1_extra_name,
-        p2.player_extra_name as player_2_extra_name
+        p2.player_extra_name as player_2_extra_name,
+        {%- endif %}
+        coalesce(
+            (
+                p1.sorted_name_tokens is not null
+                and p1.sorted_name_tokens = p2.sorted_name_tokens
+            )
+    {%- if extra_exact_name_column is not none %}
+            or (
+                p1.player_extra_name is not null
+                and p1.player_extra_name = p2.player_extra_name
+            )
+            {%- endif %}
+    {%- if dob_column is not none %}
+            or (
+                p1.player_dob is not null
+                and p1.player_dob = p2.player_dob
+                and p1.player_country is not null
+                and p1.player_country = p2.player_country
+            )
+            {%- endif %},
+            false
+        ) as is_exact_candidate,
+    {%- if country_column is not none %}
+        case
+            when
+                p1.player_country is not null
+                and p1.player_country = p2.player_country
+                and p1.distinct_tokens && p2.distinct_tokens
+                and p1.distinct_tokens <> p2.distinct_tokens
+                then {{ fuzzy_name_match_reason('p1.distinct_tokens', 'p2.distinct_tokens') }}
+        end as fuzzy_match_reason
+        {%- else %}
+        null::text as fuzzy_match_reason
         {%- endif %}
     from normalized as p1
     inner join normalized as p2
@@ -87,7 +135,7 @@ candidates as (
             and p1.player_extra_name = p2.player_extra_name
         )
         {%- endif %}
-{%- if dob_column is not none %}
+    {%- if dob_column is not none %}
         or (
             p1.player_dob is not null
             and p1.player_dob = p2.player_dob
@@ -95,6 +143,44 @@ candidates as (
             and p1.player_country = p2.player_country
         )
         {%- endif %}
+    {%- if country_column is not none %}
+        or (
+            p1.player_country is not null
+            and p1.player_country = p2.player_country
+            and p1.distinct_tokens && p2.distinct_tokens
+            and p1.distinct_tokens <> p2.distinct_tokens
+        )
+        {%- endif %}
+),
+
+candidates as (
+    select
+        player_1_id,
+        player_1_name,
+        player_2_id,
+        player_2_name,
+    {% if gender_column is not none %}
+        gender,
+    {% endif %}
+    {% if dob_column is not none %}
+        player_1_dob,
+        player_2_dob,
+    {% endif %}
+    {% if country_column is not none %}
+        player_1_country,
+        player_2_country,
+    {% endif %}
+{% if extra_exact_name_column is not none %}
+        player_1_extra_name,
+        player_2_extra_name,
+    {% endif %}
+        case
+            when not is_exact_candidate then fuzzy_match_reason
+        end as fuzzy_match_reason
+    from candidate_pairs
+    where
+        is_exact_candidate
+        or fuzzy_match_reason is not null
 )
 
 select c.*

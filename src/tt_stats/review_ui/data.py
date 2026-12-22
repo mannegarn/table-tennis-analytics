@@ -185,6 +185,8 @@ def describe_identity_fields(
     # 1. Name
     if not src_name or not tgt_name:
         name_pill: tuple[str, str] = ("muted", "Missing")
+    elif "fuzzy" in reason or "subset" in reason:
+        name_pill = ("warn", "Similar")
     elif "name" in reason and "surname" not in reason:
         name_pill = ("good", "Matches")
     elif "surname" in reason:

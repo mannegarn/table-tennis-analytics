@@ -55,7 +55,7 @@ models:
           name: warn_int_ttbl_damen_players_possible_duplicates
           description: >
             Surface distinct canonical_ttbl_damen_player_ids sharing folded sorted
-            name tokens for manual duplicate review.
+            name tokens or same-country fuzzy/subset names for manual duplicate review.
           config:
             severity: warn
             meta:
@@ -68,6 +68,7 @@ models:
             source_system: ttbl_damen
             id_column: canonical_ttbl_damen_player_id
             name_column: full_name
+            country_column: nationality
     columns:
       - name: canonical_ttbl_damen_player_id
         description: Canonical intra-source Click-TT person_id (primary key).

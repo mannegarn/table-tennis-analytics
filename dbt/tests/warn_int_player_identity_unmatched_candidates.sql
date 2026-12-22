@@ -2,14 +2,43 @@
 
 -- Surface WTT/ITTF candidate matches for any non-WTT, non-WTT-blocked domestic
 -- league cluster whose members match a same-gender player in
--- marts_wtt.dim_players on folded sorted-token name or (gender, dob, country).
+-- marts_wtt.dim_players on folded sorted-token name, (gender, dob, country),
+-- or same-country fuzzy/subset name (1-char typo, letter transposition, or
+-- double-surname/middle-name subset).
 -- Checks all members of each cluster (so a linked secondary league's DOB or
 -- romanization still surfaces candidates for a no-DOB anchor), backfills
 -- cluster-level display metadata from highest-priority non-null members, and
 -- deduplicates output by (anchor_source_system, anchor_source_player_id,
 -- candidate_ittf_id).
-with unmatched_members as materialized (
+with identity_source as materialized (
     select
+        source_system,
+        source_priority,
+        anchor_source_system,
+        anchor_source_player_id,
+        ittf_id,
+        is_wtt_blocked,
+        is_cross_league_linked,
+        source_full_name,
+        source_name_ja,
+        gender,
+        source_dob,
+        source_country_code_ioc,
+        sorted_tokens
+    from {{ ref('int_player_identity') }}
+),
+
+claimed_ittf_by_source as materialized (
+    select distinct
+        source_system,
+        ittf_id
+    from identity_source
+    where ittf_id is not null
+),
+
+unmatched_members as materialized (
+    select
+        source_system,
         source_priority,
         anchor_source_system,
         anchor_source_player_id,
@@ -19,8 +48,9 @@ with unmatched_members as materialized (
         gender,
         source_dob,
         source_country_code_ioc,
-        sorted_tokens
-    from {{ ref('int_player_identity') }}
+        sorted_tokens,
+        {{ distinct_name_tokens('sorted_tokens') }} as distinct_tokens
+    from identity_source
     where
         ittf_id is null
         and not is_wtt_blocked
@@ -30,6 +60,7 @@ cluster_profiles as materialized (
     select
         anchor_source_system,
         anchor_source_player_id,
+        array_agg(distinct source_system) as cluster_sources,
         (
             array_agg(source_full_name order by is_cross_league_linked asc, source_priority asc)
         )[1] as anchor_full_name,
@@ -120,6 +151,33 @@ wtt_dob_country as materialized (
         and organization_code is not null
 ),
 
+wtt_countries as materialized (
+    select
+        ittf_id,
+        country_code as match_country_code
+    from wtt_players
+    where country_code is not null
+
+    union
+
+    select
+        ittf_id,
+        organization_code as match_country_code
+    from wtt_players
+    where organization_code is not null
+),
+
+wtt_country_tokens as materialized (
+    select distinct
+        t.gender,
+        c.match_country_code,
+        t.ittf_id,
+        {{ distinct_name_tokens('t.sorted_tokens') }} as distinct_tokens
+    from wtt_tokens as t
+    inner join wtt_countries as c
+        on t.ittf_id = c.ittf_id
+),
+
 token_matches as (
     select distinct
         m.anchor_source_system,
@@ -149,13 +207,44 @@ dob_country_matches as (
         and m.source_country_code_ioc is not null
 ),
 
+fuzzy_name_candidates as (
+    select
+        m.anchor_source_system,
+        m.anchor_source_player_id,
+        w.ittf_id,
+        {{ fuzzy_name_match_reason('m.distinct_tokens', 'w.distinct_tokens') }}
+            as fuzzy_reason
+    from unmatched_members as m
+    inner join wtt_country_tokens as w
+        on
+            m.gender = w.gender
+            and m.source_country_code_ioc = w.match_country_code
+            and m.distinct_tokens && w.distinct_tokens
+            and m.distinct_tokens <> w.distinct_tokens
+    where
+        m.sorted_tokens is not null
+        and m.source_country_code_ioc is not null
+),
+
+fuzzy_name_matches as (
+    select distinct
+        anchor_source_system,
+        anchor_source_player_id,
+        ittf_id,
+        fuzzy_reason
+    from fuzzy_name_candidates
+    where fuzzy_reason is not null
+),
+
 raw_matches as (
     select
         anchor_source_system,
         anchor_source_player_id,
         ittf_id,
         true as is_token_match,
-        false as is_dob_country_match
+        false as is_dob_country_match,
+        false as is_name_subset,
+        false as is_fuzzy_name
     from token_matches
 
     union all
@@ -165,8 +254,22 @@ raw_matches as (
         anchor_source_player_id,
         ittf_id,
         false as is_token_match,
-        true as is_dob_country_match
+        true as is_dob_country_match,
+        false as is_name_subset,
+        false as is_fuzzy_name
     from dob_country_matches
+
+    union all
+
+    select
+        anchor_source_system,
+        anchor_source_player_id,
+        ittf_id,
+        false as is_token_match,
+        false as is_dob_country_match,
+        fuzzy_reason = 'name_subset' as is_name_subset,
+        fuzzy_reason = 'fuzzy_name' as is_fuzzy_name
+    from fuzzy_name_matches
 ),
 
 candidate_pairs as (
@@ -175,7 +278,9 @@ candidate_pairs as (
         anchor_source_player_id,
         ittf_id,
         bool_or(is_token_match) as matched_by_name,
-        bool_or(is_dob_country_match) as matched_by_dob_country
+        bool_or(is_dob_country_match) as matched_by_dob_country,
+        bool_or(is_name_subset) as matched_by_name_subset,
+        bool_or(is_fuzzy_name) as matched_by_fuzzy_name
     from raw_matches
     group by
         anchor_source_system,
@@ -204,7 +309,9 @@ select
     case
         when cp.matched_by_name and cp.matched_by_dob_country then 'name_and_dob_country'
         when cp.matched_by_name then 'name_tokens'
-        else 'dob_country'
+        when cp.matched_by_dob_country then 'dob_country'
+        when cp.matched_by_name_subset then 'name_subset'
+        else 'fuzzy_name'
     end as match_reason
 from candidate_pairs as cp
 inner join cluster_profiles as a
@@ -213,6 +320,14 @@ inner join cluster_profiles as a
         and cp.anchor_source_player_id = a.anchor_source_player_id
 inner join wtt_players as w
     on cp.ittf_id = w.ittf_id
+where
+    not exists (
+        select 1
+        from claimed_ittf_by_source as c
+        where
+            c.ittf_id = w.ittf_id
+            and c.source_system = any(a.cluster_sources)
+    )
 order by
     a.anchor_source_system asc,
     a.anchor_full_name asc,

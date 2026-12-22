@@ -1,8 +1,8 @@
 # Database Data Summary
 
-- **Generated at**: 2026-12-22 11:22:36 UTC
-- **Database**: `tt_stats` (5007 MB)
-- **Applied migrations**: 34
+- **Generated at**: 2026-12-22 13:40:54 UTC
+- **Database**: `tt_stats` (5006 MB)
+- **Applied migrations**: 35
 
 ## Executive Data Overview
 
@@ -26,7 +26,7 @@
 | Matches -> have unpacked players | 203,057 | 202,972 (100.0%) | 85 (0.0%) | from match_details_players_unpacked |
 | Matches -> commentary fetched | 203,057 | 203,057 (100.0%) | 0 (0.0%) | 0 pending |
 | Matches -> have commentary (>0 rows) | 203,057 | 69,048 (34.0%) | 134,009 (66.0%) | 6,931,730 total rows |
-| Seen players -> WTT details fetched | 13,213 | 13,213 (100.0%) | 0 (0.0%) | 7 pending |
+| Seen players -> WTT details fetched | 13,213 | 13,213 (100.0%) | 0 (0.0%) | 12 pending |
 | Seen players -> WTT profile unpacked | 13,213 | 12,472 (94.4%) | 741 (5.6%) | non-empty GetPlayers response |
 | Seen players -> ITTF profile | 13,213 | 2,931 (22.2%) | 10,282 (77.8%) | 10,282 pending; 2,931 total ITTF rows |
 
@@ -136,11 +136,11 @@
 ## Unified Marts & Glicko-2 Ratings
 
 - **Unified `marts.dim_events`:** 3,009
-- **Unified `marts.dim_players`:** 12,834
+- **Unified `marts.dim_players`:** 12,821
 - **Unified `marts.dim_matches`:** 221,181
 - **Unified `marts.fct_senior_singles_matches`:** 45,384 (WTT: 36,100, TTBL: 2,404, TTBL Damen: 2,409, T.League: 2,385, ETTU: 2,086)
 - **Unified `marts.fct_senior_singles_games`:** 175,239
-- **Latest Glicko-2 run (`run_id=32` at 2026-12-22 11:22 UTC):** 44,619 match ratings, 3,661 players rated (mode=`match`, rd_decay=`30.0 days`)
+- **Latest Glicko-2 run (`run_id=33` at 2026-12-22 13:40 UTC):** 44,619 match ratings, 3,652 players rated (mode=`match`, rd_decay=`30.0 days`)
 
 ## Table Inventory (Row Counts & Disk Size)
 
@@ -150,10 +150,10 @@
 | `analytics.fct_glicko_point_ratings` | 44,616 | 13 MB |
 | `analytics.fct_glicko_set_ratings` | 44,619 | 13 MB |
 | `analytics.fct_table_type_glicko_match_ratings` | 35,165 | 11 MB |
-| `analytics.glicko_run_metadata` | 32 | 64 kB |
+| `analytics.glicko_run_metadata` | 33 | 64 kB |
 | `analytics.dim_table_brands` | 13 | 32 kB |
-| `corrections.change_log` | 724 | 600 kB |
-| `corrections.player_identity` | 322 | 160 kB |
+| `corrections.change_log` | 755 | 616 kB |
+| `corrections.player_identity` | 347 | 168 kB |
 | `corrections.event_sponsor` | 251 | 88 kB |
 | `corrections.league_match_score` | 63 | 80 kB |
 | `corrections.wtt_match_format` | 24 | 80 kB |
@@ -192,10 +192,10 @@
 | `ingest_wtt.events_unpacked` | 2,972 | 840 kB |
 | `ingest_wtt.events_by_year_raw` | 102 | 648 kB |
 | `ingest_wtt.archived_results_fetches` | 456 | 128 kB |
-| `intermediate.int_player_identity` | 1,262 | 328 kB |
+| `intermediate.int_player_identity` | 1,261 | 328 kB |
 | `intermediate_ettu.int_ettu_senior_singles_games` | 7,789 | 992 kB |
 | `intermediate_ettu.int_ettu_senior_singles` | 2,086 | 936 kB |
-| `intermediate_ettu.int_ettu_players` | 620 | 136 kB |
+| `intermediate_ettu.int_ettu_players` | 619 | 136 kB |
 | `intermediate_ettu.int_ettu_player_id_map` | 620 | 72 kB |
 | `intermediate_tleague.int_tleague_senior_singles` | 2,385 | 1064 kB |
 | `intermediate_tleague.int_tleague_senior_singles_games` | 8,692 | 968 kB |
@@ -217,7 +217,7 @@
 | `marts_ettu.fct_senior_singles_matches` | 2,086 | 1200 kB |
 | `marts_ettu.dim_matches` | 2,765 | 1120 kB |
 | `marts_ettu.fct_senior_singles_games` | 7,789 | 752 kB |
-| `marts_ettu.dim_players` | 620 | 136 kB |
+| `marts_ettu.dim_players` | 619 | 136 kB |
 | `marts_ettu.dim_events` | 12 | 16 kB |
 | `marts_tleague.dim_matches` | 3,120 | 1200 kB |
 | `marts_tleague.fct_senior_singles_matches` | 2,385 | 1136 kB |
@@ -229,7 +229,7 @@
 | `marts_ttbl.fct_senior_singles_matches` | 2,404 | 1800 kB |
 | `marts_ttbl.dim_matches` | 3,082 | 1520 kB |
 | `marts_ttbl.fct_senior_singles_games` | 9,319 | 888 kB |
-| `marts_ttbl.fct_player_match_point_stats` | 3,708 | 704 kB |
+| `marts_ttbl.fct_player_match_point_stats` | 3,708 | 592 kB |
 | `marts_ttbl.dim_players` | 196 | 136 kB |
 | `marts_ttbl.dim_events` | 10 | 16 kB |
 | `marts_ttbl_damen.dim_matches` | 3,635 | 1696 kB |

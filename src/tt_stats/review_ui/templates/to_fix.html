@@ -272,12 +272,12 @@
       </table>
     </div>
     {% set id_bar_flash = flash if (flash and flash.origin == '/actions/identity/save-all') else none %}
-    <div class="save-bar{% if id_bar_flash and id_bar_flash.kind == 'ok' %} is-saved{% elif id_bar_flash %} is-error{% endif %}" data-save-bar data-save-label="Update database" data-save-noun="player link|player links">
+    <div class="save-bar{% if id_bar_flash and id_bar_flash.kind in ('ok', 'warn') %} is-saved{% elif id_bar_flash %} is-error{% endif %}" data-save-bar data-save-label="Update database" data-save-noun="player link|player links">
       <form id="identity-save-all" method="post" action="/actions/identity/save-all" class="save-bar-form">
         <input type="hidden" name="_csrf" value="{{ csrf_token }}">
         <input type="hidden" name="next" value="{{ current_url }}">
         <p class="save-bar-status" data-save-status aria-live="polite">
-          {% if id_bar_flash and id_bar_flash.kind == 'ok' %}{{ id_bar_flash.message }}{% elif id_bar_flash %}Not saved. Nothing was changed: fix the players named at the top, then update again.{% else %}Pick Approve or Not in WTT on any rows above, then click Update database.{% endif %}
+          {% if id_bar_flash and id_bar_flash.kind in ('ok', 'warn') %}{{ id_bar_flash.message }}{% elif id_bar_flash and id_bar_flash.kind == 'err' and 'Updated database with ' in id_bar_flash.message %}Saved valid rows; fix the skipped player(s) named at the top.{% elif id_bar_flash %}Not saved. Nothing was changed: fix the players named at the top, then update again.{% else %}Pick Approve or Not in WTT on any rows above, then click Update database.{% endif %}
         </p>
         <div class="save-bar-actions">
           <button type="button" class="btn btn-ghost btn-sm" data-save-reset hidden>Clear</button>

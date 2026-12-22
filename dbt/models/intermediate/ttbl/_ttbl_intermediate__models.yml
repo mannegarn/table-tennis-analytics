@@ -89,7 +89,8 @@ models:
           name: warn_int_ttbl_players_possible_duplicates
           description: >
             Surface distinct canonical_ttbl_player_ids sharing folded sorted name
-            tokens or (dob, nationality) for manual duplicate review.
+            tokens, (dob, nationality), or same-country fuzzy/subset names for
+            manual duplicate review.
           config:
             severity: warn
             meta:

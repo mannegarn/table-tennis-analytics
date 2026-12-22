@@ -134,6 +134,7 @@ def test_migrations_create_the_raw_table(
         "032_corrections_schema",
         "033_wtt_player_directory",
         "034_ingest_ettu",
+        "035_fuzzystrmatch_extension",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_ettu",

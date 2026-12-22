@@ -50,7 +50,8 @@ models:
           name: warn_int_ettu_players_possible_duplicates
           description: >
             Surface distinct same-gender canonical_ettu_player_ids sharing folded
-            sorted name tokens for manual duplicate review.
+            sorted name tokens or same-country fuzzy/subset names for manual
+            duplicate review.
           config:
             severity: warn
             meta:
@@ -64,6 +65,7 @@ models:
             id_column: canonical_ettu_player_id
             name_column: full_name
             gender_column: gender
+            country_column: country_code
     columns:
       - name: canonical_ettu_player_id
         description: Canonical intra-ETTU player identifier (primary key).

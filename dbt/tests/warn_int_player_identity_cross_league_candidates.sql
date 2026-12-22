@@ -1,9 +1,9 @@
 {{ config(severity='warn') }}
 
 -- Surface unmerged cross-league player clusters sharing the same gender and
--- either folded sorted name tokens or (dob, IOC country) across any member,
--- rolled up strictly to root anchors (1 row per cluster pair, ordered by root
--- anchor priority). Excludes:
+-- either folded sorted name tokens, (dob, IOC country), or same-country
+-- fuzzy/subset name across any member, rolled up strictly to root anchors
+-- (1 row per cluster pair, ordered by root anchor priority). Excludes:
 --   - clusters that already share a league (cannot merge without intra-league collision),
 --   - clusters where either cluster has a cross-league NONE/NONE block,
 --   - pairs where both clusters already have an ittf_id, or one has an ittf_id
@@ -63,6 +63,7 @@ eligible_members as materialized (
         c.cluster_priority,
         r.gender,
         r.sorted_tokens,
+        {{ distinct_name_tokens('r.sorted_tokens') }} as distinct_tokens,
         r.source_dob,
         r.source_country_code_ioc
     from identity_rows as r
@@ -76,7 +77,9 @@ token_pairs as (
         m1.player_sk as higher_player_sk,
         m2.player_sk as lower_player_sk,
         true as matched_by_name,
-        false as matched_by_dob_country
+        false as matched_by_dob_country,
+        false as matched_by_name_subset,
+        false as matched_by_fuzzy_name
     from eligible_members as m1
     inner join eligible_members as m2
         on
@@ -93,7 +96,9 @@ dob_country_pairs as (
         m1.player_sk as higher_player_sk,
         m2.player_sk as lower_player_sk,
         false as matched_by_name,
-        true as matched_by_dob_country
+        true as matched_by_dob_country,
+        false as matched_by_name_subset,
+        false as matched_by_fuzzy_name
     from eligible_members as m1
     inner join eligible_members as m2
         on
@@ -107,12 +112,46 @@ dob_country_pairs as (
         and m1.player_sk <> m2.player_sk
 ),
 
+fuzzy_pair_candidates as (
+    select
+        m1.player_sk as higher_player_sk,
+        m2.player_sk as lower_player_sk,
+        {{ fuzzy_name_match_reason('m1.distinct_tokens', 'm2.distinct_tokens') }}
+            as fuzzy_reason
+    from eligible_members as m1
+    inner join eligible_members as m2
+        on
+            m1.cluster_priority < m2.cluster_priority
+            and m1.gender = m2.gender
+            and m1.source_country_code_ioc = m2.source_country_code_ioc
+            and m1.distinct_tokens && m2.distinct_tokens
+            and m1.distinct_tokens <> m2.distinct_tokens
+    where
+        m1.sorted_tokens is not null
+        and m1.source_country_code_ioc is not null
+        and m1.player_sk <> m2.player_sk
+),
+
+fuzzy_pairs as (
+    select distinct
+        higher_player_sk,
+        lower_player_sk,
+        false as matched_by_name,
+        false as matched_by_dob_country,
+        fuzzy_reason = 'name_subset' as matched_by_name_subset,
+        fuzzy_reason = 'fuzzy_name' as matched_by_fuzzy_name
+    from fuzzy_pair_candidates
+    where fuzzy_reason is not null
+),
+
 all_pairs as (
     select
         higher_player_sk,
         lower_player_sk,
         matched_by_name,
-        matched_by_dob_country
+        matched_by_dob_country,
+        matched_by_name_subset,
+        matched_by_fuzzy_name
     from token_pairs
 
     union all
@@ -121,8 +160,21 @@ all_pairs as (
         higher_player_sk,
         lower_player_sk,
         matched_by_name,
-        matched_by_dob_country
+        matched_by_dob_country,
+        matched_by_name_subset,
+        matched_by_fuzzy_name
     from dob_country_pairs
+
+    union all
+
+    select
+        higher_player_sk,
+        lower_player_sk,
+        matched_by_name,
+        matched_by_dob_country,
+        matched_by_name_subset,
+        matched_by_fuzzy_name
+    from fuzzy_pairs
 ),
 
 combined_pairs as (
@@ -130,7 +182,9 @@ combined_pairs as (
         higher_player_sk,
         lower_player_sk,
         bool_or(matched_by_name) as matched_by_name,
-        bool_or(matched_by_dob_country) as matched_by_dob_country
+        bool_or(matched_by_dob_country) as matched_by_dob_country,
+        bool_or(matched_by_name_subset) as matched_by_name_subset,
+        bool_or(matched_by_fuzzy_name) as matched_by_fuzzy_name
     from all_pairs
     group by
         higher_player_sk,
@@ -155,7 +209,9 @@ select
     case
         when cp.matched_by_name and cp.matched_by_dob_country then 'name_and_dob_country'
         when cp.matched_by_name then 'name_tokens'
-        else 'dob_country'
+        when cp.matched_by_dob_country then 'dob_country'
+        when cp.matched_by_name_subset then 'name_subset'
+        else 'fuzzy_name'
     end as match_reason,
     case
         when hi.cluster_ittf_id is null and lo.cluster_ittf_id is not null

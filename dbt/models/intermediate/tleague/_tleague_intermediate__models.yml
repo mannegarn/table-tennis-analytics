@@ -37,7 +37,8 @@ models:
           name: warn_int_tleague_players_possible_duplicates
           description: >
             Surface distinct same-gender canonical_tleague_player_ids sharing folded
-            romanized name tokens, Japanese name, or (dob, country_code).
+            romanized name tokens, Japanese name, (dob, country_code), or
+            same-country fuzzy/subset names.
           config:
             severity: warn
             meta:

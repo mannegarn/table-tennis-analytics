@@ -164,3 +164,42 @@ def test_all_fields_matching_flags_multiple_wtt_ids() -> None:
         "gender": None,
         "conflict": ("warn", "Multiple WTT IDs"),
     }
+
+
+def test_fuzzy_and_subset_name_reasons_show_similar_warning_pill() -> None:
+    for reason in ("fuzzy_name", "name_subset"):
+        fields = describe_identity_fields(
+            {
+                "review_type": "wtt_match",
+                "match_reason": reason,
+                "source_name": "WEN Rubio",
+                "target_name": "WEN Ruibo",
+                "source_dob": "",
+                "target_dob": "2007-01-24",
+                "source_country": "CHN",
+                "target_country": "CHN",
+                "same_country": "true",
+                "sibling_count": "1",
+            }
+        )
+        assert fields["name"] == ("warn", "Similar")
+        assert fields["conflict"] is None
+
+
+def test_intra_match_reason_uses_fuzzy_reason_when_not_exact() -> None:
+    from tt_stats.players.identity_review import _intra_match_reason
+
+    assert _intra_match_reason({"fuzzy_match_reason": "name_subset"}) == "name_subset"
+    assert _intra_match_reason({"fuzzy_match_reason": "fuzzy_name"}) == "fuzzy_name"
+    assert (
+        _intra_match_reason(
+            {
+                "player_1_dob": "2000-01-01",
+                "player_2_dob": "2000-01-01",
+                "player_1_country": "ESP",
+                "player_2_country": "ESP",
+                "fuzzy_match_reason": "name_subset",
+            }
+        )
+        == "dob_country"
+    )

@@ -437,3 +437,125 @@ def test_identity_save_all_batch_approves_blocks_and_rejects_conflicts(
             "target_ittf_id": "102937",
         },
     ]
+
+    # Partial batch: 1 independent valid row + 1 failing row saves the valid
+    # row and reports only the failing row (with only the failing row restored).
+    db_connection.execute("TRUNCATE corrections.player_identity RESTART IDENTITY;")
+    r_partial = client.post(
+        "/actions/identity/save-all",
+        data={
+            "_csrf": csrf,
+            "next": "/?section=identity",
+            "i0-action_type": "wtt_approve",
+            "i0-source_system": "ttbl_damen",
+            "i0-source_player_id": "NU999001",
+            "i0-target_ittf_id": "102937",
+            "i0-source_name": "Svetlana Ganina",
+            "i0-target_name": "Svetlana GANINA",
+            "i1-action_type": "wtt_approve",
+            "i1-source_system": "tleague",
+            "i1-source_player_id": "10138",
+            "i1-target_ittf_id": "",
+            "i1-source_name": "Cheng Jing Qi",
+            "i1-target_name": "CHENG Jingqi",
+        },
+        headers=_CSRF_HEADERS,
+        follow_redirects=True,
+    )
+    assert r_partial.status_code == 200
+    assert "Updated database with 1 player link (1 approved)" in r_partial.text
+    assert "1 row could not be saved" in r_partial.text
+    assert "Cheng Jing Qi: missing target ITTF ID." in r_partial.text
+    assert 'data-name="i1-action_type"' in r_partial.text
+    assert 'data-name="i0-action_type"' not in r_partial.text
+    partial_saved = db_connection.execute(
+        """
+        SELECT source_system, source_player_id, target_ittf_id
+        FROM corrections.player_identity
+        WHERE status = 'active'
+        ORDER BY source_system, source_player_id;
+        """
+    ).fetchall()
+    assert partial_saved == [
+        {
+            "source_system": "ttbl_damen",
+            "source_player_id": "NU999001",
+            "target_ittf_id": "102937",
+        },
+    ]
+
+    # Partial batch with intra-batch conflict: 2 conflicting rows for one player
+    # are both skipped (reported as "2 rows could not be saved") while an
+    # independent valid row for another player still saves cleanly.
+    db_connection.execute("TRUNCATE corrections.player_identity RESTART IDENTITY;")
+    r_conflict_partial = client.post(
+        "/actions/identity/save-all",
+        data={
+            "_csrf": csrf,
+            "next": "/?section=identity",
+            "i0-action_type": "wtt_approve",
+            "i0-source_system": "ttbl_damen",
+            "i0-source_player_id": "NU999001",
+            "i0-target_ittf_id": "102937",
+            "i0-source_name": "Svetlana Ganina",
+            "i0-target_name": "Svetlana GANINA",
+            "i1-action_type": "wtt_block",
+            "i1-source_system": "ttbl_damen",
+            "i1-source_player_id": "NU999001",
+            "i1-target_ittf_id": "102937",
+            "i1-source_name": "Svetlana Ganina",
+            "i1-target_name": "Svetlana GANINA",
+            "i2-action_type": "wtt_block",
+            "i2-source_system": "tleague",
+            "i2-source_player_id": "10138",
+            "i2-target_ittf_id": "114106",
+            "i2-source_name": "Cheng Jing Qi",
+            "i2-target_name": "CHENG Jingqi",
+        },
+        headers=_CSRF_HEADERS,
+        follow_redirects=True,
+    )
+    assert r_conflict_partial.status_code == 200
+    assert (
+        "Updated database with 1 player link (1 marked Not in WTT)"
+        in r_conflict_partial.text
+    )
+    assert "2 rows could not be saved" in r_conflict_partial.text
+    assert 'data-name="i0-action_type"' in r_conflict_partial.text
+    assert 'data-name="i1-action_type"' in r_conflict_partial.text
+    assert 'data-name="i2-action_type"' not in r_conflict_partial.text
+    saved_after_conflict = db_connection.execute(
+        """
+        SELECT source_system, source_player_id, target_ittf_id
+        FROM corrections.player_identity
+        WHERE status = 'active';
+        """
+    ).fetchall()
+    assert saved_after_conflict == [
+        {
+            "source_system": "tleague",
+            "source_player_id": "10138",
+            "target_ittf_id": "NONE",
+        }
+    ]
+
+    # Full success with a warning (unfetched WTT ID -> kind='warn') must still
+    # render as saved (not an error claiming skipped players).
+    r_warn = client.post(
+        "/actions/identity/save-all",
+        data={
+            "_csrf": csrf,
+            "next": "/?section=identity",
+            "i0-action_type": "wtt_approve",
+            "i0-source_system": "ttbl_damen",
+            "i0-source_player_id": "NU999001",
+            "i0-target_ittf_id": "999998",
+            "i0-source_name": "Svetlana Ganina",
+            "i0-target_name": "Unfetched Player",
+        },
+        headers=_CSRF_HEADERS,
+        follow_redirects=True,
+    )
+    assert r_warn.status_code == 200
+    assert "Updated database with 1 player link (1 approved)." in r_warn.text
+    assert "fix the skipped player" not in r_warn.text

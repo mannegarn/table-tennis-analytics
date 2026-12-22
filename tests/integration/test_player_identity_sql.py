@@ -930,3 +930,231 @@ def test_int_player_identity_ettu_direct_ittf_gender_mismatch_and_cross_league(
             ).fetchall()
         ]
         assert rejected == [("ettu", "13210", "wtt_gender_mismatch")]
+
+
+def test_fuzzy_and_subset_identity_warning_candidates(
+    test_settings: Settings,
+) -> None:
+    """Verify fuzzy typo, transposition, and subset rules for WTT and cross-league."""
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+
+        wtt_rows = [
+            ("203067", "WEN Ruibo", "Ruibo", "WEN", "M", "2007-01-24", "CHN"),
+            ("112599", "YEH Chih-Wei", "Chih-Wei", "YEH", "M", "1999-05-01", "TPE"),
+            ("123682", "Manav THAKKAR", "Manav", "THAKKAR", "M", "2000-03-17", "IND"),
+            ("200791", "Rafael REUS", "Rafael", "REUS", "M", "2003-01-01", "ESP"),
+            (
+                "133034",
+                "Jon Ander GUERRICABEITIA",
+                "Jon Ander",
+                "GUERRICABEITIA",
+                "M",
+                "1999-01-01",
+                "ESP",
+            ),
+            ("213158", "Talea KRUEGER", "Talea", "KRUEGER", "F", "2001-02-02", "GER"),
+            ("900001", "LI Li", "Li", "LI", "F", "1995-01-01", "GER"),
+            ("900002", "Ayano I", "Ayano", "I", "F", "1998-01-01", "JPN"),
+            (
+                "900003",
+                "Benjamin FRUCHART",
+                "Benjamin",
+                "FRUCHART",
+                "M",
+                "2002-01-01",
+                "FRA",
+            ),
+        ]
+        for ittf_id, full_name, given, family, gender, dob, country in wtt_rows:
+            conn.execute(
+                """
+                insert into pg_temp.wtt__dim_players
+                values (%s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (ittf_id, full_name, given, family, gender, dob, country, country),
+            )
+
+        # ETTU: transpositions, typos, double surname, noise, and a blocked row.
+        ettu_rows = [
+            ("16889", "WEN Rubio", "M", "CHN"),
+            ("15414", "YEH Wie Chih", "M", "TPE"),
+            ("15441", "THAKAR Manav", "M", "IND"),
+            ("17124", "REUS AMAT Rafael", "M", "ESP"),
+            ("99001", "UGI Ayano", "F", "JPN"),
+            ("99002", "BROCHARD Benjamin", "M", "FRA"),
+            ("99003", "THAKAR Manav", "M", "FRA"),  # wrong country -> excluded
+            ("99004", "WEN Rubio", "M", "CHN"),  # WTT-blocked -> excluded
+            ("99005", f"WEN {'x' * 260}", "M", "CHN"),  # >255B token -> no crash
+            # Same-league ITTF collision: 10389 already owns 133034, so 17781
+            # must NOT surface in WTT candidates (belongs in intra-league dup).
+            ("17781", "GUERRICABEITIA ECHEVARRIA Jon Ander", "M", "ESP"),
+        ]
+        for pid, name, gender, country in ettu_rows:
+            conn.execute(
+                """
+                insert into pg_temp.int_ettu_players
+                values (%s, %s, %s, %s, null, %s)
+                """,
+                (pid, _sk(conn, "ettu", pid), name, gender, country),
+            )
+            conn.execute(
+                "insert into pg_temp.stg_ettu__players values (%s, %s)",
+                (pid, gender),
+            )
+        conn.execute(
+            """
+            insert into pg_temp.int_ettu_players
+            values (%s, %s, 'GUERRICABEITIA Jon Ander', 'M', '133034', 'ESP')
+            """,
+            ("10389", _sk(conn, "ettu", "10389")),
+        )
+        conn.execute("insert into pg_temp.stg_ettu__players values ('10389', 'M')")
+
+        # TTBL Damen: umlaut typo (Krüger -> KRUEGER) and single-token guard.
+        conn.execute(
+            """
+            insert into pg_temp.int_ttbl_damen_players values
+                (%s, %s, 'Talea Krüger', 'F', 'GER'),
+                (%s, %s, 'Ran Li-Kath', 'F', 'GER')
+            """,
+            (
+                "D-kruger",
+                _sk(conn, "ttbl_damen", "D-kruger"),
+                "D-likath",
+                _sk(conn, "ttbl_damen", "D-likath"),
+            ),
+        )
+        conn.execute(
+            """
+            insert into pg_temp.stg_ttbl_damen__players
+            values ('D-kruger'), ('D-likath')
+            """
+        )
+
+        # TTBL player with exact WTT link so cross-league fuzzy catches TTBL -> ETTU.
+        conn.execute(
+            """
+            insert into pg_temp.int_ttbl_players
+            values (%s, %s, 'Manav Thakkar', 'M', '2000-03-17', 'IND', '123682')
+            """,
+            ("T-thakkar", _sk(conn, "ttbl", "T-thakkar")),
+        )
+        conn.execute("insert into pg_temp.stg_ttbl__players values ('T-thakkar')")
+
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('ettu', '99004', 'NONE', null, null, 'not on WTT')
+            """
+        )
+
+        _rebuild_identity(conn)
+
+        wtt_candidates = conn.execute(
+            _render_dbt_sql("tests/warn_int_player_identity_unmatched_candidates.sql")
+        ).fetchall()
+        wtt_pairs = {
+            (
+                r["source_system"],
+                r["canonical_source_player_id"],
+                r["candidate_ittf_id"],
+                r["match_reason"],
+            )
+            for r in wtt_candidates
+        }
+        assert wtt_pairs == {
+            ("ettu", "16889", "203067", "fuzzy_name"),
+            ("ettu", "15414", "112599", "fuzzy_name"),
+            ("ettu", "15441", "123682", "fuzzy_name"),
+            ("ettu", "17124", "200791", "name_subset"),
+            ("ttbl_damen", "D-kruger", "213158", "fuzzy_name"),
+        }
+
+        cross_candidates = conn.execute(
+            _render_dbt_sql(
+                "tests/warn_int_player_identity_cross_league_candidates.sql"
+            )
+        ).fetchall()
+        assert [
+            (
+                r["higher_source_system"],
+                r["higher_player_id"],
+                r["lower_source_system"],
+                r["lower_player_id"],
+                r["match_reason"],
+                r["suggested_action"],
+            )
+            for r in cross_candidates
+        ] == [
+            (
+                "ttbl",
+                "T-thakkar",
+                "ettu",
+                "15441",
+                "fuzzy_name",
+                "set_target_ittf_id_on_lower",
+            )
+        ]
+
+        # Verify players_possible_duplicates preserves fuzzy_match_reason even
+        # when one side has a DOB and the other has NULL DOB (3-valued SQL).
+        conn.execute(
+            """
+            create temp table pg_temp.review_dismissals (
+                check_name text,
+                source_system text,
+                item_key text
+            );
+            create temp table pg_temp.sample_dup_players (
+                player_id text,
+                full_name text,
+                gender text,
+                dob date,
+                country_code text
+            );
+            insert into pg_temp.sample_dup_players values
+                ('10389', 'GUERRICABEITIA Jon Ander', 'M', '1999-01-01', 'ESP'),
+                ('17781', 'GUERRICABEITIA ECHEVARRIA Jon Ander', 'M', null, 'ESP'),
+                ('20001', 'ARINOBU Taimu', 'M', '1996-06-12', 'JPN'),
+                ('20002', 'ARINOMU Taimu', 'M', null, 'JPN');
+            """
+        )
+        dup_test_text = (
+            _DBT_DIR / "tests" / "generic" / "players_possible_duplicates.sql"
+        ).read_text(encoding="utf-8")
+        # Convert generic test block into a plain Jinja macro call for pg_temp.
+        dup_macro_src = re.sub(
+            r"\{%\s*test\s+players_possible_duplicates\(",
+            "{% macro players_possible_duplicates(",
+            dup_test_text,
+        ).replace("{% endtest %}", "{% endmacro %}")
+        env = jinja2.Environment(autoescape=False)  # noqa: S701
+        env.globals["return"] = _dbt_return
+        env.globals["ref"] = lambda name: f"pg_temp.{name}"
+        for macro_file in _MACRO_FILES:
+            macro_text = (_DBT_DIR / "macros" / macro_file).read_text(encoding="utf-8")
+            for block in _MACRO_BLOCK_RE.findall(macro_text):
+                mod = env.from_string(block).module
+                for attr in dir(mod):
+                    obj = getattr(mod, attr)
+                    if callable(obj) and not attr.startswith("_"):
+                        env.globals[attr] = _wrap_macro(obj)
+        dup_mod = env.from_string(dup_macro_src).module
+        dup_sql = dup_mod.players_possible_duplicates(  # type: ignore[attr-defined]
+            model="pg_temp.sample_dup_players",
+            source_system="ettu",
+            id_column="player_id",
+            name_column="full_name",
+            gender_column="gender",
+            dob_column="dob",
+            country_column="country_code",
+        )
+        dup_rows = conn.execute(dup_sql).fetchall()
+        assert {
+            (r["player_1_id"], r["player_2_id"], r["fuzzy_match_reason"])
+            for r in dup_rows
+        } == {
+            ("10389", "17781", "name_subset"),
+            ("20001", "20002", "fuzzy_name"),
+        }

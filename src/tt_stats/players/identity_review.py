@@ -830,6 +830,9 @@ def _intra_match_reason(row: Mapping[str, Any]) -> str:
     e2 = _clean_text(row.get("player_2_extra_name"))
     if e1 and e2 and e1 == e2:
         reasons.append("extra_exact_name")
+    fuzzy = _clean_text(row.get("fuzzy_match_reason"))
+    if not reasons and fuzzy:
+        reasons.append(fuzzy)
     if not reasons:
         reasons.append("name_tokens")
     return "+".join(reasons)
