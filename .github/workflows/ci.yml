@@ -32,7 +32,10 @@ jobs:
       - run: uv sync --locked
       - run: make check
       - name: Audit dependencies
-        run: uv export --no-hashes --no-emit-project | uvx pip-audit -r /dev/stdin
+        # Ignore CVE-2026-137940 (PIL.ImageMath SIGFPE): pillow 13.0.0 is the
+        # latest PyPI release (no fix yet), pulled in only by streamlit, and
+        # this repo does not use PIL/ImageMath. Remove once pillow > 13.0.0 ships.
+        run: uv export --no-hashes --no-emit-project | uvx pip-audit -r /dev/stdin --ignore-vuln CVE-2026-137940
 
   test:
     name: Tests and dbt build
