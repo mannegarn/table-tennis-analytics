@@ -1,0 +1,18 @@
+version: 2
+
+sources:
+  - name: ettu
+    schema: ingest_ettu
+    description: >
+      Raw European Table Tennis Union (ettu.tv Stupa OTT API) discovered
+      event/category targets, category match payloads (with nested sub_matches),
+      and event participant rosters.
+    tables:
+      - name: event_targets
+        description: Discovered in-scope senior ETTU events from get_events.
+      - name: category_targets
+        description: Discovered ETTU event categories and stage rule metadata.
+      - name: category_matches_raw
+        description: Raw Stupa /ott/v1/matches JSON arrays per event_category_id.
+      - name: event_participants_raw
+        description: Raw Stupa /ott/v1/get_event_participants JSON payloads per event_id.

@@ -275,9 +275,11 @@ st.markdown(
     "- **4. Match Win % vs Point Share (per match):** How often winning a "
     "given share of points inside a single match wins that match.\n\n"
     "*Includes rating-eligible Best-of-5 and Best-of-7 senior singles matches "
-    "only (walkovers, injuries, retirements, draws, Victory Matches, and "
-    "handicap matches are excluded). Points reflect actual points played "
-    "(excluding the 6-6 start in Japan T.League deciding games).*"
+    "only (walkovers, injuries, retirements, draws, Victory Matches, Golden "
+    "Matches, 1-game club rubbers, and handicap matches are excluded). Points "
+    "reflect actual points played (excluding the 6-6 start in Japan T.League "
+    "deciding games; ETTU club Bo5 5th games are played first-to-6 with "
+    "5-5 sudden death).*"
 )
 
 st.markdown(
@@ -491,7 +493,8 @@ _render_plot_section(
             "<strong>Closest match to theory:</strong> Almost every set is "
             "first to 11 (win by 2) in both Bo5 and Bo7 (Japan T.League "
             "deciding sets start at <code>6-6</code> and are adjusted to "
-            "actual points played), so both formats pool cleanly. "
+            "actual points played; ETTU club Bo5 deciding sets play to 6 "
+            "with <code>5-5</code> sudden death), so both formats pool cleanly. "
             "Winning <strong>52%</strong> of points predicts <strong>57.7%"
             "</strong> of sets, and <strong>55%</strong> predicts <strong>68.7%"
             "</strong>."
@@ -673,9 +676,10 @@ with st.expander(
     st.markdown(
         "Let $p$ be the probability of winning a single point and $q = 1 - p$. "
         "A standard table tennis set is first to **11 points, win by 2** "
-        "(Japan T.League deciding 5th sets start at `6-6` and regular-season "
-        "games 1 to 4 play `11-10` sudden death; match point totals adjust "
-        "the `6-6` start to actual points played), so "
+        "(Japan T.League deciding 5th sets start at `6-6`, T.League "
+        "regular-season games 1 to 4 play `11-10` sudden death, and ETTU club "
+        "Bo5 deciding 5th sets play first-to-6 with `5-5` sudden death; match "
+        "point totals adjust the `6-6` start to actual points played), so "
         "there are two mutually exclusive ways to win a standard set:"
     )
     st.markdown(

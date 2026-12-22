@@ -128,6 +128,14 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             dob date,
             country_code text
         );
+        create temp table pg_temp.int_ettu_players (
+            canonical_ettu_player_id text,
+            ettu_player_sk bigint,
+            full_name text,
+            gender text,
+            ittf_id text,
+            country_code text
+        );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
         );
@@ -150,6 +158,10 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             home_player_2_id text,
             away_player_1_id text,
             away_player_2_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_ettu__players (
+            player_id text,
             gender text
         );
         """
@@ -811,3 +823,110 @@ def test_assert_int_player_identity_conflicts_detects_secondary_wtt_mismatch(
             (r["source_system"], r["canonical_source_player_id"], r["violation"])
             for r in conflicts
         ] == [("tleague", "L1", "secondary_wtt_conflict_with_anchor")]
+
+
+def test_int_player_identity_ettu_direct_ittf_gender_mismatch_and_cross_league(
+    test_settings: Settings,
+) -> None:
+    """Verify priority-4 ETTU direct ITTF match, gender guard, and cross-league."""
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+
+        conn.execute(
+            """
+            insert into pg_temp.wtt__dim_players values
+                (
+                    '121404', 'FAN Zhendong', 'Zhendong', 'Fan',
+                    'M', '1997-01-22', 'CHN', 'CHN'
+                ),
+                (
+                    '200468', 'Caetana SOARES', 'Caetana', 'Soares',
+                    'M', '2010-11-22', 'POR', 'POR'
+                )
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.int_ttbl_damen_players values
+                (%s, %s, 'Amalia Triana', 'F', 'ESP')
+            """,
+            ("D-triana", _sk(conn, "ttbl_damen", "D-triana")),
+        )
+        conn.execute("insert into pg_temp.stg_ttbl_damen__players values ('D-triana')")
+        conn.execute(
+            """
+            insert into pg_temp.int_ettu_players values
+                (%s, %s, 'FAN Zhendong', 'M', '121404', 'CHN'),
+                (%s, %s, 'SOARES Caetana', 'F', '200468', 'POR'),
+                (%s, %s, 'TRIANA Amalia', 'F', null, 'ESP')
+            """,
+            (
+                "15188",
+                _sk(conn, "ettu", "15188"),
+                "13210",
+                _sk(conn, "ettu", "13210"),
+                "15496",
+                _sk(conn, "ettu", "15496"),
+            ),
+        )
+        conn.execute(
+            """
+            insert into pg_temp.stg_ettu__players values
+                ('15188', 'M'),
+                ('13210', 'F'),
+                ('15496', 'F')
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                (
+                    'ettu', '15496', null, 'ttbl_damen', 'D-triana',
+                    'verified cross-league'
+                )
+            """
+        )
+
+        resolved = _rebuild_identity(conn)
+
+        # Direct ITTF ID match on matching gender resolves to ittf|<id>.
+        fan = resolved[("ettu", "15188")]
+        assert fan["source_priority"] == 4
+        assert fan["match_method"] == "ittf_id"
+        assert fan["ittf_id"] == "121404"
+        assert fan["player_sk"] == _sk(conn, "ittf", "121404")
+
+        # Gender mismatch (ETTU F vs WTT M) rejects auto-link and stays source_only.
+        soares = resolved[("ettu", "13210")]
+        assert soares["match_method"] == "source_only"
+        assert soares["ittf_id"] is None
+        assert soares["player_sk"] == _sk(conn, "ettu", "13210")
+
+        # Manual cross-league link inherits priority-2 ttbl_damen anchor.
+        triana = resolved[("ettu", "15496")]
+        assert triana["match_method"] == "manual_cross_league"
+        assert triana["anchor_source_system"] == "ttbl_damen"
+        assert triana["anchor_source_player_id"] == "D-triana"
+        assert triana["player_sk"] == _sk(conn, "ttbl_damen", "D-triana")
+
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+            ).fetchall()
+            == []
+        )
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_player_identity_conflicts.sql")
+            ).fetchall()
+            == []
+        )
+        rejected = [
+            (r["source_system"], r["canonical_source_player_id"], r["rejection_reason"])
+            for r in conn.execute(
+                _render_dbt_sql(
+                    "tests/warn_int_player_identity_rejected_direct_wtt_ids.sql"
+                )
+            ).fetchall()
+        ]
+        assert rejected == [("ettu", "13210", "wtt_gender_mismatch")]

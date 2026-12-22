@@ -1,9 +1,9 @@
 # dbt project configuration (`level_source` folder and schema layout).
 #
 # Models are organized layer-first, then source-second:
-#   models/staging/corrections, models/staging/wtt, models/staging/ittf, models/staging/ttbl, models/staging/ttbl_damen, models/staging/tleague
-#   models/intermediate, models/intermediate/core, models/intermediate/ttbl, models/intermediate/ttbl_damen, models/intermediate/tleague
-#   models/marts/wtt, models/marts/ittf, models/marts/ttbl, models/marts/ttbl_damen, models/marts/tleague, models/marts/core
+#   models/staging/corrections, models/staging/wtt, models/staging/ittf, models/staging/ttbl, models/staging/ttbl_damen, models/staging/tleague, models/staging/ettu
+#   models/intermediate, models/intermediate/core, models/intermediate/ttbl, models/intermediate/ttbl_damen, models/intermediate/tleague, models/intermediate/ettu
+#   models/marts/wtt, models/marts/ittf, models/marts/ttbl, models/marts/ttbl_damen, models/marts/tleague, models/marts/ettu, models/marts/core
 #
 # Heavy JSONB staging models stay materialized as tables by default;
 # large commentary/scoring/rally logs (stg_match_commentary,
@@ -42,6 +42,9 @@ models:
       tleague:
         +schema: staging_tleague
         +materialized: table
+      ettu:
+        +schema: staging_ettu
+        +materialized: table
       corrections:
         +schema: staging_corrections
         +materialized: view
@@ -60,6 +63,9 @@ models:
       tleague:
         +schema: intermediate_tleague
         +materialized: table
+      ettu:
+        +schema: intermediate_ettu
+        +materialized: table
     marts:
       wtt:
         +schema: marts_wtt
@@ -75,6 +81,9 @@ models:
         +materialized: table
       tleague:
         +schema: marts_tleague
+        +materialized: table
+      ettu:
+        +schema: marts_ettu
         +materialized: table
       core:
         +schema: marts

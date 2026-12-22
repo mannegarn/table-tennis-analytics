@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (November 2026). Extended by ADR 0017, ADR 0018, and ADR 0020 (format and score overrides moved from CSV seeds to `corrections.*` / `staging_corrections`).
+Accepted (November 2026). Extended by ADR 0017, ADR 0018, ADR 0020 (format and score overrides moved from CSV seeds to `corrections.*` / `staging_corrections`), and ADR 0021 (`ettu` Golden Match, 1-game `fixed_3_games`, and 6-point decider rules).
 
 ## Context
 

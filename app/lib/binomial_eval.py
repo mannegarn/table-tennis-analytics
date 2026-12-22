@@ -91,9 +91,10 @@ def exact_score_prob(
 ) -> float:
     """Return probability of exact final set score ``g1-g2`` in ``best_of``.
 
-    When ``p_decider_set`` is provided (for example, a T.League 6-6 Game 5),
-    reaching ``(k - 1, k - 1)`` uses ``p_set`` across the first ``2k - 2``
-    regular sets and the deciding set uses ``p_decider_set``.
+    When ``p_decider_set`` is provided (for example, a T.League 6-6 Game 5
+    or an ETTU club 6-point Game 5), reaching ``(k - 1, k - 1)`` uses
+    ``p_set`` across the first ``2k - 2`` regular sets and the deciding set
+    uses ``p_decider_set``.
     """
     p = min(max(p_set, 0.0), 1.0)
     q = 1.0 - p

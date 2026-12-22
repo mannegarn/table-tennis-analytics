@@ -25,6 +25,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_ttbl",
     "ingest_ttbl_damen",
     "ingest_tleague",
+    "ingest_ettu",
     "corrections",
     "staging_corrections",
     "staging_wtt",
@@ -32,16 +33,19 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "staging_ttbl",
     "staging_ttbl_damen",
     "staging_tleague",
+    "staging_ettu",
     "intermediate_wtt",
     "intermediate_ttbl",
     "intermediate_ttbl_damen",
     "intermediate_tleague",
+    "intermediate_ettu",
     "intermediate",
     "marts_wtt",
     "marts_ittf",
     "marts_ttbl",
     "marts_ttbl_damen",
     "marts_tleague",
+    "marts_ettu",
     "marts",
     "analytics",
     "seeds",
@@ -538,6 +542,51 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    ettu_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (SELECT COUNT(*) FROM ingest_ettu.event_targets)
+                AS events_discovered,
+            (SELECT MIN(start_date) FROM ingest_ettu.event_targets) AS min_start_date,
+            (SELECT MAX(end_date) FROM ingest_ettu.event_targets) AS max_end_date,
+            (SELECT COUNT(*) FROM ingest_ettu.category_targets)
+                AS category_targets,
+            (SELECT COUNT(*) FROM ingest_ettu.category_matches_raw)
+                AS categories_matches_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_ettu.category_matches_raw
+            ) AS raw_match_records,
+            (SELECT COUNT(*) FROM ingest_ettu.category_matches_pending)
+                AS categories_matches_pending,
+            (SELECT COUNT(*) FROM ingest_ettu.event_participants_raw)
+                AS events_participants_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_ettu.event_participants_raw
+            ) AS raw_participant_records,
+            (SELECT COUNT(*) FROM ingest_ettu.event_participants_pending)
+                AS events_participants_pending
+        ;
+        """,
+    )
+
+    ettu_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_ettu.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
     marts_summary: dict[str, Any] = {}
     if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
         marts_summary = _fetch_one(
@@ -569,6 +618,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'tleague'
                 ) AS tleague_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'ettu'
+                ) AS ettu_singles_matches,
                 (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
                     AS senior_singles_games
             ;
@@ -1000,6 +1054,53 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    # ETTU Ingestion Coverage
+    ettu_events_discovered = int(ettu_stats.get("events_discovered", 0))
+    ettu_category_targets = int(ettu_stats.get("category_targets", 0))
+    ettu_categories_fetched = int(ettu_stats.get("categories_matches_fetched", 0))
+    ettu_raw_matches = int(ettu_stats.get("raw_match_records", 0))
+    ettu_participants_fetched = int(ettu_stats.get("events_participants_fetched", 0))
+    ettu_raw_participants = int(ettu_stats.get("raw_participant_records", 0))
+    ettu_min_date = ettu_stats.get("min_start_date")
+    ettu_max_date = ettu_stats.get("max_end_date")
+    ettu_date_span = (
+        f"{ettu_min_date} to {ettu_max_date}"
+        if ettu_min_date and ettu_max_date
+        else "none"
+    )
+    ettu_rows = [
+        [
+            "In-scope senior events discovered",
+            _fmt_int(ettu_events_discovered),
+            f"dates: {ettu_date_span}",
+        ],
+        [
+            "Category targets -> match payloads fetched",
+            f"{_fmt_int(ettu_categories_fetched)} / {_fmt_int(ettu_category_targets)}",
+            f"{_fmt_int(ettu_raw_matches)} raw fixtures, "
+            f"{_fmt_int(ettu_stats.get('categories_matches_pending'))} pending",
+        ],
+        [
+            "Event targets -> participant rosters fetched",
+            f"{_fmt_int(ettu_participants_fetched)} / "
+            f"{_fmt_int(ettu_events_discovered)}",
+            f"{_fmt_int(ettu_raw_participants)} participant entries, "
+            f"{_fmt_int(ettu_stats.get('events_participants_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## ETTU Ingestion Coverage (`ingest_ettu`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    ettu_rows,
+                ),
+            ]
+        )
+    )
+
     # Ingestion runs
     if ingest_runs:
         sections.append(
@@ -1059,6 +1160,20 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if ettu_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## ETTU Ingestion Run History (`ingest_ettu.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(ettu_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if marts_summary or glicko_meta:
         analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
         if marts_summary:
@@ -1077,7 +1192,9 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"TTBL Damen: "
                     f"{_fmt_int(marts_summary.get('ttbl_damen_singles_matches'))}, "
                     f"T.League: "
-                    f"{_fmt_int(marts_summary.get('tleague_singles_matches'))})",
+                    f"{_fmt_int(marts_summary.get('tleague_singles_matches'))}, "
+                    f"ETTU: "
+                    f"{_fmt_int(marts_summary.get('ettu_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "
                     f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
                 ]

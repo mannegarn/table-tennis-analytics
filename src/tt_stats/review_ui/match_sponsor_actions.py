@@ -68,6 +68,7 @@ VALID_RESULT_CODES: tuple[str, ...] = (
 )
 LEAGUE_RESULT_CODES: tuple[str, ...] = (
     "PLAYED",
+    "DRAW",
     "WO",
     "RET",
     "INJ",
@@ -320,6 +321,21 @@ def _fetch_staging_rubber(
                     "run 'make dbt-build' first.",
                 )
 
+            match_fmt_expr = (
+                sql.SQL("r.match_format::text")
+                if "match_format" in avail
+                else sql.SQL("NULL::text")
+            )
+            best_of_expr = (
+                sql.SQL("r.best_of::integer")
+                if "best_of" in avail
+                else sql.SQL("NULL::integer")
+            )
+            sched_games_expr = (
+                sql.SQL("r.scheduled_games::integer")
+                if "scheduled_games" in avail
+                else sql.SQL("NULL::integer")
+            )
             query = sql.SQL(
                 """
                 SELECT
@@ -330,6 +346,9 @@ def _fetch_staging_rubber(
                     r.away_player_1_id,
                     r.{tie_col}::text AS stg_tie_id,
                     r.{ord_col} AS stg_rubber_ordinal,
+                    {match_fmt_expr} AS match_format,
+                    {best_of_expr} AS best_of,
+                    {sched_games_expr} AS scheduled_games,
                     UPPER(({default_rc_expr})::text) AS upstream_default_result_code
                 FROM {tbl} AS r
                 WHERE r.rubber_id::text = %s
@@ -338,6 +357,9 @@ def _fetch_staging_rubber(
             ).format(
                 tie_col=sql.Identifier(cfg.tie_id_column),
                 ord_col=sql.Identifier(cfg.rubber_ordinal_column),
+                match_fmt_expr=match_fmt_expr,
+                best_of_expr=best_of_expr,
+                sched_games_expr=sched_games_expr,
                 default_rc_expr=sql.SQL(default_rc_sql),
                 tbl=sql.Identifier(cfg.staging_schema, cfg.staging_rubbers_model),
             )
@@ -801,6 +823,22 @@ def _validate_league_score_payload(
 
     # Enforce dynamically discovered downstream dbt consistency rules so UI saves
     # never pass match_score_overrides_valid only to hard-fail dbt build later.
+    match_fmt = _clean(rubber.get("match_format")) if rubber is not None else ""
+    raw_best_of = rubber.get("best_of") if rubber is not None else None
+    rubber_best_of = (
+        int(raw_best_of) if raw_best_of is not None and int(raw_best_of) > 0 else None
+    )
+    effective_ewg = (
+        cfg.expected_winning_games
+        if cfg.expected_winning_games is not None
+        else (rubber_best_of // 2 + 1 if rubber_best_of is not None else None)
+    )
+    raw_sched = rubber.get("scheduled_games") if rubber is not None else None
+    max_fixed_games = (
+        int(raw_sched)
+        if raw_sched is not None and int(raw_sched) > 0
+        else (3 if match_fmt == "fixed_3_games" else None)
+    )
     if effective_rc == "PLAYED":
         if overall_pair is not None:
             p1_ov, p2_ov = overall_pair
@@ -808,25 +846,36 @@ def _validate_league_score_payload(
                 errors.append(
                     f"PLAYED override cannot have tied overall_scores ({overall})."
                 )
-            elif cfg.expected_winning_games is not None and (
-                max(p1_ov, p2_ov) != cfg.expected_winning_games
-                or not (0 <= min(p1_ov, p2_ov) < cfg.expected_winning_games)
+            elif effective_ewg is not None and (
+                max(p1_ov, p2_ov) != effective_ewg
+                or not (0 <= min(p1_ov, p2_ov) < effective_ewg)
             ):
-                ewg = cfg.expected_winning_games
                 errors.append(
                     f"PLAYED overall_scores {overall!r} is invalid for {cfg.league} "
-                    f"(winner must have {ewg} games and loser 0..{ewg - 1})."
+                    f"(winner must have {effective_ewg} games and "
+                    f"loser 0..{effective_ewg - 1})."
+                )
+            elif max_fixed_games is not None and not (
+                1 <= (p1_ov + p2_ov) <= max_fixed_games
+            ):
+                errors.append(
+                    f"PLAYED overall_scores {overall!r} is invalid for "
+                    f"{match_fmt or cfg.league} (total games must be "
+                    f"1..{max_fixed_games})."
                 )
         if game_scores is not None and game_scores != "OMIT":
             tokens = game_scores.split(",")
-            if (
-                cfg.expected_winning_games is not None
-                and len(tokens) > 2 * cfg.expected_winning_games - 1
-            ):
-                max_g = 2 * cfg.expected_winning_games - 1
+            if effective_ewg is not None and len(tokens) > 2 * effective_ewg - 1:
+                max_g = 2 * effective_ewg - 1
                 errors.append(
                     f"PLAYED results_game_scores has {len(tokens)} sets, exceeding "
                     f"maximum {max_g} for {cfg.league}."
+                )
+            elif max_fixed_games is not None and len(tokens) > max_fixed_games:
+                errors.append(
+                    f"PLAYED results_game_scores has {len(tokens)} sets, exceeding "
+                    f"scheduled_games={max_fixed_games} for "
+                    f"{match_fmt or cfg.league}."
                 )
             g1 = 0
             g2 = 0
@@ -851,27 +900,93 @@ def _validate_league_score_payload(
                     f"PLAYED overall_scores ({overall}) does not match derived game "
                     f"winners ({g1}-{g2}) in results_game_scores."
                 )
-            elif (
-                overall_pair is None
-                and cfg.expected_winning_games is not None
-                and (
-                    max(g1, g2) != cfg.expected_winning_games
-                    or not (0 <= min(g1, g2) < cfg.expected_winning_games)
-                )
-            ):
-                ewg = cfg.expected_winning_games
-                errors.append(
-                    f"Derived game score ({g1}-{g2}) from results_game_scores is "
-                    f"invalid for {cfg.league} (winner must have {ewg} games)."
-                )
+            elif overall_pair is None:
+                if g1 == g2:
+                    errors.append(
+                        f"PLAYED results_game_scores cannot produce a tied game score "
+                        f"({g1}-{g2})."
+                    )
+                elif effective_ewg is not None and (
+                    max(g1, g2) != effective_ewg
+                    or not (0 <= min(g1, g2) < effective_ewg)
+                ):
+                    errors.append(
+                        f"Derived game score ({g1}-{g2}) from results_game_scores is "
+                        f"invalid for {cfg.league} "
+                        f"(winner must have {effective_ewg} games)."
+                    )
+                elif max_fixed_games is not None and not (
+                    1 <= (g1 + g2) <= max_fixed_games
+                ):
+                    errors.append(
+                        f"Derived game score ({g1}-{g2}) from results_game_scores is "
+                        f"invalid for {match_fmt or cfg.league} "
+                        f"(total games must be 1..{max_fixed_games})."
+                    )
     elif effective_rc == "DRAW":
         if cfg.require_winner_side or cfg.expected_winning_games is not None:
             errors.append(
                 f"DRAW is not allowed for {cfg.league} (dbt requires a decisive "
                 "winner)."
             )
-        elif overall_pair is not None and overall_pair[0] != overall_pair[1]:
-            errors.append(f"DRAW requires tied overall_scores (got {overall!r}).")
+        elif match_fmt.startswith("best_of_") or rubber_best_of is not None:
+            fmt_label = match_fmt or f"best_of_{rubber_best_of}"
+            errors.append(
+                f"DRAW is not allowed on {fmt_label} rubber {src_sys}:{mkey}."
+            )
+        else:
+            if overall_pair is not None:
+                if overall_pair[0] != overall_pair[1] or overall_pair[0] <= 0:
+                    errors.append(
+                        f"DRAW requires positive tied overall_scores (got {overall!r})."
+                    )
+                elif (
+                    max_fixed_games is not None
+                    and (overall_pair[0] + overall_pair[1]) > max_fixed_games
+                ):
+                    errors.append(
+                        f"DRAW overall_scores {overall!r} exceeds "
+                        f"scheduled_games={max_fixed_games} for "
+                        f"{match_fmt or cfg.league}."
+                    )
+            if game_scores is not None and game_scores != "OMIT":
+                tokens = game_scores.split(",")
+                if max_fixed_games is not None and len(tokens) > max_fixed_games:
+                    errors.append(
+                        f"DRAW results_game_scores has {len(tokens)} sets, exceeding "
+                        f"scheduled_games={max_fixed_games} for "
+                        f"{match_fmt or cfg.league}."
+                    )
+                g1 = 0
+                g2 = 0
+                for tok in tokens:
+                    a_str, b_str = tok.split("-", 1)
+                    a, b = int(a_str), int(b_str)
+                    if a == b:
+                        errors.append(
+                            f"Set score {tok!r} cannot be tied in a DRAW league match."
+                        )
+                    elif a > b:
+                        g1 += 1
+                    else:
+                        g2 += 1
+                    if cfg.require_standard_11pt_games and not _is_standard_11pt_set(
+                        a, b
+                    ):
+                        errors.append(
+                            f"Set score {tok!r} violates standard 11-point win-by-2 "
+                            f"rules required by {cfg.league}."
+                        )
+                if overall_pair is not None and (g1, g2) != overall_pair:
+                    errors.append(
+                        f"DRAW overall_scores ({overall}) does not match derived game "
+                        f"winners ({g1}-{g2}) in results_game_scores."
+                    )
+                elif overall_pair is None and (g1 != g2 or g1 <= 0):
+                    errors.append(
+                        f"DRAW requires positive tied derived game winners in "
+                        f"results_game_scores (got {g1}-{g2})."
+                    )
     elif effective_rc == "NO_SCORE":
         if cfg.require_winner_side:
             errors.append(
@@ -900,7 +1015,7 @@ def _validate_league_score_payload(
     if errors:
         return None, tuple(errors), tuple(warnings)
 
-    if effective_rc != "PLAYED":
+    if effective_rc not in ("PLAYED", "DRAW"):
         mismatch_warn = _derived_games_warning(overall or None, game_scores)
         if mismatch_warn:
             warnings.append(mismatch_warn)

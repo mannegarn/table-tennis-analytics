@@ -2,13 +2,23 @@
 
 from __future__ import annotations
 
-from tt_stats.review_ui.data import _league_score_clears_warning
+from unittest.mock import MagicMock
+
+import pytest
+
+from tt_stats.review_ui import match_sponsor_actions as msa
+from tt_stats.review_ui.data import (
+    DiscoveredLeagueScoreConfig,
+    ReviewMetadata,
+    _league_score_clears_warning,
+)
 from tt_stats.review_ui.match_sponsor_actions import (
     _auto_format_override_id,
     _derived_games_warning,
     _is_standard_11pt_set,
     _parse_optional_bool,
     _parse_pos_int,
+    _validate_league_score_payload,
     normalize_game_scores,
 )
 
@@ -164,3 +174,146 @@ def test_auto_format_override_id_and_optional_bool() -> None:
     bad_b, bad_err = _parse_optional_bool("maybe")
     assert bad_b is None
     assert bad_err is not None
+
+
+def _ettu_review_metadata() -> ReviewMetadata:
+    return ReviewMetadata(
+        manifest_available=True,
+        discovered_sources=("wtt", "ttbl", "ttbl_damen", "tleague", "ettu"),
+        league_score_configs=(
+            DiscoveredLeagueScoreConfig(
+                league="ettu",
+                staging_rubbers_model="stg_ettu__rubbers",
+                staging_schema="staging_ettu",
+                tie_id_column="tie_id",
+                rubber_ordinal_column="rubber_number",
+                unassigned_player_policy="disallow_all",
+                check_finished=True,
+                default_result_code_sql="CASE WHEN is_walkover THEN 'WO' END",
+                expected_winning_games=None,
+                require_defaulting_side_without_winner=False,
+                require_winner_side=False,
+                require_standard_11pt_games=False,
+            ),
+        ),
+    )
+
+
+def test_ettu_draw_and_best_of_league_score_validation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review UI enforces DRAW and multi-format best_of rules matching dbt."""
+    meta = _ettu_review_metadata()
+    conn = MagicMock()
+    monkeypatch.setattr(
+        msa,
+        "_has_active_suspected_default_dismissal",
+        lambda *_args, **_kwargs: False,
+    )
+
+    fixed3_rubber = {
+        "rubber_id": "63860",
+        "discipline": "singles",
+        "game_state": "Finished",
+        "home_player_1_id": "101",
+        "away_player_1_id": "102",
+        "stg_tie_id": "63859",
+        "stg_rubber_ordinal": 2,
+        "match_format": "fixed_3_games",
+        "best_of": None,
+        "scheduled_games": 3,
+        "upstream_default_result_code": None,
+    }
+    monkeypatch.setattr(
+        msa,
+        "_fetch_staging_rubber",
+        lambda *_args, **_kwargs: (fixed3_rubber, None),
+    )
+
+    # Valid 1-1 DRAW on fixed_3_games passes cleanly.
+    ok_payload, ok_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="ettu",
+        match_key="63860",
+        overall_scores_raw="1-1",
+        results_game_scores_raw="11-9,8-11",
+        result_code_raw="DRAW",
+        note_raw="Verified 1-1 draw",
+    )
+    assert ok_errs == ()
+    assert ok_payload is not None
+
+    # Blank overall_scores + non-tied derived games fails DRAW.
+    _, untied_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="ettu",
+        match_key="63860",
+        overall_scores_raw="",
+        results_game_scores_raw="11-9,11-8,9-11",
+        result_code_raw="DRAW",
+        note_raw="Bad draw",
+    )
+    assert any("tied" in e.lower() for e in untied_errs)
+
+    # overall_scores=1-1 + derived 2-0 fails DRAW as hard error (not warning).
+    _, mismatch_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="ettu",
+        match_key="63860",
+        overall_scores_raw="1-1",
+        results_game_scores_raw="11-9,11-8",
+        result_code_raw="DRAW",
+        note_raw="Mismatched draw",
+    )
+    assert any("does not match derived game winners" in e for e in mismatch_errs)
+
+    # overall_scores=2-2 exceeds scheduled_games=3 on fixed_3_games.
+    _, overflow_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="ettu",
+        match_key="63860",
+        overall_scores_raw="2-2",
+        results_game_scores_raw="OMIT",
+        result_code_raw="DRAW",
+        note_raw="Overflow draw",
+    )
+    assert any("exceeds scheduled_games=3" in e for e in overflow_errs)
+
+    # Multi-format ETTU best_of_5 rejects PLAYED 2-1 and rejects DRAW.
+    bo5_rubber = {
+        **fixed3_rubber,
+        "rubber_id": "40977",
+        "match_format": "best_of_5",
+        "best_of": 5,
+        "scheduled_games": None,
+    }
+    monkeypatch.setattr(
+        msa,
+        "_fetch_staging_rubber",
+        lambda *_args, **_kwargs: (bo5_rubber, None),
+    )
+    _, bo5_played_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="ettu",
+        match_key="40977",
+        overall_scores_raw="2-1",
+        result_code_raw="PLAYED",
+        note_raw="Short Bo5",
+    )
+    assert any("winner must have 3 games" in e for e in bo5_played_errs)
+
+    _, bo5_draw_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="ettu",
+        match_key="40977",
+        overall_scores_raw="2-2",
+        result_code_raw="DRAW",
+        note_raw="Bo5 draw",
+    )
+    assert any("DRAW is not allowed" in e for e in bo5_draw_errs)

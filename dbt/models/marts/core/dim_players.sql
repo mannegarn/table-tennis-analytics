@@ -1,5 +1,5 @@
 -- Unified players dimension deduplicated on player_sk across WTT, TTBL,
--- TTBL Damen, and Japan T.League. Reconciled players strictly preserve WTT
+-- TTBL Damen, Japan T.League, and ETTU. Reconciled players strictly preserve WTT
 -- canonical names and metadata (required by WTT commentary attribution) while
 -- letting league profiles backfill NULL dob/hand/grip/style/head_shot and
 -- attach physical, sponsor, club, and QTTR enrichment; league-only players
@@ -13,6 +13,8 @@ with all_keys as (
     select player_sk from {{ ref('ttbl_damen__dim_players') }}
     union
     select player_sk from {{ ref('tleague__dim_players') }}
+    union
+    select player_sk from {{ ref('ettu__dim_players') }}
 ),
 
 country_lookup as (
@@ -40,55 +42,62 @@ org_lookup as (
 merged as (
     select
         k.player_sk,
-        coalesce(w.ittf_id, t.ittf_id, td.ittf_id, tl.ittf_id) as ittf_id,
+        coalesce(w.ittf_id, t.ittf_id, td.ittf_id, tl.ittf_id, e.ittf_id) as ittf_id,
         coalesce(
             w.player_name,
             t.player_name,
             td.player_name,
-            tl.player_name
+            tl.player_name,
+            e.player_name
         ) as player_name,
         coalesce(
             w.player_given_name,
             t.player_given_name,
             td.player_given_name,
-            tl.player_given_name
+            tl.player_given_name,
+            e.player_given_name
         ) as player_given_name,
         coalesce(
             w.player_family_name,
             t.player_family_name,
             td.player_family_name,
-            tl.player_family_name
+            tl.player_family_name,
+            e.player_family_name
         ) as player_family_name,
         coalesce(
             w.country_code,
             t.country_code,
             td.country_code,
-            tl.country_code
+            tl.country_code,
+            e.country_code
         ) as country_code,
         coalesce(
             w.country_name,
             t.country_name,
             td.country_name,
-            tl.country_name
+            tl.country_name,
+            e.country_name
         ) as raw_country_name,
         coalesce(
             w.organization_code,
             t.organization_code,
             td.organization_code,
-            tl.organization_code
+            tl.organization_code,
+            e.organization_code
         ) as organization_code,
         coalesce(
             w.organization_name,
             t.organization_name,
             td.organization_name,
-            tl.organization_name
+            tl.organization_name,
+            e.organization_name
         ) as raw_organization_name,
-        coalesce(w.dob, t.dob, td.dob, tl.dob) as dob,
-        coalesce(w.gender, t.gender, td.gender, tl.gender) as gender,
-        coalesce(w.hand, t.hand, td.hand, tl.hand) as hand,
-        coalesce(w.grip, t.grip, td.grip, tl.grip) as grip,
-        coalesce(w.style, t.style, td.style, tl.style) as style,
-        coalesce(w.head_shot, t.head_shot, td.head_shot, tl.head_shot) as head_shot,
+        coalesce(w.dob, t.dob, td.dob, tl.dob, e.dob) as dob,
+        coalesce(w.gender, t.gender, td.gender, tl.gender, e.gender) as gender,
+        coalesce(w.hand, t.hand, td.hand, tl.hand, e.hand) as hand,
+        coalesce(w.grip, t.grip, td.grip, tl.grip, e.grip) as grip,
+        coalesce(w.style, t.style, td.style, tl.style, e.style) as style,
+        coalesce(w.head_shot, t.head_shot, td.head_shot, tl.head_shot, e.head_shot) as head_shot,
         coalesce(w.has_wtt_profile, false) as has_wtt_profile,
         coalesce(t.height_cm, tl.height_cm) as height_cm,
         t.weight_kg,
@@ -104,6 +113,8 @@ merged as (
         on k.player_sk = td.player_sk
     left join {{ ref('tleague__dim_players') }} as tl
         on k.player_sk = tl.player_sk
+    left join {{ ref('ettu__dim_players') }} as e
+        on k.player_sk = e.player_sk
 )
 
 select

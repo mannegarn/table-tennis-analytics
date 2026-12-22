@@ -24,11 +24,13 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "## TTBL Ingestion Coverage" in md
     assert "## TTBL Damen Ingestion Coverage" in md
     assert "## Japan T.League Ingestion Coverage" in md
+    assert "## ETTU Ingestion Coverage" in md
     assert "## Table Inventory" in md
     assert "`ingest_wtt.events_by_year_raw`" in md
     assert "`ingest_ttbl.matches_raw`" in md
     assert "`ingest_ttbl_damen.matches_raw`" in md
     assert "`ingest_tleague.matches_raw`" in md
+    assert "`ingest_ettu.category_matches_raw`" in md
 
 
 def test_write_summary_and_cli_with_seeded_rows(
@@ -161,6 +163,41 @@ def test_write_summary_and_cli_with_seeded_rows(
         """,
         (now, now),
     )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_ettu.event_targets (
+            event_id, event_name, competition_family, start_date, end_date,
+            event_status, raw_event
+        )
+        VALUES (
+            70, '2025 CCB EUROPE TOP 16', 'europe_top_16', %s, %s,
+            15, '{"id": 70}'::jsonb
+        );
+        """,
+        (date(2025, 2, 20), date(2025, 2, 23)),
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_ettu.category_targets (
+            event_category_id, event_id, category_abbr, category_name,
+            participant_type_id, gender_id, raw_category, stages_json
+        )
+        VALUES (
+            295, 70, 'MS', '2025 CCB EUROPE TOP 16', 1, 1,
+            '{"id": 295}'::jsonb, '[]'::jsonb
+        );
+        """
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_ettu.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at, http_status,
+            received_count
+        )
+        VALUES ('ettu_category_matches', '295', 'succeeded', %s, %s, 200, 15);
+        """,
+        (now, now),
+    )
 
     out_path = tmp_path / "data-summary.md"
     written = write_summary(out_path)
@@ -174,6 +211,9 @@ def test_write_summary_and_cli_with_seeded_rows(
     assert "ttbl_damen_group" in text
     assert "## Japan T.League Ingestion Run History" in text
     assert "tleague_schedule" in text
+    assert "## ETTU Ingestion Run History" in text
+    assert "ettu_category_matches" in text
+    assert "2025-02-20 to 2025-02-23" in text
     assert "1 not_found sentinels" in text
     assert "2025-2026 to 2025-2026" in text
     assert "Bundesliga 0/1, Pokal 0/1" in text

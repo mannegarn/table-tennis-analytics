@@ -393,6 +393,7 @@ def _base_context(
         "ttbl",
         "ttbl_damen",
         "tleague",
+        "ettu",
     )
     available_leagues = tuple(s for s in all_sources if s != "wtt")
     return {

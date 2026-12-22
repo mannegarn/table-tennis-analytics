@@ -51,12 +51,14 @@ _BAR_FORMAT = (
 def plural(count: int, unit: str) -> str:
     """Return the plural form of ``unit`` unless ``count`` is exactly one.
 
-    Shared so summaries cannot print ``1 events`` or ``2 matchs``.
+    Shared so summaries cannot print ``1 events``, ``2 matchs``, or ``2 categorys``.
     """
     if count == 1:
         return unit
     if unit.endswith(("s", "x", "z", "ch", "sh")):
         return f"{unit}es"
+    if len(unit) >= 2 and unit.endswith("y") and unit[-2].lower() not in "aeiou":
+        return f"{unit[:-1]}ies"
     return f"{unit}s"
 
 

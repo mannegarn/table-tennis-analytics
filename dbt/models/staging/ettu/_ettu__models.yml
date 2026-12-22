@@ -1,0 +1,479 @@
+version: 2
+
+models:
+  - name: stg_ettu__events
+    description: >
+      Discovered in-scope senior ETTU events from ingest_ettu.event_targets
+      with venue/location/address labels extracted from raw_event.extra_json.
+    columns:
+      - name: event_id
+        description: Numeric Stupa ETTU event identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Natural event identifier cast to text for surrogate keys.
+        data_tests:
+          - not_null
+          - unique
+      - name: competition_family
+        description: Canonical senior ETTU competition family.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - european_individual_championships
+                  - european_team_championships
+                  - europe_top_16
+                  - champions_league_men
+                  - champions_league_women
+                  - europe_cup_men
+                  - europe_cup_women
+      - name: event_name
+        description: Trimmed official ETTU event display name.
+        data_tests:
+          - not_null
+      - name: event_status
+        description: Stupa numeric lifecycle status (e.g. 13 = ongoing, 15 = recent).
+        data_tests:
+          - not_null
+      - name: start_date
+        description: Scheduled event start date.
+        data_tests:
+          - not_null
+      - name: end_date
+        description: Scheduled event end date.
+        data_tests:
+          - not_null
+      - name: season
+        description: Season label (YYYY-YYYY for club leagues, YYYY for championships).
+        data_tests:
+          - not_null
+      - name: venue_label
+        description: Free-form venue or location label extracted from raw_event.extra_json (nullable).
+      - name: address_label
+        description: Free-form address label extracted from raw_event.extra_json (nullable).
+      - name: is_club_competition
+        description: True for Champions League and Europe Cup club competitions.
+        data_tests:
+          - not_null
+
+  - name: stg_ettu__categories
+    description: >
+      ETTU event categories from ingest_ettu.category_targets with normalized
+      discipline, gender_category, and stage-derived fixed_3_games flag.
+    columns:
+      - name: event_category_id
+        description: Numeric Stupa event_category_id (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: event_id
+        description: Parent ETTU event_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ettu__events')
+                field: event_id
+      - name: competition_family
+        description: Parent event competition family.
+        data_tests:
+          - not_null
+      - name: category_name
+        description: Trimmed Stupa category name.
+        data_tests:
+          - not_null
+      - name: gender_category
+        description: Normalized category gender ('men', 'women', or 'mixed').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women", "mixed"]
+      - name: discipline
+        description: Category discipline ('singles', 'team', 'doubles', 'mixed_doubles').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles", "team", "doubles", "mixed_doubles"]
+      - name: is_fixed_3_games_category
+        description: True when active Stupa stage rules specify rule_type='SP', rule_set=3.
+        data_tests:
+          - not_null
+
+  - name: stg_ettu__ties
+    description: >
+      One row per top-level ETTU fixture (team ties and standalone individual/
+      doubles matches) unpacked from category_matches_raw.payload with resolved
+      local and UTC timestamps and deduplicated team sub_match counts.
+    columns:
+      - name: tie_id
+        description: Stupa top-level match ID cast to text (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id_num
+        description: Numeric Stupa top-level match ID for deterministic ordering.
+        data_tests:
+          - not_null
+          - unique
+      - name: event_id
+        description: Parent ETTU event_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ettu__events')
+                field: event_id
+      - name: event_category_id
+        description: Parent ETTU event_category_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ettu__categories')
+                field: event_category_id
+      - name: discipline
+        description: Fixture discipline ('team', 'singles', 'doubles', 'mixed_doubles').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["team", "singles", "doubles", "mixed_doubles"]
+      - name: gender_category
+        description: Fixture gender category ('men', 'women', or 'mixed').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women", "mixed"]
+      - name: is_team_tie
+        description: True for team ties (discipline='team' or containing sub_matches).
+        data_tests:
+          - not_null
+      - name: is_golden_match_tie
+        description: True for best-of-1 Golden Match tiebreaker ties.
+        data_tests:
+          - not_null
+      - name: status
+        description: Upstream Stupa fixture status (e.g. SCORED, NOT_STARTED).
+        data_tests:
+          - not_null
+      - name: raw_round_token
+        description: Normalized raw round token derived from group_name, round_name, and round_notation.
+        data_tests:
+          - not_null
+      - name: round_code
+        description: Canonical round code shared by intermediate and marts.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - QUAL
+                  - GROUP
+                  - LEAGUE
+                  - R128
+                  - R64
+                  - R32
+                  - R16
+                  - QF
+                  - SF
+                  - BRONZE
+                  - F
+                  - PLACEMENT
+      - name: round_stage
+        description: Canonical round stage (qualifying, group, league, knockout, or placement).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["qualifying", "group", "league", "knockout", "placement"]
+      - name: round_order
+        description: Numeric round progression order.
+        data_tests:
+          - not_null
+      - name: iana_timezone
+        description: Resolved IANA timezone name for venue local time conversion.
+        data_tests:
+          - not_null
+      - name: is_recognized_timezone
+        description: True when venue_timezone is NULL or matches an explicit IANA mapping.
+        data_tests:
+          - not_null
+      - name: start_date_local
+        description: Resolved fixture local timestamp (with Golden Match fallback).
+        data_tests:
+          - not_null
+      - name: start_date_utc
+        description: Resolved fixture UTC timestamp.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Winning side on SCORED fixtures (1 = side 1, 2 = side 2, nullable).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: sub_match_count
+        description: Deduplicated count of team-tie rubbers in stg_ettu__rubbers.
+        data_tests:
+          - not_null
+      - name: scored_sub_match_count
+        description: Count of SCORED team-tie rubbers in stg_ettu__rubbers.
+        data_tests:
+          - not_null
+
+  - name: stg_ettu__rubbers
+    description: >
+      Unpacked ETTU individual matches and team-tie rubbers from
+      category_matches_raw.payload. Game winners and results_game_scores are
+      derived strictly from participants[].points; dummy 'Bye' slots are nulled
+      and superseded inactive lineup stubs are deduplicated.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_ettu_rubbers_unique_tie_ordinal
+          description: Assert (tie_id, rubber_ordinal) is unique in stg_ettu__rubbers.
+          arguments:
+            combination_of_columns:
+              - tie_id
+              - rubber_ordinal
+    columns:
+      - name: rubber_id
+        description: Stupa sub_match ID (team rubber) or match ID (standalone), primary key.
+        data_tests:
+          - not_null
+          - unique
+      - name: rubber_id_num
+        description: Numeric Stupa rubber/match ID for deterministic ordering.
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent fixture tie_id (equals rubber_id for standalone matches).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ettu__ties')
+                field: tie_id
+      - name: rubber_ordinal
+        description: 1-based rubber slot within a team tie (1..5 or 1..3), or 1 for standalone matches.
+        data_tests:
+          - not_null
+      - name: is_team_rubber
+        description: True for rubbers unpacked from parent team-tie sub_matches.
+        data_tests:
+          - not_null
+      - name: is_golden_match
+        description: True for 1-game Golden Match tiebreaker rubbers.
+        data_tests:
+          - not_null
+      - name: event_id
+        description: Parent ETTU event_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ettu__events')
+                field: event_id
+      - name: season
+        description: Season label inherited from stg_ettu__events.
+        data_tests:
+          - not_null
+      - name: discipline
+        description: Match/rubber discipline ('singles', 'doubles', or 'mixed_doubles').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles", "mixed_doubles"]
+      - name: gender_category
+        description: Match gender category ('men', 'women', or 'mixed').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women", "mixed"]
+      - name: game_state
+        description: Normalized completion state ('Finished', 'Live', or 'Inactive').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Live", "Inactive"]
+      - name: points_slots_count
+        description: Max length of home/away points arrays from Stupa payload.
+        data_tests:
+          - not_null
+      - name: has_malformed_points
+        description: True if a SCORED match has unequal points array lengths or non-numeric entries.
+        data_tests:
+          - not_null
+      - name: match_format
+        description: Canonical match format ('best_of_1', 'best_of_3', 'fixed_3_games', 'best_of_5', 'best_of_7').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_1", "best_of_3", "fixed_3_games", "best_of_5", "best_of_7"]
+      - name: has_6pt_decider_rule
+        description: True for club best-of-5 rubbers using a 6-point sudden-death 5th set.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Winning side on SCORED rubbers ('Home' or 'Away', NULL on unfinished rubbers).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: home_player_count
+        description: Raw participant_details count on side 1.
+        data_tests:
+          - not_null
+      - name: away_player_count
+        description: Raw participant_details count on side 2.
+        data_tests:
+          - not_null
+      - name: games_count
+        description: Count of non-zero played games derived from participants[].points.
+        data_tests:
+          - not_null
+      - name: home_timeout
+        description: Side 1 timeout count from live_score_json (SCORED matches only, nullable).
+      - name: away_timeout
+        description: Side 2 timeout count from live_score_json (SCORED matches only, nullable).
+      - name: home_yellow_cards
+        description: Side 1 yellow card count from live_score_json (SCORED matches only, nullable).
+      - name: away_yellow_cards
+        description: Side 2 yellow card count from live_score_json (SCORED matches only, nullable).
+      - name: home_red_cards
+        description: Side 1 red card count from live_score_json (SCORED matches only, nullable).
+      - name: away_red_cards
+        description: Side 2 red card count from live_score_json (SCORED matches only, nullable).
+      - name: last_game_elapsed_seconds
+        description: Final-game Expedite System timer in seconds from live_score_json (SCORED matches only; resets per game, not full match duration).
+      - name: is_walkover
+        description: True when Stupa marks walkover=true on either side.
+        data_tests:
+          - not_null
+      - name: is_zero_point_scored
+        description: True when status='SCORED' with all-zero points and walkover not flagged.
+        data_tests:
+          - not_null
+
+  - name: stg_ettu__games
+    description: >
+      Unpivoted non-zero played games for all Finished (SCORED) ETTU matches
+      and team rubbers derived strictly from participants[].points.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_ettu_games_unique_pk
+          description: Assert (rubber_id, game_number) is unique in stg_ettu__games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent ETTU rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ettu__rubbers')
+                field: rubber_id
+      - name: tie_id
+        description: Parent ETTU tie_id.
+        data_tests:
+          - not_null
+      - name: game_number
+        description: 1-based game number within the match/rubber (1..7).
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Side 1 points at game end.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Side 2 points at game end.
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Absolute point difference between side 1 and side 2.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Winning side for the game ('Home' or 'Away', NULL if tied).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: is_decider_6pt_game
+        description: True for game 5 of club best-of-5 rubbers played to 6 points.
+        data_tests:
+          - not_null
+      - name: is_standard_ettu_score
+        description: True for valid 11-pt win-by-2 games or 6-pt sudden-death club 5th sets.
+        data_tests:
+          - not_null
+
+  - name: stg_ettu__players
+    description: >
+      Distinct ETTU players appearing in stg_ettu__rubbers (excluding dummy
+      'Bye'), enriched from event_participants_raw with real ITTF IDs separated
+      from ETTU 600000+ internal club licenses and IOC country codes mapped.
+    columns:
+      - name: player_id
+        description: Stable Stupa user_role_id cast to text (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: player_id_num
+        description: Numeric Stupa user_role_id for deterministic ordering.
+        data_tests:
+          - not_null
+          - unique
+      - name: player_name
+        description: Cleaned player display name (whitespace-normalized, trailing '^' stripped).
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: ittf_id
+        description: Verified ITTF-range numeric license_id (90000..599999), nullable.
+        data_tests:
+          - unique:
+              config:
+                where: "ittf_id is not null"
+      - name: ittf_id_count
+        description: Count of distinct ITTF-range license_ids observed for this player_id.
+        data_tests:
+          - not_null
+      - name: ettu_license_id
+        description: ETTU internal club license_id (600000+), kept separate from ittf_id.
+      - name: has_unclassified_license_id
+        description: True if an observed license_id fell outside ITTF (90000..599999) and ETTU club (600000+) ranges.
+        data_tests:
+          - not_null
+      - name: country_code
+        description: Mapped 3-letter IOC country code derived from country_name (nullable when upstream omits country).
+      - name: latest_european_rank
+        description: Most recent non-null European ranking from Stupa detail_data (nullable).
+      - name: latest_world_rank
+        description: Most recent non-null World ranking from Stupa detail_data (nullable).
+      - name: latest_club_name
+        description: Most recent non-null club name from Stupa parent_details (nullable).
+      - name: latest_event_start_date
+        description: Start date of the player's latest observed ETTU event.
+        data_tests:
+          - not_null

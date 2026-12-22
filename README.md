@@ -6,7 +6,7 @@ Table tennis skill ratings and match analytics.
 
 ## What it shows
 
-- **Glicko-2 ratings** for **3,561** players from **159** countries, built from **43,298** senior singles matches (2021-2026). WTT, the German Bundesliga (men and women, with cups) and the Japan T.League are rated together, men and women separately.
+- **Glicko-2 ratings** for **3,661** players from **159** countries, built from **45,384** senior singles matches (2021-2026). WTT, the German Bundesliga (men and women, with cups), the Japan T.League, and ETTU European competitions (Individual & Team Euros, Europe Top 16, Champions League, Europe Cup) are rated together, men and women separately.
 - **Table types:** do players win more or less than their rating expects on Asian (grippy) or European (skiddy) tables? Table brands come from YouTube footage and Gemini Vision. Against non-Chinese opponents, Chinese men beat expectations by **+4.4%** on Asian tables but **-0.9%** on European ones (paired test within players, `p = 0.003`).
 - **Upsets, win rates and serve/receive stats**, using **980,601** points from **13,790** WTT matches.
 
@@ -18,7 +18,7 @@ Table tennis skill ratings and match analytics.
 Python collectors -> PostgreSQL -> dbt -> Glicko-2 ratings -> Parquet files -> Streamlit
 ```
 
-- **Collect:** Python (httpx, psycopg 3) downloads 203,057 WTT matches plus three domestic leagues into PostgreSQL 16. Every download is logged, and an empty download never replaces real data.
+- **Collect:** Python (httpx, psycopg 3) downloads 203,057 WTT matches plus German men's and women's Bundesliga/Cups, Japan T.League, and ETTU European competitions into PostgreSQL 16. Every download is logged, and an empty download never replaces real data.
 - **Clean:** dbt turns raw JSON into tested tables and matches the same player across sources. Players are never merged by name alone.
 - **Fix:** manual corrections are saved in a local-only review UI (`make review-ui`) and feed dbt like any other source.
 - **Rate and show:** Glicko-2 (written in Python) replays every match in order. The Streamlit site and a TypeScript web demo (`web/`) read only exported files, never the database.

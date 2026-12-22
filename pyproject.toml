@@ -54,6 +54,9 @@ tt-tleague-discover = "tt_stats.tleague.discover:main"
 tt-tleague-schedule-collect = "tt_stats.tleague.schedule:main"
 tt-tleague-matches-collect = "tt_stats.tleague.matches:main"
 tt-tleague-players-collect = "tt_stats.tleague.players:main"
+tt-ettu-discover = "tt_stats.ettu.discover:main"
+tt-ettu-matches-collect = "tt_stats.ettu.matches:main"
+tt-ettu-participants-collect = "tt_stats.ettu.participants:main"
 
 [dependency-groups]
 pipeline = [

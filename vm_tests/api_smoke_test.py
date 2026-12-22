@@ -1,14 +1,15 @@
-"""Read-only API smoke test for all four PingPongStats upstream sources.
+"""Read-only API smoke test for all five PingPongStats upstream sources.
 
 Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
-``.env`` file. Makes 3 polite read-only requests per source (12 total):
+``.env`` file. Makes 3 polite read-only requests per source (15 total):
 
-* WTT: calendar (2023), match entries, and TTU Connect player details.
+* WTT: calendar (current year), match entries, and TTU Connect player details.
 * TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
   ``_next/data`` profile.
 * TTBL Damen: ``dttb.click-tt.de`` home page, ``mytischtennis.de`` group
   schedule, and ``mytischtennis.de`` match report.
 * T.League: schedule HTML, match detail HTML, and players roster HTML.
+* ETTU: Stupa OTT ``get_events``, ``get_events_categories``, and ``matches``.
 
 Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
 and exits non-zero if any check fails.
@@ -31,6 +32,12 @@ from urllib.parse import urlparse
 
 import httpx
 
+from tt_stats.core.clients.ettu_api import (
+    ETTU_EVENT_STATUS_COMPLETED,
+    EttuClient,
+    classify_ettu_competition,
+)
+from tt_stats.core.clients.ettu_routes import ETTU_EVENTS_URL
 from tt_stats.core.clients.http import ApiError, ApiResponse
 from tt_stats.core.clients.tleague_api import TleagueClient, parse_tleague_seasons
 from tt_stats.core.clients.ttbl_api import TtblClient
@@ -50,6 +57,7 @@ from tt_stats.tleague.parse import parse_schedule_html
 _WTT_CALENDAR_HOST = urlparse(WTT_CALENDAR_URL).hostname or "wtt-calendar"
 _WTT_MATCH_ENTRIES_HOST = urlparse(WTT_MATCH_ENTRIES_URL).hostname or "wtt-liveevents"
 _WTT_PLAYER_HOST = urlparse(WTT_PLAYER_DETAILS_URL).hostname or "wtt-ttu-connect"
+_ETTU_HOST = urlparse(ETTU_EVENTS_URL).hostname or "api-eu.stupaevents.com"
 
 # Verified fallback IDs used only if dynamic extraction from an earlier step
 # fails or yields no usable ID.
@@ -66,6 +74,9 @@ FALLBACK_DAMEN_GROUP_ID = "518223"
 FALLBACK_DAMEN_MEETING_ID = "16050605"
 
 FALLBACK_TLEAGUE_TIE_ID = "1278"
+
+FALLBACK_ETTU_EVENT_ID = 70  # 2025 CCB EUROPE TOP 16
+FALLBACK_ETTU_CATEGORY_ID = 295  # Men's Singles in event 70
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -254,6 +265,55 @@ def _extract_tleague_tie_id(schedule_html: str) -> str | None:
         if tie.get("is_finished") is True:
             return tie_id.strip()
     return first_id
+
+
+def _extract_ettu_event_id(events_payload: Any) -> int | None:
+    """Pick an in-scope senior ETTU event ID from a ``get_events`` payload."""
+    if not isinstance(events_payload, dict):
+        return None
+    items = events_payload.get("data")
+    if not isinstance(items, list):
+        return None
+    candidates: list[tuple[bool, str, int]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        raw_id = item.get("id")
+        if isinstance(raw_id, bool) or not isinstance(raw_id, int) or raw_id <= 0:
+            continue
+        family = classify_ettu_competition(
+            item.get("name") if isinstance(item.get("name"), str) else None,
+            published=item.get("published"),
+            is_deleted=item.get("is_deleted"),
+        )
+        if family is None:
+            continue
+        is_completed = item.get("event_status") == ETTU_EVENT_STATUS_COMPLETED
+        date_key = str(item.get("end_date") or item.get("start_date") or "")[:10]
+        candidates.append((is_completed, date_key, raw_id))
+    if not candidates:
+        return None
+    candidates.sort(reverse=True)
+    return candidates[0][2]
+
+
+def _extract_ettu_category_id(categories_payload: Any) -> int | None:
+    """Pick a valid ``event_category_id`` from ``get_events_categories``."""
+    if not isinstance(categories_payload, dict):
+        return None
+    items = categories_payload.get("data")
+    if not isinstance(items, list):
+        return None
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        raw_id = item.get("id")
+        if raw_id is None:
+            raw_id = item.get("event_category_id")
+        if isinstance(raw_id, bool) or not isinstance(raw_id, int) or raw_id <= 0:
+            continue
+        return raw_id
+    return None
 
 
 async def _run_check(
@@ -637,18 +697,89 @@ def _validate_non_empty_html(resp: ApiResponse, label: str) -> str:
     return label
 
 
+async def run_ettu_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only checks against ETTU's Stupa OTT API (``ettu.tv``)."""
+    results: list[CheckResult] = []
+    async with EttuClient(settings=settings, transport=transport) as client:
+        r1, resp1 = await _run_check(
+            source="ETTU",
+            check="events",
+            host=_ETTU_HOST,
+            call=lambda: client.fetch_events(page=1, limit=100),
+            validate=_validate_ettu_events,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        event_id = (
+            _extract_ettu_event_id(resp1.data) if resp1 is not None else None
+        ) or FALLBACK_ETTU_EVENT_ID
+
+        r2, resp2 = await _run_check(
+            source="ETTU",
+            check="event_categories",
+            host=_ETTU_HOST,
+            call=lambda: client.fetch_event_categories(event_id),
+            validate=lambda resp: _validate_ettu_categories(resp, event_id),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        category_id = (
+            _extract_ettu_category_id(resp2.data) if resp2 is not None else None
+        ) or FALLBACK_ETTU_CATEGORY_ID
+
+        r3, _ = await _run_check(
+            source="ETTU",
+            check="matches",
+            host=_ETTU_HOST,
+            call=lambda: client.fetch_matches(category_id),
+            validate=lambda resp: _validate_ettu_matches(resp, category_id),
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_ettu_events(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, dict) or not isinstance(resp.data.get("data"), list):
+        raise ValueError("missing data list in ETTU get_events payload")
+    items = resp.data["data"]
+    if not items:
+        raise ValueError("empty ETTU events list")
+    return f"events={len(items)}"
+
+
+def _validate_ettu_categories(resp: ApiResponse, event_id: int) -> str:
+    if not isinstance(resp.data, dict) or not isinstance(resp.data.get("data"), list):
+        raise ValueError("missing data list in ETTU categories payload")
+    return f"event_id={event_id}, categories={len(resp.data['data'])}"
+
+
+def _validate_ettu_matches(resp: ApiResponse, category_id: int) -> str:
+    if not isinstance(resp.data, list):
+        raise ValueError(f"expected list, got {type(resp.data).__name__}")
+    return f"category_id={category_id}, matches={len(resp.data)}"
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 12 read-only smoke checks sequentially across all 4 sources."""
+    """Run all 15 read-only smoke checks sequentially across all 5 sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_ttbl_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_ttbl_damen_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_tleague_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_ettu_checks(resolved, pause_seconds=pause_seconds))
     return results
 
 
@@ -743,7 +874,7 @@ def save_outputs(
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run read-only API smoke tests across all 4 PingPongStats sources."
+        description="Run read-only API smoke tests across all 5 PingPongStats sources."
     )
     parser.add_argument(
         "--output-dir",

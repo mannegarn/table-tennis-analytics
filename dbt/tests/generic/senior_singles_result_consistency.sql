@@ -84,6 +84,36 @@ where
         )
     )
     or (
+        result_type = 'draw'
+        and (
+    {%- if ineligible_cols %}
+            (
+                {%- for col in ineligible_cols %}
+                not {{ col }}
+                and
+                {%- endfor %}
+                is_rating_eligible is distinct from true
+            )
+            {%- else %}
+            is_rating_eligible is distinct from true
+            {%- endif %}
+            or winner_side is not null
+            or defaulting_side is not null
+            or games_won_p1 is null
+            or games_won_p2 is null
+            or games_won_p1 <> games_won_p2
+            or (
+                (derived_games_p1 is not null or derived_games_p2 is not null)
+                and (
+                    derived_games_p1 is distinct from games_won_p1
+                    or derived_games_p2 is distinct from games_won_p2
+                    or points_won_p1 is null
+                    or points_won_p2 is null
+                )
+            )
+        )
+    )
+    or (
         is_default_result
         and (
             is_rating_eligible is distinct from false

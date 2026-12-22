@@ -44,7 +44,7 @@ ARGS_select := $(if $(SELECT),--select $(SELECT))
 COLLECT_WTT_PRE := events-collect event-sponsors-collect matches-collect
 COLLECT_WTT_PARALLEL := match-details-collect match-commentary-collect
 COLLECT_WTT_POST := match-details-archived-collect player-details-collect player-directory-collect ittf-players-seed event-sponsors-refresh
-COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen collect-tleague
+COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen collect-tleague collect-ettu
 
 # Abort a recipe whose required variable is empty, instead of running it with a
 # blank argument. The value comes from .env or the command line.
@@ -70,7 +70,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect player-directory-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect player-directory-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ettu-discover ettu-matches-collect ettu-participants-collect collect-ettu ettu-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-ettu dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -261,7 +261,23 @@ collect-tleague: ## Run the Japan T.League ingestion pipeline (discover -> sched
 
 tleague-collect-all: collect-tleague ## Alias for collect-tleague
 
-collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen + T.League); report failures at the end
+ettu-discover: ## Discover in-scope senior ETTU events and categories into ingest_ettu
+	uv run tt-ettu-discover $(ARGS_events)
+
+ettu-matches-collect: ## Collect pending ETTU category matches into ingest_ettu.category_matches_raw
+	uv run tt-ettu-matches-collect $(strip $(ARGS_events) $(ARGS_limit))
+
+ettu-participants-collect: ## Collect pending ETTU event participant rosters into ingest_ettu.event_participants_raw
+	uv run tt-ettu-participants-collect $(strip $(ARGS_events) $(ARGS_limit))
+
+collect-ettu: ## Run the ETTU ingestion pipeline (discover -> matches -> participants)
+	uv run tt-ettu-discover $(ARGS_events)
+	uv run tt-ettu-matches-collect $(strip $(ARGS_events) $(ARGS_limit))
+	uv run tt-ettu-participants-collect $(strip $(ARGS_events) $(ARGS_limit))
+
+ettu-collect-all: collect-ettu ## Alias for collect-ettu
+
+collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen + T.League + ETTU); report failures at the end
 	@failed=""; \
 	for source in $(COLLECT_SOURCES); do \
 		printf '\n================ %s ================\n' "$$source"; \
@@ -383,6 +399,11 @@ dbt-ttbl-damen: ## Seed, build and test TTBL Damen models, shared player identit
 dbt-tleague: ## Seed, build and test T.League models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
 	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/tleague+"
+	$(sync_profile_keys_and_refresh)
+
+dbt-ettu: ## Seed, build and test ETTU models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
+	uv run tt-corrections-guard
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/ettu+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-test: ## Run dbt data tests (optional: SELECT=model+)

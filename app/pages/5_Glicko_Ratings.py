@@ -123,8 +123,9 @@ def _render_page() -> None:
             "update after each rating-eligible senior singles match (`W = 1.0`, "
             "`Draw = 0.5`, `L = 0.0`) across **WTT**, **German domestic leagues "
             "and cups** (TTBL, DTTB-Pokal Herren, 1. Bundesliga Damen, "
-            "DTTB-Pokal Damen), and **Japan Nojima T.League**. Men's and "
-            "Women's Singles are rated in separate pools.\n"
+            "DTTB-Pokal Damen), **Japan Nojima T.League**, and **ETTU** "
+            "(European Championships, Europe Top 16, Champions League, and "
+            "Europe Cup). Men's and Women's Singles are rated in separate pools.\n"
             "- **Inactivity RD decay:** Uncertainty (RD) grows gently over "
             "inactive stretches on a 30-day rating period "
             "(`rd_decay_days = 30.0`, capped at `350.0`), following Glicko-2 "
@@ -138,8 +139,8 @@ def _render_page() -> None:
             "`NumPy` downstream).\n"
             "- **90d Δ & privacy:** `90d Δ` shows rating change over the 90 "
             "days ending at the selected anchor date. Player names match "
-            "WTT/ITTF profiles where available (and domestic league profiles "
-            "for league-only players), and `Age` at export time is shown "
+            "WTT/ITTF profiles where available (and ETTU or domestic league "
+            "profiles for league-only players), and `Age` at export time is shown "
             "instead of date of birth."
         )
 

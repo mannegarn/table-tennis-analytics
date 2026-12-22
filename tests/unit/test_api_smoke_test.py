@@ -140,7 +140,46 @@ def _tleague_transport() -> httpx.MockTransport:
     return httpx.MockTransport(handler)
 
 
-async def test_all_four_sources_make_three_requests_each_and_pass() -> None:
+def _ettu_transport(*, fail_matches: bool = False) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers.get("tenant") == "ettu"
+        url = str(request.url)
+        if "/ott/v1/get_events_categories" in url:
+            return httpx.Response(
+                200,
+                json={
+                    "code": 200,
+                    "data": [{"id": 295, "abbr": "MS", "name": "Men's Singles"}],
+                },
+            )
+        if "/ott/v1/get_events" in url:
+            return httpx.Response(
+                200,
+                json={
+                    "code": 200,
+                    "data": [
+                        {
+                            "id": 70,
+                            "name": "2025 CCB EUROPE TOP 16",
+                            "published": True,
+                            "is_deleted": False,
+                            "event_status": 15,
+                            "start_date": "2025-02-20",
+                            "end_date": "2025-02-23",
+                        }
+                    ],
+                },
+            )
+        if "/ott/v1/matches" in url:
+            if fail_matches:
+                return httpx.Response(403, text="Forbidden")
+            return httpx.Response(200, json=[{"id": 1001, "status": "SCORED"}])
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+async def test_all_five_sources_make_three_requests_each_and_pass() -> None:
     settings = smoke.build_dummy_settings()
     assert settings.postgres_password == "dummy"  # noqa: S105
     assert settings.log_to_file is False
@@ -157,15 +196,22 @@ async def test_all_four_sources_make_three_requests_each_and_pass() -> None:
     tleague = await smoke.run_tleague_checks(
         settings, transport=_tleague_transport(), pause_seconds=0.0
     )
+    ettu = await smoke.run_ettu_checks(
+        settings, transport=_ettu_transport(), pause_seconds=0.0
+    )
 
     assert len(wtt) == 3
     assert len(ttbl) == 3
     assert len(damen) == 3
     assert len(tleague) == 3
-    assert all(r.ok and r.status_code == 200 for r in (*wtt, *ttbl, *damen, *tleague))
+    assert len(ettu) == 3
+    assert all(
+        r.ok and r.status_code == 200 for r in (*wtt, *ttbl, *damen, *tleague, *ettu)
+    )
 
     # Verify TTBL Damen covers both click-tt.de and mytischtennis.de.
     assert {r.host for r in damen} == {"dttb.click-tt.de", "www.mytischtennis.de"}
+    assert {r.host for r in ettu} == {"api-eu.stupaevents.com"}
 
 
 async def test_failures_are_captured_with_status_code_and_do_not_abort() -> None:
@@ -192,6 +238,12 @@ async def test_failures_are_captured_with_status_code_and_do_not_abort() -> None
     assert [r.ok for r in ttbl] == [False, True, False]
     assert ttbl[0].status_code == 403
     assert "no buildId" in ttbl[2].detail
+
+    ettu = await smoke.run_ettu_checks(
+        settings, transport=_ettu_transport(fail_matches=True), pause_seconds=0.0
+    )
+    assert [r.ok for r in ettu] == [True, True, False]
+    assert ettu[2].status_code == 403
 
 
 def test_format_report_and_save_outputs_and_exit_code(

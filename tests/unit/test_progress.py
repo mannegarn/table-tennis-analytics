@@ -97,6 +97,10 @@ def test_plural_uses_the_singular_only_for_one() -> None:
     assert plural(0, "event") == "events"
     assert plural(1, "event") == "event"
     assert plural(2, "event") == "events"
+    assert plural(2, "match") == "matches"
+    assert plural(1, "category") == "category"
+    assert plural(2, "category") == "categories"
+    assert plural(2, "gameday") == "gamedays"
 
 
 def test_format_duration_clamps_a_negative_span() -> None:

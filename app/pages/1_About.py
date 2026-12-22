@@ -157,6 +157,9 @@ st.markdown(
     "[mytischtennis.de](https://www.mytischtennis.de)\n"
     "- **Japan Nojima T.League (Men's & Women's):** "
     "[tleague.jp](https://tleague.jp)\n"
+    "- **ETTU (European Individual & Team Championships, Europe Top 16, "
+    "Champions League & Europe Cup):** "
+    "[ettu.tv](https://www.ettu.tv)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 

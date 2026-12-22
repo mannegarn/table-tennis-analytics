@@ -40,6 +40,8 @@ ENDPOINT_TTBL_DAMEN_MATCH = "ttbl_damen_match"
 ENDPOINT_TLEAGUE_SCHEDULE = "tleague_schedule"
 ENDPOINT_TLEAGUE_MATCH = "tleague_match"
 ENDPOINT_TLEAGUE_PLAYER = "tleague_player"
+ENDPOINT_ETTU_CATEGORY_MATCHES = "ettu_category_matches"
+ENDPOINT_ETTU_EVENT_PARTICIPANTS = "ettu_event_participants"
 
 STATUS_SUCCEEDED = "succeeded"
 STATUS_FAILED = "failed"

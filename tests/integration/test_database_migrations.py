@@ -82,6 +82,7 @@ def test_migrations_create_the_raw_table(
         SELECT schema_name
         FROM information_schema.schemata
         WHERE schema_name IN (
+            'ingest_ettu',
             'ingest_ittf',
             'ingest_tleague',
             'ingest_ttbl',
@@ -132,8 +133,10 @@ def test_migrations_create_the_raw_table(
         "031_wtt_polling_and_archive_polish",
         "032_corrections_schema",
         "033_wtt_player_directory",
+        "034_ingest_ettu",
     }
     assert [row["schema_name"] for row in schemas] == [
+        "ingest_ettu",
         "ingest_ittf",
         "ingest_tleague",
         "ingest_ttbl",
@@ -798,3 +801,180 @@ def test_migrations_create_the_corrections_schema_objects(
         "trg_dismissal_touch_updated_at",
         "trg_dismissal_audit",
     }.issubset(trigger_names)
+
+
+def test_migrations_create_the_ettu_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 034 creates ``ingest_ettu`` tables, indexes, and pending views."""
+    events = _columns(db_connection, "event_targets", schema="ingest_ettu")
+    categories = _columns(db_connection, "category_targets", schema="ingest_ettu")
+    matches = _columns(db_connection, "category_matches_raw", schema="ingest_ettu")
+    participants = _columns(
+        db_connection, "event_participants_raw", schema="ingest_ettu"
+    )
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_ettu")
+
+    assert set(events) == {
+        "event_id",
+        "competition_family",
+        "event_name",
+        "event_type",
+        "event_status",
+        "start_date",
+        "end_date",
+        "raw_event",
+        "first_seen_at",
+        "last_seen_at",
+    }
+    assert set(categories) == {
+        "event_category_id",
+        "event_id",
+        "category_abbr",
+        "category_name",
+        "participant_type_id",
+        "gender_id",
+        "raw_category",
+        "stages_json",
+        "first_seen_at",
+        "last_seen_at",
+    }
+    assert set(matches) == {
+        "event_category_id",
+        "event_id",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(participants) == {
+        "event_id",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(runs) == {
+        "run_id",
+        "endpoint",
+        "entity_key",
+        "status",
+        "started_at",
+        "finished_at",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "error",
+    }
+
+    assert events["event_id"]["data_type"] == "bigint"
+    assert events["event_id"]["is_nullable"] == "NO"
+    assert events["start_date"]["data_type"] == "date"
+    assert events["end_date"]["data_type"] == "date"
+    assert events["event_type"]["is_nullable"] == "YES"
+    assert events["raw_event"]["data_type"] == "jsonb"
+    assert events["first_seen_at"]["data_type"] == "timestamp with time zone"
+    assert categories["event_category_id"]["data_type"] == "bigint"
+    assert categories["category_abbr"]["is_nullable"] == "YES"
+    assert categories["raw_category"]["data_type"] == "jsonb"
+    assert categories["stages_json"]["data_type"] == "jsonb"
+    assert matches["payload"]["data_type"] == "jsonb"
+    assert matches["fetched_at"]["data_type"] == "timestamp with time zone"
+    assert participants["payload"]["data_type"] == "jsonb"
+    assert participants["fetched_at"]["data_type"] == "timestamp with time zone"
+
+    assert _primary_key(db_connection, "ingest_ettu", "event_targets") == ["event_id"]
+    assert _primary_key(db_connection, "ingest_ettu", "category_targets") == [
+        "event_category_id"
+    ]
+    assert _primary_key(db_connection, "ingest_ettu", "category_matches_raw") == [
+        "event_category_id"
+    ]
+    assert _primary_key(db_connection, "ingest_ettu", "event_participants_raw") == [
+        "event_id"
+    ]
+    assert _primary_key(db_connection, "ingest_ettu", "ingest_runs") == ["run_id"]
+
+    fk_row = db_connection.execute(
+        """
+        SELECT constraint_name
+        FROM information_schema.table_constraints
+        WHERE table_schema = 'ingest_ettu'
+          AND table_name = 'category_targets'
+          AND constraint_type = 'FOREIGN KEY';
+        """
+    ).fetchone()
+    assert fk_row == {"constraint_name": "category_targets_event_fk"}
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_ettu';
+        """
+    ).fetchall()
+    index_defs = {row["indexname"]: row["indexdef"] for row in indexes}
+    assert {
+        "ingest_runs_entity_idx",
+        "ingest_runs_failures_idx",
+        "category_targets_event_idx",
+        "category_matches_raw_event_idx",
+    }.issubset(index_defs)
+    assert "WHERE (status = 'failed'::text)" in index_defs["ingest_runs_failures_idx"]
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_ettu'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "category_matches_pending",
+        "event_participants_pending",
+        "ingest_run_cooldowns",
+    ]
+
+    assert set(
+        _columns(db_connection, "category_matches_pending", schema="ingest_ettu")
+    ) == {
+        "event_category_id",
+        "event_id",
+        "competition_family",
+        "event_name",
+        "category_abbr",
+        "category_name",
+        "event_status",
+        "start_date",
+        "end_date",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "event_participants_pending", schema="ingest_ettu")
+    ) == {
+        "event_id",
+        "competition_family",
+        "event_name",
+        "event_status",
+        "start_date",
+        "end_date",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "ingest_run_cooldowns", schema="ingest_ettu")
+    ) == {
+        "endpoint",
+        "entity_key",
+        "failure_count",
+        "last_failed_at",
+        "retry_after",
+    }

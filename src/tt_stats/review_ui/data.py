@@ -125,6 +125,7 @@ _SOURCE_LABELS: dict[str, str] = {
     "ttbl": "TTBL",
     "ttbl_damen": "TTBL Damen",
     "tleague": "T.League",
+    "ettu": "ETTU",
 }
 
 
@@ -1115,7 +1116,13 @@ def fetch_build_freshness(
     dbt_gen_at = run_summary.generated_at
     attempted_models = run_summary.attempted_models
     succeeded_models = run_summary.succeeded_models
-    sources = metadata.discovered_sources or ("wtt", "ttbl", "ttbl_damen", "tleague")
+    sources = metadata.discovered_sources or (
+        "wtt",
+        "ttbl",
+        "ttbl_damen",
+        "tleague",
+        "ettu",
+    )
     source_states: list[SourceFreshness] = []
     any_partial = False
 
@@ -3524,6 +3531,7 @@ def search_warehouse(
         "ttbl",
         "ttbl_damen",
         "tleague",
+        "ettu",
     )
     selected_source = source if source in available_sources else "all"
     only_unmatched = bool(unmatched_only) and selected_scope == "players"

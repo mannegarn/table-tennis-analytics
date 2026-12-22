@@ -212,6 +212,7 @@ def test_render_health_report_clean_state() -> None:
             "TTBL": 0,
             "TTBL Damen": 0,
             "T.League": 0,
+            "ETTU": 0,
         },
         live_matches=(),
         dbt_summary=DbtRunSummary(state="ok", generated_at="2026-12-05T09:50:00Z"),
@@ -231,8 +232,10 @@ def test_render_health_report_clean_state() -> None:
     rendered = render_health_report(data)
     assert "\u2014" not in rendered
     assert "No active failed fetches" in rendered
-    assert "Active failed fetches (WTT / TTBL / TTBL Damen / T.League)" in rendered
-    assert "WTT 0, TTBL 0, TTBL Damen 0, T.League 0." in rendered
+    assert (
+        "Active failed fetches (WTT / TTBL / TTBL Damen / T.League / ETTU)" in rendered
+    )
+    assert "WTT 0, TTBL 0, TTBL Damen 0, T.League 0, ETTU 0." in rendered
     assert "All dbt tests passed with zero warnings." in rendered
     assert "0 blank `table_sponsor` rows (out of 10 total)." in rendered
     assert "1 of 5 rows still missing `hand`, `grip`, or `style`." in rendered
@@ -330,7 +333,7 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
         generated_at=now,
         db_name="tt_stats",
         active_failures=failures,
-        historical_failure_counts={"WTT": 208, "TTBL": 2, "T.League": 4},
+        historical_failure_counts={"WTT": 208, "TTBL": 2, "T.League": 4, "ETTU": 1},
         live_matches=live,
         dbt_summary=DbtRunSummary(
             state="ok",
@@ -362,10 +365,10 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
     assert "\u2014" not in rendered
     assert r"HTTP 500 Internal \| Error See docs" in rendered
     assert "**Summary by issue:**" in rendered
-    assert "3 (1 / 1 / 0 / 1)" in rendered
+    assert "3 (1 / 1 / 0 / 1 / 0)" in rendered
     assert "1 x WTT `wtt_getofficialresult`" in rendered
     assert "1 x T.League `tleague_match`" in rendered
-    assert "WTT 208, TTBL 2, TTBL Damen 0, T.League 4." in rendered
+    assert "WTT 208, TTBL 2, TTBL Damen 0, T.League 4, ETTU 1." in rendered
     assert "### Details: `not_null_id` (fail, 2 rows)" in rendered
     assert "`test.tt_stats.not_null_id.0123456789`" in rendered
     assert "`dbt/target/compiled/tt_stats/not_null_id.sql`" in rendered

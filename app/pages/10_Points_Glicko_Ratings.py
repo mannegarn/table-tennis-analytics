@@ -94,12 +94,13 @@ def _cached_accuracy_eval(
     point_ratings_height: int,
     match_ratings_height: int,
     matches_height: int,
+    events_height: int,
     gender: Literal["men", "women"],
     best_of_filter: BestOfFilter,
     min_prior_matches: int,
 ) -> PointAccuracyEvaluationResult:
     """Compute and cache out-of-sample Points vs Match Glicko-2 accuracy metrics."""
-    _ = (point_ratings_height, match_ratings_height, matches_height)
+    _ = (point_ratings_height, match_ratings_height, matches_height, events_height)
     return evaluate_point_vs_match_accuracy(
         load_glicko_point_ratings(),
         load_glicko_match_ratings(),
@@ -107,6 +108,7 @@ def _cached_accuracy_eval(
         gender=gender,
         best_of_filter=best_of_filter,
         min_prior_matches=min_prior_matches,
+        events=load_events(),
     )
 
 
@@ -174,6 +176,7 @@ def _build_accuracy_view(
     point_ratings: pl.DataFrame,
     match_ratings: pl.DataFrame,
     matches: pl.DataFrame,
+    events: pl.DataFrame,
     gender: Literal["men", "women"],
     best_of_filter: BestOfFilter,
     min_prior: int,
@@ -182,6 +185,7 @@ def _build_accuracy_view(
         point_ratings.height,
         match_ratings.height,
         matches.height,
+        events.height,
         gender,
         best_of_filter,
         min_prior,
@@ -319,6 +323,7 @@ def _render_page() -> None:
                 point_ratings,
                 match_ratings,
                 matches,
+                events,
                 gender,
                 best_of_filter,
                 min_prior,
@@ -339,7 +344,7 @@ def _render_page() -> None:
             "spreads compact.\n"
             "- **Shared pool & inactivity RD decay:** Uses the same unified "
             "WTT + German domestic (TTBL, DTTB-Pokal Herren, 1. Bundesliga "
-            "Damen & DTTB-Pokal Damen) + Japan T.League senior "
+            "Damen & DTTB-Pokal Damen) + Japan T.League + ETTU senior "
             "singles pools (Men's and Women's rated separately) and base "
             "Glicko-2 parameters (`1500.0`, RD `350.0`, volatility `0.06`, `τ = 0.5`) "
             "with **30-day inactivity RD decay** (`rd_decay_days = 30.0`, capped at "
@@ -347,10 +352,12 @@ def _render_page() -> None:
             "the Matchup Predictor.\n"
             "- **Two-step theoretical chain (`Point -> Set -> Match`):** Pre-match "
             "expected point share `p_point` maps to each match's set probability "
-            "(Games 1-4 use 11-point win-by-2 for WTT, TTBL, TTBL Damen, and "
-            "T.League Playoffs, or 10-10 sudden death for T.League Regular Season; "
-            "all T.League Bo5 Game 5 deciders start at 6-6 win-by-2), and then to "
-            "Bo5 / Bo7 match and exact-score probabilities.\n"
+            "(Games 1-4 use 11-point win-by-2 for WTT, TTBL, TTBL Damen, ETTU, "
+            "and T.League Playoffs, or 10-10 sudden death for T.League Regular "
+            "Season; T.League Bo5 Game 5 deciders start at 6-6 win-by-2, and "
+            "ETTU Champions League / Europe Cup Bo5 Game 5 deciders play first "
+            "to 6 with 5-5 sudden death), and then to Bo5 / Bo7 match and "
+            "exact-score probabilities.\n"
             "- **Out-of-sample evaluation:** Every match in the accuracy tab uses "
             "strictly **pre-match** point ratings (`p1_expected_win_prob`) before "
             "that match is played."

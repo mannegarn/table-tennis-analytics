@@ -123,6 +123,14 @@ known_raw_ids as (
     from {{ ref('int_tleague_player_id_map') }} as m
     left join tleague_raw_genders as g
         on m.player_id = g.player_id
+
+    union all
+
+    select
+        'ettu'::text as source_system,
+        player_id as raw_player_id,
+        gender
+    from {{ ref('stg_ettu__players') }}
 ),
 
 known_canonical_ids as (
@@ -147,6 +155,14 @@ known_canonical_ids as (
         canonical_tleague_player_id as canonical_player_id,
         gender
     from {{ ref('int_tleague_players') }}
+
+    union all
+
+    select
+        'ettu'::text as source_system,
+        canonical_ettu_player_id as canonical_player_id,
+        gender
+    from {{ ref('int_ettu_players') }}
 ),
 
 known_wtt_ids as (

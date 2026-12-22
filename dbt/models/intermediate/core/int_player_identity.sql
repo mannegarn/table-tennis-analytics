@@ -12,6 +12,7 @@
 --   1. ttbl
 --   2. ttbl_damen
 --   3. tleague
+--   4. ettu
 --
 -- Resolution order per player:
 --   A. Explicit/direct links from staging_corrections.player_identity_overrides & upstream IDs:
@@ -93,6 +94,22 @@ league_players_raw as (
         p.country_code as source_country_code_ioc,
         null::text as direct_wtt_id
     from {{ ref('int_tleague_players') }} as p
+
+    union all
+
+    select
+        'ettu'::text as source_system,
+        p.canonical_ettu_player_id as canonical_source_player_id,
+        p.ettu_player_sk as source_player_sk,
+        p.full_name as source_full_name,
+        p.full_name as source_match_name,
+        null::text as source_name_ja,
+        p.gender,
+        null::date as source_dob,
+        p.country_code as source_nationality_raw,
+        p.country_code as source_country_code_ioc,
+        p.ittf_id as direct_wtt_id
+    from {{ ref('int_ettu_players') }} as p
 ),
 
 league_players as materialized (

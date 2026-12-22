@@ -251,6 +251,89 @@ def test_tleague_rule_aware_binomial_evaluation() -> None:
     assert res_tl_reg.overall.set_log_loss == pytest.approx(expected_set_ll, abs=1e-9)
 
 
+def test_ettu_club_6pt_decider_binomial_evaluation() -> None:
+    import math
+
+    ettu_matches = _sample_matches().with_columns(
+        pl.lit("ettu").alias("source_system"),
+        pl.lit(11).alias("max_points_per_game"),
+        pl.lit(2).alias("advantage_per_game"),
+        pl.lit(None, dtype=pl.Int64).alias("sudden_death_point"),
+    )
+    club_events = _sample_events().with_columns(
+        pl.lit("European Club Competition").alias("event_type")
+    )
+    champ_events = _sample_events().with_columns(
+        pl.lit("Continental Championships").alias("event_type")
+    )
+
+    res_std = evaluate_point_vs_match_accuracy(
+        _sample_point_ratings(),
+        _sample_match_ratings(),
+        _sample_matches(),
+        gender="women",
+        best_of_filter=5,
+        min_prior_matches=1,
+    )
+    res_ettu_club = evaluate_point_vs_match_accuracy(
+        _sample_point_ratings(),
+        _sample_match_ratings(),
+        ettu_matches,
+        gender="women",
+        best_of_filter=5,
+        min_prior_matches=1,
+        events=club_events,
+    )
+    res_ettu_champ = evaluate_point_vs_match_accuracy(
+        _sample_point_ratings(),
+        _sample_match_ratings(),
+        ettu_matches,
+        gender="women",
+        best_of_filter=5,
+        min_prior_matches=1,
+        events=champ_events,
+    )
+    res_ettu_no_events = evaluate_point_vs_match_accuracy(
+        _sample_point_ratings(),
+        _sample_match_ratings(),
+        ettu_matches,
+        gender="women",
+        best_of_filter=5,
+        min_prior_matches=1,
+    )
+    assert res_std.overall is not None
+    assert res_ettu_club.overall is not None
+    assert res_ettu_champ.overall is not None
+    assert res_ettu_no_events.overall is not None
+
+    # Non-club ETTU events (and events=None fallback) match standard 11-pt win-by-2.
+    assert res_ettu_champ.overall.point_match_log_loss == pytest.approx(
+        res_std.overall.point_match_log_loss
+    )
+    assert res_ettu_no_events.overall.point_match_log_loss == pytest.approx(
+        res_std.overall.point_match_log_loss
+    )
+    # ETTU club Bo5 uses 6-point sudden-death Game 5, changing match & set log-loss.
+    assert res_ettu_club.overall.point_match_log_loss != pytest.approx(
+        res_std.overall.point_match_log_loss
+    )
+    p_std_103 = point_to_set_win_prob(0.38)
+    p_dec_6pt = point_to_set_win_prob(
+        0.38, target=6, margin=1, starting_points=0, sudden_death_point=6
+    )
+    expected_set_ll = (
+        -(
+            2 * math.log(p_std_103)
+            + 2 * math.log(1.0 - p_std_103)
+            + math.log(1.0 - p_dec_6pt)
+        )
+        / 5.0
+    )
+    assert res_ettu_club.overall.set_log_loss == pytest.approx(
+        expected_set_ll, abs=1e-9
+    )
+
+
 def test_build_point_glicko_leaderboard_and_time_travel() -> None:
     lb = build_point_glicko_leaderboard(
         _sample_point_ratings(),
@@ -343,6 +426,7 @@ def test_points_glicko_smoke_on_real_parquet() -> None:
     point_ratings = pl.read_parquet(data_dir / "fct_glicko_point_ratings.parquet")
     match_ratings = pl.read_parquet(data_dir / "fct_glicko_match_ratings.parquet")
     players = pl.read_parquet(data_dir / "dim_players.parquet")
+    events = pl.read_parquet(data_dir / "dim_events.parquet")
     matches = pl.read_parquet(data_dir / "fct_senior_singles_matches.parquet")
 
     genders: tuple[Literal["men", "women"], ...] = ("men", "women")
@@ -364,6 +448,7 @@ def test_points_glicko_smoke_on_real_parquet() -> None:
             gender=gender,
             best_of_filter="all",
             min_prior_matches=5,
+            events=events,
         )
         assert eval_res.overall is not None
         assert eval_res.overall.matches > 1000
