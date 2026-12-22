@@ -117,7 +117,7 @@ National and continental leagues (`ttbl`, `ttbl_damen`, `tleague`, `ettu`) inclu
 
 To support best-of-5/7 (WTT/leagues) alongside fixed-set/point formats (MLTT) in one `fct_senior_singles_matches` table:
 - Add `match_format` (`'best_of_5'`, `'best_of_7'`, `'fixed_3_games'`, etc.) and `scoring_rule` (`'games_won'`, `'points_won'`).
-- Derive WTT's `match_format` from `matchConfig.bestOfXGames` (not `bestOf`, which does not exist upstream), and record `max_points_per_game`, `advantage_per_game` and `sudden_death_point` from the same object.
+- Derive WTT's `match_format` from `matchConfig.bestOfXGames` (not `bestOf`, which does not exist upstream), and record `max_points_per_game`, `advantage_per_game`, `sudden_death_point`, and `decider_game_rule` (`'standard'`, `'start_6_6'` for T.League Bo5 Game 5, or `'first_to_6_sd'` for 6-point sudden-death Game 5s such as ETTU club competitions).
 - Store `games_won_p1` / `games_won_p2`, `points_won_p1` / `points_won_p2`, and `winner_side` (`1`, `2`, or `null` for draw).
 - A draw gives `winner_side = NULL`, which looks the same as "no result". Distinguish them with `result_type` and `has_result`, and only apply `not_null` tests where a result is expected.
 - Standard best-of analysis simply filters `where match_format like 'best_of_%'`.
@@ -220,6 +220,7 @@ erDiagram
         bigint loser_player_sk FK
         text match_format
         text scoring_rule
+        text decider_game_rule "standard, start_6_6, first_to_6_sd"
         text result_type "see section 10.2"
         boolean is_default_result
         smallint defaulting_side "1, 2 or null"

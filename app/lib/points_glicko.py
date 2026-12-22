@@ -40,7 +40,9 @@ from .upsets import attach_prior_match_counts
 from .win_rates import win_set_probability
 
 POINTS_MODEL_LABEL = "Points Glicko-2 (Binomial)"
-ETTU_CLUB_EVENT_TYPE = "European Club Competition"
+DECIDER_RULE_STANDARD = "standard"
+DECIDER_RULE_START_6_6 = "start_6_6"
+DECIDER_RULE_FIRST_TO_6_SD = "first_to_6_sd"
 
 
 @dataclass(frozen=True)
@@ -128,6 +130,40 @@ def point_to_set_win_prob(
             sudden_death_point=sudden_death_point,
         )
     )
+
+
+def decider_set_win_prob(
+    p_point: float,
+    *,
+    decider_game_rule: str | None,
+    p_regular_set: float,
+    target: int = 11,
+) -> float:
+    """Return deciding-game win probability for a match's ``decider_game_rule``."""
+    if decider_game_rule is None or decider_game_rule == DECIDER_RULE_STANDARD:
+        return p_regular_set
+    if decider_game_rule == DECIDER_RULE_START_6_6:
+        if target <= 6:
+            return p_regular_set
+        return point_to_set_win_prob(
+            p_point,
+            target=target,
+            margin=2,
+            starting_points=6,
+            sudden_death_point=None,
+        )
+    if decider_game_rule == DECIDER_RULE_FIRST_TO_6_SD:
+        if target <= 6:
+            return p_regular_set
+        return point_to_set_win_prob(
+            p_point,
+            target=6,
+            margin=1,
+            starting_points=0,
+            sudden_death_point=6,
+        )
+    msg = f"Unsupported decider_game_rule: {decider_game_rule!r}"
+    raise ValueError(msg)
 
 
 def build_point_glicko_leaderboard(
@@ -382,7 +418,6 @@ def evaluate_point_vs_match_accuracy(
     gender: Literal["men", "women"],
     best_of_filter: BestOfFilter = "all",
     min_prior_matches: int = 5,
-    events: pl.DataFrame | None = None,
 ) -> PointAccuracyEvaluationResult:
     """Evaluate Points Glicko-2 (Set -> Match Binomial) vs Match Glicko-2."""
     scoped_pts = point_ratings.filter(pl.col("gender_category") == gender)
@@ -398,18 +433,14 @@ def evaluate_point_vs_match_accuracy(
             score_dist_df=build_binomial_score_dist_frame([]),
         )
 
-    pts_has_event_sk = "event_sk" in scoped_pts.columns
-    with_prior_exprs: list[pl.Expr] = [
+    with_prior = attach_prior_match_counts(scoped_pts).select(
         pl.col("match_sk").cast(pl.Int64),
         pl.col("points_won_p1").cast(pl.Int64),
         pl.col("points_won_p2").cast(pl.Int64),
         pl.col("p1_expected_win_prob").cast(pl.Float64).alias("point_p1_prob"),
         pl.col("p1_prior_matches").cast(pl.Int64),
         pl.col("p2_prior_matches").cast(pl.Int64),
-    ]
-    if pts_has_event_sk:
-        with_prior_exprs.append(pl.col("event_sk").cast(pl.Int64))
-    with_prior = attach_prior_match_counts(scoped_pts).select(with_prior_exprs)
+    )
 
     match_select_exprs: list[pl.Expr] = [
         pl.col("match_sk").cast(pl.Int64),
@@ -417,11 +448,6 @@ def evaluate_point_vs_match_accuracy(
         pl.col("winner_side").cast(pl.Int64),
         pl.col("games_won_p1").cast(pl.Int64),
         pl.col("games_won_p2").cast(pl.Int64),
-        (
-            pl.col("source_system").cast(pl.String)
-            if "source_system" in matches.columns
-            else pl.lit(None, dtype=pl.String).alias("source_system")
-        ),
         (
             pl.col("max_points_per_game").cast(pl.Int64)
             if "max_points_per_game" in matches.columns
@@ -437,13 +463,12 @@ def evaluate_point_vs_match_accuracy(
             if "sudden_death_point" in matches.columns
             else pl.lit(None, dtype=pl.Int64).alias("sudden_death_point")
         ),
+        (
+            pl.col("decider_game_rule").cast(pl.String)
+            if "decider_game_rule" in matches.columns
+            else pl.lit(None, dtype=pl.String).alias("decider_game_rule")
+        ),
     ]
-    if not pts_has_event_sk:
-        match_select_exprs.append(
-            pl.col("event_sk").cast(pl.Int64)
-            if "event_sk" in matches.columns
-            else pl.lit(None, dtype=pl.Int64).alias("event_sk")
-        )
 
     joined = (
         with_prior.join(
@@ -468,19 +493,6 @@ def evaluate_point_vs_match_accuracy(
             & (pl.col("p2_prior_matches") >= min_prior_matches)
         )
     )
-    if (
-        events is not None
-        and not events.is_empty()
-        and "event_sk" in events.columns
-        and "event_type" in events.columns
-    ):
-        event_types = events.select(
-            pl.col("event_sk").cast(pl.Int64),
-            pl.col("event_type").cast(pl.String),
-        ).unique(subset=["event_sk"])
-        joined = joined.join(event_types, on="event_sk", how="left")
-    else:
-        joined = joined.with_columns(pl.lit(None, dtype=pl.String).alias("event_type"))
 
     if best_of_filter in (5, 7):
         joined = joined.filter(pl.col("best_of") == best_of_filter)
@@ -495,11 +507,10 @@ def evaluate_point_vs_match_accuracy(
         ws,
         pp,
         mp,
-        src,
         max_pts,
         adv_pts,
         sd_pt,
-        event_type,
+        dec_rule,
     ) in joined.select(
         "best_of",
         "games_won_p1",
@@ -509,11 +520,10 @@ def evaluate_point_vs_match_accuracy(
         "winner_side",
         "point_p1_prob",
         "match_p1_prob",
-        "source_system",
         "max_points_per_game",
         "advantage_per_game",
         "sudden_death_point",
-        "event_type",
+        "decider_game_rule",
     ).iter_rows():
         bo_fmt: BestOfFormat = 5 if int(bo) == 5 else 7
         target = int(max_pts) if max_pts is not None and int(max_pts) > 0 else 11
@@ -525,33 +535,12 @@ def evaluate_point_vs_match_accuracy(
             margin=margin,
             sudden_death_point=sd,
         )
-        if src == "tleague" and bo_fmt == 5 and target > 6:
-            # All Japan T.League Bo5 Game 5 deciders (both Regular Season and
-            # Playoffs) start at 6-6 and are played win-by-2 with no sudden death.
-            p_dec = point_to_set_win_prob(
-                float(pp),
-                target=target,
-                margin=2,
-                starting_points=6,
-                sudden_death_point=None,
-            )
-        elif (
-            src == "ettu"
-            and bo_fmt == 5
-            and event_type == ETTU_CLUB_EVENT_TYPE
-            and target > 6
-        ):
-            # ETTU Champions League and Europe Cup Bo5 Game 5 deciders are played
-            # first to 6 points with sudden death at 5-5.
-            p_dec = point_to_set_win_prob(
-                float(pp),
-                target=6,
-                margin=1,
-                starting_points=0,
-                sudden_death_point=6,
-            )
-        else:
-            p_dec = p_set
+        p_dec = decider_set_win_prob(
+            float(pp),
+            decider_game_rule=dec_rule,
+            p_regular_set=p_set,
+            target=target,
+        )
         rows.append(
             _PointEvalRow(
                 best_of=bo_fmt,

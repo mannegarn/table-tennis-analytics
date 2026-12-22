@@ -600,6 +600,13 @@ models:
         description: Configured minimum winning point margin per game (nullable).
       - name: sudden_death_point
         description: Configured sudden-death tie point (99 = none; nullable).
+      - name: decider_game_rule
+        description: Deciding-game scoring rule ('standard' for all WTT matches).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard"]
       - name: result_type
         description: Canonical match outcome classification from seeds.result_types.
         data_tests:

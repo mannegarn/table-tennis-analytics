@@ -9,9 +9,13 @@ import polars as pl
 import pytest
 from app.lib.charts import MOBILE_PLOTLY_CONFIG
 from app.lib.points_glicko import (
+    DECIDER_RULE_FIRST_TO_6_SD,
+    DECIDER_RULE_STANDARD,
+    DECIDER_RULE_START_6_6,
     build_point_calibration_chart,
     build_point_glicko_leaderboard,
     build_point_matchup_prediction,
+    decider_set_win_prob,
     evaluate_point_vs_match_accuracy,
     point_to_set_win_prob,
 )
@@ -173,8 +177,16 @@ def test_tleague_rule_aware_binomial_evaluation() -> None:
         pl.lit(11).alias("max_points_per_game"),
         pl.lit(1).alias("advantage_per_game"),
         pl.lit(11).alias("sudden_death_point"),
+        pl.lit(DECIDER_RULE_START_6_6).alias("decider_game_rule"),
     )
     tl_playoff_matches = _sample_matches().with_columns(
+        pl.lit("tleague").alias("source_system"),
+        pl.lit(11).alias("max_points_per_game"),
+        pl.lit(2).alias("advantage_per_game"),
+        pl.lit(99).alias("sudden_death_point"),
+        pl.lit(DECIDER_RULE_START_6_6).alias("decider_game_rule"),
+    )
+    tl_no_rule_matches = _sample_matches().with_columns(
         pl.lit("tleague").alias("source_system"),
         pl.lit(11).alias("max_points_per_game"),
         pl.lit(2).alias("advantage_per_game"),
@@ -185,6 +197,7 @@ def test_tleague_rule_aware_binomial_evaluation() -> None:
         pl.lit(None, dtype=pl.Int64).alias("max_points_per_game"),
         pl.lit(0).alias("advantage_per_game"),
         pl.lit(None, dtype=pl.Int64).alias("sudden_death_point"),
+        pl.lit(DECIDER_RULE_STANDARD).alias("decider_game_rule"),
     )
 
     res_std = evaluate_point_vs_match_accuracy(
@@ -199,6 +212,14 @@ def test_tleague_rule_aware_binomial_evaluation() -> None:
         _sample_point_ratings(),
         _sample_match_ratings(),
         null_cfg_matches,
+        gender="women",
+        best_of_filter=5,
+        min_prior_matches=1,
+    )
+    res_tl_no_rule = evaluate_point_vs_match_accuracy(
+        _sample_point_ratings(),
+        _sample_match_ratings(),
+        tl_no_rule_matches,
         gender="women",
         best_of_filter=5,
         min_prior_matches=1,
@@ -221,10 +242,15 @@ def test_tleague_rule_aware_binomial_evaluation() -> None:
     )
     assert res_std.overall is not None
     assert res_null.overall is not None
+    assert res_tl_no_rule.overall is not None
     assert res_tl_reg.overall is not None
     assert res_tl_po.overall is not None
     # NULL / 0 scoring config falls back cleanly to standard 11-pt win-by-2
     assert res_null.overall.point_match_log_loss == pytest.approx(
+        res_std.overall.point_match_log_loss
+    )
+    # source_system alone does not trigger 6-6 without decider_game_rule
+    assert res_tl_no_rule.overall.point_match_log_loss == pytest.approx(
         res_std.overall.point_match_log_loss
     )
     # T.League Playoff (win-by-2 Games 1-4 + 6-6 Game 5) differs from both WTT and Reg
@@ -251,20 +277,22 @@ def test_tleague_rule_aware_binomial_evaluation() -> None:
     assert res_tl_reg.overall.set_log_loss == pytest.approx(expected_set_ll, abs=1e-9)
 
 
-def test_ettu_club_6pt_decider_binomial_evaluation() -> None:
+def test_first_to_6_sd_decider_binomial_evaluation() -> None:
     import math
 
-    ettu_matches = _sample_matches().with_columns(
+    six_pt_matches = _sample_matches().with_columns(
+        pl.lit("pl_superliga").alias("source_system"),
+        pl.lit(11).alias("max_points_per_game"),
+        pl.lit(2).alias("advantage_per_game"),
+        pl.lit(None, dtype=pl.Int64).alias("sudden_death_point"),
+        pl.lit(DECIDER_RULE_FIRST_TO_6_SD).alias("decider_game_rule"),
+    )
+    std_rule_matches = _sample_matches().with_columns(
         pl.lit("ettu").alias("source_system"),
         pl.lit(11).alias("max_points_per_game"),
         pl.lit(2).alias("advantage_per_game"),
         pl.lit(None, dtype=pl.Int64).alias("sudden_death_point"),
-    )
-    club_events = _sample_events().with_columns(
-        pl.lit("European Club Competition").alias("event_type")
-    )
-    champ_events = _sample_events().with_columns(
-        pl.lit("Continental Championships").alias("event_type")
+        pl.lit(DECIDER_RULE_STANDARD).alias("decider_game_rule"),
     )
 
     res_std = evaluate_point_vs_match_accuracy(
@@ -275,46 +303,32 @@ def test_ettu_club_6pt_decider_binomial_evaluation() -> None:
         best_of_filter=5,
         min_prior_matches=1,
     )
-    res_ettu_club = evaluate_point_vs_match_accuracy(
+    res_6pt = evaluate_point_vs_match_accuracy(
         _sample_point_ratings(),
         _sample_match_ratings(),
-        ettu_matches,
+        six_pt_matches,
         gender="women",
         best_of_filter=5,
         min_prior_matches=1,
-        events=club_events,
     )
-    res_ettu_champ = evaluate_point_vs_match_accuracy(
+    res_ettu_std = evaluate_point_vs_match_accuracy(
         _sample_point_ratings(),
         _sample_match_ratings(),
-        ettu_matches,
-        gender="women",
-        best_of_filter=5,
-        min_prior_matches=1,
-        events=champ_events,
-    )
-    res_ettu_no_events = evaluate_point_vs_match_accuracy(
-        _sample_point_ratings(),
-        _sample_match_ratings(),
-        ettu_matches,
+        std_rule_matches,
         gender="women",
         best_of_filter=5,
         min_prior_matches=1,
     )
     assert res_std.overall is not None
-    assert res_ettu_club.overall is not None
-    assert res_ettu_champ.overall is not None
-    assert res_ettu_no_events.overall is not None
+    assert res_6pt.overall is not None
+    assert res_ettu_std.overall is not None
 
-    # Non-club ETTU events (and events=None fallback) match standard 11-pt win-by-2.
-    assert res_ettu_champ.overall.point_match_log_loss == pytest.approx(
+    # 'standard' matches default 11-pt win-by-2 regardless of source_system.
+    assert res_ettu_std.overall.point_match_log_loss == pytest.approx(
         res_std.overall.point_match_log_loss
     )
-    assert res_ettu_no_events.overall.point_match_log_loss == pytest.approx(
-        res_std.overall.point_match_log_loss
-    )
-    # ETTU club Bo5 uses 6-point sudden-death Game 5, changing match & set log-loss.
-    assert res_ettu_club.overall.point_match_log_loss != pytest.approx(
+    # 'first_to_6_sd' uses 6-point sudden-death Game 5 for any league.
+    assert res_6pt.overall.point_match_log_loss != pytest.approx(
         res_std.overall.point_match_log_loss
     )
     p_std_103 = point_to_set_win_prob(0.38)
@@ -329,9 +343,72 @@ def test_ettu_club_6pt_decider_binomial_evaluation() -> None:
         )
         / 5.0
     )
-    assert res_ettu_club.overall.set_log_loss == pytest.approx(
-        expected_set_ll, abs=1e-9
+    assert res_6pt.overall.set_log_loss == pytest.approx(expected_set_ll, abs=1e-9)
+
+    # Edge-case guards on decider_set_win_prob helper and end-to-end evaluation.
+    assert decider_set_win_prob(
+        0.58,
+        decider_game_rule=None,
+        p_regular_set=0.72,
+    ) == pytest.approx(0.72)
+    assert decider_set_win_prob(
+        0.58,
+        decider_game_rule=DECIDER_RULE_STANDARD,
+        p_regular_set=0.72,
+    ) == pytest.approx(0.72)
+    assert decider_set_win_prob(
+        0.58,
+        decider_game_rule=DECIDER_RULE_START_6_6,
+        p_regular_set=0.72,
+        target=6,
+    ) == pytest.approx(0.72)
+    assert decider_set_win_prob(
+        0.58,
+        decider_game_rule=DECIDER_RULE_START_6_6,
+        p_regular_set=0.72,
+        target=5,
+    ) == pytest.approx(0.72)
+    assert decider_set_win_prob(
+        0.58,
+        decider_game_rule=DECIDER_RULE_FIRST_TO_6_SD,
+        p_regular_set=0.72,
+        target=6,
+    ) == pytest.approx(0.72)
+    with pytest.raises(ValueError, match="Unsupported decider_game_rule"):
+        decider_set_win_prob(
+            0.58,
+            decider_game_rule="unknown_rule",
+            p_regular_set=0.72,
+        )
+
+    null_rule_matches = _sample_matches().with_columns(
+        pl.lit(None, dtype=pl.String).alias("decider_game_rule"),
     )
+    res_null_rule = evaluate_point_vs_match_accuracy(
+        _sample_point_ratings(),
+        _sample_match_ratings(),
+        null_rule_matches,
+        gender="women",
+        best_of_filter=5,
+        min_prior_matches=1,
+    )
+    assert res_null_rule.overall is not None
+    assert res_null_rule.overall.point_match_log_loss == pytest.approx(
+        res_std.overall.point_match_log_loss
+    )
+
+    bad_rule_matches = _sample_matches().with_columns(
+        pl.lit("bad_rule").alias("decider_game_rule"),
+    )
+    with pytest.raises(ValueError, match="Unsupported decider_game_rule"):
+        evaluate_point_vs_match_accuracy(
+            _sample_point_ratings(),
+            _sample_match_ratings(),
+            bad_rule_matches,
+            gender="women",
+            best_of_filter=5,
+            min_prior_matches=1,
+        )
 
 
 def test_build_point_glicko_leaderboard_and_time_travel() -> None:
@@ -426,7 +503,6 @@ def test_points_glicko_smoke_on_real_parquet() -> None:
     point_ratings = pl.read_parquet(data_dir / "fct_glicko_point_ratings.parquet")
     match_ratings = pl.read_parquet(data_dir / "fct_glicko_match_ratings.parquet")
     players = pl.read_parquet(data_dir / "dim_players.parquet")
-    events = pl.read_parquet(data_dir / "dim_events.parquet")
     matches = pl.read_parquet(data_dir / "fct_senior_singles_matches.parquet")
 
     genders: tuple[Literal["men", "women"], ...] = ("men", "women")
@@ -448,7 +524,6 @@ def test_points_glicko_smoke_on_real_parquet() -> None:
             gender=gender,
             best_of_filter="all",
             min_prior_matches=5,
-            events=events,
         )
         assert eval_res.overall is not None
         assert eval_res.overall.matches > 1000

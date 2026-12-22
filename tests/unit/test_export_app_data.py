@@ -43,7 +43,12 @@ def test_all_export_queries_have_deterministic_order_by() -> None:
     assert "source_system" in queries_by_file["dim_events.parquet"]
     matches_sql = queries_by_file["fct_senior_singles_matches.parquet"]
     assert "source_system" in matches_sql
-    for col in ("max_points_per_game", "advantage_per_game", "sudden_death_point"):
+    for col in (
+        "max_points_per_game",
+        "advantage_per_game",
+        "sudden_death_point",
+        "decider_game_rule",
+    ):
         assert col in matches_sql
     games_sql = queries_by_file["fct_senior_singles_games.parquet"]
     for col in (
@@ -84,6 +89,13 @@ def test_exported_dim_players_parquet_has_no_dob_and_only_senior_players() -> No
     assert "age" in players.columns
     assert "is_team_rubber" in matches.columns
     assert "source_system" in matches.columns
+    assert "decider_game_rule" in matches.columns
+    assert matches["decider_game_rule"].null_count() == 0
+    assert set(matches["decider_game_rule"].unique().to_list()) == {
+        "standard",
+        "start_6_6",
+        "first_to_6_sd",
+    }
     events = pl.read_parquet(data_dir / "dim_events.parquet")
     assert "source_system" in events.columns
     assert players.height > 0

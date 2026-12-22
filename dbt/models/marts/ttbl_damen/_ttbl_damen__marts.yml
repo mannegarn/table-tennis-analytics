@@ -430,6 +430,13 @@ models:
           - accepted_values:
               arguments:
                 values: ["played", "walkover", "retired", "disqualified"]
+      - name: decider_game_rule
+        description: Deciding-game scoring rule ('standard' for all TTBL Damen matches).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard"]
       - name: is_rating_eligible
         description: True when match is eligible for Glicko-2 ratings.
         data_tests:

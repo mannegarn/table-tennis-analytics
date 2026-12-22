@@ -135,6 +135,7 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
             max_points_per_game,
             advantage_per_game,
             sudden_death_point,
+            decider_game_rule,
             result_type,
             is_default_result,
             is_rating_eligible,

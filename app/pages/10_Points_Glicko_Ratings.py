@@ -94,13 +94,13 @@ def _cached_accuracy_eval(
     point_ratings_height: int,
     match_ratings_height: int,
     matches_height: int,
-    events_height: int,
+    matches_columns: tuple[str, ...],
     gender: Literal["men", "women"],
     best_of_filter: BestOfFilter,
     min_prior_matches: int,
 ) -> PointAccuracyEvaluationResult:
     """Compute and cache out-of-sample Points vs Match Glicko-2 accuracy metrics."""
-    _ = (point_ratings_height, match_ratings_height, matches_height, events_height)
+    _ = (point_ratings_height, match_ratings_height, matches_height, matches_columns)
     return evaluate_point_vs_match_accuracy(
         load_glicko_point_ratings(),
         load_glicko_match_ratings(),
@@ -108,7 +108,6 @@ def _cached_accuracy_eval(
         gender=gender,
         best_of_filter=best_of_filter,
         min_prior_matches=min_prior_matches,
-        events=load_events(),
     )
 
 
@@ -176,7 +175,6 @@ def _build_accuracy_view(
     point_ratings: pl.DataFrame,
     match_ratings: pl.DataFrame,
     matches: pl.DataFrame,
-    events: pl.DataFrame,
     gender: Literal["men", "women"],
     best_of_filter: BestOfFilter,
     min_prior: int,
@@ -185,7 +183,7 @@ def _build_accuracy_view(
         point_ratings.height,
         match_ratings.height,
         matches.height,
-        events.height,
+        tuple(matches.columns),
         gender,
         best_of_filter,
         min_prior,
@@ -323,7 +321,6 @@ def _render_page() -> None:
                 point_ratings,
                 match_ratings,
                 matches,
-                events,
                 gender,
                 best_of_filter,
                 min_prior,

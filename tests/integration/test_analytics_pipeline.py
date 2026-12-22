@@ -114,6 +114,7 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
             max_points_per_game integer,
             advantage_per_game integer,
             sudden_death_point integer,
+            decider_game_rule text NOT NULL,
             result_type text NOT NULL,
             is_default_result boolean NOT NULL,
             is_rating_eligible boolean NOT NULL,
@@ -224,14 +225,16 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
                 1001, 10, 'wtt', false, NULL, NULL, 101, 102, 101, 102, 1, 'women',
                 'SF', 'knockout', 5,
                 '2025-01-12 10:00:00+00', '2025-01-12 19:00:00',
-                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'standard',
+                'played', false, true, true, false,
                 3, 1, 41, 30
             ),
             (
                 1002, 20, 'wtt', false, NULL, NULL, 102, 101, 102, 101, 1, 'women',
                 'F', 'knockout', 6,
                 '2025-02-12 12:00:00+00', '2025-02-12 13:00:00',
-                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'first_to_6_sd',
+                'played', false, true, true, false,
                 3, 2, 49, 44
             );
         """
@@ -395,6 +398,13 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
         assert path.exists()
         assert pl.read_parquet(path).height == counts[filename]
 
+    exported_matches = pl.read_parquet(tmp_path / "fct_senior_singles_matches.parquet")
+    assert "decider_game_rule" in exported_matches.columns
+    assert exported_matches["decider_game_rule"].to_list() == [
+        "standard",
+        "first_to_6_sd",
+    ]
+
     exported_games = pl.read_parquet(tmp_path / "fct_senior_singles_games.parquet")
     for col in (
         "starting_points",
@@ -453,7 +463,8 @@ def test_glicko_fetch_orders_start_date_local_and_same_day_rounds(
                 'men', 'QUAL', 'qualifying', 11,
                 TIMESTAMPTZ '2023-08-08 14:00:00+00',
                 TIMESTAMP '2023-08-08 11:00:00',
-                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'standard',
+                'played', false, true, true, false,
                 3, 1, 41, 30
             ),
             -- R32 on Aug 10 with NULL UTC timestamp but valid start_date_local.
@@ -463,7 +474,8 @@ def test_glicko_fetch_orders_start_date_local_and_same_day_rounds(
                 'men', 'R32', 'knockout', 50,
                 NULL,
                 TIMESTAMP '2023-08-10 16:20:00',
-                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'standard',
+                'played', false, true, true, false,
                 3, 0, 33, 20
             ),
             -- Same-day AM/PM typo: Final timestamp is earlier than SF,
@@ -473,7 +485,8 @@ def test_glicko_fetch_orders_start_date_local_and_same_day_rounds(
                 'men', 'F', 'knockout', 90,
                 TIMESTAMPTZ '2023-08-13 08:00:00+00',
                 TIMESTAMP '2023-08-13 05:00:00',
-                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'standard',
+                'played', false, true, true, false,
                 3, 2, 50, 48
             ),
             (
@@ -481,7 +494,8 @@ def test_glicko_fetch_orders_start_date_local_and_same_day_rounds(
                 'men', 'SF', 'knockout', 80,
                 TIMESTAMPTZ '2023-08-13 20:00:00+00',
                 TIMESTAMP '2023-08-13 17:00:00',
-                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'standard',
+                'played', false, true, true, false,
                 3, 1, 40, 32
             ),
             -- Cross-stage same-day check (e.g. WTT Muscat: morning GROUP=20
@@ -491,7 +505,8 @@ def test_glicko_fetch_orders_start_date_local_and_same_day_rounds(
                 'men', 'GROUP', 'group', 20,
                 TIMESTAMPTZ '2023-08-07 05:00:00+00',
                 TIMESTAMP '2023-08-07 09:00:00',
-                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'standard',
+                'played', false, true, true, false,
                 3, 1, 40, 32
             ),
             (
@@ -499,7 +514,8 @@ def test_glicko_fetch_orders_start_date_local_and_same_day_rounds(
                 'men', 'QUAL', 'qualifying', 10,
                 TIMESTAMPTZ '2023-08-07 15:00:00+00',
                 TIMESTAMP '2023-08-07 19:00:00',
-                'best_of_5', 5, NULL, 11, 2, 99, 'played', false, true, true, false,
+                'best_of_5', 5, NULL, 11, 2, 99, 'standard',
+                'played', false, true, true, false,
                 3, 2, 49, 46
             );
         """

@@ -212,6 +212,13 @@ models:
           - accepted_values:
               arguments:
                 values: ["men", "women"]
+      - name: decider_game_rule
+        description: Deciding-game scoring rule ('standard', 'start_6_6' for T.League Bo5 Game 5, or 'first_to_6_sd' for ETTU club Bo5 Game 5).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard", "start_6_6", "first_to_6_sd"]
       - name: result_type
         description: Canonical match result classification from seeds.result_types.
         data_tests:

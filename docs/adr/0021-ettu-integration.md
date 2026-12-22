@@ -40,8 +40,8 @@ Auditing ETTU's online result archives surfaced two candidate hosts and several 
    - Derive game winners and `games_won_p1`/`p2` strictly from `participants[].points`, never from Stupa's `sets_won`.
    - Promote completed `IN_PROGRESS` rubbers inside `SCORED` parent ties to `Finished`, and monitor stuck live rubbers with `warn_ettu_dim_matches_live_count`.
    - Mark Golden Matches (`best_of = 1`, `19` rows), 1-game truncated `fixed_3_games` rubbers (`10` rows), and walkovers (`15` rows, including `3` scoreless `SCORED` rubbers mapped to `WO`) as `is_rating_eligible = false`, while keeping game/point totals for the 1-game `fixed_3_games` rubbers in `fct_senior_singles_matches` and `fct_senior_singles_games`. Keep `1-1` `fixed_3_games` draws (`2` rows) as `is_rating_eligible = true` (`result_type = 'draw'`).
-   - Keep unified `marts.*` schemas completely unchanged. Retain ETTU-specific fields (`p1_red_cards`, `p2_red_cards`, `last_game_elapsed_seconds`, `has_6pt_decider_rule`, `is_golden_match`, `is_single_game_fixed_3_match`, `latest_club_name`, `latest_european_rank`, `latest_world_rank`, timeouts, yellow cards) in `marts_ettu.*`, and omit `table_number`/`table_name`.
-   - Model ETTU club 6-point sudden-death 5th sets (`target = 6, margin = 1, sudden_death_point = 6`) in `app/lib/points_glicko.py` using `dim_events.event_type == 'European Club Competition'` (no unified mart schema change).
+   - Keep ETTU-specific fields (`p1_red_cards`, `p2_red_cards`, `last_game_elapsed_seconds`, `has_6pt_decider_rule`, `is_golden_match`, `is_single_game_fixed_3_match`, `latest_club_name`, `latest_european_rank`, `latest_world_rank`, timeouts, yellow cards) in `marts_ettu.*`, and omit `table_number`/`table_name`.
+   - Model ETTU club 6-point sudden-death 5th sets (`target = 6, margin = 1, sudden_death_point = 6`) via the data-driven `decider_game_rule = 'first_to_6_sd'` column on `marts.fct_senior_singles_matches` (replacing the earlier `dim_events.event_type` check in `app/lib/points_glicko.py`).
 
 ## Consequences
 

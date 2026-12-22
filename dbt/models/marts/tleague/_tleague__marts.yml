@@ -191,6 +191,13 @@ models:
               arguments:
                 to: ref('tleague__dim_players')
                 field: player_sk
+      - name: decider_game_rule
+        description: Deciding-game scoring rule ('start_6_6' on Bo5 rubbers, 'standard' on best-of-1 Victory Matches).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard", "start_6_6"]
       - name: is_rating_eligible
         description: True when eligible for Glicko-2 ratings.
         data_tests:

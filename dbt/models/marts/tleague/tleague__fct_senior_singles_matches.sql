@@ -91,6 +91,10 @@ select
     s.max_points_per_game,
     s.advantage_per_game,
     s.sudden_death_point,
+    case
+        when s.best_of = 5 then 'start_6_6'
+        else 'standard'
+    end::text as decider_game_rule,
     s.result_type,
     s.is_default_result,
     s.is_rating_eligible,
