@@ -1,7 +1,11 @@
-// The filter menu: a glass panel on the right on a computer, a sheet at the
-// bottom on a phone. Either way it grows out of the Filters button
-// (src/morph.ts). Every tap applies at once, so the boards behind it
-// update while you choose.
+// The filter menu. It grows out of the Filters button (src/morph.ts), and
+// every tap applies at once, so the boards update while you choose.
+//
+// Computer and tablet: a panel that floats over the right side of the page.
+// It does not block the page, so it can stay open while you scroll and open
+// players. Nothing behind it moves, even where the panel covers it.
+// Phone: a sheet at the bottom that covers the page, as there is no room
+// for both.
 //
 // It edits the Filters object it is given and then calls onChange().
 
@@ -32,6 +36,9 @@ export interface FilterOptions {
   ageHigh: number;
   matchesHigh: number;
 }
+
+// The same width as the phone breakpoint in filters.css.
+const phone = matchMedia("(max-width: 600px)");
 
 const HAND_LABELS: Record<string, string> = { Right: "Right-handed", Left: "Left-handed" };
 
@@ -70,8 +77,8 @@ export function filterOptions(players: Player[]): FilterOptions {
 }
 
 export interface FilterSheet {
-  /** Open the menu, growing out of origin (the Filters button). */
-  open: (origin: HTMLElement) => void;
+  /** Open the menu, growing out of origin (the Filters button), or close it if open. */
+  toggle: (origin: HTMLElement) => void;
   /** Update the "Showing ..." line at the bottom. */
   setSummary: (text: string) => void;
 }
@@ -276,7 +283,7 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
   ]);
   const dialog = el("dialog", { className: "filter-sheet", attrs: { "aria-labelledby": "filter-title" } }, [inner]);
   document.body.append(dialog);
-  const morph = morphDialog(dialog, inner);
+  const morph = morphDialog(dialog, inner, () => phone.matches);
 
   const close = (): void => morph.close();
   closeButton.addEventListener("click", close);
@@ -284,6 +291,10 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
   // A click on the dimmed page around the sheet lands on the dialog itself.
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) close();
+  });
+  let button: HTMLElement | null = null;
+  dialog.addEventListener("close", () => {
+    button?.setAttribute("aria-expanded", "false");
   });
   clearButton.addEventListener("click", () => {
     Object.assign(filters, noFilters());
@@ -293,8 +304,15 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
   });
 
   return {
-    open: (origin) => {
+    toggle: (origin) => {
+      if (dialog.open) {
+        close();
+        return;
+      }
       for (const sync of syncs) sync();
+      button = origin;
+      button.setAttribute("aria-expanded", "true");
+      doneButton.textContent = phone.matches ? "Show results" : "Close";
       morph.open(origin);
     },
     setSummary: (text) => {

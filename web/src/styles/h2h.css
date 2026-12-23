@@ -17,8 +17,8 @@
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  padding: 11px 14px;
+  border-radius: var(--radius-m);
+  padding: 12px 16px;
 }
 
 .search-input:disabled {
@@ -41,6 +41,8 @@
   background: var(--glass-strong);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
+  /* The rows' corner plus the 6px between them. */
+  border-radius: calc(var(--radius-s) + 6px);
 }
 
 .suggestion {
@@ -51,8 +53,8 @@
     "photo meta rating";
   column-gap: 12px;
   align-items: center;
-  padding: 7px 10px;
-  border-radius: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
   cursor: pointer;
 }
 
@@ -68,7 +70,7 @@
 
 .s-name {
   grid-area: name;
-  font-weight: 600;
+  font-weight: var(--strong);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -86,7 +88,7 @@
 .s-rating {
   grid-area: rating;
   font-size: 17px;
-  font-weight: 600;
+  font-weight: var(--strong);
   font-variant-numeric: tabular-nums;
 }
 
@@ -100,7 +102,7 @@
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
-  gap: 14px;
+  gap: 16px;
   margin-bottom: 16px;
 }
 
@@ -109,11 +111,13 @@
 }
 
 .card {
+  container-type: inline-size; /* The button's place depends on the card's width. */
   position: relative;
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 16px;
   align-items: center;
-  padding: 14px 44px 14px 20px;
+  padding: 16px 48px 16px var(--pad);
   background: var(--glass);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius);
@@ -145,20 +149,29 @@
 }
 
 .card-body {
+  flex: 1 1 0;
   min-width: 0;
+}
+
+/* Narrow card: the green button goes on its own line. */
+@container (max-width: 480px) {
+  .card > .details-link {
+    flex: 1 0 100%;
+    margin-right: -24px;
+  }
 }
 
 .card-name {
   display: flex;
   align-items: center;
   gap: 8px;
-  font: 600 20px var(--font-display);
+  font: var(--strong) 20px var(--font-display);
 }
 
 .card-meta {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   color: var(--muted);
   font-size: 14px;
 }
@@ -175,7 +188,7 @@
 
 .card-rating {
   font-size: 17px;
-  font-weight: 600;
+  font-weight: var(--strong);
   color: var(--card-colour);
 }
 
@@ -186,7 +199,7 @@
   width: 30px;
   height: 30px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 50%;
   background: none;
   color: var(--muted);
   font-size: 22px;
@@ -201,7 +214,7 @@
 /* ---------- Empty state ---------- */
 
 .empty {
-  padding: 28px;
+  padding: var(--pad);
   color: var(--soft);
 }
 
@@ -274,8 +287,8 @@
 
 .versus-label {
   margin: 0 0 10px;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
@@ -293,7 +306,7 @@
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 20px 36px;
-  padding: 18px 22px;
+  padding: 20px var(--pad);
   margin-bottom: 16px;
   animation: rise-in 0.42s var(--ease-out) both;
 }
@@ -303,7 +316,7 @@
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 8px;
-  font-weight: 600;
+  font-weight: var(--strong);
 }
 
 .chance-name {
@@ -327,7 +340,7 @@
 .chance-pct {
   flex: none;
   font-size: 28px;
-  font-weight: 700;
+  font-weight: var(--strong);
   line-height: 1;
   color: var(--pc);
 }
@@ -355,7 +368,7 @@
 
 .record-wins {
   font-size: 44px;
-  font-weight: 700;
+  font-weight: var(--strong);
   line-height: 1;
   color: var(--pc);
 }
@@ -374,7 +387,7 @@
 .record-surprise {
   margin: 10px 0 0;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--strong);
   color: var(--accent);
 }
 
@@ -386,7 +399,7 @@
 
 .h2h-matches {
   margin-top: 16px;
-  padding: 18px 22px;
+  padding: 20px var(--pad);
   animation: rise-in 0.5s var(--ease-out) both;
 }
 
@@ -414,7 +427,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-weight: 600;
+  font-weight: var(--strong);
 }
 
 .h2h-winner-name {
@@ -463,14 +476,14 @@
   background: var(--sunken);
   color: var(--red-ink);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* ---------- Notable match-ups (src/h2h-surprises.ts) ---------- */
 
 .surprises {
   margin-top: 16px;
-  padding: 18px 22px;
+  padding: 20px var(--pad);
   animation: rise-in 0.55s var(--ease-out) both;
 }
 
@@ -499,7 +512,13 @@
   padding: 0;
 }
 
-.sp-list li + li .sp-row {
+/* The line is on the item, not on the button, so the button can have
+   round corners when it is hovered or chosen. */
+.sp-list li {
+  padding: 2px 0;
+}
+
+.sp-list li + li {
   border-top: 1px solid var(--row-line);
 }
 
@@ -512,7 +531,7 @@
   width: 100%;
   padding: 10px 8px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-s);
   background: none;
   color: inherit;
   font: inherit;
@@ -538,7 +557,7 @@
 
 .sp-rank {
   color: var(--muted);
-  font-weight: 700;
+  font-weight: 600;
   text-align: right;
 }
 
@@ -554,7 +573,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 10px;
-  font-weight: 600;
+  font-weight: var(--strong);
 }
 
 .sp-name {
@@ -566,7 +585,7 @@
 
 .sp-score {
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -621,10 +640,22 @@
   }
 
   .cards.pair .card {
-    flex-direction: column;
+    flex-flow: column nowrap;
     align-items: flex-start;
     gap: 6px;
-    padding: 12px 36px 12px 16px;
+    padding: 12px 36px 12px var(--pad);
+  }
+
+  .cards.pair .card-body {
+    flex: 1 0 auto;
+    max-width: 100%;
+  }
+
+  .cards.pair .details-link {
+    flex: none;
+    align-self: stretch;
+    padding-inline: 6px;
+    font-size: 14px;
   }
 
   .cards.pair .avatar {

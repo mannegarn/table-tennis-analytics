@@ -95,19 +95,47 @@ def test_leaderboard_rows_are_json_safe() -> None:
 
 def test_build_histories_gives_each_player_their_matches() -> None:
     export = _export_module()
-    events = pl.DataFrame({"event_sk": [10], "event_name": ["WTT Star Contender"]})
+    events = pl.DataFrame(
+        {"event_sk": [10], "event_name": ["WTT Star Contender presented by X"]}
+    )
     matches = pl.DataFrame(
         {
             "match_sk": [101],
+            "p1_player_sk": [BIG_SK],
             "round_code": ["R32"],
             "games_won_p1": [3],
             "games_won_p2": [1],
+            "source_system": ["wtt"],
+            "is_team_rubber": [False],
+        }
+    )
+    team_results = pl.DataFrame(
+        {
+            "match_sk": [101],
+            "event_sk": [10],
+            "parent_document_code": ["TEAM-1"],
+            "p1_team_result": ["L"],
+            "p2_team_result": ["W"],
         }
     )
 
+    ratings = _ratings().with_columns(p2_pre_rd=pl.lit(120.44))
     histories = export.build_histories(
-        _ratings(), _players(), events, matches, [BIG_SK, 2]
+        ratings, _players(), events, matches, team_results.clear(), [BIG_SK, 2]
     )
+    in_team = export.build_histories(
+        ratings,
+        _players(),
+        events,
+        matches.with_columns(is_team_rubber=pl.lit(True)),
+        team_results,
+        [BIG_SK, 2],
+    )
+    # Alice won her match, but her team lost. Each player gets their own side.
+    assert [in_team[sk][0]["result"] for sk in (str(BIG_SK), "2")] == ["W", "L"]
+    assert [in_team[sk][0]["team_result"] for sk in (str(BIG_SK), "2")] == ["L", "W"]
+    assert in_team["2"][0]["team_match"] == in_team[str(BIG_SK)][0]["team_match"]
+    assert "team_match" not in histories["2"][0]
 
     assert set(histories) == {str(BIG_SK), "2"}
     (winner_point,) = histories[str(BIG_SK)]
@@ -118,9 +146,12 @@ def test_build_histories_gives_each_player_their_matches() -> None:
     assert winner_point["opponent"] == "Cara SATO"
     assert winner_point["opponent_sk"] == "2"
     assert winner_point["event"] == "WTT Star Contender"
+    assert (winner_point["league"], winner_point["team"]) == ("wtt", False)
     (loser_point,) = histories["2"]
     assert loser_point["result"] == "L"
     assert loser_point["delta"] == -162.3
+    # The higher RD before the match, whichever player had it.
+    assert (winner_point["match_rd"], loser_point["match_rd"]) == (350.0, 350.0)
     json.dumps(histories)
 
 
@@ -202,3 +233,103 @@ def test_write_histories_prunes_stale_files(tmp_path: Path) -> None:
 
     assert not stale.exists()
     assert (history_dir / f"{BIG_SK}.json").exists()
+
+
+def _about_events() -> pl.DataFrame:
+    return pl.DataFrame(
+        {
+            "event_sk": [10, 11, 12],
+            "source_system": ["wtt", "ettu", "wtt"],
+            "event_name": [
+                "WTT Feeder Otocec 2025 presented by\xa0I Feel Slovenia",
+                "2025/26 ETTU Champions League Women",
+                "WTT Contender Nowhere 2025",
+            ],
+            "event_type": ["WTT Feeder", "European Club Competition", "WTT Contender"],
+            "event_tier_name": [
+                "WTT Feeder Series",
+                "ETTU Champions League Women",
+                "WTT Series",
+            ],
+            "start_date": [date(2025, 1, 8), date(2025, 8, 29), date(2025, 2, 1)],
+            "end_date": [date(2025, 1, 12), date(2026, 6, 30), date(2025, 2, 5)],
+            "country": ["Slovenia", None, "China"],
+            "city": ["Otocec", None, "Nowhere"],
+        }
+    )
+
+
+def test_build_about_counts_men_and_women_per_event() -> None:
+    module = _export_module()
+    matches = pl.DataFrame(
+        {
+            "event_sk": [10, 10, 10, 11],
+            "gender_category": ["men", "women", "men", "women"],
+        }
+    )
+
+    about = module.build_about(matches, _about_events(), _ratings())
+
+    json.dumps(about)  # JSON-safe: no date objects left.
+    assert about["latest_match_date"] == "2025-01-10"
+    assert about["rated_players"] == 2
+    # Newest first, and the event with no matches is left out.
+    assert [e["competition"] for e in about["events"]] == ["Champions League", "Feeder"]
+    club, feeder = about["events"]
+    assert (club["men"], club["women"], club["iso"]) == (0, 1, None)
+    assert (feeder["men"], feeder["women"], feeder["iso"]) == (2, 1, "si")
+    assert feeder["name"] == "WTT Feeder Otocec 2025"
+    assert (feeder["start"], feeder["end"]) == ("2025-01-08", "2025-01-12")
+
+
+def test_build_accuracy_follows_the_favourite() -> None:
+    ratings = pl.DataFrame(
+        {
+            # Player 2 is the favourite in the second and third match.
+            "p1_expected_win_prob": [0.75, 0.25, 0.28, 0.999, 0.5, 0.6],
+            "p1_actual_score": [1.0, 0.0, 1.0, 1.0, 1.0, 0.5],
+        }
+    )
+
+    accuracy = _export_module().build_accuracy(ratings)
+
+    json.dumps(accuracy)
+    # Left out: the match with no favourite and the match with no winner.
+    assert (accuracy["matches"], accuracy["left_out"]) == (4, 2)
+    assert accuracy["won"] == 75.0
+    assert accuracy["bands"] == [
+        {"from": 70, "to": 80, "matches": 3, "expected": 74.0, "won": 66.7},
+        {"from": 90, "to": 100, "matches": 1, "expected": 99.9, "won": 100.0},
+    ]
+
+
+def test_accuracy_bands_add_up_in_the_snapshot() -> None:
+    module = _export_module()
+    ratings = pl.read_parquet(module.DATA_DIR / "fct_glicko_match_ratings.parquet")
+    accuracy = module.build_accuracy(ratings)
+    assert [band["from"] for band in accuracy["bands"]] == [50, 60, 70, 80, 90]
+    assert sum(b["matches"] for b in accuracy["bands"]) == accuracy["matches"]
+    assert accuracy["matches"] + accuracy["left_out"] == ratings.height
+
+
+def test_competition_name_uses_plain_names() -> None:
+    name = _export_module().competition_name
+    assert name("wtt", "WTT Grand Smash", "WTT Series") == "Grand Smash"
+    assert name("wtt", "WTTC", None) == "World Championships"
+    assert name("ettu", "x", "ETTU Europe Cup Men") == "Europe Cup"
+    assert name("ttbl", "National League", "1. Bundesliga") == "Bundesliga"
+    assert name("ttbl_damen", "x", "1. Bundesliga Damen") == "Bundesliga"
+    assert name("ttbl", "x", "DTTB-Pokal Herren") == "German Cup"
+    assert name("tleague", "x", "T.League") == "T.League"
+    assert name("pl_superliga", "x", "LOTTO Superliga") == "LOTTO Superliga"
+    assert name("pl_superliga", "x", "Ekstraklasa Kobiet") == "Ekstraklasa"
+
+
+def test_every_host_country_in_the_snapshot_has_a_flag() -> None:
+    module = _export_module()
+    events = pl.read_parquet(module.DATA_DIR / "dim_events.parquet")
+    matches = pl.read_parquet(
+        module.DATA_DIR / "fct_senior_singles_matches.parquet", columns=["event_sk"]
+    )
+    hosts = events.join(matches.unique(), on="event_sk")["country"].drop_nulls()
+    assert set(hosts) - set(module.HOST_ISO2) == set()

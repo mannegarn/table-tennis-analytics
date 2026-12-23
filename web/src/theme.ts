@@ -28,6 +28,29 @@ export function onThemeChange(handler: (theme: Theme) => void): void {
   });
 }
 
+/**
+ * Take over a theme picked in another tab, or while this page was kept in the
+ * background (the Back button, or a page prepared before the click).
+ */
+export function followTheme(): void {
+  const follow = (): void => {
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(STORAGE_KEY);
+    } catch {
+      return; // Storage can be blocked (private mode).
+    }
+    if ((saved === "light" || saved === "dark") && saved !== currentTheme()) setTheme(saved);
+  };
+  window.addEventListener("storage", (event) => {
+    if (event.key === STORAGE_KEY) follow();
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) follow();
+  });
+  document.addEventListener("prerenderingchange", follow);
+}
+
 /** Placeholder photo for a player with no photo, matching the theme. */
 export function placeholderUrl(gender: Gender, theme: Theme = currentTheme()): string {
   return dataUrl(`placeholders/${gender}_${theme}.png`);

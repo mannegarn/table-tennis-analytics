@@ -73,10 +73,18 @@
 }
 
 /* Bouncing ball while data loads. */
+/* Only shows if loading takes a moment, so a fast page does not flash it. */
 .loading {
   display: flex;
   align-items: flex-end;
   gap: 12px;
+  animation: loading-in 0.2s 0.25s backwards;
+}
+
+@keyframes loading-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .bounce-ball {
@@ -123,9 +131,8 @@
   background-color: var(--rubber-black);
   background-image: var(--pimples-dark);
   background-size: 5px 5px;
-  border: 2px solid var(--wood);
+  border: 1px solid color-mix(in srgb, var(--wood) 60%, transparent);
   padding: 4px;
-  border-radius: 12px;
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
@@ -160,8 +167,7 @@
 }
 
 .btn {
-  border: 2px solid var(--wood);
-  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--wood) 60%, transparent);
 }
 
 .btn:hover {
@@ -177,14 +183,14 @@
   --hero-pad: clamp(18px, 4vw, 40px);
   --hero-gap: 72px;
   position: relative;
-  margin: 0 0 26px;
-  padding: 30px var(--hero-pad) 28px;
+  margin: 0 0 24px;
+  padding: 28px var(--hero-pad);
   color: #fff;
   background:
     radial-gradient(ellipse at 30% 0%, rgba(255, 255, 255, 0.09), transparent 60%),
     var(--table-top);
   border: 4px solid var(--table-line);
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   outline: 1px solid var(--line-strong);
   box-shadow: var(--shadow);
 }
@@ -226,17 +232,17 @@
 }
 
 /* The controls sit together on a dark scoreboard on the table, so they read
-   as one group and the table lines pass behind them, not between them. */
+   as one group. It is solid, so the table lines never show through it. */
 .table-hero .controls {
   flex-direction: column;
   /* Rows fill the board and never grow past it, so phone chip rows scroll. */
   flex-wrap: nowrap;
   align-items: stretch;
-  gap: 14px;
-  padding: 14px 16px;
-  background: rgba(8, 6, 12, 0.62);
+  gap: 12px;
+  padding: 16px;
+  background: #150e24;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
+  border-radius: 16px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 
@@ -273,6 +279,8 @@
 }
 
 .table-hero .switch {
+  gap: 8px;
+  font-size: 14px;
   color: rgba(255, 255, 255, 0.9);
 }
 
@@ -340,6 +348,15 @@
      phone this would let it grow past the screen edge. */
   .table-hero .controls {
     justify-self: start;
+  }
+
+  /* Slim enough for each row of buttons to stay on one line. */
+  .table-hero .control-row .seg button {
+    padding-inline: 10px;
+  }
+
+  .table-hero .switch {
+    font-size: 13px;
   }
 }
 

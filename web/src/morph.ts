@@ -8,8 +8,9 @@
 // never seen. Closing runs the same steps backwards, then closes.
 //
 // Speed: while the dialog moves it has the class "is-moving", which turns
-// off its backdrop blur (base.css). Redrawing a blur on every frame is what
-// made the old pop-out stutter on phones. The blur fades in once it lands.
+// off the dialog's own blur (base.css). Redrawing a blur on every frame is
+// what made the old pop-out stutter on phones. It fades in once it lands.
+// The dimmed page behind fades in together with the window, blur and all.
 
 const OPEN_MS = 320;
 // Closing is about 60% of opening: leaving should feel quicker than arriving.
@@ -63,9 +64,14 @@ function radiusOf(origin: Element, rect: DOMRect): number {
 
 /**
  * Wrap a dialog so it opens and closes with the pop-out. content is the
- * dialog's inner box, which fades while the window grows.
+ * dialog's inner box, which fades while the window grows. modal says, at
+ * each opening, whether the dialog blocks the page behind it.
  */
-export function morphDialog(dialog: HTMLDialogElement, content: HTMLElement): MorphDialog {
+export function morphDialog(
+  dialog: HTMLDialogElement,
+  content: HTMLElement,
+  modal: () => boolean = () => true,
+): MorphDialog {
   let origin: Element | null = null;
   let closing = false;
   // Only the animations made here, so CSS animations inside are left alone.
@@ -76,6 +82,13 @@ export function morphDialog(dialog: HTMLDialogElement, content: HTMLElement): Mo
     for (const a of running) a.cancel();
     running = [];
   };
+  const show = (): void => {
+    if (modal()) dialog.showModal();
+    else dialog.show();
+  };
+  /** Fade the dimming behind the dialog. Only modal dialogs have it. */
+  const fadeBackdrop = (frames: Keyframe[], timing: KeyframeAnimationOptions): Animation[] =>
+    dialog.matches(":modal") ? [dialog.animate(frames, { ...timing, pseudoElement: "::backdrop" })] : [];
   const finalRadius = (): string => getComputedStyle(dialog).borderRadius;
 
   function open(from: Element | null): void {
@@ -84,13 +97,13 @@ export function morphDialog(dialog: HTMLDialogElement, content: HTMLElement): Mo
     stopAll();
     if (calm()) {
       dialog.classList.remove(MOVING);
-      dialog.showModal();
+      show();
       opened = Promise.resolve(true);
       return;
     }
-    // Before showModal, so the blur is never drawn at the small start size.
+    // Before show(), so the blur is never drawn at the small start size.
     dialog.classList.add(MOVING);
-    dialog.showModal();
+    show();
 
     const to = dialog.getBoundingClientRect();
     const start = from?.getBoundingClientRect();
@@ -108,7 +121,7 @@ export function morphDialog(dialog: HTMLDialogElement, content: HTMLElement): Mo
     running = [
       grow,
       content.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], timing),
-      dialog.animate([{ opacity: 0 }, { opacity: 1 }], { duration: OPEN_MS * 0.7, pseudoElement: "::backdrop" }),
+      ...fadeBackdrop([{ opacity: 0 }, { opacity: 1 }], { duration: OPEN_MS, easing: "ease-out" }),
     ];
     opened = grow.finished.then(
       () => {
@@ -146,7 +159,7 @@ export function morphDialog(dialog: HTMLDialogElement, content: HTMLElement): Mo
     running = [
       shrink,
       content.animate([{ opacity: 1 }, { opacity: 0, offset: 0.5 }, { opacity: 0 }], timing),
-      dialog.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, pseudoElement: "::backdrop" }),
+      ...fadeBackdrop([{ opacity: 1 }, { opacity: 0 }], timing),
     ];
     shrink.finished
       .catch(() => undefined) // Cancelled by a new open(): nothing to do.
@@ -162,6 +175,12 @@ export function morphDialog(dialog: HTMLDialogElement, content: HTMLElement): Mo
   dialog.addEventListener("cancel", (event) => {
     event.preventDefault();
     close();
+  });
+
+  // Browsers send "cancel" only to modal dialogs, so a non-modal one listens
+  // for Esc itself, while the focus is inside it.
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !dialog.matches(":modal")) close();
   });
 
   return { open, close, settled: () => opened };

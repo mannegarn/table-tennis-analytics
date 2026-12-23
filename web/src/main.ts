@@ -17,16 +17,19 @@ import {
   type SortDir,
   type SortKey,
 } from "./board-view";
-import { h2hUrl, loadLeaderboard } from "./data";
+import { loadLeaderboard, loadRecent, playerUrl } from "./data";
 import { el } from "./dom";
 import { createFilterSheet, filterOptions } from "./filter-sheet";
 import { createPlayerPopup, type PopupPlayer } from "./player-popup";
+import { preloadOnHover } from "./preload";
 import { viewFromQuery, viewToQuery } from "./view-url";
 import { forgetImagesIn, renderInChunks } from "./lazy";
-import { avatar, flag, formatDate, formatRating, keepPlaceholdersInTheme, styleBadge } from "./player-ui";
+import { savedPlace } from "./place";
+import { avatar, flag, formatDate, formatRatingWhole, keepPlaceholdersInTheme, styleBadge } from "./player-ui";
 import { errorNotice, loadingMessage, mountShell } from "./shell";
 import { slidingPill } from "./sliding-pill";
-import type { Gender, GenderBoard, LeaderboardData } from "./types";
+import { recentStrip } from "./recent-view";
+import type { Gender, GenderBoard, LeaderboardData, RecentData } from "./types";
 
 const LIMITS: Limit[] = [10, 20, 50, 100, "all"];
 const CHUNK_SIZE = 50; // Rows added per scroll step when showing "All".
@@ -89,7 +92,7 @@ function isRatingOrder(): boolean {
 // ---------- One player row ----------
 
 function trendBadge(trend: number, trendDays: number): HTMLElement {
-  const rounded = Math.round(trend * 10) / 10;
+  const rounded = Math.sign(trend) * Math.round(Math.abs(trend));
   const title = `Change in the last ${trendDays} days`;
   if (rounded === 0) {
     return el("span", { className: "trend flat", text: "±0", attrs: { title } });
@@ -97,7 +100,7 @@ function trendBadge(trend: number, trendDays: number): HTMLElement {
   const up = rounded > 0;
   return el("span", {
     className: `trend ${up ? "up" : "down"}`,
-    text: `${up ? "▲" : "▼"} ${formatRating(Math.abs(rounded))}`,
+    text: `${up ? "▲" : "▼"} ${formatRatingWhole(Math.abs(rounded))}`,
     attrs: { title },
   });
 }
@@ -107,7 +110,7 @@ let openPlayer: (entry: PopupPlayer, origin: Element | null) => void = () => {};
 
 /**
  * A tap anywhere on the row opens the pop-up. The name stays a real link to
- * the head to head page, so Ctrl+click or a middle click still opens that in a new tab.
+ * the player's own page, so Ctrl+click or a middle click opens that in a new tab.
  */
 function openOnTap(row: HTMLLIElement, entry: PopupPlayer): void {
   row.addEventListener("click", (event) => {
@@ -149,19 +152,20 @@ function playerRow(
         el("a", {
           text: player.name,
           attrs: {
-            href: h2hUrl(player.player_sk),
-            title: `Open ${player.name}'s rating history`,
+            href: playerUrl(player.player_sk),
+            title: `Open ${player.name}`,
             "aria-haspopup": "dialog",
           },
         }),
-        styleBadge(player),
+        // Nearly everyone attacks, so in a list only defenders get an icon.
+        player.style.toLowerCase() === "defender" ? styleBadge(player) : null,
       ]),
       el("div", { className: "meta" }, [
         el("span", { className: "org", text: player.org ?? player.country, attrs: { title: player.country } }),
         player.age === null ? null : el("span", { className: "age", text: `Age ${player.age}` }),
         el("span", {
           className: "peak",
-          text: `Peak ${formatRating(player.peak_rating)}${player.peak_date ? ` (${formatDate(player.peak_date)})` : ""}`,
+          text: `Peak ${formatRatingWhole(player.peak_rating)}${player.peak_date ? ` (${formatDate(player.peak_date)})` : ""}`,
           attrs: { title: "Highest rating the player has reached" },
         }),
       ]),
@@ -183,7 +187,7 @@ function playerRow(
       ),
     ]),
     el("div", { className: "score" }, [
-      el("div", { className: "rating num", text: formatRating(player.rating) }),
+      el("div", { className: "rating num", text: formatRatingWhole(player.rating) }),
       el("div", { className: "sub" }, [
         el("span", {
           className: "rd",
@@ -194,6 +198,7 @@ function playerRow(
       ]),
     ]),
   ]);
+  preloadOnHover(row, player.player_sk);
   openOnTap(row, { player: { ...player, gender }, ratingRank, rankPool: poolText });
   return row;
 }
@@ -222,8 +227,8 @@ function createBoard(gender: Gender, data: GenderBoard): { section: HTMLElement;
   return { section, board: { gender, data, list, count, stopScrolling: () => {} } };
 }
 
-/** Draw one board; returns how many players pass the filters. */
-function drawBoard(board: Board, trendDays: number): number {
+/** Draw one board, with at least firstChunk rows; returns how many players pass the filters. */
+function drawBoard(board: Board, trendDays: number, firstChunk = 0): number {
   board.stopScrolling();
   forgetImagesIn(board.list);
   board.list.replaceChildren();
@@ -250,6 +255,7 @@ function drawBoard(board: Board, trendDays: number): number {
     list: board.list,
     items: shown,
     chunkSize: state.limit === "all" ? CHUNK_SIZE : shown.length || 1,
+    firstChunk,
     renderItem: (item, index) => playerRow(item, index + 1, board.gender, trendDays),
   });
   return poolSize;
@@ -328,6 +334,13 @@ const SHOWS: { key: BoardShow; label: string }[] = [
   { key: "women", label: "Women" },
 ];
 
+/** Scrolled down into a list: go back to the top of the boards. */
+function backToBoardsTop(boards: HTMLElement, behavior: ScrollBehavior): void {
+  const barHeight = document.querySelector(".topbar")?.getBoundingClientRect().height ?? 0;
+  const boardsTop = boards.getBoundingClientRect().top + window.scrollY - barHeight - 12;
+  if (window.scrollY > boardsTop) window.scrollTo({ top: boardsTop, behavior });
+}
+
 /**
  * Both / Men / Women, in the top bar so it is always in reach. Picking one
  * board hides the other and jumps back to the top of the list.
@@ -346,10 +359,7 @@ function showControl(boards: HTMLElement, onChange: () => void): HTMLElement {
       state.show = key;
       for (const b of buttons) b.setAttribute("aria-pressed", String(b === button));
       apply();
-      // Scrolled down into a list: go back to the top of the boards.
-      const barHeight = document.querySelector(".topbar")?.getBoundingClientRect().height ?? 0;
-      const boardsTop = boards.getBoundingClientRect().top + window.scrollY - barHeight - 12;
-      if (window.scrollY > boardsTop) window.scrollTo({ top: boardsTop, behavior: "smooth" });
+      backToBoardsTop(boards, "smooth");
       onChange();
     });
     return button;
@@ -376,7 +386,7 @@ function filterButton(onOpen: (button: HTMLButtonElement) => void): {
   const icon = el("span", { className: "filter-icon" });
   icon.innerHTML = FILTER_SVG;
   const badge = el("span", { className: "filter-badge" });
-  const button = el("button", { className: "filter-btn", attrs: { type: "button", "aria-haspopup": "dialog" } }, [
+  const button = el("button", { className: "filter-btn", attrs: { type: "button", "aria-haspopup": "dialog", "aria-expanded": "false" } }, [
     icon,
     el("span", { text: "Filters" }),
     badge,
@@ -428,13 +438,15 @@ function detailsControl(boards: HTMLElement): HTMLElement {
 
 // ---------- Page ----------
 
+/** "20 December 2026". Dates have no time, so UTC keeps the day right everywhere. */
+const longDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
+
 function snapshotText(data: LeaderboardData, minMatches: number): string {
-  const built = data.snapshot.marts_built_at_utc ?? data.snapshot.exported_at_utc;
+  const latest = [data.men.latest_match_date, data.women.latest_match_date].filter((d) => d !== null).sort().at(-1);
   const eligibility =
     minMatches <= 1 ? "All rated players." : `Players with at least ${minMatches} rated matches.`;
-  const parts = [`Senior singles. ${eligibility}`];
-  if (built) parts.push(`Data built ${built}.`);
-  return parts.join(" ");
+  const upTo = latest ? ` up to ${longDate.format(new Date(latest))}` : "";
+  return `Glicko-2 ratings from senior singles matches${upTo}. ${eligibility}`;
 }
 
 /** Keep the view in the address bar, so it can be shared. */
@@ -444,26 +456,46 @@ function saveViewInUrl(): void {
   history.replaceState(history.state, "", query ? `?${query}` : location.pathname);
 }
 
-function renderPage(app: HTMLElement, bar: HTMLElement, data: LeaderboardData): void {
+function renderPage(app: HTMLElement, bar: HTMLElement, data: LeaderboardData, recent: RecentData | null): void {
   const men = createBoard("men", data.men);
   const women = createBoard("women", data.women);
   const boards = [men.board, women.board];
 
-  const sheet = createFilterSheet(filterOptions([...data.men.players, ...data.women.players]), state.filters, () =>
-    redraw(),
+  // Dragging a slider fires many changes: draw the boards once per frame.
+  let redrawQueued = false;
+  const filtersChanged = (): void => {
+    if (redrawQueued) return;
+    redrawQueued = true;
+    requestAnimationFrame(() => {
+      redrawQueued = false;
+      redraw();
+      // The panel stays open while you scroll, so show the new list from its start.
+      backToBoardsTop(boardsBox, "instant");
+    });
+  };
+  const sheet = createFilterSheet(
+    filterOptions([...data.men.players, ...data.women.players]),
+    state.filters,
+    filtersChanged,
   );
-  const filters = filterButton((button) => sheet.open(button));
+  const filters = filterButton((button) => sheet.toggle(button));
   const popup = createPlayerPopup(data.trend_days);
   openPlayer = popup.open;
   const boardsBox = el("div", { className: "boards" }, [men.section, women.section]);
   const lead = el("p", { className: "lead" });
+
+  // Back on this page: as many rows as before, so the old place is there again.
+  let rowsBefore = savedPlace()?.rows ?? [];
 
   function redraw(): void {
     // Rows show the number they are sorted by in bold, and keep it even with
     // Details off (home.css).
     boardsBox.dataset.sort = state.sort;
     lead.textContent = snapshotText(data, state.filters.minMatches);
-    const [menCount = 0, womenCount = 0] = boards.map((board) => drawBoard(board, data.trend_days));
+    const [menCount = 0, womenCount = 0] = boards.map((board, i) =>
+      drawBoard(board, data.trend_days, rowsBefore[i]),
+    );
+    rowsBefore = [];
     filters.update();
     const people = (n: number, one: string, many: string): string =>
       n === 0 ? `no ${many}` : `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
@@ -478,7 +510,7 @@ function renderPage(app: HTMLElement, bar: HTMLElement, data: LeaderboardData): 
   app.replaceChildren(
     // The table-hero wrapper draws the header as a table (tt-theme.css part 3).
     el("section", { className: "table-hero" }, [
-      el("h1", { text: "Glicko-2 ratings" }),
+      el("h1", { text: "Table tennis player ratings" }),
       lead,
       el("div", { className: "controls" }, [
         limitControl(redraw),
@@ -489,6 +521,7 @@ function renderPage(app: HTMLElement, bar: HTMLElement, data: LeaderboardData): 
         ]),
       ]),
     ]),
+    ...(recent ? [recentStrip(recent)] : []),
     boardsBox,
   );
   redraw();
@@ -504,7 +537,10 @@ function start(): void {
     if (!app) return;
     app.replaceChildren(loadingMessage("Loading ratings…"));
     try {
-      renderPage(app, bar, await loadLeaderboard());
+      // Both at once, so the strip never pushes the boards down later. The
+      // page also works without it.
+      const [data, recent] = await Promise.all([loadLeaderboard(), loadRecent().catch(() => null)]);
+      renderPage(app, bar, data, recent);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       app.replaceChildren(errorNotice(message, () => void load()));

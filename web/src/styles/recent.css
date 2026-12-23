@@ -1,0 +1,125 @@
+/* The "Last 30 days" page (src/recent-view.ts). Panels, lists and the header
+   tiles come from player.css. The strip on the Ratings page is in home.css. */
+
+.recent-part {
+  /* Jump links stop below the sticky top bar. */
+  scroll-margin-top: calc(var(--bar-h, var(--topbar-h)) + 16px);
+}
+
+/* Three short numbers fit side by side, also on a phone. */
+.recent-page .table-hero .controls.pl-score {
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+}
+
+/* ---------- Titles: event, men's winner, women's winner ---------- */
+
+.title-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.title-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px 28px;
+  padding: 14px 0;
+}
+
+.title-list li + li {
+  border-top: 1px solid var(--row-line);
+}
+
+.title-event {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 0 14px;
+  align-content: start;
+}
+
+.title-event .flag {
+  width: 28px;
+  height: 21px;
+  margin-top: 3px;
+}
+
+.title-event b {
+  font-weight: var(--strong);
+}
+
+.title-event small {
+  grid-column: 2;
+}
+
+.title-event small,
+.title-winner small,
+.title-gender,
+.recent-who small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.title-winner {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+}
+
+.title-winner a {
+  max-width: 100%;
+  color: var(--ink);
+  font-weight: var(--strong);
+  text-decoration: none;
+}
+
+.title-winner a:hover {
+  text-decoration: underline;
+}
+
+/* ---------- Rises and upsets ---------- */
+
+.rival-list a.recent-row {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 0 14px;
+  align-items: center;
+}
+
+.recent-row .avatar {
+  width: 44px;
+  height: 44px;
+}
+
+.recent-who {
+  display: grid;
+  min-width: 0;
+}
+
+.recent-who .pl-name {
+  font-weight: var(--strong);
+}
+
+.recent-beat {
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.recent-row strong.is-rise {
+  color: var(--good);
+}
+
+@media (max-width: 860px) {
+  .title-list li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .title-event {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 520px) {
+  .title-list li {
+    gap: 8px 16px;
+  }
+}

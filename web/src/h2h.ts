@@ -7,13 +7,14 @@ import "./styles/h2h.css";
 import "./styles/tt-theme.css";
 
 import type { RatingChart } from "./chart";
-import { allPlayers, h2hUrl, loadHistory, loadLeaderboard, loadSurprises } from "./data";
+import { allPlayers, h2hUrl, loadHistory, loadLeaderboard, loadSurprises, playerUrl } from "./data";
 import { el } from "./dom";
 import { headToHead } from "./h2h-record";
 import { surprisePanel, type SurprisePanel } from "./h2h-surprises";
 import { matchesPanel, versusPanel } from "./h2h-view";
 import {
   avatar,
+  detailsLink,
   flag,
   formatDate,
   formatRating,
@@ -88,6 +89,7 @@ function playerCard(page: Page, player: PlayerEntry, index: number): HTMLElement
         }),
       ]),
     ]),
+    detailsLink(player.name, playerUrl(player.player_sk)),
     remove,
   ]);
 }
@@ -307,6 +309,8 @@ function start(): void {
   async function load(): Promise<void> {
     if (!app) return;
     app.replaceChildren(loadingMessage("Loading players…"));
+    // The largest download. Started now, it arrives together with the data.
+    if (new URLSearchParams(location.search).has("player")) import("./chart").catch(() => undefined);
     try {
       // Load leaderboard first so surprises.json and history/<sk>.json share
       // the same ?v=<exported_at_utc> cache key.

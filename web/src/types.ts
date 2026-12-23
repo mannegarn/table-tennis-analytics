@@ -62,8 +62,18 @@ export interface HistoryPoint {
   opponent_org: string | null;
   opponent_sk: string;
   event: string;
+  /** Source ID, e.g. "wtt". Names are in src/leagues.ts. */
+  league: string;
+  /** A singles match inside a team match, e.g. in the Bundesliga. */
+  team: boolean;
   round: string | null;
   expected_win: number | null;
+  /** The higher of the two players' RDs before this match. */
+  match_rd: number | null;
+  /** Only on a singles match inside a team match. The same number for all singles of one team match. */
+  team_match?: number;
+  /** Did this player's team win that team match? D is a draw, null is not known. */
+  team_result?: "W" | "L" | "D" | null;
 }
 
 export interface HistoryFile {
@@ -100,6 +110,108 @@ export interface SurprisesData {
   min_meetings: number;
   men: SurpriseRow[];
   women: SurpriseRow[];
+}
+
+/** One event with senior singles matches (about.json). */
+export interface AboutEvent {
+  name: string;
+  /** Source ID, e.g. "wtt" or "ttbl". Names and flags are in src/leagues.ts. */
+  league: string;
+  /** e.g. "Grand Smash" or "Champions League". */
+  competition: string;
+  /** ISO dates. A league season runs to its planned end, which can be in the future. */
+  start: string;
+  end: string;
+  city: string | null;
+  country: string | null;
+  /** flagcdn code of the host country, e.g. "de". */
+  iso: string | null;
+  /** Senior singles matches. */
+  men: number;
+  women: number;
+}
+
+/** Matches grouped by the favourite's win chance, e.g. from 70 to 80%. */
+export interface AccuracyBand {
+  from: number;
+  to: number;
+  matches: number;
+  /** Average win chance of the favourites, in %. */
+  expected: number;
+  /** How often they won, in %. */
+  won: number;
+}
+
+export interface Accuracy {
+  matches: number;
+  expected: number;
+  won: number;
+  /** Matches with no favourite or no winner. */
+  left_out: number;
+  bands: AccuracyBand[];
+}
+
+export interface AboutData {
+  latest_match_date: string | null;
+  rated_players: number;
+  accuracy: Accuracy;
+  /** Newest first. */
+  events: AboutEvent[];
+}
+
+/** Just enough of a player for a name, flag and photo. */
+export type RecentPlayer = Pick<Player, "player_sk" | "name" | "flag_url" | "photo_url">;
+
+export interface RecentRise {
+  player: RecentPlayer;
+  before: number;
+  after: number;
+  rise: number;
+  matches: number;
+}
+
+export interface RecentUpset {
+  winner: RecentPlayer;
+  loser: RecentPlayer;
+  /** The winner's chance before the match, 0 to 1. */
+  chance: number;
+  /** Winner's sets first, e.g. "3-1". */
+  score: string | null;
+  date: string;
+  event: string;
+}
+
+interface RecentFinal {
+  winner: RecentPlayer;
+  loser: RecentPlayer;
+  /** null after a walkover or an injury. */
+  score: string | null;
+}
+
+export interface RecentTitle {
+  event: string;
+  start: string;
+  end: string;
+  city: string | null;
+  /** flagcdn code of the host country. */
+  iso: string | null;
+  men: RecentFinal | null;
+  women: RecentFinal | null;
+}
+
+/** The last 30 days (recent.json). */
+export interface RecentData {
+  from: string;
+  to: string;
+  days: number;
+  max_rd: number;
+  min_rise_matches: number;
+  matches: number;
+  players: number;
+  men: { rises: RecentRise[]; upsets: RecentUpset[] };
+  women: { rises: RecentRise[]; upsets: RecentUpset[] };
+  /** Newest event first. */
+  titles: RecentTitle[];
 }
 
 export interface LeaderboardData {

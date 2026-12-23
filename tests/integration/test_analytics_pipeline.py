@@ -175,6 +175,20 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
     )
     db_connection.execute(
         """
+        CREATE TABLE marts.fct_team_rubber_results (
+            match_sk bigint PRIMARY KEY,
+            event_sk bigint NOT NULL,
+            source_system text NOT NULL,
+            parent_document_code text NOT NULL,
+            p1_team_result text,
+            p2_team_result text
+        );
+        INSERT INTO marts.fct_team_rubber_results VALUES
+            (1001, 10, 'wtt', 'TEAM-1', 'W', 'L');
+        """
+    )
+    db_connection.execute(
+        """
         CREATE TABLE marts.mart_metadata (
             built_at_utc timestamptz NOT NULL
         );

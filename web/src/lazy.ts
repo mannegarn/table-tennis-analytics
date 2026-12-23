@@ -75,6 +75,8 @@ interface ChunkOptions<T> {
   list: HTMLElement;
   items: readonly T[];
   chunkSize: number;
+  /** Rows to draw at once, if more than a chunk. */
+  firstChunk?: number;
   renderItem: (item: T, index: number) => HTMLElement;
 }
 
@@ -86,13 +88,14 @@ export function renderInChunks<T>({
   list,
   items,
   chunkSize,
+  firstChunk = 0,
   renderItem,
 }: ChunkOptions<T>): () => void {
   let shown = 0;
 
-  const appendChunk = (): void => {
+  const appendChunk = (size = chunkSize): void => {
     const fragment = document.createDocumentFragment();
-    const end = Math.min(shown + chunkSize, items.length);
+    const end = Math.min(shown + size, items.length);
     for (let i = shown; i < end; i++) {
       const item = items[i];
       if (item !== undefined) fragment.append(renderItem(item, i));
@@ -101,7 +104,7 @@ export function renderInChunks<T>({
     list.append(fragment);
   };
 
-  appendChunk();
+  appendChunk(Math.max(chunkSize, firstChunk));
   if (shown >= items.length || !("IntersectionObserver" in window)) {
     return () => {};
   }

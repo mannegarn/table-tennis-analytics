@@ -7,20 +7,20 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 16px;
+  gap: 10px 12px;
 }
 
 .filter-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 14px 6px 11px;
+  gap: 8px;
+  padding: 7px 16px 7px 12px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--strong);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
@@ -48,13 +48,13 @@
   background: var(--red);
   color: #fff;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* ---------- The sheet ---------- */
 
-/* No page scrolling behind the open sheet. */
-html:has(.filter-sheet[open]) {
+/* No page scrolling behind the phone sheet, which covers the page. */
+html:has(.filter-sheet:modal) {
   overflow: hidden;
 }
 
@@ -73,7 +73,7 @@ html:has(.filter-sheet[open]) {
   border-left: 1px solid var(--glass-border);
   overflow: hidden;
   color: var(--ink);
-  background: var(--glass-strong);
+  background: var(--filter-glass);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
   box-shadow: -18px 0 50px rgba(0, 0, 0, 0.3);
@@ -89,6 +89,15 @@ html:has(.filter-sheet[open]) {
   background: rgba(8, 6, 12, 0.25);
 }
 
+/* Computer and tablet: floats over the page, under the top bar. The page
+   behind it does not move or make room, and still scrolls and takes clicks. */
+.filter-sheet:not(:modal) {
+  top: var(--bar-h, var(--topbar-h));
+  z-index: 5; /* Over the sticky board headers, under the top bar. */
+  width: 340px;
+  height: auto;
+}
+
 /* Header and footer stay put; the middle scrolls. */
 .sheet-inner {
   display: flex;
@@ -101,7 +110,7 @@ html:has(.filter-sheet[open]) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 20px 10px 24px;
+  padding: 18px var(--pad) 10px;
 }
 
 .sheet-head h2 {
@@ -127,7 +136,7 @@ html:has(.filter-sheet[open]) {
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px 24px 20px;
+  padding: 4px var(--pad) 20px;
 }
 
 .f-group {
@@ -142,23 +151,23 @@ html:has(.filter-sheet[open]) {
 .f-group h3 {
   display: inline-block;
   margin: 0 0 12px;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--soft); /* Not muted: the page shows through the panel. */
 }
 
 /* Current value next to the group title, e.g. "18 to 25 years". */
 .f-value {
   float: right;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--strong);
   color: var(--soft);
 }
 
 .sheet-foot {
-  padding: 14px 24px calc(18px + env(safe-area-inset-bottom));
+  padding: 16px var(--pad) calc(16px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--row-line);
   background: color-mix(in srgb, var(--surface) 40%, transparent);
 }
@@ -179,7 +188,7 @@ html:has(.filter-sheet[open]) {
   flex: 1;
   padding: 11px 16px;
   border-radius: 999px;
-  font-weight: 600;
+  font-weight: var(--strong);
 }
 
 .sheet-clear {
@@ -209,8 +218,8 @@ html:has(.filter-sheet[open]) {
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 14px;
+  gap: 8px;
+  padding: 8px 14px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: color-mix(in srgb, var(--surface) 60%, transparent);
@@ -236,7 +245,7 @@ html:has(.filter-sheet[open]) {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--strong);
 }
 
 /* ---------- Sliders ---------- */
@@ -338,9 +347,9 @@ html:has(.filter-sheet[open]) {
 .f-search {
   width: 100%;
   margin: 0 0 8px;
-  padding: 9px 14px;
+  padding: 10px 14px;
   border: 1px solid var(--line-strong);
-  border-radius: 12px;
+  border-radius: var(--radius-m);
   background: color-mix(in srgb, var(--surface) 70%, transparent);
   color: var(--ink);
   font: inherit;
@@ -352,15 +361,15 @@ html:has(.filter-sheet[open]) {
   max-height: 260px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-radius: 12px;
+  border-radius: var(--radius-m);
 }
 
 .org-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 8px;
-  border-radius: 8px;
+  padding: 8px;
+  border-radius: var(--radius-s);
   cursor: pointer;
 }
 
@@ -384,7 +393,7 @@ html:has(.filter-sheet[open]) {
 }
 
 .org-count {
-  color: var(--muted);
+  color: var(--soft);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -392,7 +401,7 @@ html:has(.filter-sheet[open]) {
 /* ---------- Empty board ---------- */
 
 .no-rows {
-  padding: 28px 22px;
+  padding: 28px var(--pad);
   color: var(--muted);
   text-align: center;
 }
@@ -407,7 +416,7 @@ html:has(.filter-sheet[open]) {
     max-height: 88dvh;
     border-left: 0;
     border-top: 1px solid var(--glass-border);
-    border-radius: 24px 24px 0 0;
+    border-radius: var(--radius-l) var(--radius-l) 0 0;
     box-shadow:
       inset 0 1px 0 var(--glass-edge),
       0 -18px 50px rgba(0, 0, 0, 0.3);

@@ -1,0 +1,235 @@
+// Adds up, lists and searches the events in about.json for the About page.
+// Pure functions with no page code, so they can be tested (events-view.test.ts).
+
+import { leagueOf, type League } from "./leagues";
+import type { AboutEvent } from "./types";
+
+/** One line of the table: a league, or one competition inside it. */
+export interface Coverage {
+  /** "2021 to 2026", or "2021/22 to 2026/27" for a league. */
+  covers: string;
+  /** "men from 2022/23" when men and women do not start together, else null. */
+  laterStart: string | null;
+  seasons: number;
+  events: number;
+  men: number;
+  women: number;
+  total: number;
+}
+
+export interface LeagueCoverage extends Coverage {
+  league: League;
+  /** Most matches first. */
+  competitions: (Coverage & { name: string })[];
+}
+
+/** The season a date falls in, e.g. "2021/22". A season starts in July. */
+export function seasonOf(date: string): string {
+  const year = Number(date.slice(0, 4));
+  const first = Number(date.slice(5, 7)) >= 7 ? year : year - 1;
+  return `${first}/${String((first + 1) % 100).padStart(2, "0")}`;
+}
+
+function coverageOf(events: readonly AboutEvent[], league: League): Coverage {
+  const period = (e: AboutEvent): string => (league.seasons.length > 0 ? seasonOf(e.start) : e.start.slice(0, 4));
+  const first = (list: readonly AboutEvent[]): string | undefined => list.map(period).sort()[0];
+  /** Men's and women's Bundesliga 2025/26 are two events in the data, but one season. */
+  const count = (list: readonly AboutEvent[]): number =>
+    league.gendersApart ? new Set(list.map((e) => `${e.competition} ${seasonOf(e.start)}`)).size : list.length;
+
+  const periods = events.map(period).sort();
+  const from = periods[0] ?? "";
+  const to = periods.at(-1) ?? "";
+  const men = first(events.filter((e) => e.men > 0));
+  const women = first(events.filter((e) => e.women > 0));
+  let laterStart: string | null = null;
+  if (men && women && men !== women) laterStart = men > women ? `men from ${men}` : `women from ${women}`;
+
+  const menMatches = events.reduce((sum, e) => sum + e.men, 0);
+  const womenMatches = events.reduce((sum, e) => sum + e.women, 0);
+  return {
+    covers: from === to ? from : `${from} to ${to}`,
+    laterStart,
+    seasons: count(events.filter((e) => league.seasons.includes(e.competition))),
+    events: count(events.filter((e) => !league.seasons.includes(e.competition))),
+    men: menMatches,
+    women: womenMatches,
+    total: menMatches + womenMatches,
+  };
+}
+
+function groupBy<K>(events: readonly AboutEvent[], key: (e: AboutEvent) => K): Map<K, AboutEvent[]> {
+  const groups = new Map<K, AboutEvent[]>();
+  for (const e of events) {
+    const group = groups.get(key(e));
+    if (group) group.push(e);
+    else groups.set(key(e), [e]);
+  }
+  return groups;
+}
+
+/** One entry per league, most matches first. */
+export function leagueCoverage(events: readonly AboutEvent[]): LeagueCoverage[] {
+  return [...groupBy(events, (e) => leagueOf(e.league).name).values()]
+    .flatMap((group) => {
+      const league = leagueOf(group[0]?.league ?? "");
+      const competitions = [...groupBy(group, (e) => e.competition)]
+        .map(([name, list]) => ({ name, ...coverageOf(list, league) }))
+        .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+      return [{ league, competitions, ...coverageOf(group, league) }];
+    })
+    .sort((a, b) => b.total - a.total);
+}
+
+/** "250 events", "6 seasons" or "6 seasons, 6 events". */
+export function countText(c: Coverage): string {
+  const part = (n: number, word: string): string[] => (n === 0 ? [] : [`${n} ${word}${n === 1 ? "" : "s"}`]);
+  return [...part(c.seasons, "season"), ...part(c.events, "event")].join(", ");
+}
+
+const dateFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** "20 Dec 2026" */
+export function formatDay(date: string): string {
+  return dateFormat.format(new Date(date));
+}
+
+/** "13–17 May 2024", or "28 Aug 2022 – 9 Jul 2023". */
+export function formatDates(start: string, end: string): string {
+  return dateFormat.formatRange(new Date(start), new Date(end));
+}
+
+// ---------- The searchable list ----------
+
+export type ListingType = "event" | "season";
+
+/** One line of the list. Men's and women's Bundesliga of one year are one line. */
+export interface Listing {
+  type: ListingType;
+  name: string;
+  league: string;
+  competition: string;
+  start: string;
+  end: string;
+  place: string;
+  /** flagcdn code of the host country, or else of the league. */
+  flag: string | null;
+  men: number;
+  women: number;
+  /** Everything the search looks through, in plain letters. */
+  searchText: string;
+}
+
+/** Lower case without accents, so "dusseldorf" finds "Düsseldorf". */
+function plain(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase();
+}
+
+/** Every event and league season, newest first. */
+export function listEvents(events: readonly AboutEvent[]): Listing[] {
+  let single = 0;
+  const groups = groupBy(events, (e) => {
+    const league = leagueOf(e.league);
+    // Everything else stands alone, so it gets a key of its own.
+    return league.gendersApart ? `${league.name} ${e.competition} ${seasonOf(e.start)}` : `#${single++}`;
+  });
+  return [...groups.values()]
+    .flatMap((group): Listing[] => {
+      const [e] = group;
+      if (!e) return [];
+      const league = leagueOf(e.league);
+      const type = league.seasons.includes(e.competition) ? "season" : "event";
+      const oneGender = league.gendersApart && group.every((g) => g.men === 0 || g.women === 0);
+      const name = type === "season" || oneGender ? `${e.competition} ${seasonOf(e.start)}` : e.name;
+      const start = group.map((g) => g.start).sort()[0] ?? e.start;
+      const end = group.map((g) => g.end).sort().at(-1) ?? e.end;
+      const place = [e.city, e.country].filter(Boolean).join(", ");
+      // A text that names several leagues would make a search for one find them all.
+      const about = league.seasons.length > 1 ? "" : league.about;
+      const words = [name, ...group.map((g) => g.name), e.competition, league.name, about, place];
+      return [
+        {
+          type,
+          name,
+          league: league.name,
+          competition: e.competition,
+          start,
+          end,
+          place,
+          flag: e.iso ?? league.flag,
+          men: group.reduce((sum, g) => sum + g.men, 0),
+          women: group.reduce((sum, g) => sum + g.women, 0),
+          searchText: plain([...words, start.slice(0, 4), end.slice(0, 4)].join(" ")),
+        },
+      ];
+    })
+    .sort((a, b) => b.start.localeCompare(a.start) || a.name.localeCompare(b.name));
+}
+
+/** The first and the latest finished event. League seasons do not count. */
+export function firstAndLatest(list: readonly Listing[], latestMatch: string | null): [Listing, Listing] | null {
+  const done = list
+    .filter((l) => l.type === "event" && (latestMatch === null || l.end <= latestMatch))
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const first = done[0];
+  const latest = done.at(-1);
+  return first && latest ? [first, latest] : null;
+}
+
+export interface ListView {
+  query: string;
+  type: ListingType | null;
+  league: string | null;
+  /** Only used together with a league. */
+  competition: string | null;
+  /** Oldest on top. Normally the newest is. */
+  firstToLast: boolean;
+}
+
+/** Lines that match every word of the search and all the choices. The list comes in newest first. */
+export function filterList(list: readonly Listing[], view: ListView): Listing[] {
+  const words = plain(view.query).split(/\s+/).filter(Boolean);
+  const found = list.filter(
+    (l) =>
+      (view.type === null || l.type === view.type) &&
+      (view.league === null || l.league === view.league) &&
+      (view.competition === null || l.competition === view.competition) &&
+      words.every((w) => l.searchText.includes(w)),
+  );
+  return view.firstToLast ? found.reverse() : found;
+}
+
+/** The view from the address bar. Values that are not in the data are dropped. */
+export function viewFromQuery(search: string, list: readonly Listing[]): ListView {
+  const params = new URLSearchParams(search);
+  const type = params.get("type");
+  const league = params.get("league");
+  const competition = params.get("in");
+  const inLeague = list.filter((l) => l.league === league);
+  return {
+    query: params.get("q") ?? "",
+    type: type === "event" || type === "season" ? type : null,
+    league: inLeague.length > 0 ? league : null,
+    competition: inLeague.some((l) => l.competition === competition) ? competition : null,
+    firstToLast: params.get("order") === "first",
+  };
+}
+
+/** The view as a query string without "?", empty for the default view. */
+export function viewToQuery(view: ListView): string {
+  const params = new URLSearchParams();
+  if (view.query.trim()) params.set("q", view.query.trim());
+  if (view.type) params.set("type", view.type);
+  if (view.league) params.set("league", view.league);
+  if (view.league && view.competition) params.set("in", view.competition);
+  if (view.firstToLast) params.set("order", "first");
+  return params.toString();
+}

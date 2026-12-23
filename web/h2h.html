@@ -4,9 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PingPongStats · Head to head</title>
+    <meta name="description" content="Compare two table tennis players: win chance, record against each other and rating after every match." />
+    <meta name="theme-color" content="#160f22" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <!-- Open the connection to the photo server early, while the page loads. -->
     <link rel="preconnect" href="https://wttsimfiles.blob.core.windows.net" crossorigin />
     <link rel="preconnect" href="https://flagcdn.com" crossorigin />
+    <!-- Fetch the data at the same time as the code, not after it. -->
+    <link rel="preload" href="/data/leaderboard.json" as="fetch" crossorigin />
+    <!-- Fetch the font early, so the text does not change after it shows (see base.css). -->
+    <link rel="preload" href="/src/fonts/google-sans-flex-latin.woff2" as="font" type="font/woff2" crossorigin />
     <script>
       // Set the saved theme before the page draws (see src/theme.ts).
       try {

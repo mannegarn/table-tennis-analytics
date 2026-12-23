@@ -15,8 +15,11 @@ function point(over: Partial<HistoryPoint>): HistoryPoint {
     opponent_org: "GER",
     opponent_sk: "B",
     event: "WTT Contender",
+    league: "wtt",
+    team: false,
     round: "R16",
     expected_win: 0.5,
+    match_rd: 80,
     ...over,
   };
 }

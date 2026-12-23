@@ -13,7 +13,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 22px;
+  gap: 10px 16px;
 }
 
 /* "Show" and "Sort" labels in front of their button groups. */
@@ -65,13 +65,13 @@
 .sort-dir {
   display: inline-block;
   margin-left: 5px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .boards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
-  gap: 22px;
+  gap: 24px;
   align-items: start;
 }
 
@@ -121,7 +121,7 @@
 
 /* Narrow screens: the toggle gets its own full-width row under the links,
    like tabs under an app bar. */
-@media (max-width: 699px) {
+@media (max-width: 1019px) {
   .topbar-inner:has(.show-toggle) {
     flex-wrap: wrap;
     row-gap: 10px;
@@ -162,19 +162,18 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 22px 14px;
-  /* Frosted glass: rows slide under it, blurred, when it sticks. */
-  background: var(--glass-strong);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
+  padding: 16px var(--pad) 14px;
+  /* Almost solid: rows slide under it when it sticks, and their text must
+     not show behind the title. */
+  background: var(--head-glass);
   border-bottom: 1px solid var(--row-line);
   border-radius: var(--radius) var(--radius) 0 0;
 }
 
 .board-head h2 {
   margin: 0;
-  font-size: 26px;
-  font-weight: 600;
+  font-size: 24px;
+  font-weight: var(--strong);
 }
 
 .count {
@@ -192,10 +191,11 @@
   display: grid;
   grid-template-columns: 2.4rem 72px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 18px;
-  padding: 14px 22px;
-  /* Faint divider, inset from the edges like an app list. */
-  background: linear-gradient(var(--row-line), var(--row-line)) top / calc(100% - 44px) 1px no-repeat;
+  gap: 16px;
+  padding: 14px var(--row-pad, var(--pad));
+  /* Faint divider, as wide as the text above and below it. */
+  background: linear-gradient(var(--row-line), var(--row-line)) top /
+    calc(100% - 2 * var(--row-pad, var(--pad))) 1px no-repeat;
   /* Rows ripple in, each a little after the one above (--i from main.ts). */
   animation: rise-in 0.42s var(--ease-out) both;
   animation-delay: calc(var(--i, 0) * 28ms);
@@ -215,7 +215,7 @@
 
 .rank {
   font-size: 22px;
-  font-weight: 600;
+  font-weight: var(--strong);
   color: var(--muted);
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -244,7 +244,8 @@
   gap: 8px;
   min-width: 0;
   font-size: 18px;
-  font-weight: 600;
+  font-weight: var(--strong);
+  letter-spacing: var(--track-strong);
 }
 
 /* A long name is cut with "…", but the style icon after it stays. */
@@ -288,7 +289,7 @@
 
 .win-pct {
   color: var(--soft);
-  font-weight: 600;
+  font-weight: var(--strong);
 }
 
 /* "JPN · Age 23 · Peak 2,503.4 (12 Mar 2026)". When the line is too long,
@@ -337,7 +338,7 @@
 
 .rating {
   font-size: 26px;
-  font-weight: 600;
+  font-weight: var(--strong);
   font-variant-numeric: tabular-nums;
 }
 
@@ -345,7 +346,7 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -367,11 +368,11 @@
 .boards[data-sort="matches"] .matches,
 .boards[data-sort="age"] .age {
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .boards[data-sort="trend"] .trend {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .scroll-sentinel {
@@ -396,7 +397,7 @@
 
 .boards.compact .row {
   grid-template-columns: 2.4rem 48px minmax(0, 1fr) auto;
-  padding-block: 9px;
+  padding-block: 10px;
 }
 
 .boards.compact .row .avatar {
@@ -442,12 +443,46 @@
   display: none;
 }
 
+/* Two boards on a small laptop or tablet: tighter rows, so names fit. */
+@media (min-width: 861px) and (max-width: 1279px) {
+  .boards[data-show="both"] .row {
+    gap: 12px;
+    --row-pad: 16px;
+  }
+
+  .boards[data-show="both"]:not(.compact) .row {
+    grid-template-columns: 2.4rem 56px minmax(0, 1fr) auto;
+  }
+
+  .boards[data-show="both"]:not(.compact) .row .avatar {
+    width: 56px;
+    height: 56px;
+  }
+
+  .boards[data-show="both"] .name {
+    gap: 6px;
+    font-size: 16px;
+  }
+
+  .boards[data-show="both"] .rating {
+    font-size: 22px;
+  }
+}
+
+/* Between phone and tablet a long name does not fit beside the rating. It
+   goes on two lines instead of being cut. */
+@media (max-width: 600px) {
+  .name a {
+    white-space: normal;
+  }
+}
+
 @media (max-width: 520px) {
   .row {
     grid-template-columns: 1.5rem 52px minmax(0, 1fr) auto;
     gap: 10px;
-    padding: 11px 12px;
-    background-size: calc(100% - 24px) 1px;
+    padding-block: 12px;
+    --row-pad: 12px;
   }
 
   .row .avatar {
@@ -484,5 +519,156 @@
 
   .rating {
     font-size: 21px;
+  }
+}
+
+/* Phones: the name gets the whole width on its own line, so it is not cut.
+   The rating sits below it, beside the details. */
+@media (max-width: 520px) {
+  .boards .row {
+    grid-template-columns: 30px 44px minmax(0, 1fr) auto;
+    gap: 2px 10px;
+  }
+
+  /* Small enough for three digits beside the photo. */
+  .boards .row:not(.podium) .rank {
+    font-size: 15px;
+  }
+
+  .boards .row .avatar {
+    width: 44px;
+    height: 44px;
+  }
+
+  .boards .row > :is(.rank, .avatar) {
+    grid-row: 1 / span 3;
+  }
+
+  .boards .who {
+    display: contents;
+  }
+
+  .boards .name {
+    grid-area: 1 / 3 / auto / -1;
+    gap: 6px;
+    font-size: 15px;
+  }
+
+  .boards .style-badge {
+    width: 20px;
+    height: 20px;
+  }
+
+  .boards .meta {
+    grid-area: 2 / 3;
+  }
+
+  .boards .record {
+    grid-area: 3 / 3 / auto / -1;
+  }
+
+  .boards .score {
+    grid-area: 2 / 4;
+    align-self: start;
+  }
+
+  /* Details off: one short line under the name, with the rating at its end. */
+  .boards.compact .record {
+    grid-area: 3 / 3;
+  }
+
+  .boards.compact .score {
+    grid-area: 2 / 4 / span 2;
+    align-self: center;
+  }
+
+  .boards.compact .row .avatar {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* ---------- Last 30 days: a strip between the header and the boards ---------- */
+
+.recent-strip {
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr));
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+
+.recent-strip a {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  padding: 12px 18px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.recent-strip a + a {
+  border-left: 1px solid var(--row-line);
+}
+
+.recent-strip a:hover {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.recent-strip a:focus-visible {
+  outline-offset: -3px;
+}
+
+.recent-strip strong {
+  font-weight: var(--strong);
+}
+
+.strip-head {
+  padding-left: var(--pad);
+}
+
+.strip-head span {
+  color: var(--focus);
+  font-size: 14px;
+}
+
+.strip-label,
+.strip-detail {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 899px) {
+  .recent-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .recent-strip a {
+    padding: 8px var(--pad);
+  }
+
+  /* Label and detail share a line, so the boards stay close. */
+  .strip-tile {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 12px;
+  }
+
+  .strip-tile strong {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .strip-detail {
+    text-align: right;
+  }
+
+  .recent-strip a + a {
+    border-top: 1px solid var(--row-line);
+    border-left: 0;
+  }
+
+  .recent-strip .strip-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
   }
 }

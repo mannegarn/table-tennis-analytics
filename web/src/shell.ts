@@ -1,13 +1,33 @@
 import { el } from "./dom";
 import { registerImageCache } from "./image-cache";
-import { currentTheme, onThemeChange, setTheme, type Theme } from "./theme";
+import { keepPlace } from "./place";
+import { currentTheme, followTheme, onThemeChange, setTheme, type Theme } from "./theme";
 
-type PageId = "ratings" | "h2h";
+// "recent" has no link in the bar: phones have no room for one. The strip on
+// the Ratings page leads there.
+type PageId = "ratings" | "h2h" | "players" | "about" | "recent";
 
-const PAGES: { id: PageId; label: string; href: string }[] = [
+interface PageLink {
+  id: PageId;
+  label: string;
+  /** Used on phones, where the full label does not fit. */
+  short?: string;
+  href: string;
+}
+
+// The pages with data. About is not one of them, so it sits apart, on the left.
+const PAGES: PageLink[] = [
   { id: "ratings", label: "Ratings", href: `${import.meta.env.BASE_URL}` },
-  { id: "h2h", label: "Head to head", href: `${import.meta.env.BASE_URL}h2h.html` },
+  { id: "h2h", label: "Head to head", short: "H2H", href: `${import.meta.env.BASE_URL}h2h.html` },
+  { id: "players", label: "Players", href: `${import.meta.env.BASE_URL}player.html` },
 ];
+const ABOUT: PageLink = { id: "about", label: "About", href: `${import.meta.env.BASE_URL}about.html` };
+
+const GITHUB_URL = "https://github.com/mannegarn/table-tennis-analytics";
+const STREAMLIT_URL = "https://pingpongstats.streamlit.app/";
+
+// Links that open another page of this site in the same tab.
+const PAGE_LINKS = ".topnav a:not([aria-current]), .brand, .top-player, .matchup, .rival-list a, .pl-links a, .pl-matches a, .pop-link, .recent-strip a, .recent-link";
 
 // Fixed icons (no data in them), so innerHTML is safe here.
 const SUN_SVG =
@@ -71,35 +91,69 @@ export function errorNotice(message: string, onRetry?: () => void): HTMLElement 
   return el("div", { className: "note error-notice", attrs: { role: "alert" } }, children);
 }
 
+/** Link to another site, in a new tab. */
+function outsideLink(text: string, href: string, className = ""): HTMLElement {
+  return el("a", { className, text: `${text} ↗`, attrs: { href, target: "_blank", rel: "noopener" } });
+}
+
+function footer(): HTMLElement {
+  return el("footer", { className: "site-footer" }, [
+    el("div", { className: "footer-inner" }, [
+      el("div", {}, [
+        el("div", { text: "Made by Marcus Annegarn" }),
+        el("div", { text: "Not affiliated with WTT, ITTF or any league" }),
+      ]),
+      el("div", { className: "footer-links" }, [
+        outsideLink("More stats on Streamlit", STREAMLIT_URL),
+        outsideLink("GitHub", GITHUB_URL),
+      ]),
+    ]),
+  ]);
+}
+
 /**
- * Add the shared top bar (brand, page links, theme switch) to the page.
+ * Resting the mouse on a page link opens that page in the background, so it is
+ * ready on the click. Chrome and Edge do this; other browsers skip the rules.
+ */
+function preparePages(): void {
+  const rules = { prerender: [{ where: { selector_matches: PAGE_LINKS }, eagerness: "moderate" }] };
+  document.head.append(el("script", { text: JSON.stringify(rules), attrs: { type: "speculationrules" } }));
+}
+
+/**
+ * Add the shared top bar (brand, page links, theme switch) and the footer.
  * Returns the bar's inner row, so a page can add its own control to it.
  */
 export function mountShell(active: PageId): HTMLElement {
   registerImageCache();
+  followTheme();
+  keepPlace();
+  preparePages();
 
-  const nav = el(
-    "nav",
-    { className: "topnav", attrs: { "aria-label": "Pages" } },
-    PAGES.map((page) =>
-      el("a", {
-        text: page.label,
-        attrs:
-          page.id === active
-            ? { href: page.href, "aria-current": "page" }
-            : { href: page.href },
-      }),
-    ),
-  );
+  const link = (page: PageLink): HTMLElement => {
+    const attrs: Record<string, string> = { href: page.href };
+    if (page.id === active) attrs["aria-current"] = "page";
+    if (!page.short) return el("a", { text: page.label, attrs });
+    return el("a", { attrs: { ...attrs, "aria-label": page.label } }, [
+      el("span", { className: "nav-long", text: page.label }),
+      el("span", { className: "nav-short", text: page.short }),
+    ]);
+  };
+  const nav = el("nav", { className: "pages", attrs: { "aria-label": "Pages" } }, [
+    el("div", { className: "topnav topnav-about" }, [link(ABOUT)]),
+    el("div", { className: "topnav" }, PAGES.map(link)),
+  ]);
 
   const brand = el("a", { className: "brand", attrs: { href: PAGES[0]?.href ?? "/" } }, [
     el("i", { attrs: { "aria-hidden": "true" } }),
     el("span", { text: "PingPongStats" }),
   ]);
 
-  const inner = el("div", { className: "topbar-inner" }, [brand, nav, themeSwitch()]);
+  const brandBox = el("div", { className: "brand-box" }, [brand, outsideLink("GitHub", GITHUB_URL, "brand-link")]);
+  const inner = el("div", { className: "topbar-inner" }, [brandBox, nav, themeSwitch()]);
   const header = el("header", { className: "topbar" }, [inner]);
   document.body.prepend(header);
+  document.body.append(footer());
   // The bar can grow (a page control may wrap to a second row on a phone).
   // --bar-h tells sticky parts of the page where the bar ends.
   new ResizeObserver(() => {

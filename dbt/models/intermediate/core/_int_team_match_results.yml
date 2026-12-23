@@ -1,0 +1,22 @@
+version: 2
+
+models:
+  - name: int_team_match_results
+    description: The winner of each team match, 1 row per source and team match.
+    columns:
+      - name: source_system
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga"]
+      - name: parent_document_code
+        description: The source's ID of the team match. For WTT only unique within an event.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: "'1', '2' or 'draw'. Null when the source gives no result."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["1", "2", "draw"]

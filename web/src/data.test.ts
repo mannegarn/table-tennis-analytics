@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadHistory, loadLeaderboard, loadSurprises, setDataVersion, versionedDataUrl } from "./data";
+import { loadHistory, loadLeaderboard, loadSurprises, peekHistory, setDataVersion, versionedDataUrl } from "./data";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -49,6 +49,34 @@ describe("data loaders and cache-busting", () => {
     expect(urls[0]).toBe("/data/leaderboard.json");
     expect(urls[1]).toBe("/data/surprises.json?v=2026-12-07%2019%3A00%20UTC");
     expect(urls[2]).toBe("/data/history/123.json?v=2026-12-07%2019%3A00%20UTC");
+  });
+
+  it("downloads a preloaded history once and has it ready for the click", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(() => Promise.resolve(jsonResponse({ player_sk: "preloaded", points: [] })));
+
+    expect(peekHistory("preloaded")).toBeNull();
+    const preload = loadHistory("preloaded"); // Hover.
+    expect(peekHistory("preloaded")).toBeNull(); // Still on its way.
+    await preload;
+    expect(peekHistory("preloaded")).toEqual({ player_sk: "preloaded", points: [] });
+    await loadHistory("preloaded"); // Click.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    setDataVersion("2026-12-08 08:00 UTC"); // A new snapshot: old copies are dropped.
+    expect(peekHistory("preloaded")).toBeNull();
+  });
+
+  it("tries again after a failed preload", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("Down", { status: 503 }))
+      .mockResolvedValueOnce(jsonResponse({ player_sk: "retried", points: [] }));
+
+    await expect(loadHistory("retried")).rejects.toThrow("Could not load the rating history");
+    await expect(loadHistory("retried")).resolves.toEqual({ player_sk: "retried", points: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("shows plain visitor-facing errors without developer CLI instructions", async () => {

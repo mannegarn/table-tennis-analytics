@@ -8,10 +8,14 @@ web/public/data/:
   ``build_glicko_leaderboard`` for all rated players (1+ matches) so the web
   page's Matches played slider can filter down to 1 (defaulting to 5 in UI).
 - history/<player_sk>.json: one file per listed player with their rating
-  after every match, built with ``build_player_rating_history``. The head
-  to head page downloads a file only when you pick that player.
+  after every match, built with ``build_player_rating_history``. A page
+  downloads a file only when you open or pick that player.
 - surprises.json: the pairs whose record is furthest from what Glicko-2
   expected, built with ``pair_surprises`` (app/lib/surprises.py).
+- about.json: match counts per league and per event for the About page, and how
+  often the ratings were right.
+- recent.json: the last 30 days: biggest rating rises, biggest upsets and
+  singles titles (app/lib/recent.py).
 
 Run it with ``make web-data``.
 """
@@ -20,6 +24,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 from datetime import date
 from pathlib import Path
@@ -27,6 +32,15 @@ from typing import Any, Literal
 
 import polars as pl
 from lib.glicko import build_glicko_leaderboard, build_player_rating_history
+from lib.recent import (
+    MAX_RD,
+    MIN_RISE_MATCHES,
+    PERIOD_DAYS,
+    period,
+    rating_rises,
+    singles_titles,
+    upsets,
+)
 from lib.surprises import MIN_MEETINGS, pair_surprises
 
 logger = logging.getLogger(__name__)
@@ -43,6 +57,88 @@ TREND_DAYS = 90
 
 Gender = Literal["men", "women"]
 GENDERS: tuple[Gender, ...] = ("men", "women")
+
+# Accuracy on the About page: favourites grouped by win chance, 50-60% and so on.
+ACCURACY_BAND = 10
+
+
+# Host country names in dim_events -> flagcdn codes, for the About page.
+HOST_ISO2: dict[str, str] = {
+    "Algeria": "dz",
+    "Argentina": "ar",
+    "Australia": "au",
+    "Austria": "at",
+    "Brazil": "br",
+    "Bulgaria": "bg",
+    "Cameroon": "cm",
+    "Chile": "cl",
+    "China": "cn",
+    "Croatia": "hr",
+    "Cuba": "cu",
+    "Czechia": "cz",
+    "Ecuador": "ec",
+    "England": "gb-eng",
+    "Finland": "fi",
+    "France": "fr",
+    "Germany": "de",
+    "Hong Kong, China": "hk",
+    "Hungary": "hu",
+    "India": "in",
+    "Italy": "it",
+    "Japan": "jp",
+    "Jordan": "jo",
+    "Kazakhstan": "kz",
+    "Kenya": "ke",
+    "Korea Republic": "kr",
+    "Kosovo": "xk",
+    "Laos": "la",
+    "Lebanon": "lb",
+    "Macao, China": "mo",
+    "Mongolia": "mn",
+    "New Caledonia": "nc",
+    "New Zealand": "nz",
+    "Nigeria": "ng",
+    "North Macedonia": "mk",
+    "Oman": "om",
+    "Papua New Guinea": "pg",
+    "Paraguay": "py",
+    "Peru": "pe",
+    "Philippines": "ph",
+    "Poland": "pl",
+    "Portugal": "pt",
+    "Qatar": "qa",
+    "Saudi Arabia": "sa",
+    "Singapore": "sg",
+    "Slovak Republic": "sk",
+    "Slovenia": "si",
+    "South Africa": "za",
+    "Sweden": "se",
+    "Switzerland": "ch",
+    "Thailand": "th",
+    "Tunisia": "tn",
+    "Türkiye": "tr",
+    "USA": "us",
+    "Uzbekistan": "uz",
+    "Venezuela": "ve",
+}
+
+# WTT event types that need a plainer name. The rest only lose their "WTT ".
+WTT_COMPETITIONS: dict[str, str] = {
+    "Continental": "Continental Championships",
+    "ITTF International Open": "International Open",
+    "Other Events and Multi Sport Games": "Other events",
+    "Singles World Cup": "World Cup",
+    "World Mixed Team Championships": "Mixed Team World Cup",
+    "WTTC": "World Championships",
+}
+
+# League competitions that need a plainer name.
+LEAGUE_COMPETITIONS: dict[str, str] = {
+    "1. Bundesliga": "Bundesliga",
+    "DTTB-Pokal": "German Cup",
+}
+
+_PRESENTED_BY = re.compile(r"\s+presented\s+by\s.*$", re.IGNORECASE)
 
 
 def _round(value: float | None, digits: int = 1) -> float | None:
@@ -125,31 +221,70 @@ def build_histories(
     players: pl.DataFrame,
     events: pl.DataFrame,
     matches: pl.DataFrame,
+    team_results: pl.DataFrame,
     player_sks: list[int],
 ) -> dict[str, list[dict[str, Any]]]:
     """Return each player's match-by-match rating history, keyed by player_sk text.
 
     Points are in match order, as ``build_player_rating_history`` sorts them.
+    ``league`` and ``team`` are for the win rates on the player details page.
+    ``match_rd`` is the higher of the two players' RDs before the match. That page
+    uses it to leave out surprises where a rating was still uncertain.
+
+    Singles inside a team match also get ``team_match`` (the same number for every
+    singles match of one team match, so the page can count it once) and
+    ``team_result`` (did this player's team win it: W, L, D or null).
     """
-    history = build_player_rating_history(ratings, players, events, matches, player_sks)
+    match_rds = ratings.select(
+        "match_sk", pl.max_horizontal("p1_pre_rd", "p2_pre_rd").alias("match_rd")
+    )
+    team_sides = (
+        matches.select("match_sk", "p1_player_sk")
+        .join(team_results, on="match_sk", how="inner")
+        .with_columns(
+            pl.struct("event_sk", "parent_document_code")
+            .rank("dense")
+            .alias("team_match")
+        )
+        .select(
+            "match_sk", "p1_player_sk", "team_match", "p1_team_result", "p2_team_result"
+        )
+    )
+    history = (
+        build_player_rating_history(ratings, players, events, matches, player_sks)
+        .join(
+            matches.select("match_sk", "source_system", "is_team_rubber"),
+            on="match_sk",
+            how="left",
+            maintain_order="left",
+        )
+        .join(match_rds, on="match_sk", how="left", maintain_order="left")
+        .join(team_sides, on="match_sk", how="left", maintain_order="left")
+    )
     histories: dict[str, list[dict[str, Any]]] = {}
     for row in history.iter_rows(named=True):
-        histories.setdefault(str(row["player_sk"]), []).append(
-            {
-                "date": _iso(row["rating_date"]),
-                "rating": _round(row["post_rating"]),
-                "rd": _round(row["post_rd"]),
-                "delta": _round(row["rating_delta"]),
-                "result": row["result"],
-                "score": row["score"],
-                "opponent": row["opponent_name"],
-                "opponent_org": row["opponent_org"] or None,
-                "opponent_sk": str(row["opponent_player_sk"]),
-                "event": row["event_name"],
-                "round": row["round_code"],
-                "expected_win": _round(row["expected_win_prob"], 3),
-            }
-        )
+        point = {
+            "date": _iso(row["rating_date"]),
+            "rating": _round(row["post_rating"]),
+            "rd": _round(row["post_rd"]),
+            "delta": _round(row["rating_delta"]),
+            "result": row["result"],
+            "score": row["score"],
+            "opponent": row["opponent_name"],
+            "opponent_org": row["opponent_org"] or None,
+            "opponent_sk": str(row["opponent_player_sk"]),
+            "event": _PRESENTED_BY.sub("", row["event_name"]).strip(),
+            "league": row["source_system"],
+            "team": row["is_team_rubber"],
+            "round": row["round_code"],
+            "expected_win": _round(row["expected_win_prob"], 3),
+            "match_rd": _round(row["match_rd"]),
+        }
+        if row["team_match"] is not None:
+            is_p1 = row["player_sk"] == row["p1_player_sk"]
+            point["team_match"] = row["team_match"]
+            point["team_result"] = row["p1_team_result" if is_p1 else "p2_team_result"]
+        histories.setdefault(str(row["player_sk"]), []).append(point)
     return histories
 
 
@@ -205,6 +340,214 @@ def build_surprises(ratings: pl.DataFrame, players: pl.DataFrame) -> dict[str, A
     return payload
 
 
+def competition_name(source: str, event_type: str, tier: str | None) -> str:
+    """Short name for the kind of event, e.g. "Grand Smash" or "Champions League".
+
+    The leagues list men and women as two competitions. They share one name
+    here, because the page counts men and women side by side anyway.
+    """
+    if source == "wtt":
+        return WTT_COMPETITIONS.get(event_type, event_type.removeprefix("WTT "))
+    name = (tier or event_type).removeprefix("ETTU ")
+    for gender in (" Women", " Men", " Damen", " Herren", " Kobiet"):
+        name = name.removesuffix(gender)
+    return LEAGUE_COMPETITIONS.get(name, name)
+
+
+def build_accuracy(ratings: pl.DataFrame) -> dict[str, Any]:
+    """Compare the favourite's win chance before each match with what happened.
+
+    The chance comes from ratings made of earlier matches only, so no match helps
+    to predict itself. All matches count, also those where a rating was still
+    uncertain. Left out are matches with no winner, and matches with no favourite
+    because both players had the same chance (mostly two new players).
+    """
+    chance = pl.col("p1_expected_win_prob")
+    scored = ratings.filter((pl.col("p1_actual_score") != 0.5) & (chance != 0.5))
+    favourites = scored.select(
+        pl.max_horizontal(chance, 1 - chance).alias("chance"),
+        pl.when(chance > 0.5)
+        .then(pl.col("p1_actual_score"))
+        .otherwise(1 - pl.col("p1_actual_score"))
+        .alias("won"),
+    ).with_columns(
+        ((pl.col("chance") * 100) // ACCURACY_BAND * ACCURACY_BAND)
+        .clip(50, 100 - ACCURACY_BAND)
+        .cast(pl.Int64)
+        .alias("from")
+    )
+    sums = (
+        pl.len().alias("matches"),
+        (pl.col("chance").mean() * 100).round(1).alias("expected"),
+        (pl.col("won").mean() * 100).round(1).alias("won"),
+    )
+    return {
+        **favourites.select(*sums).row(0, named=True),
+        "left_out": ratings.height - scored.height,
+        "bands": [
+            {"to": row["from"] + ACCURACY_BAND, **row}
+            for row in favourites.group_by("from")
+            .agg(*sums)
+            .sort("from")
+            .iter_rows(named=True)
+        ],
+    }
+
+
+def build_about(
+    matches: pl.DataFrame, events: pl.DataFrame, ratings: pl.DataFrame
+) -> dict[str, Any]:
+    """Build the about.json payload: one row per event, newest first, plus totals.
+
+    Only events with senior singles matches are listed. The page adds up its
+    own totals per league, so those can never disagree with the event list.
+    """
+    counts = matches.group_by("event_sk").agg(
+        (pl.col("gender_category") == "men").sum().alias("men"),
+        (pl.col("gender_category") == "women").sum().alias("women"),
+    )
+    played = events.join(counts, on="event_sk", how="inner").sort(
+        ["start_date", "event_name"], descending=[True, False]
+    )
+    rows: list[dict[str, Any]] = []
+    for row in played.iter_rows(named=True):
+        country = row["country"]
+        iso = HOST_ISO2.get(country) if country else None
+        if country and iso is None:
+            logger.warning("No flag for host country %r: add it to HOST_ISO2", country)
+        rows.append(
+            {
+                "name": _PRESENTED_BY.sub("", row["event_name"]).strip(),
+                "league": row["source_system"],
+                "competition": competition_name(
+                    row["source_system"], row["event_type"], row["event_tier_name"]
+                ),
+                "start": _iso(row["start_date"]),
+                "end": _iso(row["end_date"]),
+                "city": row["city"],
+                "country": country,
+                "iso": iso,
+                "men": row["men"],
+                "women": row["women"],
+            }
+        )
+    rated = pl.concat([ratings["p1_player_sk"], ratings["p2_player_sk"]])
+    latest = ratings["rating_date"].max()
+    return {
+        "latest_match_date": _iso(latest) if isinstance(latest, date) else None,
+        "rated_players": rated.n_unique(),
+        "accuracy": build_accuracy(ratings),
+        "events": rows,
+    }
+
+
+def build_recent(
+    ratings: pl.DataFrame,
+    players: pl.DataFrame,
+    events: pl.DataFrame,
+    matches: pl.DataFrame,
+    listed: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Build the recent.json payload.
+
+    ``listed`` are the leaderboard rows. Names, flags and photos come from there,
+    so the page does not have to download the whole leaderboard for them.
+    """
+    start, end = period(ratings)
+    by_sk = {row["player_sk"]: row for row in listed}
+    names = dict(
+        zip(
+            players["player_sk"].cast(pl.Int64).to_list(),
+            players["player_name"].to_list(),
+            strict=True,
+        )
+    )
+    event_names = dict(
+        zip(events["event_sk"].to_list(), events["event_name"].to_list(), strict=True)
+    )
+
+    def person(player_sk: int) -> dict[str, Any]:
+        row = by_sk.get(str(player_sk), {})
+        return {
+            "player_sk": str(player_sk),
+            "name": row.get("name") or names.get(player_sk) or "Unknown Player",
+            "flag_url": row.get("flag_url"),
+            "photo_url": row.get("photo_url"),
+        }
+
+    def score(row: dict[str, Any]) -> str | None:
+        if row["sets_won"] is None or row["sets_lost"] is None:
+            return None
+        return f"{row['sets_won']}-{row['sets_lost']}"
+
+    recent = ratings.filter(pl.col("rating_date") >= start)
+    payload: dict[str, Any] = {
+        "from": _iso(start),
+        "to": _iso(end),
+        "days": PERIOD_DAYS,
+        "max_rd": MAX_RD,
+        "min_rise_matches": MIN_RISE_MATCHES,
+        "matches": recent.height,
+        "players": pl.concat(
+            [recent["p1_player_sk"], recent["p2_player_sk"]]
+        ).n_unique(),
+    }
+    rises = rating_rises(ratings, start)
+    surprises = upsets(ratings, matches, start)
+    for gender in GENDERS:
+        payload[gender] = {
+            "rises": [
+                {
+                    "player": person(row["player_sk"]),
+                    "before": _round(row["rating_before"]),
+                    "after": _round(row["rating_after"]),
+                    "rise": _round(row["rise"]),
+                    "matches": row["matches"],
+                }
+                for row in rises.filter(pl.col("gender_category") == gender).iter_rows(
+                    named=True
+                )
+            ],
+            "upsets": [
+                {
+                    "winner": person(row["winner_sk"]),
+                    "loser": person(row["loser_sk"]),
+                    "chance": _round(row["chance"], 3),
+                    "score": score(row),
+                    "date": _iso(row["rating_date"]),
+                    "event": _PRESENTED_BY.sub(
+                        "", event_names[row["event_sk"]]
+                    ).strip(),
+                }
+                for row in surprises.filter(
+                    pl.col("gender_category") == gender
+                ).iter_rows(named=True)
+            ],
+        }
+
+    titles: dict[int, dict[str, Any]] = {}
+    for row in singles_titles(matches, events, start, end).iter_rows(named=True):
+        event = titles.setdefault(
+            row["event_sk"],
+            {
+                "event": _PRESENTED_BY.sub("", row["event_name"]).strip(),
+                "start": _iso(row["start_date"]),
+                "end": _iso(row["end_date"]),
+                "city": row["city"],
+                "iso": HOST_ISO2.get(row["country"] or ""),
+                "men": None,
+                "women": None,
+            },
+        )
+        event[row["gender_category"]] = {
+            "winner": person(row["winner_sk"]),
+            "loser": person(row["loser_sk"]),
+            "score": score(row),
+        }
+    payload["titles"] = list(titles.values())
+    return payload
+
+
 def write_histories(
     histories: dict[str, list[dict[str, Any]]],
     *,
@@ -248,6 +591,7 @@ def main() -> None:
     players = pl.read_parquet(DATA_DIR / "dim_players.parquet")
     events = pl.read_parquet(DATA_DIR / "dim_events.parquet")
     matches = pl.read_parquet(DATA_DIR / "fct_senior_singles_matches.parquet")
+    team_results = pl.read_parquet(DATA_DIR / "fct_team_rubber_results.parquet")
     snapshot = json.loads(
         (DATA_DIR / "snapshot_metadata.json").read_text(encoding="utf-8")
     )
@@ -260,7 +604,9 @@ def main() -> None:
     ]
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    write_histories(build_histories(ratings, players, events, matches, listed_sks))
+    write_histories(
+        build_histories(ratings, players, events, matches, team_results, listed_sks)
+    )
 
     out_path = OUTPUT_DIR / "leaderboard.json"
     out_path.write_text(
@@ -287,6 +633,35 @@ def main() -> None:
         len(surprises["men"]),
         len(surprises["women"]),
         surprises_path.stat().st_size / 1024,
+    )
+
+    about = build_about(matches, events, ratings)
+    about_path = OUTPUT_DIR / "about.json"
+    about_path.write_text(
+        json.dumps(about, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    logger.info(
+        "Wrote %s (%d events, %.0f KB)",
+        about_path.relative_to(APP_DIR.parent),
+        len(about["events"]),
+        about_path.stat().st_size / 1024,
+    )
+
+    listed = [row for gender in GENDERS for row in payload[gender]["players"]]
+    recent = build_recent(ratings, players, events, matches, listed)
+    recent_path = OUTPUT_DIR / "recent.json"
+    recent_path.write_text(
+        json.dumps(recent, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    logger.info(
+        "Wrote %s (%s to %s, %d titles, %.0f KB)",
+        recent_path.relative_to(APP_DIR.parent),
+        recent["from"],
+        recent["to"],
+        len(recent["titles"]),
+        recent_path.stat().st_size / 1024,
     )
 
     placeholder_dir = OUTPUT_DIR / "placeholders"

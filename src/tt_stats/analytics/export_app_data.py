@@ -150,6 +150,19 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
         """,
     ),
     ExportQuery(
+        filename="fct_team_rubber_results.parquet",
+        sql="""
+        SELECT
+            match_sk,
+            event_sk,
+            parent_document_code,
+            p1_team_result,
+            p2_team_result
+        FROM marts.fct_team_rubber_results
+        ORDER BY match_sk ASC
+        """,
+    ),
+    ExportQuery(
         filename="fct_senior_singles_games.parquet",
         sql="""
         SELECT

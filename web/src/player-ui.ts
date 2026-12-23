@@ -22,7 +22,7 @@ function supportsCorsImage(url: string): boolean {
  * loads lazily when it nears the screen. data-ph marks "showing the
  * placeholder", so keepPlaceholdersInTheme() can swap its colour.
  */
-export function avatar(player: Player, gender: Gender, size = 52): HTMLImageElement {
+export function avatar(player: Pick<Player, "photo_url">, gender: Gender, size = 52): HTMLImageElement {
   const attrs: Record<string, string> = {
     src: placeholderUrl(gender),
     alt: "",
@@ -52,7 +52,7 @@ export function avatar(player: Player, gender: Gender, size = 52): HTMLImageElem
 }
 
 /** Small lazy-loaded country flag, or null if there is none. */
-export function flag(player: Player): HTMLImageElement | null {
+export function flag(player: Pick<Player, "flag_url">): HTMLImageElement | null {
   if (!player.flag_url) return null;
   const img = el("img", {
     className: "flag",
@@ -130,6 +130,13 @@ export function formatRating(value: number): string {
   return ratingFormat.format(value);
 }
 
+const wholeFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+
+/** Rating with no decimals, e.g. "2,431". For the ratings page, which is read at a glance. */
+export function formatRatingWhole(value: number): string {
+  return wholeFormat.format(value);
+}
+
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
@@ -141,4 +148,38 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
 export function formatDate(iso: string | null): string {
   if (!iso) return "Unknown date";
   return dateFormat.format(new Date(Date.parse(iso)));
+}
+
+const percentFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
+
+/** 87.23 -> "87.2". Without the % sign. */
+export function formatPercent(value: number): string {
+  return percentFormat.format(value);
+}
+
+/** Rating change as an arrow and a number, with a class for its colour. */
+export function formText(trend: number): { text: string; className: string } {
+  const rounded = Math.round(trend * 10) / 10;
+  if (rounded === 0) return { text: "±0", className: "" };
+  return rounded > 0
+    ? { text: `▲ ${formatRating(rounded)}`, className: "up" }
+    : { text: `▼ ${formatRating(-rounded)}`, className: "down" };
+}
+
+/** "Right-handed · Shakehand · Attacker", leaving out what is unknown. */
+export function traits(player: Player): string {
+  const hand = player.hand === "Right" || player.hand === "Left" ? `${player.hand}-handed` : null;
+  return [hand, player.grip, player.style]
+    .filter((t): t is string => t !== null && t !== "" && t !== "Unknown")
+    .join(" · ");
+}
+
+/** "Player details" link that opens in a new tab, so the page you are on stays as it is. */
+export function detailsLink(name: string, href: string): HTMLAnchorElement {
+  return el("a", { className: "details-link", text: "Player details ↗", attrs: {
+    href,
+    target: "_blank",
+    rel: "noopener",
+    "aria-label": `Player details for ${name}, opens in a new tab`,
+  } });
 }

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PingPongStats · Last 30 days</title>
+    <meta name="description" content="Table tennis in the last 30 days: singles titles, biggest rating rises and biggest upsets." />
+    <meta name="theme-color" content="#160f22" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- Open the connection to the flag server early, while the page loads. -->
+    <link rel="preconnect" href="https://flagcdn.com" />
+    <!-- Fetch the data at the same time as the code, not after it. -->
+    <link rel="preload" href="/data/recent.json" as="fetch" crossorigin />
+    <!-- Fetch the font early, so the text does not change after it shows (see base.css). -->
+    <link rel="preload" href="/src/fonts/google-sans-flex-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      // Set the saved theme before the page draws (see src/theme.ts).
+      try {
+        var saved = localStorage.getItem("pps-theme");
+        if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/recent.ts"></script>
+  </body>
+</html>

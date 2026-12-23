@@ -9,25 +9,30 @@
 // pop-up instead of leaving the page.
 
 import type { RatingChart } from "./chart";
-import { h2hUrl, loadHistory } from "./data";
+import { h2hUrl, loadHistory, peekHistory, playerUrl } from "./data";
 import { el } from "./dom";
 import { morphDialog } from "./morph";
 import {
   avatar,
   flag,
+  detailsLink,
   formatDate,
+  formatPercent,
   formatRating,
+  formText,
   keepPlaceholdersInTheme,
   styleBadge,
   titleCase,
+  traits,
 } from "./player-ui";
 import { onThemeChange } from "./theme";
 import type { HistoryPoint, PlayerEntry } from "./types";
 
 const RECENT_MATCHES = 5;
 const HISTORY_STATE = "pps-player-popup";
-
-const winPctFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
+// With the history already here, the chart is drawn as soon as the window
+// lands (320ms). Say "Loading" only if it takes clearly longer than that.
+const PATIENCE_MS = 700;
 
 export interface PopupPlayer {
   player: PlayerEntry;
@@ -51,22 +56,6 @@ function stat(label: string, value: string, note: string, valueClass = ""): HTML
   ]);
 }
 
-function formText(trend: number): { text: string; className: string } {
-  const rounded = Math.round(trend * 10) / 10;
-  if (rounded === 0) return { text: "±0", className: "" };
-  return rounded > 0
-    ? { text: `▲ ${formatRating(rounded)}`, className: "up" }
-    : { text: `▼ ${formatRating(-rounded)}`, className: "down" };
-}
-
-/** "Right-handed · Shakehand · Attacker", leaving out what is unknown. */
-function traits(player: PlayerEntry): string {
-  const hand = player.hand === "Right" || player.hand === "Left" ? `${player.hand}-handed` : null;
-  return [hand, player.grip, player.style]
-    .filter((t): t is string => t !== null && t !== "" && t !== "Unknown")
-    .join(" · ");
-}
-
 function stats(player: PlayerEntry, entry: PopupPlayer, trendDays: number): HTMLElement {
   const form = formText(player.trend);
   const board = player.gender === "men" ? "Men" : "Women";
@@ -74,7 +63,7 @@ function stats(player: PlayerEntry, entry: PopupPlayer, trendDays: number): HTML
     stat("Rating", formatRating(player.rating), `±${Math.round(player.rd)}`),
     stat("Rank", `#${entry.ratingRank}`, `${board}, ${entry.rankPool}`),
     stat("Peak", formatRating(player.peak_rating), formatDate(player.peak_date)),
-    stat("Win %", `${winPctFormat.format(player.win_pct)}%`, `${player.wins} W / ${player.losses} L`),
+    stat("Win %", `${formatPercent(player.win_pct)}%`, `${player.wins} W / ${player.losses} L`),
     stat("Matches", player.matches.toLocaleString("en-GB"), `Latest ${formatDate(player.last_match_date)}`),
     stat("Form", form.text, `Last ${trendDays} days`, form.className),
   ]);
@@ -103,6 +92,19 @@ function recentMatches(points: HistoryPoint[]): HTMLElement[] {
         }),
       ]);
     });
+}
+
+/** Empty lines that hold the room for matches still on their way, so the window does not grow. */
+function matchPlaceholders(count: number): HTMLElement[] {
+  return Array.from({ length: Math.min(count, RECENT_MATCHES) }, () =>
+    el("li", { className: "pop-match", attrs: { "aria-hidden": "true" } }, [
+      el("span"),
+      el("div", { className: "pop-match-main" }, [
+        el("span", { className: "pop-match-who", text: "\u00a0" }),
+        el("span", { className: "pop-match-event", text: "\u00a0" }),
+      ]),
+    ]),
+  );
 }
 
 export function createPlayerPopup(trendDays: number): PlayerPopup {
@@ -138,9 +140,21 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
   let chart: RatingChart | null = null;
   let requestId = 0;
 
+  function showMatches(points: HistoryPoint[]): void {
+    matchList.replaceChildren(...recentMatches(points));
+    matchesBox.hidden = points.length === 0;
+  }
+
   async function showHistory(player: PlayerEntry): Promise<void> {
     const id = ++requestId;
-    status.replaceChildren(el("span", { text: "Loading rating history…" }));
+    const sayLoading = (): void => status.replaceChildren(el("span", { text: "Loading rating history…" }));
+    let patience: number | undefined;
+    if (peekHistory(player.player_sk)) {
+      status.replaceChildren();
+      patience = window.setTimeout(sayLoading, PATIENCE_MS);
+    } else {
+      sayLoading();
+    }
     chartCanvas.classList.add("is-loading");
     try {
       // The history downloads while the window grows. The chart code is only
@@ -157,17 +171,18 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
         onThemeChange(() => chart?.refreshTheme());
       }
       chart.show([{ player, points: history.points }]);
-      matchList.replaceChildren(...recentMatches(history.points));
-      matchesBox.hidden = history.points.length === 0;
+      showMatches(history.points);
       status.replaceChildren();
     } catch (error) {
       if (id !== requestId) return;
       chart?.clear();
+      matchesBox.hidden = true;
       const message = error instanceof Error ? error.message : String(error);
       const retry = el("button", { className: "btn", text: "Try again", attrs: { type: "button" } });
       retry.addEventListener("click", () => void showHistory(player));
       status.replaceChildren(el("span", { text: message }), retry);
     } finally {
+      window.clearTimeout(patience); // Also when closed early or replaced.
       if (id === requestId) chartCanvas.classList.remove("is-loading");
     }
   }
@@ -188,6 +203,7 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
         el("div", { className: "pop-meta" }, [flag(player), el("span", { text: where.join(" · ") })]),
         traitText ? el("div", { className: "pop-traits", text: traitText }) : null,
       ]),
+      detailsLink(player.name, playerUrl(player.player_sk)),
     );
     statsBox.replaceChildren(stats(player, entry, trendDays));
     compareLink.href = h2hUrl(player.player_sk);
@@ -195,9 +211,12 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
     // Clear any previous player's chart immediately so it cannot linger behind
     // the loading indicator or a failed history fetch.
     chart?.clear();
-    status.replaceChildren(el("span", { text: "Loading rating history…" }));
     chartCanvas.classList.add("is-loading");
-    matchesBox.hidden = true;
+    matchesBox.hidden = false;
+    matchList.replaceChildren(...matchPlaceholders(player.matches));
+    // Preloaded on hover (src/preload.ts): the matches can be there from the start.
+    const ready = peekHistory(player.player_sk);
+    if (ready) showMatches(ready.points);
     scroller.scrollTop = 0;
   }
 

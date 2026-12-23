@@ -1,0 +1,85 @@
+// The leagues on the About page: name, flag and a short text, written by hand.
+// Everything that is counted (matches, seasons, dates) comes from about.json,
+// so it can never go out of date.
+//
+// Adding a league: add one entry with its source ID. It shows up once
+// about.json has matches for it. Without an entry it still shows, under its
+// raw ID and with no flag.
+
+export interface League {
+  /** Source IDs in about.json that belong in this one row. */
+  sources: string[];
+  name: string;
+  about: string;
+  /** flagcdn code, or null for a globe icon. */
+  flag: string | null;
+  /** The competitions that are played as league seasons. Everything else counts as an event. */
+  seasons: readonly string[];
+  /** True if men and women are separate events in the data. Each season is then counted once. */
+  gendersApart: boolean;
+  /** Where the blue dot on the globe goes: [latitude, longitude]. Null for no dot. */
+  place: readonly [number, number] | null;
+}
+
+const LEAGUES: League[] = [
+  {
+    sources: ["wtt"],
+    name: "World Table Tennis",
+    about: "World tour, World Championships, World Cup and Olympics",
+    flag: null,
+    seasons: [],
+    gendersApart: false,
+    place: null,
+  },
+  {
+    sources: ["ttbl", "ttbl_damen"],
+    name: "Bundesliga",
+    about: "German league and German Cup",
+    flag: "de",
+    seasons: ["Bundesliga"],
+    gendersApart: true,
+    place: [50, 9],
+  },
+  {
+    sources: ["tleague"],
+    name: "T.League",
+    about: "Japanese league",
+    flag: "jp",
+    seasons: ["T.League"],
+    gendersApart: false,
+    place: [35, 136],
+  },
+  {
+    // The men's and the women's league have names of their own, so the row opens to show both.
+    sources: ["pl_superliga"],
+    name: "Polish leagues",
+    about: "LOTTO Superliga (men) and Ekstraklasa (women)",
+    flag: "pl",
+    seasons: ["LOTTO Superliga", "Ekstraklasa"],
+    gendersApart: true,
+    place: [52, 19],
+  },
+  {
+    sources: ["ettu"],
+    name: "European competitions",
+    about: "Champions League, Europe Cup, European Championships and Top 16",
+    flag: "eu",
+    seasons: [],
+    gendersApart: true,
+    place: null,
+  },
+];
+
+export function leagueOf(source: string): League {
+  return (
+    LEAGUES.find((l) => l.sources.includes(source)) ?? {
+      sources: [source],
+      name: source,
+      about: "",
+      flag: "",
+      seasons: [],
+      gendersApart: false,
+      place: null,
+    }
+  );
+}

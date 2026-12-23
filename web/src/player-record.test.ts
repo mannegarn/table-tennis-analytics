@@ -1,0 +1,177 @@
+import { describe, expect, it } from "vitest";
+
+import { byLeague, byRound, byTeam, highlights, opponents, recordChance, roundName, topOpponents } from "./player-record";
+import type { HistoryPoint } from "./types";
+
+function point(changes: Partial<HistoryPoint>): HistoryPoint {
+  return {
+    date: "2026-01-01",
+    rating: 1500,
+    rd: 80,
+    delta: 0,
+    result: "W",
+    score: "3-0",
+    opponent: `Player ${changes.opponent_sk ?? "x"}`,
+    opponent_org: null,
+    opponent_sk: "x",
+    event: "Event",
+    league: "wtt",
+    team: false,
+    round: "R32",
+    expected_win: 0.5,
+    match_rd: 80,
+    ...changes,
+  };
+}
+
+/** Several matches against one opponent, e.g. series("a", "WWL", 0.5). */
+function series(sk: string, results: string, chance: number): HistoryPoint[] {
+  return [...results].map((r) =>
+    point({ opponent_sk: sk, result: r as HistoryPoint["result"], expected_win: chance }),
+  );
+}
+
+describe("byLeague", () => {
+  it("puts men's and women's Bundesliga in one row, most matches first", () => {
+    const rows = byLeague([
+      point({ league: "wtt" }),
+      point({ league: "ttbl", result: "L" }),
+      point({ league: "ttbl_damen" }),
+    ]);
+    expect(rows.map((r) => [r.label, r.wins, r.losses])).toEqual([
+      ["Bundesliga", 1, 1],
+      ["World Table Tennis", 1, 0],
+    ]);
+  });
+});
+
+describe("byRound", () => {
+  it("leaves team matches out, also team finals", () => {
+    const points = [
+      point({ round: "F" }),
+      point({ round: "F", result: "L" }),
+      point({ round: "F", team: true }),
+      point({ round: "LEAGUE", team: true, result: "L" }),
+      point({ round: "BRONZE" }),
+    ];
+    const rows = byRound(points);
+    expect(rows.map((r) => [r.label, r.wins, r.losses])).toEqual([
+      ["Finals", 1, 1],
+      ["Other rounds", 1, 0],
+    ]);
+  });
+});
+
+describe("byTeam", () => {
+  const rows = (list: ReturnType<typeof byTeam>["own"]): unknown[] => list.map((r) => [r.label, r.wins, r.draws, r.losses]);
+  const team = (team_match: number, result: "W" | "L", team_result: "W" | "L" | "D" | null, more = {}): HistoryPoint =>
+    point({ team: true, round: "LEAGUE", league: "ttbl", result, team_match, team_result, ...more });
+
+  it("counts a team match once, however many singles the player had in it", () => {
+    const rates = byTeam([team(1, "W", "L"), team(1, "W", "L"), team(2, "L", "W"), point({ round: "F" })]);
+    expect(rows(rates.own)).toEqual([["All team events", 2, 0, 1]]);
+    expect(rows(rates.team)).toEqual([["All team events", 1, 0, 1]]);
+    expect(rates.unknown).toBe(0);
+  });
+
+  it("has the same rows on both sides, with draws and unknown results apart", () => {
+    const rates = byTeam([
+      team(1, "W", "D"),
+      team(2, "W", "W"),
+      team(3, "L", null, { league: "wtt", round: "F" }),
+    ]);
+    expect(rows(rates.own)).toEqual([
+      ["All team events", 2, 0, 1],
+      ["Bundesliga", 2, 0, 0],
+      ["World Table Tennis", 0, 0, 1],
+      ["Team finals", 0, 0, 1],
+    ]);
+    expect(rows(rates.team)).toEqual([
+      ["All team events", 1, 1, 0],
+      ["Bundesliga", 1, 1, 0],
+      ["World Table Tennis", 0, 0, 0],
+      ["Team finals", 0, 0, 0],
+    ]);
+    expect(rates.unknown).toBe(1);
+  });
+
+  it("is empty for a player with no team matches", () => {
+    expect(byTeam([point({})])).toEqual({ own: [], team: [], unknown: 0 });
+  });
+});
+
+describe("topOpponents", () => {
+  const list = opponents([
+    ...series("often", "WLWL", 0.5),
+    ...series("easy", "WW", 0.5),
+    ...series("hard", "LLL", 0.5),
+    ...series("once", "W", 0.5),
+  ]);
+
+  it("ranks by matches, wins or losses, and skips opponents met once", () => {
+    expect(topOpponents(list, "matches", 5).map((o) => o.sk)).toEqual(["often", "hard", "easy"]);
+    // Two wins each: the one with no losses comes first.
+    expect(topOpponents(list, "wins", 5).map((o) => o.sk)).toEqual(["easy", "often"]);
+    expect(topOpponents(list, "losses", 1).map((o) => o.sk)).toEqual(["hard"]);
+  });
+
+  it("counts a match with no winner as a match only", () => {
+    const [rival] = opponents(series("d", "WD", 0.4));
+    expect(rival).toMatchObject({ matches: 2, wins: 1, losses: 0, expected: 0.4 });
+  });
+});
+
+describe("recordChance", () => {
+  it("gives the same answers as record_chance in app/lib/surprises.py", () => {
+    expect(recordChance([0.5, 0.5, 0.5], 3)).toBeCloseTo(0.125);
+    expect(recordChance([0.3, 0.3, 0.3], 3)).toBeCloseTo(0.027);
+    expect(recordChance([0.8, 0.8, 0.8], 1)).toBeCloseTo(0.104);
+  });
+});
+
+describe("highlights", () => {
+  it("finds one-sided and surprising opponents", () => {
+    const found = highlights([
+      ...series("expected-win", "WWWWWW", 0.95),
+      ...series("overachieved", "WWWW", 0.3),
+      ...series("nemesis", "LLLLL", 0.1),
+      ...series("underachieved", "LLL", 0.8),
+    ]);
+    expect(found.dominant?.sk).toBe("expected-win");
+    expect(found.better?.sk).toBe("overachieved");
+    expect(found.toughest?.sk).toBe("nemesis");
+    expect(found.worse?.sk).toBe("underachieved");
+    expect(found.upsetWin?.opponent_sk).toBe("overachieved");
+    expect(found.upsetLoss?.opponent_sk).toBe("underachieved");
+  });
+
+  it("never shows one opponent as both dominant and better than expected", () => {
+    const points = [...series("a", "WWWWWW", 0.3), ...series("b", "WWWW", 0.4)];
+    const found = highlights(points);
+    expect([found.dominant?.sk, found.better?.sk]).toEqual(["a", "b"]);
+    expect(highlights(series("a", "WWWWWW", 0.3)).better).toBeNull();
+  });
+
+  it("leaves out surprises where a rating was still uncertain", () => {
+    const found = highlights([
+      point({ opponent_sk: "unsure", expected_win: 0.05, match_rd: 100.1 }),
+      point({ opponent_sk: "sure", expected_win: 0.3, match_rd: 100 }),
+      point({ opponent_sk: "unknown", result: "L", expected_win: 0.95, match_rd: null }),
+    ]);
+    expect(found.upsetWin?.opponent_sk).toBe("sure");
+    expect(found.upsetLoss).toBeNull();
+  });
+
+  it("finds nothing in too few or even matches", () => {
+    const found = highlights([...series("a", "WW", 0.5), ...series("b", "L", 0.496)]);
+    expect(Object.values(found).every((value) => value === null)).toBe(true);
+  });
+});
+
+describe("roundName", () => {
+  it("spells rounds out and leaves out plain league matches", () => {
+    expect(roundName("SF")).toBe("Semi-final");
+    expect(roundName("LEAGUE")).toBeNull();
+    expect(roundName(null)).toBeNull();
+  });
+});

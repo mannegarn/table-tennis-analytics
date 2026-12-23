@@ -1,0 +1,33 @@
+version: 2
+
+models:
+  - name: fct_team_rubber_results
+    description: >
+      Whether each player's team won the team match, 1 row per senior singles
+      match inside a team match. Used for the team win rate on the web demo's
+      player page.
+    columns:
+      - name: match_sk
+        description: Foreign key referencing marts.fct_senior_singles_matches.match_sk.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_senior_singles_matches')
+                field: match_sk
+      - name: parent_document_code
+        data_tests:
+          - not_null
+      - name: p1_team_result
+        description: "W, L or D (draw) for player 1's team. Null when not known."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["W", "L", "D"]
+      - name: p2_team_result
+        description: "W, L or D (draw) for player 2's team. Null when not known."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["W", "L", "D"]
