@@ -84,6 +84,7 @@ def test_migrations_create_the_raw_table(
         WHERE schema_name IN (
             'ingest_ettu',
             'ingest_ittf',
+            'ingest_pl_superliga',
             'ingest_tleague',
             'ingest_ttbl',
             'ingest_ttbl_damen',
@@ -135,10 +136,12 @@ def test_migrations_create_the_raw_table(
         "033_wtt_player_directory",
         "034_ingest_ettu",
         "035_fuzzystrmatch_extension",
+        "036_ingest_pl_superliga",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_ettu",
         "ingest_ittf",
+        "ingest_pl_superliga",
         "ingest_tleague",
         "ingest_ttbl",
         "ingest_ttbl_damen",
@@ -972,6 +975,225 @@ def test_migrations_create_the_ettu_tables(
     }
     assert set(
         _columns(db_connection, "ingest_run_cooldowns", schema="ingest_ettu")
+    ) == {
+        "endpoint",
+        "entity_key",
+        "failure_count",
+        "last_failed_at",
+        "retry_after",
+    }
+
+
+def test_migrations_create_the_pl_superliga_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 036 creates ``ingest_pl_superliga`` tables, indexes, and views."""
+    targets = _columns(db_connection, "league_targets", schema="ingest_pl_superliga")
+    schedules = _columns(db_connection, "schedules_raw", schema="ingest_pl_superliga")
+    matches = _columns(db_connection, "matches_raw", schema="ingest_pl_superliga")
+    teams = _columns(db_connection, "teams_raw", schema="ingest_pl_superliga")
+    players = _columns(db_connection, "players_raw", schema="ingest_pl_superliga")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_pl_superliga")
+
+    assert set(targets) == {
+        "league_id",
+        "season_id",
+        "season",
+        "season_start_year",
+        "division",
+        "league_name",
+        "is_current_season",
+        "first_seen_at",
+        "last_seen_at",
+    }
+    assert set(schedules) == {
+        "league_id",
+        "season",
+        "season_start_year",
+        "division",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(matches) == {
+        "match_id",
+        "league_id",
+        "season",
+        "season_start_year",
+        "division",
+        "is_verified",
+        "schedule_is_verified_badge",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(teams) == {
+        "team_id",
+        "league_id",
+        "season",
+        "season_start_year",
+        "division",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(players) == {
+        "player_id",
+        "league_id",
+        "season",
+        "season_start_year",
+        "division",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(runs) == {
+        "run_id",
+        "endpoint",
+        "entity_key",
+        "status",
+        "started_at",
+        "finished_at",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "error",
+    }
+
+    assert targets["league_id"]["data_type"] == "bigint"
+    assert targets["season_id"]["is_nullable"] == "YES"
+    assert targets["is_current_season"]["data_type"] == "boolean"
+    assert schedules["payload"]["data_type"] == "jsonb"
+    assert matches["is_verified"]["data_type"] == "boolean"
+    assert matches["is_verified"]["is_nullable"] == "YES"
+    assert matches["schedule_is_verified_badge"]["data_type"] == "boolean"
+    assert matches["schedule_is_verified_badge"]["is_nullable"] == "NO"
+    assert matches["payload"]["data_type"] == "jsonb"
+    assert teams["payload"]["data_type"] == "jsonb"
+    assert players["payload"]["data_type"] == "jsonb"
+
+    assert _primary_key(db_connection, "ingest_pl_superliga", "league_targets") == [
+        "league_id"
+    ]
+    assert _primary_key(db_connection, "ingest_pl_superliga", "schedules_raw") == [
+        "league_id"
+    ]
+    assert _primary_key(db_connection, "ingest_pl_superliga", "matches_raw") == [
+        "match_id"
+    ]
+    assert _primary_key(db_connection, "ingest_pl_superliga", "teams_raw") == [
+        "team_id"
+    ]
+    assert _primary_key(db_connection, "ingest_pl_superliga", "players_raw") == [
+        "player_id"
+    ]
+    assert _primary_key(db_connection, "ingest_pl_superliga", "ingest_runs") == [
+        "run_id"
+    ]
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_pl_superliga';
+        """
+    ).fetchall()
+    index_defs = {row["indexname"]: row["indexdef"] for row in indexes}
+    assert {
+        "ingest_runs_entity_idx",
+        "ingest_runs_failures_idx",
+        "league_targets_season_division_idx",
+        "schedules_raw_season_division_idx",
+        "matches_raw_league_idx",
+        "matches_raw_season_division_idx",
+        "teams_raw_league_idx",
+        "teams_raw_season_division_idx",
+        "players_raw_league_idx",
+        "players_raw_season_division_idx",
+    }.issubset(index_defs)
+    assert "WHERE (status = 'failed'::text)" in index_defs["ingest_runs_failures_idx"]
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_pl_superliga'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "ingest_run_cooldowns",
+        "matches_pending",
+        "players_pending",
+        "schedules_pending",
+        "teams_pending",
+    ]
+
+    assert set(
+        _columns(db_connection, "schedules_pending", schema="ingest_pl_superliga")
+    ) == {
+        "league_id",
+        "season_id",
+        "season",
+        "season_start_year",
+        "division",
+        "league_name",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "matches_pending", schema="ingest_pl_superliga")
+    ) == {
+        "match_id",
+        "league_id",
+        "season",
+        "season_start_year",
+        "division",
+        "match_date",
+        "is_verified_badge",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "teams_pending", schema="ingest_pl_superliga")
+    ) == {
+        "team_id",
+        "league_id",
+        "season",
+        "season_start_year",
+        "division",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "players_pending", schema="ingest_pl_superliga")
+    ) == {
+        "player_id",
+        "league_id",
+        "season",
+        "season_start_year",
+        "division",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "ingest_run_cooldowns", schema="ingest_pl_superliga")
     ) == {
         "endpoint",
         "entity_key",

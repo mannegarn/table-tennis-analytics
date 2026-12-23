@@ -334,6 +334,31 @@ def test_step5_identity_saves_edit_undo_redo_and_pending_queue(
     assert "Same as a WTT player? (1)" in r_home.text
     assert "Same player in two leagues? (1)" in r_home.text
     assert "Listed twice in one league? (1)" in r_home.text
+    assert r_home.text.count('id="identity-save-all"') == 1
+    assert (
+        'form="identity-save-all" name="i0-action_type" value="wtt_approve"'
+        in r_home.text
+    )
+    assert (
+        'form="identity-save-all" name="i1-action_type" value="cross_link"'
+        in r_home.text
+    )
+    assert (
+        'form="identity-save-all" name="i2-action_type" value="intra_merge"'
+        in r_home.text
+    )
+    assert (
+        'form="identity-save-all" name="i2-action_type" value="intra_merge_reverse"'
+        in r_home.text
+    )
+    assert (
+        'form="identity-save-all" name="i2-action_type" value="intra_dismiss"'
+        in r_home.text
+    )
+    assert "Keep top" in r_home.text
+    r_identity_tab = client.get("/?section=identity")
+    assert r_identity_tab.status_code == 200
+    assert 'action="/actions/identity/save"' not in r_identity_tab.text
 
     # 2. Approve WTT candidate -> saves player_identity + snapshot + Saved badge.
     r_approve = _post(
@@ -727,6 +752,7 @@ def test_step5_post_csrf_origin_and_open_redirect_guards(
 
     post_paths = (
         "/actions/identity/save",
+        "/actions/identity/save-all",
         "/actions/identity/edit",
         "/actions/dismissal/edit",
         "/actions/correction/undo",

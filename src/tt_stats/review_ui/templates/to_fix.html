@@ -215,13 +215,15 @@
         </tbody>
     {%- endmacro %}
 
+    {% set ib = namespace(n=0, editable=0) %}
     {% if dashboard.identity_wtt %}
     <h3 class="subhead">Same as a WTT player? ({{ dashboard.identity_wtt | length }})</h3>
     <div class="table-wrap">
       <table class="data-table compare-table">
         {{ cand_head('Decision') }}
         {% for r in dashboard.identity_wtt %}
-        {% set pf = 'i' ~ loop.index0 ~ '-' %}
+        {% set pf = 'i' ~ ib.n ~ '-' %}
+        {% set ib.n = ib.n + 1 %}
         {% call cand_block(r, r.source_system | source_label, r.source_details, 'WTT', '') %}
               {% if r.saved_correction_id %}
               <div class="saved-state-stack">
@@ -243,6 +245,7 @@
                 </div>
               </div>
               {% else %}
+              {% set ib.editable = ib.editable + 1 %}
               {# Fields belong to the Update database bar below (form attribute). #}
               <div class="row-action-form">
                 <input type="hidden" form="identity-save-all" name="{{ pf }}source_system" value="{{ r.source_system }}">
@@ -271,28 +274,16 @@
         {% endfor %}
       </table>
     </div>
-    {% set id_bar_flash = flash if (flash and flash.origin == '/actions/identity/save-all') else none %}
-    <div class="save-bar{% if id_bar_flash and id_bar_flash.kind in ('ok', 'warn') %} is-saved{% elif id_bar_flash %} is-error{% endif %}" data-save-bar data-save-label="Update database" data-save-noun="player link|player links">
-      <form id="identity-save-all" method="post" action="/actions/identity/save-all" class="save-bar-form">
-        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-        <input type="hidden" name="next" value="{{ current_url }}">
-        <p class="save-bar-status" data-save-status aria-live="polite">
-          {% if id_bar_flash and id_bar_flash.kind in ('ok', 'warn') %}{{ id_bar_flash.message }}{% elif id_bar_flash and id_bar_flash.kind == 'err' and 'Updated database with ' in id_bar_flash.message %}Saved valid rows; fix the skipped player(s) named at the top.{% elif id_bar_flash %}Not saved. Nothing was changed: fix the players named at the top, then update again.{% else %}Pick Approve or Not in WTT on any rows above, then click Update database.{% endif %}
-        </p>
-        <div class="save-bar-actions">
-          <button type="button" class="btn btn-ghost btn-sm" data-save-reset hidden>Clear</button>
-          <button type="submit" class="btn btn-save-all">Update database</button>
-        </div>
-      </form>
-    </div>
     {% endif %}
 
     {% if dashboard.identity_cross_league %}
     <h3 class="subhead">Same player in two leagues? ({{ dashboard.identity_cross_league | length }})</h3>
     <div class="table-wrap">
       <table class="data-table compare-table">
-        {{ cand_head('Action') }}
+        {{ cand_head('Decision') }}
         {% for r in dashboard.identity_cross_league %}
+        {% set pf = 'i' ~ ib.n ~ '-' %}
+        {% set ib.n = ib.n + 1 %}
         {% call cand_block(r, r.source_system | source_label, r.source_details, r.target_system | source_label, r.target_details) %}
               {% if r.saved_correction_id %}
               <div class="saved-state-stack">
@@ -317,38 +308,53 @@
               <span class="pill pill-warn">Group of several players</span>
               <div class="cell-muted">Edit each one on <a href="/done?table=player_identity">Saved fixes</a>.</div>
               {% elif r.suggested_action in ('set_target_ittf_id_on_lower', 'set_target_ittf_id_on_higher') %}
-              <form method="post" action="/actions/identity/save" class="row-action-form">
-                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-                <input type="hidden" name="next" value="{{ current_url }}">
-                <input type="hidden" name="source_system" value="{{ r.source_system }}">
-                <input type="hidden" name="source_player_id" value="{{ r.source_id }}">
-                <input type="hidden" name="target_ittf_id" value="{{ r.target_id }}">
-                <input type="hidden" name="source_name" value="{{ r.source_name }}">
-                <input type="hidden" name="target_name" value="{{ r.target_name }}">
-                <input type="hidden" name="suggested_action" value="{{ r.suggested_action }}">
-                <input type="text" name="note" class="inline-note" placeholder="Optional note...">
-                <div class="inline-btn-row">
-                  <button type="submit" name="action_type" value="wtt_approve" class="btn btn-sm btn-good">Approve WTT</button>
+              {% set ib.editable = ib.editable + 1 %}
+              <div class="row-action-form">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}source_system" value="{{ r.source_system }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}source_player_id" value="{{ r.source_id }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}target_ittf_id" value="{{ r.target_id }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}source_name" value="{{ r.source_name }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}target_name" value="{{ r.target_name }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}suggested_action" value="{{ r.suggested_action }}">
+                <div class="choice-group" role="radiogroup" aria-label="Decision for {{ r.source_name or r.source_id }}">
+                  <label class="choice-opt choice-skip">
+                    <input type="radio" form="identity-save-all" name="{{ pf }}action_type" value="" checked>
+                    <span>Skip</span>
+                  </label>
+                  <label class="choice-opt choice-good">
+                    <input type="radio" form="identity-save-all" name="{{ pf }}action_type" value="wtt_approve">
+                    <span>Approve WTT</span>
+                  </label>
                 </div>
-                <div class="cell-muted">No block button for pairs linked to WTT.</div>
-              </form>
+                <input type="text" form="identity-save-all" name="{{ pf }}note" class="inline-note" placeholder="Optional note...">
+                <div class="cell-muted">No block option for pairs linked to WTT.</div>
+              </div>
               {% else %}
-              <form method="post" action="/actions/identity/save" class="row-action-form">
-                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-                <input type="hidden" name="next" value="{{ current_url }}">
-                <input type="hidden" name="source_system" value="{{ r.source_system }}">
-                <input type="hidden" name="source_player_id" value="{{ r.source_id }}">
-                <input type="hidden" name="target_source_system" value="{{ r.target_system }}">
-                <input type="hidden" name="target_source_player_id" value="{{ r.target_id }}">
-                <input type="hidden" name="source_name" value="{{ r.source_name }}">
-                <input type="hidden" name="target_name" value="{{ r.target_name }}">
-                <input type="hidden" name="suggested_action" value="{{ r.suggested_action }}">
-                <input type="text" name="note" class="inline-note" placeholder="Optional note...">
-                <div class="inline-btn-row">
-                  <button type="submit" name="action_type" value="cross_link" class="btn btn-sm btn-good">Link to {{ r.target_system | source_label }}</button>
-                  <button type="submit" name="action_type" value="cross_block" class="btn btn-sm btn-danger">{% if r.sibling_count | int > 1 %}Not the same player (all){% else %}Not the same player{% endif %}</button>
+              {% set ib.editable = ib.editable + 1 %}
+              <div class="row-action-form">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}source_system" value="{{ r.source_system }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}source_player_id" value="{{ r.source_id }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}target_source_system" value="{{ r.target_system }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}target_source_player_id" value="{{ r.target_id }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}source_name" value="{{ r.source_name }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}target_name" value="{{ r.target_name }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}suggested_action" value="{{ r.suggested_action }}">
+                <div class="choice-group" role="radiogroup" aria-label="Decision for {{ r.source_name or r.source_id }}">
+                  <label class="choice-opt choice-skip">
+                    <input type="radio" form="identity-save-all" name="{{ pf }}action_type" value="" checked>
+                    <span>Skip</span>
+                  </label>
+                  <label class="choice-opt choice-good">
+                    <input type="radio" form="identity-save-all" name="{{ pf }}action_type" value="cross_link">
+                    <span>Link to {{ r.target_system | source_label }}</span>
+                  </label>
+                  <label class="choice-opt choice-bad">
+                    <input type="radio" form="identity-save-all" name="{{ pf }}action_type" value="cross_block">
+                    <span>{% if r.sibling_count | int > 1 %}Not same (all){% else %}Not same{% endif %}</span>
+                  </label>
                 </div>
-              </form>
+                <input type="text" form="identity-save-all" name="{{ pf }}note" class="inline-note" placeholder="Optional note...">
+              </div>
               {% endif %}
         {% endcall %}
         {% endfor %}
@@ -360,8 +366,10 @@
     <h3 class="subhead">Listed twice in one league? ({{ dashboard.identity_intra_league | length }})</h3>
     <div class="table-wrap">
       <table class="data-table compare-table">
-        {{ cand_head('Action') }}
+        {{ cand_head('Decision') }}
         {% for r in dashboard.identity_intra_league %}
+        {% set pf = 'i' ~ ib.n ~ '-' %}
+        {% set ib.n = ib.n + 1 %}
         {% call cand_block(r, 'Merge ' ~ (r.source_system | source_label), r.source_details | replace('MERGE_AWAY; ', ''), 'Into ' ~ (r.target_system | source_label), r.target_details | replace('KEEP; ', '')) %}
               {% if r.saved_correction_id %}
               <div class="saved-state-stack">
@@ -378,40 +386,55 @@
                 </div>
               </div>
               {% else %}
-              <form method="post" action="/actions/identity/save" class="row-action-form">
-                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-                <input type="hidden" name="next" value="{{ current_url }}">
-                <input type="hidden" name="source_system" value="{{ r.source_system }}">
-                <input type="hidden" name="source_player_id" value="{{ r.source_id }}">
-                <input type="hidden" name="target_source_system" value="{{ r.target_system }}">
-                <input type="hidden" name="target_source_player_id" value="{{ r.target_id }}">
-                <input type="hidden" name="source_name" value="{{ r.source_name }}">
-                <input type="hidden" name="target_name" value="{{ r.target_name }}">
-                <input type="text" name="note" class="inline-note" placeholder="Optional note...">
-                <div class="inline-btn-row">
-                  <button type="submit" name="action_type" value="intra_merge" class="btn btn-sm btn-good">Merge</button>
-                  <button type="submit" name="action_type" value="intra_dismiss" class="btn btn-sm btn-ghost">Not same person</button>
+              {% set ib.editable = ib.editable + 1 %}
+              <div class="row-action-form">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}source_system" value="{{ r.source_system }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}source_player_id" value="{{ r.source_id }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}target_source_system" value="{{ r.target_system }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}target_source_player_id" value="{{ r.target_id }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}source_name" value="{{ r.source_name }}">
+                <input type="hidden" form="identity-save-all" name="{{ pf }}target_name" value="{{ r.target_name }}">
+                <div class="choice-group" role="radiogroup" aria-label="Decision for {{ r.source_name or r.source_id }}">
+                  <label class="choice-opt choice-skip">
+                    <input type="radio" form="identity-save-all" name="{{ pf }}action_type" value="" checked>
+                    <span>Skip</span>
+                  </label>
+                  <label class="choice-opt choice-good" title="Merge {{ r.source_id }} into {{ r.target_id }}.">
+                    <input type="radio" form="identity-save-all" name="{{ pf }}action_type" value="intra_merge">
+                    <span>Merge</span>
+                  </label>
+                  <label class="choice-opt choice-good" title="Merge {{ r.target_id }} into {{ r.source_id }} instead.">
+                    <input type="radio" form="identity-save-all" name="{{ pf }}action_type" value="intra_merge_reverse">
+                    <span>Keep top</span>
+                  </label>
+                  <label class="choice-opt choice-bad">
+                    <input type="radio" form="identity-save-all" name="{{ pf }}action_type" value="intra_dismiss">
+                    <span>Not same</span>
+                  </label>
                 </div>
-              </form>
-              <details class="inline-disclosure">
-                <summary>Keep {{ r.source_id }} instead</summary>
-                <form method="post" action="/actions/identity/save" class="disclosure-form">
-                  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-                  <input type="hidden" name="next" value="{{ current_url }}">
-                  <input type="hidden" name="source_system" value="{{ r.source_system }}">
-                  <input type="hidden" name="source_player_id" value="{{ r.target_id }}">
-                  <input type="hidden" name="target_source_system" value="{{ r.source_system }}">
-                  <input type="hidden" name="target_source_player_id" value="{{ r.source_id }}">
-                  <input type="hidden" name="source_name" value="{{ r.target_name }}">
-                  <input type="hidden" name="target_name" value="{{ r.source_name }}">
-                  <input type="text" name="note" class="inline-note" placeholder="Optional note...">
-                  <button type="submit" name="action_type" value="intra_merge" class="btn btn-sm btn-primary">Merge {{ r.target_id }} -&gt; {{ r.source_id }}</button>
-                </form>
-              </details>
+                <input type="text" form="identity-save-all" name="{{ pf }}note" class="inline-note" placeholder="Optional note...">
+              </div>
               {% endif %}
         {% endcall %}
         {% endfor %}
       </table>
+    </div>
+    {% endif %}
+
+    {% set id_bar_flash = flash if (flash and flash.origin == '/actions/identity/save-all') else none %}
+    {% if ib.editable > 0 or id_bar_flash %}
+    <div class="save-bar{% if id_bar_flash and id_bar_flash.kind in ('ok', 'warn') %} is-saved{% elif id_bar_flash %} is-error{% endif %}" data-save-bar data-save-label="Update database" data-save-noun="player link|player links" data-save-idle="Pick decisions on any rows above, then click Update database.">
+      <form id="identity-save-all" method="post" action="/actions/identity/save-all" class="save-bar-form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="next" value="{{ current_url }}">
+        <p class="save-bar-status" data-save-status aria-live="polite">
+          {% if id_bar_flash and id_bar_flash.kind in ('ok', 'warn') %}{{ id_bar_flash.message }}{% elif id_bar_flash and id_bar_flash.kind == 'err' and 'Updated database with ' in id_bar_flash.message %}Saved valid rows; fix the skipped player(s) named at the top.{% elif id_bar_flash %}Not saved. Nothing was changed: fix the players named at the top, then update again.{% else %}Pick decisions on any rows above, then click Update database.{% endif %}
+        </p>
+        <div class="save-bar-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-save-reset hidden>Clear</button>
+          <button type="submit" class="btn btn-save-all">Update database</button>
+        </div>
+      </form>
     </div>
     {% endif %}
   {% endif %}
@@ -453,6 +476,7 @@
   {% elif dashboard.scores_count == 0 and dashboard.scores_saved_count == 0 and not dashboard.score_error_count %}
   <p class="empty-ok">No scores to check ({{ dashboard.score_groups | length }} checks ran).</p>
   {% else %}
+    {% set sb = namespace(n=0, editable=0) %}
     {% for grp in dashboard.score_groups %}
       {% if grp.error %}
       <div class="notice notice-bad">
@@ -476,12 +500,14 @@
                 {% for col in grp.columns %}
                 <th title="{{ col }}">{{ col | field_label }}</th>
                 {% endfor %}
-                <th>Action</th>
+                <th>Decision</th>
               </tr>
             </thead>
             <tbody>
               {% for row in grp.rows %}
               {% set rm = grp.row_meta[loop.index0] if loop.index0 < (grp.row_meta | length) else {} %}
+              {% set pf = 's' ~ sb.n ~ '-' %}
+              {% set sb.n = sb.n + 1 %}
               <tr class="{% if rm.saved_correction_id %}row-state-saved{% endif %}">
                 {% if show_players %}<td class="cell-primary cell-players">{{ rm.players or '-' }}</td>{% endif %}
                 {% for col in grp.columns %}
@@ -503,37 +529,56 @@
                     </div>
                   </div>
                   {% elif rm.can_override_score and grp.source_system != 'wtt' %}
+                    {% set sb.editable = sb.editable + 1 %}
                     {% if rm.existing_override_summary %}
                     <span class="pill pill-info">Current fix: {{ rm.existing_override_summary }}</span>
                     {% endif %}
-                    {% if grp.check_name == 'senior_singles_suspected_defaults' %}
-                    <form method="post" action="/actions/league-score/save" class="row-action-form">
-                      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-                      <input type="hidden" name="next" value="{{ current_url }}">
-                      <input type="hidden" name="source_system" value="{{ grp.source_system }}">
-                      <input type="hidden" name="match_key" value="{{ rm.match_key }}">
-                      <input type="hidden" name="check_name" value="{{ grp.check_name }}">
-                      <input type="hidden" name="item_key" value="{{ rm.item_key }}">
-                      <input type="text" name="note" class="inline-note" placeholder="Optional note...">
-                      <div class="inline-btn-row">
-                        <button type="submit" name="result_code" value="WO" class="btn btn-sm btn-danger">WO</button>
-                        <button type="submit" name="result_code" value="RET" class="btn btn-sm btn-danger">RET</button>
-                        <button type="submit" name="result_code" value="DSQ" class="btn btn-sm btn-danger">DSQ</button>
-                        <button type="submit" name="result_code" value="INJ" class="btn btn-sm btn-danger">INJ</button>
-                        <button type="submit" formaction="/actions/score/dismiss" class="btn btn-sm btn-good">Match was played</button>
+                    <div class="row-action-form">
+                      <input type="hidden" form="scores-save-all" name="{{ pf }}source_system" value="{{ grp.source_system }}">
+                      <input type="hidden" form="scores-save-all" name="{{ pf }}check_name" value="{{ grp.check_name }}">
+                      <input type="hidden" form="scores-save-all" name="{{ pf }}match_key" value="{{ rm.match_key }}">
+                      <input type="hidden" form="scores-save-all" name="{{ pf }}item_key" value="{{ rm.item_key }}">
+                      {% if grp.check_name == 'senior_singles_suspected_defaults' %}
+                      <div class="choice-group" role="radiogroup" aria-label="Decision for {{ rm.match_key or rm.item_key }}">
+                        <label class="choice-opt choice-skip">
+                          <input type="radio" form="scores-save-all" name="{{ pf }}action_type" value="" checked>
+                          <span>Skip</span>
+                        </label>
+                        <label class="choice-opt choice-bad">
+                          <input type="radio" form="scores-save-all" name="{{ pf }}action_type" value="WO">
+                          <span>WO</span>
+                        </label>
+                        <label class="choice-opt choice-bad">
+                          <input type="radio" form="scores-save-all" name="{{ pf }}action_type" value="RET">
+                          <span>RET</span>
+                        </label>
+                        <label class="choice-opt choice-bad">
+                          <input type="radio" form="scores-save-all" name="{{ pf }}action_type" value="DSQ">
+                          <span>DSQ</span>
+                        </label>
+                        <label class="choice-opt choice-bad">
+                          <input type="radio" form="scores-save-all" name="{{ pf }}action_type" value="INJ">
+                          <span>INJ</span>
+                        </label>
+                        <label class="choice-opt choice-good">
+                          <input type="radio" form="scores-save-all" name="{{ pf }}action_type" value="dismiss">
+                          <span>Match was played</span>
+                        </label>
                       </div>
-                    </form>
-                    {% else %}
-                    <form method="post" action="/actions/score/dismiss" class="row-action-form">
-                      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-                      <input type="hidden" name="next" value="{{ current_url }}">
-                      <input type="hidden" name="check_name" value="{{ grp.check_name }}">
-                      <input type="hidden" name="source_system" value="{{ grp.source_system }}">
-                      <input type="hidden" name="item_key" value="{{ rm.item_key }}">
-                      <input type="text" name="note" class="inline-note" placeholder="Optional note...">
-                      <button type="submit" class="btn btn-sm btn-ghost">Dismiss</button>
-                    </form>
-                    {% endif %}
+                      {% else %}
+                      <div class="choice-group" role="radiogroup" aria-label="Decision for {{ rm.match_key or rm.item_key }}">
+                        <label class="choice-opt choice-skip">
+                          <input type="radio" form="scores-save-all" name="{{ pf }}action_type" value="" checked>
+                          <span>Skip</span>
+                        </label>
+                        <label class="choice-opt choice-good">
+                          <input type="radio" form="scores-save-all" name="{{ pf }}action_type" value="dismiss">
+                          <span>Dismiss</span>
+                        </label>
+                      </div>
+                      {% endif %}
+                      <input type="text" form="scores-save-all" name="{{ pf }}note" class="inline-note" placeholder="Optional note...">
+                    </div>
                     <details class="inline-disclosure">
                       <summary>Edit score or result</summary>
                       <form method="post" action="/actions/league-score/save" class="disclosure-form">
@@ -569,15 +614,23 @@
                       </form>
                     </details>
                   {% elif rm.can_override_score and grp.source_system == 'wtt' %}
-                    <form method="post" action="/actions/score/dismiss" class="row-action-form">
-                      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-                      <input type="hidden" name="next" value="{{ current_url }}">
-                      <input type="hidden" name="check_name" value="{{ grp.check_name }}">
-                      <input type="hidden" name="source_system" value="{{ grp.source_system }}">
-                      <input type="hidden" name="item_key" value="{{ rm.item_key }}">
-                      <input type="text" name="note" class="inline-note" placeholder="Optional note...">
-                      <button type="submit" class="btn btn-sm btn-ghost">Dismiss</button>
-                    </form>
+                    {% set sb.editable = sb.editable + 1 %}
+                    <div class="row-action-form">
+                      <input type="hidden" form="scores-save-all" name="{{ pf }}source_system" value="{{ grp.source_system }}">
+                      <input type="hidden" form="scores-save-all" name="{{ pf }}check_name" value="{{ grp.check_name }}">
+                      <input type="hidden" form="scores-save-all" name="{{ pf }}item_key" value="{{ rm.item_key }}">
+                      <div class="choice-group" role="radiogroup" aria-label="Decision for {{ rm.item_key }}">
+                        <label class="choice-opt choice-skip">
+                          <input type="radio" form="scores-save-all" name="{{ pf }}action_type" value="" checked>
+                          <span>Skip</span>
+                        </label>
+                        <label class="choice-opt choice-good">
+                          <input type="radio" form="scores-save-all" name="{{ pf }}action_type" value="dismiss">
+                          <span>Dismiss</span>
+                        </label>
+                      </div>
+                      <input type="text" form="scores-save-all" name="{{ pf }}note" class="inline-note" placeholder="Optional note...">
+                    </div>
                     <details class="inline-disclosure">
                       <summary>Edit WTT score</summary>
                       <form method="post" action="/actions/wtt-score/save" class="disclosure-form">
@@ -601,18 +654,26 @@
                       </form>
                     </details>
                   {% else %}
+                    {% set sb.editable = sb.editable + 1 %}
                     {% if rm.discipline and rm.discipline != 'singles' %}
                     <span class="pill pill-info" title="Only singles are rated, so a {{ rm.discipline | replace('_', ' ') }} score fix would change nothing. A dismissal hides this one warning; undo it on Saved fixes.">{{ rm.discipline | replace('_', ' ') | capitalize }}: not rated, dismiss only</span>
                     {% endif %}
-                    <form method="post" action="/actions/score/dismiss" class="row-action-form">
-                      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-                      <input type="hidden" name="next" value="{{ current_url }}">
-                      <input type="hidden" name="check_name" value="{{ grp.check_name }}">
-                      <input type="hidden" name="source_system" value="{{ grp.source_system }}">
-                      <input type="hidden" name="item_key" value="{{ rm.item_key }}">
-                      <input type="text" name="note" class="inline-note" placeholder="Optional note...">
-                      <button type="submit" class="btn btn-sm btn-ghost">Dismiss</button>
-                    </form>
+                    <div class="row-action-form">
+                      <input type="hidden" form="scores-save-all" name="{{ pf }}source_system" value="{{ grp.source_system }}">
+                      <input type="hidden" form="scores-save-all" name="{{ pf }}check_name" value="{{ grp.check_name }}">
+                      <input type="hidden" form="scores-save-all" name="{{ pf }}item_key" value="{{ rm.item_key }}">
+                      <div class="choice-group" role="radiogroup" aria-label="Decision for {{ rm.item_key }}">
+                        <label class="choice-opt choice-skip">
+                          <input type="radio" form="scores-save-all" name="{{ pf }}action_type" value="" checked>
+                          <span>Skip</span>
+                        </label>
+                        <label class="choice-opt choice-good">
+                          <input type="radio" form="scores-save-all" name="{{ pf }}action_type" value="dismiss">
+                          <span>Dismiss</span>
+                        </label>
+                      </div>
+                      <input type="text" form="scores-save-all" name="{{ pf }}note" class="inline-note" placeholder="Optional note...">
+                    </div>
                   {% endif %}
                 </td>
               </tr>
@@ -626,6 +687,23 @@
       </div>
       {% endif %}
     {% endfor %}
+
+    {% set sc_bar_flash = flash if (flash and flash.origin == '/actions/score/save-all') else none %}
+    {% if sb.editable > 0 or sc_bar_flash %}
+    <div class="save-bar{% if sc_bar_flash and sc_bar_flash.kind in ('ok', 'warn') %} is-saved{% elif sc_bar_flash %} is-error{% endif %}" data-save-bar data-save-label="Update database" data-save-noun="score check|score checks" data-save-idle="Pick decisions on any rows above, then click Update database.">
+      <form id="scores-save-all" method="post" action="/actions/score/save-all" class="save-bar-form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="next" value="{{ current_url }}">
+        <p class="save-bar-status" data-save-status aria-live="polite">
+          {% if sc_bar_flash and sc_bar_flash.kind in ('ok', 'warn') %}{{ sc_bar_flash.message }}{% elif sc_bar_flash and sc_bar_flash.kind == 'err' and 'Updated database with ' in sc_bar_flash.message %}Saved valid rows; fix the skipped score check(s) named at the top.{% elif sc_bar_flash %}Not saved. Nothing was changed: fix the score checks named at the top, then update again.{% else %}Pick decisions on any rows above, then click Update database.{% endif %}
+        </p>
+        <div class="save-bar-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-save-reset hidden>Clear</button>
+          <button type="submit" class="btn btn-save-all">Update database</button>
+        </div>
+      </form>
+    </div>
+    {% endif %}
   {% endif %}
 </section>
 {% endif %}

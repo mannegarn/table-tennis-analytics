@@ -13,6 +13,7 @@
 --   2. ttbl_damen
 --   3. tleague
 --   4. ettu
+--   5. pl_superliga
 --
 -- Resolution order per player:
 --   A. Explicit/direct links from staging_corrections.player_identity_overrides & upstream IDs:
@@ -54,6 +55,7 @@ league_players_raw as (
         null::text as source_name_ja,
         p.gender,
         p.dob as source_dob,
+        extract(year from p.dob)::smallint as source_birth_year,
         p.nationality as source_nationality_raw,
         coalesce(iso.ioc_code, p.nationality) as source_country_code_ioc,
         p.wtt_id as direct_wtt_id
@@ -72,6 +74,7 @@ league_players_raw as (
         null::text as source_name_ja,
         p.gender,
         null::date as source_dob,
+        null::smallint as source_birth_year,
         p.nationality as source_nationality_raw,
         coalesce(iso.ioc_code, p.nationality) as source_country_code_ioc,
         null::text as direct_wtt_id
@@ -90,6 +93,7 @@ league_players_raw as (
         p.name_ja as source_name_ja,
         p.gender,
         p.dob as source_dob,
+        extract(year from p.dob)::smallint as source_birth_year,
         p.country_code as source_nationality_raw,
         p.country_code as source_country_code_ioc,
         null::text as direct_wtt_id
@@ -106,10 +110,28 @@ league_players_raw as (
         null::text as source_name_ja,
         p.gender,
         null::date as source_dob,
+        null::smallint as source_birth_year,
         p.country_code as source_nationality_raw,
         p.country_code as source_country_code_ioc,
         p.ittf_id as direct_wtt_id
     from {{ ref('int_ettu_players') }} as p
+
+    union all
+
+    select
+        'pl_superliga'::text as source_system,
+        p.canonical_pl_superliga_player_id as canonical_source_player_id,
+        p.pl_superliga_player_sk as source_player_sk,
+        p.full_name as source_full_name,
+        p.full_name as source_match_name,
+        null::text as source_name_ja,
+        p.gender,
+        null::date as source_dob,
+        p.birth_year as source_birth_year,
+        p.country_code as source_nationality_raw,
+        p.country_code as source_country_code_ioc,
+        null::text as direct_wtt_id
+    from {{ ref('int_pl_superliga_players') }} as p
 ),
 
 league_players as materialized (
@@ -123,6 +145,7 @@ league_players as materialized (
         lp.source_name_ja,
         lp.gender,
         lp.source_dob,
+        lp.source_birth_year,
         nullif(btrim(lp.source_nationality_raw), '') as source_nationality_raw,
         nullif(btrim(lp.source_country_code_ioc), '') as source_country_code_ioc,
         nullif(btrim(lp.direct_wtt_id), '') as direct_wtt_id,
@@ -648,6 +671,7 @@ player_base as materialized (
         lp.source_name_ja,
         lp.gender,
         lp.source_dob,
+        lp.source_birth_year,
         lp.source_nationality_raw,
         lp.source_country_code_ioc,
         lp.sorted_tokens,
@@ -747,6 +771,7 @@ resolved_layer_1 as (
         b.source_name_ja,
         b.gender,
         b.source_dob,
+        b.source_birth_year,
         b.source_nationality_raw,
         b.source_country_code_ioc,
         b.sorted_tokens,
@@ -818,6 +843,7 @@ resolved_layer_1 as (
             b.source_name_ja,
             b.gender,
             b.source_dob,
+            b.source_birth_year,
             b.source_nationality_raw,
             b.source_country_code_ioc,
             b.sorted_tokens,
@@ -1017,6 +1043,7 @@ resolved_layer_1 as (
             source_name_ja,
             gender,
             source_dob,
+            source_birth_year,
             source_nationality_raw,
             source_country_code_ioc,
             sorted_tokens,
@@ -1068,6 +1095,7 @@ resolved_layer_1 as (
             s.source_name_ja,
             s.gender,
             s.source_dob,
+            s.source_birth_year,
             s.source_nationality_raw,
             s.source_country_code_ioc,
             s.sorted_tokens,
@@ -1127,6 +1155,7 @@ select
     r.source_name_ja,
     r.gender,
     r.source_dob,
+    r.source_birth_year,
     r.source_nationality_raw,
     r.source_country_code_ioc,
     r.sorted_tokens,

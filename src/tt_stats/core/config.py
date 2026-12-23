@@ -8,6 +8,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from tt_stats.core.clients.ettu_routes import DEFAULT_ETTU_USER_AGENT
+from tt_stats.core.clients.pl_superliga_routes import DEFAULT_PL_SUPERLIGA_USER_AGENT
 from tt_stats.core.clients.tleague_routes import DEFAULT_TLEAGUE_USER_AGENT
 from tt_stats.core.clients.ttbl_damen_routes import DEFAULT_TTBL_DAMEN_USER_AGENT
 from tt_stats.core.clients.ttbl_routes import DEFAULT_TTBL_USER_AGENT
@@ -63,8 +64,9 @@ class Settings(BaseSettings):
     test_database_url: str | None = None
 
     # Ingestion knobs shared by the collectors. WTT and TTBL default to 20
-    # concurrent requests, ETTU defaults to 5, and TTBL Damen / T.League default
-    # to 3, each bounded via the client's asyncio semaphore.
+    # concurrent requests, ETTU defaults to 5, and TTBL Damen / T.League /
+    # Polish Superliga default to 3, each bounded via the client's asyncio
+    # semaphore.
     #
     # ``chunk_size`` is how many units of work (years, events, or matches) are
     # fetched in one batch. It controls commit granularity and progress
@@ -77,6 +79,7 @@ class Settings(BaseSettings):
     ttbl_damen_max_concurrent_requests: int = 3
     tleague_max_concurrent_requests: int = 3
     ettu_max_concurrent_requests: int = 5
+    pl_superliga_max_concurrent_requests: int = 3
     request_timeout_seconds: float = 40.0
     chunk_size: int = 50
     max_retry_attempts: int = 6
@@ -91,6 +94,7 @@ class Settings(BaseSettings):
     events_start_year: int = 1926
     ttbl_damen_start_season: int = 2021
     tleague_start_season: int = 2021
+    pl_superliga_start_season: int = 2021
 
     # Upstream HTTP client defaults. ``user_agent`` overrides all sources when
     # explicitly set; otherwise each client uses its own upstream default.
@@ -101,6 +105,7 @@ class Settings(BaseSettings):
     ttbl_damen_user_agent: str = DEFAULT_TTBL_DAMEN_USER_AGENT
     tleague_user_agent: str = DEFAULT_TLEAGUE_USER_AGENT
     ettu_user_agent: str = DEFAULT_ETTU_USER_AGENT
+    pl_superliga_user_agent: str = DEFAULT_PL_SUPERLIGA_USER_AGENT
     user_agent: str | None = None
     verify_ssl: bool = True
 

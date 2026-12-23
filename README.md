@@ -18,7 +18,7 @@ Table tennis skill ratings and match analytics.
 Python collectors -> PostgreSQL -> dbt -> Glicko-2 ratings -> Parquet files -> Streamlit
 ```
 
-- **Collect:** Python (httpx, psycopg 3) downloads 203,057 WTT matches plus German men's and women's Bundesliga/Cups, Japan T.League, and ETTU European competitions into PostgreSQL 16. Every download is logged, and an empty download never replaces real data.
+- **Collect:** Python (httpx, psycopg 3) downloads 203,057 WTT matches plus German men's and women's Bundesliga/Cups, Japan T.League, ETTU European competitions, and Polish LOTTO Superliga & Ekstraklasa into PostgreSQL 16. Every download is logged, and an empty download never replaces real data.
 - **Clean:** dbt turns raw JSON into tested tables and matches the same player across sources. Players are never merged by name alone.
 - **Fix:** manual corrections are saved in a local-only review UI (`make review-ui`) and feed dbt like any other source.
 - **Rate and show:** Glicko-2 (written in Python) replays every match in order. The Streamlit site and a TypeScript web demo (`web/`) read only exported files, never the database.

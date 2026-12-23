@@ -23,6 +23,7 @@ with identity_source as materialized (
         source_name_ja,
         gender,
         source_dob,
+        source_birth_year,
         source_country_code_ioc,
         sorted_tokens
     from {{ ref('int_player_identity') }}
@@ -47,6 +48,7 @@ unmatched_members as materialized (
         source_name_ja,
         gender,
         source_dob,
+        source_birth_year,
         source_country_code_ioc,
         sorted_tokens,
         {{ distinct_name_tokens('sorted_tokens') }} as distinct_tokens
@@ -73,6 +75,10 @@ cluster_profiles as materialized (
             array_agg(source_dob order by source_priority asc)
             filter (where source_dob is not null)
         )[1] as cluster_dob,
+        (
+            array_agg(source_birth_year order by source_priority asc)
+            filter (where source_birth_year is not null)
+        )[1] as cluster_birth_year,
         (
             array_agg(source_country_code_ioc order by source_priority asc)
             filter (where source_country_code_ioc is not null)
@@ -295,6 +301,7 @@ select
     a.cluster_name_ja as source_name_ja,
     a.gender,
     a.cluster_dob as source_dob,
+    a.cluster_birth_year as source_birth_year,
     a.cluster_country_code_ioc as source_country_code_ioc,
     w.ittf_id as candidate_ittf_id,
     w.player_name as candidate_wtt_name,

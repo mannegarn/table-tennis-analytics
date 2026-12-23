@@ -203,3 +203,77 @@ def test_intra_match_reason_uses_fuzzy_reason_when_not_exact() -> None:
         )
         == "dob_country"
     )
+
+
+def test_birth_year_only_compares_years_without_auto_match_conflict() -> None:
+    same_year = describe_identity_fields(
+        {
+            "review_type": "wtt_match",
+            "match_reason": "name_tokens",
+            "source_name": "Jakub Dyjas",
+            "target_name": "DYJAS Jakub",
+            "source_dob": "1995",
+            "target_dob": "1995-10-09",
+            "source_country": "POL",
+            "target_country": "POL",
+            "same_country": "true",
+            "sibling_count": "1",
+            "gender": "M",
+            "target_gender": "M",
+        }
+    )
+    assert same_year == {
+        "name": ("good", "Matches"),
+        "dob": ("good", "Year matches"),
+        "country": ("good", "Matches"),
+        "gender": ("good", "Matches"),
+        "conflict": None,
+    }
+
+    diff_year = describe_identity_fields(
+        {
+            "review_type": "wtt_match",
+            "match_reason": "name_tokens",
+            "source_name": "Jakub Dyjas",
+            "target_name": "DYJAS Jakub",
+            "source_dob": "1995",
+            "target_dob": "1998-04-01",
+            "source_country": "POL",
+            "target_country": "POL",
+            "same_country": "true",
+            "sibling_count": "1",
+        }
+    )
+    assert diff_year["dob"] == ("bad", "Year differs (3 yr)")
+
+    both_years = describe_identity_fields(
+        {
+            "review_type": "intra_league_dup",
+            "match_reason": "name_subset",
+            "source_name": "Manush SHAH",
+            "target_name": "Manush Utpalbhai SHAH",
+            "source_dob": "2001",
+            "target_dob": "2001",
+            "source_country": "IND",
+            "target_country": "IND",
+            "same_country": "true",
+            "sibling_count": "1",
+        }
+    )
+    assert both_years["dob"] == ("good", "Year matches")
+
+    missing_wtt_dob = describe_identity_fields(
+        {
+            "review_type": "wtt_match",
+            "match_reason": "name_tokens",
+            "source_name": "Test Player",
+            "target_name": "PLAYER Test",
+            "source_dob": "1995",
+            "target_dob": "",
+            "source_country": "POL",
+            "target_country": "POL",
+            "same_country": "true",
+            "sibling_count": "1",
+        }
+    )
+    assert missing_wtt_dob["dob"] == ("muted", "No WTT DOB")

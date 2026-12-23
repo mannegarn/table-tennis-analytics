@@ -17,11 +17,21 @@ select
     s.rubber_id,
     s.meeting_id,
     s.season,
+    coalesce(
+        t.start_date_local::date,
+        (t.start_date_utc at time zone 'UTC')::date
+    ) as match_date,
     s.rubber_index,
+    nullif(concat_ws(' / ', r.home_player_1_name, r.home_player_2_name), '') as home_players,
+    nullif(concat_ws(' / ', r.away_player_1_name, r.away_player_2_name), '') as away_players,
     s.set_number,
     s.home_points,
     s.away_points
 from {{ ref('stg_ttbl_damen__sets') }} as s
+left join {{ ref('stg_ttbl_damen__rubbers') }} as r
+    on s.rubber_id = r.rubber_id
+left join {{ ref('stg_ttbl_damen__ties') }} as t
+    on s.meeting_id = t.meeting_id
 where
     not s.is_standard_11pt_score
     and not exists (

@@ -57,6 +57,11 @@ tt-tleague-players-collect = "tt_stats.tleague.players:main"
 tt-ettu-discover = "tt_stats.ettu.discover:main"
 tt-ettu-matches-collect = "tt_stats.ettu.matches:main"
 tt-ettu-participants-collect = "tt_stats.ettu.participants:main"
+tt-pl-superliga-discover = "tt_stats.pl_superliga.discover:main"
+tt-pl-superliga-schedule-collect = "tt_stats.pl_superliga.schedule:main"
+tt-pl-superliga-matches-collect = "tt_stats.pl_superliga.matches:main"
+tt-pl-superliga-teams-collect = "tt_stats.pl_superliga.teams:main"
+tt-pl-superliga-players-collect = "tt_stats.pl_superliga.players:main"
 
 [dependency-groups]
 pipeline = [

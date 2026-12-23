@@ -105,6 +105,7 @@ _INTRA_COUNT_COLS = (
 )
 _INTRA_ATTR_COLS = (
     "dob",
+    "birth_year",
     "hand",
     "grip",
     "style",
@@ -198,6 +199,31 @@ def _format_dob(value: Any) -> str:
     if hasattr(value, "isoformat"):
         return str(value.isoformat())
     return _clean_text(value)
+
+
+def _format_birth_date_or_year(dob_value: Any, birth_year_value: Any) -> str:
+    """Format an exact DOB when present, falling back to a 4-digit birth year."""
+    dob_str = _format_dob(dob_value)
+    if dob_str:
+        return dob_str
+    if isinstance(birth_year_value, int) and not isinstance(birth_year_value, bool):
+        if 1900 <= birth_year_value <= 2100:
+            return str(birth_year_value)
+        return ""
+    year_str = _clean_text(birth_year_value)
+    if len(year_str) == 4 and year_str.isascii() and year_str.isdigit():
+        year_int = int(year_str)
+        if 1900 <= year_int <= 2100:
+            return year_str
+    return ""
+
+
+def _id_sort_key(player_id: str) -> tuple[int, int, str]:
+    """Order integer IDs numerically before falling back to lexicographic order."""
+    cleaned = _clean_text(player_id)
+    if cleaned.isascii() and cleaned.isdigit():
+        return (0, int(cleaned), cleaned)
+    return (1, 0, cleaned)
 
 
 def _same_country(left: str, right: str) -> str:
@@ -656,6 +682,7 @@ def _fetch_unmatched_lookup_rows(conn: Connection[Any]) -> list[dict[str, str]]:
                 source_name_ja,
                 source_country_code_ioc,
                 source_dob,
+                source_birth_year,
                 gender
             from intermediate.int_player_identity
             where
@@ -681,7 +708,9 @@ def _fetch_unmatched_lookup_rows(conn: Connection[Any]) -> list[dict[str, str]]:
                 "source_id": _clean_text(r.get("canonical_source_player_id")),
                 "source_name": _clean_text(r.get("source_full_name")),
                 "source_country": _clean_text(r.get("source_country_code_ioc")),
-                "source_dob": _format_dob(r.get("source_dob")),
+                "source_dob": _format_birth_date_or_year(
+                    r.get("source_dob"), r.get("source_birth_year")
+                ),
                 "source_details": "; ".join(details),
                 "target_system": "wtt",
                 "target_id": "",
@@ -801,7 +830,15 @@ def _format_intra_details(
         parts.append("override_target")
     if is_override_source:
         parts.append("has_override")
-    parts.append("has_dob" if (has_dob or profile.get("dob") is not None) else "no_dob")
+    parts.append(
+        "has_dob"
+        if (has_dob or profile.get("dob") is not None)
+        else (
+            f"birth_year={_clean_text(profile.get('birth_year'))}"
+            if _clean_text(profile.get("birth_year"))
+            else "no_dob"
+        )
+    )
     for col in ("hand", "grip", "style"):
         val = _clean_text(profile.get(col))
         if val:
@@ -867,7 +904,9 @@ def _build_wtt_review_row(r: Mapping[str, Any]) -> dict[str, str]:
         "source_id": src_id,
         "source_name": _clean_text(r.get("source_full_name")),
         "source_country": src_country,
-        "source_dob": _format_dob(r.get("source_dob")),
+        "source_dob": _format_birth_date_or_year(
+            r.get("source_dob"), r.get("source_birth_year")
+        ),
         "source_details": "; ".join(src_details),
         "target_system": "wtt",
         "target_id": tgt_id,
@@ -888,14 +927,14 @@ def _build_cross_league_review_row(r: Mapping[str, Any]) -> dict[str, str]:
     hi_sys = _clean_text(r.get("higher_source_system")).lower()
     hi_id = _clean_text(r.get("higher_player_id"))
     hi_name = _clean_text(r.get("higher_full_name"))
-    hi_dob = _format_dob(r.get("higher_dob"))
+    hi_dob = _format_birth_date_or_year(r.get("higher_dob"), r.get("higher_birth_year"))
     hi_country = _clean_text(r.get("higher_country_ioc"))
     hi_ittf = _clean_text(r.get("higher_ittf_id"))
 
     lo_sys = _clean_text(r.get("lower_source_system")).lower()
     lo_id = _clean_text(r.get("lower_player_id"))
     lo_name = _clean_text(r.get("lower_full_name"))
-    lo_dob = _format_dob(r.get("lower_dob"))
+    lo_dob = _format_birth_date_or_year(r.get("lower_dob"), r.get("lower_birth_year"))
     lo_country = _clean_text(r.get("lower_country_ioc"))
     lo_ittf = _clean_text(r.get("lower_ittf_id"))
     lo_size = _clean_text(r.get("lower_cluster_size"))
@@ -993,18 +1032,23 @@ def _build_intra_league_review_row(
     p2_id = _clean_text(r.get("player_2_id"))
     p1_prof = profiles.get(p1_id, {})
     p2_prof = profiles.get(p2_id, {})
-    p1_dob = _format_dob(r.get("player_1_dob") or p1_prof.get("dob"))
-    p2_dob = _format_dob(r.get("player_2_dob") or p2_prof.get("dob"))
+    p1_exact_dob = _format_dob(r.get("player_1_dob") or p1_prof.get("dob"))
+    p2_exact_dob = _format_dob(r.get("player_2_dob") or p2_prof.get("dob"))
+    p1_dob = _format_birth_date_or_year(p1_exact_dob, p1_prof.get("birth_year"))
+    p2_dob = _format_birth_date_or_year(p2_exact_dob, p2_prof.get("birth_year"))
     p1_rank = _intra_rank_key(
-        league, p1_id, bool(p1_dob), p1_prof, override_sources, override_targets
+        league, p1_id, bool(p1_exact_dob), p1_prof, override_sources, override_targets
     )
     p2_rank = _intra_rank_key(
-        league, p2_id, bool(p2_dob), p2_prof, override_sources, override_targets
+        league, p2_id, bool(p2_exact_dob), p2_prof, override_sources, override_targets
     )
 
-    # Compare without final player_id tie-break so smaller ID stays on keep side.
+    # Compare without final player_id tie-break so smaller ID stays on keep side
+    # (numerically for integer IDs like Polish/ETTU IDs, lexicographically else).
     keep_p1 = (
-        p1_rank[:-1] > p2_rank[:-1] if p1_rank[:-1] != p2_rank[:-1] else p1_id < p2_id
+        p1_rank[:-1] > p2_rank[:-1]
+        if p1_rank[:-1] != p2_rank[:-1]
+        else _id_sort_key(p1_id) < _id_sort_key(p2_id)
     )
     p1_country = _clean_text(
         r.get("player_1_country")
@@ -1017,45 +1061,49 @@ def _build_intra_league_review_row(
         or p2_prof.get("country_code")
     )
     if keep_p1:
-        keep_id, keep_name, keep_dob, keep_country, keep_prof = (
+        keep_id, keep_name, keep_dob, keep_exact_dob, keep_country, keep_prof = (
             p1_id,
             _clean_text(r.get("player_1_name")),
             p1_dob,
+            bool(p1_exact_dob),
             p1_country,
             p1_prof,
         )
-        drop_id, drop_name, drop_dob, drop_country, drop_prof = (
+        drop_id, drop_name, drop_dob, drop_exact_dob, drop_country, drop_prof = (
             p2_id,
             _clean_text(r.get("player_2_name")),
             p2_dob,
+            bool(p2_exact_dob),
             p2_country,
             p2_prof,
         )
     else:
-        keep_id, keep_name, keep_dob, keep_country, keep_prof = (
+        keep_id, keep_name, keep_dob, keep_exact_dob, keep_country, keep_prof = (
             p2_id,
             _clean_text(r.get("player_2_name")),
             p2_dob,
+            bool(p2_exact_dob),
             p2_country,
             p2_prof,
         )
-        drop_id, drop_name, drop_dob, drop_country, drop_prof = (
+        drop_id, drop_name, drop_dob, drop_exact_dob, drop_country, drop_prof = (
             p1_id,
             _clean_text(r.get("player_1_name")),
             p1_dob,
+            bool(p1_exact_dob),
             p1_country,
             p1_prof,
         )
 
     drop_details = _format_intra_details(
         drop_prof,
-        bool(drop_dob),
+        drop_exact_dob,
         (league, drop_id) in override_targets,
         (league, drop_id) in override_sources,
     )
     keep_details = _format_intra_details(
         keep_prof,
-        bool(keep_dob),
+        keep_exact_dob,
         (league, keep_id) in override_targets,
         (league, keep_id) in override_sources,
     )

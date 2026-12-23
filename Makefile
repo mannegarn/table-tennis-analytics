@@ -44,7 +44,7 @@ ARGS_select := $(if $(SELECT),--select $(SELECT))
 COLLECT_WTT_PRE := events-collect event-sponsors-collect matches-collect
 COLLECT_WTT_PARALLEL := match-details-collect match-commentary-collect
 COLLECT_WTT_POST := match-details-archived-collect player-details-collect player-directory-collect ittf-players-seed event-sponsors-refresh
-COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen collect-tleague collect-ettu
+COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen collect-tleague collect-ettu collect-pl-superliga
 
 # Abort a recipe whose required variable is empty, instead of running it with a
 # blank argument. The value comes from .env or the command line.
@@ -70,7 +70,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect player-directory-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ettu-discover ettu-matches-collect ettu-participants-collect collect-ettu ettu-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-ettu dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect player-directory-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ettu-discover ettu-matches-collect ettu-participants-collect collect-ettu ettu-collect-all pl-superliga-discover pl-superliga-schedule-collect pl-superliga-matches-collect pl-superliga-teams-collect pl-superliga-players-collect collect-pl-superliga pl-superliga-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-ettu dbt-pl-superliga dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -277,7 +277,31 @@ collect-ettu: ## Run the ETTU ingestion pipeline (discover -> matches -> partici
 
 ettu-collect-all: collect-ettu ## Alias for collect-ettu
 
-collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen + T.League + ETTU); report failures at the end
+pl-superliga-discover: ## Discover Polish LOTTO Superliga Men and Ekstraklasa Women leagues into ingest_pl_superliga
+	uv run tt-pl-superliga-discover $(ARGS_seasons)
+
+pl-superliga-schedule-collect: ## Collect pending Polish league schedules into ingest_pl_superliga.schedules_raw
+	uv run tt-pl-superliga-schedule-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+pl-superliga-matches-collect: ## Collect pending Polish team-tie match protocols into ingest_pl_superliga.matches_raw
+	uv run tt-pl-superliga-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+pl-superliga-teams-collect: ## Collect pending Polish club equipment and rosters into ingest_pl_superliga.teams_raw
+	uv run tt-pl-superliga-teams-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+pl-superliga-players-collect: ## Collect pending Polish player profiles into ingest_pl_superliga.players_raw
+	uv run tt-pl-superliga-players-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+collect-pl-superliga: ## Run the Polish Superliga/Ekstraklasa ingestion pipeline (discover -> schedule -> matches -> teams -> players)
+	uv run tt-pl-superliga-discover $(ARGS_seasons)
+	uv run tt-pl-superliga-schedule-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+	uv run tt-pl-superliga-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+	uv run tt-pl-superliga-teams-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+	uv run tt-pl-superliga-players-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+pl-superliga-collect-all: collect-pl-superliga ## Alias for collect-pl-superliga
+
+collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen + T.League + ETTU + PL Superliga); report failures at the end
 	@failed=""; \
 	for source in $(COLLECT_SOURCES); do \
 		printf '\n================ %s ================\n' "$$source"; \
@@ -404,6 +428,11 @@ dbt-tleague: ## Seed, build and test T.League models, shared player identity, an
 dbt-ettu: ## Seed, build and test ETTU models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
 	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/ettu+"
+	$(sync_profile_keys_and_refresh)
+
+dbt-pl-superliga: ## Seed, build and test Polish Superliga/Ekstraklasa models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
+	uv run tt-corrections-guard
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/pl_superliga+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-test: ## Run dbt data tests (optional: SELECT=model+)

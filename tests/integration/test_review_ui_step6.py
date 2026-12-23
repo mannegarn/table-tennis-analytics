@@ -946,6 +946,7 @@ def test_step6_post_csrf_origin_and_open_redirect_guards(
         "/actions/format/save",
         "/actions/format/edit",
         "/actions/score/dismiss",
+        "/actions/score/save-all",
     )
     for path in step6_paths:
         no_csrf = client.post(
@@ -1303,4 +1304,408 @@ def test_step6_blind_review_regressions(
     assert (
         "manifest.json is required"
         in no_man_client.get(r_nm_dis.headers["location"]).text
+    )
+
+
+@pytest.mark.usefixtures("_step6_schemas")
+def test_step6_scores_save_all_batch_conflicts_and_large_form(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+) -> None:
+    """Scores sticky Update database bar batches WO/RET/dismiss cleanly."""
+    built_at = datetime.now(UTC) - timedelta(minutes=10)
+    _seed_step6_warehouse(db_connection, built_at=built_at)
+    manifest_path = _write_step6_manifest(tmp_path)
+    run_results_path = tmp_path / "run_results.json"
+    run_results_path.write_text(
+        json.dumps({"metadata": {"generated_at": built_at.isoformat()}, "results": []}),
+        encoding="utf-8",
+    )
+    snap = tmp_path / "snapshot.json"
+    client, sec = _make_client(
+        db_connection,
+        manifest_path=manifest_path,
+        run_results_path=run_results_path,
+        snapshot_path=snap,
+    )
+
+    # 1. GET /?section=scores wires radio decisions to #scores-save-all.
+    scores_page = client.get("/?section=scores")
+    assert scores_page.status_code == 200
+    assert scores_page.text.count('id="scores-save-all"') == 1
+    assert 'action="/actions/score/save-all"' in scores_page.text
+    assert 'action="/actions/score/dismiss"' not in scores_page.text
+    assert 'form="scores-save-all" name="s0-action_type"' in scores_page.text
+    assert 'value="WO"' in scores_page.text
+    assert 'value="RET"' in scores_page.text
+    assert 'value="DSQ"' in scores_page.text
+    assert 'value="INJ"' in scores_page.text
+    assert 'value="dismiss"' in scores_page.text
+
+    # 2. Mixed valid batch: WO + Match was played + non-standard Dismiss save
+    #    atomically in one POST with one snapshot export.
+    r_ok = _post(
+        client,
+        sec,
+        "/actions/score/save-all",
+        {
+            "next": "/?section=scores",
+            "s0-action_type": "WO",
+            "s0-source_system": "ttbl",
+            "s0-check_name": "senior_singles_suspected_defaults",
+            "s0-match_key": "ttbl-rub-1",
+            "s0-item_key": "ttbl-rub-1",
+            "s0-note": "Confirmed WO",
+            "s1-action_type": "dismiss",
+            "s1-source_system": "ttbl",
+            "s1-check_name": "senior_singles_suspected_defaults",
+            "s1-match_key": "ttbl-rub-2",
+            "s1-item_key": "ttbl-rub-2",
+            "s1-note": "Watched video",
+            "s2-action_type": "dismiss",
+            "s2-source_system": "ttbl",
+            "s2-check_name": "non_standard_set_scores",
+            "s2-match_key": "ttbl-rub-2",
+            "s2-item_key": "ttbl-rub-2",
+            "s2-note": "",
+            "s3-action_type": "",
+            "s3-source_system": "ttbl",
+            "s3-check_name": "senior_singles_suspected_defaults",
+            "s3-match_key": "skip-me",
+            "s3-item_key": "skip-me",
+        },
+    )
+    assert r_ok.status_code == 303
+    ok_html = client.get(r_ok.headers["location"]).text
+    assert (
+        "Updated database with 3 score checks "
+        "(1 marked WO, 1 marked played, 1 dismissed)." in ok_html
+    )
+    assert snap.exists()
+    lg_rows = db_connection.execute(
+        """
+        SELECT source_system, match_key, result_code, note
+        FROM corrections.league_match_score
+        WHERE status = 'active';
+        """
+    ).fetchall()
+    assert lg_rows == [
+        {
+            "source_system": "ttbl",
+            "match_key": "ttbl-rub-1",
+            "result_code": "WO",
+            "note": "Confirmed WO",
+        }
+    ]
+    dis_rows = db_connection.execute(
+        """
+        SELECT check_name, source_system, item_key
+        FROM corrections.dismissal
+        WHERE status = 'active'
+        ORDER BY check_name, item_key;
+        """
+    ).fetchall()
+    assert dis_rows == [
+        {
+            "check_name": "non_standard_set_scores",
+            "source_system": "ttbl",
+            "item_key": "ttbl-rub-2",
+        },
+        {
+            "check_name": "senior_singles_suspected_defaults",
+            "source_system": "ttbl",
+            "item_key": "ttbl-rub-2",
+        },
+    ]
+
+    # 3. Partial batch: valid RET saves while note-only row fails and is
+    #    restored selectively (without restoring the saved row).
+    db_connection.execute(
+        "TRUNCATE corrections.league_match_score, corrections.dismissal "
+        "RESTART IDENTITY;"
+    )
+    r_partial = _post(
+        client,
+        sec,
+        "/actions/score/save-all",
+        {
+            "next": "/?section=scores",
+            "s0-action_type": "RET",
+            "s0-source_system": "ttbl",
+            "s0-check_name": "senior_singles_suspected_defaults",
+            "s0-match_key": "ttbl-rub-1",
+            "s0-item_key": "ttbl-rub-1",
+            "s0-note": "",
+            "s1-action_type": "",
+            "s1-source_system": "ttbl",
+            "s1-check_name": "senior_singles_suspected_defaults",
+            "s1-match_key": "ttbl-rub-2",
+            "s1-item_key": "ttbl-rub-2",
+            "s1-note": "forgot to click radio",
+        },
+    )
+    partial_html = client.get(r_partial.headers["location"]).text
+    assert "Updated database with 1 score check (1 marked RET)" in partial_html
+    assert "1 row could not be saved" in partial_html
+    assert "choose a decision (or clear the note)" in partial_html
+    assert 'data-name="s1-note"' in partial_html
+    assert 'data-name="s0-action_type"' not in partial_html
+
+    # 4. Order-independent intra-batch conflicts reject BOTH sides cleanly:
+    #    - WO + dismiss (Match was played) on ttbl-rub-1
+    #    - WO + RET on ttbl-rub-2
+    db_connection.execute(
+        "TRUNCATE corrections.league_match_score, corrections.dismissal "
+        "RESTART IDENTITY;"
+    )
+    r_conflict = _post(
+        client,
+        sec,
+        "/actions/score/save-all",
+        {
+            "next": "/?section=scores",
+            "s0-action_type": "WO",
+            "s0-source_system": "ttbl",
+            "s0-check_name": "senior_singles_suspected_defaults",
+            "s0-match_key": "ttbl-rub-1",
+            "s0-item_key": "ttbl-rub-1",
+            "s1-action_type": "dismiss",
+            "s1-source_system": "ttbl",
+            "s1-check_name": "senior_singles_suspected_defaults",
+            "s1-match_key": "ttbl-rub-1",
+            "s1-item_key": "ttbl-rub-1",
+            "s2-action_type": "WO",
+            "s2-source_system": "ttbl",
+            "s2-check_name": "senior_singles_suspected_defaults",
+            "s2-match_key": "ttbl-rub-2",
+            "s2-item_key": "ttbl-rub-2",
+            "s3-action_type": "RET",
+            "s3-source_system": "ttbl",
+            "s3-check_name": "senior_singles_suspected_defaults",
+            "s3-match_key": "ttbl-rub-2",
+            "s3-item_key": "ttbl-rub-2",
+        },
+    )
+    conflict_html = client.get(r_conflict.headers["location"]).text
+    assert "Nothing was saved" in conflict_html
+    assert "cannot both mark a default and mark Match was played" in conflict_html
+    assert "picked conflicting default codes (RET, WO)" in conflict_html
+    lg_cnt = db_connection.execute(
+        "SELECT COUNT(*) AS n FROM corrections.league_match_score;"
+    ).fetchone()
+    dis_cnt = db_connection.execute(
+        "SELECT COUNT(*) AS n FROM corrections.dismissal;"
+    ).fetchone()
+    assert lg_cnt is not None
+    assert lg_cnt["n"] == 0
+    assert dis_cnt is not None
+    assert dis_cnt["n"] == 0
+
+    # 5. Large form (>1000 fields: 180 rows x 6 fields) parses cleanly without
+    #    tripping Starlette's default max_fields=1000.
+    big_form: dict[str, str] = {"next": "/?section=scores"}
+    for i in range(180):
+        big_form[f"s{i}-action_type"] = "WO" if i == 179 else ""
+        big_form[f"s{i}-source_system"] = "ttbl"
+        big_form[f"s{i}-check_name"] = "senior_singles_suspected_defaults"
+        big_form[f"s{i}-match_key"] = "ttbl-rub-1" if i == 179 else f"skip-{i}"
+        big_form[f"s{i}-item_key"] = "ttbl-rub-1" if i == 179 else f"skip-{i}"
+        big_form[f"s{i}-note"] = ""
+    r_big = _post(client, sec, "/actions/score/save-all", big_form)
+    assert r_big.status_code == 303
+    big_html = client.get(r_big.headers["location"]).text
+    assert "Updated database with 1 score check (1 marked WO)." in big_html
+
+    # 6. Active override protection + DB conflict guards:
+    #    - Batch WO must NOT silently overwrite an existing active PLAYED override.
+    #    - Batch dismiss on suspected_defaults rejected if active WO exists.
+    #    - Batch WO rejected if active suspected_defaults dismissal exists.
+    db_connection.execute(
+        "TRUNCATE corrections.league_match_score, corrections.dismissal "
+        "RESTART IDENTITY;"
+    )
+    save_correction(
+        db_connection,
+        "league_match_score",
+        {
+            "source_system": "ttbl",
+            "match_key": "ttbl-rub-1",
+            "tie_id": "tie-100",
+            "rubber_ordinal": 1,
+            "overall_scores": "3-0",
+            "results_game_scores": "11-5,11-0,11-0",
+            "result_code": "PLAYED",
+            "note": "Manual score fix",
+        },
+        snapshot_path=snap,
+    )
+    save_correction(
+        db_connection,
+        "dismissal",
+        {
+            "check_name": "senior_singles_suspected_defaults",
+            "source_system": "ttbl",
+            "item_key": "ttbl-rub-2",
+            "note": "Already played",
+        },
+        snapshot_path=snap,
+    )
+    r_overwrite = _post(
+        client,
+        sec,
+        "/actions/score/save-all",
+        {
+            "next": "/?section=scores",
+            "s0-action_type": "WO",
+            "s0-source_system": "ttbl",
+            "s0-check_name": "senior_singles_suspected_defaults",
+            "s0-match_key": "ttbl-rub-1",
+            "s0-item_key": "ttbl-rub-1",
+            "s1-action_type": "WO",
+            "s1-source_system": "ttbl",
+            "s1-check_name": "senior_singles_suspected_defaults",
+            "s1-match_key": "ttbl-rub-2",
+            "s1-item_key": "ttbl-rub-2",
+        },
+    )
+    ow_html = client.get(r_overwrite.headers["location"]).text
+    assert "already has an active score override" in ow_html
+    assert "already marked as played (a dismissal)" in ow_html
+    kept = db_connection.execute(
+        """
+        SELECT result_code, results_game_scores, note
+        FROM corrections.league_match_score
+        WHERE source_system = 'ttbl' AND match_key = 'ttbl-rub-1'
+          AND status = 'active';
+        """
+    ).fetchone()
+    assert kept == {
+        "result_code": "PLAYED",
+        "results_game_scores": "11-5,11-0,11-0",
+        "note": "Manual score fix",
+    }
+
+    # 7. Reverse conflict order (dismiss before WO), cross-check note-only
+    #    pre-error isolation (note-only on non_standard_set_scores does NOT
+    #    block WO on senior_singles_suspected_defaults), duplicate identical
+    #    rows merging notes, tampered payloads, all-skip noop, open redirect,
+    #    and missing manifest.json.
+    db_connection.execute(
+        "TRUNCATE corrections.league_match_score, corrections.dismissal "
+        "RESTART IDENTITY;"
+    )
+    r_rev = _post(
+        client,
+        sec,
+        "/actions/score/save-all",
+        {
+            "next": "https://evil.example/steal",
+            # Reversed conflict on ttbl-rub-1 (dismiss before WO) -> both fail.
+            "s0-action_type": "dismiss",
+            "s0-source_system": "ttbl",
+            "s0-check_name": "senior_singles_suspected_defaults",
+            "s0-match_key": "ttbl-rub-1",
+            "s0-item_key": "ttbl-rub-1",
+            "s1-action_type": "WO",
+            "s1-source_system": "ttbl",
+            "s1-check_name": "senior_singles_suspected_defaults",
+            "s1-match_key": "ttbl-rub-1",
+            "s1-item_key": "ttbl-rub-1",
+            # Duplicate identical WO on ttbl-rub-2 merges notes & saves cleanly,
+            # even though s4 has a note-only pre-error on non_standard_set_scores.
+            "s2-action_type": "WO",
+            "s2-source_system": "ttbl",
+            "s2-check_name": "senior_singles_suspected_defaults",
+            "s2-match_key": "ttbl-rub-2",
+            "s2-item_key": "ttbl-rub-2",
+            "s2-note": "Note A",
+            "s3-action_type": "WO",
+            "s3-source_system": "ttbl",
+            "s3-check_name": "senior_singles_suspected_defaults",
+            "s3-match_key": "ttbl-rub-2",
+            "s3-item_key": "ttbl-rub-2",
+            "s3-note": "Note B",
+            "s4-action_type": "",
+            "s4-source_system": "ttbl",
+            "s4-check_name": "non_standard_set_scores",
+            "s4-match_key": "ttbl-rub-2",
+            "s4-item_key": "ttbl-rub-2",
+            "s4-note": "forgot dismiss",
+            # Tampered payloads: WO on WTT, unsupported action, blank match_key.
+            "s5-action_type": "WO",
+            "s5-source_system": "wtt",
+            "s5-check_name": "non_standard_set_scores",
+            "s5-match_key": "DOC1",
+            "s5-item_key": "2400:DOC1",
+            "s6-action_type": "INVALID_CODE",
+            "s6-source_system": "ttbl",
+            "s6-check_name": "senior_singles_suspected_defaults",
+            "s6-match_key": "ttbl-rub-9",
+            "s6-item_key": "ttbl-rub-9",
+            "s7-action_type": "WO",
+            "s7-source_system": "ttbl",
+            "s7-check_name": "senior_singles_suspected_defaults",
+            "s7-match_key": "",
+            "s7-item_key": "",
+        },
+    )
+    assert r_rev.status_code == 303
+    assert r_rev.headers["location"].startswith("/?")
+    assert "evil.example" not in r_rev.headers["location"]
+    rev_html = client.get(r_rev.headers["location"]).text
+    assert "Updated database with 1 score check (1 marked WO)" in rev_html
+    assert "cannot both mark a default and mark Match was played" in rev_html
+    assert "Invalid league source_system" in rev_html
+    assert "unsupported score action" in rev_html
+    assert "match_key (rubber_id) is required" in rev_html
+    merged_wo = db_connection.execute(
+        """
+        SELECT result_code, note
+        FROM corrections.league_match_score
+        WHERE source_system = 'ttbl' AND match_key = 'ttbl-rub-2'
+          AND status = 'active';
+        """
+    ).fetchone()
+    assert merged_wo == {"result_code": "WO", "note": "Note A; Note B"}
+
+    # All-skip batch is a clean no-op.
+    r_noop = _post(
+        client,
+        sec,
+        "/actions/score/save-all",
+        {
+            "next": "/?section=scores",
+            "s0-action_type": "",
+            "s0-source_system": "ttbl",
+            "s0-check_name": "senior_singles_suspected_defaults",
+            "s0-match_key": "ttbl-rub-1",
+            "s0-item_key": "ttbl-rub-1",
+        },
+    )
+    assert (
+        "No score checks queued to save." in client.get(r_noop.headers["location"]).text
+    )
+
+    # Missing manifest.json fails closed on /actions/score/save-all.
+    no_man_client, no_man_sec = _make_client(
+        db_connection,
+        manifest_path=tmp_path / "missing_manifest.json",
+        run_results_path=run_results_path,
+        snapshot_path=snap,
+    )
+    r_nm = _post(
+        no_man_client,
+        no_man_sec,
+        "/actions/score/save-all",
+        {
+            "next": "/?section=scores",
+            "s0-action_type": "WO",
+            "s0-source_system": "ttbl",
+            "s0-check_name": "senior_singles_suspected_defaults",
+            "s0-match_key": "ttbl-rub-1",
+            "s0-item_key": "ttbl-rub-1",
+        },
+    )
+    assert (
+        "manifest.json is required" in no_man_client.get(r_nm.headers["location"]).text
     )

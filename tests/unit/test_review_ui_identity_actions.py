@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import pytest
+from starlette.datastructures import FormData
 
 from tt_stats.players.identity_review import (
     LiveIdentityContext,
     plan_identity_override_updates,
 )
-from tt_stats.review_ui.app import _safe_redirect_path
+from tt_stats.review_ui.app import (
+    _build_templates,
+    _parse_identity_batch,
+    _safe_redirect_path,
+)
 from tt_stats.review_ui.identity_actions import (
     format_duplicate_pair_key,
     validate_identity_candidate,
@@ -727,3 +732,176 @@ def test_adr0019_blockers_secondary_wtt_shared_gender_raw_gender_and_3league() -
     )
     assert not dup_blocked.ok
     assert any("active dismissal" in e for e in dup_blocked.errors)
+
+
+def test_parse_identity_batch_supports_cross_intra_and_four_digit_indices() -> None:
+    """Batch parser reads WTT, cross-league, and intra-league fields cleanly."""
+    form = FormData(
+        [
+            ("i0-action_type", "wtt_approve"),
+            ("i0-source_system", "pl_superliga"),
+            ("i0-source_player_id", "4420"),
+            ("i0-target_ittf_id", "131879"),
+            ("i0-source_name", "Manush SHAH"),
+            ("i0-target_name", "SHAH Manush"),
+            ("i10-action_type", "cross_link"),
+            ("i10-source_system", "pl_superliga"),
+            ("i10-source_player_id", "7770"),
+            ("i10-target_source_system", "tleague"),
+            ("i10-target_source_player_id", "30173"),
+            ("i10-suggested_action", "link_lower_to_higher"),
+            ("i10-note", "same club"),
+            ("i1000-action_type", "intra_merge_reverse"),
+            ("i1000-source_system", "pl_superliga"),
+            ("i1000-source_player_id", "7838"),
+            ("i1000-target_source_system", "pl_superliga"),
+            ("i1000-target_source_player_id", "4420"),
+            ("ignored-field", "skip"),
+        ]
+    )
+    rows, order = _parse_identity_batch(form)
+    assert order == [0, 10, 1000]
+    assert len(rows) == 3
+    assert rows[0].action_type == "wtt_approve"
+    assert rows[0].target_ittf_id == "131879"
+    assert rows[1].action_type == "cross_link"
+    assert rows[1].target_source_system == "tleague"
+    assert rows[1].target_source_player_id == "30173"
+    assert rows[1].suggested_action == "link_lower_to_higher"
+    assert rows[1].note == "same club"
+    assert rows[2].action_type == "intra_merge_reverse"
+    assert rows[2].source_player_id == "7838"
+    assert rows[2].target_source_player_id == "4420"
+
+
+def test_to_fix_identity_save_bar_renders_without_wtt_rows() -> None:
+    """Cross- and intra-league rows share identity-save-all even with 0 WTT rows."""
+    templates = _build_templates()
+    tmpl = templates.env.get_template("to_fix.html")
+    ctx: dict[str, object] = {
+        "active_tab": "to_fix",
+        "csrf_token": "tok",
+        "host_label": "127.0.0.1:8505",
+        "current_url": "/?section=identity",
+        "flash": None,
+        "pending_badge": 2,
+        "section": "identity",
+        "table_labels": {},
+        "log_action_labels": {},
+        "correction_tables": (),
+        "available_leagues": ("ttbl", "pl_superliga"),
+        "sponsor_brands": (),
+        "result_codes": (),
+        "league_result_codes": (),
+        "disciplines": (),
+        "round_codes": (),
+        "match_formats": (),
+        "scoring_rules": (),
+        "hands": (),
+        "grips": (),
+        "styles": (),
+        "today_iso": "2026-12-23",
+        "freshness": {
+            "build_failed": False,
+            "missing_core_relations": (),
+            "bad_manual_wtt_id_set": frozenset(),
+            "active_counts_by_table": {},
+            "built_at_utc": None,
+            "last_run_was_partial": False,
+            "flagged_manual_wtt_ids": frozenset(),
+            "sources": (),
+            "needs_rebuild": False,
+        },
+        "metadata": {"league_score_configs": ()},
+        "dashboard": {
+            "actionable_total": 2,
+            "build_errors": (),
+            "identity_error": None,
+            "identity_count": 2,
+            "identity_saved_count": 0,
+            "unmatched_anchors_count": 0,
+            "identity_wtt": (),
+            "identity_cross_league": (
+                {
+                    "source_system": "pl_superliga",
+                    "source_id": "7770",
+                    "source_name": "Kana HANAI",
+                    "source_dob": "2001",
+                    "source_country": "JPN",
+                    "source_details": "",
+                    "target_system": "tleague",
+                    "target_id": "30173",
+                    "target_name": "HANAI Kana",
+                    "target_dob": "2001",
+                    "target_country": "JPN",
+                    "target_details": "",
+                    "target_org": "",
+                    "gender": "F",
+                    "target_gender": "F",
+                    "match_reason": "name_tokens",
+                    "same_country": "true",
+                    "suggested_action": "link_lower_to_higher",
+                    "sibling_count": "1",
+                    "saved_correction_id": "",
+                    "saved_summary": "",
+                    "saved_table": "",
+                    "saved_unfetched": "",
+                },
+            ),
+            "identity_intra_league": (
+                {
+                    "source_system": "pl_superliga",
+                    "source_id": "7838",
+                    "source_name": "Manush SHAH",
+                    "source_dob": "2001",
+                    "source_country": "IND",
+                    "source_details": "MERGE_AWAY; 2 matches",
+                    "target_system": "pl_superliga",
+                    "target_id": "4420",
+                    "target_name": "Manush Utpalbhai SHAH",
+                    "target_dob": "2001",
+                    "target_country": "IND",
+                    "target_details": "KEEP; 10 matches",
+                    "target_org": "",
+                    "gender": "M",
+                    "target_gender": "M",
+                    "match_reason": "subset",
+                    "same_country": "true",
+                    "suggested_action": "",
+                    "sibling_count": "1",
+                    "saved_correction_id": "",
+                    "saved_summary": "",
+                    "saved_table": "",
+                    "saved_unfetched": "",
+                },
+            ),
+            "scores_count": 0,
+            "scores_saved_count": 0,
+            "score_error_count": 0,
+            "score_groups": (),
+            "sponsors_error": None,
+            "sponsors_count": 0,
+            "pending_sponsors": (),
+            "profiles_saved_count": 0,
+            "profile_counts": {"tab_count": 0},
+            "profile_include_unrated": False,
+            "pending_profiles": (),
+            "pending_profiles_total": 0,
+            "health_checked": False,
+            "health_count": 0,
+        },
+    }
+    html = tmpl.render(**ctx)
+    assert 'id="identity-save-all"' in html
+    assert 'action="/actions/identity/save-all"' in html
+    assert 'action="/actions/identity/save"' not in html
+    assert 'form="identity-save-all" name="i0-action_type" value="cross_link"' in html
+    assert 'form="identity-save-all" name="i0-action_type" value="cross_block"' in html
+    assert 'form="identity-save-all" name="i1-action_type" value="intra_merge"' in html
+    assert (
+        'form="identity-save-all" name="i1-action_type" value="intra_merge_reverse"'
+        in html
+    )
+    assert (
+        'form="identity-save-all" name="i1-action_type" value="intra_dismiss"' in html
+    )

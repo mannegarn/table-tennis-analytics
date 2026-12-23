@@ -48,14 +48,14 @@ with consecutive_bagels as (
         (
             g1.p1_points = 11
             and g1.p2_points = 0
-            and g2.p1_points = 11
+            and g2.p1_points in (11, 6)
             and g2.p2_points = 0
         )
         or (
             g1.p1_points = 0
             and g1.p2_points = 11
             and g2.p1_points = 0
-            and g2.p2_points = 11
+            and g2.p2_points in (11, 6)
         )
 )
 
@@ -63,6 +63,10 @@ select
     s.rubber_id,
     s.{{ tie_id_column }},
     s.season,
+    coalesce(
+        s.start_date_local::date,
+        (s.start_date_utc at time zone 'UTC')::date
+    ) as match_date,
     s.rubber_number,
     s.p1_player_name,
     s.p2_player_name,

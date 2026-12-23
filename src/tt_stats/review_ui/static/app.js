@@ -73,6 +73,205 @@
     });
     box.remove();
 
+    // Identity batch rows can shift their i<n>- index after reload when an
+    // earlier intra_dismiss row disappears from the queue; match failed rows
+    // by their stable hidden player/target IDs instead of index name.
+    if (action === "/actions/identity/save-all") {
+      const idForm = document.getElementById("identity-save-all");
+      if (!idForm) {
+        return;
+      }
+      const sentGroups = {};
+      Object.keys(sent).forEach(function (name) {
+        const m = /^(i\d+)-(.+)$/.exec(name);
+        if (!m) {
+          return;
+        }
+        (sentGroups[m[1]] = sentGroups[m[1]] || {})[m[2]] = sent[name][0];
+      });
+      const candidateBlocks = [];
+      document.querySelectorAll("tbody.cand").forEach(function (tbody) {
+        const fields = Array.prototype.filter.call(
+          tbody.querySelectorAll('[form="identity-save-all"]'),
+          function (el) {
+            return Boolean(el.name);
+          }
+        );
+        if (fields.length === 0) {
+          return;
+        }
+        const hidden = {};
+        fields.forEach(function (el) {
+          if (el.type === "hidden") {
+            const m = /^i\d+-(.+)$/.exec(el.name);
+            if (m) {
+              hidden[m[1]] = el.value;
+            }
+          }
+        });
+        candidateBlocks.push({ tbody: tbody, fields: fields, hidden: hidden });
+      });
+
+      const keyFields = [
+        "source_system",
+        "source_player_id",
+        "target_ittf_id",
+        "target_source_system",
+        "target_source_player_id",
+        "suggested_action",
+      ];
+      function matchCandidate(group, block) {
+        const exact = keyFields.every(function (k) {
+          return (group[k] || "") === (block.hidden[k] || "");
+        });
+        if (exact) {
+          return { matched: true, swapped: false };
+        }
+        if (
+          group.source_system &&
+          group.source_system === group.target_source_system &&
+          group.source_system === block.hidden.source_system &&
+          group.source_system === block.hidden.target_source_system &&
+          group.source_player_id &&
+          group.target_source_player_id &&
+          group.source_player_id === block.hidden.target_source_player_id &&
+          group.target_source_player_id === block.hidden.source_player_id
+        ) {
+          return { matched: true, swapped: true };
+        }
+        return { matched: false, swapped: false };
+      }
+
+      const restoredId = [];
+      Object.keys(sentGroups).forEach(function (prefix) {
+        const group = sentGroups[prefix];
+        const hits = candidateBlocks
+          .map(function (b) {
+            return { block: b, res: matchCandidate(group, b) };
+          })
+          .filter(function (x) {
+            return x.res.matched;
+          });
+        if (hits.length !== 1) {
+          return;
+        }
+        const hit = hits[0];
+        let actionVal = group.action_type;
+        if (hit.res.swapped) {
+          if (actionVal === "intra_merge") {
+            actionVal = "intra_merge_reverse";
+          } else if (actionVal === "intra_merge_reverse") {
+            actionVal = "intra_merge";
+          }
+        }
+        hit.block.fields.forEach(function (el) {
+          const m = /^i\d+-(.+)$/.exec(el.name);
+          if (!m || el.type === "hidden") {
+            return;
+          }
+          if (m[1] === "action_type" && actionVal !== undefined) {
+            el.checked = el.value === actionVal;
+            if (el.checked) {
+              restoredId.push(el);
+            }
+          } else if (m[1] === "note" && group.note !== undefined) {
+            el.value = group.note;
+            restoredId.push(el);
+          }
+        });
+      });
+
+      if (restoredId.length > 0) {
+        idForm.classList.add("has-error");
+        restoredId[0].scrollIntoView({ block: "center" });
+        restoredId[0].focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    // Score batch rows can also shift their s<n>- index after reload when an
+    // earlier dismissed row disappears from the live dbt check; match failed
+    // rows by their stable hidden (source_system, check_name, match_key,
+    // item_key) tuple instead of index name.
+    if (action === "/actions/score/save-all") {
+      const scoreForm = document.getElementById("scores-save-all");
+      if (!scoreForm) {
+        return;
+      }
+      const sentScoreGroups = {};
+      Object.keys(sent).forEach(function (name) {
+        const m = /^(s\d+)-(.+)$/.exec(name);
+        if (!m) {
+          return;
+        }
+        (sentScoreGroups[m[1]] = sentScoreGroups[m[1]] || {})[m[2]] =
+          sent[name][0];
+      });
+      const scoreRows = [];
+      document.querySelectorAll("tr").forEach(function (tr) {
+        const fields = Array.prototype.filter.call(
+          tr.querySelectorAll('[form="scores-save-all"]'),
+          function (el) {
+            return Boolean(el.name);
+          }
+        );
+        if (fields.length === 0) {
+          return;
+        }
+        const hidden = {};
+        fields.forEach(function (el) {
+          if (el.type === "hidden") {
+            const m = /^s\d+-(.+)$/.exec(el.name);
+            if (m) {
+              hidden[m[1]] = el.value;
+            }
+          }
+        });
+        scoreRows.push({ tr: tr, fields: fields, hidden: hidden });
+      });
+
+      const scoreKeyFields = [
+        "source_system",
+        "check_name",
+        "match_key",
+        "item_key",
+      ];
+      const restoredScore = [];
+      Object.keys(sentScoreGroups).forEach(function (prefix) {
+        const group = sentScoreGroups[prefix];
+        const hits = scoreRows.filter(function (row) {
+          return scoreKeyFields.every(function (k) {
+            return (group[k] || "") === (row.hidden[k] || "");
+          });
+        });
+        if (hits.length !== 1) {
+          return;
+        }
+        hits[0].fields.forEach(function (el) {
+          const m = /^s\d+-(.+)$/.exec(el.name);
+          if (!m || el.type === "hidden") {
+            return;
+          }
+          if (m[1] === "action_type" && group.action_type !== undefined) {
+            el.checked = el.value === group.action_type;
+            if (el.checked) {
+              restoredScore.push(el);
+            }
+          } else if (m[1] === "note" && group.note !== undefined) {
+            el.value = group.note;
+            restoredScore.push(el);
+          }
+        });
+      });
+
+      if (restoredScore.length > 0) {
+        scoreForm.classList.add("has-error");
+        restoredScore[0].scrollIntoView({ block: "center" });
+        restoredScore[0].focus({ preventScroll: true });
+      }
+      return;
+    }
+
     function postsToAction(form) {
       if (pathOf(form.getAttribute("action") || "") === action) {
         return true;
@@ -178,9 +377,9 @@
     }
   }
 
-  // Save all bars (Player links + Player details): count rows whose fields
-  // differ from what the page loaded with. Grey = nothing to save, amber =
-  // queued/unsaved, green = saved, red = the last save failed.
+  // Save all bars (Player links + Scores + Player details): count rows whose
+  // fields differ from what the page loaded with. Grey = nothing to save,
+  // amber = queued/unsaved, green = saved, red = the last save failed.
   function setupSaveBar() {
     const bars = Array.prototype.slice.call(
       document.querySelectorAll("[data-save-bar]")
@@ -227,7 +426,10 @@
       if (!form || !status || !btn) {
         return;
       }
-      const startText = (status.textContent || "").trim();
+      let startText = (status.textContent || "").trim();
+      const idleText = (
+        bar.getAttribute("data-save-idle") || startText
+      ).trim();
       const baseLabel =
         (bar.getAttribute("data-save-label") || "Save all changes").trim();
       const nounParts = (
@@ -295,8 +497,10 @@
       if (resetBtn) {
         resetBtn.addEventListener("click", function () {
           form.reset();
+          form.classList.remove("has-error");
           state.showError = false;
-          bar.classList.remove("is-error");
+          startText = idleText;
+          bar.classList.remove("is-error", "is-saved");
           update();
         });
       }
@@ -312,6 +516,7 @@
         if (s.form === el.form) {
           s.showError = false;
           s.bar.classList.remove("is-error");
+          s.form.classList.remove("has-error");
           s.update();
         }
       });

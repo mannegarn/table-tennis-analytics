@@ -15,8 +15,13 @@ from tt_stats.players.identity_review import (
     REVIEW_FIELDNAMES,
     LiveIdentityContext,
     _apply_plan_to_text,
+    _build_cross_league_review_row,
+    _build_intra_league_review_row,
+    _build_wtt_review_row,
     _fetch_league_player_enrichment,
     _fetch_live_identity_context,
+    _format_birth_date_or_year,
+    _id_sort_key,
     _intra_rank_key,
     _merge_notes,
     apply_identity_review_csv,
@@ -1947,3 +1952,88 @@ def test_sync_include_unmatched_and_apply_fetch_missing(
             fetch_players_fn=_record_fetch,
         )
     assert not called
+
+
+def test_format_birth_date_or_year_and_id_sort_key() -> None:
+    assert _format_birth_date_or_year("1995-10-09", 1995) == "1995-10-09"
+    assert _format_birth_date_or_year(None, 1995) == "1995"
+    assert _format_birth_date_or_year("", "2001") == "2001"
+    assert _format_birth_date_or_year(None, True) == ""
+    assert _format_birth_date_or_year(None, 1850) == ""
+    assert _format_birth_date_or_year(None, "not-a-year") == ""
+
+    assert _id_sort_key("4294") < _id_sort_key("10005")
+    assert _id_sort_key("10005") < _id_sort_key("abc")
+
+
+def test_birth_year_fallback_and_numeric_tiebreak_in_review_rows() -> None:
+    wtt_row = _build_wtt_review_row(
+        {
+            "source_system": "pl_superliga",
+            "canonical_source_player_id": "4420",
+            "source_full_name": "Manush Utpalbhai SHAH",
+            "source_country_code_ioc": "IND",
+            "source_dob": None,
+            "source_birth_year": 2001,
+            "candidate_ittf_id": "133881",
+            "candidate_wtt_name": "SHAH Manush",
+            "candidate_wtt_country": "IND",
+            "candidate_wtt_dob": "2001-03-24",
+            "gender": "M",
+            "match_reason": "name_subset",
+            "same_country": True,
+        }
+    )
+    assert wtt_row["source_dob"] == "2001"
+    assert wtt_row["target_dob"] == "2001-03-24"
+
+    cross_row = _build_cross_league_review_row(
+        {
+            "higher_source_system": "ttbl",
+            "higher_player_id": "ttbl-1",
+            "higher_full_name": "Jakub Dyjas",
+            "higher_dob": "1995-10-09",
+            "higher_birth_year": None,
+            "higher_country_ioc": "POL",
+            "higher_ittf_id": "",
+            "lower_source_system": "pl_superliga",
+            "lower_player_id": "4294",
+            "lower_full_name": "Jakub DYJAS",
+            "lower_dob": None,
+            "lower_birth_year": 1995,
+            "lower_country_ioc": "POL",
+            "lower_ittf_id": "",
+            "lower_cluster_size": 1,
+            "gender": "M",
+            "match_reason": "name_tokens",
+            "suggested_action": "link_lower_to_higher",
+        }
+    )
+    assert cross_row["source_dob"] == "1995"
+    assert cross_row["target_dob"] == "1995-10-09"
+
+    intra_row = _build_intra_league_review_row(
+        "pl_superliga",
+        {
+            "player_1_id": "10005",
+            "player_1_name": "Manush SHAH",
+            "player_1_country": "IND",
+            "player_2_id": "4294",
+            "player_2_name": "Manush Utpalbhai SHAH",
+            "player_2_country": "IND",
+            "gender": "M",
+            "fuzzy_match_reason": "name_subset",
+        },
+        profiles={
+            "10005": {"birth_year": 2001, "country_code": "IND", "source_id_count": 1},
+            "4294": {"birth_year": 2001, "country_code": "IND", "source_id_count": 1},
+        },
+        override_sources=set(),
+        override_targets=set(),
+    )
+    # Equal ranks break numerically: smaller ID 4294 stays on keep (target) side.
+    assert intra_row["target_id"] == "4294"
+    assert intra_row["source_id"] == "10005"
+    assert intra_row["source_dob"] == "2001"
+    assert intra_row["target_dob"] == "2001"
+    assert "birth_year=2001" in intra_row["source_details"]

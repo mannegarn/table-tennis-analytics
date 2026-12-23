@@ -1,0 +1,20 @@
+version: 2
+
+sources:
+  - name: pl_superliga
+    schema: ingest_pl_superliga
+    description: >
+      Raw Polish LOTTO Superliga Men and Ekstraklasa Women (pzts.pl) league
+      targets, schedule payloads, team-tie protocol payloads, club equipment/
+      roster payloads, and per-season player profile payloads.
+    tables:
+      - name: league_targets
+        description: Discovered Polish top-flight leagues from pzts.pl/rozgrywki-ligowe/.
+      - name: schedules_raw
+        description: One canonical JSONB standings and schedule payload per league_id.
+      - name: matches_raw
+        description: One canonical JSONB team-tie protocol payload per match_id.
+      - name: teams_raw
+        description: One canonical JSONB club venue, equipment, and roster payload per team_id.
+      - name: players_raw
+        description: One canonical JSONB per-season player profile payload per player_id.

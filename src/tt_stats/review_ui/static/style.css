@@ -996,9 +996,9 @@ code {
   color: var(--red-ink);
 }
 
-/* Save all bar (Player details). It sticks to the bottom of the screen while
-   its table is on screen. Grey: nothing to save. Amber: unsaved changes.
-   Green: saved. Red: not saved (error). app.js sets is-dirty. */
+/* Save all bar (Player links, Scores, Player details). It sticks to the bottom
+   of the screen while its section is on screen. Grey: nothing to save. Amber:
+   unsaved changes. Green: saved. Red: not saved (error). app.js sets is-dirty. */
 .save-bar {
   position: sticky;
   bottom: 0;
@@ -1485,9 +1485,19 @@ form.has-error {
     padding: 8px 8px 10px;
   }
 
+  .save-bar-actions {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
   .btn-save-all {
     width: 100%;
     min-width: 0;
+  }
+
+  .save-bar-actions .btn-save-all {
+    flex: 1 1 auto;
+    width: auto;
   }
 
   .field-group {

@@ -1,7 +1,7 @@
-"""Read-only API smoke test for all five PingPongStats upstream sources.
+"""Read-only API smoke test for all six PingPongStats upstream sources.
 
 Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
-``.env`` file. Makes 3 polite read-only requests per source (15 total):
+``.env`` file. Makes 3 polite read-only requests per source (18 total):
 
 * WTT: calendar (current year), match entries, and TTU Connect player details.
 * TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
@@ -10,6 +10,8 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
   schedule, and ``mytischtennis.de`` match report.
 * T.League: schedule HTML, match detail HTML, and players roster HTML.
 * ETTU: Stupa OTT ``get_events``, ``get_events_categories``, and ``matches``.
+* PL Superliga: ``pzts.pl`` league index HTML, league schedule HTML, and match
+  protocol HTML.
 
 Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
 and exits non-zero if any check fails.
@@ -39,6 +41,8 @@ from tt_stats.core.clients.ettu_api import (
 )
 from tt_stats.core.clients.ettu_routes import ETTU_EVENTS_URL
 from tt_stats.core.clients.http import ApiError, ApiResponse
+from tt_stats.core.clients.pl_superliga_api import PlSuperligaClient
+from tt_stats.core.clients.pl_superliga_routes import PL_SUPERLIGA_INDEX_URL
 from tt_stats.core.clients.tleague_api import TleagueClient, parse_tleague_seasons
 from tt_stats.core.clients.ttbl_api import TtblClient
 from tt_stats.core.clients.ttbl_damen_api import (
@@ -52,12 +56,18 @@ from tt_stats.core.clients.wtt_routes import (
     WTT_PLAYER_DETAILS_URL,
 )
 from tt_stats.core.config import Settings, project_root
+from tt_stats.pl_superliga.parse import (
+    parse_index_page,
+    parse_league_page,
+    parse_match_page,
+)
 from tt_stats.tleague.parse import parse_schedule_html
 
 _WTT_CALENDAR_HOST = urlparse(WTT_CALENDAR_URL).hostname or "wtt-calendar"
 _WTT_MATCH_ENTRIES_HOST = urlparse(WTT_MATCH_ENTRIES_URL).hostname or "wtt-liveevents"
 _WTT_PLAYER_HOST = urlparse(WTT_PLAYER_DETAILS_URL).hostname or "wtt-ttu-connect"
 _ETTU_HOST = urlparse(ETTU_EVENTS_URL).hostname or "api-eu.stupaevents.com"
+_PL_SUPERLIGA_HOST = urlparse(PL_SUPERLIGA_INDEX_URL).hostname or "www.pzts.pl"
 
 # Verified fallback IDs used only if dynamic extraction from an earlier step
 # fails or yields no usable ID.
@@ -77,6 +87,9 @@ FALLBACK_TLEAGUE_TIE_ID = "1278"
 
 FALLBACK_ETTU_EVENT_ID = 70  # 2025 CCB EUROPE TOP 16
 FALLBACK_ETTU_CATEGORY_ID = 295  # Men's Singles in event 70
+
+FALLBACK_PL_SUPERLIGA_LEAGUE_ID = 73  # 2025-2026 LOTTO Superliga Men
+FALLBACK_PL_SUPERLIGA_MATCH_ID = 7331  # Verified played 2025-2026 tie
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -767,12 +780,147 @@ def _validate_ettu_matches(resp: ApiResponse, category_id: int) -> str:
     return f"category_id={category_id}, matches={len(resp.data)}"
 
 
+def _extract_pl_superliga_league_id(html: Any) -> int | None:
+    if not isinstance(html, str):
+        return None
+    try:
+        parsed = parse_index_page(html)
+    except (ValueError, ApiError):
+        return None
+    for league in parsed.get("current_leagues", []):
+        raw_id = league.get("league_id")
+        if (
+            league.get("division") == "men_superliga"
+            and isinstance(raw_id, int)
+            and not isinstance(raw_id, bool)
+            and raw_id > 0
+        ):
+            return raw_id
+    for league in parsed.get("current_leagues", []):
+        raw_id = league.get("league_id")
+        if (
+            league.get("division") in {"men_superliga", "women_ekstraklasa"}
+            and isinstance(raw_id, int)
+            and not isinstance(raw_id, bool)
+            and raw_id > 0
+        ):
+            return raw_id
+    return None
+
+
+def _extract_pl_superliga_match_id(html: Any) -> int | None:
+    if not isinstance(html, str):
+        return None
+    try:
+        parsed = parse_league_page(html)
+    except (ValueError, ApiError):
+        return None
+    matches = parsed.get("matches", [])
+    for tie in matches:
+        raw_id = tie.get("match_id")
+        if (
+            tie.get("is_completed")
+            and isinstance(raw_id, int)
+            and not isinstance(raw_id, bool)
+            and raw_id > 0
+        ):
+            return raw_id
+    for tie in matches:
+        raw_id = tie.get("match_id")
+        if isinstance(raw_id, int) and not isinstance(raw_id, bool) and raw_id > 0:
+            return raw_id
+    return None
+
+
+async def run_pl_superliga_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only checks against PZTS Polish league pages (``pzts.pl``)."""
+    results: list[CheckResult] = []
+    async with PlSuperligaClient(settings=settings, transport=transport) as client:
+        r1, resp1 = await _run_check(
+            source="PL Superliga",
+            check="index",
+            host=_PL_SUPERLIGA_HOST,
+            call=lambda: client.fetch_index(),
+            validate=_validate_pl_superliga_index,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        league_id = (
+            _extract_pl_superliga_league_id(resp1.data) if resp1 is not None else None
+        ) or FALLBACK_PL_SUPERLIGA_LEAGUE_ID
+
+        r2, resp2 = await _run_check(
+            source="PL Superliga",
+            check="league_schedule",
+            host=_PL_SUPERLIGA_HOST,
+            call=lambda: client.fetch_league(league_id),
+            validate=lambda resp: _validate_pl_superliga_league(resp, league_id),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        match_id = (
+            _extract_pl_superliga_match_id(resp2.data) if resp2 is not None else None
+        ) or FALLBACK_PL_SUPERLIGA_MATCH_ID
+
+        r3, _ = await _run_check(
+            source="PL Superliga",
+            check="match_protocol",
+            host=_PL_SUPERLIGA_HOST,
+            call=lambda: client.fetch_match(match_id),
+            validate=lambda resp: _validate_pl_superliga_match(resp, match_id),
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_pl_superliga_index(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, str):
+        raise ValueError(f"expected HTML str, got {type(resp.data).__name__}")
+    parsed = parse_index_page(resp.data)
+    in_scope = [
+        item
+        for item in parsed.get("current_leagues", [])
+        if item.get("division") in {"men_superliga", "women_ekstraklasa"}
+    ]
+    if not in_scope:
+        raise ValueError("no in-scope Superliga/Ekstraklasa links found on pzts.pl")
+    return f"season={parsed.get('current_season')}, in_scope={len(in_scope)}"
+
+
+def _validate_pl_superliga_league(resp: ApiResponse, league_id: int) -> str:
+    if not isinstance(resp.data, str):
+        raise ValueError(f"expected HTML str, got {type(resp.data).__name__}")
+    parsed = parse_league_page(resp.data)
+    league_name = str(parsed.get("league_name") or "").strip()
+    matches = parsed.get("matches", [])
+    standings = parsed.get("standings", [])
+    if not league_name and not matches and not standings:
+        raise ValueError(f"empty league page for pzts league_id={league_id}")
+    return f"league_id={league_id}, ties={len(matches)}"
+
+
+def _validate_pl_superliga_match(resp: ApiResponse, match_id: int) -> str:
+    if not isinstance(resp.data, str):
+        raise ValueError(f"expected HTML str, got {type(resp.data).__name__}")
+    parsed = parse_match_page(resp.data)
+    rubbers = parsed.get("rubbers", [])
+    return f"match_id={match_id}, rubbers={len(rubbers)}"
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 15 read-only smoke checks sequentially across all 5 sources."""
+    """Run all 18 read-only smoke checks sequentially across all 6 sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
@@ -780,6 +928,7 @@ async def run_all_checks(
     results.extend(await run_ttbl_damen_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_tleague_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_ettu_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_pl_superliga_checks(resolved, pause_seconds=pause_seconds))
     return results
 
 
@@ -874,7 +1023,7 @@ def save_outputs(
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run read-only API smoke tests across all 5 PingPongStats sources."
+        description="Run read-only API smoke tests across all 6 PingPongStats sources."
     )
     parser.add_argument(
         "--output-dir",

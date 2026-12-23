@@ -131,6 +131,17 @@ known_raw_ids as (
         player_id as raw_player_id,
         gender
     from {{ ref('stg_ettu__players') }}
+
+    union all
+
+    select
+        'pl_superliga'::text as source_system,
+        player_id as raw_player_id,
+        case gender
+            when 'men' then 'M'
+            when 'women' then 'F'
+        end as gender
+    from {{ ref('stg_pl_superliga__players') }}
 ),
 
 known_canonical_ids as (
@@ -163,6 +174,14 @@ known_canonical_ids as (
         canonical_ettu_player_id as canonical_player_id,
         gender
     from {{ ref('int_ettu_players') }}
+
+    union all
+
+    select
+        'pl_superliga'::text as source_system,
+        canonical_pl_superliga_player_id as canonical_player_id,
+        gender
+    from {{ ref('int_pl_superliga_players') }}
 ),
 
 known_wtt_ids as (
@@ -269,6 +288,22 @@ invalid_links as (
                 and krt.gender is not null
                 and krs.gender <> krt.gender
                 then 'intra_source_gender_mismatch'
+            when
+                not o.is_cross_league_none_block
+                and o.source_system = 'pl_superliga'
+                and o.target_source_system = 'pl_superliga'
+                and (
+                    pl_tgt.resolution_method = 'manual_override'
+                    or pl_src.canonical_pl_superliga_player_id
+                    is distinct from pl_tgt.canonical_pl_superliga_player_id
+                )
+                then 'chained_intra_source_redirect'
+            when
+                not o.is_cross_league_none_block
+                and o.source_system = 'pl_superliga'
+                and o.target_source_system = 'pl_superliga'
+                and pl_src.canonical_pl_superliga_player_id = o.source_id
+                then 'ignored_intra_source_merge'
             -- Cross-league anchor links (target_source_system <> source_system)
             when
                 not o.is_cross_league_none_block
@@ -360,6 +395,14 @@ invalid_links as (
         on
             o.target_ittf_id = kw.ittf_id
             and not o.is_wtt_none_block
+    left join {{ ref('int_pl_superliga_player_id_map') }} as pl_src
+        on
+            o.source_system = 'pl_superliga'
+            and o.source_id = pl_src.player_id
+    left join {{ ref('int_pl_superliga_player_id_map') }} as pl_tgt
+        on
+            o.target_source_system = 'pl_superliga'
+            and o.target_source_id = pl_tgt.player_id
 )
 
 select

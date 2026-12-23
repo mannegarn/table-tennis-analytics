@@ -26,6 +26,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_ttbl_damen",
     "ingest_tleague",
     "ingest_ettu",
+    "ingest_pl_superliga",
     "corrections",
     "staging_corrections",
     "staging_wtt",
@@ -34,11 +35,13 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "staging_ttbl_damen",
     "staging_tleague",
     "staging_ettu",
+    "staging_pl_superliga",
     "intermediate_wtt",
     "intermediate_ttbl",
     "intermediate_ttbl_damen",
     "intermediate_tleague",
     "intermediate_ettu",
+    "intermediate_pl_superliga",
     "intermediate",
     "marts_wtt",
     "marts_ittf",
@@ -46,6 +49,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "marts_ttbl_damen",
     "marts_tleague",
     "marts_ettu",
+    "marts_pl_superliga",
     "marts",
     "analytics",
     "seeds",
@@ -587,6 +591,50 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    pl_superliga_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (SELECT COUNT(*) FROM ingest_pl_superliga.league_targets)
+                AS leagues_discovered,
+            (SELECT MIN(season) FROM ingest_pl_superliga.league_targets) AS min_season,
+            (SELECT MAX(season) FROM ingest_pl_superliga.league_targets) AS max_season,
+            (SELECT COUNT(*) FROM ingest_pl_superliga.schedules_raw)
+                AS schedules_fetched,
+            (SELECT COUNT(*) FROM ingest_pl_superliga.schedules_pending)
+                AS schedules_pending,
+            (SELECT COUNT(*) FROM ingest_pl_superliga.matches_raw)
+                AS matches_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_pl_superliga.matches_raw
+            ) AS raw_rubber_records,
+            (SELECT COUNT(*) FROM ingest_pl_superliga.matches_pending)
+                AS matches_pending,
+            (SELECT COUNT(*) FROM ingest_pl_superliga.teams_raw) AS teams_fetched,
+            (SELECT COUNT(*) FROM ingest_pl_superliga.teams_pending) AS teams_pending,
+            (SELECT COUNT(*) FROM ingest_pl_superliga.players_raw) AS players_fetched,
+            (SELECT COUNT(*) FROM ingest_pl_superliga.players_pending)
+                AS players_pending
+        ;
+        """,
+    )
+
+    pl_superliga_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_pl_superliga.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
     marts_summary: dict[str, Any] = {}
     if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
         marts_summary = _fetch_one(
@@ -623,6 +671,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'ettu'
                 ) AS ettu_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'pl_superliga'
+                ) AS pl_superliga_singles_matches,
                 (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
                     AS senior_singles_games
             ;
@@ -1101,6 +1154,62 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    # Polish Superliga/Ekstraklasa Ingestion Coverage
+    pl_leagues_discovered = int(pl_superliga_stats.get("leagues_discovered", 0))
+    pl_schedules_fetched = int(pl_superliga_stats.get("schedules_fetched", 0))
+    pl_matches_fetched = int(pl_superliga_stats.get("matches_fetched", 0))
+    pl_raw_rubbers = int(pl_superliga_stats.get("raw_rubber_records", 0))
+    pl_teams_fetched = int(pl_superliga_stats.get("teams_fetched", 0))
+    pl_players_fetched = int(pl_superliga_stats.get("players_fetched", 0))
+    pl_min_season = pl_superliga_stats.get("min_season")
+    pl_max_season = pl_superliga_stats.get("max_season")
+    pl_season_span = (
+        f"{pl_min_season} to {pl_max_season}"
+        if pl_min_season and pl_max_season
+        else "none"
+    )
+    pl_rows = [
+        [
+            "In-scope leagues discovered (Superliga + Ekstraklasa)",
+            _fmt_int(pl_leagues_discovered),
+            f"seasons: {pl_season_span}",
+        ],
+        [
+            "League schedules fetched",
+            f"{_fmt_int(pl_schedules_fetched)} / {_fmt_int(pl_leagues_discovered)}",
+            f"{_fmt_int(pl_superliga_stats.get('schedules_pending'))} pending",
+        ],
+        [
+            "Team tie protocols fetched",
+            _fmt_int(pl_matches_fetched),
+            f"{_fmt_int(pl_raw_rubbers)} raw rubbers, "
+            f"{_fmt_int(pl_superliga_stats.get('matches_pending'))} pending",
+        ],
+        [
+            "Club pages fetched (equipment & rosters)",
+            _fmt_int(pl_teams_fetched),
+            f"{_fmt_int(pl_superliga_stats.get('teams_pending'))} pending",
+        ],
+        [
+            "Per-season player profiles fetched",
+            _fmt_int(pl_players_fetched),
+            f"{_fmt_int(pl_superliga_stats.get('players_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## Polish Superliga/Ekstraklasa Ingestion Coverage "
+                "(`ingest_pl_superliga`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    pl_rows,
+                ),
+            ]
+        )
+    )
+
     # Ingestion runs
     if ingest_runs:
         sections.append(
@@ -1174,6 +1283,21 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if pl_superliga_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## Polish Superliga/Ekstraklasa Ingestion Run History "
+                    "(`ingest_pl_superliga.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(pl_superliga_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if marts_summary or glicko_meta:
         analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
         if marts_summary:
@@ -1194,7 +1318,9 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"T.League: "
                     f"{_fmt_int(marts_summary.get('tleague_singles_matches'))}, "
                     f"ETTU: "
-                    f"{_fmt_int(marts_summary.get('ettu_singles_matches'))})",
+                    f"{_fmt_int(marts_summary.get('ettu_singles_matches'))}, "
+                    f"PL Superliga: "
+                    f"{_fmt_int(marts_summary.get('pl_superliga_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "
                     f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
                 ]

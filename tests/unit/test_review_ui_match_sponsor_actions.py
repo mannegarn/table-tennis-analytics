@@ -5,8 +5,15 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
+from starlette.datastructures import FormData
 
 from tt_stats.review_ui import match_sponsor_actions as msa
+from tt_stats.review_ui.app import (
+    FlashMessage,
+    _build_templates,
+    _form_restore_fields,
+    _parse_score_batch,
+)
 from tt_stats.review_ui.data import (
     DiscoveredLeagueScoreConfig,
     ReviewMetadata,
@@ -317,3 +324,261 @@ def test_ettu_draw_and_best_of_league_score_validation(
         note_raw="Bo5 draw",
     )
     assert any("DRAW is not allowed" in e for e in bo5_draw_errs)
+
+
+def test_parse_score_batch_and_to_fix_scores_save_bar_markup() -> None:
+    """Score batch parser and template wire all score groups to scores-save-all."""
+    form = FormData(
+        [
+            ("s0-action_type", "WO"),
+            ("s0-source_system", "pl_superliga"),
+            ("s0-check_name", "senior_singles_suspected_defaults"),
+            ("s0-match_key", "7608:1"),
+            ("s0-item_key", "7608:1"),
+            ("s0-note", "injury"),
+            ("s1000-action_type", "dismiss"),
+            ("s1000-source_system", "ettu"),
+            ("s1000-check_name", "senior_singles_suspected_defaults"),
+            ("s1000-match_key", "9001"),
+            ("s1000-item_key", "9001"),
+            ("ignored", "val"),
+        ]
+    )
+    rows, order = _parse_score_batch(form)
+    assert order == [0, 1000]
+    assert len(rows) == 2
+    assert rows[0].action_type == "WO"
+    assert rows[0].source_system == "pl_superliga"
+    assert rows[0].match_key == "7608:1"
+    assert rows[0].note == "injury"
+    assert rows[1].action_type == "dismiss"
+    assert rows[1].source_system == "ettu"
+    assert rows[1].item_key == "9001"
+
+    templates = _build_templates()
+    tmpl = templates.env.get_template("to_fix.html")
+    ctx: dict[str, object] = {
+        "active_tab": "to_fix",
+        "csrf_token": "tok",
+        "host_label": "127.0.0.1:8505",
+        "current_url": "/?section=scores",
+        "flash": None,
+        "pending_badge": 3,
+        "section": "scores",
+        "table_labels": {},
+        "log_action_labels": {},
+        "correction_tables": (),
+        "available_leagues": ("pl_superliga", "ettu"),
+        "sponsor_brands": (),
+        "result_codes": (),
+        "league_result_codes": ("PLAYED", "WO", "RET", "INJ", "DSQ", "DNS"),
+        "disciplines": (),
+        "round_codes": (),
+        "match_formats": (),
+        "scoring_rules": (),
+        "hands": (),
+        "grips": (),
+        "styles": (),
+        "today_iso": "2026-12-23",
+        "freshness": {
+            "build_failed": False,
+            "missing_core_relations": (),
+            "bad_manual_wtt_id_set": frozenset(),
+            "active_counts_by_table": {},
+            "built_at_utc": None,
+            "last_run_was_partial": False,
+            "flagged_manual_wtt_ids": frozenset(),
+            "sources": (),
+            "needs_rebuild": False,
+        },
+        "metadata": {"league_score_configs": ()},
+        "dashboard": {
+            "actionable_total": 3,
+            "build_errors": (),
+            "identity_error": None,
+            "identity_count": 0,
+            "identity_saved_count": 0,
+            "unmatched_anchors_count": 0,
+            "identity_wtt": (),
+            "identity_cross_league": (),
+            "identity_intra_league": (),
+            "scores_count": 3,
+            "scores_saved_count": 0,
+            "score_error_count": 0,
+            "score_groups": (
+                {
+                    "error": None,
+                    "source_system": "pl_superliga",
+                    "source_label": "PL Superliga",
+                    "check_name": "senior_singles_suspected_defaults",
+                    "node_name": "test_pl_defaults",
+                    "description": "",
+                    "columns": ("rubber_id",),
+                    "key_columns": ("rubber_id",),
+                    "rows": ({"rubber_id": "7608:1"},),
+                    "row_meta": (
+                        {
+                            "players": "Alice vs Bob",
+                            "match_key": "7608:1",
+                            "item_key": "7608:1",
+                            "can_override_score": True,
+                            "saved_correction_id": "",
+                            "saved_summary": "",
+                            "saved_table": "",
+                            "existing_override_summary": "",
+                            "existing_result_code": "",
+                            "existing_overall_scores": "",
+                            "existing_results_game_scores": "",
+                            "existing_note": "",
+                            "discipline": "singles",
+                            "event_id": "",
+                        },
+                    ),
+                    "truncated": False,
+                },
+                {
+                    "error": None,
+                    "source_system": "wtt",
+                    "source_label": "WTT",
+                    "check_name": "non_standard_set_scores",
+                    "node_name": "test_wtt_nonstd",
+                    "description": "",
+                    "columns": ("document_code",),
+                    "key_columns": ("document_code",),
+                    "rows": ({"document_code": "DOC1"},),
+                    "row_meta": (
+                        {
+                            "players": "",
+                            "match_key": "DOC1",
+                            "item_key": "2400:DOC1",
+                            "can_override_score": True,
+                            "saved_correction_id": "",
+                            "saved_summary": "",
+                            "saved_table": "",
+                            "existing_override_summary": "",
+                            "existing_result_code": "",
+                            "existing_overall_scores": "",
+                            "existing_results_game_scores": "",
+                            "existing_note": "",
+                            "discipline": "singles",
+                            "event_id": "2400",
+                        },
+                    ),
+                    "truncated": False,
+                },
+                {
+                    "error": None,
+                    "source_system": "pl_superliga",
+                    "source_label": "PL Superliga",
+                    "check_name": "non_standard_set_scores",
+                    "node_name": "test_pl_nonstd",
+                    "description": "",
+                    "columns": ("rubber_id",),
+                    "key_columns": ("rubber_id",),
+                    "rows": ({"rubber_id": "5528:3"}, {"rubber_id": "5528:5"}),
+                    "row_meta": (
+                        {
+                            "players": "Alice vs Carol",
+                            "match_key": "5528:3",
+                            "item_key": "5528:3",
+                            "can_override_score": True,
+                            "saved_correction_id": "",
+                            "saved_summary": "",
+                            "saved_table": "",
+                            "existing_override_summary": "",
+                            "existing_result_code": "",
+                            "existing_overall_scores": "",
+                            "existing_results_game_scores": "",
+                            "existing_note": "",
+                            "discipline": "singles",
+                            "event_id": "",
+                        },
+                        {
+                            "players": "",
+                            "match_key": "5528:5",
+                            "item_key": "5528:5",
+                            "can_override_score": False,
+                            "saved_correction_id": "",
+                            "saved_summary": "",
+                            "saved_table": "",
+                            "existing_override_summary": "",
+                            "existing_result_code": "",
+                            "existing_overall_scores": "",
+                            "existing_results_game_scores": "",
+                            "existing_note": "",
+                            "discipline": "doubles",
+                            "event_id": "",
+                        },
+                    ),
+                    "truncated": False,
+                },
+            ),
+            "sponsors_error": None,
+            "sponsors_count": 0,
+            "pending_sponsors": (),
+            "profiles_saved_count": 0,
+            "profile_counts": {"tab_count": 0},
+            "profile_include_unrated": False,
+            "pending_profiles": (),
+            "pending_profiles_total": 0,
+            "health_checked": False,
+            "health_count": 0,
+        },
+    }
+    html = tmpl.render(**ctx)
+    assert html.count('id="scores-save-all"') == 1
+    assert 'action="/actions/score/save-all"' in html
+    assert 'action="/actions/score/dismiss"' not in html
+    assert 'form="scores-save-all" name="s0-action_type" value="WO"' in html
+    assert 'form="scores-save-all" name="s0-action_type" value="RET"' in html
+    assert 'form="scores-save-all" name="s0-action_type" value="DSQ"' in html
+    assert 'form="scores-save-all" name="s0-action_type" value="INJ"' in html
+    assert 'form="scores-save-all" name="s0-action_type" value="dismiss"' in html
+    assert 'form="scores-save-all" name="s1-action_type" value="dismiss"' in html
+    # League singles non_standard_set_scores gets Skip/Dismiss only (no WO/RET).
+    assert 'form="scores-save-all" name="s2-action_type" value="dismiss"' in html
+    assert 'form="scores-save-all" name="s2-action_type" value="WO"' not in html
+    assert 'form="scores-save-all" name="s3-action_type" value="dismiss"' in html
+
+    # Verify save-bar ok / err flash states and date-like match/item key restore.
+    ctx_ok = {
+        **ctx,
+        "flash": FlashMessage(
+            kind="ok",
+            message="Updated database with 2 score checks (2 marked WO).",
+            origin="/actions/score/save-all",
+        ),
+    }
+    html_ok = tmpl.render(**ctx_ok)
+    assert "save-bar is-saved" in html_ok
+    assert "Updated database with 2 score checks (2 marked WO)." in html_ok
+
+    ctx_err = {
+        **ctx,
+        "flash": FlashMessage(
+            kind="err",
+            message="Nothing was saved.",
+            origin="/actions/score/save-all",
+        ),
+    }
+    html_err = tmpl.render(**ctx_err)
+    assert "save-bar is-error" in html_err
+    assert "Not saved. Nothing was changed" in html_err
+
+    # Date-like server score keys stay restorable while date-like notes stay stripped.
+    restored = dict(
+        _form_restore_fields(
+            FormData(
+                [
+                    ("s0-match_key", "2026-03-14:1"),
+                    ("s0-item_key", "2026-03-14:1"),
+                    ("s0-action_type", "WO"),
+                    ("s0-note", "born 1998-05-17"),
+                ]
+            )
+        )
+    )
+    assert restored.get("s0-match_key") == "2026-03-14:1"
+    assert restored.get("s0-item_key") == "2026-03-14:1"
+    assert restored.get("s0-action_type") == "WO"
+    assert "s0-note" not in restored

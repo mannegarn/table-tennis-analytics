@@ -136,6 +136,14 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             ittf_id text,
             country_code text
         );
+        create temp table pg_temp.int_pl_superliga_players (
+            canonical_pl_superliga_player_id text,
+            pl_superliga_player_sk bigint,
+            full_name text,
+            gender text,
+            birth_year smallint,
+            country_code text
+        );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
         );
@@ -163,6 +171,22 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
         create temp table pg_temp.stg_ettu__players (
             player_id text,
             gender text
+        );
+        create temp table pg_temp.stg_pl_superliga__players (
+            player_id text,
+            season text,
+            gender text,
+            player_name text,
+            country_code text,
+            birth_year smallint,
+            team_name text
+        );
+        create temp table pg_temp.int_pl_superliga_player_id_map (
+            player_id text,
+            canonical_pl_superliga_player_id text,
+            pl_superliga_player_sk bigint,
+            is_merged_player_id boolean,
+            resolution_method text
         );
         """
     )
@@ -1157,4 +1181,503 @@ def test_fuzzy_and_subset_identity_warning_candidates(
         } == {
             ("10389", "17781", "name_subset"),
             ("20001", "20002", "fuzzy_name"),
+        }
+
+
+def test_int_pl_superliga_player_id_map_stitching_splits_and_overrides(
+    test_settings: Settings,
+) -> None:
+    """Verify guarded Polish cross-season stitching, splits, and manual merges."""
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+        conn.execute(
+            """
+            create temp table pg_temp.stg_pl_superliga__rubbers (
+                game_state text,
+                home_player_1_id text,
+                home_player_2_id text,
+                away_player_1_id text,
+                away_player_2_id text
+            );
+            create temp table pg_temp.review_dismissals (
+                check_name text,
+                source_system text,
+                item_key text
+            );
+            """
+        )
+
+        # 1. Clean cross-season player spanning 4-digit and 5-digit IDs:
+        #    numeric min MUST pick '4294' (NOT lexicographical '10005'!).
+        # 2. Same-season collision (two 'Jan KOWALSKI' POL 1995 in 2024-2025):
+        #    MUST NOT auto-stitch and MUST surface in ambiguous-keys warning
+        #    until manually merged or dismissed.
+        # 3. Split-dismissed cross-season key ('8100' & '8200'):
+        #    MUST stay separate because '8100' is in review_dismissals.
+        # 4. Married surname change: {'5001', '6001'} stitched to '5001',
+        #    {'7001', '8001'} stitched to '7001', then manual merge 7001 -> 6001
+        #    MUST move BOTH '7001' and '8001' onto canonical '5001'.
+        # 5. Non-min raw override: {'5500', '6500'} share key, raw override
+        #    6500 -> 9001 moves ONLY '6500' to '9001' while '5500' stays '5500'.
+        # 6. Intra-stitch-group override (Bug B): {'5101', '6101', '7101'} share
+        #    a key and user overrides 5101 -> 6101 -> ALL 3 map cleanly to '6101'.
+        # 7. Group with distinct_manual_targets > 1 ({'5201', '6201', '7201'} with
+        #    5201 -> 9001 and 6201 -> 9002) disables Stage-1 stitching for the group.
+        # 8. Edge rows: Finished-rubber-only player ('99001'), non-numeric ID
+        #    ('legacy-x'), and NULL-country / NULL-birth_year rows stay direct
+        #    with non-null is_merged_player_id and 100% coverage/idempotence.
+        conn.execute(
+            """
+            insert into pg_temp.stg_pl_superliga__players values
+                ('4294', '2021-2022', 'men', 'Andrew BAGGALEY', 'ENG', 1983, 'Club A'),
+                ('10005', '2026-2027', 'men', 'Baggaley Andrew', 'ENG', 1983, 'Club B'),
+                ('7101', '2024-2025', 'men', 'Jan KOWALSKI', 'POL', 1995, 'Club X'),
+                ('7102', '2024-2025', 'men', 'Jan KOWALSKI', 'POL', 1995, 'Club Y'),
+                ('7103', '2025-2026', 'men', 'Jan KOWALSKI', 'POL', 1995, 'Club X'),
+                ('8100', '2023-2024', 'men', 'Piotr NOWAK', 'POL', 2000, 'Club P'),
+                ('8200', '2024-2025', 'men', 'Piotr NOWAK', 'POL', 2000, 'Club Q'),
+                ('5001', '2021-2022', 'women', 'Anna KOWALSKA', 'POL', 1994, 'Club W'),
+                ('6001', '2022-2023', 'women', 'Anna KOWALSKA', 'POL', 1994, 'Club W'),
+                (
+                    '7001', '2023-2024', 'women', 'Anna KOWALSKA-NOWAK',
+                    'POL', 1994, 'Club W'
+                ),
+                (
+                    '8001', '2024-2025', 'women', 'Anna KOWALSKA-NOWAK',
+                    'POL', 1994, 'Club W'
+                ),
+                ('5500', '2023-2024', 'men', 'Adam ZIELINSKI', 'POL', 1999, 'Club Z'),
+                ('6500', '2024-2025', 'men', 'Adam ZIELINSKI', 'POL', 1999, 'Club Z'),
+                ('9001', '2021-2022', 'men', 'Adam ZIELINSKI-SR', 'POL', 1999, 'Z'),
+                ('9002', '2021-2022', 'men', 'Adam ZIELINSKI-JR', 'POL', 1999, 'Z'),
+                ('5101', '2021-2022', 'men', 'Tomasz WISNIEWSKI', 'POL', 1991, 'A'),
+                ('6101', '2022-2023', 'men', 'Tomasz WISNIEWSKI', 'POL', 1991, 'A'),
+                ('7109', '2023-2024', 'men', 'Tomasz WISNIEWSKI', 'POL', 1991, 'A'),
+                ('5201', '2021-2022', 'men', 'Kamil WOJCIK', 'POL', 1992, 'A'),
+                ('6201', '2022-2023', 'men', 'Kamil WOJCIK', 'POL', 1992, 'A'),
+                ('7201', '2023-2024', 'men', 'Kamil WOJCIK', 'POL', 1992, 'A'),
+                ('legacy-x', '2021-2022', 'men', 'Legacy PLAYER', 'POL', 1988, 'A'),
+                ('9801', '2021-2022', 'men', 'No COUNTRY', null, 1989, 'Club A'),
+                ('9802', '2022-2023', 'men', 'No BIRTHYEAR', 'POL', null, 'Club A')
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.stg_pl_superliga__rubbers values
+                ('Finished', '99001', null, '4294', null),
+                ('Inactive', '99999', null, '4294', null)
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.review_dismissals values
+                ('pl_superliga_auto_stitch_split', 'pl_superliga', '8100')
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('pl_superliga', '7001', null, 'pl_superliga', '6001', 'married'),
+                ('pl_superliga', '6500', null, 'pl_superliga', '9001', 'split merge'),
+                ('pl_superliga', '5101', null, 'pl_superliga', '6101', 'prefer newer'),
+                ('pl_superliga', '5201', null, 'pl_superliga', '9001', 'split A'),
+                ('pl_superliga', '6201', null, 'pl_superliga', '9002', 'split B')
+            """
+        )
+
+        def _rebuild_map() -> dict[str, dict[str, Any]]:
+            conn.execute("drop table if exists pg_temp.int_pl_superliga_player_id_map")
+            map_sql = _render_dbt_sql(
+                "models/intermediate/pl_superliga/int_pl_superliga_player_id_map.sql"
+            )
+            conn.execute(
+                f"create temp table pg_temp.int_pl_superliga_player_id_map as {map_sql}"
+            )
+            return {
+                r["player_id"]: dict(r)
+                for r in conn.execute(
+                    "select * from pg_temp.int_pl_superliga_player_id_map"
+                ).fetchall()
+            }
+
+        rows = _rebuild_map()
+
+        # Numeric min picks '4294' over lexicographically smaller '10005'.
+        assert rows["4294"]["canonical_pl_superliga_player_id"] == "4294"
+        assert rows["4294"]["resolution_method"] == "direct"
+        assert rows["4294"]["is_merged_player_id"] is False
+        assert rows["10005"]["canonical_pl_superliga_player_id"] == "4294"
+        assert rows["10005"]["resolution_method"] == "auto_cross_season"
+        assert rows["10005"]["is_merged_player_id"] is True
+        assert rows["10005"]["pl_superliga_player_sk"] == _sk(
+            conn, "pl_superliga", "4294"
+        )
+
+        # Same-season collision stays unmerged across all 3 rows.
+        for pid in ("7101", "7102", "7103"):
+            assert rows[pid]["canonical_pl_superliga_player_id"] == pid
+            assert rows[pid]["resolution_method"] == "direct"
+
+        # Ambiguity warning test flags exactly the same-season pair ('7101', '7102').
+        ambig_rows = conn.execute(
+            _render_dbt_sql(
+                "tests/warn_int_pl_superliga_player_id_map_ambiguous_keys.sql"
+            )
+        ).fetchall()
+        assert {r["player_id"] for r in ambig_rows} == {"7101", "7102"}
+
+        # Split-dismissed pair stays separate.
+        assert rows["8100"]["canonical_pl_superliga_player_id"] == "8100"
+        assert rows["8200"]["canonical_pl_superliga_player_id"] == "8200"
+
+        # Canonical group override 7001 -> 6001 resolves through Stage 1 to '5001'.
+        for pid, method in (
+            ("5001", "direct"),
+            ("6001", "auto_cross_season"),
+            ("7001", "manual_override"),
+            ("8001", "manual_override"),
+        ):
+            assert rows[pid]["canonical_pl_superliga_player_id"] == "5001"
+            assert rows[pid]["resolution_method"] == method
+
+        # Non-min raw override moves only '6500' to '9001', leaving '5500' alone.
+        assert rows["5500"]["canonical_pl_superliga_player_id"] == "5500"
+        assert rows["6500"]["canonical_pl_superliga_player_id"] == "9001"
+        assert rows["6500"]["resolution_method"] == "manual_override"
+
+        # Intra-group override 5101 -> 6101 honors the user's choice cleanly
+        # across the whole stitch group ({5101, 6101, 7109} -> 6101).
+        assert rows["6101"]["canonical_pl_superliga_player_id"] == "6101"
+        assert rows["6101"]["resolution_method"] == "direct"
+        assert rows["5101"]["canonical_pl_superliga_player_id"] == "6101"
+        assert rows["5101"]["resolution_method"] == "manual_override"
+        assert rows["7109"]["canonical_pl_superliga_player_id"] == "6101"
+        assert rows["7109"]["resolution_method"] == "manual_override"
+
+        # distinct_manual_targets > 1 disables Stage-1 auto-stitching so '7201'
+        # stays separate instead of hitchhiking onto '5201 -> 9001'.
+        assert rows["5201"]["canonical_pl_superliga_player_id"] == "9001"
+        assert rows["6201"]["canonical_pl_superliga_player_id"] == "9002"
+        assert rows["7201"]["canonical_pl_superliga_player_id"] == "7201"
+        assert rows["7201"]["resolution_method"] == "direct"
+
+        # Finished-rubber-only, non-numeric, and NULL-attribute rows map cleanly,
+        # while Inactive-rubber-only '99999' stays excluded.
+        for pid in ("99001", "legacy-x", "9801", "9802"):
+            assert rows[pid]["canonical_pl_superliga_player_id"] == pid
+            assert rows[pid]["resolution_method"] == "direct"
+        assert "99999" not in rows
+
+        # Full coverage + idempotence AND override validation pass cleanly.
+        assert (
+            conn.execute(
+                _render_dbt_sql(
+                    "tests/assert_int_pl_superliga_player_id_map_full_coverage.sql"
+                )
+            ).fetchall()
+            == []
+        )
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+            ).fetchall()
+            == []
+        )
+
+        # Dismissing the same-season pair ('7101'|'7102') clears the ambiguity warning.
+        conn.execute(
+            """
+            insert into pg_temp.review_dismissals values
+                ('players_possible_duplicates', 'pl_superliga', '7101|7102')
+            """
+        )
+        assert (
+            conn.execute(
+                _render_dbt_sql(
+                    "tests/warn_int_pl_superliga_player_id_map_ambiguous_keys.sql"
+                )
+            ).fetchall()
+            == []
+        )
+        # Removing the dismissal and merging 7102 -> 7101 ALSO clears it.
+        conn.execute(
+            """
+            delete from pg_temp.review_dismissals
+            where check_name = 'players_possible_duplicates'
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('pl_superliga', '7102', null, 'pl_superliga', '7101', 'same person')
+            """
+        )
+        _rebuild_map()
+        assert (
+            conn.execute(
+                _render_dbt_sql(
+                    "tests/warn_int_pl_superliga_player_id_map_ambiguous_keys.sql"
+                )
+            ).fetchall()
+            == []
+        )
+
+        # Bug A regression: chained override through Stage 1 (9501 -> 8001 while
+        # {7001, 8001} already moved to 5001) MUST be caught loudly by BOTH
+        # full_coverage (non_idempotent_canonical_id) AND overrides_valid!
+        conn.execute(
+            """
+            insert into pg_temp.stg_pl_superliga__players values
+                ('9501', '2025-2026', 'women', 'Anna NOWAK-TEST', 'POL', 1994, 'W');
+            insert into pg_temp.player_identity_overrides values
+                ('pl_superliga', '9501', null, 'pl_superliga', '8001', 'bad chain');
+            """
+        )
+        _rebuild_map()
+        cov_errors = conn.execute(
+            _render_dbt_sql(
+                "tests/assert_int_pl_superliga_player_id_map_full_coverage.sql"
+            )
+        ).fetchall()
+        assert {(r["player_id"], r["violation"]) for r in cov_errors} == {
+            ("9501", "non_idempotent_canonical_id")
+        }
+        ov_errors = conn.execute(
+            _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+        ).fetchall()
+        assert {
+            (r["source_system"], r["source_id"], r["violation"]) for r in ov_errors
+        } == {("pl_superliga", "9501", "chained_intra_source_redirect")}
+
+
+def test_int_player_identity_pl_superliga_priority_birth_year_and_manual_only(
+    test_settings: Settings,
+) -> None:
+    """Verify pl_superliga priority 5, birth_year, and manual-only WTT/CL."""
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+
+        conn.execute(
+            """
+            insert into pg_temp.iso3_to_ioc_country_codes values
+                ('ENG', 'ENG', 'England'),
+                ('POL', 'POL', 'Poland')
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.wtt__dim_players values
+                (
+                    '114842', 'Jakub DYJAS', 'Jakub', 'Dyjas',
+                    'M', '1995-10-09', 'POL', 'POL'
+                ),
+                (
+                    '100817', 'Andrew BAGGALEY', 'Andrew', 'Baggaley',
+                    'M', '1983-02-26', 'ENG', 'ENG'
+                ),
+                (
+                    '200999', 'Marek KOWALSKI', 'Marek', 'Kowalski',
+                    'M', '1990-05-01', 'POL', 'POL'
+                )
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.int_ttbl_players values
+                (
+                    'ttbl-cl-1', %s, 'Tomasz NOWAK', 'M',
+                    '1993-04-12', 'POL', null
+                )
+            """,
+            (_sk(conn, "ttbl", "ttbl-cl-1"),),
+        )
+        conn.execute(
+            """
+            insert into pg_temp.stg_ttbl__players values ('ttbl-cl-1')
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.int_ettu_players values
+                ('15001', %s, 'Jakub DYJAS', 'M', '114842', 'POL'),
+                ('15002', %s, 'Piotr LEWANDOWSKI', 'M', null, 'POL')
+            """,
+            (_sk(conn, "ettu", "15001"), _sk(conn, "ettu", "15002")),
+        )
+        conn.execute(
+            """
+            insert into pg_temp.stg_ettu__players values
+                ('15001', 'M'),
+                ('15002', 'M')
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.int_pl_superliga_players values
+                ('4294', %s, 'Andrew BAGGALEY', 'M', 1983, 'ENG'),
+                ('4300', %s, 'Jakub DYJAS', 'M', 1995, 'POL'),
+                ('4301', %s, 'Piotr LEWANDOWSKI', 'M', 1998, 'POL'),
+                ('4302', %s, 'Marek KOWALSKI', 'M', 1990, 'POL'),
+                ('4303', %s, 'Tomasz NOWAK', 'M', 1993, 'POL'),
+                ('4304', %s, 'Anna NOWAK', 'F', 1997, 'POL')
+            """,
+            (
+                _sk(conn, "pl_superliga", "4294"),
+                _sk(conn, "pl_superliga", "4300"),
+                _sk(conn, "pl_superliga", "4301"),
+                _sk(conn, "pl_superliga", "4302"),
+                _sk(conn, "pl_superliga", "4303"),
+                _sk(conn, "pl_superliga", "4304"),
+            ),
+        )
+        conn.execute(
+            """
+            insert into pg_temp.stg_pl_superliga__players values
+                ('4294', '2021-2022', 'men', 'Andrew BAGGALEY', 'ENG', 1983, 'Club A'),
+                ('10005', '2026-2027', 'men', 'Andrew BAGGALEY', 'ENG', 1983, 'Club A'),
+                ('4300', '2021-2022', 'men', 'Jakub DYJAS', 'POL', 1995, 'Club A'),
+                (
+                    '4301', '2021-2022', 'men', 'Piotr LEWANDOWSKI',
+                    'POL', 1998, 'Club A'
+                ),
+                ('4302', '2021-2022', 'men', 'Marek KOWALSKI', 'POL', 1990, 'Club A'),
+                ('4303', '2021-2022', 'men', 'Tomasz NOWAK', 'POL', 1993, 'Club A'),
+                ('4304', '2021-2022', 'women', 'Anna NOWAK', 'POL', 1997, 'Club W')
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.int_pl_superliga_player_id_map values
+                ('4294', '4294', %s, false, 'direct'),
+                ('10005', '4294', %s, true, 'auto_cross_season'),
+                ('4300', '4300', %s, false, 'direct'),
+                ('4301', '4301', %s, false, 'direct'),
+                ('4302', '4302', %s, false, 'direct'),
+                ('4303', '4303', %s, false, 'direct'),
+                ('4304', '4304', %s, false, 'direct')
+            """,
+            (
+                _sk(conn, "pl_superliga", "4294"),
+                _sk(conn, "pl_superliga", "4294"),
+                _sk(conn, "pl_superliga", "4300"),
+                _sk(conn, "pl_superliga", "4301"),
+                _sk(conn, "pl_superliga", "4302"),
+                _sk(conn, "pl_superliga", "4303"),
+                _sk(conn, "pl_superliga", "4304"),
+            ),
+        )
+        # Manual WTT override for Dyjas, manual cross-league link to ETTU (priority 4)
+        # for Lewandowski, WTT NONE block for Kowalski; Baggaley and Tomasz Nowak
+        # have NO override.
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('pl_superliga', '4300', '114842', null, null, 'confirmed WTT'),
+                ('pl_superliga', '4301', null, 'ettu', '15002', 'confirmed ETTU'),
+                ('pl_superliga', '4302', 'NONE', null, null, 'not on WTT')
+            """
+        )
+
+        identity = _rebuild_identity(conn)
+
+        # 1. Baggaley MUST NOT auto-match WTT even though name+country+birth_year match.
+        bag = identity[("pl_superliga", "4294")]
+        assert bag["source_priority"] == 5
+        assert bag["source_dob"] is None
+        assert bag["source_birth_year"] == 1983
+        assert bag["ittf_id"] is None
+        assert bag["match_method"] == "source_only"
+        assert bag["player_sk"] == _sk(conn, "pl_superliga", "4294")
+
+        # 2. Tomasz Nowak MUST NOT auto-match TTBL even though name+country+birth_year
+        #    match, and MUST surface in cross-league candidates with both birth years.
+        nowak = identity[("pl_superliga", "4303")]
+        assert nowak["match_method"] == "source_only"
+        assert nowak["player_sk"] == _sk(conn, "pl_superliga", "4303")
+
+        # 3. Dyjas resolves to WTT via manual_override.
+        dyj = identity[("pl_superliga", "4300")]
+        assert dyj["ittf_id"] == "114842"
+        assert dyj["match_method"] == "manual_override"
+        assert dyj["player_sk"] == _sk(conn, "ittf", "114842")
+
+        # 4. Lewandowski links upward to ETTU (priority 4 < 5).
+        lew = identity[("pl_superliga", "4301")]
+        assert lew["match_method"] == "manual_cross_league"
+        assert lew["anchor_source_system"] == "ettu"
+        assert lew["anchor_source_player_id"] == "15002"
+        assert lew["player_sk"] == _sk(conn, "ettu", "15002")
+
+        # 5. Kowalski stays WTT-blocked.
+        kow = identity[("pl_superliga", "4302")]
+        assert kow["is_wtt_blocked"] is True
+        assert kow["ittf_id"] is None
+
+        # 6. Zero validation or conflict errors.
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+            ).fetchall()
+            == []
+        )
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_player_identity_conflicts.sql")
+            ).fetchall()
+            == []
+        )
+
+        # 7. Baggaley surfaces in WTT candidate warnings with source_birth_year=1983.
+        wtt_cands = conn.execute(
+            _render_dbt_sql("tests/warn_int_player_identity_unmatched_candidates.sql")
+        ).fetchall()
+        bag_cands = [
+            r
+            for r in wtt_cands
+            if r["source_system"] == "pl_superliga"
+            and r["canonical_source_player_id"] == "4294"
+        ]
+        assert len(bag_cands) == 1
+        assert bag_cands[0]["candidate_ittf_id"] == "100817"
+        assert bag_cands[0]["source_birth_year"] == 1983
+
+        # 8. Tomasz Nowak surfaces in cross-league candidates with both birth years.
+        cl_cands = conn.execute(
+            _render_dbt_sql(
+                "tests/warn_int_player_identity_cross_league_candidates.sql"
+            )
+        ).fetchall()
+        nowak_cands = [
+            r
+            for r in cl_cands
+            if r["higher_source_system"] == "ttbl"
+            and r["lower_source_system"] == "pl_superliga"
+            and r["lower_player_id"] == "4303"
+        ]
+        assert len(nowak_cands) == 1
+        assert nowak_cands[0]["higher_birth_year"] == 1993
+        assert nowak_cands[0]["lower_birth_year"] == 1993
+
+        # 9. assert_int_player_overrides_valid catches pl_superliga failure modes:
+        #    (a) ettu -> pl_superliga wrong anchor direction (priority 4 -> 5),
+        #    (b) WTT link placed on non-canonical stitched ID '10005',
+        #    (c) intra-source gender mismatch ('4304' F -> '4303' M).
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('ettu', '15001', null, 'pl_superliga', '4303', 'wrong direction'),
+                ('pl_superliga', '10005', '100817', null, null, 'non-canonical WTT'),
+                ('pl_superliga', '4304', null, 'pl_superliga', '4303', 'bad gender')
+            """
+        )
+        violations = {
+            (r["source_system"], r["source_id"], r["violation"])
+            for r in conn.execute(
+                _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+            ).fetchall()
+        }
+        assert violations == {
+            ("ettu", "15001", "invalid_anchor_direction"),
+            ("pl_superliga", "10005", "ittf_override_not_on_canonical_id"),
+            ("pl_superliga", "4304", "intra_source_gender_mismatch"),
         }

@@ -59,3 +59,74 @@
             then {{ col }}::timestamp
     end
 {%- endmacro %}
+
+{% macro jsonb_safe_bool(obj, key, default_sql='false') -%}
+    case
+        when jsonb_typeof({{ obj }} -> '{{ key }}') = 'boolean'
+            then ({{ obj }} ->> '{{ key }}')::boolean
+        else {{ default_sql }}
+    end
+{%- endmacro %}
+
+{% macro jsonb_safe_int(obj, key, sql_type='integer', positive_only=false) -%}
+    {%- if sql_type not in ('smallint', 'integer', 'bigint') -%}
+        {{ exceptions.raise_compiler_error(
+            "Unsupported sql_type for jsonb_safe_int: " ~ sql_type
+        ) }}
+    {%- endif -%}
+    {%- set pattern = '^[1-9][0-9]*$' if positive_only else '^[0-9]+$' -%}
+    {%- set raw = "btrim(coalesce(" ~ obj ~ " ->> '" ~ key ~ "', ''))" -%}
+    case
+        when jsonb_typeof({{ obj }} -> '{{ key }}') not in ('number', 'string')
+            then null::{{ sql_type }}
+        when {{ raw }} !~ '{{ pattern }}'
+            then null::{{ sql_type }}
+    {%- if sql_type == 'smallint' %}
+        when char_length({{ raw }}) > 5
+            then null::smallint
+        when ({{ raw }})::integer > 32767
+            then null::smallint
+        else ({{ raw }})::smallint
+    {%- elif sql_type == 'integer' %}
+        when char_length({{ raw }}) > 10
+            then null::integer
+        when ({{ raw }})::bigint > 2147483647
+            then null::integer
+        else ({{ raw }})::integer
+    {%- else %}
+        when char_length({{ raw }}) > 18
+            then null::bigint
+        else ({{ raw }})::bigint
+    {%- endif %}
+    end
+{%- endmacro %}
+
+{% macro jsonb_safe_iso_date(obj, key) -%}
+    {%- set raw = "btrim(coalesce(" ~ obj ~ " ->> '" ~ key ~ "', ''))" -%}
+    case
+        when jsonb_typeof({{ obj }} -> '{{ key }}') <> 'string'
+            then null::date
+        when {{ raw }} !~ '^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+            then null::date
+        when
+            substring({{ raw }} from 6 for 2) in ('04', '06', '09', '11')
+            and substring({{ raw }} from 9 for 2)::integer > 30
+            then null::date
+        when
+            substring({{ raw }} from 6 for 2) = '02'
+            and substring({{ raw }} from 9 for 2)::integer > 29
+            then null::date
+        when
+            substring({{ raw }} from 6 for 2) = '02'
+            and substring({{ raw }} from 9 for 2) = '29'
+            and not (
+                (
+                    substring({{ raw }} from 1 for 4)::integer % 4 = 0
+                    and substring({{ raw }} from 1 for 4)::integer % 100 <> 0
+                )
+                or substring({{ raw }} from 1 for 4)::integer % 400 = 0
+            )
+            then null::date
+        else ({{ raw }})::date
+    end
+{%- endmacro %}

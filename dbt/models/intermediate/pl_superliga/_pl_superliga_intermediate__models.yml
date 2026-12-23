@@ -1,0 +1,498 @@
+version: 2
+
+models:
+  - name: int_pl_superliga_player_id_map
+    description: >
+      Crosswalk mapping every known per-season Polish PZTS zawodnik_id (from
+      stg_pl_superliga__players and Finished stg_pl_superliga__rubbers) to one
+      canonical_pl_superliga_player_id and deterministic pl_superliga_player_sk,
+      using guarded cross-season stitching (<= 1 raw ID per season on exact
+      non-null gender + folded sorted name tokens + IOC country + birth_year,
+      anchoring on oldest/min numeric player_id) overlaid with manual
+      pl_superliga -> pl_superliga merges from player_identity_overrides.
+    columns:
+      - name: player_id
+        description: Raw per-season PZTS zawodnik_id cast to text (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: canonical_pl_superliga_player_id
+        description: Canonical intra-Polish player identifier after cross-season stitching and overrides.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_pl_superliga_players')
+                field: canonical_pl_superliga_player_id
+      - name: pl_superliga_player_sk
+        description: Deterministic source_player_sk('pl_superliga', canonical_pl_superliga_player_id).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_pl_superliga_players')
+                field: pl_superliga_player_sk
+      - name: is_merged_player_id
+        description: True when player_id stitched or manually merged into another canonical ID.
+        data_tests:
+          - not_null
+      - name: resolution_method
+        description: How player_id was mapped ('direct', 'auto_cross_season', or 'manual_override').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["direct", "auto_cross_season", "manual_override"]
+
+  - name: int_pl_superliga_players
+    description: >
+      Compiled intra-Polish player profile table (1 row per
+      canonical_pl_superliga_player_id) consolidating display name, gender
+      ('M'/'F'), birth_year, coupled (country_name_pl, country_code), latest
+      license number, latest club, and match totals across stitched seasons.
+    data_tests:
+      - players_possible_duplicates:
+          name: warn_int_pl_superliga_players_possible_duplicates
+          description: >
+            Surface distinct same-gender canonical_pl_superliga_player_ids
+            sharing folded sorted name tokens or same-country fuzzy/subset names
+            for manual duplicate review.
+          config:
+            severity: warn
+            meta:
+              review_ui:
+                tab: identity
+                check_name: players_possible_duplicates
+                source_system: pl_superliga
+                key_columns: ["player_1_id", "player_2_id"]
+          arguments:
+            source_system: pl_superliga
+            id_column: canonical_pl_superliga_player_id
+            name_column: full_name
+            gender_column: gender
+            country_column: country_code
+    columns:
+      - name: canonical_pl_superliga_player_id
+        description: Canonical intra-Polish player identifier (oldest/min numeric zawodnik_id, primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: pl_superliga_player_sk
+        description: Deterministic source_player_sk('pl_superliga', canonical_pl_superliga_player_id).
+        data_tests:
+          - not_null
+          - unique
+      - name: full_name
+        description: Display player name formatted as 'Given SURNAME'.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('M' or 'F', matching marts.dim_players).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: birth_year
+        description: Four-digit birth year parsed from PZTS 'ur. YYYY' (nullable; exact DOB not published).
+      - name: country_name_pl
+        description: Polish country name from latest season (coupled with country_code).
+      - name: country_code
+        description: 3-letter IOC country code from latest season (coupled with country_name_pl).
+      - name: latest_license_number
+        description: Per-season PZTS license number from the player's latest season.
+      - name: latest_team_id
+        description: Latest in-scope Superliga/Ekstraklasa club team_id.
+      - name: latest_team_name
+        description: Latest in-scope Superliga/Ekstraklasa club name.
+      - name: latest_division
+        description: Latest Polish top-flight division played ('men_superliga' or 'women_ekstraklasa').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men_superliga", "women_ekstraklasa"]
+      - name: first_season_start_year
+        description: Earliest season start year across stitched PZTS IDs.
+        data_tests:
+          - not_null
+      - name: last_season_start_year
+        description: Latest season start year across stitched PZTS IDs.
+        data_tests:
+          - not_null
+      - name: seasons_played_count
+        description: Number of distinct seasons across stitched PZTS IDs.
+        data_tests:
+          - not_null
+      - name: singles_rubbers_played
+        description: Total Finished singles rubbers across stitched PZTS IDs.
+        data_tests:
+          - not_null
+      - name: doubles_rubbers_played
+        description: Total Finished doubles rubbers across stitched PZTS IDs.
+        data_tests:
+          - not_null
+      - name: source_id_count
+        description: Number of per-season PZTS zawodnik_ids stitched/merged into this canonical player.
+        data_tests:
+          - not_null
+
+  - name: int_pl_superliga_senior_singles_games
+    description: >
+      Per-game scores for Finished 2-player Polish Superliga/Ekstraklasa senior
+      singles rubbers, excluding default results and OMIT overrides, and
+      validating standard 11-pt win-by-2 sets, 6-pt sudden-death deciders, and
+      2026-2027+ Men's 10:10 sudden-death regular games.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_pl_superliga_senior_singles_games_unique_pk
+          description: Assert (rubber_id, game_number) is unique in int_pl_superliga_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent Polish rubber_id referencing int_pl_superliga_senior_singles.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_pl_superliga_senior_singles')
+                field: rubber_id
+      - name: game_number
+        description: 1-based game number within the rubber (1..5).
+        data_tests:
+          - not_null
+      - name: p1_points
+        description: Home player points at game end.
+        data_tests:
+          - not_null
+      - name: p2_points
+        description: Away player points at game end.
+        data_tests:
+          - not_null
+      - name: p1_points_played
+        description: Actual Home points played (equals p1_points in pl_superliga).
+        data_tests:
+          - not_null
+      - name: p2_points_played
+        description: Actual Away points played (equals p2_points in pl_superliga).
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Unsigned absolute point margin in the game.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Winning side for the game (1 = Home, 2 = Away).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: is_decider_6pt_game
+        description: True for deciding games played first-to-6 sudden death (game_number = best_of).
+        data_tests:
+          - not_null
+      - name: is_10_10_sudden_death_game
+        description: True for non-decider 11:10 sudden-death games under 2026-2027+ Men's rules.
+        data_tests:
+          - not_null
+      - name: is_valid_game_score
+        description: True for valid Polish game score under the active season/division rules.
+        data_tests:
+          - not_null
+
+  - name: int_pl_superliga_senior_singles
+    description: >
+      Clean, rating-ready Polish LOTTO Superliga Men and Ekstraklasa Women
+      senior singles rubbers (1 row per Finished 2-player singles rubber).
+      Defaults and score anomalies stay in the table with is_rating_eligible = false.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_pl_superliga_senior_singles_unique_pk
+          description: Ensure strictly 1 row per (tie_id, rubber_number) in int_pl_superliga_senior_singles.
+          arguments:
+            combination_of_columns:
+              - tie_id
+              - rubber_number
+      - senior_singles_row_retention:
+          name: assert_int_pl_superliga_senior_singles_row_retention
+          description: >
+            Verify 100% of Finished 2-player singles rubbers from
+            stg_pl_superliga__rubbers are retained in int_pl_superliga_senior_singles.
+          arguments:
+            staging_rubbers_model: stg_pl_superliga__rubbers
+            tie_id_column: tie_id
+            rubber_ordinal_column: rubber_number
+            require_assigned_players: true
+      - senior_singles_result_consistency:
+          name: assert_int_pl_superliga_senior_singles_result_consistency
+          description: >
+            Assert zero score anomalies, valid per-format scores, full game
+            reconciliation, and NULL game/point totals on defaults in
+            int_pl_superliga_senior_singles.
+          arguments:
+            require_defaulting_side_without_winner: true
+      - senior_singles_suspected_defaults:
+          name: warn_int_pl_superliga_senior_singles_suspected_defaults
+          description: >
+            Surface played Polish singles rubbers with two consecutive bagel
+            games (11-0/0-11, including 11-0+6-0 or 0-11+0-6 deciders) for
+            walkover/retirement review in
+            staging_corrections.pl_superliga_match_score_overrides.
+          config:
+            severity: warn
+            meta:
+              review_ui:
+                tab: scores
+                check_name: senior_singles_suspected_defaults
+                source_system: pl_superliga
+                key_columns: ["rubber_id"]
+          arguments:
+            source_system: pl_superliga
+            games_model: int_pl_superliga_senior_singles_games
+            staging_rubbers_model: stg_pl_superliga__rubbers
+            tie_id_column: tie_id
+            extra_staging_columns:
+              - results_game_scores
+              - notes
+    columns:
+      - name: rubber_id
+        description: Canonical Polish rubber identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__rubbers')
+                field: rubber_id
+      - name: tie_id
+        description: Parent PZTS tie_id referencing stg_pl_superliga__ties.tie_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__ties')
+                field: tie_id
+      - name: league_id
+        description: Parent PZTS league_id referencing stg_pl_superliga__leagues.league_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__leagues')
+                field: league_id
+      - name: source_event_id
+        description: Natural event key (league_id cast to text).
+        data_tests:
+          - not_null
+      - name: season
+        description: Normalized season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: division
+        description: Canonical Polish division key ('men_superliga' or 'women_ekstraklasa').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men_superliga", "women_ekstraklasa"]
+      - name: gender_category
+        description: Division label ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: rubber_number
+        description: 1-based rubber slot within the tie (1..5).
+        data_tests:
+          - not_null
+      - name: raw_round_token
+        description: Schedule section title fallback token.
+        data_tests:
+          - not_null
+      - name: round_code
+        description: Canonical round code ('LEAGUE', 'PLAYOFF', 'QF', 'SF', 'BRONZE', 'F', or 'PLACEMENT').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["LEAGUE", "PLAYOFF", "QF", "SF", "BRONZE", "F", "PLACEMENT"]
+      - name: round_stage
+        description: Canonical round stage ('league', 'knockout', or 'placement').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["league", "knockout", "placement"]
+      - name: round_order
+        description: Numeric round progression order.
+        data_tests:
+          - not_null
+      - name: start_date_utc
+        description: Tie start timestamp in UTC (converted via Europe/Warsaw).
+        data_tests:
+          - not_null
+      - name: start_date_local
+        description: Tie start wall-clock timestamp in Poland local time.
+        data_tests:
+          - not_null
+      - name: match_format
+        description: Canonical match format ('best_of_3' or 'best_of_5').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_3", "best_of_5"]
+      - name: best_of
+        description: Maximum games in the rubber (3 or 5).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [3, 5]
+                quote: false
+      - name: scoring_rule
+        description: Match winner scoring rule (games_won).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["games_won"]
+      - name: max_points_per_game
+        description: Standard non-decider game target (11).
+        data_tests:
+          - not_null
+      - name: advantage_per_game
+        description: Required point advantage on regular games (2 normally, 1 under 2026-2027+ Men's 10:10 SD).
+        data_tests:
+          - not_null
+      - name: sudden_death_point
+        description: Sudden-death cap on regular games (99 normally, 11 under 2026-2027+ Men's 10:10 SD).
+        data_tests:
+          - not_null
+      - name: has_6pt_decider_rule
+        description: True when deciding game uses first-to-6 sudden death.
+        data_tests:
+          - not_null
+      - name: has_10_10_sudden_death_rule
+        description: True for 2026-2027+ Men's Superliga 10:10 sudden death on regular games.
+        data_tests:
+          - not_null
+      - name: decider_game_rule
+        description: Decider rule key aligned with marts.fct_senior_singles_matches.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard", "first_to_6_sd"]
+      - name: p1_source_player_id
+        description: Raw per-season PZTS zawodnik_id for Home player.
+        data_tests:
+          - not_null
+      - name: p1_canonical_pl_superliga_player_id
+        description: Canonical intra-Polish player ID for Home player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_pl_superliga_players')
+                field: canonical_pl_superliga_player_id
+      - name: p1_source_player_sk
+        description: Permanent Polish surrogate key for Home player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_pl_superliga_players')
+                field: pl_superliga_player_sk
+      - name: p1_player_sk
+        description: Unified player_sk for Home player.
+        data_tests:
+          - not_null
+      - name: p1_player_name
+        description: Resolved display name for Home player.
+        data_tests:
+          - not_null
+      - name: p2_source_player_id
+        description: Raw per-season PZTS zawodnik_id for Away player.
+        data_tests:
+          - not_null
+      - name: p2_canonical_pl_superliga_player_id
+        description: Canonical intra-Polish player ID for Away player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_pl_superliga_players')
+                field: canonical_pl_superliga_player_id
+      - name: p2_source_player_sk
+        description: Permanent Polish surrogate key for Away player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_pl_superliga_players')
+                field: pl_superliga_player_sk
+      - name: p2_player_sk
+        description: Unified player_sk for Away player.
+        data_tests:
+          - not_null
+      - name: p2_player_name
+        description: Resolved display name for Away player.
+        data_tests:
+          - not_null
+      - name: result_code
+        description: Resolved result code referencing seeds.result_types.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('result_types')
+                field: result_code
+      - name: result_type
+        description: Canonical match result classification from seeds.result_types.
+        data_tests:
+          - not_null
+      - name: is_default_result
+        description: True when rubber ended via default (WO, DSQ, RET, INJ, DNS).
+        data_tests:
+          - not_null
+      - name: has_result
+        description: True when result_type is not no_score.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Winning side (1 = Home, 2 = Away; nullable on double defaults).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: defaulting_side
+        description: Defaulting side (1 or 2) when is_default_result is true (NULL otherwise).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: overall_score_raw
+        description: Raw upstream game score string before overrides.
+        data_tests:
+          - not_null
+      - name: has_score_anomaly
+        description: True when score reconciliation or format validation failed.
+        data_tests:
+          - not_null
+      - name: has_invalid_game_score
+        description: True when any played game failed Polish scoring validation.
+        data_tests:
+          - not_null
+      - name: is_rating_eligible
+        description: True when eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null

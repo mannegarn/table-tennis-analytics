@@ -48,6 +48,7 @@ from tt_stats.review_ui.data import (
 )
 from tt_stats.review_ui.identity_actions import (
     MAX_IDENTITY_BATCH_ROWS,
+    MAX_IDENTITY_FORM_ROWS,
     IdentityActionResult,
     IdentityBatchRow,
     edit_dismissal_correction,
@@ -59,10 +60,13 @@ from tt_stats.review_ui.match_sponsor_actions import (
     _MAX_INT64,
     LEAGUE_RESULT_CODES,
     MATCH_FORMAT_SPECS,
+    MAX_SCORE_BATCH_ROWS,
+    MAX_SCORE_FORM_ROWS,
     VALID_DISCIPLINES,
     VALID_RESULT_CODES,
     VALID_ROUND_CODES,
     VALID_SCORING_RULES,
+    ScoreBatchRow,
     edit_event_sponsor_correction,
     edit_league_score_correction,
     edit_wtt_format_correction,
@@ -71,6 +75,7 @@ from tt_stats.review_ui.match_sponsor_actions import (
     save_event_sponsor_action,
     save_league_score_action,
     save_score_dismissal_action,
+    save_scores_batch,
     save_wtt_format_action,
     save_wtt_score_action,
     undo_correction_action,
@@ -263,10 +268,16 @@ def _form_restore_fields(
             continue
         # An empty p3-dob (a cleared birth date) leaks nothing and is sent
         # back, so the saved date does not quietly reappear in that row.
+        # Server-generated match/item keys are never birth dates and are kept
+        # so failed Scores rows can match their table row even if an ID looks
+        # date-like (e.g. 2026-03-14:1).
+        is_server_score_key = key in {"match_key", "item_key"} or key.endswith(
+            ("-match_key", "-item_key")
+        )
         if (
             key in _RESTORE_SKIP_FIELDS
             or (key.endswith("-dob") and val)
-            or _DATE_LIKE_RE.search(val)
+            or (not is_server_score_key and _DATE_LIKE_RE.search(val))
         ):
             continue
         if keep is not None and not keep(key):
@@ -279,8 +290,9 @@ def _form_restore_fields(
 
 # Save all on Player links: row fields are named i<row>-<field>.
 _IDENTITY_BATCH_FIELD_RE = re.compile(
-    r"i(\d{1,3})-(action_type|source_system|source_player_id|target_ittf_id"
-    r"|source_name|target_name|note)"
+    r"i(\d{1,4})-(action_type|source_system|source_player_id|target_ittf_id"
+    r"|target_source_system|target_source_player_id|source_name|target_name"
+    r"|suggested_action|note)"
 )
 
 
@@ -304,8 +316,44 @@ def _parse_identity_batch(form: Any) -> tuple[list[IdentityBatchRow], list[int]]
                 source_system=fields.get("source_system", ""),
                 source_player_id=fields.get("source_player_id", ""),
                 target_ittf_id=fields.get("target_ittf_id", ""),
+                target_source_system=fields.get("target_source_system", ""),
+                target_source_player_id=fields.get("target_source_player_id", ""),
                 source_name=fields.get("source_name", ""),
                 target_name=fields.get("target_name", ""),
+                suggested_action=fields.get("suggested_action", ""),
+                note=fields.get("note", ""),
+            )
+        )
+    return rows, order
+
+
+# Save all on Scores: row fields are named s<row>-<field>.
+_SCORE_BATCH_FIELD_RE = re.compile(
+    r"s(\d{1,4})-(action_type|source_system|check_name|match_key|item_key|note)"
+)
+
+
+def _parse_score_batch(form: Any) -> tuple[list[ScoreBatchRow], list[int]]:
+    """Group the Scores batch form's s<row>-<field> values into rows."""
+    raw: dict[int, dict[str, str]] = {}
+    for key, val in form.multi_items():
+        if not isinstance(key, str) or not isinstance(val, str):
+            continue
+        m = _SCORE_BATCH_FIELD_RE.fullmatch(key)
+        if m is None:
+            continue
+        raw.setdefault(int(m.group(1)), {})[m.group(2)] = val
+    order = sorted(raw)
+    rows: list[ScoreBatchRow] = []
+    for idx in order:
+        fields = raw[idx]
+        rows.append(
+            ScoreBatchRow(
+                action_type=fields.get("action_type", ""),
+                source_system=fields.get("source_system", ""),
+                check_name=fields.get("check_name", ""),
+                match_key=fields.get("match_key", ""),
+                item_key=fields.get("item_key", ""),
                 note=fields.get("note", ""),
             )
         )
@@ -394,6 +442,7 @@ def _base_context(
         "ttbl_damen",
         "tleague",
         "ettu",
+        "pl_superliga",
     )
     available_leagues = tuple(s for s in all_sources if s != "wtt")
     return {
@@ -646,7 +695,10 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
         return _redirect_with_result(result, target, request, form)
 
     async def action_identity_save_all(request: Request) -> Response:
-        form = await request.form()
+        # Starlette's default max_fields=1000 rejects ~125+ player-link rows
+        # (9-10 fields each); allow the full rendered form cap plus headroom so
+        # save_identity_batch enforces MAX_IDENTITY_FORM_ROWS / BATCH_ROWS cleanly.
+        form = await request.form(max_fields=10 * (MAX_IDENTITY_FORM_ROWS + 50))
         target = _safe_redirect_path(_form_str(form, "next"), fallback="/")
         rows, page_numbers = _parse_identity_batch(form)
 
@@ -655,12 +707,17 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
                 return save_identity_batch(conn, rows, snapshot_path=cfg.snapshot_path)
 
         result, changed = await run_in_threadpool(_work)
-        changed_prefixes = tuple(f"i{page_numbers[i]}-" for i in changed)
-        restore = _form_restore_fields(
-            form,
-            keep=lambda key: key.startswith(changed_prefixes),
-            max_fields=7 * MAX_IDENTITY_BATCH_ROWS,
-        )
+        restore: tuple[tuple[str, str], ...] = ()
+        if not result.ok and changed:
+            changed_prefixes = tuple(f"i{page_numbers[i]}-" for i in changed)
+            restore = _form_restore_fields(
+                form,
+                keep=lambda key: (
+                    key.startswith(changed_prefixes)
+                    and _IDENTITY_BATCH_FIELD_RE.fullmatch(key) is not None
+                ),
+                max_fields=10 * MAX_IDENTITY_BATCH_ROWS,
+            )
         return _redirect_with_result(result, target, request, form, restore)
 
     async def action_identity_edit(request: Request) -> Response:
@@ -931,6 +988,37 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
         result = await run_in_threadpool(_work)
         return _redirect_with_result(result, target, request, form)
 
+    async def action_score_save_all(request: Request) -> Response:
+        # Allow the full rendered Scores form cap plus headroom above
+        # Starlette's default max_fields=1000.
+        form = await request.form(max_fields=8 * (MAX_SCORE_FORM_ROWS + 50))
+        target = _safe_redirect_path(_form_str(form, "next"), fallback="/")
+        rows, page_numbers = _parse_score_batch(form)
+
+        def _work() -> tuple[IdentityActionResult, tuple[int, ...]]:
+            metadata = discover_review_metadata(cfg.manifest_path)
+            with cfg.connection_factory() as conn:
+                return save_scores_batch(
+                    conn,
+                    rows,
+                    metadata=metadata,
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result, changed = await run_in_threadpool(_work)
+        restore: tuple[tuple[str, str], ...] = ()
+        if not result.ok and changed:
+            changed_prefixes = tuple(f"s{page_numbers[i]}-" for i in changed)
+            restore = _form_restore_fields(
+                form,
+                keep=lambda key: (
+                    key.startswith(changed_prefixes)
+                    and _SCORE_BATCH_FIELD_RE.fullmatch(key) is not None
+                ),
+                max_fields=8 * MAX_SCORE_BATCH_ROWS,
+            )
+        return _redirect_with_result(result, target, request, form, restore)
+
     async def action_profile_save(request: Request) -> Response:
         form = await request.form()
         target = _safe_redirect_path(_form_str(form, "next"), fallback="/")
@@ -1156,6 +1244,12 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
             endpoint=action_score_dismiss,
             methods=["POST"],
             name="action_score_dismiss",
+        ),
+        Route(
+            "/actions/score/save-all",
+            endpoint=action_score_save_all,
+            methods=["POST"],
+            name="action_score_save_all",
         ),
         Route(
             "/actions/profile/save",

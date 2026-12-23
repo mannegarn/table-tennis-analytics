@@ -26,7 +26,13 @@
 select
     rubber_id,
     season,
+    coalesce(
+        start_date_local::date,
+        (start_date_utc at time zone 'UTC')::date
+    ) as match_date,
     rubber_number,
+    p1_player_name,
+    p2_player_name,
     result_code,
     result_type,
     is_default_result,

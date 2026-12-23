@@ -7,7 +7,12 @@ from pathlib import Path
 import pytest
 
 from tt_stats.review_ui import data as review_data
-from tt_stats.review_ui.data import _compute_log_diffs, _side_names_sql, field_label
+from tt_stats.review_ui.data import (
+    _compute_log_diffs,
+    _side_names_sql,
+    field_label,
+    format_source_label,
+)
 from tt_stats.review_ui.identity_actions import ITTF_ID_RE
 
 
@@ -46,6 +51,14 @@ def test_field_label_turns_column_names_into_words() -> None:
     assert field_label("wtt_match_format") == "WTT match format"
     assert field_label("note") == "Note"
     assert field_label("_") == "_"
+
+
+def test_format_source_label_covers_known_sources_and_fallback() -> None:
+    assert format_source_label("pl_superliga") == "PL Superliga"
+    assert format_source_label("ettu") == "ETTU"
+    assert format_source_label("tleague") == "T.League"
+    assert format_source_label("ttbl_damen") == "TTBL Damen"
+    assert format_source_label("future_league") == "FUTURE LEAGUE"
 
 
 def test_history_hides_status_on_a_new_row_and_names_it_on_undo() -> None:

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (December 2026). Extends ADR 0004, ADR 0012, ADR 0013, and ADR 0019.
+Accepted (December 2026). Extends ADR 0004, ADR 0012, ADR 0013, and ADR 0019. Extended by ADR 0022 (birth-year comparison badges in Review UI and match dates plus player names in match/score triage checks).
 
 ## Context
 

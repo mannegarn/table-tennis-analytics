@@ -1,0 +1,584 @@
+version: 2
+
+models:
+  - name: stg_pl_superliga__leagues
+    description: >
+      Discovered Polish top-flight leagues (LOTTO Superliga Men and Ekstraklasa
+      Women, 2021-2022 onward) from ingest_pl_superliga.league_targets enriched
+      with deduplicated schedule tie counts and calendar-validated date bounds.
+    columns:
+      - name: league_id
+        description: Numeric PZTS league identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Natural league_id cast to text for event surrogate keys.
+        data_tests:
+          - not_null
+          - unique
+      - name: season_id
+        description: Optional PZTS past-season archive identifier (NULL for the active season).
+      - name: season
+        description: Normalized season slug (YYYY-YYYY, e.g. 2025-2026).
+        data_tests:
+          - not_null
+      - name: season_start_year
+        description: First calendar year of the season (e.g. 2025 for 2025-2026).
+        data_tests:
+          - not_null
+      - name: division
+        description: Canonical Polish top-flight division key.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men_superliga", "women_ekstraklasa"]
+      - name: gender
+        description: Division gender ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: league_name
+        description: Trimmed official Polish league display name from pzts.pl.
+        data_tests:
+          - not_null
+      - name: is_current_season
+        description: True for leagues belonging to the currently active pzts.pl season.
+        data_tests:
+          - not_null
+      - name: scheduled_tie_count
+        description: Total deduplicated ties listed on the league schedule page.
+        data_tests:
+          - not_null
+      - name: completed_tie_count
+        description: Number of completed or verified ties listed on the league schedule page.
+        data_tests:
+          - not_null
+      - name: standings_team_count
+        description: Number of clubs listed in the league standings table.
+        data_tests:
+          - not_null
+      - name: first_match_date
+        description: Earliest scheduled tie date on the league page.
+      - name: last_match_date
+        description: Latest scheduled tie date on the league page.
+
+  - name: stg_pl_superliga__teams
+    description: >
+      One row per per-season Polish club (team_id) combining venue, table/ball/
+      flooring equipment from teams_raw with standings rows from schedules_raw
+      and team references from schedules_raw and matches_raw.
+    columns:
+      - name: team_id
+        description: Numeric per-season PZTS club identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: team_id_text
+        description: PZTS club identifier cast to text.
+        data_tests:
+          - not_null
+          - unique
+      - name: league_id
+        description: Parent PZTS league_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__leagues')
+                field: league_id
+      - name: source_event_id
+        description: Parent league_id cast to text.
+        data_tests:
+          - not_null
+      - name: season
+        description: Season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: season_start_year
+        description: First calendar year of the season.
+        data_tests:
+          - not_null
+      - name: division
+        description: Canonical Polish top-flight division key.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men_superliga", "women_ekstraklasa"]
+      - name: gender
+        description: Division gender ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: team_name
+        description: Official Polish club name for the season.
+        data_tests:
+          - not_null
+      - name: table_model
+        description: Home club table brand/model from druzyna/ page (nullable).
+      - name: ball_model
+        description: Home club ball brand/model from druzyna/ page (nullable).
+      - name: flooring
+        description: Home club flooring description from druzyna/ page (nullable).
+      - name: venue_address
+        description: Home club hall address from druzyna/ page (nullable; no manager PII).
+      - name: roster_count
+        description: Number of registered players listed on the club page.
+        data_tests:
+          - not_null
+      - name: standings_rank
+        description: League table rank from schedules_raw (nullable).
+
+  - name: stg_pl_superliga__ties
+    description: >
+      One row per Polish top-flight team tie from schedules_raw FULL OUTER JOIN
+      matches_raw, enriched with home-club equipment from stg_pl_superliga__teams.
+    columns:
+      - name: tie_id
+        description: PZTS tie match_id cast to text (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: match_id
+        description: Numeric PZTS tie match_id.
+        data_tests:
+          - not_null
+          - unique
+      - name: league_id
+        description: Parent PZTS league_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__leagues')
+                field: league_id
+      - name: source_event_id
+        description: Parent league_id cast to text.
+        data_tests:
+          - not_null
+      - name: season
+        description: Season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: season_start_year
+        description: First calendar year of the season.
+        data_tests:
+          - not_null
+      - name: division
+        description: Canonical Polish top-flight division key.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men_superliga", "women_ekstraklasa"]
+      - name: gender
+        description: Division gender ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: is_in_schedule
+        description: True when this tie currently appears in schedules_raw for its league.
+        data_tests:
+          - not_null
+      - name: section_title
+        description: Schedule section heading on pzts.pl (e.g. Faza zasadnicza, Faza play-off - finał).
+      - name: stage
+        description: Normalized tie stage derived from diacritic-folded section_title.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values:
+                  - regular
+                  - relegation
+                  - quarterfinal
+                  - semifinal
+                  - final
+                  - bronze
+                  - playoff
+      - name: round_code
+        description: Canonical round code ('LEAGUE', 'PLAYOFF', 'QF', 'SF', 'BRONZE', 'F', or 'PLACEMENT').
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["LEAGUE", "PLAYOFF", "QF", "SF", "BRONZE", "F", "PLACEMENT"]
+      - name: match_date_local
+        description: Calendar-validated local Poland match date.
+      - name: match_datetime_local
+        description: Naive local Poland timestamp built from validated date and time.
+      - name: match_start_utc
+        description: Tie start timestamp converted explicitly via AT TIME ZONE 'Europe/Warsaw'.
+      - name: home_team_id
+        description: Home club PZTS team_id.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__teams')
+                field: team_id
+      - name: away_team_id
+        description: Away club PZTS team_id.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__teams')
+                field: team_id
+      - name: is_completed_on_schedule
+        description: True when schedules_raw marked the tie completed.
+        data_tests:
+          - not_null
+      - name: is_verified_badge
+        description: True when schedules_raw showed the green verification dot.
+        data_tests:
+          - not_null
+      - name: has_match_detail
+        description: True when a protocol row exists in matches_raw for this tie.
+        data_tests:
+          - not_null
+      - name: is_team_walkover
+        description: True when a verified Finished tie has 0 played rubbers and a 3:0 or 0:3 score.
+        data_tests:
+          - not_null
+      - name: is_admin_overturned_tie
+        description: >
+          True when a verified Finished tie had played rubbers on the table but
+          PZTS administratively overturned the official team tie score.
+        data_tests:
+          - not_null
+      - name: tie_state
+        description: Normalized tie lifecycle state ('Finished', 'Live', or 'Scheduled').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Live", "Scheduled"]
+      - name: rubber_count
+        description: Total unpacked rubber rows in matches_raw for this tie.
+        data_tests:
+          - not_null
+      - name: played_rubber_count
+        description: Number of rubbers with non-zero games won on either side.
+        data_tests:
+          - not_null
+      - name: singles_rubber_count
+        description: Number of 1v1 singles rubbers unpacked for this tie.
+        data_tests:
+          - not_null
+      - name: doubles_rubber_count
+        description: Number of 2v2 doubles rubbers unpacked for this tie.
+        data_tests:
+          - not_null
+      - name: home_rubbers_won
+        description: Count of rubbers won by the Home club on the table.
+        data_tests:
+          - not_null
+      - name: away_rubbers_won
+        description: Count of rubbers won by the Away club on the table.
+        data_tests:
+          - not_null
+
+  - name: stg_pl_superliga__rubbers
+    description: >
+      One row per individual rubber (singles or doubles) inside a Polish team tie,
+      with discipline inferred strictly from side player counts, season/division
+      format rules, and rolled-up results_game_scores.
+    columns:
+      - name: rubber_id
+        description: Canonical rubber key (match_id::text || ':' || rubber_number, primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent PZTS tie_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__ties')
+                field: tie_id
+      - name: match_id
+        description: Parent numeric PZTS match_id.
+        data_tests:
+          - not_null
+      - name: league_id
+        description: Parent PZTS league_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__leagues')
+                field: league_id
+      - name: source_event_id
+        description: Parent league_id cast to text.
+        data_tests:
+          - not_null
+      - name: season
+        description: Season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: season_start_year
+        description: First calendar year of the season.
+        data_tests:
+          - not_null
+      - name: division
+        description: Canonical Polish top-flight division key.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men_superliga", "women_ekstraklasa"]
+      - name: gender
+        description: Division gender ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: rubber_number
+        description: 1-based rubber slot within the tie (1..5).
+        data_tests:
+          - not_null
+      - name: discipline
+        description: Rubber discipline inferred strictly from side player counts ('singles', 'doubles', or NULL fail-closed).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles"]
+      - name: match_format
+        description: Season/division rubber match format ('best_of_3' or 'best_of_5').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_3", "best_of_5"]
+      - name: best_of
+        description: Maximum games in the rubber (3 or 5).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [3, 5]
+      - name: has_6pt_decider_rule
+        description: True when deciding game (game_number = best_of) is first-to-6 sudden death.
+        data_tests:
+          - not_null
+      - name: has_10_10_sudden_death_rule
+        description: True for 2026-2027+ Men's LOTTO Superliga where regular games end 11:10 sudden death.
+        data_tests:
+          - not_null
+      - name: decider_game_rule
+        description: Decider rule key aligned with marts.fct_senior_singles_matches ('first_to_6_sd' or 'standard').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard", "first_to_6_sd"]
+      - name: game_state
+        description: Normalized rubber state ('Finished', 'Live', or 'Inactive').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Live", "Inactive"]
+      - name: winner_side
+        description: Winning side for Finished rubbers only ('Home', 'Away', or NULL for Live/Inactive/tied).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: home_player_count
+        description: Number of Home player objects in this rubber.
+        data_tests:
+          - not_null
+      - name: away_player_count
+        description: Number of Away player objects in this rubber.
+        data_tests:
+          - not_null
+      - name: home_player_1_id
+        description: Per-season PZTS player_id of Home player 1.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__players')
+                field: player_id
+      - name: home_player_2_id
+        description: Per-season PZTS player_id of Home player 2 (doubles only).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__players')
+                field: player_id
+      - name: away_player_1_id
+        description: Per-season PZTS player_id of Away player 1.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__players')
+                field: player_id
+      - name: away_player_2_id
+        description: Per-season PZTS player_id of Away player 2 (doubles only).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__players')
+                field: player_id
+      - name: results_game_scores
+        description: Comma-separated game scores in Home-Away hyphen format (e.g. 11-8,12-10,8-11,7-11,6-3).
+      - name: games_count
+        description: Number of unpacked game rows in games[].
+        data_tests:
+          - not_null
+      - name: derived_home_games_won
+        description: Count of games won by Home derived from games[].
+        data_tests:
+          - not_null
+      - name: derived_away_games_won
+        description: Count of games won by Away derived from games[].
+        data_tests:
+          - not_null
+      - name: tied_games_count
+        description: Count of tied games (home_points = away_points) in games[].
+        data_tests:
+          - not_null
+      - name: has_malformed_game_score
+        description: True if parser flagged any unparseable game-score token in games_raw.
+        data_tests:
+          - not_null
+
+  - name: stg_pl_superliga__games
+    description: >
+      One row per played game inside a Finished Polish Superliga/Ekstraklasa
+      rubber, flagging 6-point sudden-death deciders and 2026-2027 Men's 10:10
+      sudden-death regular games.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_pl_superliga_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number) in stg_pl_superliga__games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__rubbers')
+                field: rubber_id
+      - name: tie_id
+        description: Parent tie_id.
+        data_tests:
+          - not_null
+      - name: game_number
+        description: 1-based game number within the rubber.
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Points scored by the Home player/pair.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Points scored by the Away player/pair.
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Unsigned point margin abs(home_points - away_points).
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Game winner ('Home', 'Away', or NULL on a tie).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: is_decider_6pt_game
+        description: True when this game is a 6-point sudden-death deciding set (game_number = best_of).
+        data_tests:
+          - not_null
+      - name: is_10_10_sudden_death_game
+        description: True when this non-decider game ended 11:10 under 2026-2027+ Men's sudden-death rules.
+        data_tests:
+          - not_null
+      - name: is_standard_pl_superliga_score
+        description: True when game_number <= best_of and points conform to the active Polish season/division scoring rule.
+        data_tests:
+          - not_null
+
+  - name: stg_pl_superliga__players
+    description: >
+      One row per per-season PZTS player_id combining players_raw (birth_year,
+      structured names, country_name_pl), teams_raw rosters (license_number),
+      and Finished stg_pl_superliga__rubbers appearance counts, with Polish
+      country names mapped to 3-letter IOC codes.
+    columns:
+      - name: player_id
+        description: Per-season PZTS zawodnik_id cast to text (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: player_id_num
+        description: Numeric per-season PZTS zawodnik_id.
+        data_tests:
+          - not_null
+          - unique
+      - name: league_id
+        description: Target Superliga/Ekstraklasa league_id for this per-season player_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__leagues')
+                field: league_id
+      - name: division
+        description: Canonical Polish top-flight division key.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men_superliga", "women_ekstraklasa"]
+      - name: gender
+        description: Player gender derived from division ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: team_id
+        description: In-scope Superliga/Ekstraklasa club team_id for this season (nullable).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_pl_superliga__teams')
+                field: team_id
+      - name: profile_team_id
+        description: Raw PZTS team_id from zawodnik/ page (may reference a 1. liga club for reserve players).
+      - name: profile_team_name
+        description: Raw PZTS club name from zawodnik/ page.
+      - name: player_name
+        description: Display player name formatted as 'Given SURNAME' (matching warehouse convention).
+        data_tests:
+          - not_null
+      - name: birth_year
+        description: Four-digit birth year parsed from PZTS 'ur. YYYY' (exact DOB is not published).
+      - name: country_name_pl
+        description: Polish country name from pzts.pl (e.g. Polska, Japonia, Anglia).
+      - name: country_code
+        description: 3-letter IOC country code mapped from country_name_pl (verified against WTT catalog).
+      - name: license_number
+        description: Per-season PZTS license number from the club roster table (changes every season).
+      - name: singles_rubbers_played
+        description: Count of Finished singles rubbers played by this per-season player_id.
+        data_tests:
+          - not_null
+      - name: doubles_rubbers_played
+        description: Count of Finished doubles rubbers played by this per-season player_id.
+        data_tests:
+          - not_null

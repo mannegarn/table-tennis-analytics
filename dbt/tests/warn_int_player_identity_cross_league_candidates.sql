@@ -24,6 +24,7 @@ with identity_rows as materialized (
         source_full_name,
         gender,
         source_dob,
+        source_birth_year,
         source_country_code_ioc,
         sorted_tokens
     from {{ ref('int_player_identity') }}
@@ -43,6 +44,10 @@ clusters as materialized (
             array_agg(source_dob order by source_priority asc)
             filter (where source_dob is not null)
         )[1] as cluster_dob,
+        (
+            array_agg(source_birth_year order by source_priority asc)
+            filter (where source_birth_year is not null)
+        )[1] as cluster_birth_year,
         (
             array_agg(source_country_code_ioc order by source_priority asc)
             filter (where source_country_code_ioc is not null)
@@ -196,12 +201,14 @@ select
     hi.anchor_player_id as higher_player_id,
     hi.anchor_full_name as higher_full_name,
     hi.cluster_dob as higher_dob,
+    hi.cluster_birth_year as higher_birth_year,
     hi.cluster_country_ioc as higher_country_ioc,
     hi.cluster_ittf_id as higher_ittf_id,
     lo.anchor_source_system as lower_source_system,
     lo.anchor_player_id as lower_player_id,
     lo.anchor_full_name as lower_full_name,
     lo.cluster_dob as lower_dob,
+    lo.cluster_birth_year as lower_birth_year,
     lo.cluster_country_ioc as lower_country_ioc,
     lo.cluster_ittf_id as lower_ittf_id,
     lo.cluster_member_count as lower_cluster_size,

@@ -10,6 +10,7 @@ dates are never logged or embedded in auto-generated notes.
 
 from __future__ import annotations
 
+import contextlib
 import re
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
@@ -77,7 +78,8 @@ class IdentityValidationOutcome:
     warnings: tuple[str, ...] = ()
 
 
-MAX_IDENTITY_BATCH_ROWS = 200
+MAX_IDENTITY_BATCH_ROWS = 1000
+MAX_IDENTITY_FORM_ROWS = 4000
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,8 +90,11 @@ class IdentityBatchRow:
     source_system: str = ""
     source_player_id: str = ""
     target_ittf_id: str = ""
+    target_source_system: str = ""
+    target_source_player_id: str = ""
     source_name: str = ""
     target_name: str = ""
+    suggested_action: str = ""
     note: str = ""
 
 
@@ -1319,22 +1324,23 @@ def save_identity_batch(
     *,
     snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
 ) -> tuple[IdentityActionResult, tuple[int, ...]]:
-    """Validate and save queued WTT player-link decisions in one transaction.
+    """Validate and save queued player-link and merge decisions in one transaction.
 
-    Valid rows for independent players are saved together in one transaction
-    even if another row in the batch fails validation. Rows that conflict with
-    each other inside the same batch (two choices for the same player, or two
-    same-league players claiming the same ITTF ID) are all rejected so neither
-    side is silently saved. Returns ``(result, restore_indices)``.
+    Supports WTT (`wtt_approve`, `wtt_block`), cross-league (`cross_link`,
+    `cross_block`), and intra-league (`intra_merge`, `intra_merge_reverse`,
+    `intra_dismiss`) choices from the unified Player links Update database bar.
+    Valid rows for independent players save together even if another row fails.
+    Conflicting rows inside the same batch are all rejected so neither side is
+    silently saved. Returns ``(result, restore_indices)``.
     """
-    if len(rows) > MAX_IDENTITY_BATCH_ROWS:
+    if len(rows) > MAX_IDENTITY_FORM_ROWS:
         return (
             IdentityActionResult(
                 ok=False,
                 kind="err",
                 message=(
-                    f"Too many rows in one batch ({len(rows)}; limit is "
-                    f"{MAX_IDENTITY_BATCH_ROWS})."
+                    f"Too many rows in one form ({len(rows)}; limit is "
+                    f"{MAX_IDENTITY_FORM_ROWS})."
                 ),
             ),
             (),
@@ -1343,16 +1349,34 @@ def save_identity_batch(
     changed: list[int] = []
     failed_indices: list[int] = []
     pre_error_players: set[OverrideKey] = set()
+    pre_error_pairs: set[tuple[str, str]] = set()
     errors: list[str] = []
-    queued: list[tuple[int, str, dict[str, Any]]] = []
+    queued_identity: list[tuple[int, str, str, dict[str, Any]]] = []
+    queued_dismissals: list[tuple[int, str, str, str, str, dict[str, Any]]] = []
+    intra_pair_rows: dict[tuple[str, str], list[tuple[int, str]]] = {}
+
+    supported_actions = frozenset(
+        {
+            "wtt_approve",
+            "wtt_block",
+            "cross_link",
+            "cross_block",
+            "intra_merge",
+            "intra_merge_reverse",
+            "intra_dismiss",
+        }
+    )
 
     for idx, row in enumerate(rows):
         action = _clean_text(row.action_type).lower()
         src_sys = _clean_text(row.source_system).lower()
         src_id = _clean_text(row.source_player_id)
         tgt_ittf = _clean_text(row.target_ittf_id)
+        tgt_sys = _clean_text(row.target_source_system).lower()
+        tgt_pid = _clean_text(row.target_source_player_id)
         src_name = _clean_text(row.source_name)
         tgt_name = _clean_text(row.target_name)
+        sugg = _clean_text(row.suggested_action)
         note = _clean_text(row.note)
         key_label = f"{src_sys}:{src_id}" if (src_sys or src_id) else f"Row {idx + 1}"
         label = src_name or key_label
@@ -1363,13 +1387,17 @@ def save_identity_batch(
                 failed_indices.append(idx)
                 if src_sys and src_id:
                     pre_error_players.add((src_sys, src_id))
-                errors.append(
-                    f"{label}: choose Approve or Not in WTT (or clear the note)."
-                )
+                if src_sys and tgt_sys == src_sys and src_id and tgt_pid:
+                    pre_error_players.add((src_sys, tgt_pid))
+                    with contextlib.suppress(ValueError):
+                        pre_error_pairs.add(
+                            (src_sys, format_duplicate_pair_key(src_id, tgt_pid))
+                        )
+                errors.append(f"{label}: choose a decision (or clear the note).")
             continue
 
         changed.append(idx)
-        if action not in {"wtt_approve", "wtt_block"}:
+        if action not in supported_actions:
             failed_indices.append(idx)
             if src_sys and src_id:
                 pre_error_players.add((src_sys, src_id))
@@ -1377,16 +1405,22 @@ def save_identity_batch(
             continue
 
         if action == "wtt_approve":
-            if not tgt_ittf:
+            if not tgt_ittf or tgt_ittf.upper() == "NONE":
                 failed_indices.append(idx)
                 if src_sys and src_id:
                     pre_error_players.add((src_sys, src_id))
                 errors.append(f"{label}: missing target ITTF ID.")
                 continue
-            default_note = (
-                f"{src_name} -> {tgt_name} (wtt_approve)"
-                if src_name and tgt_name
-                else f"manual WTT link -> {tgt_ittf}"
+            effective_note = note or _default_ui_note(
+                action_type="wtt_approve",
+                source_system=src_sys,
+                source_player_id=src_id,
+                source_name=src_name,
+                target_ittf_id=tgt_ittf,
+                target_source_system="",
+                target_source_player_id="",
+                target_name=tgt_name,
+                suggested_action=sugg,
             )
             candidate: dict[str, Any] = {
                 "source_system": src_sys,
@@ -1394,11 +1428,22 @@ def save_identity_batch(
                 "target_ittf_id": tgt_ittf,
                 "target_source_system": None,
                 "target_source_player_id": None,
-                "note": note or default_note,
+                "note": effective_note,
             }
-        else:
-            default_note = (
-                f"{src_name} (not in WTT)" if src_name else "no WTT profile (NONE)"
+            queued_identity.append((idx, label, action, candidate))
+            continue
+
+        if action == "wtt_block":
+            effective_note = note or _default_ui_note(
+                action_type="wtt_block",
+                source_system=src_sys,
+                source_player_id=src_id,
+                source_name=src_name,
+                target_ittf_id=tgt_ittf,
+                target_source_system="",
+                target_source_player_id="",
+                target_name=tgt_name,
+                suggested_action=sugg,
             )
             candidate = {
                 "source_system": src_sys,
@@ -1406,9 +1451,153 @@ def save_identity_batch(
                 "target_ittf_id": "NONE",
                 "target_source_system": None,
                 "target_source_player_id": None,
-                "note": note or default_note,
+                "note": effective_note,
             }
-        queued.append((idx, label, candidate))
+            queued_identity.append((idx, label, action, candidate))
+            continue
+
+        if action == "cross_link":
+            if sugg == "repoint_lower_cluster_members_to_higher":
+                failed_indices.append(idx)
+                if src_sys and src_id:
+                    pre_error_players.add((src_sys, src_id))
+                errors.append(
+                    f"{label}: cannot auto-link a multi-member cluster row; "
+                    "update member rows individually on Saved fixes."
+                )
+                continue
+            effective_note = note or _default_ui_note(
+                action_type="cross_link",
+                source_system=src_sys,
+                source_player_id=src_id,
+                source_name=src_name,
+                target_ittf_id="",
+                target_source_system=tgt_sys,
+                target_source_player_id=tgt_pid,
+                target_name=tgt_name,
+                suggested_action=sugg,
+            )
+            candidate = {
+                "source_system": src_sys,
+                "source_player_id": src_id,
+                "target_ittf_id": None,
+                "target_source_system": tgt_sys,
+                "target_source_player_id": tgt_pid,
+                "note": effective_note,
+            }
+            queued_identity.append((idx, label, action, candidate))
+            continue
+
+        if action == "cross_block":
+            if sugg in ("set_target_ittf_id_on_lower", "set_target_ittf_id_on_higher"):
+                failed_indices.append(idx)
+                if src_sys and src_id:
+                    pre_error_players.add((src_sys, src_id))
+                errors.append(
+                    f"{label}: cannot apply cross-league NONE/NONE block to {sugg}."
+                )
+                continue
+            effective_note = note or _default_ui_note(
+                action_type="cross_block",
+                source_system=src_sys,
+                source_player_id=src_id,
+                source_name=src_name,
+                target_ittf_id="",
+                target_source_system=tgt_sys,
+                target_source_player_id=tgt_pid,
+                target_name=tgt_name,
+                suggested_action=sugg,
+            )
+            candidate = {
+                "source_system": src_sys,
+                "source_player_id": src_id,
+                "target_ittf_id": None,
+                "target_source_system": "NONE",
+                "target_source_player_id": "NONE",
+                "note": effective_note,
+            }
+            queued_identity.append((idx, label, action, candidate))
+            continue
+
+        if action in ("intra_merge", "intra_merge_reverse"):
+            eff_src_id = tgt_pid if action == "intra_merge_reverse" else src_id
+            eff_tgt_id = src_id if action == "intra_merge_reverse" else tgt_pid
+            eff_src_name = tgt_name if action == "intra_merge_reverse" else src_name
+            eff_tgt_name = src_name if action == "intra_merge_reverse" else tgt_name
+            eff_label = eff_src_name or f"{src_sys}:{eff_src_id}"
+            try:
+                pair_key = format_duplicate_pair_key(eff_src_id, eff_tgt_id)
+            except ValueError as exc:
+                failed_indices.append(idx)
+                errors.append(f"{eff_label}: {exc}")
+                continue
+            intra_pair_rows.setdefault((src_sys, pair_key), []).append((idx, eff_label))
+            effective_note = note or _default_ui_note(
+                action_type="intra_merge",
+                source_system=src_sys,
+                source_player_id=eff_src_id,
+                source_name=eff_src_name,
+                target_ittf_id="",
+                target_source_system=src_sys,
+                target_source_player_id=eff_tgt_id,
+                target_name=eff_tgt_name,
+                suggested_action="",
+            )
+            candidate = {
+                "source_system": src_sys,
+                "source_player_id": eff_src_id,
+                "target_ittf_id": None,
+                "target_source_system": src_sys,
+                "target_source_player_id": eff_tgt_id,
+                "note": effective_note,
+            }
+            queued_identity.append((idx, eff_label, "intra_merge", candidate))
+            continue
+
+        # action == "intra_dismiss"
+        if (
+            not src_sys
+            or not _SAFE_IDENT_RE.match(src_sys)
+            or src_sys in _DISALLOWED_SOURCE_SYSTEMS
+        ):
+            failed_indices.append(idx)
+            errors.append(
+                f"{label}: invalid league source_system {src_sys!r} for dismissal."
+            )
+            continue
+        try:
+            item_key = format_duplicate_pair_key(src_id, tgt_pid)
+        except ValueError as exc:
+            failed_indices.append(idx)
+            errors.append(f"{label}: {exc}")
+            continue
+        intra_pair_rows.setdefault((src_sys, item_key), []).append((idx, label))
+        effective_note = note or _default_ui_note(
+            action_type="intra_dismiss",
+            source_system=src_sys,
+            source_player_id=src_id,
+            source_name=src_name,
+            target_ittf_id="",
+            target_source_system=src_sys,
+            target_source_player_id=tgt_pid,
+            target_name=tgt_name,
+            suggested_action="",
+        )
+        queued_dismissals.append(
+            (
+                idx,
+                label,
+                src_sys,
+                src_id,
+                tgt_pid,
+                {
+                    "check_name": IDENTITY_DISMISSAL_CHECK,
+                    "source_system": src_sys,
+                    "item_key": item_key,
+                    "note": effective_note,
+                },
+            )
+        )
 
     if not changed:
         return (
@@ -1417,15 +1606,29 @@ def save_identity_batch(
             ),
             (),
         )
+    if len(changed) > MAX_IDENTITY_BATCH_ROWS:
+        return (
+            IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=(
+                    f"Too many queued decisions in one batch ({len(changed)}; "
+                    f"limit is {MAX_IDENTITY_BATCH_ROWS})."
+                ),
+            ),
+            tuple(changed),
+        )
 
-    to_write: list[tuple[int, str, str, dict[str, Any]]] = []
+    to_write_identity: list[tuple[tuple[int, ...], str, str, str, dict[str, Any]]] = []
+    to_write_dismissals: list[tuple[int, str, dict[str, Any]]] = []
     all_warnings: list[str] = []
     unfetched_ids: list[str] = []
 
-    if queued:
+    if queued_identity or queued_dismissals:
         ctx = _fetch_live_identity_context(conn)
         sup = _fetch_supplemental_state(conn)
         working_overrides = list(_read_overrides_from_db(conn))
+        working_dup_dismissals = set(sup.active_dup_dismissal_pairs)
         pre_state: dict[OverrideKey, Mapping[str, str]] = {
             (r["source_system"].lower(), r["source_player_id"]): r
             for r in working_overrides
@@ -1438,65 +1641,314 @@ def save_identity_batch(
             has_live_db_state=sup.has_live_db_state,
         )
 
-        # Reject all rows involved in an intra-batch conflict:
-        #   - same player picked twice (or also has a pre-validation row error)
-        #   - two clusters in this batch claiming the same ITTF ID in any shared
-        #     league (including transitive cross-league cluster members)
-        player_key_counts: dict[OverrideKey, int] = {}
-        ittf_claimants: dict[tuple[str, str], list[str]] = {}
-        row_leagues: dict[int, set[str]] = {}
-        for idx, label, cand in queued:
+        # Reject all rows involved in an intra-batch conflict (order-independent):
+        #   - same intra-league pair acted on twice or paired with a pre-error
+        #   - same player picked twice with incompatible actions (compatible
+        #     wtt_block + cross_block upgrades cleanly to dual_block; identical
+        #     wtt_approve deduplicates)
+        #   - chained intra-league merges, cross_link -> intra_merge source, or
+        #     chained cross_links
+        #   - WTT-blocked player cross_linking to an anchor getting wtt_approve
+        #   - two players claiming the same ITTF ID or resolved root anchor in
+        #     any shared league, or opposite genders claiming the same ITTF ID
+        conflicting_pair_indices: set[int] = set()
+        for (pair_sys, pair_key), entries in intra_pair_rows.items():
+            if len(entries) > 1 or (pair_sys, pair_key) in pre_error_pairs:
+                for entry_idx, _entry_label in entries:
+                    conflicting_pair_indices.add(entry_idx)
+                if len(entries) > 1:
+                    who = ", ".join(dict.fromkeys(el for _, el in entries))
+                    errors.append(
+                        f"{who}: picked conflicting actions for the same duplicate "
+                        "pair in this batch."
+                    )
+
+        # Group queued_identity by player key so compatible same-player pairs
+        # (wtt_block + cross_block -> dual_block, or duplicate wtt_approve on
+        # the same ITTF ID) coalesce while incompatible pairs reject both rows.
+        by_player_key: dict[
+            OverrideKey, list[tuple[int, str, str, dict[str, Any]]]
+        ] = {}
+        for item in queued_identity:
+            idx, _label, _act, cand = item
+            if idx in conflicting_pair_indices:
+                failed_indices.append(idx)
+                continue
             pkey: OverrideKey = (
                 str(cand["source_system"]),
                 str(cand["source_player_id"]),
             )
-            player_key_counts[pkey] = player_key_counts.get(pkey, 0) + 1
+            by_player_key.setdefault(pkey, []).append(item)
+
+        merged_identity: list[tuple[tuple[int, ...], str, str, dict[str, Any]]] = []
+        for pkey, group in by_player_key.items():
+            if pkey in pre_error_players:
+                failed_indices.extend(g[0] for g in group)
+                continue
+            if len(group) == 1:
+                g_idx, g_label, g_act, g_cand = group[0]
+                merged_identity.append(((g_idx,), g_label, g_act, g_cand))
+                continue
+
+            actions_set = {g[2] for g in group}
+            if actions_set <= {"wtt_block", "cross_block"}:
+                combined_note = ""
+                for _g_idx, _g_label, _g_act, g_cand in group:
+                    combined_note = _merge_notes(
+                        combined_note, str(g_cand.get("note") or "")
+                    )
+                indices = tuple(g[0] for g in group)
+                if actions_set == {"wtt_block", "cross_block"}:
+                    merged_cand: dict[str, Any] = {
+                        "source_system": pkey[0],
+                        "source_player_id": pkey[1],
+                        "target_ittf_id": "NONE",
+                        "target_source_system": "NONE",
+                        "target_source_player_id": "NONE",
+                        "note": combined_note,
+                    }
+                    merged_identity.append(
+                        (indices, group[0][1], "dual_block", merged_cand)
+                    )
+                else:
+                    sole_act = group[0][2]
+                    merged_cand = dict(group[0][3])
+                    merged_cand["note"] = combined_note
+                    merged_identity.append(
+                        (indices, group[0][1], sole_act, merged_cand)
+                    )
+                continue
+
+            if (
+                actions_set == {"wtt_approve"}
+                and len({str(g[3].get("target_ittf_id") or "") for g in group}) == 1
+            ):
+                combined_note = ""
+                for _g_idx, _g_label, _g_act, g_cand in group:
+                    combined_note = _merge_notes(
+                        combined_note, str(g_cand.get("note") or "")
+                    )
+                merged_cand = dict(group[0][3])
+                merged_cand["note"] = combined_note
+                merged_identity.append(
+                    (
+                        tuple(g[0] for g in group),
+                        group[0][1],
+                        "wtt_approve",
+                        merged_cand,
+                    )
+                )
+                continue
+
+            failed_indices.extend(g[0] for g in group)
+            errors.append(
+                f"{group[0][1]}: picked more than one decision for the same player."
+            )
+
+        # Pass 1: collect batch-wide WTT links, cross-links, intra-merges, and
+        # resolved root anchors so all conflict checks are 100% order-independent.
+        batch_wtt_by_key: dict[OverrideKey, tuple[tuple[int, ...], str, str]] = {}
+        batch_wtt_blocked: set[OverrideKey] = set()
+        intra_sources: dict[OverrideKey, list[tuple[tuple[int, ...], str]]] = {}
+        intra_targets: dict[OverrideKey, list[tuple[tuple[int, ...], str]]] = {}
+        cross_sources: dict[OverrideKey, list[tuple[tuple[int, ...], str]]] = {}
+        cross_targets: dict[OverrideKey, list[tuple[tuple[int, ...], str]]] = {}
+        for indices, label, act, cand in merged_identity:
+            pkey = (str(cand["source_system"]), str(cand["source_player_id"]))
+            tgt_i = str(cand["target_ittf_id"] or "")
+            tgt_s = str(cand["target_source_system"] or "")
+            tgt_p = str(cand["target_source_player_id"] or "")
+            if act == "wtt_approve" and tgt_i and tgt_i != "NONE":
+                batch_wtt_by_key[pkey] = (indices, label, tgt_i)
+            elif act in ("wtt_block", "dual_block"):
+                batch_wtt_blocked.add(pkey)
+            elif act == "intra_merge" and tgt_s == pkey[0] and tgt_p:
+                intra_sources.setdefault(pkey, []).append((indices, label))
+                intra_targets.setdefault((tgt_s, tgt_p), []).append((indices, label))
+            elif act == "cross_link" and tgt_s and tgt_p and tgt_s != "NONE":
+                cross_sources.setdefault(pkey, []).append((indices, label))
+                cross_targets.setdefault((tgt_s, tgt_p), []).append((indices, label))
+
+        # Pass 2: flag graph-structure conflicts (chains, cross->intra,
+        # WTT-blocked cross_link -> anchor getting wtt_approve in this batch).
+        conflicting_entry_indices: set[int] = set()
+        for chain_key in sorted(set(intra_sources) & set(intra_targets)):
+            chain_entries = intra_sources[chain_key] + intra_targets[chain_key]
+            for entry_idxs, _el in chain_entries:
+                conflicting_entry_indices.update(entry_idxs)
+            who = ", ".join(dict.fromkeys(el for _, el in chain_entries))
+            errors.append(
+                f"{who}: chained intra-league merge involving "
+                f"{chain_key[0]}:{chain_key[1]} in this batch."
+            )
+
+        for x_key in sorted(set(intra_sources) & set(cross_targets)):
+            x_entries = intra_sources[x_key] + cross_targets[x_key]
+            for entry_idxs, _el in x_entries:
+                conflicting_entry_indices.update(entry_idxs)
+            who = ", ".join(dict.fromkeys(el for _, el in x_entries))
+            errors.append(
+                f"{who}: cannot cross-link to {x_key[0]}:{x_key[1]} while also "
+                "merging it away in this batch."
+            )
+
+        for c_key in sorted(set(cross_sources) & set(cross_targets)):
+            c_entries = cross_sources[c_key] + cross_targets[c_key]
+            for entry_idxs, _el in c_entries:
+                conflicting_entry_indices.update(entry_idxs)
+            who = ", ".join(dict.fromkeys(el for _, el in c_entries))
+            errors.append(
+                f"{who}: chained cross-league redirect involving "
+                f"{c_key[0]}:{c_key[1]} in this batch."
+            )
+
+        for indices, label, act, cand in merged_identity:
+            if act != "cross_link":
+                continue
+            pkey = (str(cand["source_system"]), str(cand["source_player_id"]))
+            tgt_s = str(cand["target_source_system"] or "")
+            tgt_p = str(cand["target_source_player_id"] or "")
+            if not tgt_s or not tgt_p or tgt_s == "NONE":
+                continue
+            root_tgt = pre_cluster.root_anchor.get((tgt_s, tgt_p), (tgt_s, tgt_p))
+            if (
+                pkey in pre_cluster.effective_wtt_blocked or pkey in batch_wtt_blocked
+            ) and root_tgt in batch_wtt_by_key:
+                anc_idxs, anc_label, anc_ittf = batch_wtt_by_key[root_tgt]
+                conflicting_entry_indices.update(indices)
+                conflicting_entry_indices.update(anc_idxs)
+                errors.append(
+                    f"{label}, {anc_label}: cannot link WTT-blocked "
+                    f"{pkey[0]}:{pkey[1]} to {root_tgt[0]}:{root_tgt[1]} while "
+                    f"setting ITTF ID {anc_ittf} in this batch."
+                )
+
+        # Pass 3: collect ITTF ID, resolved root-anchor, and cross-gender WTT
+        # claims across all non-graph-conflicting rows.
+        ittf_claimants: dict[tuple[str, str], list[str]] = {}
+        ittf_genders: dict[str, set[str]] = {}
+        ittf_gender_names: dict[str, list[str]] = {}
+        anchor_claimants: dict[tuple[str, str, str], list[str]] = {}
+        entry_leagues: dict[tuple[int, ...], set[str]] = {}
+        entry_eff_ittf: dict[tuple[int, ...], str] = {}
+        entry_root_tgt: dict[tuple[int, ...], OverrideKey] = {}
+        genders_map = ctx.known_gender_by_key or {}
+
+        for indices, label, act, cand in merged_identity:
+            if any(i in conflicting_entry_indices for i in indices):
+                continue
+            pkey = (str(cand["source_system"]), str(cand["source_player_id"]))
             root_k = pre_cluster.root_anchor.get(pkey, pkey)
             leagues = {
                 m[0] for m in pre_cluster.cluster_members.get(root_k, {pkey})
             } | {pkey[0]}
-            row_leagues[idx] = leagues
-            tgt = str(cand["target_ittf_id"] or "")
-            if tgt and tgt != "NONE":
+            entry_leagues[indices] = leagues
+            tgt_i = str(cand["target_ittf_id"] or "")
+            tgt_s = str(cand["target_source_system"] or "")
+            tgt_p = str(cand["target_source_player_id"] or "")
+            eff_ittf = tgt_i if (tgt_i and tgt_i != "NONE") else ""
+            if act == "cross_link" and tgt_s and tgt_p and tgt_s != "NONE":
+                root_tgt = pre_cluster.root_anchor.get((tgt_s, tgt_p), (tgt_s, tgt_p))
+                entry_root_tgt[indices] = root_tgt
                 for lg in leagues:
-                    ittf_claimants.setdefault((lg, tgt), []).append(label)
+                    anchor_claimants.setdefault(
+                        (lg, root_tgt[0], root_tgt[1]), []
+                    ).append(label)
+                if not eff_ittf:
+                    eff_ittf = pre_cluster.effective_ittf_by_key.get(root_tgt, "")
+                    if not eff_ittf and root_tgt in batch_wtt_by_key:
+                        eff_ittf = batch_wtt_by_key[root_tgt][2]
+            entry_eff_ittf[indices] = eff_ittf
+            if eff_ittf:
+                for lg in leagues:
+                    ittf_claimants.setdefault((lg, eff_ittf), []).append(label)
+                gender_val = genders_map.get(pkey) or sup.known_raw_genders.get(
+                    pkey, ""
+                )
+                if gender_val:
+                    ittf_genders.setdefault(eff_ittf, set()).add(gender_val)
+                    ittf_gender_names.setdefault(eff_ittf, []).append(label)
 
-        non_conflicting: list[tuple[int, str, dict[str, Any]]] = []
-        reported_conflict_keys: set[tuple[str, str, str]] = set()
-        for idx, label, cand in queued:
-            pkey = (str(cand["source_system"]), str(cand["source_player_id"]))
-            tgt = str(cand["target_ittf_id"] or "")
-            if player_key_counts.get(pkey, 0) > 1 or pkey in pre_error_players:
-                failed_indices.append(idx)
-                ckey = ("player", pkey[0], pkey[1])
+        non_conflicting_identity: list[
+            tuple[tuple[int, ...], str, str, dict[str, Any]]
+        ] = []
+        reported_conflict_keys: set[tuple[str, ...]] = set()
+        for indices, label, act, cand in merged_identity:
+            if any(i in conflicting_entry_indices for i in indices):
+                failed_indices.extend(indices)
+                continue
+            eff_ittf = entry_eff_ittf.get(indices, "")
+            if eff_ittf and len(ittf_genders.get(eff_ittf, ())) > 1:
+                failed_indices.extend(indices)
+                ckey: tuple[str, ...] = ("ittf_gender", eff_ittf)
                 if ckey not in reported_conflict_keys:
                     reported_conflict_keys.add(ckey)
-                    if player_key_counts.get(pkey, 0) > 1:
-                        errors.append(
-                            f"{label}: picked more than one decision for the "
-                            "same player."
-                        )
+                    who = ", ".join(dict.fromkeys(ittf_gender_names.get(eff_ittf, ())))
+                    errors.append(
+                        f"{who}: opposite-gender players claim the same ITTF ID "
+                        f"{eff_ittf} in this batch."
+                    )
                 continue
-            colliding = [
-                (lg, ittf_claimants[(lg, tgt)])
-                for lg in sorted(row_leagues[idx])
-                if tgt and tgt != "NONE" and len(ittf_claimants.get((lg, tgt), [])) > 1
+            colliding_ittf = [
+                (lg, ittf_claimants[(lg, eff_ittf)])
+                for lg in sorted(entry_leagues[indices])
+                if eff_ittf and len(ittf_claimants.get((lg, eff_ittf), [])) > 1
             ]
-            if colliding:
-                failed_indices.append(idx)
-                for lg, names in colliding:
-                    ckey = ("ittf", lg, tgt)
+            if colliding_ittf:
+                failed_indices.extend(indices)
+                for lg, names in colliding_ittf:
+                    ckey = ("ittf", lg, eff_ittf)
                     if ckey not in reported_conflict_keys:
                         reported_conflict_keys.add(ckey)
                         who = ", ".join(dict.fromkeys(names))
                         errors.append(
                             f"{who}: multiple players in {lg} claim the same "
-                            f"ITTF ID {tgt} in this batch."
+                            f"ITTF ID {eff_ittf} in this batch."
                         )
                 continue
-            non_conflicting.append((idx, label, cand))
+            root_tgt_opt = entry_root_tgt.get(indices)
+            colliding_anchor = (
+                [
+                    (lg, anchor_claimants[(lg, root_tgt_opt[0], root_tgt_opt[1])])
+                    for lg in sorted(entry_leagues[indices])
+                    if len(
+                        anchor_claimants.get((lg, root_tgt_opt[0], root_tgt_opt[1]), [])
+                    )
+                    > 1
+                ]
+                if root_tgt_opt is not None
+                else []
+            )
+            if colliding_anchor and root_tgt_opt is not None:
+                failed_indices.extend(indices)
+                for lg, names in colliding_anchor:
+                    ckey = ("anchor", lg, root_tgt_opt[0], root_tgt_opt[1])
+                    if ckey not in reported_conflict_keys:
+                        reported_conflict_keys.add(ckey)
+                        who = ", ".join(dict.fromkeys(names))
+                        errors.append(
+                            f"{who}: multiple players in {lg} link to the same "
+                            f"anchor {root_tgt_opt[0]}:{root_tgt_opt[1]} in this batch."
+                        )
+                continue
+            non_conflicting_identity.append((indices, label, act, cand))
 
-        for idx, label, candidate in non_conflicting:
+        # Validate WTT links/blocks before cross-links so anchor ITTF updates
+        # are visible to child cross-links deterministically regardless of
+        # form field order.
+        _phase_order = {
+            "wtt_approve": 0,
+            "wtt_block": 0,
+            "dual_block": 0,
+            "intra_merge": 1,
+            "cross_block": 2,
+            "cross_link": 3,
+        }
+        non_conflicting_identity.sort(
+            key=lambda item: (_phase_order.get(item[2], 9), item[0][0])
+        )
+
+        for indices, label, act, candidate in non_conflicting_identity:
             validation = validate_identity_candidate(
                 candidate,
                 working_overrides,
@@ -1506,13 +1958,13 @@ def save_identity_batch(
                 manual_match_methods=sup.manual_match_methods,
                 own_ittf_by_key=sup.own_ittf_by_key,
                 empty_raw_wtt_ids=sup.empty_raw_wtt_ids,
-                active_dup_dismissal_pairs=sup.active_dup_dismissal_pairs,
+                active_dup_dismissal_pairs=working_dup_dismissals,
                 has_live_db_state=sup.has_live_db_state,
                 allow_replace_key=False,
                 allow_unfetched_wtt_id=True,
             )
             if not validation.ok or validation.normalized_row is None:
-                failed_indices.append(idx)
+                failed_indices.extend(indices)
                 err_msg = " ".join(validation.errors) or "Invalid identity override."
                 errors.append(f"{label}: {err_msg}")
                 continue
@@ -1520,27 +1972,81 @@ def save_identity_batch(
                 continue
 
             norm = validation.normalized_row
-            # Add to working overrides so later rows in the same batch see this claim.
-            working_overrides.append(
-                {
-                    "source_system": str(norm.get("source_system") or ""),
-                    "source_player_id": str(norm.get("source_player_id") or ""),
-                    "target_ittf_id": str(norm.get("target_ittf_id") or ""),
-                    "target_source_system": str(norm.get("target_source_system") or ""),
-                    "target_source_player_id": str(
-                        norm.get("target_source_player_id") or ""
-                    ),
-                    "notes": str(norm.get("note") or ""),
-                }
-            )
-            to_write.append((idx, label, validation.kind, norm))
+            norm_src_sys = str(norm.get("source_system") or "").lower()
+            norm_src_id = str(norm.get("source_player_id") or "")
+            new_working_row = {
+                "source_system": norm_src_sys,
+                "source_player_id": norm_src_id,
+                "target_ittf_id": str(norm.get("target_ittf_id") or ""),
+                "target_source_system": str(norm.get("target_source_system") or ""),
+                "target_source_player_id": str(
+                    norm.get("target_source_player_id") or ""
+                ),
+                "notes": str(norm.get("note") or ""),
+            }
+            # Replace an existing working entry on dual-block upgrade so later rows
+            # in the batch see the updated row rather than a stale duplicate key.
+            working_overrides = [
+                r
+                for r in working_overrides
+                if not (
+                    r.get("source_system", "").lower() == norm_src_sys
+                    and r.get("source_player_id", "") == norm_src_id
+                )
+            ]
+            working_overrides.append(new_working_row)
+            to_write_identity.append((indices, label, act, validation.kind, norm))
             if validation.unfetched_wtt_id:
                 unfetched_ids.append(validation.unfetched_wtt_id)
             for w in validation.warnings:
                 if w not in all_warnings:
                     all_warnings.append(w)
 
-    if not to_write:
+        for idx, label, src_sys, p1, p2, dismissal_payload in queued_dismissals:
+            if idx in conflicting_pair_indices:
+                failed_indices.append(idx)
+                continue
+            if ctx.identity_table_exists:
+                if ctx.source_priorities and src_sys not in ctx.source_priorities:
+                    failed_indices.append(idx)
+                    errors.append(
+                        f"{label}: unknown league {src_sys!r} for duplicate dismissal."
+                    )
+                    continue
+                valid_ids = sup.known_raw_ids.get(
+                    src_sys, set()
+                ) | ctx.existing_canonical_ids.get(src_sys, set())
+                if valid_ids and (p1 not in valid_ids or p2 not in valid_ids):
+                    failed_indices.append(idx)
+                    errors.append(
+                        f"{label}: cannot dismiss {src_sys} pair ({p1}, {p2}); "
+                        "one or both player IDs do not exist in the warehouse."
+                    )
+                    continue
+            has_merge = any(
+                r.get("source_system", "").lower() == src_sys
+                and r.get("target_source_system", "").lower() == src_sys
+                and {
+                    str(r.get("source_player_id") or ""),
+                    str(r.get("target_source_player_id") or ""),
+                }
+                == {p1, p2}
+                for r in working_overrides
+            )
+            if has_merge:
+                failed_indices.append(idx)
+                errors.append(
+                    f"{label}: cannot dismiss {src_sys} pair ({p1}, {p2}); "
+                    "an active intra-league merge links them."
+                )
+                continue
+            item_key = str(dismissal_payload["item_key"])
+            if (src_sys, item_key) in working_dup_dismissals:
+                continue
+            working_dup_dismissals.add((src_sys, item_key))
+            to_write_dismissals.append((idx, label, dismissal_payload))
+
+    if not to_write_identity and not to_write_dismissals:
         if errors:
             return (
                 IdentityActionResult(
@@ -1563,18 +2069,40 @@ def save_identity_batch(
         )
 
     approved_count = 0
-    blocked_count = 0
+    wtt_blocked_count = 0
+    cross_linked_count = 0
+    cross_blocked_count = 0
+    dual_blocked_count = 0
+    intra_merged_count = 0
+    dismissed_count = 0
     saved_count = 0
     try:
         with conn.transaction():
-            for _idx, _label, kind, norm in to_write:
+            for _idxs, _label, act, kind, norm in to_write_identity:
                 res = save_correction(conn, "player_identity", norm, auto_export=False)
                 if res.changed:
                     saved_count += 1
                     if kind == "wtt_link":
                         approved_count += 1
+                    elif kind == "wtt_block" or (
+                        kind == "dual_block" and act == "wtt_block"
+                    ):
+                        wtt_blocked_count += 1
+                    elif kind == "dual_block" and act == "dual_block":
+                        dual_blocked_count += 1
+                    elif kind == "cross_link":
+                        cross_linked_count += 1
+                    elif kind == "intra_merge":
+                        intra_merged_count += 1
                     else:
-                        blocked_count += 1
+                        cross_blocked_count += 1
+            for _idx, _label, dismissal_payload in to_write_dismissals:
+                res = save_correction(
+                    conn, "dismissal", dismissal_payload, auto_export=False
+                )
+                if res.changed:
+                    saved_count += 1
+                    dismissed_count += 1
     except CorrectionError as exc:
         return (
             IdentityActionResult(
@@ -1605,10 +2133,21 @@ def save_identity_batch(
     parts: list[str] = []
     if approved_count:
         parts.append(f"{approved_count} approved")
-    if blocked_count:
-        parts.append(f"{blocked_count} marked Not in WTT")
+    if wtt_blocked_count:
+        parts.append(f"{wtt_blocked_count} marked Not in WTT")
+    if cross_linked_count:
+        parts.append(f"{cross_linked_count} linked")
+    if intra_merged_count:
+        parts.append(f"{intra_merged_count} merged")
+    if cross_blocked_count:
+        parts.append(f"{cross_blocked_count} marked not same")
+    if dual_blocked_count:
+        parts.append(f"{dual_blocked_count} dual-blocked")
+    if dismissed_count:
+        parts.append(f"{dismissed_count} dismissed")
     noun = "player link" if saved_count == 1 else "player links"
     detail = f" ({', '.join(parts)})" if parts else ""
+    result_table = "dismissal" if dismissed_count == saved_count else "player_identity"
     if errors:
         unique_failed = tuple(sorted(set(failed_indices)))
         failed_count = len(unique_failed) or len(errors)
@@ -1622,7 +2161,7 @@ def save_identity_batch(
                     f"but {failed_count} {skipped_noun} could not be saved: "
                     + " | ".join(errors)
                 ),
-                table_name="player_identity",
+                table_name=result_table,
                 changed=True,
                 unfetched_wtt_id=unfetched_ids[0] if unfetched_ids else None,
                 warnings=tuple(all_warnings),
@@ -1634,7 +2173,7 @@ def save_identity_batch(
             ok=True,
             kind="warn" if (unfetched_ids or all_warnings) else "ok",
             message=f"Updated database with {saved_count} {noun}{detail}.",
-            table_name="player_identity",
+            table_name=result_table,
             changed=True,
             unfetched_wtt_id=unfetched_ids[0] if unfetched_ids else None,
             warnings=tuple(all_warnings),

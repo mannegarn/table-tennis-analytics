@@ -241,6 +241,59 @@ models:
         data_tests:
           - not_null
 
+  - name: pl_superliga_match_score_overrides
+    description: >
+      Active Polish LOTTO Superliga / Ekstraklasa singles rubber overrides from
+      corrections.league_match_score for silent walkovers, retirements,
+      disqualifications, or upstream score typos.
+    meta:
+      review_ui:
+        kind: score_overrides
+        table: league_match_score
+        source_system: pl_superliga
+    data_tests:
+      - match_score_overrides_valid:
+          name: assert_pl_superliga_match_score_overrides_valid
+          description: >
+            Verify active pl_superliga rows in corrections.league_match_score
+            reference valid Finished Polish singles rubbers, valid result_codes,
+            and well-formed score strings.
+          arguments:
+            staging_rubbers_model: stg_pl_superliga__rubbers
+            tie_id_column: tie_id
+            rubber_ordinal_column: rubber_number
+            unassigned_player_policy: disallow_non_default
+            check_finished: true
+    columns:
+      - name: rubber_id
+        description: Canonical Polish rubber identifier (match_id::text || ':' || rubber_number).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent PZTS tie match_id cast to text.
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: 1-based rubber slot within the tie (1..5).
+        data_tests:
+          - not_null
+      - name: overall_scores
+        description: Optional corrected overall score string (e.g. 3-0).
+      - name: results_game_scores
+        description: Optional corrected comma-separated per-game scores string, or 'OMIT' to clear unreliable game scores.
+      - name: result_code
+        description: Optional result code override referencing seeds.result_types (e.g. PLAYED, WO, RET, INJ, DSQ, DNS).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('result_types')
+                field: result_code
+      - name: notes
+        description: Verification rationale and provenance for the override.
+        data_tests:
+          - not_null
+
   - name: player_identity_overrides
     description: >
       Active manual player identity links from corrections.player_identity
@@ -252,7 +305,7 @@ models:
         table: player_identity
     columns:
       - name: source_system
-        description: Source system of the player record to override (e.g. ttbl, ttbl_damen, tleague, ettu).
+        description: Source system of the player record to override (e.g. ttbl, ttbl_damen, tleague, ettu, pl_superliga).
       - name: source_player_id
         description: Natural player identifier in source_system (raw ID for intra-source merges; canonical ID for WTT or cross-league links).
       - name: target_ittf_id
@@ -429,7 +482,7 @@ models:
         data_tests:
           - not_null
       - name: source_system
-        description: Source system of the dismissed item (e.g. ttbl, ttbl_damen, tleague, wtt).
+        description: Source system of the dismissed item (e.g. ttbl, ttbl_damen, tleague, ettu, pl_superliga, wtt).
         data_tests:
           - not_null
       - name: item_key

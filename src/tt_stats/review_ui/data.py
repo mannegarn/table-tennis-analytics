@@ -126,6 +126,7 @@ _SOURCE_LABELS: dict[str, str] = {
     "ttbl_damen": "TTBL Damen",
     "tleague": "T.League",
     "ettu": "ETTU",
+    "pl_superliga": "PL Superliga",
 }
 
 
@@ -145,6 +146,17 @@ def _parse_iso_date(raw: str) -> date | None:
         return date.fromisoformat(text)
     except ValueError:
         return None
+
+
+def _parse_birth_year(raw: str) -> int | None:
+    text = raw.strip()
+    if not text:
+        return None
+    if len(text) == 4 and text.isascii() and text.isdigit():
+        year = int(text)
+        return year if 1900 <= year <= 2100 else None
+    parsed = _parse_iso_date(text)
+    return parsed.year if parsed is not None else None
 
 
 def _dob_diff_label(src_dob: str, tgt_dob: str) -> str:
@@ -198,12 +210,31 @@ def describe_identity_fields(
     else:
         name_pill = ("bad", "Differs")
 
-    # 2. Birth date
+    # 2. Birth date (or 4-digit birth year for sources like PL Superliga that
+    #    publish year only; never treated as an exact full-DOB auto-match).
+    src_iso = _parse_iso_date(src_dob)
+    tgt_iso = _parse_iso_date(tgt_dob)
+    src_year = _parse_birth_year(src_dob)
+    tgt_year = _parse_birth_year(tgt_dob)
+    dob_exact_match = False
     if src_dob and tgt_dob:
-        if src_dob == tgt_dob:
-            dob_pill: tuple[str, str] = ("good", "Matches")
+        if src_iso is not None and tgt_iso is not None:
+            if src_iso == tgt_iso:
+                dob_pill: tuple[str, str] = ("good", "Matches")
+                dob_exact_match = True
+            else:
+                dob_pill = ("bad", _dob_diff_label(src_dob, tgt_dob))
+        elif src_year is not None and tgt_year is not None:
+            if src_year == tgt_year:
+                dob_pill = ("good", "Year matches")
+            else:
+                years = abs(src_year - tgt_year)
+                dob_pill = ("bad", f"Year differs ({years} yr)")
+        elif src_dob == tgt_dob:
+            dob_pill = ("good", "Matches")
+            dob_exact_match = True
         else:
-            dob_pill = ("bad", _dob_diff_label(src_dob, tgt_dob))
+            dob_pill = ("bad", "Differs")
     elif not src_dob and tgt_dob:
         dob_pill = (
             "muted",
@@ -249,7 +280,7 @@ def describe_identity_fields(
     # 5. If every field matches, explain why dbt held it back from auto-matching.
     all_match = (
         name_pill[0] == "good"
-        and dob_pill[0] == "good"
+        and dob_exact_match
         and (country_pill is None or country_pill[0] == "good")
         and (gender_pill is None or gender_pill[0] == "good")
     )
@@ -1124,6 +1155,7 @@ def fetch_build_freshness(
         "ttbl_damen",
         "tleague",
         "ettu",
+        "pl_superliga",
     )
     source_states: list[SourceFreshness] = []
     any_partial = False
@@ -3534,6 +3566,7 @@ def search_warehouse(
         "ttbl_damen",
         "tleague",
         "ettu",
+        "pl_superliga",
     )
     selected_source = source if source in available_sources else "all"
     only_unmatched = bool(unmatched_only) and selected_scope == "players"

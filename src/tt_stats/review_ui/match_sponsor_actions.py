@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,7 @@ from tt_stats.corrections.repository import (
     save_correction,
 )
 from tt_stats.corrections.schema import DEFAULT_SNAPSHOT_PATH, CorrectionError
+from tt_stats.corrections.snapshot import export_snapshot
 from tt_stats.review_ui.data import (
     DiscoveredLeagueScoreConfig,
     ReviewMetadata,
@@ -102,6 +104,21 @@ VALID_SCORING_RULES: tuple[str, ...] = ("games_won", "points_won")
 VALID_SPONSOR_SOURCES: frozenset[str] = frozenset({"manual", "gemini_youtube"})
 SUSPECTED_DEFAULTS_CHECK = "senior_singles_suspected_defaults"
 NON_STANDARD_SCORES_CHECK = "non_standard_set_scores"
+MAX_SCORE_BATCH_ROWS = 1000
+MAX_SCORE_FORM_ROWS = 5000
+
+
+@dataclass(frozen=True, slots=True)
+class ScoreBatchRow:
+    """One queued score-triage row submitted by the Scores Update database bar."""
+
+    action_type: str = ""
+    source_system: str = ""
+    check_name: str = ""
+    match_key: str = ""
+    item_key: str = ""
+    note: str = ""
+
 
 EDITABLE_TABLES: frozenset[str] = frozenset(
     {
@@ -1738,9 +1755,9 @@ def edit_wtt_format_correction(
 
 
 # ---------------------------------------------------------------------------
-# 5. Score Warning Dismissals (corrections.dismissal)
+# 5. Score Warning Dismissals (corrections.dismissal) & Batch Score Saves
 # ---------------------------------------------------------------------------
-def save_score_dismissal_action(
+def _validate_score_dismissal_payload(
     conn: Connection[Any],
     *,
     metadata: ReviewMetadata,
@@ -1748,34 +1765,26 @@ def save_score_dismissal_action(
     source_system: str,
     item_key: str,
     note: str = "",
-    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
-) -> IdentityActionResult:
-    """Dismiss a verified score warning (e.g. verified PLAYED or verified set score)."""
+) -> tuple[dict[str, Any] | None, tuple[str, ...]]:
+    """Validate one score-warning dismissal row against manifest and DB rules."""
     cname = _clean(check_name).lower()
     src_sys = _clean(source_system).lower()
     ikey = _clean(item_key)
     clean_note = _clean(note)
 
     if not cname or not _SAFE_IDENT_RE.match(cname):
-        return IdentityActionResult(
-            ok=False, kind="err", message=f"Invalid check_name {cname!r}."
-        )
+        return None, (f"Invalid check_name {cname!r}.",)
     if not src_sys or not _SAFE_IDENT_RE.match(src_sys) or src_sys == "none":
-        return IdentityActionResult(
-            ok=False, kind="err", message=f"Invalid source_system {src_sys!r}."
-        )
+        return None, (f"Invalid source_system {src_sys!r}.",)
     if not ikey or _has_control_chars(ikey):
-        return IdentityActionResult(
-            ok=False, kind="err", message="item_key is required for dismissal."
-        )
+        return None, ("item_key is required for dismissal.",)
 
     if not metadata.manifest_available:
-        return IdentityActionResult(
-            ok=False,
-            kind="err",
-            message=(
+        return (
+            None,
+            (
                 "dbt manifest.json is required to validate score dismissals. "
-                "Run 'make dbt-build' first."
+                "Run 'make dbt-build' first.",
             ),
         )
 
@@ -1785,24 +1794,20 @@ def save_score_dismissal_action(
         if t.tab == "scores"
     }
     if (cname, src_sys) not in discovered_score_checks:
-        return IdentityActionResult(
-            ok=False,
-            kind="err",
-            message=(
-                f"Unknown score warning check ({cname}, {src_sys}) in manifest.json."
-            ),
+        return (
+            None,
+            (f"Unknown score warning check ({cname}, {src_sys}) in manifest.json.",),
         )
 
     if cname == SUSPECTED_DEFAULTS_CHECK and _has_active_default_league_override(
         conn, src_sys, ikey
     ):
-        return IdentityActionResult(
-            ok=False,
-            kind="err",
-            message=(
+        return (
+            None,
+            (
                 f"Cannot dismiss {src_sys}:{ikey} as verified PLAYED: an active "
                 "default-result override exists in league_match_score. Undo that "
-                "override on Saved fixes first."
+                "override on Saved fixes first.",
             ),
         )
 
@@ -1814,16 +1819,51 @@ def save_score_dismissal_action(
         else:
             clean_note = f"Verified and dismissed ({cname}) in Review UI"
 
+    return (
+        {
+            "check_name": cname,
+            "source_system": src_sys,
+            "item_key": ikey,
+            "note": clean_note,
+        },
+        (),
+    )
+
+
+def save_score_dismissal_action(
+    conn: Connection[Any],
+    *,
+    metadata: ReviewMetadata,
+    check_name: str,
+    source_system: str,
+    item_key: str,
+    note: str = "",
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> IdentityActionResult:
+    """Dismiss a verified score warning (e.g. verified PLAYED or verified set score)."""
+    payload, errors = _validate_score_dismissal_payload(
+        conn,
+        metadata=metadata,
+        check_name=check_name,
+        source_system=source_system,
+        item_key=item_key,
+        note=note,
+    )
+    if errors or payload is None:
+        return IdentityActionResult(
+            ok=False,
+            kind="err",
+            message=" ".join(errors) or "Invalid score dismissal.",
+        )
+
+    cname = str(payload["check_name"])
+    src_sys = str(payload["source_system"])
+    ikey = str(payload["item_key"])
     try:
         saved = save_correction(
             conn,
             "dismissal",
-            {
-                "check_name": cname,
-                "source_system": src_sys,
-                "item_key": ikey,
-                "note": clean_note,
-            },
+            payload,
             snapshot_path=snapshot_path,
         )
     except CorrectionError as exc:
@@ -1841,6 +1881,430 @@ def save_score_dismissal_action(
         table_name="dismissal",
         correction_id=saved.correction_id,
         changed=saved.changed,
+    )
+
+
+def _merge_batch_notes(left: str, right: str) -> str:
+    clean_l = _clean(left)
+    clean_r = _clean(right)
+    if not clean_l:
+        return clean_r
+    if not clean_r or clean_r == clean_l:
+        return clean_l
+    return f"{clean_l}; {clean_r}"
+
+
+def save_scores_batch(
+    conn: Connection[Any],
+    rows: Sequence[ScoreBatchRow],
+    *,
+    metadata: ReviewMetadata,
+    snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+) -> tuple[IdentityActionResult, tuple[int, ...]]:
+    """Validate and save queued score-check decisions in one atomic transaction.
+
+    Supports league default result codes (``WO``, ``RET``, ``DSQ``, ``INJ``,
+    ``DNS`` -> ``corrections.league_match_score``) and verified warning
+    dismissals (``dismiss`` -> ``corrections.dismissal``). Independent valid
+    rows save together even if another row fails; conflicting rows targeting
+    the same match inside one batch are all rejected regardless of row order.
+    Returns ``(result, restore_indices)``.
+    """
+    if len(rows) > MAX_SCORE_FORM_ROWS:
+        return (
+            IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=(
+                    f"Too many rows in one form ({len(rows)}; limit is "
+                    f"{MAX_SCORE_FORM_ROWS})."
+                ),
+            ),
+            (),
+        )
+
+    changed: list[int] = []
+    failed_indices: list[int] = []
+    errors: list[str] = []
+    pre_error_matches: set[tuple[str, str]] = set()
+    pre_error_dismissals: set[tuple[str, str, str]] = set()
+    # (idx, label, src_sys, mkey, rc, note)
+    queued_defaults: list[tuple[int, str, str, str, str, str]] = []
+    # (idx, label, src_sys, cname, ikey, note)
+    queued_dismissals: list[tuple[int, str, str, str, str, str]] = []
+
+    for idx, row in enumerate(rows):
+        raw_action = _clean(row.action_type)
+        src_sys = _clean(row.source_system).lower()
+        cname = _clean(row.check_name).lower()
+        mkey = _clean(row.match_key)
+        ikey = _clean(row.item_key)
+        note = _clean(row.note)
+        key_id = mkey or ikey
+        base_label = f"{src_sys}:{key_id}" if (src_sys or key_id) else f"Row {idx + 1}"
+        label = (
+            f"{base_label} ({cname})"
+            if cname and cname != SUSPECTED_DEFAULTS_CHECK
+            else base_label
+        )
+
+        if not raw_action:
+            if note:
+                changed.append(idx)
+                failed_indices.append(idx)
+                if src_sys and (not cname or cname == SUSPECTED_DEFAULTS_CHECK):
+                    if mkey:
+                        pre_error_matches.add((src_sys, mkey))
+                    if ikey:
+                        pre_error_matches.add((src_sys, ikey))
+                if src_sys and cname and ikey:
+                    pre_error_dismissals.add((src_sys, cname, ikey))
+                errors.append(f"{label}: choose a decision (or clear the note).")
+            continue
+
+        changed.append(idx)
+        action_lower = raw_action.lower()
+        action_upper = raw_action.upper()
+        if action_lower == "dismiss":
+            queued_dismissals.append((idx, label, src_sys, cname, ikey, note))
+        elif action_upper in DEFAULT_RESULT_CODES:
+            queued_defaults.append((idx, label, src_sys, mkey, action_upper, note))
+        else:
+            failed_indices.append(idx)
+            if src_sys and (not cname or cname == SUSPECTED_DEFAULTS_CHECK):
+                if mkey:
+                    pre_error_matches.add((src_sys, mkey))
+                if ikey:
+                    pre_error_matches.add((src_sys, ikey))
+            if src_sys and cname and ikey:
+                pre_error_dismissals.add((src_sys, cname, ikey))
+            errors.append(f"{label}: unsupported score action {raw_action!r}.")
+
+    if not changed:
+        return (
+            IdentityActionResult(
+                ok=True, kind="ok", message="No score checks queued to save."
+            ),
+            (),
+        )
+    if len(changed) > MAX_SCORE_BATCH_ROWS:
+        return (
+            IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=(
+                    f"Too many queued decisions in one batch ({len(changed)}; "
+                    f"limit is {MAX_SCORE_BATCH_ROWS})."
+                ),
+            ),
+            tuple(changed),
+        )
+
+    # Order-independent intra-batch conflict detection:
+    # 1) Same (source_system, match_key) given two different default codes.
+    # 2) Same (source_system, match_key) given BOTH a default code and a
+    #    senior_singles_suspected_defaults dismissal ("Match was played").
+    # 3) Any row matching a pre-error row for the same match/check.
+    defaults_by_match: dict[
+        tuple[str, str], list[tuple[int, str, str, str, str, str]]
+    ] = {}
+    unkeyed_defaults: list[tuple[tuple[int, ...], str, str, str, str, str]] = []
+    for def_item in queued_defaults:
+        d_src, d_mkey = def_item[2], def_item[3]
+        if not d_src or not d_mkey:
+            unkeyed_defaults.append(
+                (
+                    (def_item[0],),
+                    def_item[1],
+                    d_src,
+                    d_mkey,
+                    def_item[4],
+                    def_item[5],
+                )
+            )
+            continue
+        defaults_by_match.setdefault((d_src, d_mkey), []).append(def_item)
+
+    suspected_dismiss_by_match: dict[
+        tuple[str, str], list[tuple[int, str, str, str, str, str]]
+    ] = {}
+    dismissals_by_key: dict[
+        tuple[str, str, str], list[tuple[int, str, str, str, str, str]]
+    ] = {}
+    unkeyed_dismissals: list[tuple[tuple[int, ...], str, str, str, str, str]] = []
+    for dis_item in queued_dismissals:
+        s_src, s_cname, s_ikey = dis_item[2], dis_item[3], dis_item[4]
+        if not s_src or not s_cname or not s_ikey:
+            unkeyed_dismissals.append(
+                (
+                    (dis_item[0],),
+                    dis_item[1],
+                    s_src,
+                    s_cname,
+                    s_ikey,
+                    dis_item[5],
+                )
+            )
+            continue
+        dismissals_by_key.setdefault((s_src, s_cname, s_ikey), []).append(dis_item)
+        if s_cname == SUSPECTED_DEFAULTS_CHECK:
+            suspected_dismiss_by_match.setdefault((s_src, s_ikey), []).append(dis_item)
+
+    conflicting_matches: set[tuple[str, str]] = set()
+    for match_id in sorted(set(defaults_by_match) & set(suspected_dismiss_by_match)):
+        conflicting_matches.add(match_id)
+        errors.append(
+            f"{match_id[0]}:{match_id[1]}: cannot both mark a default and mark "
+            "Match was played in the same batch."
+        )
+
+    deduped_defaults: list[tuple[tuple[int, ...], str, str, str, str, str]] = list(
+        unkeyed_defaults
+    )
+    for match_id, group in defaults_by_match.items():
+        if match_id in conflicting_matches or match_id in pre_error_matches:
+            failed_indices.extend(g[0] for g in group)
+            continue
+        codes = {g[4] for g in group}
+        if len(codes) > 1:
+            failed_indices.extend(g[0] for g in group)
+            errors.append(
+                f"{group[0][1]}: picked conflicting default codes "
+                f"({', '.join(sorted(codes))}) for the same match."
+            )
+            continue
+        combined_note = ""
+        for g in group:
+            combined_note = _merge_batch_notes(combined_note, g[5])
+        deduped_defaults.append(
+            (
+                tuple(g[0] for g in group),
+                group[0][1],
+                group[0][2],
+                group[0][3],
+                group[0][4],
+                combined_note,
+            )
+        )
+
+    deduped_dismissals: list[tuple[tuple[int, ...], str, str, str, str, str]] = list(
+        unkeyed_dismissals
+    )
+    for dis_key, group in dismissals_by_key.items():
+        s_src, s_cname, s_ikey = dis_key
+        if (
+            dis_key in pre_error_dismissals
+            or (
+                s_cname == SUSPECTED_DEFAULTS_CHECK
+                and (s_src, s_ikey) in conflicting_matches
+            )
+            or (
+                s_cname == SUSPECTED_DEFAULTS_CHECK
+                and (s_src, s_ikey) in pre_error_matches
+            )
+        ):
+            failed_indices.extend(g[0] for g in group)
+            continue
+        combined_note = ""
+        for g in group:
+            combined_note = _merge_batch_notes(combined_note, g[5])
+        deduped_dismissals.append(
+            (
+                tuple(g[0] for g in group),
+                group[0][1],
+                s_src,
+                s_cname,
+                s_ikey,
+                combined_note,
+            )
+        )
+
+    active_league_scores: dict[tuple[str, str], dict[str, Any]] = {}
+    if deduped_defaults and _regclass_exists(conn, "corrections.league_match_score"):
+        for existing_row in list_corrections(
+            conn, "league_match_score", status="active"
+        ):
+            ex_src = _clean(existing_row.get("source_system")).lower()
+            ex_key = _clean(existing_row.get("match_key"))
+            if ex_src and ex_key:
+                active_league_scores[(ex_src, ex_key)] = dict(existing_row)
+
+    to_write_scores: list[tuple[tuple[int, ...], str, str, dict[str, Any]]] = []
+    to_write_dismissals: list[tuple[tuple[int, ...], str, str, dict[str, Any]]] = []
+    all_warnings: list[str] = []
+
+    for indices, label, src_sys, mkey, rc, note in deduped_defaults:
+        effective_note = note or f"Marked {rc} in Review UI"
+        existing_score = active_league_scores.get((src_sys, mkey))
+        if existing_score is not None:
+            same_effect = (
+                _clean(existing_score.get("result_code")).upper() == rc
+                and not _clean(existing_score.get("overall_scores"))
+                and not _clean(existing_score.get("results_game_scores"))
+            )
+            if same_effect:
+                continue
+            failed_indices.extend(indices)
+            errors.append(
+                f"{label}: already has an active score override "
+                f"(#{existing_score['correction_id']}). Use Edit score or result "
+                "or Saved fixes to change it."
+            )
+            continue
+        payload, val_errors, val_warnings = _validate_league_score_payload(
+            conn,
+            metadata=metadata,
+            source_system=src_sys,
+            match_key=mkey,
+            result_code_raw=rc,
+            note_raw=effective_note,
+        )
+        if val_errors or payload is None:
+            failed_indices.extend(indices)
+            errors.append(
+                f"{label}: {' '.join(val_errors) or 'Invalid league score override.'}"
+            )
+            continue
+        to_write_scores.append((indices, label, rc, payload))
+        for w in val_warnings:
+            if w not in all_warnings:
+                all_warnings.append(w)
+
+    for indices, label, src_sys, cname, ikey, note in deduped_dismissals:
+        payload, val_errors = _validate_score_dismissal_payload(
+            conn,
+            metadata=metadata,
+            check_name=cname,
+            source_system=src_sys,
+            item_key=ikey,
+            note=note,
+        )
+        if val_errors or payload is None:
+            failed_indices.extend(indices)
+            errors.append(
+                f"{label}: {' '.join(val_errors) or 'Invalid score dismissal.'}"
+            )
+            continue
+        to_write_dismissals.append((indices, label, cname, payload))
+
+    if not to_write_scores and not to_write_dismissals:
+        if errors:
+            return (
+                IdentityActionResult(
+                    ok=False,
+                    kind="err",
+                    message="Nothing was saved. Fix these, then update again: "
+                    + " | ".join(errors),
+                ),
+                tuple(sorted(set(failed_indices))),
+            )
+        return (
+            IdentityActionResult(
+                ok=True,
+                kind="ok",
+                message="No changes needed: queued score checks are already saved.",
+                table_name="league_match_score",
+                changed=False,
+            ),
+            (),
+        )
+
+    code_counts: dict[str, int] = {}
+    played_dismiss_count = 0
+    other_dismiss_count = 0
+    saved_count = 0
+    try:
+        with conn.transaction():
+            for _idxs, _label, rc, payload in to_write_scores:
+                res = save_correction(
+                    conn, "league_match_score", payload, auto_export=False
+                )
+                if res.changed:
+                    saved_count += 1
+                    code_counts[rc] = code_counts.get(rc, 0) + 1
+            for _idxs, _label, cname, payload in to_write_dismissals:
+                res = save_correction(conn, "dismissal", payload, auto_export=False)
+                if res.changed:
+                    saved_count += 1
+                    if cname == SUSPECTED_DEFAULTS_CHECK:
+                        played_dismiss_count += 1
+                    else:
+                        other_dismiss_count += 1
+    except CorrectionError as exc:
+        return (
+            IdentityActionResult(
+                ok=False, kind="err", message=f"Nothing was saved. {exc}"
+            ),
+            tuple(changed),
+        )
+
+    if saved_count == 0:
+        if errors:
+            return (
+                IdentityActionResult(
+                    ok=False,
+                    kind="err",
+                    message="Nothing was saved. Fix these, then update again: "
+                    + " | ".join(errors),
+                ),
+                tuple(sorted(set(failed_indices))),
+            )
+        return (
+            IdentityActionResult(
+                ok=True,
+                kind="ok",
+                message="No changes needed: queued score checks are already saved.",
+                changed=False,
+            ),
+            (),
+        )
+
+    export_snapshot(conn, snapshot_path=snapshot_path)
+    parts: list[str] = []
+    for rc_code in ("WO", "RET", "DSQ", "INJ", "DNS"):
+        cnt = code_counts.get(rc_code, 0)
+        if cnt:
+            parts.append(f"{cnt} marked {rc_code}")
+    if played_dismiss_count:
+        parts.append(f"{played_dismiss_count} marked played")
+    if other_dismiss_count:
+        parts.append(f"{other_dismiss_count} dismissed")
+    noun = "score check" if saved_count == 1 else "score checks"
+    detail = f" ({', '.join(parts)})" if parts else ""
+    dismissed_total = played_dismiss_count + other_dismiss_count
+    result_table = (
+        "dismissal" if dismissed_total == saved_count else "league_match_score"
+    )
+
+    if errors:
+        unique_failed = tuple(sorted(set(failed_indices)))
+        failed_count = len(unique_failed) or len(errors)
+        skipped_noun = "row" if failed_count == 1 else "rows"
+        return (
+            IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=(
+                    f"Updated database with {saved_count} {noun}{detail}, "
+                    f"but {failed_count} {skipped_noun} could not be saved: "
+                    + " | ".join(errors)
+                ),
+                table_name=result_table,
+                changed=True,
+                warnings=tuple(all_warnings),
+            ),
+            unique_failed,
+        )
+    return (
+        IdentityActionResult(
+            ok=True,
+            kind="warn" if all_warnings else "ok",
+            message=f"Updated database with {saved_count} {noun}{detail}.",
+            table_name=result_table,
+            changed=True,
+            warnings=tuple(all_warnings),
+        ),
+        (),
     )
 
 

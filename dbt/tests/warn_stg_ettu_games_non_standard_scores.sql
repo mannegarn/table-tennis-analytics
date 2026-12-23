@@ -16,11 +16,22 @@ select
     g.rubber_id,
     g.tie_id,
     g.event_id,
+    coalesce(
+        t.start_date_local::date,
+        (t.start_date_utc at time zone 'UTC')::date
+    ) as match_date,
+    nullif(concat_ws(' / ', r.home_player_1_name, r.home_player_2_name), '') as home_players,
+    nullif(concat_ws(' / ', r.away_player_1_name, r.away_player_2_name), '') as away_players,
     g.game_number,
     g.home_points,
     g.away_points,
+    r.results_game_scores,
     g.is_decider_6pt_game
 from {{ ref('stg_ettu__games') }} as g
+left join {{ ref('stg_ettu__rubbers') }} as r
+    on g.rubber_id = r.rubber_id
+left join {{ ref('stg_ettu__ties') }} as t
+    on g.tie_id = t.tie_id
 where
     not g.is_walkover
     and not g.is_standard_ettu_score

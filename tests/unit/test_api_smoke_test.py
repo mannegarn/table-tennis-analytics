@@ -179,7 +179,84 @@ def _ettu_transport(*, fail_matches: bool = False) -> httpx.MockTransport:
     return httpx.MockTransport(handler)
 
 
-async def test_all_five_sources_make_three_requests_each_and_pass() -> None:
+def _pl_superliga_transport(*, fail_match: bool = False) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "/rozgrywki-ligowe/liga/" in url:
+            html = (
+                '<html lang="pl-PL"><body><div class="td-main-content-wrap">'
+                '<div class="td-pb-span12 td-main-content" role="main">'
+                '<div class="td-page-header"><h1 class="entry-title td-page-title">'
+                "<span>Lotto Superliga mężczyzn</span><small>2025/2026</small></h1>"
+                '</div><div class="td-page-content"><div class="td_block_wrap">'
+                '<div class="td-block-title-wrap"><h4 class="td-block-title">'
+                "<span>Faza zasadnicza</span></h4></div>"
+                '<table class="pzts-leagues-table--matches">'
+                "<tr><th>Data</th><th>Numer</th><th>Gospodarz</th>"
+                "<th>Gość</th><th>Wynik</th><th>Szczegóły</th></tr>"
+                '<tr><td><span class="nowrap">2025-10-22</span><br/>g. 17:00</td>'
+                "<td>101<br/>1</td>"
+                '<td><div class="pzts-leagues-team__details">'
+                '<a href="/rozgrywki-ligowe/druzyna/?id=852">'
+                "<strong>Team A</strong></a></div></td>"
+                '<td><div class="pzts-leagues-team__details">'
+                '<a href="/rozgrywki-ligowe/druzyna/?id=842">'
+                "<strong>Team B</strong></a></div></td>"
+                '<td><span class="pzts-leagues-result--medium">'
+                "<strong>1:3</strong></span></td>"
+                '<td><a href="/rozgrywki-ligowe/mecz/?id=7331">Szczegóły</a></td>'
+                "</tr></table></div></div></div></div></body></html>"
+            )
+            return httpx.Response(200, text=html)
+        if "/rozgrywki-ligowe/mecz/" in url:
+            if fail_match:
+                return httpx.Response(403, text="Forbidden")
+            html = (
+                '<html lang="pl-PL"><body><div class="td-main-content-wrap">'
+                '<div class="td-pb-span12 td-main-content" role="main">'
+                '<div class="td-page-header"><h1 class="entry-title td-page-title">'
+                "<span>Team A - Team B</span>"
+                "<small>Lotto Superliga mężczyzn 2025/2026</small></h1></div>"
+                '<div class="td-page-content">'
+                '<div class="pzts-leagues-match__information">'
+                '<div class="pzts-leagues-match__information-item">'
+                '<div class="pzts-leagues-match__information-label">Termin:</div>'
+                '<div class="pzts-leagues-match__information-value">'
+                "2025-10-22 17:00</div></div></div>"
+                '<table class="pzts-leagues-table--match">'
+                '<tr class="match-header">'
+                '<td class="text--right"><div class="team-details">'
+                '<a href="/rozgrywki-ligowe/druzyna/852/">Team A</a></div></td>'
+                '<td class="text--center">'
+                '<span class="pzts-leagues-result--large">'
+                "<strong>1:3</strong></span></td>"
+                '<td class="text--left"><div class="team-details">'
+                '<a href="/rozgrywki-ligowe/druzyna/842/">Team B</a></div></td>'
+                "</tr></table></div></div></div></body></html>"
+            )
+            return httpx.Response(200, text=html)
+        if url.rstrip("/").endswith("/rozgrywki-ligowe"):
+            html = (
+                '<html lang="pl-PL"><body><div class="td-main-content-wrap">'
+                '<div class="pzts-leagues-navbar"><div class="td-pb-row">'
+                '<div class="td-pb-span12"><h5>2025/2026</h5><ul>'
+                '<li><a href="/rozgrywki-ligowe/liga/?id=73">'
+                "Lotto Superliga mężczyzn</a></li>"
+                '<li><a href="/rozgrywki-ligowe/liga/?id=74">'
+                "Ekstraklasa kobiet</a></li>"
+                "</ul></div></div></div>"
+                '<div class="td-pb-span12 td-main-content" role="main">'
+                '<div class="td-page-header"><h1 class="entry-title td-page-title">'
+                "Rozgrywki ligowe <small>2025/2026</small></h1></div>"
+                "</div></div></body></html>"
+            )
+            return httpx.Response(200, text=html)
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+async def test_all_six_sources_make_three_requests_each_and_pass() -> None:
     settings = smoke.build_dummy_settings()
     assert settings.postgres_password == "dummy"  # noqa: S105
     assert settings.log_to_file is False
@@ -199,19 +276,25 @@ async def test_all_five_sources_make_three_requests_each_and_pass() -> None:
     ettu = await smoke.run_ettu_checks(
         settings, transport=_ettu_transport(), pause_seconds=0.0
     )
+    pl_superliga = await smoke.run_pl_superliga_checks(
+        settings, transport=_pl_superliga_transport(), pause_seconds=0.0
+    )
 
     assert len(wtt) == 3
     assert len(ttbl) == 3
     assert len(damen) == 3
     assert len(tleague) == 3
     assert len(ettu) == 3
+    assert len(pl_superliga) == 3
     assert all(
-        r.ok and r.status_code == 200 for r in (*wtt, *ttbl, *damen, *tleague, *ettu)
+        r.ok and r.status_code == 200
+        for r in (*wtt, *ttbl, *damen, *tleague, *ettu, *pl_superliga)
     )
 
     # Verify TTBL Damen covers both click-tt.de and mytischtennis.de.
     assert {r.host for r in damen} == {"dttb.click-tt.de", "www.mytischtennis.de"}
     assert {r.host for r in ettu} == {"api-eu.stupaevents.com"}
+    assert {r.host for r in pl_superliga} == {"www.pzts.pl"}
 
 
 async def test_failures_are_captured_with_status_code_and_do_not_abort() -> None:
@@ -244,6 +327,14 @@ async def test_failures_are_captured_with_status_code_and_do_not_abort() -> None
     )
     assert [r.ok for r in ettu] == [True, True, False]
     assert ettu[2].status_code == 403
+
+    pl_superliga = await smoke.run_pl_superliga_checks(
+        settings,
+        transport=_pl_superliga_transport(fail_match=True),
+        pause_seconds=0.0,
+    )
+    assert [r.ok for r in pl_superliga] == [True, True, False]
+    assert pl_superliga[2].status_code == 403
 
 
 def test_format_report_and_save_outputs_and_exit_code(

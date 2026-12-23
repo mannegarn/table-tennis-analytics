@@ -160,6 +160,8 @@ st.markdown(
     "- **ETTU (European Individual & Team Championships, Europe Top 16, "
     "Champions League & Europe Cup):** "
     "[ettu.tv](https://www.ettu.tv)\n"
+    "- **Polish LOTTO Superliga (Men's) & Ekstraklasa (Women's):** "
+    "[pzts.pl](https://www.pzts.pl/rozgrywki-ligowe/)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 
