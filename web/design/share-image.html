@@ -1,0 +1,84 @@
+<!doctype html>
+<!-- The picture for link previews. Not part of the site: open it at 1200 x 630,
+     save a screenshot as web/public/share.png. Colours are from base.css. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Share image</title>
+    <style>
+      @font-face {
+        font-family: "Google Sans Flex";
+        font-weight: 400 700;
+        src: url("../src/fonts/google-sans-flex-latin.woff2") format("woff2");
+      }
+
+      body {
+        margin: 0;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        position: relative;
+        background:
+          radial-gradient(700px 420px at 12% 0%, rgba(124, 58, 237, 0.42), transparent),
+          radial-gradient(640px 420px at 92% 20%, rgba(214, 40, 57, 0.28), transparent), #0d0a12;
+        color: #fff;
+        font-family: "Google Sans Flex", sans-serif;
+        text-align: center;
+      }
+
+      svg {
+        position: absolute;
+        inset: 0;
+      }
+
+      h1 {
+        position: absolute;
+        inset: 118px 0 auto;
+        margin: 0;
+        font-size: 104px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        line-height: 1;
+      }
+
+      p {
+        position: absolute;
+        inset: 246px 0 auto;
+        margin: 0;
+        color: #d4cbe2;
+        font-size: 42px;
+        line-height: 1.2;
+      }
+    </style>
+  </head>
+  <body>
+    <svg viewBox="0 0 1200 630" width="1200" height="630">
+      <defs>
+        <pattern id="mesh" width="10" height="10" patternUnits="userSpaceOnUse">
+          <path d="M10 0H0V10" fill="none" stroke="#fff" stroke-opacity="0.4" stroke-width="1.5" />
+        </pattern>
+        <linearGradient id="top" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#241150" />
+          <stop offset="1" stop-color="#3a1d78" />
+        </linearGradient>
+        <radialGradient id="ball" cx="0.36" cy="0.3" r="0.75">
+          <stop offset="0" stop-color="#ffc07a" />
+          <stop offset="0.45" stop-color="#ff8a1f" />
+          <stop offset="1" stop-color="#c95c05" />
+        </radialGradient>
+      </defs>
+      <!-- The table, seen from one end, and the net across it. -->
+      <path d="M262 390H938L1220 660H-20Z" fill="url(#top)" stroke="#fbfaf7" stroke-width="7" />
+      <path d="M598 390H602L605 640H595Z" fill="#fbfaf7" />
+      <rect x="150" y="420" width="900" height="62" fill="#0d0a12" fill-opacity="0.6" />
+      <rect x="150" y="420" width="900" height="62" fill="url(#mesh)" />
+      <rect x="146" y="412" width="908" height="10" rx="2" fill="#fbfaf7" />
+      <rect x="140" y="408" width="10" height="84" rx="3" fill="#4a3c63" />
+      <rect x="1050" y="408" width="10" height="84" rx="3" fill="#4a3c63" />
+      <ellipse cx="800" cy="580" rx="42" ry="10" fill="#0d0a12" fill-opacity="0.5" />
+      <circle cx="800" cy="528" r="34" fill="url(#ball)" />
+    </svg>
+    <h1>PingPongStats</h1>
+    <p>Table tennis player ratings</p>
+  </body>
+</html>

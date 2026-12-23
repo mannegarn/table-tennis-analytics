@@ -16,11 +16,11 @@ interface PageLink {
 // The pages with data. About is not one of them, so it sits apart, on the left.
 const PAGES: PageLink[] = [
   { id: "ratings", label: "Ratings", href: `${import.meta.env.BASE_URL}` },
-  { id: "h2h", label: "Head to head", short: "H2H", href: `${import.meta.env.BASE_URL}h2h.html` },
-  { id: "players", label: "Players", href: `${import.meta.env.BASE_URL}player.html` },
-  { id: "recent", label: "Last 30 days", short: "30 days", href: `${import.meta.env.BASE_URL}recent.html` },
+  { id: "h2h", label: "Head to head", short: "H2H", href: `${import.meta.env.BASE_URL}h2h` },
+  { id: "players", label: "Players", href: `${import.meta.env.BASE_URL}player` },
+  { id: "recent", label: "Last 30 days", short: "30 days", href: `${import.meta.env.BASE_URL}recent` },
 ];
-const ABOUT: PageLink = { id: "about", label: "About", href: `${import.meta.env.BASE_URL}about.html` };
+const ABOUT: PageLink = { id: "about", label: "About", href: `${import.meta.env.BASE_URL}about` };
 
 const GITHUB_URL = "https://github.com/mannegarn/table-tennis-analytics";
 const STREAMLIT_URL = "https://pingpongstats.streamlit.app/";
