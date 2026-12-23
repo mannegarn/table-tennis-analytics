@@ -55,6 +55,8 @@
   --warn-line: #e0b33a;
   --warn-ink: #6b4d00;
   --shadow: 0 1px 2px rgba(27, 20, 38, 0.1), 0 6px 18px rgba(27, 20, 38, 0.1);
+  --shade-deep: rgba(27, 20, 38, 0.42); /* On the list at the back (home.css). */
+  --shade-soft: rgba(27, 20, 38, 0.2);
   /* Glass: see-through panels with a bright top edge. Light mode keeps
      them fairly solid, so text stays easy to read, and gives them a thin
      dark border, as a white one does not show on a pale page. */
@@ -101,6 +103,8 @@
   --warn-line: #8a6d1d;
   --warn-ink: #f2d98c;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shade-deep: rgba(0, 0, 0, 0.72);
+  --shade-soft: rgba(0, 0, 0, 0.48);
   --bar-glass: rgba(8, 6, 12, 0.7);
   --glass: rgba(26, 20, 36, 0.62);
   --glass-strong: rgba(24, 18, 33, 0.74);

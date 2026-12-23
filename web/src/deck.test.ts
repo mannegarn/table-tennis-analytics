@@ -13,10 +13,18 @@ describe("follow", () => {
 
 describe("look", () => {
   it("puts the pages side by side with the gap between them", () => {
-    expect(look(0, 0, 343, 8)).toMatchObject({ x: 0, stretch: 1, opacity: 1 });
+    expect(look(0, 0, 343, 8)).toMatchObject({ x: 0, y: 0, stretch: 1, shade: 0 });
     expect(look(1, 0, 343, 8).x).toBe(351);
     expect(look(0, 1, 343, 8).x).toBe(-351);
-    expect(look(1, 1, 343, 8)).toMatchObject({ x: 0, stretch: 1, opacity: 1 });
+    expect(look(1, 1, 343, 8)).toMatchObject({ x: 0, y: 0, stretch: 1, shade: 0 });
+  });
+
+  it("puts the other page lower and in shadow, halfway through half as much", () => {
+    const back = look(1, 0, 343, 8);
+    expect(back.shade).toBe(1);
+    expect(back.y).toBeGreaterThan(0);
+    expect(look(1, 0.5, 343, 8)).toMatchObject({ y: back.y / 2, shade: 0.5 });
+    expect(look(1, -0.1, 343, 8).shade).toBe(1); // A pull does not go darker.
   });
 
   it("stretches the end page and keeps the gap", () => {

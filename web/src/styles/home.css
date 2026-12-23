@@ -91,7 +91,8 @@
   initial-value: 6px;
 }
 
-.deck.is-deck {
+/* is-moving: on the way back to both lists. */
+.deck:is(.is-deck, .is-moving) {
   /* Between the two lists. Smaller than --side, so the edge of the other list
      shows and says there is more. */
   --gap: clamp(6px, 1.6vw, 24px);
@@ -119,6 +120,7 @@
 
 .is-deck .boards {
   position: relative;
+  isolation: isolate;
   display: block;
   max-width: 860px;
   margin-inline: auto;
@@ -130,11 +132,57 @@
   animation: none;
   transform-origin: left top; /* src/deck.ts counts on it. */
   /* Drawn ahead, so a slide starts at once. */
-  will-change: transform, opacity;
+  will-change: transform;
+}
+
+.was-deck .board {
+  animation: none;
+}
+
+/* The front list slides over the other one on the way from Both. */
+.is-deck .board:not(.is-back) {
+  z-index: 1;
+}
+
+/* Solid while it does, or the names below show through the glass. */
+.is-deck.is-moving .board:not(.is-back) {
+  background: linear-gradient(var(--glass), var(--glass)), var(--bg);
+}
+
+/* The shadow on the list at the back: darkest next to the front list, so it
+   looks like it lies deeper. src/deck.ts sets the opacity. */
+.deck-shade {
+  display: none;
+  position: absolute;
+  inset: -1px;
+  z-index: 2; /* Over the sticky heading. */
+  border-radius: var(--radius);
+  background:
+    linear-gradient(var(--shade-soft), transparent 36px),
+    linear-gradient(var(--shade-to), var(--shade-deep), var(--shade-soft) 110px);
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+}
+
+.board-men .deck-shade {
+  --shade-to: to left;
+}
+
+.board-women .deck-shade {
+  --shade-to: to right;
+}
+
+:is(.is-deck, .is-moving) .deck-shade {
+  display: block;
+}
+
+.is-moving .board {
+  position: relative;
 }
 
 /* Out of the flow, so the front list alone sets the length of the page. */
-.is-deck .board.is-back {
+.deck.is-deck .board.is-back {
   position: absolute;
   top: 0;
   left: 0;

@@ -7,9 +7,14 @@
 // Both lists are part of the page itself, so scrolling down moves both, and the
 // other list is at the same place when it slides in.
 //
+// The other page lies a little lower and in shadow, so the front one stands out.
+// It is not made smaller: far down a long list its rows would no longer line up.
+//
 // Speed: a slide only changes transform and opacity, which the graphics card
 // does without laying the page out again. The path is worked out before it
 // starts, so the browser can play it without running any of this code.
+
+import { el } from "./dom";
 
 /** 0 is the first page (men), 1 the second (women). */
 export type Side = 0 | 1;
@@ -22,8 +27,8 @@ const FLICK_PX_PER_MS = 0.35;
 const WHEEL_PX = 40;
 /** A trackpad keeps sending events for a while after the fingers left it. */
 const WHEEL_REST_MS = 140;
-/** The page that is not chosen is a little dimmed. */
-const DIM = 0.4;
+/** How much lower the page at the back lies. */
+const DROP_PX = 10;
 
 /** Past the end: the furthest it can go, as a part of the width. */
 const PULL_LIMIT = 0.3;
@@ -83,7 +88,10 @@ export interface Look {
   x: number;
   /** 1 is the normal width. */
   stretch: number;
-  opacity: number;
+  /** How much lower it lies, in px. */
+  y: number;
+  /** 0 is in front, 1 is at the back in full shadow. */
+  shade: number;
 }
 
 /** How a page looks when the pair is at this progress. */
@@ -100,10 +108,12 @@ export function look(index: Side, progress: number, width: number, gap: number):
   // should hold, so the page starts further left. (Moving transform-origin
   // instead would take the animation off the graphics card.)
   const hold = isEnd && over > 0 ? -stretched * width : 0;
+  const shade = Math.min(1, Math.abs(index - at));
   return {
     x: x + moved + room + hold,
     stretch: isEnd ? 1 + stretched : 1,
-    opacity: 1 - DIM * Math.min(1, Math.abs(index - at)),
+    y: DROP_PX * shade,
+    shade,
   };
 }
 
@@ -115,8 +125,8 @@ export interface DeckEvents {
 }
 
 export interface Deck {
-  /** On: one page at a time. Off: they are plain page parts. */
-  setOn: (on: boolean, front: Side) => void;
+  /** On: one page at a time. Off: they are plain page parts. slide: move there. */
+  setOn: (on: boolean, front: Side, slide?: boolean) => void;
   /** Slide to this page. */
   show: (side: Side) => void;
 }
@@ -135,24 +145,33 @@ export function createDeck(
   let run: { animations: Animation[]; path: number[] } | null = null;
   let width = 0;
   let gap = 0;
+  /** The pages on their way between one list and both. */
+  let shift: Animation[] = [];
+  /** The shadow over each page. Only its opacity changes. */
+  const shades = cards.map((card) => {
+    const shade = el("div", { className: "deck-shade", attrs: { "aria-hidden": "true" } });
+    card.append(shade);
+    return shade;
+  });
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
   const other = (): Side => (front === 0 ? 1 : 0);
 
-  function css(index: Side, at: number): { transform: string; opacity: string } {
+  function place(index: Side, at: number): string {
     const l = look(index, at, width, gap);
-    return {
-      transform: `translate3d(${l.x.toFixed(2)}px, 0, 0) scaleX(${l.stretch.toFixed(4)})`,
-      opacity: l.opacity.toFixed(3),
-    };
+    return `translate3d(${l.x.toFixed(2)}px, ${l.y.toFixed(2)}px, 0) scaleX(${l.stretch.toFixed(4)})`;
   }
+
+  const shadeAt = (index: Side, at: number): string => look(index, at, width, gap).shade.toFixed(3);
 
   function draw(at: number): void {
     progress = at;
     cards.forEach((card, i) => {
-      Object.assign(card.style, css(i as Side, at));
       // At rest the front page is a plain page part, so its text is sharp.
-      if (at === i) card.style.transform = "none";
+      card.style.transform = at === i ? "none" : place(i as Side, at);
+    });
+    shades.forEach((shade, i) => {
+      shade.style.opacity = shadeAt(i as Side, at);
     });
   }
 
@@ -172,6 +191,7 @@ export function createDeck(
 
   /** Before a slide: room for the longer list, so nothing is cut off. */
   function prepare(): void {
+    endShift();
     measure();
     stage.style.minHeight = `${Math.max(...cards.map((card) => card.offsetHeight))}px`;
   }
@@ -202,7 +222,10 @@ export function createDeck(
     const path = springPath(progress, to, speed, damping);
     // Even steps in time, and the spring is in the path itself.
     const timing: KeyframeAnimationOptions = { duration: (path.length - 1) * FRAME_MS, easing: "linear", fill: "forwards" };
-    const animations = cards.map((card, i) => card.animate(path.map((at) => css(i as Side, at)), timing));
+    const animations = [
+      ...cards.map((card, i) => card.animate(path.map((at) => ({ transform: place(i as Side, at) })), timing)),
+      ...shades.map((shade, i) => shade.animate(path.map((at) => ({ opacity: shadeAt(i as Side, at) })), timing)),
+    ];
     const mine = { animations, path };
     run = mine;
     void Promise.all(animations.map((a) => a.finished))
@@ -214,6 +237,70 @@ export function createDeck(
       })
       .catch(() => {
         // Stopped by halt(): the next move carries on from there.
+      });
+  }
+
+  // ---------- Between one list and both ----------
+
+  interface Spot {
+    left: number;
+    y: number;
+    shade: number;
+  }
+
+  /** Where the pages are on the screen now, also halfway through a move. */
+  function spots(): Spot[] {
+    return cards.map((card, i) => {
+      const style = getComputedStyle(card);
+      return {
+        left: card.getBoundingClientRect().left,
+        y: style.transform === "none" ? 0 : new DOMMatrixReadOnly(style.transform).m42,
+        shade: on || shift.length > 0 ? Number.parseFloat(getComputedStyle(shades[i] as HTMLElement).opacity) : 0,
+      };
+    });
+  }
+
+  function endShift(): void {
+    for (const animation of shift) animation.cancel();
+    shift = [];
+    outer.classList.remove("is-moving");
+  }
+
+  /**
+   * The new layout is already there. Start each page where it was and let it
+   * slide to its new place. The width changes at once: a changing width would
+   * lay out every row again on every frame.
+   */
+  function shiftFrom(before: Spot[]): void {
+    outer.classList.add("is-moving");
+    const after = spots();
+    const path = springPath(1, 0, 0, DAMP_TAP);
+    const timing: KeyframeAnimationOptions = { duration: (path.length - 1) * FRAME_MS, easing: "linear" };
+    const mine = cards.flatMap((card, i) => {
+      const [a, b] = [before[i], after[i]];
+      const shade = shades[i];
+      if (!a || !b || !shade) return [];
+      const x = on ? look(i as Side, front, width, gap).x : 0;
+      return [
+        card.animate(
+          path.map((k) => ({
+            transform: `translate3d(${(x + (a.left - b.left) * k).toFixed(2)}px, ${(b.y + (a.y - b.y) * k).toFixed(2)}px, 0)`,
+          })),
+          timing,
+        ),
+        shade.animate(
+          path.map((k) => ({ opacity: (b.shade + (a.shade - b.shade) * k).toFixed(3) })),
+          timing,
+        ),
+      ];
+    });
+    shift = mine;
+    void Promise.all(mine.map((a) => a.finished))
+      .then(() => {
+        if (shift === mine) endShift();
+      })
+      .catch(() => {
+        // Stopped by endShift().
       });
   }
 
@@ -368,7 +455,9 @@ export function createDeck(
 
   return {
     show,
-    setOn(next, side) {
+    setOn(next, side, slide = false) {
+      const before = slide && !calm.matches ? spots() : null;
+      endShift();
       halt();
       if (drag?.active) onDrag(null);
       drag = null;
@@ -378,15 +467,19 @@ export function createDeck(
       // A sideways push on a trackpad should slide the lists, not leave the page.
       document.documentElement.classList.toggle("has-deck", on);
       if (on) {
+        // The lists have been here: no first-time fade when Both comes back.
+        outer.classList.add("was-deck");
         measure();
         rest();
-        return;
+      } else {
+        stage.style.minHeight = "";
+        for (const card of cards) {
+          card.classList.remove("is-back");
+          card.style.transform = "";
+        }
+        for (const shade of shades) shade.style.opacity = "";
       }
-      stage.style.minHeight = "";
-      for (const card of cards) {
-        card.classList.remove("is-back");
-        card.style.transform = card.style.opacity = "";
-      }
+      if (before) shiftFrom(before);
     },
   };
 }

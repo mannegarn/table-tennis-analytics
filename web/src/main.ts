@@ -391,10 +391,10 @@ function showControl(
       if (from && to) movePill(from, to, part);
     },
   });
-  const layOut = (): void => {
+  const layOut = (slide = false): void => {
     press();
     const now = onScreen();
-    deck.setOn(now !== "both", now === "women" ? 1 : 0);
+    deck.setOn(now !== "both", now === "women" ? 1 : 0, slide);
   };
 
   function pick(show: BoardShow): void {
@@ -405,13 +405,13 @@ function showControl(
       return;
     }
     state.show = show;
-    layOut();
+    layOut(true);
     onChange();
   }
 
   men.board.swap.addEventListener("click", () => pick("women"));
   women.board.swap.addEventListener("click", () => pick("men"));
-  wide.addEventListener("change", layOut);
+  wide.addEventListener("change", () => layOut());
 
   const group = el(
     "div",
