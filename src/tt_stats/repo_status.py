@@ -27,7 +27,7 @@ from tt_stats.core.logging_config import configure_logging, get_logger
 
 logger = get_logger(__name__)
 
-DEFAULT_OUTPUT_PATH = project_root() / "docs" / "repo-status.html"
+DEFAULT_OUTPUT_PATH = project_root() / "Guidance_files" / "repo-status.html"
 
 LOCKFILE_NAMES: frozenset[str] = frozenset(
     {

@@ -1,8 +1,8 @@
 # Database Data Summary
 
-- **Generated at**: 2026-12-22 13:40:54 UTC
-- **Database**: `tt_stats` (5006 MB)
-- **Applied migrations**: 35
+- **Generated at**: 2026-12-23 11:15:12 UTC
+- **Database**: `tt_stats` (5034 MB)
+- **Applied migrations**: 36
 
 ## Executive Data Overview
 
@@ -26,7 +26,7 @@
 | Matches -> have unpacked players | 203,057 | 202,972 (100.0%) | 85 (0.0%) | from match_details_players_unpacked |
 | Matches -> commentary fetched | 203,057 | 203,057 (100.0%) | 0 (0.0%) | 0 pending |
 | Matches -> have commentary (>0 rows) | 203,057 | 69,048 (34.0%) | 134,009 (66.0%) | 6,931,730 total rows |
-| Seen players -> WTT details fetched | 13,213 | 13,213 (100.0%) | 0 (0.0%) | 12 pending |
+| Seen players -> WTT details fetched | 13,213 | 13,213 (100.0%) | 0 (0.0%) | 173 pending |
 | Seen players -> WTT profile unpacked | 13,213 | 12,472 (94.4%) | 741 (5.6%) | non-empty GetPlayers response |
 | Seen players -> ITTF profile | 13,213 | 2,931 (22.2%) | 10,282 (77.8%) | 10,282 pending; 2,931 total ITTF rows |
 
@@ -90,6 +90,16 @@
 | Category targets -> match payloads fetched | 19 / 19 | 1,094 raw fixtures, 4 pending |
 | Event targets -> participant rosters fetched | 12 / 12 | 1,144 participant entries, 4 pending |
 
+## Polish Superliga/Ekstraklasa Ingestion Coverage (`ingest_pl_superliga`)
+
+| Entity / Check | Count | Notes |
+| --- | --- | --- |
+| In-scope leagues discovered (Superliga + Ekstraklasa) | 12 | seasons: 2021-2022 to 2026-2027 |
+| League schedules fetched | 12 / 12 | 2 pending |
+| Team tie protocols fetched | 1,131 | 4,399 raw rubbers, 0 pending |
+| Club pages fetched (equipment & rosters) | 127 | 20 pending |
+| Per-season player profiles fetched | 1,236 | 0 pending |
+
 ## Ingestion Run History (`ingest_wtt.ingest_runs`)
 
 | Endpoint | Total Runs | Succeeded | Failed | Last Run |
@@ -133,13 +143,17 @@
 | ettu_category_matches | 22 | 22 (100.0%) | 0 (0.0%) | 2026-12-22 02:14 UTC |
 | ettu_event_participants | 15 | 15 (100.0%) | 0 (0.0%) | 2026-12-22 02:14 UTC |
 
+## Polish Superliga/Ekstraklasa Ingestion Run History (`ingest_pl_superliga.ingest_runs`)
+
+| Endpoint | Total Runs | Succeeded | Failed | Last Run |
+| --- | --- | --- | --- | --- |
+| pl_superliga_player | 1,236 | 1,236 (100.0%) | 0 (0.0%) | 2026-12-22 22:37 UTC |
+| pl_superliga_match | 1,131 | 1,131 (100.0%) | 0 (0.0%) | 2026-12-22 22:25 UTC |
+| pl_superliga_team | 127 | 127 (100.0%) | 0 (0.0%) | 2026-12-22 22:26 UTC |
+| pl_superliga_schedule | 17 | 16 (94.1%) | 1 (5.9%) | 2026-12-22 22:16 UTC |
+
 ## Unified Marts & Glicko-2 Ratings
 
-- **Unified `marts.dim_events`:** 3,009
-- **Unified `marts.dim_players`:** 12,821
-- **Unified `marts.dim_matches`:** 221,181
-- **Unified `marts.fct_senior_singles_matches`:** 45,384 (WTT: 36,100, TTBL: 2,404, TTBL Damen: 2,409, T.League: 2,385, ETTU: 2,086)
-- **Unified `marts.fct_senior_singles_games`:** 175,239
 - **Latest Glicko-2 run (`run_id=33` at 2026-12-22 13:40 UTC):** 44,619 match ratings, 3,652 players rated (mode=`match`, rd_decay=`30.0 days`)
 
 ## Table Inventory (Row Counts & Disk Size)
@@ -152,20 +166,26 @@
 | `analytics.fct_table_type_glicko_match_ratings` | 35,165 | 11 MB |
 | `analytics.glicko_run_metadata` | 33 | 64 kB |
 | `analytics.dim_table_brands` | 13 | 32 kB |
-| `corrections.change_log` | 755 | 616 kB |
-| `corrections.player_identity` | 347 | 168 kB |
+| `corrections.change_log` | 1,257 | 1000 kB |
+| `corrections.player_identity` | 804 | 320 kB |
 | `corrections.event_sponsor` | 251 | 88 kB |
-| `corrections.league_match_score` | 63 | 80 kB |
+| `corrections.league_match_score` | 104 | 88 kB |
 | `corrections.wtt_match_format` | 24 | 80 kB |
 | `corrections.wtt_match_score` | 45 | 80 kB |
 | `corrections.player_profile` | 12 | 64 kB |
-| `corrections.dismissal` | 2 | 48 kB |
+| `corrections.dismissal` | 3 | 48 kB |
 | `ingest_ettu.category_matches_raw` | 19 | 61 MB |
 | `ingest_ettu.event_participants_raw` | 12 | 8552 kB |
 | `ingest_ettu.category_targets` | 19 | 296 kB |
 | `ingest_ettu.event_targets` | 12 | 96 kB |
 | `ingest_ettu.ingest_runs` | 37 | 56 kB |
 | `ingest_ittf.ittf_player_profiles` | 2,931 | 1752 kB |
+| `ingest_pl_superliga.matches_raw` | 1,131 | 1936 kB |
+| `ingest_pl_superliga.players_raw` | 1,236 | 952 kB |
+| `ingest_pl_superliga.ingest_runs` | 2,511 | 808 kB |
+| `ingest_pl_superliga.teams_raw` | 127 | 264 kB |
+| `ingest_pl_superliga.schedules_raw` | 12 | 176 kB |
+| `ingest_pl_superliga.league_targets` | 12 | 48 kB |
 | `ingest_tleague.matches_raw` | 728 | 18 MB |
 | `ingest_tleague.ingest_runs` | 1,031 | 368 kB |
 | `ingest_tleague.players_raw` | 261 | 272 kB |
@@ -192,11 +212,16 @@
 | `ingest_wtt.events_unpacked` | 2,972 | 840 kB |
 | `ingest_wtt.events_by_year_raw` | 102 | 648 kB |
 | `ingest_wtt.archived_results_fetches` | 456 | 128 kB |
-| `intermediate.int_player_identity` | 1,261 | 328 kB |
-| `intermediate_ettu.int_ettu_senior_singles_games` | 7,789 | 992 kB |
+| `intermediate.int_player_identity` | 1,855 | 552 kB |
+| `intermediate.int_team_match_results` | 5,132 | 400 kB |
+| `intermediate_ettu.int_ettu_senior_singles_games` | 7,781 | 992 kB |
 | `intermediate_ettu.int_ettu_senior_singles` | 2,086 | 936 kB |
 | `intermediate_ettu.int_ettu_players` | 619 | 136 kB |
 | `intermediate_ettu.int_ettu_player_id_map` | 620 | 72 kB |
+| `intermediate_pl_superliga.int_pl_superliga_senior_singles` | 4,292 | 2696 kB |
+| `intermediate_pl_superliga.int_pl_superliga_senior_singles_games` | 15,937 | 2168 kB |
+| `intermediate_pl_superliga.int_pl_superliga_player_id_map` | 1,236 | 136 kB |
+| `intermediate_pl_superliga.int_pl_superliga_players` | 595 | 136 kB |
 | `intermediate_tleague.int_tleague_senior_singles` | 2,385 | 1064 kB |
 | `intermediate_tleague.int_tleague_senior_singles_games` | 8,692 | 968 kB |
 | `intermediate_tleague.int_tleague_players` | 258 | 136 kB |
@@ -204,7 +229,7 @@
 | `intermediate_ttbl.int_ttbl_senior_singles` | 2,404 | 1600 kB |
 | `intermediate_ttbl.int_ttbl_senior_singles_games` | 9,319 | 1480 kB |
 | `intermediate_ttbl.int_ttbl_player_id_map` | 694 | 264 kB |
-| `intermediate_ttbl.int_ttbl_players` | 196 | 136 kB |
+| `intermediate_ttbl.int_ttbl_players` | 195 | 136 kB |
 | `intermediate_ttbl_damen.int_ttbl_damen_senior_singles_games` | 9,169 | 1256 kB |
 | `intermediate_ttbl_damen.int_ttbl_damen_senior_singles` | 2,409 | 1112 kB |
 | `intermediate_ttbl_damen.int_ttbl_damen_players` | 188 | 40 kB |
@@ -213,12 +238,18 @@
 | `intermediate_wtt.int_wtt_senior_singles` | 36,133 | 11 MB |
 | `intermediate_wtt.int_wtt_player_catalog` | 57,690 | 7208 kB |
 | `intermediate_wtt.int_event_equipment_sponsors` | 425 | 40 kB |
+| `marts.fct_team_rubber_results` | 16,825 | 1704 kB |
 | `marts.mart_metadata` | 1 | 8192 bytes |
-| `marts_ettu.fct_senior_singles_matches` | 2,086 | 1200 kB |
+| `marts_ettu.fct_senior_singles_matches` | 2,086 | 1232 kB |
 | `marts_ettu.dim_matches` | 2,765 | 1120 kB |
-| `marts_ettu.fct_senior_singles_games` | 7,789 | 752 kB |
+| `marts_ettu.fct_senior_singles_games` | 7,781 | 752 kB |
 | `marts_ettu.dim_players` | 619 | 136 kB |
 | `marts_ettu.dim_events` | 12 | 16 kB |
+| `marts_pl_superliga.fct_senior_singles_matches` | 4,292 | 3192 kB |
+| `marts_pl_superliga.dim_matches` | 4,399 | 3120 kB |
+| `marts_pl_superliga.fct_senior_singles_games` | 15,937 | 1488 kB |
+| `marts_pl_superliga.dim_players` | 595 | 136 kB |
+| `marts_pl_superliga.dim_events` | 12 | 16 kB |
 | `marts_tleague.dim_matches` | 3,120 | 1200 kB |
 | `marts_tleague.fct_senior_singles_matches` | 2,385 | 1136 kB |
 | `marts_tleague.fct_senior_singles_games` | 8,692 | 832 kB |
@@ -226,11 +257,11 @@
 | `marts_tleague.dim_players` | 258 | 72 kB |
 | `marts_tleague.dim_events` | 6 | 16 kB |
 | `marts_ttbl.fct_scoring_updates` | 178,526 | 66 MB |
-| `marts_ttbl.fct_senior_singles_matches` | 2,404 | 1800 kB |
 | `marts_ttbl.dim_matches` | 3,082 | 1520 kB |
+| `marts_ttbl.fct_senior_singles_matches` | 2,404 | 1368 kB |
 | `marts_ttbl.fct_senior_singles_games` | 9,319 | 888 kB |
 | `marts_ttbl.fct_player_match_point_stats` | 3,708 | 592 kB |
-| `marts_ttbl.dim_players` | 196 | 136 kB |
+| `marts_ttbl.dim_players` | 195 | 136 kB |
 | `marts_ttbl.dim_events` | 10 | 16 kB |
 | `marts_ttbl_damen.dim_matches` | 3,635 | 1696 kB |
 | `marts_ttbl_damen.fct_senior_singles_matches` | 2,409 | 1288 kB |
@@ -255,13 +286,19 @@
 | `staging_ettu.stg_ettu__players` | 620 | 136 kB |
 | `staging_ettu.stg_ettu__categories` | 19 | 16 kB |
 | `staging_ettu.stg_ettu__events` | 12 | 16 kB |
+| `staging_pl_superliga.stg_pl_superliga__rubbers` | 4,399 | 2624 kB |
+| `staging_pl_superliga.stg_pl_superliga__games` | 16,243 | 2288 kB |
+| `staging_pl_superliga.stg_pl_superliga__ties` | 1,159 | 1032 kB |
+| `staging_pl_superliga.stg_pl_superliga__players` | 1,236 | 520 kB |
+| `staging_pl_superliga.stg_pl_superliga__teams` | 127 | 40 kB |
+| `staging_pl_superliga.stg_pl_superliga__leagues` | 12 | 16 kB |
 | `staging_tleague.stg_tleague__games` | 10,491 | 1192 kB |
 | `staging_tleague.stg_tleague__rubbers` | 3,120 | 752 kB |
 | `staging_tleague.stg_tleague__ties` | 784 | 264 kB |
 | `staging_tleague.stg_tleague__players` | 250 | 136 kB |
 | `staging_tleague.stg_tleague__teams` | 12 | 16 kB |
 | `staging_ttbl.stg_ttbl__sets` | 10,129 | 1696 kB |
-| `staging_ttbl.stg_ttbl__rubbers` | 3,082 | 1376 kB |
+| `staging_ttbl.stg_ttbl__rubbers` | 3,082 | 1576 kB |
 | `staging_ttbl.stg_ttbl__ties` | 721 | 1032 kB |
 | `staging_ttbl.stg_ttbl__players` | 694 | 520 kB |
 | `staging_ttbl.stg_ttbl__teams` | 194 | 136 kB |
