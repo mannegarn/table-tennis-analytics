@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import logging
 from contextlib import nullcontext
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from psycopg import sql
@@ -106,6 +107,23 @@ def test_record_runs_targets_requested_schema_safely() -> None:
     assert len(default_params) == 1
     assert len(ttbl_params) == 1
     assert ttbl_params[0][:3] == (ENDPOINT_WTT_EVENTCALENDAR, "2023", STATUS_SUCCEEDED)
+
+
+def test_record_runs_never_finishes_before_it_started() -> None:
+    """A clock that jumps back must not break ``ingest_runs_window_check``."""
+    conn = _FakeConnection()
+    now = datetime.now(tz=UTC)
+    normal = replace(_sample_run(), started_at=now - timedelta(minutes=1))
+    clock_jumped_back = replace(_sample_run(), started_at=now + timedelta(hours=1))
+
+    record_runs(conn, [normal, clock_jumped_back])  # type: ignore[arg-type]
+
+    _query, params = conn.executed[0]
+    normal_started, normal_finished = params[0][3:5]
+    jumped_started, jumped_finished = params[1][3:5]
+    assert normal_started == normal.started_at
+    assert normal_started < normal_finished < clock_jumped_back.started_at
+    assert jumped_started == jumped_finished == clock_jumped_back.started_at
 
 
 def test_safe_record_runs_noop_and_swallows_errors(

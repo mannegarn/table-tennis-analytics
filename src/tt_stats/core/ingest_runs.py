@@ -118,14 +118,16 @@ def record_runs(
     if not records:
         return
 
-    finished_at = datetime.now(tz=UTC)
+    # The system clock can jump back (WSL does), and ``ingest_runs_window_check``
+    # rejects a run that finishes before it starts. ``max`` keeps the row.
+    now = datetime.now(tz=UTC)
     params = [
         (
             record.endpoint,
             record.entity_key,
             record.status,
             record.started_at,
-            finished_at,
+            max(now, record.started_at),
             record.http_status,
             record.received_count,
             record.payload_sha256,

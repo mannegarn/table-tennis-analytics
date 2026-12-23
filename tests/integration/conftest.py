@@ -7,18 +7,25 @@ database, and cannot leave fixture rows behind for the next test to trip over.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Any
 
 import psycopg
 import pytest
+from psycopg import Connection
 
 from tests.conftest import skip_or_fail_db
 from tt_stats.core.config import Settings
-from tt_stats.core.db import get_connection
 from tt_stats.core.migrations import apply_migrations
 
 # The only tables tests write to. Truncating them removes fixture data without
 # the cost of dropping and recreating a schema.
 INGEST_TABLES = (
+    "ingest_pl_superliga.players_raw",
+    "ingest_pl_superliga.teams_raw",
+    "ingest_pl_superliga.matches_raw",
+    "ingest_pl_superliga.schedules_raw",
+    "ingest_pl_superliga.league_targets",
+    "ingest_pl_superliga.ingest_runs",
     "ingest_ettu.event_participants_raw",
     "ingest_ettu.category_matches_raw",
     "ingest_ettu.category_targets",
@@ -73,44 +80,66 @@ CORRECTIONS_TABLES = (
     "corrections.change_log",
 )
 
-TRUNCATE_SQL = (
-    "TRUNCATE "
-    f"{', '.join((*INGEST_TABLES, *ANALYTICS_TABLES, *CORRECTIONS_TABLES))} "
-    "RESTART IDENTITY CASCADE;"
+# Lists the tables that hold rows, so cleanup can leave the empty ones alone.
+# Built only from the fixed table names above, never from outside input.
+NON_EMPTY_TABLES_SQL = " UNION ALL ".join(
+    f"SELECT '{table}' AS name WHERE EXISTS (SELECT 1 FROM {table})"  # noqa: S608
+    for table in (*INGEST_TABLES, *ANALYTICS_TABLES, *CORRECTIONS_TABLES)
 )
+
+# Any fixed number works, as long as every test run uses the same one.
+TEST_RUN_LOCK_ID = 20261223
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _test_database(test_settings: Settings) -> None:
-    """Skip the suite when Postgres is down, else bring the schema up to date.
+def _test_database(test_settings: Settings) -> Iterator[Connection[Any]]:
+    """Skip the suite when Postgres is down, else lock and migrate the database.
+
+    Two runs on one test database empty each other's tables, so the second run
+    stops here. PostgreSQL drops the lock when this connection closes, even if
+    the run crashes.
 
     Applying migrations here means the test database has the same schema as the
     application database, built from the same tracked files.
     """
     try:
-        with psycopg.connect(test_settings.test_dsn):
-            pass
+        connection = psycopg.connect(test_settings.test_dsn, autocommit=True)
     except psycopg.OperationalError as error:
         skip_or_fail_db(f"PostgreSQL not available: {error}")
 
-    apply_migrations()
+    with connection:
+        lock = connection.execute(
+            "SELECT pg_try_advisory_lock(%s);", (TEST_RUN_LOCK_ID,)
+        ).fetchone()
+        if lock != (True,):
+            pytest.exit(
+                "Another test run is using the test database. "
+                "Wait for it to finish, then try again.",
+                returncode=1,
+            )
+        apply_migrations()
+        yield connection
 
 
 @pytest.fixture(autouse=True)
-def _clean_ingest_tables(
-    test_settings: Settings,
-    _test_database: None,
-) -> Iterator[None]:
-    """Fast-truncate the ingest tables around each test.
+def _clean_ingest_tables(_test_database: Connection[Any]) -> Iterator[None]:
+    """Empty the tables that hold rows, before and after each test.
 
-    ``RESTART IDENTITY`` keeps generated keys stable, and ``CASCADE`` clears
-    dependants so adding an ingest table later needs no change here.
+    ``TRUNCATE`` is slow even on an empty table, so empty ones are skipped.
+    ``RESTART IDENTITY`` restarts generated keys, and ``CASCADE`` clears
+    dependants. A skipped table keeps its key counter, so a test must not rely
+    on exact generated keys after rows were deleted or rolled back.
+
+    The session connection is reused, because opening one takes longer than the
+    check itself.
     """
-    _truncate(test_settings)
+    _truncate(_test_database)
     yield
-    _truncate(test_settings)
+    _truncate(_test_database)
 
 
-def _truncate(settings: Settings) -> None:
-    with get_connection(settings=settings, autocommit=True) as connection:
-        connection.execute(TRUNCATE_SQL)
+def _truncate(connection: Connection[Any]) -> None:
+    rows = connection.execute(NON_EMPTY_TABLES_SQL).fetchall()
+    if rows:
+        tables = ", ".join(name for (name,) in rows)
+        connection.execute(f"TRUNCATE {tables} RESTART IDENTITY CASCADE;")

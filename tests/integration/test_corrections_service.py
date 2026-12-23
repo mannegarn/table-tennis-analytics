@@ -495,13 +495,17 @@ def test_import_export_reset_guard_and_restore_full_round_trip(
     assert forced.total_restored_rows == 14
 
     # 9. Sequences were reset past MAX(id): inserting new rows never collides.
+    max_row = db_connection.execute(
+        "SELECT max(correction_id) AS max_id FROM corrections.event_sponsor;"
+    ).fetchone()
+    assert max_row is not None
     post_save = save_correction(
         db_connection,
         "event_sponsor",
         {"event_id": 9999, "table_sponsor": "Stiga"},
         snapshot_path=snap,
     )
-    assert post_save.correction_id == 3
+    assert post_save.correction_id == max_row["max_id"] + 1
 
 
 def test_import_atomicity_and_duplicate_csv_keys(

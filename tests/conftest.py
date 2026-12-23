@@ -72,6 +72,9 @@ def test_settings() -> Iterator[Settings]:
 
     monkeypatch = pytest.MonkeyPatch()
     monkeypatch.setenv("DATABASE_URL", settings.test_dsn)
+    # JIT compiles big queries before running them, which takes seconds on tiny
+    # test tables. It changes speed only, never results.
+    monkeypatch.setenv("PGOPTIONS", "-c jit=off")
     get_settings.cache_clear()
     try:
         yield Settings()  # pyright: ignore[reportCallIssue]

@@ -415,8 +415,24 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
         assert col in exported_games.columns
 
     exported_players = pl.read_parquet(tmp_path / "dim_players.parquet")
-    assert "dob" not in exported_players.columns
-    assert "age" in exported_players.columns
+    # Exact list on purpose: these files are public, so a new column (a birth date
+    # under any name) must fail here until someone has approved it.
+    assert set(exported_players.columns) == {
+        "player_sk",
+        "ittf_id",
+        "player_name",
+        "country_code",
+        "country_name",
+        "organization_code",
+        "organization_name",
+        "age",
+        "gender",
+        "hand",
+        "grip",
+        "style",
+        "head_shot",
+        "has_wtt_profile",
+    }
     assert exported_players.height == 2
 
     sr_stats = pl.read_parquet(tmp_path / SERVE_RECEIVE_FILENAME)

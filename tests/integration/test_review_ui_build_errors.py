@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from tt_stats.core.config import Settings
 from tt_stats.core.db import get_connection
 from tt_stats.health_report import DbtResultItem, DbtRunSummary
@@ -13,6 +15,8 @@ from tt_stats.review_ui.data import (
     _parse_build_fix,
     load_build_errors,
 )
+
+pytestmark = pytest.mark.integration
 
 
 def _manifest(tmp_path: Path, nodes: dict[str, dict[str, object]]) -> Path:

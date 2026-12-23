@@ -15,10 +15,13 @@ from pathlib import Path
 from typing import Any
 
 import jinja2
+import pytest
 from psycopg import Connection
 
 from tt_stats.core.config import Settings, project_root
 from tt_stats.core.db import get_connection
+
+pytestmark = pytest.mark.integration
 
 _DBT_DIR = project_root() / "dbt"
 _MACRO_FILES = (
