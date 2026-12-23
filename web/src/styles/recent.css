@@ -1,5 +1,5 @@
 /* The "Last 30 days" page (src/recent-view.ts). Panels, lists and the header
-   tiles come from player.css. The strip on the Ratings page is in home.css. */
+   tiles come from player.css. */
 
 .recent-part {
   /* Jump links stop below the sticky top bar. */

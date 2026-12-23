@@ -70,22 +70,106 @@
 
 .boards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
   align-items: start;
 }
 
-/* Only one board (Men or Women picked in the top bar): it sits in the
-   middle, no wider than a comfortable list. */
-.boards[data-show="men"] > .board-women,
-.boards[data-show="women"] > .board-men {
+/* ---------- One list at a time: two pages that slide (src/deck.ts) ---------- */
+
+/* Until the script has placed the pages. */
+@media (width < 1020px) {
+  .boards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Declared as a length, so src/deck.ts reads it in px and not as "clamp(...)". */
+@property --gap {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 6px;
+}
+
+.deck.is-deck {
+  /* Between the two lists. Smaller than --side, so the edge of the other list
+     shows and says there is more. */
+  --gap: clamp(6px, 1.6vw, 24px);
+  --side: clamp(16px, 4vw, 48px); /* The same as the side space of main. */
+  /* As wide as main. What sticks out is cut off without making a scroll box,
+     which would stop the sticky headers. */
+  margin: -6px calc(-1 * var(--side)) -40px;
+  padding: 6px var(--side) 40px;
+  overflow: hidden; /* Older browsers. */
+  overflow: clip;
+  /* Up and down is the browser's own scroll, sideways slides the lists. */
+  touch-action: pan-y pinch-zoom;
+}
+
+/* Wide screens show a good part of the other list. It fades out at the side. */
+@media (width >= 1020px) {
+  .deck.is-deck {
+    mask-image: linear-gradient(90deg, transparent, #000 100px calc(100% - 100px), transparent);
+  }
+}
+
+.has-deck {
+  overscroll-behavior-x: none;
+}
+
+.is-deck .boards {
+  position: relative;
+  display: block;
+  max-width: 860px;
+  margin-inline: auto;
+}
+
+.is-deck .board {
+  position: relative;
+  border-color: var(--line-strong);
+  animation: none;
+  transform-origin: left top; /* src/deck.ts counts on it. */
+  /* Drawn ahead, so a slide starts at once. */
+  will-change: transform, opacity;
+}
+
+/* Out of the flow, so the front list alone sets the length of the page. */
+.is-deck .board.is-back {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.board-swap {
   display: none;
 }
 
-.boards[data-show="men"],
-.boards[data-show="women"] {
-  grid-template-columns: minmax(0, 860px);
-  justify-content: center;
+/* Name over the count, and the button to the other list beside them. */
+.is-deck .board-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding-block: 12px;
+  background: linear-gradient(var(--head-glass), var(--head-glass)), var(--bg);
+}
+
+.is-deck .board-swap {
+  display: block;
+  grid-area: 1 / 2 / span 2;
+  align-self: center;
+  padding: 8px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: var(--strong);
+  white-space: nowrap;
+}
+
+.is-deck .board-swap:hover {
+  border-color: var(--accent);
 }
 
 /* ---------- Both / Men / Women in the top bar (src/main.ts) ---------- */
@@ -121,7 +205,7 @@
 
 /* Narrow screens: the toggle gets its own full-width row under the links,
    like tabs under an app bar. */
-@media (max-width: 1019px) {
+@media (max-width: 1239px) {
   .topbar-inner:has(.show-toggle) {
     flex-wrap: wrap;
     row-gap: 10px;
@@ -141,6 +225,13 @@
 
   .show-toggle .seg button {
     flex: 1;
+  }
+}
+
+/* One list fits, so there is no Both (TWO_LISTS in src/main.ts). */
+@media (width < 1020px) {
+  .show-toggle .show-both {
+    display: none;
   }
 }
 
@@ -444,7 +535,7 @@
 }
 
 /* Two boards on a small laptop or tablet: tighter rows, so names fit. */
-@media (min-width: 861px) and (max-width: 1279px) {
+@media (min-width: 1020px) and (max-width: 1279px) {
   .boards[data-show="both"] .row {
     gap: 12px;
     --row-pad: 16px;
@@ -585,90 +676,5 @@
   .boards.compact .row .avatar {
     width: 44px;
     height: 44px;
-  }
-}
-
-/* ---------- Last 30 days: a strip between the header and the boards ---------- */
-
-.recent-strip {
-  display: grid;
-  grid-template-columns: auto repeat(3, minmax(0, 1fr));
-  margin-bottom: 20px;
-  overflow: hidden;
-}
-
-.recent-strip a {
-  display: grid;
-  align-content: center;
-  min-width: 0;
-  padding: 12px 18px;
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.recent-strip a + a {
-  border-left: 1px solid var(--row-line);
-}
-
-.recent-strip a:hover {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-}
-
-.recent-strip a:focus-visible {
-  outline-offset: -3px;
-}
-
-.recent-strip strong {
-  font-weight: var(--strong);
-}
-
-.strip-head {
-  padding-left: var(--pad);
-}
-
-.strip-head span {
-  color: var(--focus);
-  font-size: 14px;
-}
-
-.strip-label,
-.strip-detail {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-@media (max-width: 899px) {
-  .recent-strip {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .recent-strip a {
-    padding: 8px var(--pad);
-  }
-
-  /* Label and detail share a line, so the boards stay close. */
-  .strip-tile {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0 12px;
-  }
-
-  .strip-tile strong {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
-
-  .strip-detail {
-    text-align: right;
-  }
-
-  .recent-strip a + a {
-    border-top: 1px solid var(--row-line);
-    border-left: 0;
-  }
-
-  .recent-strip .strip-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
   }
 }

@@ -1,14 +1,11 @@
 // The last 30 days: singles titles, biggest rating rises and biggest upsets.
 //
-// All of it comes from recent.json (app/lib/recent.py). The Ratings page shows
-// a short version as a strip under its header: recentStrip() below.
+// All of it comes from recent.json (app/lib/recent.py).
 
 import { h2hUrl, playerUrl } from "./data";
 import { el } from "./dom";
 import { avatar, flag, formatDate, formatRatingWhole } from "./player-ui";
 import type { Gender, RecentData, RecentPlayer, RecentRise, RecentTitle, RecentUpset } from "./types";
-
-export const RECENT_URL = `${import.meta.env.BASE_URL}recent.html`;
 
 const GENDERS: { key: Gender; label: string }[] = [
   { key: "men", label: "Men" },
@@ -20,45 +17,6 @@ const wholePercent = (chance: number): string => `${Math.round(chance * 100)}%`;
 export const rise = (r: Pick<RecentRise, "before" | "after">): string => `+${Math.round(r.after) - Math.round(r.before)}`;
 // \u2060 is an invisible joiner: it keeps "3–1" on one line.
 const beat = (score: string | null): string => (score ? ` ${score.replace("-", "\u2060–\u2060")}` : "");
-
-// ---------- Strip on the Ratings page ----------
-
-/** The top item of each list. Each tile opens its part of the page. */
-export function recentStrip(data: RecentData): HTMLElement {
-  const tile = (part: string, label: string, main: string, detail: string): HTMLElement =>
-    el("a", { className: "strip-tile", attrs: { href: `${RECENT_URL}#${part}` } }, [
-      el("span", { className: "strip-label", text: label }),
-      el("strong", { text: main }),
-      el("span", { className: "strip-detail", text: detail }),
-    ]);
-  const title = data.titles[0];
-  const winners = title ? [title.men, title.women].flatMap((t) => (t ? [t.winner.name] : [])) : [];
-  const topRise = [...data.men.rises, ...data.women.rises].sort((a, b) => b.rise - a.rise)[0];
-  const topUpset = [...data.men.upsets, ...data.women.upsets].sort((a, b) => a.chance - b.chance)[0];
-  return el("nav", { className: "recent-strip panel", attrs: { "aria-label": `Last ${data.days} days` } }, [
-    el("a", { className: "strip-head", attrs: { href: RECENT_URL } }, [
-      el("strong", { text: `Last ${data.days} days` }),
-      el("span", { text: "See all ›" }),
-    ]),
-    title ? tile("titles", "Latest titles", winners.join(", "), title.event) : null,
-    topRise
-      ? tile(
-          "rises",
-          "Biggest rise",
-          `${topRise.player.name} ${rise(topRise)}`,
-          `From ${formatRatingWhole(topRise.before)} to ${formatRatingWhole(topRise.after)}`,
-        )
-      : null,
-    topUpset
-      ? tile(
-          "upsets",
-          "Biggest upset",
-          `${topUpset.winner.name} beat ${topUpset.loser.name}`,
-          `Had a ${wholePercent(topUpset.chance)} chance to win`,
-        )
-      : null,
-  ]);
-}
 
 // ---------- The page ----------
 

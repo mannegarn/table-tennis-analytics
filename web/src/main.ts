@@ -1,4 +1,5 @@
-// Home page: men's and women's Glicko-2 ratings side by side.
+// Home page: men's and women's Glicko-2 ratings, side by side or, with room for
+// one list, as two pages that slide (deck.ts).
 
 import "./styles/base.css";
 import "./styles/home.css";
@@ -17,7 +18,8 @@ import {
   type SortDir,
   type SortKey,
 } from "./board-view";
-import { loadLeaderboard, loadRecent, playerUrl } from "./data";
+import { loadLeaderboard, playerUrl } from "./data";
+import { createDeck } from "./deck";
 import { el } from "./dom";
 import { createFilterSheet, filterOptions } from "./filter-sheet";
 import { createPlayerPopup, type PopupPlayer } from "./player-popup";
@@ -28,8 +30,7 @@ import { savedPlace } from "./place";
 import { avatar, flag, formatDate, formatRatingWhole, keepPlaceholdersInTheme, styleBadge } from "./player-ui";
 import { errorNotice, loadingMessage, mountShell } from "./shell";
 import { slidingPill } from "./sliding-pill";
-import { recentStrip } from "./recent-view";
-import type { Gender, GenderBoard, LeaderboardData, RecentData } from "./types";
+import type { Gender, GenderBoard, LeaderboardData } from "./types";
 
 const LIMITS: Limit[] = [10, 20, 50, 100, "all"];
 const CHUNK_SIZE = 50; // Rows added per scroll step when showing "All".
@@ -211,20 +212,28 @@ interface Board {
   list: HTMLOListElement;
   count: HTMLElement;
   stopScrolling: () => void;
+  /** Slides to the other list. Only seen when one list shows at a time. */
+  swap: HTMLButtonElement;
 }
 
 function createBoard(gender: Gender, data: GenderBoard): { section: HTMLElement; board: Board } {
   const list = el("ol", { className: "rows" });
   const count = el("span", { className: "count", attrs: { "aria-live": "polite" } });
   const title = gender === "men" ? "Men" : "Women";
+  const swap = el("button", {
+    className: "board-swap",
+    text: gender === "men" ? "Women ›" : "‹ Men",
+    attrs: { type: "button", "aria-label": gender === "men" ? "Show women" : "Show men" },
+  });
   const section = el("section", { className: `board panel board-${gender}`, attrs: { "aria-label": title } }, [
     el("header", { className: "board-head" }, [
       el("h2", { text: title }),
       count,
+      swap,
     ]),
     list,
   ]);
-  return { section, board: { gender, data, list, count, stopScrolling: () => {} } };
+  return { section, board: { gender, data, list, count, swap, stopScrolling: () => {} } };
 }
 
 /** Draw one board, with at least firstChunk rows; returns how many players pass the filters. */
@@ -336,37 +345,81 @@ const SHOWS: { key: BoardShow; label: string }[] = [
 
 /** Scrolled down into a list: go back to the top of the boards. */
 function backToBoardsTop(boards: HTMLElement, behavior: ScrollBehavior): void {
-  const barHeight = document.querySelector(".topbar")?.getBoundingClientRect().height ?? 0;
+  const barHeight = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar-h")) || 0;
   const boardsTop = boards.getBoundingClientRect().top + window.scrollY - barHeight - 12;
   if (window.scrollY > boardsTop) window.scrollTo({ top: boardsTop, behavior });
 }
 
+/** From this width the two lists fit side by side (the same number in home.css). */
+const TWO_LISTS = "(min-width: 1020px)";
+
 /**
- * Both / Men / Women, in the top bar so it is always in reach. Picking one
- * board hides the other and jumps back to the top of the list.
+ * Both / Men / Women, in the top bar so it is always in reach. With one list
+ * at a time the two slide like tabs in an app, at the same place on the page.
+ * Narrow screens have no room for Both: they start with the men.
  */
-function showControl(boards: HTMLElement, onChange: () => void): HTMLElement {
-  const apply = (): void => {
-    boards.dataset.show = state.show;
-  };
+function showControl(
+  deckBox: HTMLElement,
+  boardsBox: HTMLElement,
+  [men, women]: readonly [ReturnType<typeof createBoard>, ReturnType<typeof createBoard>],
+  onChange: () => void,
+): HTMLElement {
+  const wide = matchMedia(TWO_LISTS);
+  const onScreen = (): BoardShow => (state.show === "both" && !wide.matches ? "men" : state.show);
+
   const buttons = SHOWS.map(({ key, label }) => {
-    const button = el("button", {
-      text: label,
-      attrs: { type: "button", "aria-pressed": String(key === state.show) },
-    });
-    button.addEventListener("click", () => {
-      if (state.show === key) return;
-      state.show = key;
-      for (const b of buttons) b.setAttribute("aria-pressed", String(b === button));
-      apply();
-      backToBoardsTop(boards, "smooth");
-      onChange();
-    });
-    return button;
+    const button = el("button", { className: `show-${key}`, text: label, attrs: { type: "button" } });
+    button.addEventListener("click", () => pick(key));
+    return { key, button };
   });
-  apply();
-  const group = el("div", { className: "seg", attrs: { role: "group", "aria-label": "Which list" } }, buttons);
-  slidingPill(group);
+  const press = (): void => {
+    const now = onScreen();
+    boardsBox.dataset.show = now;
+    for (const { key, button } of buttons) button.setAttribute("aria-pressed", String(key === now));
+  };
+
+  const deck = createDeck(deckBox, boardsBox, [men.section, women.section], {
+    // Runs for every slide, also after a swipe.
+    onChange: (front) => {
+      state.show = front === 0 ? "men" : "women";
+      press();
+      onChange();
+    },
+    // The red pill in the top bar moves along with the finger.
+    onDrag: (part) => {
+      const [from, to] = ["men", "women"].map((key) => buttons.find((b) => b.key === key)?.button);
+      if (from && to) movePill(from, to, part);
+    },
+  });
+  const layOut = (): void => {
+    press();
+    const now = onScreen();
+    deck.setOn(now !== "both", now === "women" ? 1 : 0);
+  };
+
+  function pick(show: BoardShow): void {
+    const before = onScreen();
+    if (show === before) return;
+    if (show !== "both" && before !== "both") {
+      deck.show(show === "women" ? 1 : 0);
+      return;
+    }
+    state.show = show;
+    layOut();
+    onChange();
+  }
+
+  men.board.swap.addEventListener("click", () => pick("women"));
+  women.board.swap.addEventListener("click", () => pick("men"));
+  wide.addEventListener("change", layOut);
+
+  const group = el(
+    "div",
+    { className: "seg", attrs: { role: "group", "aria-label": "Which list" } },
+    buttons.map(({ button }) => button),
+  );
+  const movePill = slidingPill(group);
+  layOut();
   return el("div", { className: "show-toggle" }, [group]);
 }
 
@@ -456,7 +509,25 @@ function saveViewInUrl(): void {
   history.replaceState(history.state, "", query ? `?${query}` : location.pathname);
 }
 
-function renderPage(app: HTMLElement, bar: HTMLElement, data: LeaderboardData, recent: RecentData | null): void {
+// A new address makes Chrome go through every link on the page again: 120ms with
+// 900 rows. So a slide saves it once the lists are at rest.
+const AFTER_SLIDE_MS = 800;
+let urlTimer = 0;
+
+function saveViewAfterSlide(): void {
+  window.clearTimeout(urlTimer);
+  urlTimer = window.setTimeout(saveViewNow, AFTER_SLIDE_MS);
+}
+
+/** Save a view that is still waiting. */
+function saveViewNow(): void {
+  if (urlTimer === 0) return;
+  window.clearTimeout(urlTimer);
+  urlTimer = 0;
+  saveViewInUrl();
+}
+
+function renderPage(app: HTMLElement, bar: HTMLElement, data: LeaderboardData): void {
   const men = createBoard("men", data.men);
   const women = createBoard("women", data.women);
   const boards = [men.board, women.board];
@@ -480,8 +551,14 @@ function renderPage(app: HTMLElement, bar: HTMLElement, data: LeaderboardData, r
   );
   const filters = filterButton((button) => sheet.toggle(button));
   const popup = createPlayerPopup(data.trend_days);
-  openPlayer = popup.open;
+  openPlayer = (entry, origin) => {
+    saveViewNow(); // The pop-up adds its own step to the history.
+    popup.open(entry, origin);
+  };
+  // Capture: before place.ts saves the scroll under this address.
+  window.addEventListener("pagehide", saveViewNow, { capture: true });
   const boardsBox = el("div", { className: "boards" }, [men.section, women.section]);
+  const deckBox = el("div", { className: "deck" }, [boardsBox]);
   const lead = el("p", { className: "lead" });
 
   // Back on this page: as many rows as before, so the old place is there again.
@@ -505,7 +582,7 @@ function renderPage(app: HTMLElement, bar: HTMLElement, data: LeaderboardData, r
   }
 
   // Both / Men / Women goes in the top bar, just before the theme switch.
-  bar.insertBefore(showControl(boardsBox, saveViewInUrl), bar.lastElementChild);
+  bar.insertBefore(showControl(deckBox, boardsBox, [men, women], saveViewAfterSlide), bar.lastElementChild);
 
   app.replaceChildren(
     // The table-hero wrapper draws the header as a table (tt-theme.css part 3).
@@ -521,8 +598,7 @@ function renderPage(app: HTMLElement, bar: HTMLElement, data: LeaderboardData, r
         ]),
       ]),
     ]),
-    ...(recent ? [recentStrip(recent)] : []),
-    boardsBox,
+    deckBox,
   );
   redraw();
   keepPlaceholdersInTheme(app);
@@ -537,10 +613,7 @@ function start(): void {
     if (!app) return;
     app.replaceChildren(loadingMessage("Loading ratings…"));
     try {
-      // Both at once, so the strip never pushes the boards down later. The
-      // page also works without it.
-      const [data, recent] = await Promise.all([loadLeaderboard(), loadRecent().catch(() => null)]);
-      renderPage(app, bar, data, recent);
+      renderPage(app, bar, await loadLeaderboard());
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       app.replaceChildren(errorNotice(message, () => void load()));

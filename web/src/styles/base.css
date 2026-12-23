@@ -677,6 +677,11 @@ main {
     height 0.24s var(--ease-out);
 }
 
+/* The finger moves it (src/deck.ts), so it must not lag behind. */
+.seg.is-dragged::before {
+  transition: none;
+}
+
 .seg.has-pill button[aria-pressed="true"] {
   background: none;
   box-shadow: none;
@@ -826,16 +831,12 @@ main {
   transform: rotate(180deg);
 }
 
-/* Room for four links: the name goes, the orange ball stays. The footer
+/* Room for five links: the name goes, the orange ball stays. The footer
    has the GitHub link too. */
-@media (max-width: 739px) {
+@media (640px < width < 900px) {
   .brand span,
   .brand-link {
     display: none;
-  }
-
-  .pages {
-    gap: 8px;
   }
 
   .topnav a {
@@ -843,7 +844,60 @@ main {
   }
 }
 
-@media (max-width: 580px) {
+/* Phones: the name and the light switch on one row, the links on the next.
+   The first row scrolls away, so the bar takes no more room than before. */
+@media (max-width: 640px) {
+  .topbar {
+    --name-row: 48px;
+    top: calc(-1 * var(--name-row));
+  }
+
+  .topbar-inner,
+  .topbar-inner:has(.show-toggle) {
+    flex-wrap: wrap;
+    gap: 0;
+    height: auto;
+    padding-block: 0 8px;
+  }
+
+  .brand-box {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: var(--name-row);
+    margin-right: auto;
+  }
+
+  .brand-link {
+    margin: 0;
+  }
+
+  .pages {
+    order: 3;
+    flex: 1 0 100%;
+    gap: 8px;
+    margin: 6px 0 0;
+  }
+
+  .topnav:not(.topnav-about) {
+    flex: 1;
+    justify-content: space-between;
+  }
+
+  .topnav a {
+    padding-inline: 12px;
+  }
+
+  .show-toggle {
+    margin-top: 8px;
+  }
+}
+
+@media (max-width: 520px) {
+  :root {
+    --pad: 16px;
+  }
+
   .nav-long {
     display: none;
   }
@@ -851,42 +905,28 @@ main {
   .nav-short {
     display: inline;
   }
-}
-
-/* Narrow screens: tighten the top bar so the theme switch stays visible. */
-@media (max-width: 520px) {
-  :root {
-    --pad: 16px;
-  }
-
-  .topbar-inner {
-    gap: 10px;
-  }
-
-  .brand {
-    font-size: 17px;
-    gap: 8px;
-  }
 
   .topnav a {
-    padding: 5px 9px;
+    padding-inline: 9px;
     font-size: 14px;
   }
 }
 
 @media (max-width: 400px) {
-  /* Ball, four links and the light switch share one line, down to 360px. */
-  .topbar-inner {
-    gap: 8px;
-  }
-
   .pages {
     gap: 6px;
   }
 
   .topnav a {
-    padding-inline: 6px;
+    padding-inline: 7px;
     font-size: 13px;
+  }
+}
+
+/* The smallest phones. The footer has the GitHub link too. */
+@media (max-width: 340px) {
+  .brand-link {
+    display: none;
   }
 }
 

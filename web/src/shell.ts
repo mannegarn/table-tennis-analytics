@@ -3,8 +3,6 @@ import { registerImageCache } from "./image-cache";
 import { keepPlace } from "./place";
 import { currentTheme, followTheme, onThemeChange, setTheme, type Theme } from "./theme";
 
-// "recent" has no link in the bar: phones have no room for one. The strip on
-// the Ratings page leads there.
 type PageId = "ratings" | "h2h" | "players" | "about" | "recent";
 
 interface PageLink {
@@ -20,6 +18,7 @@ const PAGES: PageLink[] = [
   { id: "ratings", label: "Ratings", href: `${import.meta.env.BASE_URL}` },
   { id: "h2h", label: "Head to head", short: "H2H", href: `${import.meta.env.BASE_URL}h2h.html` },
   { id: "players", label: "Players", href: `${import.meta.env.BASE_URL}player.html` },
+  { id: "recent", label: "Last 30 days", short: "30 days", href: `${import.meta.env.BASE_URL}recent.html` },
 ];
 const ABOUT: PageLink = { id: "about", label: "About", href: `${import.meta.env.BASE_URL}about.html` };
 
@@ -27,7 +26,7 @@ const GITHUB_URL = "https://github.com/mannegarn/table-tennis-analytics";
 const STREAMLIT_URL = "https://pingpongstats.streamlit.app/";
 
 // Links that open another page of this site in the same tab.
-const PAGE_LINKS = ".topnav a:not([aria-current]), .brand, .top-player, .matchup, .rival-list a, .pl-links a, .pl-matches a, .pop-link, .recent-strip a, .recent-link";
+const PAGE_LINKS = ".topnav a:not([aria-current]), .brand, .top-player, .matchup, .rival-list a, .pl-links a, .pl-matches a, .pop-link, .recent-link";
 
 // Fixed icons (no data in them), so innerHTML is safe here.
 const SUN_SVG =
@@ -155,9 +154,10 @@ export function mountShell(active: PageId): HTMLElement {
   document.body.prepend(header);
   document.body.append(footer());
   // The bar can grow (a page control may wrap to a second row on a phone).
-  // --bar-h tells sticky parts of the page where the bar ends.
+  // --bar-h tells sticky parts of the page where the bar ends. On phones the row
+  // with the name scrolls away (a negative top in base.css), so it does not count.
   new ResizeObserver(() => {
-    document.documentElement.style.setProperty("--bar-h", `${header.offsetHeight}px`);
+    document.documentElement.style.setProperty("--bar-h", `${header.offsetHeight + Math.min(0, Number.parseFloat(getComputedStyle(header).top) || 0)}px`);
   }).observe(header);
   return inner;
 }
