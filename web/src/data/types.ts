@@ -43,3 +43,7 @@ export type RecordsData = z.infer<typeof schema.recordsSchema>;
 
 export type GuessMatch = z.infer<typeof schema.guessMatchSchema>;
 export type GuessData = z.infer<typeof schema.guessSchema>;
+
+export type BestRow = z.infer<typeof schema.bestRowSchema>;
+export type BestList = z.infer<typeof schema.bestListSchema>;
+export type BestData = z.infer<typeof schema.bestSchema>;

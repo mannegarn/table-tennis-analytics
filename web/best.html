@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <!-- shared head -->
+    <title>PingPongStats · Best against</title>
+    <meta name="description" content="Which table tennis players win most often against left-handers, penholders, defenders and Chinese players, and in finals, deciding sets and at deuce." />
+    <!-- Open the connections to the photo and flag servers early, while the page loads. -->
+    <link rel="preconnect" href="https://wttsimfiles.blob.core.windows.net" crossorigin />
+    <link rel="preconnect" href="https://flagcdn.com" crossorigin />
+    <!-- Fetch the data at the same time as the code, not after it. -->
+    <link rel="preload" href="/data/best.json" as="fetch" crossorigin />
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/pages/best/main.ts"></script>
+  </body>
+</html>

@@ -355,3 +355,53 @@ export const guessSchema = z.strictObject({
   /** Oldest first. */
   matches: z.array(guessMatchSchema),
 });
+
+// ---------- best.json ----------
+
+export const bestRowSchema = z.strictObject({
+  player: playerSk,
+  /** Matches, or sets for deuce. */
+  played: count,
+  won: count,
+  rate: percent,
+  /** To compare with: against right-handers and so on. In finals, deciding sets and at deuce
+      the expected one: the average for players with the same win chances before these matches. */
+  other_rate: percent,
+});
+
+const bestPlayersSchema = z.strictObject({
+  /** How many players have enough matches. Only the first ten are in rows. */
+  qualified: count,
+  /** Highest win rate first. */
+  rows: z.array(bestRowSchema),
+});
+
+export const bestListSchema = z.strictObject({
+  /** Fewest matches, or sets for deuce, for a place on the list. */
+  minimum: count,
+  men: bestPlayersSchema,
+  women: bestPlayersSchema,
+});
+
+export const bestSchema = z.strictObject({
+  /** The first rated match. */
+  from: isoDate,
+  /** Everyone listed had a match in this many days. */
+  active_days: count,
+  /** Everyone on a list, by player_sk. */
+  players: z.record(playerSk, recentPlayerSchema),
+  lists: z.strictObject({
+    left_handers: bestListSchema,
+    penholders: bestListSchema,
+    /** Playing style "Defender". */
+    choppers: bestListSchema,
+    /** Without the Chinese players themselves. */
+    chinese: bestListSchema,
+    finals: bestListSchema,
+    deciders: bestListSchema,
+    /** Sets that reached 10-10. */
+    deuce: bestListSchema,
+  }),
+  /** Biggest gap between the win rates against left-handers and right-handers first. */
+  left_hander_gaps: z.strictObject({ men: z.array(bestRowSchema), women: z.array(bestRowSchema) }),
+});

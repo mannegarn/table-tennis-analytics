@@ -1,0 +1,196 @@
+/* The "Best against" page (src/pages/best/). Panels and lines come from
+   src/components/info-panel.css and fact-rows.css. */
+
+/* ---------- The choices in the header ---------- */
+
+.best-page .controls {
+  display: grid;
+  gap: 14px;
+}
+
+.best-choice {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.best-choice > span {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+}
+
+/* The chosen list is in the other group: no red rubber here. */
+.best-page .seg:not(:has([aria-pressed="true"]))::before {
+  opacity: 0;
+}
+
+.best-page .best-genders {
+  display: none;
+}
+
+/* Slim enough for four choices on one line. */
+.best-choice .seg button {
+  padding-inline: 10px;
+}
+
+/* Not bolder: the wider letters would push the buttons after it aside. */
+.best-choice .seg button[aria-pressed="true"] {
+  font-weight: 400;
+}
+
+/* ---------- Lists: place, photo, words, win rate, with a bar below ---------- */
+
+.best-list {
+  counter-reset: place;
+}
+
+.best-list .fact-row {
+  grid-template-columns: 20px 44px minmax(0, 1fr) auto;
+}
+
+.best-list .fact-row::before {
+  content: counter(place);
+  counter-increment: place;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.rate-bar {
+  position: relative;
+  grid-column: 3 / -1;
+  height: 4px;
+  margin: 7px 0 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.rate-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.rate-bar b {
+  position: absolute;
+  top: -4px;
+  width: 2px;
+  height: 12px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink);
+}
+
+/* ---------- One list at a time (the same width as .info-pair) ---------- */
+
+@media (max-width: 860px) {
+  .best-page .best-genders {
+    display: inline-flex;
+  }
+
+  /* Title and switch on one line. */
+  .best-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 12px;
+  }
+
+  .best-top h2 {
+    margin: 0;
+  }
+
+  .best-top > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+
+  .best-top .info-pair {
+    margin-top: 10px;
+  }
+
+  .best-page[data-show="men"] .best-women,
+  .best-page[data-show="women"] .best-men {
+    display: none;
+  }
+}
+
+/* ---------- Phones: buttons in even columns, high enough for a thumb ---------- */
+
+@media (max-width: 520px) {
+  .best-page .controls {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  /* Every title fits on one line, so another choice does not move the buttons. */
+  .best-page .table-hero h1 {
+    font-size: 20px;
+  }
+
+  .best-choice {
+    justify-items: stretch;
+  }
+
+  .best-choice .seg {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .best-choice:nth-child(2) .seg {
+    grid-template-columns: auto auto auto;
+  }
+
+  .best-page .seg button {
+    min-height: 44px;
+    padding-inline: 6px;
+  }
+
+  .best-page .best-genders button {
+    padding-inline: 12px;
+  }
+
+  .best-list .fact-row {
+    grid-template-columns: 16px 44px minmax(0, 1fr) auto;
+    column-gap: 10px;
+  }
+}
+
+/* Narrow phones: titles, buttons and most names stay on one line. */
+@media (max-width: 400px) {
+  .best-top h2 {
+    font-size: 18px;
+  }
+
+  .best-choice .seg button {
+    padding-inline: 4px;
+    font-size: 14px;
+  }
+
+  .best-page .best-genders button {
+    padding-inline: 10px;
+  }
+
+  .best-list .fact-row {
+    grid-template-columns: 15px 36px minmax(0, 1fr) auto;
+    column-gap: 8px;
+  }
+
+  .best-list .avatar {
+    width: 36px;
+    height: 36px;
+  }
+
+  .best-list .fact-line {
+    font-size: 14px;
+  }
+
+  .best-list small {
+    letter-spacing: 0;
+  }
+
+  .best-list strong {
+    font-size: 16px;
+  }
+}

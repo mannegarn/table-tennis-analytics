@@ -4,6 +4,7 @@
 
 import type {
   AboutData,
+  BestData,
   GuessData,
   HistoryFile,
   LeaderboardData,
@@ -87,6 +88,11 @@ export function loadRecords(): Promise<RecordsData> {
 /** Real matches for the game "Guess the winner". */
 export function loadGuess(): Promise<GuessData> {
   return fetchJson<GuessData>(dataUrl("guess.json"), "Could not load the game right now. Please try again.");
+}
+
+/** The best win rates against left-handers, in finals and so on. */
+export function loadBest(): Promise<BestData> {
+  return fetchJson<BestData>(dataUrl("best.json"), "Could not load the lists right now. Please try again.");
 }
 
 const historyKey = (playerSk: string, version: string | null): string => `${version ?? ""}:${playerSk}`;

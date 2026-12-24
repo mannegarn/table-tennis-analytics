@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 import {
   aboutSchema,
+  bestSchema,
   guessSchema,
   historySchema,
   leaderboardSchema,
@@ -91,6 +92,28 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
       expect(players[a]?.player_sk).toBe(a);
       expect(players[b]?.player_sk).toBe(b);
       expect(Math.round(chance_a * 100)).not.toBe(50);
+    }
+  });
+
+  it("best.json has ordered lists, each with enough matches and a player for every row", () => {
+    const { players, lists, left_hander_gaps } = read("best.json", bestSchema);
+    for (const gender of ["men", "women"] as const) {
+      for (const list of Object.values(lists)) {
+        const { qualified, rows } = list[gender];
+        expect(rows.length).toBe(Math.min(qualified, 10));
+        const rates = rows.map((row) => row.rate);
+        expect(rates).toEqual([...rates].sort((a, b) => b - a));
+        for (const row of rows) {
+          expect(row.played).toBeGreaterThanOrEqual(list.minimum);
+          expect(row.rate).toBeCloseTo((100 * row.won) / row.played, 0);
+          expect(players[row.player]?.player_sk).toBe(row.player);
+        }
+      }
+      expect(left_hander_gaps[gender].length).toBeGreaterThan(0);
+      for (const { player, rate, other_rate } of left_hander_gaps[gender]) {
+        expect(rate).toBeGreaterThan(other_rate);
+        expect(players[player]?.player_sk).toBe(player);
+      }
     }
   });
 
