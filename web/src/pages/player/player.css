@@ -84,6 +84,18 @@
 
 /* ---------- Win rates ---------- */
 
+.streak-line {
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--row-line);
+  color: var(--soft);
+}
+
+.streak-line b {
+  color: var(--ink);
+  font-weight: var(--strong);
+}
+
 .rate-list {
   margin: 0;
   padding: 0;

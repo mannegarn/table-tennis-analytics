@@ -13,6 +13,34 @@ export const MIN_MEETINGS = 3;
     takes about 20 to 30 matches to get below it. */
 export const MAX_UPSET_RD = 100;
 
+/** Shorter winning streaks are not worth a line. */
+const MIN_STREAK = 5;
+
+/** Matches won in a row. */
+export interface Streak {
+  wins: number;
+  from: string;
+  to: string;
+  /** Opponent of the first match after it that was not won. Null while it still runs. */
+  endedBy: string | null;
+}
+
+/** The longest one, or the first of them if there are more. The Records page counts the same
+    way (winning_streaks in app/lib/records.py), and a browser test compares the two. */
+export function longestStreak(points: HistoryPoint[]): Streak | null {
+  let best: Streak | null = null;
+  let from = 0;
+  for (let i = 0; i <= points.length; i++) {
+    if (points[i]?.result === "W") continue;
+    const [first, last] = [points[from], points[i - 1]];
+    if (first?.date && last?.date && i - from > (best?.wins ?? MIN_STREAK - 1)) {
+      best = { wins: i - from, from: first.date, to: last.date, endedBy: points[i]?.opponent ?? null };
+    }
+    from = i + 1;
+  }
+  return best;
+}
+
 export interface RateRow {
   label: string;
   wins: number;

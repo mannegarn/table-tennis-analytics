@@ -3,8 +3,8 @@
 import { infoHint, infoPair, infoPanel } from "@/components/info-panel";
 import type { HistoryPoint } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatPercent } from "@/lib/format";
-import { byLeague, byRound, byTeam, played, type RateRow } from "./player-record";
+import { formatDates, formatPercent } from "@/lib/format";
+import { byLeague, byRound, byTeam, longestStreak, played, type RateRow } from "./player-record";
 
 function rateList(rows: RateRow[]): HTMLElement {
   return el(
@@ -30,6 +30,18 @@ function rateList(rows: RateRow[]): HTMLElement {
   );
 }
 
+/** "Longest winning streak: 22 matches, 12 Sept – 20 Oct 2023. Ended by Felix LEBRUN." */
+function streakLine(points: HistoryPoint[]): HTMLElement | null {
+  const streak = longestStreak(points);
+  if (!streak) return null;
+  const { wins, from, to, endedBy } = streak;
+  return el("p", { className: "streak-line" }, [
+    el("span", { text: "Longest winning streak: " }),
+    el("b", { text: `${wins} matches` }),
+    el("span", { text: `, ${formatDates(from, to)}. ${endedBy ? `Ended by ${endedBy}.` : "Not ended yet."}` }),
+  ]);
+}
+
 /** Only this player's own singles matches. */
 export function singlesRates(points: HistoryPoint[]): HTMLElement | null {
   const leagues = byLeague(points);
@@ -45,6 +57,7 @@ export function singlesRates(points: HistoryPoint[]): HTMLElement | null {
         ? el("div", {}, [el("h3", { text: inTeams ? "By round, without team events" : "By round" }), rateList(rounds)])
         : null,
     ]),
+    streakLine(points),
   ]);
 }
 

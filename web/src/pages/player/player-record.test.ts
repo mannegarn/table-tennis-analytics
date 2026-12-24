@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryPoint } from "@/data/types";
-import { byLeague, byRound, byTeam, highlights, opponents, recordChance, topOpponents } from "./player-record";
+import {
+  byLeague,
+  byRound,
+  byTeam,
+  highlights,
+  longestStreak,
+  opponents,
+  recordChance,
+  topOpponents,
+} from "./player-record";
 
 function point(changes: Partial<HistoryPoint>): HistoryPoint {
   return {
@@ -27,6 +36,22 @@ function point(changes: Partial<HistoryPoint>): HistoryPoint {
 function series(sk: string, results: string, chance: number): HistoryPoint[] {
   return [...results].map((r) => point({ opponent_sk: sk, result: r as HistoryPoint["result"], expected_win: chance }));
 }
+
+describe("longestStreak", () => {
+  it("takes the first of the longest, and names who ended it", () => {
+    const list = series("a", "WWWWWWLWWWWWWNW", 0.5).map((p, i) => ({ ...p, opponent: `Player ${i}` }));
+    expect(longestStreak(list)).toMatchObject({ wins: 6, endedBy: "Player 6" });
+  });
+
+  it("has nobody to name while it still runs", () => {
+    expect(longestStreak(series("a", "LWWWWW", 0.5))).toMatchObject({ wins: 5, endedBy: null });
+  });
+
+  it("leaves out a short one", () => {
+    expect(longestStreak(series("a", "WWWWLWWWW", 0.5))).toBeNull();
+    expect(longestStreak([])).toBeNull();
+  });
+});
 
 describe("byLeague", () => {
   it("puts men's and women's Bundesliga in one row, most matches first", () => {

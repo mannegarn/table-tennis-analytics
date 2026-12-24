@@ -32,6 +32,14 @@ test("Records: the number one of now is the one on the Ratings page", async ({ p
   await expect(page.locator("#number-one a").filter({ hasText: first.name })).toContainText(/since/i);
 });
 
+test("Records: a winning streak is the same on the page of the player", async ({ page }) => {
+  await page.goto("records");
+  const streak = page.locator("#streaks a").first();
+  const wins = await streak.locator("strong").textContent();
+  await streak.click();
+  await expect(page.locator(".streak-line b")).toHaveText(`${Number.parseInt(wins ?? "", 10)} matches`);
+});
+
 test("Last 30 days: an upset opens the two players side by side", async ({ page }) => {
   await page.goto("recent");
   await page.locator("#upsets a").first().click();
