@@ -1,7 +1,7 @@
-"""Read-only API smoke test for all six PingPongStats upstream sources.
+"""Read-only API smoke test for all seven PingPongStats upstream sources.
 
 Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
-``.env`` file. Makes 3 polite read-only requests per source (18 total):
+``.env`` file. Makes 3 polite read-only requests per source (21 total):
 
 * WTT: calendar (current year), match entries, and TTU Connect player details.
 * TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
@@ -12,6 +12,8 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
 * ETTU: Stupa OTT ``get_events``, ``get_events_categories``, and ``matches``.
 * PL Superliga: ``pzts.pl`` league index HTML, league schedule HTML, and match
   protocol HTML.
+* MLTT: ``web.mltt.com`` ``/api/seasons``, ``/api/schedules/{id}/matches``, and
+  ``/api/results``.
 
 Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
 and exits non-zero if any check fails.
@@ -41,6 +43,8 @@ from tt_stats.core.clients.ettu_api import (
 )
 from tt_stats.core.clients.ettu_routes import ETTU_EVENTS_URL
 from tt_stats.core.clients.http import ApiError, ApiResponse
+from tt_stats.core.clients.mltt_api import MlttClient, parse_mltt_season_number
+from tt_stats.core.clients.mltt_routes import MLTT_SEASONS_URL, validate_mltt_uuid
 from tt_stats.core.clients.pl_superliga_api import PlSuperligaClient
 from tt_stats.core.clients.pl_superliga_routes import PL_SUPERLIGA_INDEX_URL
 from tt_stats.core.clients.tleague_api import TleagueClient, parse_tleague_seasons
@@ -68,6 +72,7 @@ _WTT_MATCH_ENTRIES_HOST = urlparse(WTT_MATCH_ENTRIES_URL).hostname or "wtt-livee
 _WTT_PLAYER_HOST = urlparse(WTT_PLAYER_DETAILS_URL).hostname or "wtt-ttu-connect"
 _ETTU_HOST = urlparse(ETTU_EVENTS_URL).hostname or "api-eu.stupaevents.com"
 _PL_SUPERLIGA_HOST = urlparse(PL_SUPERLIGA_INDEX_URL).hostname or "www.pzts.pl"
+_MLTT_HOST = urlparse(MLTT_SEASONS_URL).hostname or "web.mltt.com"
 
 # Verified fallback IDs used only if dynamic extraction from an earlier step
 # fails or yields no usable ID.
@@ -90,6 +95,15 @@ FALLBACK_ETTU_CATEGORY_ID = 295  # Men's Singles in event 70
 
 FALLBACK_PL_SUPERLIGA_LEAGUE_ID = 73  # 2025-2026 LOTTO Superliga Men
 FALLBACK_PL_SUPERLIGA_MATCH_ID = 7331  # Verified played 2025-2026 tie
+
+FALLBACK_MLTT_SCHEDULE_ID = (
+    "c54b8ec5-aac1-4d61-a7ec-a66dbc0a9572"  # Season 3 Championship
+)
+FALLBACK_MLTT_MATCH_ID = (
+    "42551701-d229-4ec2-bfff-5da5b8db499d"  # Princeton vs Chicago (2026-04-19)
+)
+FALLBACK_MLTT_TEAM1_ID = "f534c2f7-3843-49e3-8ac0-bd376e8bc453"
+FALLBACK_MLTT_TEAM2_ID = "dbbec1ed-2aa1-446e-816a-04a569ce9970"
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -915,12 +929,142 @@ def _validate_pl_superliga_match(resp: ApiResponse, match_id: int) -> str:
     return f"match_id={match_id}, rubbers={len(rubbers)}"
 
 
+def _extract_mltt_tie_triplet(payload: Any) -> tuple[str, str, str] | None:
+    """Pick a played ``(match_id, team1_id, team2_id)`` from schedule matches."""
+    if not isinstance(payload, list):
+        return None
+    first_triplet: tuple[str, str, str] | None = None
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        raw_match = item.get("id")
+        team1 = item.get("team1")
+        team2 = item.get("team2")
+        raw_t1 = item.get("team1Id") or (
+            team1.get("id") if isinstance(team1, dict) else None
+        )
+        raw_t2 = item.get("team2Id") or (
+            team2.get("id") if isinstance(team2, dict) else None
+        )
+        if not (
+            isinstance(raw_match, str)
+            and isinstance(raw_t1, str)
+            and isinstance(raw_t2, str)
+        ):
+            continue
+        try:
+            match_id = validate_mltt_uuid(raw_match.strip(), name="match_id")
+            team1_id = validate_mltt_uuid(raw_t1.strip(), name="team1_id")
+            team2_id = validate_mltt_uuid(raw_t2.strip(), name="team2_id")
+        except ValueError:
+            continue
+        if team1_id == team2_id:
+            continue
+        triplet = (match_id, team1_id, team2_id)
+        if first_triplet is None:
+            first_triplet = triplet
+        pts1 = team1.get("points") if isinstance(team1, dict) else None
+        pts2 = team2.get("points") if isinstance(team2, dict) else None
+        if (
+            isinstance(pts1, int)
+            and isinstance(pts2, int)
+            and not isinstance(pts1, bool)
+            and not isinstance(pts2, bool)
+            and (pts1 + pts2) > 0
+        ):
+            return triplet
+    return first_triplet
+
+
+async def run_mltt_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only checks against MLTT (``web.mltt.com``)."""
+    results: list[CheckResult] = []
+    async with MlttClient(settings=settings, transport=transport) as client:
+        r1, _ = await _run_check(
+            source="MLTT",
+            check="seasons",
+            host=_MLTT_HOST,
+            call=client.fetch_seasons,
+            validate=_validate_mltt_seasons,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        r2, resp2 = await _run_check(
+            source="MLTT",
+            check="schedule_matches",
+            host=_MLTT_HOST,
+            call=lambda: client.fetch_schedule_matches(FALLBACK_MLTT_SCHEDULE_ID),
+            validate=lambda resp: _validate_mltt_schedule_matches(
+                resp, FALLBACK_MLTT_SCHEDULE_ID
+            ),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        match_id, team1_id, team2_id = (
+            _extract_mltt_tie_triplet(resp2.data) if resp2 is not None else None
+        ) or (
+            FALLBACK_MLTT_MATCH_ID,
+            FALLBACK_MLTT_TEAM1_ID,
+            FALLBACK_MLTT_TEAM2_ID,
+        )
+
+        r3, _ = await _run_check(
+            source="MLTT",
+            check="match_results",
+            host=_MLTT_HOST,
+            call=lambda: client.fetch_match_result(match_id, team1_id, team2_id),
+            validate=lambda resp: _validate_mltt_results(resp, match_id),
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_mltt_seasons(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, list) or not resp.data:
+        raise ValueError("empty MLTT seasons list")
+    in_scope = [
+        item
+        for item in resp.data
+        if isinstance(item, dict)
+        and (parse_mltt_season_number(item.get("name")) or 0) >= 2
+    ]
+    if not in_scope:
+        raise ValueError("no in-scope MLTT seasons (Season 2+) found")
+    return f"seasons={len(resp.data)}, in_scope={len(in_scope)}"
+
+
+def _validate_mltt_schedule_matches(resp: ApiResponse, schedule_id: str) -> str:
+    if not isinstance(resp.data, list) or not resp.data:
+        raise ValueError(f"empty MLTT schedule_matches list for {schedule_id}")
+    return f"schedule={schedule_id[:8]}..., ties={len(resp.data)}"
+
+
+def _validate_mltt_results(resp: ApiResponse, match_id: str) -> str:
+    if not isinstance(resp.data, dict):
+        raise ValueError("expected MLTT results JSON object")
+    team_a = resp.data.get("teamA")
+    team_b = resp.data.get("teamB")
+    if not isinstance(team_a, dict) or not isinstance(team_b, dict):
+        raise ValueError("missing teamA/teamB in MLTT results payload")
+    score_a = team_a.get("team_score")
+    score_b = team_b.get("team_score")
+    return f"match={match_id[:8]}..., score={score_a}-{score_b}"
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 18 read-only smoke checks sequentially across all 6 sources."""
+    """Run all 21 read-only smoke checks sequentially across all 7 sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
@@ -929,6 +1073,7 @@ async def run_all_checks(
     results.extend(await run_tleague_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_ettu_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_pl_superliga_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_mltt_checks(resolved, pause_seconds=pause_seconds))
     return results
 
 
@@ -1023,7 +1168,7 @@ def save_outputs(
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run read-only API smoke tests across all 6 PingPongStats sources."
+        description="Run read-only API smoke tests across all 7 PingPongStats sources."
     )
     parser.add_argument(
         "--output-dir",

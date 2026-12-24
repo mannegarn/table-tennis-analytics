@@ -142,6 +142,14 @@ known_raw_ids as (
             when 'women' then 'F'
         end as gender
     from {{ ref('stg_pl_superliga__players') }}
+
+    union all
+
+    select
+        'mltt'::text as source_system,
+        player_id as raw_player_id,
+        gender
+    from {{ ref('stg_mltt__players') }}
 ),
 
 known_canonical_ids as (
@@ -182,6 +190,14 @@ known_canonical_ids as (
         canonical_pl_superliga_player_id as canonical_player_id,
         gender
     from {{ ref('int_pl_superliga_players') }}
+
+    union all
+
+    select
+        'mltt'::text as source_system,
+        canonical_mltt_player_id as canonical_player_id,
+        gender
+    from {{ ref('int_mltt_players') }}
 ),
 
 known_wtt_ids as (

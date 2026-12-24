@@ -4,6 +4,7 @@ import { eventWithRound, roundName } from "./rounds";
 describe("roundName", () => {
   it("writes the round out, and leaves out a plain league match", () => {
     expect(roundName("SF")).toBe("Semi-final");
+    expect(roundName("PLAYOFF")).toBe("Play-off");
     expect(roundName("QUAL")).toBe("Qualifying");
     expect(roundName("LEAGUE")).toBeNull();
     expect(roundName(null)).toBeNull();

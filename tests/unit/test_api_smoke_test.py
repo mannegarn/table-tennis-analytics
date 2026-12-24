@@ -256,7 +256,64 @@ def _pl_superliga_transport(*, fail_match: bool = False) -> httpx.MockTransport:
     return httpx.MockTransport(handler)
 
 
-async def test_all_six_sources_make_three_requests_each_and_pass() -> None:
+def _mltt_transport(*, fail_results: bool = False) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.endswith("/api/seasons"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "0e4e3575-5ac3-4afc-ba87-3930103569f0",
+                        "name": "Season 3",
+                        "startDate": "2025-09-05",
+                        "endDate": "2026-04-25",
+                    }
+                ],
+            )
+        if "/api/schedules/" in url and url.endswith("/matches"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": smoke.FALLBACK_MLTT_MATCH_ID,
+                        "team1Id": smoke.FALLBACK_MLTT_TEAM1_ID,
+                        "team2Id": smoke.FALLBACK_MLTT_TEAM2_ID,
+                        "team1": {
+                            "id": smoke.FALLBACK_MLTT_TEAM1_ID,
+                            "name": "Princeton Revolution",
+                            "points": 12,
+                        },
+                        "team2": {
+                            "id": smoke.FALLBACK_MLTT_TEAM2_ID,
+                            "name": "Chicago Wind",
+                            "points": 9,
+                        },
+                    }
+                ],
+            )
+        if "/api/results" in url:
+            if fail_results:
+                return httpx.Response(403, text="Forbidden")
+            return httpx.Response(
+                200,
+                json={
+                    "teamA": {
+                        "team_score": 12,
+                        "team_info": {"id": smoke.FALLBACK_MLTT_TEAM1_ID},
+                    },
+                    "teamB": {
+                        "team_score": 9,
+                        "team_info": {"id": smoke.FALLBACK_MLTT_TEAM2_ID},
+                    },
+                },
+            )
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+async def test_all_seven_sources_make_three_requests_each_and_pass() -> None:
     settings = smoke.build_dummy_settings()
     assert settings.postgres_password == "dummy"  # noqa: S105
     assert settings.log_to_file is False
@@ -279,6 +336,9 @@ async def test_all_six_sources_make_three_requests_each_and_pass() -> None:
     pl_superliga = await smoke.run_pl_superliga_checks(
         settings, transport=_pl_superliga_transport(), pause_seconds=0.0
     )
+    mltt = await smoke.run_mltt_checks(
+        settings, transport=_mltt_transport(), pause_seconds=0.0
+    )
 
     assert len(wtt) == 3
     assert len(ttbl) == 3
@@ -286,15 +346,17 @@ async def test_all_six_sources_make_three_requests_each_and_pass() -> None:
     assert len(tleague) == 3
     assert len(ettu) == 3
     assert len(pl_superliga) == 3
+    assert len(mltt) == 3
     assert all(
         r.ok and r.status_code == 200
-        for r in (*wtt, *ttbl, *damen, *tleague, *ettu, *pl_superliga)
+        for r in (*wtt, *ttbl, *damen, *tleague, *ettu, *pl_superliga, *mltt)
     )
 
     # Verify TTBL Damen covers both click-tt.de and mytischtennis.de.
     assert {r.host for r in damen} == {"dttb.click-tt.de", "www.mytischtennis.de"}
     assert {r.host for r in ettu} == {"api-eu.stupaevents.com"}
     assert {r.host for r in pl_superliga} == {"www.pzts.pl"}
+    assert {r.host for r in mltt} == {"web.mltt.com"}
 
 
 async def test_failures_are_captured_with_status_code_and_do_not_abort() -> None:
@@ -335,6 +397,14 @@ async def test_failures_are_captured_with_status_code_and_do_not_abort() -> None
     )
     assert [r.ok for r in pl_superliga] == [True, True, False]
     assert pl_superliga[2].status_code == 403
+
+    mltt = await smoke.run_mltt_checks(
+        settings,
+        transport=_mltt_transport(fail_results=True),
+        pause_seconds=0.0,
+    )
+    assert [r.ok for r in mltt] == [True, True, False]
+    assert mltt[2].status_code == 403
 
 
 def test_format_report_and_save_outputs_and_exit_code(
@@ -410,3 +480,71 @@ def test_format_report_and_save_outputs_and_exit_code(
 
     monkeypatch.setattr(smoke, "run_all_checks", fake_passing_checks)
     assert smoke.main(["--output-dir", str(tmp_path), "--pause", "0"]) == 0
+
+
+def test_mltt_smoke_helpers_edge_cases() -> None:
+    """MLTT triplet extraction and season validation reject malformed inputs."""
+    t1 = smoke.FALLBACK_MLTT_TEAM1_ID
+    t2 = smoke.FALLBACK_MLTT_TEAM2_ID
+    m1 = smoke.FALLBACK_MLTT_MATCH_ID
+    m2 = "22222222-2222-4222-8222-222222222222"
+
+    # Non-list, empty, and same-team ties return None (caller falls back).
+    assert smoke._extract_mltt_tie_triplet(None) is None
+    assert smoke._extract_mltt_tie_triplet([]) is None
+    assert (
+        smoke._extract_mltt_tie_triplet(
+            [
+                {
+                    "id": m1,
+                    "team1Id": t1,
+                    "team2Id": t1,
+                    "team1": {"points": 12},
+                    "team2": {"points": 9},
+                }
+            ]
+        )
+        is None
+    )
+
+    # Boolean points do not count as scored; falls back to first valid unscored tie,
+    # and prefers a genuinely scored tie when present later in the schedule.
+    unscored_only = [
+        {
+            "id": m1,
+            "team1Id": t1,
+            "team2Id": t2,
+            "team1": {"points": True},
+            "team2": {"points": False},
+        }
+    ]
+    assert smoke._extract_mltt_tie_triplet(unscored_only) == (m1, t1, t2)
+
+    mixed = [
+        *unscored_only,
+        {
+            "id": m2,
+            "team1Id": t2,
+            "team2Id": t1,
+            "team1": {"points": 11},
+            "team2": {"points": 10},
+        },
+    ]
+    assert smoke._extract_mltt_tie_triplet(mixed) == (m2, t2, t1)
+
+    # _validate_mltt_seasons rejects empty and Season 1-only lists.
+    empty_resp = smoke.ApiResponse(
+        status_code=200,
+        content=b"[]",
+        data=[],
+    )
+    with pytest.raises(ValueError, match="empty MLTT seasons list"):
+        smoke._validate_mltt_seasons(empty_resp)
+
+    s1_resp = smoke.ApiResponse(
+        status_code=200,
+        content=b'[{"name":"Season 1"}]',
+        data=[{"id": m1, "name": "Season 1"}],
+    )
+    with pytest.raises(ValueError, match="no in-scope MLTT seasons"):
+        smoke._validate_mltt_seasons(s1_resp)

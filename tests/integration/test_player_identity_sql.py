@@ -147,6 +147,13 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             birth_year smallint,
             country_code text
         );
+        create temp table pg_temp.int_mltt_players (
+            canonical_mltt_player_id text,
+            mltt_player_sk bigint,
+            full_name text,
+            gender text,
+            country_code text
+        );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
         );
@@ -190,6 +197,10 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             pl_superliga_player_sk bigint,
             is_merged_player_id boolean,
             resolution_method text
+        );
+        create temp table pg_temp.stg_mltt__players (
+            player_id text,
+            gender text
         );
         """
     )
@@ -1683,4 +1694,399 @@ def test_int_player_identity_pl_superliga_priority_birth_year_and_manual_only(
             ("ettu", "15001", "invalid_anchor_direction"),
             ("pl_superliga", "10005", "ittf_override_not_on_canonical_id"),
             ("pl_superliga", "4304", "intra_source_gender_mismatch"),
+        }
+
+
+def test_int_player_identity_mltt_priority_and_manual_only(
+    test_settings: Settings,
+) -> None:
+    """Verify mltt priority 6, manual-only WTT/CL linking, and override guards."""
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+
+        conn.execute(
+            """
+            insert into pg_temp.wtt__dim_players values
+                (
+                    '119539', 'Lily ZHANG', 'Lily', 'Zhang',
+                    'F', '1996-06-16', 'USA', 'USA'
+                ),
+                (
+                    '110579', 'Emmanuel LEBESSON', 'Emmanuel', 'Lebesson',
+                    'M', '1988-04-24', 'FRA', 'FRA'
+                ),
+                (
+                    '201111', 'John DOE', 'John', 'Doe',
+                    'M', '1995-01-01', 'USA', 'USA'
+                )
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.int_pl_superliga_players values
+                ('4500', %s, 'Alex SMITH', 'M', 1994, 'USA'),
+                ('4501', %s, 'Sam TAYLOR', 'M', 1996, 'USA'),
+                ('4502', %s, 'Chris LEE', 'M', 1992, 'USA')
+            """,
+            (
+                _sk(conn, "pl_superliga", "4500"),
+                _sk(conn, "pl_superliga", "4501"),
+                _sk(conn, "pl_superliga", "4502"),
+            ),
+        )
+        conn.execute(
+            """
+            insert into pg_temp.stg_pl_superliga__players values
+                ('4500', '2025-2026', 'men', 'Alex SMITH', 'USA', 1994, 'Club A'),
+                ('4501', '2025-2026', 'men', 'Sam TAYLOR', 'USA', 1996, 'Club A'),
+                ('4502', '2025-2026', 'men', 'Chris LEE', 'USA', 1992, 'Club A')
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.int_pl_superliga_player_id_map values
+                ('4500', '4500', %s, false, 'direct'),
+                ('4501', '4501', %s, false, 'direct'),
+                ('4502', '4502', %s, false, 'direct')
+            """,
+            (
+                _sk(conn, "pl_superliga", "4500"),
+                _sk(conn, "pl_superliga", "4501"),
+                _sk(conn, "pl_superliga", "4502"),
+            ),
+        )
+
+        m_lily = "aaaaaaaa-bbbb-4ccc-8ddd-000000000001"
+        m_manu = "aaaaaaaa-bbbb-4ccc-8ddd-000000000002"
+        m_alex = "aaaaaaaa-bbbb-4ccc-8ddd-000000000003"
+        m_john = "aaaaaaaa-bbbb-4ccc-8ddd-000000000004"
+        m_dup = "aaaaaaaa-bbbb-4ccc-8ddd-000000000005"
+        m_sam = "aaaaaaaa-bbbb-4ccc-8ddd-000000000006"
+        m_chris = "aaaaaaaa-bbbb-4ccc-8ddd-000000000007"
+
+        conn.execute(
+            """
+            insert into pg_temp.int_mltt_players values
+                (%s, %s, 'Lily Zhang', 'F', 'USA'),
+                (%s, %s, 'Emmanuel Lebesson', 'M', 'FRA'),
+                (%s, %s, 'Alex Smith', 'M', 'USA'),
+                (%s, %s, 'John Doe', 'M', 'USA'),
+                (%s, %s, 'Sam Taylor', 'M', 'USA'),
+                (%s, %s, 'Chris Lee', 'M', 'USA')
+            """,
+            (
+                m_lily,
+                _sk(conn, "mltt", m_lily),
+                m_manu,
+                _sk(conn, "mltt", m_manu),
+                m_alex,
+                _sk(conn, "mltt", m_alex),
+                m_john,
+                _sk(conn, "mltt", m_john),
+                m_sam,
+                _sk(conn, "mltt", m_sam),
+                m_chris,
+                _sk(conn, "mltt", m_chris),
+            ),
+        )
+        conn.execute(
+            """
+            insert into pg_temp.stg_mltt__players values
+                (%s, 'F'),
+                (%s, 'M'),
+                (%s, 'M'),
+                (%s, 'M'),
+                (%s, 'M'),
+                (%s, 'M'),
+                (%s, 'M')
+            """,
+            (m_lily, m_manu, m_alex, m_john, m_dup, m_sam, m_chris),
+        )
+        # Manual WTT link for Emmanuel Lebesson, manual cross-league link for
+        # Alex Smith -> pl_superliga:4500 and Chris Lee -> pl_superliga:4502
+        # (with pl_superliga:4502 WTT-blocked), WTT NONE block for John Doe;
+        # Lily Zhang and Sam Taylor have NO overrides.
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('mltt', %s, '110579', null, null, 'confirmed WTT'),
+                ('mltt', %s, null, 'pl_superliga', '4500', 'confirmed PL'),
+                ('mltt', %s, 'NONE', null, null, 'different player'),
+                ('pl_superliga', '4502', 'NONE', null, null, 'not on WTT'),
+                ('mltt', %s, null, 'pl_superliga', '4502', 'confirmed PL')
+            """,
+            (m_manu, m_alex, m_john, m_chris),
+        )
+
+        identity = _rebuild_identity(conn)
+
+        # 1. Lily Zhang MUST NOT auto-match WTT by name+country alone.
+        lily = identity[("mltt", m_lily)]
+        assert lily["source_priority"] == 6
+        assert lily["source_dob"] is None
+        assert lily["source_birth_year"] is None
+        assert lily["ittf_id"] is None
+        assert lily["match_method"] == "source_only"
+        assert lily["player_sk"] == _sk(conn, "mltt", m_lily)
+
+        # 2. Emmanuel Lebesson resolves to WTT via manual_override.
+        manu = identity[("mltt", m_manu)]
+        assert manu["ittf_id"] == "110579"
+        assert manu["match_method"] == "manual_override"
+        assert manu["player_sk"] == _sk(conn, "ittf", "110579")
+
+        # 3. Alex Smith links upward to pl_superliga (priority 5 < 6).
+        alex = identity[("mltt", m_alex)]
+        assert alex["match_method"] == "manual_cross_league"
+        assert alex["anchor_source_system"] == "pl_superliga"
+        assert alex["anchor_source_player_id"] == "4500"
+        assert alex["player_sk"] == _sk(conn, "pl_superliga", "4500")
+
+        # 4. John Doe stays WTT-blocked; WTT block propagates priority 5 -> 6
+        #    for Chris Lee linked to pl_superliga:4502.
+        john = identity[("mltt", m_john)]
+        assert john["is_wtt_blocked"] is True
+        assert john["ittf_id"] is None
+        chris = identity[("mltt", m_chris)]
+        assert chris["is_wtt_blocked"] is True
+        assert chris["own_is_wtt_blocked"] is False
+        assert chris["player_sk"] == _sk(conn, "pl_superliga", "4502")
+
+        # 5. Zero validation or conflict errors.
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+            ).fetchall()
+            == []
+        )
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_player_identity_conflicts.sql")
+            ).fetchall()
+            == []
+        )
+
+        # 6. Lily Zhang surfaces in WTT candidate warnings, and unlinked Sam
+        #    Taylor surfaces in cross-league candidates against pl_superliga:4501.
+        wtt_cands = conn.execute(
+            _render_dbt_sql("tests/warn_int_player_identity_unmatched_candidates.sql")
+        ).fetchall()
+        lily_cands = [
+            r
+            for r in wtt_cands
+            if r["source_system"] == "mltt"
+            and r["canonical_source_player_id"] == m_lily
+        ]
+        assert len(lily_cands) == 1
+        assert lily_cands[0]["candidate_ittf_id"] == "119539"
+
+        cl_cands = conn.execute(
+            _render_dbt_sql(
+                "tests/warn_int_player_identity_cross_league_candidates.sql"
+            )
+        ).fetchall()
+        sam_cands = [
+            r
+            for r in cl_cands
+            if r["higher_source_system"] == "pl_superliga"
+            and r["lower_source_system"] == "mltt"
+            and r["lower_player_id"] == m_sam
+        ]
+        assert len(sam_cands) == 1
+        assert sam_cands[0]["higher_player_id"] == "4501"
+
+        # 7. Upgrading pl_superliga:4500 to WTT ittf_id 201111 upgrades linked
+        #    MLTT Alex Smith to ittf|201111 automatically.
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('pl_superliga', '4500', '201111', null, null, 'upgrade anchor')
+            """
+        )
+        upgraded = _rebuild_identity(conn)
+        assert upgraded[("mltt", m_alex)]["ittf_id"] == "201111"
+        assert upgraded[("mltt", m_alex)]["player_sk"] == _sk(conn, "ittf", "201111")
+
+        # 8. assert_int_player_overrides_valid catches MLTT failure modes:
+        #    (a) pl_superliga -> mltt wrong anchor direction (priority 5 -> 6),
+        #    (b) WTT link placed on non-canonical merged raw UUID m_dup,
+        #    (c) intra-MLTT gender mismatch (m_lily F -> m_manu M).
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('pl_superliga', '4501', null, 'mltt', %s, 'wrong direction'),
+                ('mltt', %s, '119539', null, null, 'non-canonical WTT'),
+                ('mltt', %s, null, 'mltt', %s, 'bad gender')
+            """,
+            (m_john, m_dup, m_lily, m_manu),
+        )
+        violations = {
+            (r["source_system"], r["source_id"], r["violation"])
+            for r in conn.execute(
+                _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+            ).fetchall()
+        }
+        assert violations == {
+            ("pl_superliga", "4501", "invalid_anchor_direction"),
+            ("mltt", m_dup, "ittf_override_not_on_canonical_id"),
+            ("mltt", m_lily, "intra_source_gender_mismatch"),
+        }
+
+
+def test_int_mltt_player_id_map_and_players_merges(
+    test_settings: Settings,
+) -> None:
+    """Verify intra-MLTT UUID merges, deduplicated counts, and map idempotence."""
+    with get_connection(settings=test_settings) as conn:
+        conn.execute(
+            """
+            create temp table pg_temp.player_identity_overrides (
+                source_system text,
+                source_player_id text,
+                target_ittf_id text,
+                target_source_system text,
+                target_source_player_id text,
+                notes text
+            );
+            create temp table pg_temp.stg_mltt__players (
+                player_id text,
+                spindex_id text,
+                player_name text,
+                gender text,
+                citizenship text,
+                country_code text,
+                residence text,
+                playing_hand text,
+                us_eligible boolean,
+                latest_mltt_rating integer,
+                latest_team_id text,
+                latest_team_name text,
+                latest_team_region text,
+                first_season_number integer,
+                latest_season_number integer,
+                latest_match_date date
+            );
+            create temp table pg_temp.stg_mltt__rubbers (
+                season_id text,
+                discipline text,
+                game_state text,
+                home_player_1_id text,
+                home_player_2_id text,
+                away_player_1_id text,
+                away_player_2_id text
+            );
+            """
+        )
+
+        p_old = "aaaaaaaa-bbbb-4ccc-8ddd-100000000001"
+        p_new = "aaaaaaaa-bbbb-4ccc-8ddd-100000000002"
+        p_opp = "aaaaaaaa-bbbb-4ccc-8ddd-100000000003"
+        s2_id = "aaaaaaaa-bbbb-4ccc-8ddd-200000000002"
+        s3_id = "aaaaaaaa-bbbb-4ccc-8ddd-200000000003"
+        team_old = "aaaaaaaa-bbbb-4ccc-8ddd-300000000001"
+        team_new = "aaaaaaaa-bbbb-4ccc-8ddd-300000000002"
+
+        conn.execute(
+            """
+            insert into pg_temp.stg_mltt__players values
+                (
+                    %s, null, 'Hampus Nordberg', 'M', 'Sweden', 'SWE',
+                    'Sweden', null, false, 2680, %s, 'Carolina Gold Rush', 'East',
+                    2, 2, '2025-02-01'
+                ),
+                (
+                    %s, 'M1012', 'Hampus Nordberg', 'M', 'Sweden', 'SWE',
+                    'USA', 'Right', false, 2725, %s, 'Portland Paddlers', 'West',
+                    2, 3, '2026-04-19'
+                ),
+                (
+                    %s, 'M1001', 'Enzo Angles', 'M', 'France', 'FRA',
+                    'France', 'Left', false, 2760, %s, 'Carolina Gold Rush', 'East',
+                    2, 3, '2026-04-19'
+                )
+            """,
+            (p_old, team_old, p_new, team_new, p_opp, team_old),
+        )
+        conn.execute(
+            """
+            insert into pg_temp.stg_mltt__rubbers values
+                (%s, 'singles', 'Finished', %s, null, %s, null),
+                (%s, 'singles', 'Finished', %s, null, %s, null),
+                (%s, 'doubles', 'Finished', %s, %s, %s, null),
+                (%s, 'singles', 'Inactive', %s, null, %s, null)
+            """,
+            (
+                s2_id,
+                p_old,
+                p_opp,
+                s2_id,
+                p_new,
+                p_opp,
+                s3_id,
+                p_new,
+                p_opp,
+                p_opp,
+                s3_id,
+                p_old,
+                p_opp,
+            ),
+        )
+        # Merge p_old -> p_new.
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('mltt', %s, null, 'mltt', %s, 'merged duplicate UUID')
+            """,
+            (p_old, p_new),
+        )
+
+        map_sql = _render_dbt_sql("models/intermediate/mltt/int_mltt_player_id_map.sql")
+        conn.execute(f"create temp table pg_temp.int_mltt_player_id_map as {map_sql}")
+        players_sql = _render_dbt_sql("models/intermediate/mltt/int_mltt_players.sql")
+        conn.execute(f"create temp table pg_temp.int_mltt_players as {players_sql}")
+
+        # Full coverage & strict idempotence pass cleanly.
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_mltt_player_id_map_full_coverage.sql")
+            ).fetchall()
+            == []
+        )
+
+        players = {
+            r["canonical_mltt_player_id"]: dict(r)
+            for r in conn.execute("select * from pg_temp.int_mltt_players").fetchall()
+        }
+        assert set(players) == {p_new, p_opp}
+        merged = players[p_new]
+        assert merged["source_id_count"] == 2
+        assert merged["spindex_id"] == "M1012"
+        assert merged["hand"] == "Right"
+        assert merged["country_code"] == "SWE"
+        assert merged["latest_team_id"] == team_new
+        assert merged["latest_team_name"] == "Portland Paddlers"
+        assert merged["latest_team_region"] == "West"
+        assert merged["latest_mltt_rating"] == 2725
+        # s2_id appeared on both p_old and p_new (deduped to 1) + s3_id = 2 seasons.
+        assert merged["season_count"] == 2
+        # Finished singles across p_old (1) + p_new (1) = 2; Inactive ignored.
+        assert merged["singles_rubbers_played"] == 2
+        assert merged["doubles_rubbers_played"] == 1
+
+        # A chained intra-MLTT merge (p_new -> p_opp while p_old -> p_new) fails
+        # assert_int_mltt_player_id_map_full_coverage with non_idempotent_canonical_id.
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('mltt', %s, null, 'mltt', %s, 'bad chain')
+            """,
+            (p_new, p_opp),
+        )
+        conn.execute("drop table pg_temp.int_mltt_player_id_map")
+        conn.execute(f"create temp table pg_temp.int_mltt_player_id_map as {map_sql}")
+        cov_errors = conn.execute(
+            _render_dbt_sql("tests/assert_int_mltt_player_id_map_full_coverage.sql")
+        ).fetchall()
+        assert {(r["player_id"], r["violation"]) for r in cov_errors} == {
+            (p_old, "non_idempotent_canonical_id")
         }

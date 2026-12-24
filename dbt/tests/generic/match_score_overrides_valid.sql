@@ -5,7 +5,8 @@
     rubber_ordinal_column,
     unassigned_player_policy='disallow_all',
     check_finished=true,
-    default_result_code_sql="'PLAYED'"
+    default_result_code_sql="'PLAYED'",
+    exclude_cross_gender=false
 ) %}
     {{ config(meta={'review_ui_fix': {
         'kind': 'correction',
@@ -33,6 +34,11 @@
             "'ignore', 'disallow_all', or 'disallow_non_default'."
         ) }}
     {%- endif -%}
+    {%- if exclude_cross_gender is not boolean -%}
+        {{ exceptions.raise_compiler_error(
+            "match_score_overrides_valid exclude_cross_gender must be a boolean."
+        ) }}
+    {%- endif -%}
 
 with overrides as (
     select
@@ -58,6 +64,9 @@ joined as (
         r.rubber_id as matched_rubber_id,
         r.discipline,
         r.game_state,
+    {%- if exclude_cross_gender %}
+        r.is_cross_gender,
+        {%- endif %}
         r.home_player_1_id,
         r.away_player_1_id,
         r.{{ tie_id_column }} as stg_tie_id,
@@ -84,6 +93,9 @@ select
         when j.rubber_id is null then 'null_rubber_id'
         when j.matched_rubber_id is null then 'unknown_rubber_id'
         when j.discipline is distinct from 'singles' then 'non_singles_rubber'
+    {%- if exclude_cross_gender %}
+        when coalesce(j.is_cross_gender, false) then 'cross_gender_rubber'
+        {%- endif %}
     {%- if check_finished %}
         when j.game_state is distinct from 'Finished' then 'inactive_rubber'
         {%- endif %}
@@ -132,6 +144,9 @@ where
     j.rubber_id is null
     or j.matched_rubber_id is null
     or j.discipline is distinct from 'singles'
+    {%- if exclude_cross_gender %}
+    or coalesce(j.is_cross_gender, false)
+    {%- endif %}
     {%- if check_finished %}
     or j.game_state is distinct from 'Finished'
     {%- endif %}

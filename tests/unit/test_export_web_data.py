@@ -387,6 +387,7 @@ def test_competition_name_uses_plain_names() -> None:
     assert name("tleague", "x", "T.League") == "T.League"
     assert name("pl_superliga", "x", "LOTTO Superliga") == "LOTTO Superliga"
     assert name("pl_superliga", "x", "Ekstraklasa Kobiet") == "Ekstraklasa"
+    assert name("mltt", "National League", "MLTT") == "MLTT"
 
 
 def test_every_host_country_in_the_snapshot_has_a_flag() -> None:

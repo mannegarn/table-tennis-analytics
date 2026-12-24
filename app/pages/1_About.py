@@ -162,6 +162,8 @@ st.markdown(
     "[ettu.tv](https://www.ettu.tv)\n"
     "- **Polish LOTTO Superliga (Men's) & Ekstraklasa (Women's):** "
     "[pzts.pl](https://www.pzts.pl/rozgrywki-ligowe/)\n"
+    "- **Major League Table Tennis (MLTT, USA, Men's & Women's):** "
+    "[mltt.com](https://www.mltt.com)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 

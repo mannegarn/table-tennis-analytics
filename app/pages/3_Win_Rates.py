@@ -276,8 +276,8 @@ st.markdown(
     "given share of points inside a single match wins that match.\n\n"
     "*Includes rating-eligible Best-of-5 and Best-of-7 senior singles matches "
     "only (walkovers, injuries, retirements, draws, Best-of-3 rubbers, "
-    "Victory Matches, Golden Matches, 1-game club rubbers, and handicap "
-    "matches are excluded). Points "
+    "fixed-game formats such as MLTT, Victory Matches, Golden Matches, "
+    "1-game club rubbers, and handicap matches are excluded). Points "
     "reflect actual points played (excluding the 6-6 start in Japan T.League "
     "deciding games; ETTU club and recent Polish Superliga/Ekstraklasa Bo5 "
     "5th games are played first-to-6 with 5-5 sudden death).*"
@@ -683,8 +683,9 @@ with st.expander(
         "`11-10` sudden death, and ETTU club plus recent Polish "
         "Superliga/Ekstraklasa Bo5 deciding 5th sets play first-to-6 with "
         "`5-5` sudden death; match point totals adjust the `6-6` start to "
-        "actual points played), so there are two mutually exclusive ways to "
-        "win a standard set:"
+        "actual points played; non-Bo5/Bo7 formats such as MLTT fixed 3-game "
+        "matches are excluded from these Win Rates plots), so there are two "
+        "mutually exclusive ways to win a standard set:"
     )
     st.markdown(
         "1. **Straight win ($11\\text{-}0$ through $11\\text{-}9$):** You win "

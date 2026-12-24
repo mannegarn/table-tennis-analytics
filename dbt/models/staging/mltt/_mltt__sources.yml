@@ -1,0 +1,18 @@
+version: 2
+
+sources:
+  - name: mltt
+    schema: ingest_mltt
+    description: >
+      Raw Major League Table Tennis (web.mltt.com REST JSON API) season
+      targets, weekend schedule targets, per-weekend tie schedule payloads, and
+      per-tie box-score payloads (Seasons 2 onward).
+    tables:
+      - name: season_targets
+        description: Discovered MLTT seasons from GET /api/seasons.
+      - name: schedule_targets
+        description: Discovered MLTT weekend stops from GET /api/schedules.
+      - name: schedule_matches_raw
+        description: One canonical JSONB tie-list array per weekend schedule_id.
+      - name: matches_raw
+        description: One canonical JSONB team-tie box-score payload per match_id.

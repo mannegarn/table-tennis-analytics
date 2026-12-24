@@ -78,6 +78,57 @@ def test_a_decider_is_a_match_won_by_one_game() -> None:
     assert records[(1, "deciders")] == (2, 1, 2, 2)
 
 
+def test_fixed_game_formats_are_excluded_from_deciders_but_keep_deuce() -> None:
+    match_rows = [
+        _match(1, (2, 1), match_format="fixed_3_games"),
+        _match(2, (3, 0), match_format="fixed_3_games"),
+        _match(3, (3, 1), match_format="fixed_4_games"),
+        _match(4, (2, 1), match_format="best_of_3"),
+        _match(5, (2, 0), match_format="best_of_3"),
+        _match(6, (3, 2), match_format=None),
+    ]
+    games = pl.DataFrame(
+        [
+            {
+                "match_sk": 1,
+                "p1_points": p1,
+                "p2_points": p2,
+                "winner_side": 1 if p1 > p2 else 2,
+                "is_valid_game_score": True,
+            }
+            for p1, p2 in ((11, 10), (11, 8), (9, 11))
+        ]
+    )
+    matches = pl.DataFrame(match_rows)
+    records = {
+        (row["player_sk"], row["kind"]): (
+            row["played"],
+            row["won"],
+            row["other_played"],
+            row["other_won"],
+        )
+        for row in clutch_records(matches, games).iter_rows(named=True)
+    }
+    # Only best_of_3 and NULL-format Bo5 enter deciders; fixed_3_games and
+    # fixed_4_games stay out, while MLTT 11-10 Golden Point still counts in deuce.
+    assert records[(1, "deciders")] == (2, 2, 1, 1)
+    assert records[(1, "deuce")] == (1, 1, 2, 1)
+
+    ratings = pl.DataFrame(
+        {
+            "match_sk": [1, 2, 3, 4, 5, 6],
+            "p1_expected_win_prob": [0.6] * 6,
+        }
+    )
+    expected = {
+        (row["player_sk"], row["kind"]): row["expected"]
+        for row in clutch_expected(matches, games, ratings).iter_rows(named=True)
+    }
+    # Both decider matches (4 and 6) were won by p1 in the same chance band -> 2.0.
+    assert expected[(1, "deciders")] == pytest.approx(2.0)
+    assert expected[(1, "deuce")] == pytest.approx(1.0)
+
+
 def test_deuce_counts_games_from_ten_all() -> None:
     records = _records(
         [_match(1, (3, 1))], [(1, 12, 10), (1, 11, 9), (1, 14, 16), (1, 11, 10)]

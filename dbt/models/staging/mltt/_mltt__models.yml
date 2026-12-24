@@ -1,0 +1,570 @@
+version: 2
+
+models:
+  - name: stg_mltt__seasons
+    description: >
+      Discovered in-scope MLTT seasons (Season 2 onward) from
+      ingest_mltt.season_targets enriched with schedule-derived calendar bounds
+      so upstream inverted season endDate typos never corrupt event date ranges.
+    columns:
+      - name: season_id
+        description: Stable MLTT season UUID (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Natural season UUID used for MLTT event surrogate keys.
+        data_tests:
+          - not_null
+          - unique
+      - name: season_number
+        description: Positive MLTT season number (2, 3, 4, ...).
+        data_tests:
+          - not_null
+          - unique
+      - name: season
+        description: Normalized season slug (YYYY-YYYY, e.g. 2024-2025).
+        data_tests:
+          - not_null
+      - name: season_start_year
+        description: First calendar year of the MLTT season (e.g. 2024).
+        data_tests:
+          - not_null
+      - name: season_name
+        description: Official MLTT season label from /api/seasons (e.g. Season 2).
+        data_tests:
+          - not_null
+      - name: is_current_season
+        description: True for the latest active MLTT season.
+        data_tests:
+          - not_null
+      - name: has_inverted_raw_dates
+        description: True when upstream raw endDate precedes startDate (e.g. Season 4 typo).
+        data_tests:
+          - not_null
+      - name: schedule_count
+        description: Count of weekend schedule stops discovered for this season.
+        data_tests:
+          - not_null
+      - name: effective_start_date
+        description: Earliest schedule date in the season (falling back to raw_start_date).
+        data_tests:
+          - not_null
+      - name: effective_end_date
+        description: Latest schedule date in the season (guaranteed >= effective_start_date).
+        data_tests:
+          - not_null
+
+  - name: stg_mltt__schedules
+    description: >
+      One row per discovered MLTT weekend stop from ingest_mltt.schedule_targets,
+      joined with season metadata and deduplicated tie counts from
+      schedule_matches_raw.
+    columns:
+      - name: schedule_id
+        description: Stable MLTT weekend schedule UUID (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: season_id
+        description: Parent MLTT season UUID.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_mltt__seasons')
+                field: season_id
+      - name: source_event_id
+        description: Parent season UUID used as source_event_id.
+        data_tests:
+          - not_null
+      - name: season_number
+        description: Parent season number.
+        data_tests:
+          - not_null
+      - name: season
+        description: Normalized season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: season_start_year
+        description: First calendar year of the season.
+        data_tests:
+          - not_null
+      - name: is_championship_weekend
+        description: True when the weekend venue label denotes MLTT Championship Weekend.
+        data_tests:
+          - not_null
+      - name: start_date
+        description: Normalized weekend start date (least of raw start/end dates).
+        data_tests:
+          - not_null
+      - name: end_date
+        description: Normalized weekend end date (greatest of raw start/end dates).
+        data_tests:
+          - not_null
+      - name: scheduled_tie_count
+        description: Count of distinct tie UUIDs unpacked from schedule_matches_raw.
+        data_tests:
+          - not_null
+
+  - name: stg_mltt__ties
+    description: >
+      One row per MLTT team tie (regular weekend and Championship Weekend) from
+      schedule_matches_raw FULL OUTER JOIN matches_raw. Side 1 (team1/teamA)
+      maps to home_* and side 2 (team2/teamB) maps to away_*; Golden Game
+      points and scores are preserved here for team-tie reconciliation.
+    columns:
+      - name: tie_id
+        description: Stable MLTT tie UUID (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: schedule_id
+        description: Parent weekend schedule UUID.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_mltt__schedules')
+                field: schedule_id
+      - name: season_id
+        description: Parent season UUID.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_mltt__seasons')
+                field: season_id
+      - name: source_event_id
+        description: Parent season UUID used as source_event_id.
+        data_tests:
+          - not_null
+      - name: season_number
+        description: Parent MLTT season number.
+        data_tests:
+          - not_null
+      - name: season
+        description: Normalized season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: season_start_year
+        description: First calendar year of the season.
+        data_tests:
+          - not_null
+      - name: is_in_schedule
+        description: True when this tie currently appears in schedule_matches_raw.
+        data_tests:
+          - not_null
+      - name: has_match_detail
+        description: True when a box-score row exists in matches_raw for this tie.
+        data_tests:
+          - not_null
+      - name: is_championship_weekend
+        description: True when this tie belongs to an MLTT Championship Weekend stop.
+        data_tests:
+          - not_null
+      - name: is_team_walkover
+        description: True when a Finished tie ended 21-0 or 0-21 with 0 played rubbers.
+        data_tests:
+          - not_null
+      - name: stage
+        description: Normalized tie stage ('regular', 'semifinal', 'bronze', 'final', or 'playoff').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["regular", "semifinal", "bronze", "final", "playoff"]
+      - name: raw_round_token
+        description: Human-readable raw round label derived from weekend/championship structure.
+        data_tests:
+          - not_null
+      - name: round_code
+        description: Canonical round code ('LEAGUE', 'SF', 'BRONZE', 'F', or 'PLAYOFF').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["LEAGUE", "SF", "BRONZE", "F", "PLAYOFF"]
+      - name: round_name
+        description: Standardized round display name.
+        data_tests:
+          - not_null
+      - name: round_stage
+        description: Canonical round stage ('league' or 'knockout').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["league", "knockout"]
+      - name: round_order
+        description: Numeric sort order for the round within an event.
+        data_tests:
+          - not_null
+      - name: home_rubber_points
+        description: Sum of teamA round_score values across the 5 rubbers.
+        data_tests:
+          - not_null
+      - name: away_rubber_points
+        description: Sum of teamB round_score values across the 5 rubbers.
+        data_tests:
+          - not_null
+      - name: tie_state
+        description: Normalized tie lifecycle state ('Finished', 'Live', or 'Scheduled').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Live", "Scheduled"]
+      - name: winner_side
+        description: Winning side for Finished ties only ('Home', 'Away', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: golden_game_winner_side
+        description: Golden Game winner for Finished ties only ('Home', 'Away', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: ties_in_schedule
+        description: Total number of ties in the parent weekend schedule.
+        data_tests:
+          - not_null
+      - name: rubber_count
+        description: Number of rubber slots unpacked from matches_raw (5 when has_match_detail is true, 0 otherwise).
+        data_tests:
+          - not_null
+      - name: played_rubber_count
+        description: Number of rubbers with non-zero games won on either side.
+        data_tests:
+          - not_null
+      - name: singles_rubber_count
+        description: Number of 1v1 singles rubbers in this tie.
+        data_tests:
+          - not_null
+      - name: doubles_rubber_count
+        description: Number of 2v2 doubles rubbers in this tie.
+        data_tests:
+          - not_null
+
+  - name: stg_mltt__rubbers
+    description: >
+      One row per MLTT rubber (singles_1, singles_2, doubles_1, singles_3,
+      singles_4 in official match play order 1..5). Discipline is inferred
+      strictly from player counts and gender_category/is_cross_gender are
+      derived strictly from participating players' genders (preserving Season 2
+      cross-gender M-vs-F singles in staging and MLTT marts while flagging them
+      out of unified single-gender tables).
+    columns:
+      - name: rubber_id
+        description: Canonical rubber key (tie_id || ':' || rubber_number, primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent MLTT tie UUID.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_mltt__ties')
+                field: tie_id
+      - name: schedule_id
+        description: Parent weekend schedule UUID.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_mltt__schedules')
+                field: schedule_id
+      - name: season_id
+        description: Parent season UUID.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_mltt__seasons')
+                field: season_id
+      - name: source_event_id
+        description: Parent season UUID used as source_event_id.
+        data_tests:
+          - not_null
+      - name: season_number
+        description: Parent MLTT season number.
+        data_tests:
+          - not_null
+      - name: season
+        description: Normalized season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: season_start_year
+        description: First calendar year of the season.
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: 1-based rubber play order within the tie (1=singles_1, 2=singles_2, 3=doubles_1, 4=singles_3, 5=singles_4).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+      - name: slot_name
+        description: Upstream JSON slot key in /api/results.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles_1", "singles_2", "doubles_1", "singles_3", "singles_4"]
+      - name: discipline
+        description: Discipline inferred strictly from side player counts ('singles', 'doubles', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles"]
+      - name: gender_category
+        description: Gender category derived from all participating players' genders ('men', 'women', 'mixed', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["men", "women", "mixed"]
+      - name: is_cross_gender
+        description: True for cross-gender singles (M vs F) or asymmetric-gender doubles (e.g. F+M vs M+M).
+        data_tests:
+          - not_null
+      - name: match_format
+        description: Canonical MLTT rubber format ('fixed_3_games').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["fixed_3_games"]
+      - name: scheduled_games
+        description: Fixed number of games played per MLTT rubber (always 3).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [3]
+      - name: scoring_rule
+        description: Match winner scoring rule ('games_won').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["games_won"]
+      - name: decider_game_rule
+        description: Decider rule key aligned with marts.fct_senior_singles_matches ('standard').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard"]
+      - name: game_state
+        description: Normalized rubber state ('Finished', 'Live', or 'Inactive').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Live", "Inactive"]
+      - name: winner_side
+        description: Winning side for Finished rubbers only ('Home', 'Away', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: home_player_count
+        description: Number of Home (teamA) players with valid UUIDs in this rubber.
+        data_tests:
+          - not_null
+      - name: away_player_count
+        description: Number of Away (teamB) players with valid UUIDs in this rubber.
+        data_tests:
+          - not_null
+      - name: home_player_1_id
+        description: MLTT player UUID of Home (teamA) player 1.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_mltt__players')
+                field: player_id
+      - name: home_player_2_id
+        description: MLTT player UUID of Home (teamA) player 2 (doubles only).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_mltt__players')
+                field: player_id
+      - name: away_player_1_id
+        description: MLTT player UUID of Away (teamB) player 1.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_mltt__players')
+                field: player_id
+      - name: away_player_2_id
+        description: MLTT player UUID of Away (teamB) player 2 (doubles only).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_mltt__players')
+                field: player_id
+      - name: games_count
+        description: Number of played games unpacked for this rubber.
+        data_tests:
+          - not_null
+      - name: derived_home_games_won
+        description: Count of games won by teamA derived from gm_1..gm_3.
+        data_tests:
+          - not_null
+      - name: derived_away_games_won
+        description: Count of games won by teamB derived from gm_1..gm_3.
+        data_tests:
+          - not_null
+      - name: tied_games_count
+        description: Count of tied games (home_points = away_points) in gm_1..gm_3.
+        data_tests:
+          - not_null
+      - name: has_malformed_game_score
+        description: True when any gm_1..gm_3 token was unparseable or missing on one side only.
+        data_tests:
+          - not_null
+      - name: fetched_at
+        description: UTC timestamp when the parent matches_raw payload was fetched.
+        data_tests:
+          - not_null
+
+  - name: stg_mltt__games
+    description: >
+      One row per played game (gm_1..gm_3) inside a Finished MLTT rubber,
+      flagging 11-10 Golden Point sudden-death games and validating MLTT
+      11-point sudden-death rules.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_mltt_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number) in stg_mltt__games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent MLTT rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_mltt__rubbers')
+                field: rubber_id
+      - name: tie_id
+        description: Parent MLTT tie_id.
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: 1-based rubber play order within the tie (1..5).
+        data_tests:
+          - not_null
+      - name: slot_name
+        description: Upstream JSON slot key in /api/results.
+        data_tests:
+          - not_null
+      - name: is_cross_gender
+        description: True when this game belongs to a cross-gender singles or asymmetric-gender doubles rubber.
+        data_tests:
+          - not_null
+      - name: game_number
+        description: 1-based game number within the rubber (1..3).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3]
+      - name: home_points
+        description: Points scored by teamA player/pair.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Points scored by teamB player/pair.
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Unsigned point margin abs(home_points - away_points).
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Game winner ('Home', 'Away', or NULL on a tie).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: is_10_10_sudden_death_game
+        description: True when the game ended 11-10 via MLTT Golden Point sudden death.
+        data_tests:
+          - not_null
+      - name: is_standard_mltt_score
+        description: True when game_number is 1..3 and points conform to 11-point sudden-death rules (winner = 11, loser in 0..10).
+        data_tests:
+          - not_null
+
+  - name: stg_mltt__players
+    description: >
+      One row per distinct MLTT player UUID appearing in stg_mltt__rubbers,
+      with deterministic latest-match metadata and citizenship mapped to
+      3-letter IOC country codes verified against WTT's player catalog.
+    columns:
+      - name: player_id
+        description: Stable MLTT player UUID across seasons (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: spindex_id
+        description: MLTT SPINDEX rating identifier (e.g. M1012), unique when present.
+        data_tests:
+          - unique:
+              config:
+                where: "spindex_id is not null"
+      - name: player_name
+        description: Trimmed full player name from web.mltt.com.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: citizenship
+        description: Upstream full English citizenship country name from web.mltt.com.
+      - name: country_code
+        description: 3-letter IOC country code mapped from citizenship.
+      - name: playing_hand
+        description: Playing hand ('Left', 'Right', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Left", "Right"]
+      - name: first_season_number
+        description: Earliest MLTT season number in which the player appeared in a rubber.
+        data_tests:
+          - not_null
+      - name: latest_season_number
+        description: Latest MLTT season number in which the player appeared in a rubber.
+        data_tests:
+          - not_null
+      - name: singles_rubbers_played
+        description: Count of Finished singles rubbers played (including cross-gender singles).
+        data_tests:
+          - not_null
+      - name: doubles_rubbers_played
+        description: Count of Finished doubles rubbers played.
+        data_tests:
+          - not_null
+      - name: has_gender_conflict
+        description: Audit flag set true if upstream ever reported conflicting genders for this player UUID.
+        data_tests:
+          - not_null
+      - name: has_spindex_conflict
+        description: Audit flag set true if upstream ever reported conflicting spindexIds for this player UUID.
+        data_tests:
+          - not_null

@@ -1,0 +1,676 @@
+version: 2
+
+models:
+  - name: mltt__dim_events
+    description: >
+      Major League Table Tennis (MLTT) season events dimension (1 multi-gender
+      event per season from Season 2 onward), mirroring other source dim_events
+      tables for unified marts.dim_events while preserving MLTT season,
+      schedule, and tie counts on the source mart.
+    columns:
+      - name: event_sk
+        description: Deterministic 60-bit surrogate key hashed from ('mltt', source_event_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: source_system
+        description: Constant source identifier ('mltt').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["mltt"]
+      - name: source_event_id
+        description: MLTT season UUID.
+        data_tests:
+          - unique
+          - not_null
+      - name: event_name
+        description: Season display name (e.g. MLTT Season 2, MLTT Season 3, MLTT Season 4).
+        data_tests:
+          - not_null
+      - name: event_type
+        description: Competition category ('National League').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["National League"]
+      - name: event_tier_name
+        description: Competition tier name ('MLTT').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MLTT"]
+      - name: event_year
+        description: Season start calendar year.
+        data_tests:
+          - not_null
+      - name: start_date
+        description: Earliest scheduled or played date in the season.
+        data_tests:
+          - not_null
+      - name: end_date
+        description: Latest scheduled or played date in the season.
+        data_tests:
+          - not_null
+      - name: duration_days
+        description: Inclusive calendar duration of the season in days.
+        data_tests:
+          - not_null
+      - name: country
+        description: Host country ('USA', matching WTT and HOST_ISO2 conventions).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["USA"]
+      - name: continent_code
+        description: Host continent slug ('americas', matching WTT USA events).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["americas"]
+      - name: has_matches
+        description: True when unpacked rubbers exist for this season.
+        data_tests:
+          - not_null
+      - name: has_match_details
+        description: True when at least one Finished rubber exists for this season.
+        data_tests:
+          - not_null
+      - name: has_commentary
+        description: Constant false (web.mltt.com does not publish rally-by-rally commentary).
+        data_tests:
+          - not_null
+      - name: has_sponsors
+        description: Constant false (table/ball sponsors are not returned by web.mltt.com).
+        data_tests:
+          - not_null
+      - name: season_id
+        description: MLTT season UUID.
+        data_tests:
+          - unique
+          - not_null
+      - name: season_number
+        description: Positive MLTT season ordinal (2, 3, 4, ...).
+        data_tests:
+          - unique
+          - not_null
+      - name: season
+        description: Normalized season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: is_current_season
+        description: True for the currently active MLTT season.
+        data_tests:
+          - not_null
+      - name: schedule_count
+        description: Number of weekend stops discovered in this season.
+        data_tests:
+          - not_null
+      - name: tie_count
+        description: Total deduplicated team ties in this season.
+        data_tests:
+          - not_null
+      - name: finished_tie_count
+        description: Finished team ties in this season.
+        data_tests:
+          - not_null
+      - name: scheduled_tie_count
+        description: Upcoming scheduled team ties in this season.
+        data_tests:
+          - not_null
+
+  - name: mltt__dim_players
+    description: >
+      Major League Table Tennis (MLTT) players dimension (1 row per compiled
+      canonical MLTT player), keyed on unified player_sk from
+      intermediate.int_player_identity with head_shot kept NULL and MLTT
+      spindex_id, citizenship, residence, rating, team, and season history
+      preserved on the source mart.
+    columns:
+      - name: player_sk
+        description: Unified deterministic 60-bit player surrogate key (primary key).
+        data_tests:
+          - unique
+          - not_null
+      - name: source_player_sk
+        description: Permanent deterministic MLTT surrogate key hashed from ('mltt', canonical_mltt_player_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: canonical_mltt_player_id
+        description: Canonical intra-MLTT player UUID.
+        data_tests:
+          - unique
+          - not_null
+      - name: ittf_id
+        description: Reconciled ITTF/WTT player ID (NULL for non-WTT players).
+        data_tests:
+          - unique:
+              config:
+                where: "ittf_id is not null"
+          - relationships:
+              arguments:
+                to: ref('int_wtt_player_catalog')
+                field: ittf_id
+      - name: player_name
+        description: Canonical display name (WTT name when matched, else cross-league anchor or MLTT name).
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: hand
+        description: "Playing hand (manual override when set, else MLTT profile hand: Right, Left, or NULL)."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Right", "Left"]
+      - name: grip
+        description: Playing grip from manual overrides (Shakehand, Penhold, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Shakehand", "Penhold"]
+      - name: style
+        description: Playing style from manual overrides (Attacker, Defender, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Attacker", "Defender"]
+      - name: has_wtt_profile
+        description: True when reconciled to an int_wtt_player_catalog record.
+        data_tests:
+          - not_null
+      - name: match_method
+        description: Cross-source reconciliation provenance from int_player_identity.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - manual_override
+                  - manual_block
+                  - ittf_id
+                  - exact_name_country_dob
+                  - manual_cross_league
+                  - manual_cross_league_block
+                  - exact_cross_league_name_country_dob
+                  - source_only
+      - name: first_season_number
+        description: Earliest MLTT season number played or rostered.
+        data_tests:
+          - not_null
+      - name: latest_season_number
+        description: Latest MLTT season number played or rostered.
+        data_tests:
+          - not_null
+      - name: season_count
+        description: Distinct MLTT seasons with Finished rubbers across merged UUIDs.
+        data_tests:
+          - not_null
+      - name: singles_rubbers_played
+        description: Total Finished singles rubbers played across merged UUIDs (including Season 2 cross-gender singles).
+        data_tests:
+          - not_null
+      - name: doubles_rubbers_played
+        description: Total Finished doubles rubbers played across merged UUIDs.
+        data_tests:
+          - not_null
+      - name: source_id_count
+        description: Number of raw MLTT player UUIDs consolidated into this canonical player.
+        data_tests:
+          - not_null
+
+  - name: mltt__dim_matches
+    description: >
+      Master MLTT match dimension covering all unpacked rubbers with valid
+      discipline (singles and doubles; Finished, Live, and Inactive),
+      explicitly retaining Season 2 cross-gender M-vs-F singles and asymmetric
+      doubles (is_cross_gender = true) plus tie scores and Golden Game fields
+      on the source mart. Unified marts.dim_matches filters out is_cross_gender.
+    columns:
+      - name: match_sk
+        description: Deterministic 60-bit surrogate key hashed from ('mltt', source_event_id, rubber_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: event_sk
+        description: Foreign key to marts_mltt.dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('mltt__dim_events')
+                field: event_sk
+      - name: source_system
+        description: Constant source identifier ('mltt').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["mltt"]
+      - name: source_event_id
+        description: MLTT season UUID.
+        data_tests:
+          - not_null
+      - name: document_code
+        description: Natural rubber identifier (<tie_id>:<rubber_number>).
+        data_tests:
+          - unique
+          - not_null
+      - name: parent_document_code
+        description: Parent team tie UUID.
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: 1-based rubber slot within the tie (1..5).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+      - name: discipline
+        description: Rubber discipline ('singles', 'doubles', or 'mixed_doubles' for symmetric 1M+1F doubles).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles", "mixed_doubles"]
+      - name: is_team_rubber
+        description: Constant true for MLTT team-tie rubbers.
+        data_tests:
+          - not_null
+      - name: gender_category
+        description: Rubber gender category derived from participating players ('men', 'women', or 'mixed'; nullable on partial non-Official lineups).
+        data_tests:
+          - not_null:
+              config:
+                where: "result_status = 'OFFICIAL'"
+          - accepted_values:
+              arguments:
+                values: ["men", "women", "mixed"]
+      - name: sub_event_type
+        description: Human-readable competition discipline label ('Mixed Team' for co-ed MLTT franchises).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Mixed Team"]
+      - name: sub_event_name
+        description: Stage tier label ('MLTT' or 'MLTT Championship').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MLTT", "MLTT Championship"]
+      - name: age_category
+        description: Age category ('senior').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["senior"]
+      - name: is_youth
+        description: Constant false for senior pro MLTT.
+        data_tests:
+          - not_null
+      - name: is_para
+        description: Constant false for able-bodied MLTT.
+        data_tests:
+          - not_null
+      - name: raw_round_token
+        description: Human-readable raw round token derived from schedule and championship bracket.
+        data_tests:
+          - not_null
+      - name: round_code
+        description: Canonical round code ('LEAGUE', 'PLAYOFF', 'SF', 'BRONZE', or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["LEAGUE", "PLAYOFF", "SF", "BRONZE", "F"]
+      - name: round_name
+        description: Human-readable round label.
+        data_tests:
+          - not_null
+      - name: round_stage
+        description: Canonical round stage ('league' or 'knockout').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["league", "knockout"]
+      - name: round_order
+        description: Numeric round progression order.
+        data_tests:
+          - not_null
+      - name: start_date_utc
+        description: Tie start timestamp in UTC.
+        data_tests:
+          - not_null
+      - name: start_date_local
+        description: Tie start wall-clock timestamp in local venue time.
+        data_tests:
+          - not_null
+      - name: result_status
+        description: Match completion status ('OFFICIAL', 'LIVE', or 'INACTIVE').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["OFFICIAL", "LIVE", "INACTIVE"]
+      - name: is_live
+        description: True when rubber is currently in progress.
+        data_tests:
+          - not_null
+      - name: has_match_details
+        description: True when rubber is Finished.
+        data_tests:
+          - not_null
+      - name: ttr_review
+        description: Constant false (no WTT TTR table review system on web.mltt.com).
+        data_tests:
+          - not_null
+      - name: has_commentary
+        description: Constant false (no rally-by-rally commentary on web.mltt.com).
+        data_tests:
+          - not_null
+      - name: is_cross_gender
+        description: True for cross-gender M-vs-F singles or gender-asymmetric doubles (kept here, excluded from unified marts).
+        data_tests:
+          - not_null
+      - name: slot_name
+        description: Raw MLTT slot key ('singles_1', 'singles_2', 'doubles_1', 'singles_3', or 'singles_4').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles_1", "singles_2", "doubles_1", "singles_3", "singles_4"]
+      - name: season
+        description: Season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: season_number
+        description: Positive MLTT season ordinal.
+        data_tests:
+          - not_null
+      - name: is_championship_weekend
+        description: True for MLTT Championship Weekend ties.
+        data_tests:
+          - not_null
+      - name: match_format
+        description: Rubber format ('fixed_3_games').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["fixed_3_games"]
+      - name: scheduled_games
+        description: Scheduled games in the fixed-game rubber (3).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [3]
+                quote: false
+      - name: decider_game_rule
+        description: Decider rule key ('standard').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard"]
+      - name: is_team_walkover
+        description: True when parent tie ended 21-0 with 0 played rubbers.
+        data_tests:
+          - not_null
+
+  - name: mltt__fct_senior_singles_matches
+    description: >
+      Clean MLTT senior singles match fact table (1 row per Finished 2-player
+      same-gender MLTT singles rubber; excludes cross-gender M-vs-F singles,
+      doubles, and Golden Game), mirroring other source senior singles fact
+      tables while preserving MLTT season, slot, championship, venue, and team
+      attributes on the source mart.
+    data_tests:
+      - senior_singles_matches_scope:
+          name: assert_mltt_fct_senior_singles_matches_scope
+          description: >
+            Assert marts_mltt.fct_senior_singles_matches contains only
+            OFFICIAL same-gender senior able-bodied singles rubbers with
+            source_system = 'mltt' and never self-play or cross-gender.
+          arguments:
+            dim_matches_model: mltt__dim_matches
+            expected_source_system: mltt
+            extra_where: "dm.is_cross_gender is distinct from false or dm.gender_category is null or dm.gender_category not in ('men', 'women')"
+      - senior_singles_matches_result_consistency:
+          name: assert_mltt_fct_senior_singles_matches_result_consistency
+          description: >
+            Verify winner, loser, defaulting player, and default score
+            invariants on mltt__fct_senior_singles_matches.
+      - senior_singles_matches_gender_consistency:
+          name: assert_mltt_fct_senior_singles_matches_gender_consistency
+          description: >
+            Assert every MLTT senior singles match gender_category matches
+            both players' profile gender.
+          arguments:
+            dim_players_model: mltt__dim_players
+    columns:
+      - name: match_sk
+        description: Foreign key to marts_mltt.dim_matches.match_sk (primary key).
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('mltt__dim_matches')
+                field: match_sk
+      - name: event_sk
+        description: Foreign key to marts_mltt.dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('mltt__dim_events')
+                field: event_sk
+      - name: source_system
+        description: Constant source identifier ('mltt').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["mltt"]
+      - name: p1_player_sk
+        description: Unified player_sk for side 1 (teamA / home) player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('mltt__dim_players')
+                field: player_sk
+      - name: p1_source_player_sk
+        description: Permanent MLTT source surrogate key for side 1 player.
+        data_tests:
+          - not_null
+      - name: p2_player_sk
+        description: Unified player_sk for side 2 (teamB / away) player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('mltt__dim_players')
+                field: player_sk
+      - name: p2_source_player_sk
+        description: Permanent MLTT source surrogate key for side 2 player.
+        data_tests:
+          - not_null
+      - name: winner_player_sk
+        description: Unified player_sk for winning player (nullable on draws or double defaults).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('mltt__dim_players')
+                field: player_sk
+      - name: loser_player_sk
+        description: Unified player_sk for losing player (nullable on draws or double defaults).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('mltt__dim_players')
+                field: player_sk
+      - name: defaulting_player_sk
+        description: Unified player_sk for defaulting player on defaults (NULL otherwise).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('mltt__dim_players')
+                field: player_sk
+      - name: gender_category
+        description: Competition gender category ('men' or 'women'; cross-gender excluded).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: match_format
+        description: Rubber format ('fixed_3_games').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["fixed_3_games"]
+      - name: scheduled_games
+        description: Scheduled games in the fixed-game rubber (3).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [3]
+                quote: false
+      - name: decider_game_rule
+        description: Deciding-game scoring rule ('standard').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard"]
+      - name: result_type
+        description: Canonical result classification from seeds.result_types.
+        data_tests:
+          - not_null
+      - name: is_rating_eligible
+        description: True when eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null
+      - name: season
+        description: Season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: season_number
+        description: Positive MLTT season ordinal.
+        data_tests:
+          - not_null
+      - name: slot_name
+        description: Raw MLTT singles slot key ('singles_1'..'singles_4').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles_1", "singles_2", "singles_3", "singles_4"]
+      - name: is_championship_weekend
+        description: True for MLTT Championship Weekend ties.
+        data_tests:
+          - not_null
+      - name: is_single_game_fixed_3_match
+        description: True when a fixed_3_games rubber ended after 1 game (ineligible for ratings).
+        data_tests:
+          - not_null
+
+  - name: mltt__fct_senior_singles_games
+    description: >
+      Clean MLTT senior singles per-game fact table (1 row per played game in a
+      same-gender MLTT singles rubber), retaining MLTT's 10-10 Golden Point
+      sudden-death flag on the source mart.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_mltt_fct_senior_singles_games_unique_pk
+          description: Ensure strictly 1 row per (match_sk, game_number) in mltt__fct_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - match_sk
+              - game_number
+    columns:
+      - name: match_sk
+        description: Foreign key to marts_mltt.fct_senior_singles_matches.match_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('mltt__fct_senior_singles_matches')
+                field: match_sk
+      - name: game_number
+        description: 1-based game number within the rubber (1..3).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3]
+                quote: false
+      - name: p1_points
+        description: Side 1 player points at game end.
+        data_tests:
+          - not_null
+      - name: p2_points
+        description: Side 2 player points at game end.
+        data_tests:
+          - not_null
+      - name: starting_points
+        description: Starting score per side for this game (0 for MLTT).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0]
+                quote: false
+      - name: p1_points_played
+        description: Actual points won by side 1 player (equals p1_points in MLTT).
+        data_tests:
+          - not_null
+      - name: p2_points_played
+        description: Actual points won by side 2 player (equals p2_points in MLTT).
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Unsigned point margin in the game.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Game winner (1 = side 1 / teamA, 2 = side 2 / teamB).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: is_valid_game_score
+        description: True for valid MLTT 11-point Golden Point sudden-death game scores.
+        data_tests:
+          - not_null
+      - name: is_rating_eligible
+        description: True when the parent rubber is eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null
+      - name: is_10_10_sudden_death_game
+        description: True when the game finished 11-10 via MLTT's 10-10 Golden Point rule.
+        data_tests:
+          - not_null

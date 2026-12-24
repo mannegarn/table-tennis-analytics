@@ -46,6 +46,8 @@ ENDPOINT_PL_SUPERLIGA_SCHEDULE = "pl_superliga_schedule"
 ENDPOINT_PL_SUPERLIGA_MATCH = "pl_superliga_match"
 ENDPOINT_PL_SUPERLIGA_TEAM = "pl_superliga_team"
 ENDPOINT_PL_SUPERLIGA_PLAYER = "pl_superliga_player"
+ENDPOINT_MLTT_SCHEDULE_MATCHES = "mltt_schedule_matches"
+ENDPOINT_MLTT_MATCH_RESULT = "mltt_match_result"
 
 STATUS_SUCCEEDED = "succeeded"
 STATUS_FAILED = "failed"

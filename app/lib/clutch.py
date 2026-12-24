@@ -55,13 +55,22 @@ def _clutch_rows(
     )
     most = pl.max_horizontal("games_won_p1", "games_won_p2")
     least = pl.min_horizontal("games_won_p1", "games_won_p2")
+    # Fixed-game formats (MLTT and WTT Mixed Team World Cup fixed_3_games,
+    # World Cup fixed_4_games, ETTU Women club fixed_3_games) play all scheduled
+    # games even after 2-0, so a 2-1 score is not a best-of deciding game.
+    decider_eligible = most.is_not_null() & least.is_not_null()
+    if "match_format" in valid.columns:
+        decider_eligible = decider_eligible & ~pl.col("match_format").fill_null(
+            ""
+        ).str.starts_with("fixed_")
     who = ("match_sk", "gender_category", "p1_player_sk", "p2_player_sk")
     return {
         "finals": valid.filter(~pl.col("is_team_rubber").fill_null(False)).with_columns(
             (pl.col("round_code") == "F").fill_null(False).alias("is_clutch")
         ),
-        # One game apart at the end: the last game decided it (3-2, 4-3 or 2-1).
-        "deciders": valid.filter(most.is_not_null() & least.is_not_null()).with_columns(
+        # One game apart at the end of a best-of match: the last game decided it
+        # (3-2, 4-3 or best-of-3 2-1).
+        "deciders": valid.filter(decider_eligible).with_columns(
             ((most - least == 1) & (least > 0)).alias("is_clutch")
         ),
         "deuce": games.filter(

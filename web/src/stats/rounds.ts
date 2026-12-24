@@ -11,6 +11,7 @@ const ROUND_NAMES: Record<string, string> = {
   GROUP: "Group stage",
   QUAL: "Qualifying",
   BRONZE: "Bronze medal match",
+  PLAYOFF: "Play-off",
   PLACEMENT: "Placement match",
   CONSOLATION: "Consolation match",
 };

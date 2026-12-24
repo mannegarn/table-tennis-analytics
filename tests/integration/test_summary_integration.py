@@ -26,6 +26,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "## Japan T.League Ingestion Coverage" in md
     assert "## ETTU Ingestion Coverage" in md
     assert "## Polish Superliga/Ekstraklasa Ingestion Coverage" in md
+    assert "## Major League Table Tennis Ingestion Coverage" in md
     assert "## Table Inventory" in md
     assert "`ingest_wtt.events_by_year_raw`" in md
     assert "`ingest_ttbl.matches_raw`" in md
@@ -33,6 +34,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "`ingest_tleague.matches_raw`" in md
     assert "`ingest_ettu.category_matches_raw`" in md
     assert "`ingest_pl_superliga.matches_raw`" in md
+    assert "`ingest_mltt.matches_raw`" in md
 
 
 def test_write_summary_and_cli_with_seeded_rows(
@@ -222,6 +224,33 @@ def test_write_summary_and_cli_with_seeded_rows(
         """,
         (now, now),
     )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_mltt.season_targets (
+            season_id, season_number, season, season_start_year, season_name,
+            start_date, end_date, is_current_season, raw_season
+        )
+        VALUES (
+            '0e4e3575-5ac3-4afc-ba87-3930103569f0', 3, '2025-2026', 2025,
+            'Season 3', %s, %s, false,
+            '{"id": "0e4e3575-5ac3-4afc-ba87-3930103569f0"}'::jsonb
+        );
+        """,
+        (date(2025, 9, 5), date(2026, 4, 19)),
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_mltt.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at, http_status,
+            received_count
+        )
+        VALUES (
+            'mltt_match_result', '11111111-1111-1111-1111-111111111111',
+            'succeeded', %s, %s, 200, 5
+        );
+        """,
+        (now, now),
+    )
 
     out_path = tmp_path / "data-summary.md"
     written = write_summary(out_path)
@@ -239,6 +268,8 @@ def test_write_summary_and_cli_with_seeded_rows(
     assert "ettu_category_matches" in text
     assert "## Polish Superliga/Ekstraklasa Ingestion Run History" in text
     assert "pl_superliga_match" in text
+    assert "## MLTT Ingestion Run History" in text
+    assert "mltt_match_result" in text
     assert "2025-02-20 to 2025-02-23" in text
     assert "1 not_found sentinels" in text
     assert "2025-2026 to 2025-2026" in text
