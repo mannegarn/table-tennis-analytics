@@ -59,6 +59,11 @@
   margin-top: 5px;
 }
 
+/* To the end of the line, also where "Men" or "Women" is at the end of the name. */
+.title-list .fact-who {
+  grid-area: 1 / 2 / 2 / -1;
+}
+
 .title-list .is-men {
   grid-column: 2;
 }
@@ -105,11 +110,6 @@
 
   .title-list .is-women {
     grid-column: 2;
-  }
-
-  /* At the end of the name's line. The line below it can use the whole width. */
-  .title-list .fact-who {
-    grid-area: 1 / 2 / 2 / -1;
   }
 
   .title-list .fact-who .flag-name {
