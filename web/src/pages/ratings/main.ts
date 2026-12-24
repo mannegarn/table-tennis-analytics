@@ -11,7 +11,9 @@ import type { LeaderboardData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { capitalise, countOf, formatLongDate } from "@/lib/format";
 import { savedPlace } from "@/lib/place";
+import { INACTIVE_DAYS } from "@/stats/players";
 import { createBoard, drawBoard } from "./board";
+import type { ViewState } from "./board-view";
 import { detailsControl, filterButton, inactiveControl, limitControl, sortControl } from "./controls";
 import { createFilterSheet, filterOptions } from "./filter-sheet";
 import { listToggle } from "./list-toggle";
@@ -30,14 +32,16 @@ function backToBoardsTop(boards: HTMLElement, behavior: ScrollBehavior): void {
   if (window.scrollY > boardsTop) window.scrollTo({ top: boardsTop, behavior });
 }
 
-function snapshotText(data: LeaderboardData, minMatches: number): string {
+/** What is on the lists. "Active" is explained here, so the switch can say just "Show inactive". */
+function snapshotText(data: LeaderboardData, { filters, hideInactive }: ViewState): string {
   const latest = [data.men.latest_match_date, data.women.latest_match_date]
     .filter((d) => d !== null)
     .sort()
     .at(-1);
-  const eligibility = minMatches <= 1 ? "All rated players." : `Players with at least ${minMatches} rated matches.`;
+  const who = filters.minMatches <= 1 ? "All rated players" : `Players with ${filters.minMatches} or more matches`;
+  const active = hideInactive ? `, the last one within ${INACTIVE_DAYS} days` : "";
   const upTo = latest ? ` up to ${formatLongDate(latest)}` : "";
-  return `Glicko-2 ratings from senior singles matches${upTo}. ${eligibility}`;
+  return `Glicko-2 ratings from singles matches${upTo}. ${who}${active}.`;
 }
 
 function show(app: HTMLElement, data: LeaderboardData, bar: HTMLElement): void {
@@ -87,7 +91,7 @@ function show(app: HTMLElement, data: LeaderboardData, bar: HTMLElement): void {
     // Rows show the number they are sorted by in bold, and keep it even with
     // Details off (ratings.css).
     boardsBox.dataset.sort = view.sort;
-    lead.textContent = snapshotText(data, view.filters.minMatches);
+    lead.textContent = snapshotText(data, view);
     const menCount = drawBoard(men, view, context, rowsBefore[0]);
     const womenCount = drawBoard(women, view, context, rowsBefore[1]);
     rowsBefore = [];

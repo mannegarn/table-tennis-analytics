@@ -16,7 +16,7 @@
   gap: 10px 16px;
 }
 
-/* "Show" and "Sort" labels in front of their button groups. */
+/* "Top" and "Sort" labels in front of their button groups. */
 .control-row {
   display: flex;
   align-items: center;
@@ -36,17 +36,28 @@
   color: rgba(255, 255, 255, 0.55);
 }
 
-/* Phones: label above its buttons, and the buttons stay on one line that
-   scrolls sideways, like chip rows in phone apps. */
+/* Phones: the buttons stay on one line that scrolls sideways, like chip rows in
+   phone apps. Everything is close together, so the first players are on the screen. */
 @media (max-width: 520px) {
+  .table-hero .controls {
+    gap: 10px;
+    padding: 12px;
+  }
+
   .control-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
+    gap: 8px;
+  }
+
+  .control-label {
+    min-width: 2.3rem;
+    font-size: 11px;
   }
 
   .control-row .seg {
+    flex: 1;
+    min-width: 0;
     flex-wrap: nowrap;
+    gap: 2px;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -55,9 +66,13 @@
     display: none;
   }
 
+  .control-row .seg.has-more {
+    mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
+  }
+
   .control-row .seg button {
-    flex: none;
-    padding: 6px 12px;
+    flex: 1 0 auto;
+    padding: 6px 10px;
   }
 }
 

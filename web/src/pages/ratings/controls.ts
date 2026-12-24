@@ -5,11 +5,23 @@ import { choiceGroup } from "@/components/choice-group";
 import { slidingPill } from "@/components/sliding-pill";
 import { el, svgIcon } from "@/lib/dom";
 import { capitalise } from "@/lib/format";
-import { INACTIVE_DAYS } from "@/stats/players";
 import { activeFilterCount, LIMITS, SORT_KEYS, SORTS, type ViewState } from "./board-view";
+
+/**
+ * On a phone a row of buttons can be wider than the screen. While there is more to the
+ * right, its end fades out (ratings.css).
+ */
+function fadeWhileMore(row: HTMLElement): void {
+  const update = (): void => {
+    row.classList.toggle("has-more", row.scrollLeft + row.clientWidth < row.scrollWidth - 4);
+  };
+  row.addEventListener("scroll", update, { passive: true });
+  new ResizeObserver(update).observe(row);
+}
 
 /** A small label in front of a control group, e.g. "Sort". */
 function labelled(text: string, control: HTMLElement): HTMLElement {
+  fadeWhileMore(control);
   return el("div", { className: "control-row" }, [
     el("span", { className: "control-label", text, attrs: { "aria-hidden": "true" } }),
     control,
@@ -17,12 +29,12 @@ function labelled(text: string, control: HTMLElement): HTMLElement {
 }
 
 export function limitControl(view: ViewState, onChange: () => void): HTMLElement {
-  const choices = LIMITS.map((value) => ({ value, label: value === "all" ? "All" : `Top ${value}` }));
-  const group = choiceGroup("How many players", choices, view.limit, (limit) => {
+  const choices = LIMITS.map((value) => ({ value, label: value === "all" ? "All" : String(value) }));
+  const group = choiceGroup("Top how many players", choices, view.limit, (limit) => {
     view.limit = limit;
     onChange();
   });
-  return labelled("Show", group.element);
+  return labelled("Top", group.element);
 }
 
 /**
@@ -116,9 +128,9 @@ function switchControl(label: string, checked: boolean, onChange: (on: boolean) 
   ]);
 }
 
-/** Off by default: inactive players are left out unless you ask for them. */
+/** Off by default: inactive players are left out unless you ask for them. The line under the title says who that is. */
 export function inactiveControl(view: ViewState, onChange: () => void): HTMLElement {
-  return switchControl(`Show inactive (no match in ${INACTIVE_DAYS} days)`, !view.hideInactive, (on) => {
+  return switchControl("Show inactive", !view.hideInactive, (on) => {
     view.hideInactive = !on;
     onChange();
   });

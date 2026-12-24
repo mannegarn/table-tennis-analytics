@@ -326,3 +326,21 @@
     display: none;
   }
 }
+
+/* Phones: a smaller table, so the page itself starts on the first screen. */
+@media (max-width: 520px) {
+  .table-hero {
+    margin-bottom: 16px;
+    padding-block: 18px;
+  }
+
+  .table-hero h1 {
+    margin-bottom: 4px;
+    font-size: 24px;
+  }
+
+  .table-hero .lead {
+    margin-bottom: 14px;
+    font-size: 15px;
+  }
+}

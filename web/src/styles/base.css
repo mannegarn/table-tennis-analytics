@@ -103,6 +103,12 @@ main {
   margin: 0 auto;
 }
 
+@media (max-width: 520px) {
+  main {
+    padding-top: 16px;
+  }
+}
+
 .lead {
   font-size: 18px;
   color: var(--soft);
