@@ -1,0 +1,112 @@
+// Who a player met: the stand-out match-ups, and the most met opponents.
+
+import { infoHint, infoPanel } from "@/components/info-panel";
+import { nameWithFlag } from "@/components/player-ui";
+import type { HistoryPoint, PlayerEntry, Players } from "@/data/types";
+import { el } from "@/lib/dom";
+import { formatChance, formatDate, formatDecimal, formatScore } from "@/lib/format";
+import { h2hUrl } from "@/lib/links";
+import { highlights, MAX_UPSET_RD, MIN_MEETINGS, type Opponent, topOpponents } from "./player-record";
+
+const TOP_OPPONENTS = 5;
+
+function matchupCard(
+  players: Players,
+  player: PlayerEntry,
+  kind: "good" | "bad",
+  title: string,
+  sk: string,
+  name: string,
+  score: string,
+  detail: string,
+  event = "",
+): HTMLElement {
+  return el("a", { className: `matchup ${kind}`, attrs: { href: h2hUrl(player.player_sk, sk) } }, [
+    el("span", { className: "matchup-title", text: title }),
+    nameWithFlag(name, players.get(sk)),
+    el("strong", { className: "num", text: score }),
+    el("span", { className: "matchup-detail", text: detail }),
+    event ? el("span", { className: "matchup-detail", text: event }) : null,
+  ]);
+}
+
+/** Six cards: the good ones on top, the bad ones below. */
+export function matchups(
+  players: Players,
+  player: PlayerEntry,
+  points: HistoryPoint[],
+  list: Opponent[],
+): HTMLElement | null {
+  const found = highlights(points, list);
+  const record = (kind: "good" | "bad", title: string, o: Opponent | null): HTMLElement | null => {
+    if (!o) return null;
+    const expected =
+      o.expected === null
+        ? ""
+        : `Glicko-2 expected ${formatDecimal(o.expected)}–${formatDecimal(o.wins + o.losses - o.expected)}`;
+    return matchupCard(players, player, kind, title, o.sk, o.name, `${o.wins}–${o.losses}`, expected);
+  };
+  const single = (kind: "good" | "bad", title: string, p: HistoryPoint | null): HTMLElement | null => {
+    if (!p) return null;
+    const chance = `${formatChance(p.expected_win ?? 0)} chance to win`;
+    // Seen from this player's side, so their own sets come first here.
+    const score = `${kind === "good" ? "Won" : "Lost"} ${formatScore(p.score)}`.trim();
+    const detail = `${chance}, ${formatDate(p.date)}`;
+    return matchupCard(players, player, kind, title, p.opponent_sk, p.opponent, score, detail, p.event);
+  };
+  const row = (cards: (HTMLElement | null)[]): HTMLElement | null =>
+    cards.some((card) => card) ? el("div", { className: "matchup-row" }, cards) : null;
+
+  const good = row([
+    record("good", "Most dominant against", found.dominant),
+    record("good", "Better than expected against", found.better),
+    single("good", "Most surprising win", found.upsetWin),
+  ]);
+  const bad = row([
+    record("bad", "Toughest opponent", found.toughest),
+    record("bad", "Worse than expected against", found.worse),
+    single("bad", "Most surprising loss", found.upsetLoss),
+  ]);
+  if (!good && !bad) return null;
+  return infoPanel("Stand-out match-ups", [
+    good,
+    bad,
+    infoHint(
+      `Records are against opponents met ${MIN_MEETINGS} or more times. The surprising win and loss have a maximum RD of ${MAX_UPSET_RD} for both players.`,
+    ),
+  ]);
+}
+
+/** Who they met, beat and lost to most. */
+export function opponentLists(players: Players, player: PlayerEntry, list: Opponent[]): HTMLElement | null {
+  const column = (title: string, by: "matches" | "wins" | "losses"): HTMLElement | null => {
+    const top = topOpponents(list, by, TOP_OPPONENTS);
+    if (top.length === 0) return null;
+    return el("div", {}, [
+      el("h3", { text: title }),
+      el(
+        "ol",
+        { className: "link-list" },
+        top.map((o) =>
+          el("li", {}, [
+            el("a", { attrs: { href: h2hUrl(player.player_sk, o.sk) } }, [
+              nameWithFlag(o.name, players.get(o.sk)),
+              el("strong", { className: "num", text: String(o[by]) }),
+              el("span", { className: "rival-record", text: `${o.wins} W / ${o.losses} L` }),
+            ]),
+          ]),
+        ),
+      ),
+    ]);
+  };
+  const columns = [
+    column("Most matches", "matches"),
+    column("Most wins", "wins"),
+    column("Most losses", "losses"),
+  ].filter((c) => c !== null);
+  if (columns.length === 0) return null;
+  return infoPanel("Opponents", [
+    el("div", { className: "rival-columns" }, columns),
+    infoHint("Opponents met at least twice. Open one to see their matches."),
+  ]);
+}

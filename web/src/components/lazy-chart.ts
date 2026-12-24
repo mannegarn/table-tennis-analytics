@@ -1,0 +1,39 @@
+// The rating chart, loaded only when it is needed: its code (ECharts) is over 500 kB.
+// Pages use this file and never import chart.ts themselves, or it would load at once.
+
+import { onThemeChange } from "@/lib/theme";
+import type { ChartLine, RatingChart } from "./chart";
+
+/** Get the chart code early. Errors are ignored here: load() tries again and reports them. */
+export function preloadChart(): void {
+  import("./chart").catch(() => undefined);
+}
+
+export interface LazyChart {
+  /** Load the chart code. Wait for it before show(). */
+  load: () => Promise<void>;
+  show: (lines: ChartLine[]) => void;
+  /** Empty the chart, so an old one never stays behind a loading or error message. */
+  clear: () => void;
+}
+
+export function lazyChart(container: HTMLElement): LazyChart {
+  let code: typeof import("./chart") | null = null;
+  let chart: RatingChart | null = null;
+  return {
+    async load() {
+      code = await import("./chart");
+    },
+    show(lines) {
+      if (!code) throw new Error("Wait for load() before show().");
+      if (!chart) {
+        chart = new code.RatingChart(container);
+        onThemeChange(() => chart?.refreshTheme());
+      }
+      chart.show(lines);
+    },
+    clear() {
+      chart?.clear();
+    },
+  };
+}

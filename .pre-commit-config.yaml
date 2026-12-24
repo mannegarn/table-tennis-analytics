@@ -1,12 +1,13 @@
 # Pre-commit configuration.
 #
-# Hooks are split into four groups:
+# Hooks are split into five groups:
 #   1. Generic file hygiene, from the official pre-commit-hooks repo.
 #   2. gitleaks, scanning staged changes for secrets.
 #   3. A block on local-only files, in case one is force-added past .gitignore.
 #   4. Python and SQL tooling via `uv run`, so ruff, mypy and sqlfluff use
 #      exactly the versions locked in the project rather than a separate pinned
 #      copy.
+#   5. Biome for the web demo, from web/node_modules.
 #
 # Install the git hooks once the repository is a git repo:
 #   make hooks-install
@@ -98,6 +99,14 @@ repos:
         language: system
         files: ^src/.*\.sql$
         require_serial: true
+
+      # 5. Web demo. Skipped without web/node_modules: CI checks it too.
+      - id: biome
+        name: biome (web)
+        entry: sh -c 'test ! -d web/node_modules || (cd web && npm run --silent format -- --error-on-warnings)'
+        language: system
+        files: ^web/.*\.(ts|js|css|json|jsonc|md)$
+        pass_filenames: false
 
       - id: pytest
         name: pytest

@@ -16,14 +16,16 @@ known vulnerabilities (CVEs) in locked Python dependencies (`uv.lock`) and GitHu
 Split quality and security checks into concentric layers:
 
 1. **Local `pre-commit` (`.pre-commit-config.yaml`)**: Fast, offline checks on staged
-   files (`ruff check --fix`, `ruff format`, `mypy`, `sqlfluff`, `gitleaks` on staged
-   diffs, and file hygiene). `pytest` runs on `pre-push`.
+   files (`ruff check --fix`, `ruff format`, `mypy`, `sqlfluff`, Biome for `web/`, `gitleaks`
+   on staged diffs, and file hygiene). `pytest` runs on `pre-push`.
 2. **GitHub Actions CI (`.github/workflows/ci.yml`)**: Runs on every push to `main` and
    every pull request with four jobs:
    - `quality`: `make check` (`ruff`, `mypy`, `sqlfluff`) plus `uv export --no-hashes --no-emit-project | uvx pip-audit -r /dev/stdin`.
    - `test`: `pytest` against a PostgreSQL 16 service container, followed by `dbt build`
      on empty tables.
-   - `web`: `npm ci`, `npm test` (Vitest), and `npm run typecheck` (`tsc --noEmit`) in `web/` on Node 24.
+   - `web`: `make web-check` on Node 24, with the JSON that `make web-data` makes: Biome
+     (style and import rules), Vitest, `tsc --noEmit`, the Vite build, and Playwright browser
+     tests. The GitHub Pages workflow runs the same checks before it publishes.
    - `secrets`: Full-history `gitleaks` scan.
 3. **Dependabot (`.github/dependabot.yml`)**: Weekly grouped update PRs for `uv`
    (`python-dependencies`) and `github-actions`, paired with GitHub Dependabot security

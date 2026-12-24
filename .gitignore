@@ -25,6 +25,7 @@ dbt/.user.yml
 # The JSON data is made from app/data/ by `make web-data`.
 web/node_modules/
 web/public/data/
+web/.browser-tests/
 
 # Local scratch scripts and their captured payloads. API probes are throwaway
 # tooling, so the whole directory stays out of the repository.

@@ -1,0 +1,169 @@
+/* Colours, sizes, motion and the font. Every other stylesheet takes them from here.
+   Colours: purple, black and red, after the purple table and the black and
+   red rubbers on a bat. */
+
+/* Google Sans Flex, served from our own site (src/fonts/), so no visitor data goes to a
+   font host. The second file has the accented letters of e.g. Polish and
+   Czech names. The browser only downloads it when a page shows one. */
+@font-face {
+  font-family: "Google Sans Flex";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/google-sans-flex-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Google Sans Flex";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/google-sans-flex-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  /* Warm gray page with off-white panels on it. No full white on large
+     areas: it glares, and the panel edges get lost. */
+  --bg: #dedad3;
+  --surface: #f8f6f2;
+  --sunken: #ddd7e4;
+  --ink: #140e1e;
+  --soft: #362c48;
+  --muted: #564b6b;
+  --line: #c8bfd3;
+  --line-strong: #9585ab;
+  /* Top bar: near-black in both themes. */
+  --bar: #160f22;
+  --on-bar: #ffffff;
+  --on-bar-soft: #cbbfe0;
+  /* Purple is the main accent; red is for highlights and losses. */
+  --accent: #6d28d9;
+  --accent-soft: #efe7fd;
+  --red: #d62839;
+  --red-ink: #b81d2e;
+  --focus: #6d28d9;
+  --good: #086a51;
+  --team: #c2560a; /* Team results, next to a player's own in --accent. */
+  --warn-bg: #fff4d6;
+  --warn-line: #e0b33a;
+  --warn-ink: #6b4d00;
+  --shadow: 0 1px 2px rgba(27, 20, 38, 0.1), 0 6px 18px rgba(27, 20, 38, 0.1);
+  --shade-deep: rgba(27, 20, 38, 0.42); /* On the list at the back (ratings.css). */
+  --shade-soft: rgba(27, 20, 38, 0.2);
+  /* Glass: see-through panels with a bright top edge. Light mode keeps
+     them fairly solid, so text stays easy to read, and gives them a thin
+     dark border, as a white one does not show on a pale page. */
+  /* The dark top bar over a pale page: less see-through, or it turns grey. */
+  --bar-glass: rgba(22, 15, 34, 0.9);
+  --glass: rgba(250, 248, 245, 0.82);
+  --glass-strong: rgba(248, 246, 242, 0.88);
+  /* The filter panel: a shade darker than the boards it floats over. */
+  --filter-glass: rgba(234, 230, 224, 0.72);
+  --head-glass: rgba(245, 242, 238, 0.97);
+  --glass-border: rgba(52, 36, 82, 0.2);
+  --glass-edge: rgba(255, 255, 255, 0.9);
+  --row-line: rgba(27, 20, 38, 0.12);
+  --glow-1: rgba(124, 58, 237, 0.2);
+  --glow-2: rgba(214, 40, 57, 0.1);
+  --glow-3: rgba(109, 40, 217, 0.14);
+  /* Chart line colours: player 1, player 2. */
+  --series-1: #6d28d9;
+  --series-2: #d62839;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d0a12;
+  --surface: #17121f;
+  --sunken: #211a2c;
+  /* Not a full white: light letters on a dark page glow. */
+  --ink: #e8e4ef;
+  --soft: #d4cbe2;
+  --muted: #a194b6;
+  --line: #2d2440;
+  --line-strong: #4a3c63;
+  --bar: #08060c;
+  --on-bar: #ffffff;
+  --on-bar-soft: #b9acd0;
+  --accent: #a78bfa;
+  --accent-soft: #241a3a;
+  --red: #f0444f;
+  --red-ink: #ff6b74;
+  --focus: #b79cff;
+  --good: #4ccf9f;
+  --team: #f59338;
+  --warn-bg: #362c12;
+  --warn-line: #8a6d1d;
+  --warn-ink: #f2d98c;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shade-deep: rgba(0, 0, 0, 0.72);
+  --shade-soft: rgba(0, 0, 0, 0.48);
+  --bar-glass: rgba(8, 6, 12, 0.7);
+  --glass: rgba(26, 20, 36, 0.62);
+  --glass-strong: rgba(24, 18, 33, 0.74);
+  --filter-glass: rgba(24, 18, 33, 0.58);
+  --head-glass: rgba(25, 18, 34, 0.97);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-edge: rgba(255, 255, 255, 0.1);
+  --row-line: rgba(255, 255, 255, 0.06);
+  --glow-1: rgba(124, 58, 237, 0.3);
+  --glow-2: rgba(214, 40, 57, 0.16);
+  --glow-3: rgba(109, 40, 217, 0.2);
+  --series-1: #a78bfa;
+  --series-2: #f0444f;
+}
+
+/* Table tennis kit colours, the same in both themes (used by tt-theme.css). */
+:root {
+  --table-top: #2e1760;
+  --table-line: rgba(255, 255, 255, 0.92);
+  --rubber-red: #c8102e;
+  --rubber-black: #141016;
+  --wood: #c99a62;
+  --ball-white: #fbfaf7;
+  --ball-orange: #ff8a1f;
+}
+
+:root {
+  --topbar-h: 58px;
+  --footer-h: 77px;
+  /* Corners: windows, panels, boxes and fields, small parts. Buttons and
+     chips are full pills (999px). A box inside another gets a smaller
+     corner, so the two curves run side by side. */
+  --radius-l: 24px;
+  --radius: 20px;
+  --radius-m: 12px;
+  --radius-s: 8px;
+  /* Space between a panel's edge and its content. */
+  --pad: 24px;
+  --blur: blur(20px) saturate(170%);
+  /* Motion: one ease-out for everything that moves into place. No bounce:
+     an overshoot made the controls feel like a toy. Keep moves short:
+     about 120ms for a press, 200 to 250ms for a slide or switch. */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* One family for everything, loaded at the top of this file. The rest
+     are only seen until it arrives, or if it cannot load. */
+  --font-text: "Google Sans Flex", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-text);
+  /* Thin and set a little wide, which dark mode needs: light letters on a
+     dark page look bolder and closer together. The same in both themes, or
+     the page would move when you switch. */
+  /* Headings, names, numbers and buttons. Heavier made everything shout. */
+  --strong: 440;
+  /* Extra space between letters: normal text, then headings and names. */
+  --track: 0.25px;
+  --track-strong: 0.012em;
+}
+
+@media (max-width: 520px) {
+  :root {
+    --pad: 16px;
+  }
+}

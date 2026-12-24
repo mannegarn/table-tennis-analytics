@@ -1,0 +1,110 @@
+// Checks the rules in web/README.md that the type check and Biome cannot see.
+// If one fails, change the code, not the rule. Each message says what to do.
+
+import { existsSync, globSync, readFileSync } from "node:fs";
+import { basename, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const SRC = import.meta.dirname;
+const code = globSync("**/*.ts", { cwd: SRC }).filter((file) => !file.endsWith(".test.ts"));
+const read = (file: string): string => readFileSync(resolve(SRC, file), "utf8");
+
+/** Files that contain this text outside of a comment. */
+function filesWith(pattern: RegExp): string[] {
+  return code
+    .filter((file) =>
+      read(file)
+        .split("\n")
+        .some((line) => !/^\s*(\/\/|\/?\*)/.test(line) && pattern.test(line)),
+    )
+    .map((file) => file.replaceAll("\\", "/"))
+    .sort();
+}
+
+describe("stylesheets", () => {
+  const pages = code.filter((file) => /pages[\\/][^\\/]+[\\/]main\.ts$/.test(file) && !file.includes("graphs"));
+
+  it.each(pages)("%s loads the shared look first and its own CSS last", (file) => {
+    // The order decides which rule wins. With another one, "npm run dev" and the live site can differ.
+    const imports = read(file)
+      .split("\n")
+      .filter((line) => line.startsWith("import ") || line.startsWith("} from "));
+    expect(imports[0]).toBe('import "@/styles/index.css";');
+    const firstOwn = imports.findIndex((line) => line.startsWith('import "./'));
+    expect(firstOwn).toBeGreaterThan(0);
+    expect(imports.slice(firstOwn).every((line) => /^import "\.\/[\w-]+\.css";$/.test(line))).toBe(true);
+  });
+
+  it("only styles/index.css loads another CSS file, so a page never takes styles from another page", () => {
+    const files = globSync("**/*.css", { cwd: SRC }).map((file) => file.replaceAll("\\", "/"));
+    expect(files.filter((file) => /@import/.test(read(file)))).toEqual(["styles/index.css"]);
+  });
+
+  it("a component brings its own CSS", () => {
+    const shared = read("styles/index.css");
+    for (const file of globSync("components/*.css", { cwd: SRC })) {
+      const name = basename(file, ".css");
+      const script = `components/${name}.ts`;
+      const loaded = existsSync(resolve(SRC, script)) && read(script).includes(`import "./${name}.css";`);
+      expect(loaded || shared.includes(`components/${name}.css`), `${file} is not loaded by ${name}.ts`).toBe(true);
+    }
+  });
+});
+
+describe("values written in two places", () => {
+  it("the head of every page reads the theme under the name that theme.ts saves it", () => {
+    const key = /STORAGE_KEY = "([^"]+)"/.exec(read("lib/theme.ts"))?.[1];
+    expect(key).toBeTruthy();
+    expect(read("head.html")).toContain(`localStorage.getItem("${key}")`);
+  });
+
+  it.each([
+    ["pages/ratings/list-toggle.ts", "(min-width: 1020px)", "pages/ratings/ratings.css", "@media (width >= 1020px)"],
+    ["pages/ratings/filter-sheet.ts", "(max-width: 600px)", "pages/ratings/filters.css", "@media (max-width: 600px)"],
+  ])("%s and its CSS change the layout at the same width", (script, inScript, css, inCss) => {
+    expect(read(script)).toContain(`"${inScript}"`);
+    expect(read(css)).toContain(inCss);
+  });
+
+  it("the image cache knows every photo server that player-ui.ts asks for a readable copy", () => {
+    const hosts = /CORS_IMAGE_HOSTS = new Set\(\[(.*?)\]\)/s.exec(read("components/player-ui.ts"))?.[1];
+    const cached = /IMAGE_HOSTS = new Set\(\[(.*?)\]\)/s.exec(read("../public/sw.js"))?.[1];
+    for (const [host] of hosts?.matchAll(/"[^"]+"/g) ?? []) expect(cached).toContain(host);
+    expect(hosts).toBeTruthy();
+  });
+});
+
+describe("pages", () => {
+  it("every HTML page but the old graphs address is in the browser tests", () => {
+    const tests = read("../browser-tests/site.ts");
+    const pages = globSync("*.html", { cwd: resolve(SRC, "..") }).map((file) => basename(file, ".html"));
+    expect(pages.length).toBeGreaterThan(1);
+    for (const page of pages.filter((name) => name !== "graphs")) {
+      const path = page === "index" ? "" : page;
+      expect(tests, `add ${page} to PAGES in browser-tests/site.ts`).toContain(`{ path: "${path}",`);
+    }
+  });
+});
+
+describe("one place for each risky thing", () => {
+  it("only lib/dom.ts uses innerHTML. Use el() for data and svgIcon() for a fixed icon", () => {
+    expect(filesWith(/innerHTML|insertAdjacentHTML|outerHTML/)).toEqual(["lib/dom.ts"]);
+  });
+
+  it("only data/load.ts downloads data", () => {
+    expect(filesWith(/\bfetch\(|XMLHttpRequest/)).toEqual(["data/load.ts"]);
+  });
+
+  it("only lazy-chart.ts loads the chart, so a page does not wait for ECharts", () => {
+    // Over the whole text, because a long import is split over lines.
+    const direct = /^(?:import|export)(?! type)[^;]*?["'](?:\.|@\/components)\/chart["'];/m;
+    expect(code.filter((file) => direct.test(read(file)))).toEqual([]);
+    expect(filesWith(/import\(".*chart"\)/)).toEqual(["components/lazy-chart.ts"]);
+    expect(filesWith(/from "echarts/)).toEqual(["components/chart.ts"]);
+  });
+
+  it("only types.ts uses the schema, and only for its types", () => {
+    expect(filesWith(/from "(\.|@\/data)\/schema"/)).toEqual(["data/types.ts"]);
+    expect(read("data/types.ts")).toContain('import type * as schema from "./schema";');
+  });
+});

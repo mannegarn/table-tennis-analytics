@@ -1,0 +1,62 @@
+// Shared by the browser tests. Import test and expect from here, not from Playwright:
+// this version also fails a test when the page logs an error or misses a file.
+
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { test as base, expect, type Page } from "@playwright/test";
+import type { LeaderboardData, Player } from "@/data/types";
+import { isActive } from "@/stats/players";
+
+export { expect };
+
+const PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+export const test = base.extend<{ allowErrors: boolean }>({
+  /** Set to true with test.use() where the test breaks a download on purpose. */
+  allowErrors: [false, { option: true }],
+  page: async ({ page, allowErrors }, use) => {
+    // Photos and flags come from other sites. A test must not depend on those.
+    await page.route(
+      (url) => url.hostname !== "localhost",
+      (route) =>
+        route.fulfill({ body: PIXEL, contentType: "image/png", headers: { "access-control-allow-origin": "*" } }),
+    );
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    page.on("response", (response) => {
+      if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
+    });
+    await use(page);
+    if (!allowErrors) expect(errors).toEqual([]);
+  },
+});
+
+/** The pages, with the file each one cannot do without. */
+export const PAGES = [
+  { path: "", nav: "Ratings", heading: "Table tennis player ratings", data: "leaderboard.json" },
+  { path: "h2h", nav: "Head to head", heading: "Head to head", data: "leaderboard.json" },
+  { path: "player", nav: "Players", heading: "Players", data: "leaderboard.json" },
+  { path: "recent", nav: "Last 30 days", heading: "Last 30 days", data: "recent.json" },
+  { path: "about", nav: "About", heading: "About PingPongStats", data: "about.json" },
+] as const;
+
+const leaderboard = JSON.parse(
+  readFileSync(resolve(import.meta.dirname, "../public/data/leaderboard.json"), "utf8"),
+) as LeaderboardData;
+
+/** The two highest rated active men with many matches, so no test names a player who may drop out. */
+export const [first, second] = leaderboard.men.players.filter(
+  (p) => p.matches >= 50 && isActive(p, leaderboard.men.latest_match_date),
+) as [Player, Player];
+
+/** Type a name in the player search box and take the first suggestion. */
+export async function pickPlayer(page: Page, player: Player): Promise<void> {
+  await page.getByRole("combobox", { name: "Search for a player" }).fill(player.name);
+  await page.getByRole("option", { name: player.name }).first().click();
+}

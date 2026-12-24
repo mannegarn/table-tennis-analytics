@@ -46,6 +46,7 @@ The code is public; the data is not. Raw data, manual corrections and the refere
 ## More
 
 - [Database design](docs/database-design.md): how the data fits together, and the match rules.
+- [Web demo](web/README.md): how its code is laid out, the rules, and how to add a page.
 - [Data summary](docs/data-summary.md): row counts per source from the last refresh.
 - [Decision records](docs/adr/README.md): why the big choices were made.
 

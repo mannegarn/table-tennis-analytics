@@ -1,0 +1,35 @@
+// The types of the JSON files. Every field, with its meaning, is in schema.ts.
+
+import type { z } from "zod";
+import type * as schema from "./schema";
+
+export type Gender = z.infer<typeof schema.genderSchema>;
+
+export type Player = z.infer<typeof schema.playerSchema>;
+export type GenderBoard = z.infer<typeof schema.genderBoardSchema>;
+export type LeaderboardData = z.infer<typeof schema.leaderboardSchema>;
+
+/** A listed player plus which list they are on. Made in the browser (stats/players.ts), not in the JSON. */
+export interface PlayerEntry extends Player {
+  gender: Gender;
+  /** Rank on the default leaderboard (active, 5+ matches), or null if unranked. */
+  defaultRank?: number | null;
+}
+
+/** Every listed player by player_sk. */
+export type Players = ReadonlyMap<string, PlayerEntry>;
+
+export type HistoryPoint = z.infer<typeof schema.historyPointSchema>;
+export type HistoryFile = z.infer<typeof schema.historySchema>;
+
+export type SurpriseRow = z.infer<typeof schema.surpriseRowSchema>;
+export type SurprisesData = z.infer<typeof schema.surprisesSchema>;
+
+export type AboutEvent = z.infer<typeof schema.aboutEventSchema>;
+export type Accuracy = z.infer<typeof schema.accuracySchema>;
+export type AboutData = z.infer<typeof schema.aboutSchema>;
+
+export type RecentRise = z.infer<typeof schema.recentRiseSchema>;
+export type RecentUpset = z.infer<typeof schema.recentUpsetSchema>;
+export type RecentTitle = z.infer<typeof schema.recentTitleSchema>;
+export type RecentData = z.infer<typeof schema.recentSchema>;

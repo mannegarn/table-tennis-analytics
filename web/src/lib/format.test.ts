@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import {
+  capitalise,
+  countOf,
+  formatChance,
+  formatDate,
+  formatDates,
+  formatDecimal,
+  formatPercent,
+  formatScore,
+  formatSigned,
+  formatWhole,
+  formText,
+  plainText,
+  titleCase,
+} from "./format";
+
+describe("numbers", () => {
+  it("rounds and groups", () => {
+    expect(formatWhole(2430.7)).toBe("2,431");
+    expect(formatDecimal(2430)).toBe("2,430.0");
+    expect(formatPercent(87.23)).toBe("87.2%");
+    expect(formatPercent(50)).toBe("50%");
+    expect(formatChance(0.573)).toBe("57%");
+  });
+
+  it("uses a real minus sign", () => {
+    expect(formatSigned(12.34)).toBe("+12.3");
+    expect(formatSigned(-4)).toBe("−4.0");
+  });
+
+  it("counts in words", () => {
+    expect(countOf(1, "match", "matches")).toBe("1 match");
+    expect(countOf(1200, "match", "matches")).toBe("1,200 matches");
+  });
+
+  it("shows form with an arrow, and a change too small to see as ±0", () => {
+    expect(formText(12.34)).toEqual({ text: "▲ 12.3", className: "up" });
+    expect(formText(-3)).toEqual({ text: "▼ 3.0", className: "down" });
+    expect(formText(-0.04)).toEqual({ text: "±0", className: "" });
+  });
+});
+
+describe("formatScore", () => {
+  it("can put the other player's sets first", () => {
+    expect(formatScore("4-1")).toBe("4–1");
+    expect(formatScore("1-4", true)).toBe("4–1");
+    expect(formatScore("3-0", true)).toBe("0–3");
+  });
+
+  it("is empty without a score", () => {
+    expect(formatScore(null)).toBe("");
+    expect(formatScore("")).toBe("");
+  });
+
+  it("keeps a text that is not a set score", () => {
+    expect(formatScore("walkover", true)).toBe("walkover");
+  });
+});
+
+describe("dates", () => {
+  it("writes a day, and only once what two days share", () => {
+    expect(formatDate("2026-03-12")).toBe("12 Mar 2026");
+    expect(formatDate(null)).toBe("Unknown date");
+    // Newer browsers put thin spaces around the dash.
+    expect(formatDates("2024-05-13", "2024-05-17")).toMatch(/^13\s?–\s?17 May 2024$/);
+  });
+});
+
+describe("words", () => {
+  it("changes capitals", () => {
+    expect(capitalise("highest first")).toBe("Highest first");
+    expect(capitalise("")).toBe("");
+    expect(titleCase("CHINESE TAIPEI")).toBe("Chinese Taipei");
+    expect(titleCase("Hong Kong, China")).toBe("Hong Kong, China");
+  });
+
+  it("drops accents for searching", () => {
+    expect(plainText("Truls MÖREGÅRDH")).toBe("truls moregardh");
+  });
+});

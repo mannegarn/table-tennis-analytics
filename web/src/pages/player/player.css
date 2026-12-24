@@ -1,0 +1,500 @@
+/* Player page. Panels, lists and the header tiles: components/info-panel.css. */
+
+/* ---------- Header ---------- */
+
+.pl-id {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-width: 0;
+}
+
+.pl-id .avatar {
+  width: 112px;
+  height: 112px;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85);
+}
+
+.pl-who {
+  min-width: 0;
+}
+
+.pl-who h1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0 0 6px;
+  font-size: clamp(24px, 2.6vw, 34px);
+}
+
+/* The centre line of the table would run through the photo. */
+.table-hero .pl-who h1::after {
+  content: none;
+}
+
+.pl-who .style-badge {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+}
+
+.pl-who p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 15px;
+}
+
+.pl-where {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pl-who .pl-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.pl-links a {
+  padding: 6px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+  color: #fff;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.pl-links a:hover {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+@media (min-width: 900px) {
+  .player-page .table-hero {
+    grid-template-areas: "title tools";
+  }
+
+  .pl-id {
+    grid-area: title;
+  }
+}
+
+/* ---------- Win rates ---------- */
+
+.rate-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rate-list {
+  display: grid;
+  gap: 4px;
+}
+
+/* One line each: name, bar, percentage, wins and losses. */
+.rate-list li {
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr) 56px var(--rate-note, 92px);
+  gap: 0 14px;
+  align-items: center;
+  padding: 5px 0;
+}
+
+.rate-pct {
+  order: 1;
+  font-weight: var(--strong);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.rate-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+.rate-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent);
+}
+
+.rate-note {
+  order: 2;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* Room for "120 W / 12 D / 40 L". */
+.team-rates {
+  --rate-note: 122px;
+}
+
+.info-panel h3.rate-key {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--ink);
+  font-weight: var(--strong);
+}
+
+.rate-key::before {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--accent);
+  content: "";
+}
+
+.rates-team .rate-key::before,
+.rates-team .rate-bar i {
+  background: var(--team);
+}
+
+.rate-about,
+.pl-lead {
+  margin: 0 0 10px;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+/* ---------- Stand-out match-ups: good ones on top, bad ones below ---------- */
+
+.matchup-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.matchup-row + .matchup-row {
+  margin-top: 12px;
+}
+
+.matchup {
+  --side: var(--good);
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-m);
+  background:
+    linear-gradient(var(--side), var(--side)) left / 4px 100% no-repeat,
+    color-mix(in srgb, var(--surface) 45%, transparent);
+  box-shadow: 0 0 0 1px var(--row-line);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.matchup.bad {
+  --side: var(--red-ink);
+}
+
+.matchup:hover {
+  border-color: var(--accent);
+}
+
+.matchup-title,
+.matchup-detail {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.matchup .flag-name {
+  font-weight: var(--strong);
+}
+
+.matchup strong {
+  font-size: 24px;
+  font-weight: var(--strong);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Opponents ---------- */
+
+.rival-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px 36px;
+}
+
+.rival-record {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* The Players tab with no player chosen: rank, photo, name, rating. */
+.link-list a.top-player {
+  grid-template-columns: 24px 36px minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.top-player > .num:first-child {
+  color: var(--muted);
+  text-align: right;
+}
+
+.top-player .avatar {
+  width: 36px;
+  height: 36px;
+}
+
+/* ---------- All matches ---------- */
+
+.pl-matches-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+}
+
+.pl-matches-head h2 {
+  margin: 0;
+}
+
+/* Out to the panel's edges, so the scroll bar sits at the side. */
+.pl-matches .scroll-box {
+  margin: 0 calc(-1 * var(--pad)) -20px;
+  padding: 0 var(--pad);
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+/* Set widths, so long names cannot push the other columns away. */
+.pl-matches table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.pl-matches th,
+.pl-matches td {
+  padding: 10px 12px 10px 0;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.pl-matches th {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.pl-matches th:nth-child(1) {
+  width: 58px;
+}
+
+.pl-matches th:nth-child(2) {
+  width: 116px;
+}
+
+.pl-matches th:nth-child(3),
+.pl-matches th:nth-child(4) {
+  width: 23%;
+}
+
+.pl-matches th:nth-child(5) {
+  width: 62px;
+}
+
+.pl-matches tbody tr {
+  border-top: 1px solid var(--row-line);
+}
+
+.pl-matches b,
+.m-sets {
+  font-weight: var(--strong);
+}
+
+.pl-matches td a {
+  display: flex;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.pl-matches td a:hover .flag-name > span {
+  text-decoration: underline;
+}
+
+.m-badge {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.m-badge.result-W {
+  background: var(--good);
+}
+
+.m-badge.result-L {
+  background: var(--red-ink);
+}
+
+/* The dark theme's green and red are light, so they need dark letters. */
+[data-theme="dark"] .m-badge {
+  color: #140e1e;
+}
+
+.m-date {
+  color: var(--soft);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.m-sets {
+  font-variant-numeric: tabular-nums;
+}
+
+.m-event {
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.m-event small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* ---------- Smaller screens ---------- */
+
+@media (max-width: 860px) {
+  .matchup-row,
+  .rival-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Score on the right, so each card is short. */
+  .matchup {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+  }
+
+  .matchup > :not(strong) {
+    grid-column: 1;
+  }
+
+  /* Under the score, so the date and event get the whole width. */
+  .matchup > .matchup-detail {
+    grid-column: 1 / -1;
+  }
+
+  .matchup strong {
+    grid-area: 1 / 2 / span 2;
+    align-self: center;
+    font-size: 20px;
+  }
+
+  /* No room for columns. Each match: badge, winner and sets, loser, then
+     date and event. */
+  .pl-matches thead {
+    display: none;
+  }
+
+  .pl-matches tbody tr {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "result winner sets"
+      "result loser  sets"
+      ".      date   date"
+      ".      event  event";
+    gap: 1px 12px;
+    align-items: center;
+    padding: 12px 0;
+  }
+
+  .pl-matches td {
+    padding: 0;
+  }
+
+  .m-result {
+    grid-area: result;
+  }
+
+  .m-date {
+    grid-area: date;
+    margin-top: 4px;
+  }
+
+  .m-winner {
+    grid-area: winner;
+  }
+
+  .m-loser {
+    grid-area: loser;
+  }
+
+  .m-sets {
+    grid-area: sets;
+    font-size: 18px;
+  }
+
+  .m-event {
+    grid-area: event;
+  }
+}
+
+/* Two narrow columns, or a phone: the bar goes on its own line. */
+@media (min-width: 861px) and (max-width: 1180px), (max-width: 640px) {
+  .rate-list li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 4px 10px;
+    padding: 7px 0;
+  }
+
+  .rate-bar {
+    order: 3;
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 520px) {
+  .pl-links a {
+    flex: 1;
+    padding-block: 8px;
+    text-align: center;
+  }
+
+  /* Photo beside the text, and the two links below, over the full width. */
+  .pl-id {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: 0 16px;
+  }
+
+  .pl-id .avatar {
+    grid-row: 1 / span 3;
+    align-self: start;
+    width: 76px;
+    height: 76px;
+  }
+
+  .pl-who {
+    display: contents;
+  }
+
+  .pl-who > * {
+    grid-column: 2;
+  }
+
+  .pl-who .pl-links {
+    grid-column: 1 / -1;
+  }
+}

@@ -1,14 +1,9 @@
 {
-  // vite.config.ts runs in Node, not the browser.
+  // Tests and config files. They run in Node, so they may read files. Pages may not.
+  "extends": "./tsconfig.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "lib": ["ES2022"],
-    "types": ["node"],
-    "strict": true,
-    "skipLibCheck": true,
-    "noEmit": true
+    "types": ["vite/client", "node"]
   },
-  "include": ["vite.config.ts"]
+  "include": ["*.config.ts", "src/**/*.test.ts", "browser-tests"],
+  "exclude": []
 }

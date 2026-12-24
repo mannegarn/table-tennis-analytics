@@ -1,0 +1,28 @@
+/* Chart tooltip. chart.ts builds it, and which imports this file, so it loads
+   with the chart. */
+
+.tt {
+  line-height: 1.45;
+}
+
+.tt + .tt {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.tt-player {
+  font-weight: 600;
+}
+
+.tt-muted {
+  color: var(--muted);
+}
+
+.tt-W {
+  color: var(--good);
+}
+
+.tt-L {
+  color: var(--red-ink);
+}

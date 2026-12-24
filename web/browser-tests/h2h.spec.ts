@@ -1,0 +1,32 @@
+import { expect, first, pickPlayer, second, test } from "./site";
+
+test("two players from the search box are compared", async ({ page }) => {
+  await page.goto("h2h");
+  await pickPlayer(page, first);
+  await expect(page.locator(".chart canvas")).toBeVisible();
+  await pickPlayer(page, second);
+  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".versus")).toContainText("If they met now");
+  const address = new URL(page.url()).searchParams;
+  expect([address.get("player"), address.get("compare")]).toEqual([first.player_sk, second.player_sk]);
+});
+
+test("a pair in the address opens", async ({ page }) => {
+  await page.goto(`h2h?player=${first.player_sk}&compare=${second.player_sk}`);
+  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".versus")).toBeVisible();
+});
+
+test("a notable match-up opens that pair", async ({ page }) => {
+  await page.goto("h2h");
+  await page.getByRole("button", { name: "Most dominant" }).click();
+  await page.locator(".sp-row").first().click();
+  await expect(page.locator(".sp-row").first()).toHaveAttribute("aria-current", "true");
+  await expect(page.locator(".h2h-match").first()).toBeVisible();
+});
+
+test("the old graphs address still works", async ({ page }) => {
+  await page.goto(`graphs.html?player=${first.player_sk}`);
+  await expect(page).toHaveURL(new RegExp(`/h2h(\\.html)?\\?player=${first.player_sk}`));
+  await expect(page.locator(".card")).toContainText(first.name);
+});

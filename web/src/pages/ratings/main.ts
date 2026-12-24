@@ -1,0 +1,125 @@
+// Home page: men's and women's Glicko-2 ratings, side by side or, with room for
+// one list, as two pages that slide.
+//
+// The view (what is sorted, filtered and shown) is one object. The controls change it,
+// then the lists are drawn again from it. board-view.ts says what is in it.
+
+import "@/styles/index.css";
+import { startPage } from "@/components/page";
+import { loadLeaderboard } from "@/data/load";
+import type { LeaderboardData } from "@/data/types";
+import { el } from "@/lib/dom";
+import { capitalise, countOf, formatLongDate } from "@/lib/format";
+import { savedPlace } from "@/lib/place";
+import { createBoard, drawBoard } from "./board";
+import { detailsControl, filterButton, inactiveControl, limitControl, sortControl } from "./controls";
+import { createFilterSheet, filterOptions } from "./filter-sheet";
+import { listToggle } from "./list-toggle";
+import { createPlayerPopup } from "./player-popup";
+import type { RowContext } from "./player-row";
+import { viewSaver } from "./save-view";
+import { viewFromQuery } from "./view-url";
+import "./ratings.css";
+import "./filters.css";
+import "./popup.css";
+
+/** Scrolled down into a list: go back to the top of the boards. */
+function backToBoardsTop(boards: HTMLElement, behavior: ScrollBehavior): void {
+  const barHeight = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar-h")) || 0;
+  const boardsTop = boards.getBoundingClientRect().top + window.scrollY - barHeight - 12;
+  if (window.scrollY > boardsTop) window.scrollTo({ top: boardsTop, behavior });
+}
+
+function snapshotText(data: LeaderboardData, minMatches: number): string {
+  const latest = [data.men.latest_match_date, data.women.latest_match_date]
+    .filter((d) => d !== null)
+    .sort()
+    .at(-1);
+  const eligibility = minMatches <= 1 ? "All rated players." : `Players with at least ${minMatches} rated matches.`;
+  const upTo = latest ? ` up to ${formatLongDate(latest)}` : "";
+  return `Glicko-2 ratings from senior singles matches${upTo}. ${eligibility}`;
+}
+
+function show(app: HTMLElement, data: LeaderboardData, bar: HTMLElement): void {
+  // The view starts from the address bar, so shared links open as they were.
+  const view = viewFromQuery(location.search);
+  const saveView = viewSaver(view);
+  const men = createBoard("men", data.men);
+  const women = createBoard("women", data.women);
+  const boardsBox = el("div", { className: "boards" }, [men.section, women.section]);
+  const deckBox = el("div", { className: "deck" }, [boardsBox]);
+  const lead = el("p", { className: "lead" });
+
+  // Dragging a slider fires many changes: draw the boards once per frame.
+  let redrawQueued = false;
+  const filtersChanged = (): void => {
+    if (redrawQueued) return;
+    redrawQueued = true;
+    requestAnimationFrame(() => {
+      redrawQueued = false;
+      redraw();
+      // The panel stays open while you scroll, so show the new list from its start.
+      backToBoardsTop(boardsBox, "instant");
+    });
+  };
+  const sheet = createFilterSheet(
+    filterOptions([...data.men.players, ...data.women.players]),
+    view.filters,
+    filtersChanged,
+  );
+  const filters = filterButton(view, (button) => sheet.toggle(button));
+
+  const popup = createPlayerPopup(data.trend_days);
+  const context: RowContext = {
+    trendDays: data.trend_days,
+    openPlayer: (entry, origin) => {
+      saveView.waiting(); // The pop-up adds its own step to the history.
+      popup.open(entry, origin);
+    },
+  };
+  // Capture: before place.ts saves the scroll under this address.
+  window.addEventListener("pagehide", saveView.waiting, { capture: true });
+
+  // Back on this page: as many rows as before, so the old place is there again.
+  let rowsBefore = savedPlace()?.rows ?? [];
+
+  function redraw(): void {
+    // Rows show the number they are sorted by in bold, and keep it even with
+    // Details off (ratings.css).
+    boardsBox.dataset.sort = view.sort;
+    lead.textContent = snapshotText(data, view.filters.minMatches);
+    const menCount = drawBoard(men, view, context, rowsBefore[0]);
+    const womenCount = drawBoard(women, view, context, rowsBefore[1]);
+    rowsBefore = [];
+    filters.update();
+    const people = (n: number, one: string, many: string): string => (n === 0 ? `no ${many}` : countOf(n, one, many));
+    sheet.setSummary(
+      capitalise(`${people(menCount, "man", "men")} and ${people(womenCount, "woman", "women")} match.`),
+    );
+    saveView.now();
+  }
+
+  // Both / Men / Women goes in the top bar, just before the theme switch.
+  const toggle = listToggle(view, { deckBox, boardsBox, men, women }, saveView.afterSlide);
+  bar.insertBefore(toggle, bar.lastElementChild);
+
+  app.replaceChildren(
+    // The table-hero wrapper draws the header as a table (tt-theme.css part 3).
+    el("section", { className: "table-hero" }, [
+      el("h1", { text: "Table tennis player ratings" }),
+      lead,
+      el("div", { className: "controls" }, [
+        limitControl(view, redraw),
+        sortControl(view, redraw),
+        el("div", { className: "control-foot" }, [
+          el("div", { className: "switches" }, [detailsControl(boardsBox), inactiveControl(view, redraw)]),
+          filters.button,
+        ]),
+      ]),
+    ]),
+    deckBox,
+  );
+  redraw();
+}
+
+startPage({ id: "ratings", loading: "Loading ratings…", load: loadLeaderboard, show });

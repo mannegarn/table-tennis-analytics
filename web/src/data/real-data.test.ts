@@ -1,0 +1,50 @@
+// Checks the real JSON files in public/data/ against schema.ts, and that they fit
+// together. Those files are not in git: `make web-data` makes them. Without them
+// these tests are skipped, except on GitHub, where they must be there.
+
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { z } from "zod";
+import { aboutSchema, historySchema, leaderboardSchema, recentSchema, surprisesSchema } from "./schema";
+
+const DATA = resolve(import.meta.dirname, "../../public/data");
+const present = existsSync(resolve(DATA, "leaderboard.json"));
+
+/** The checked file, or an error that names the file and the first wrong fields. */
+function read<S extends z.ZodType>(file: string, schema: S): z.infer<S> {
+  const result = schema.safeParse(JSON.parse(readFileSync(resolve(DATA, file), "utf8")));
+  if (result.success) return result.data;
+  const problems = result.error.issues.slice(0, 5).map((issue) => `${issue.path.join(".")}: ${issue.message}`);
+  throw new Error(`${file} does not match src/data/schema.ts:\n  ${problems.join("\n  ")}`);
+}
+
+describe.skipIf(!present && !process.env.CI)("the files from make web-data", () => {
+  it("leaderboard.json has the right shape, and lists players by rating", () => {
+    const data = read("leaderboard.json", leaderboardSchema);
+    for (const gender of ["men", "women"] as const) {
+      const ratings = data[gender].players.map((p) => p.rating);
+      expect(ratings.length).toBeGreaterThan(0);
+      expect(ratings).toEqual([...ratings].sort((a, b) => b - a));
+    }
+  });
+
+  it("about.json, recent.json and surprises.json have the right shape", () => {
+    expect(read("about.json", aboutSchema).events.length).toBeGreaterThan(0);
+    expect(read("recent.json", recentSchema).matches).toBeGreaterThan(0);
+    expect(read("surprises.json", surprisesSchema).men.length).toBeGreaterThan(0);
+  });
+
+  it("every listed player has a history file with the right shape", () => {
+    const data = read("leaderboard.json", leaderboardSchema);
+    const files = new Set(readdirSync(resolve(DATA, "history")));
+    for (const player of [...data.men.players, ...data.women.players]) {
+      const file = `${player.player_sk}.json`;
+      expect(files.has(file), `history/${file} for ${player.name}`).toBe(true);
+      const history = read(`history/${file}`, historySchema);
+      expect(history.player_sk).toBe(player.player_sk);
+      // Drawn matches count as played, so this is the same sum as on the page.
+      expect(history.points.length).toBe(player.matches);
+    }
+  }, 60_000);
+});

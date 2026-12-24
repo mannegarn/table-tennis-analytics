@@ -1,0 +1,752 @@
+/* Home page: two rating boards side by side. */
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+  margin-bottom: 20px;
+}
+
+/* "Details" and "Hide inactive" side by side, stacking when short of room. */
+.switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+/* "Show" and "Sort" labels in front of their button groups. */
+.control-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.control-label {
+  min-width: 2.6rem;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.table-hero .control-label {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* Phones: label above its buttons, and the buttons stay on one line that
+   scrolls sideways, like chip rows in phone apps. */
+@media (max-width: 520px) {
+  .control-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .control-row .seg {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .control-row .seg::-webkit-scrollbar {
+    display: none;
+  }
+
+  .control-row .seg button {
+    flex: none;
+    padding: 6px 12px;
+  }
+}
+
+/* Arrow on the chosen sort button: ↓ high to low, ↑ low to high. */
+.sort-dir {
+  display: inline-block;
+  margin-left: 5px;
+  font-weight: 600;
+}
+
+.boards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+/* ---------- One list at a time: two pages that slide (src/pages/ratings/deck.ts) ---------- */
+
+/* Until the script has placed the pages. */
+@media (width < 1020px) {
+  .boards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Declared as a length, so src/pages/ratings/deck.ts reads it in px and not as "clamp(...)". */
+@property --gap {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 6px;
+}
+
+/* is-moving: on the way back to both lists. */
+.deck:is(.is-deck, .is-moving) {
+  /* Between the two lists. Smaller than --side, so the edge of the other list
+     shows and says there is more. */
+  --gap: clamp(6px, 1.6vw, 24px);
+  --side: clamp(16px, 4vw, 48px); /* The same as the side space of main. */
+  /* As wide as main. What sticks out is cut off without making a scroll box,
+     which would stop the sticky headers. */
+  margin: -6px calc(-1 * var(--side)) -40px;
+  padding: 6px var(--side) 40px;
+  overflow: hidden;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: older browsers use the line above. */
+  overflow: clip;
+  /* Up and down is the browser's own scroll, sideways slides the lists. */
+  touch-action: pan-y pinch-zoom;
+}
+
+/* Wide screens show a good part of the other list. It fades out at the side. */
+@media (width >= 1020px) {
+  .deck.is-deck {
+    mask-image: linear-gradient(90deg, transparent, #000 100px calc(100% - 100px), transparent);
+  }
+}
+
+.has-deck {
+  overscroll-behavior-x: none;
+}
+
+.is-deck .boards {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  max-width: 860px;
+  margin-inline: auto;
+}
+
+.is-deck .board {
+  position: relative;
+  border-color: var(--line-strong);
+  animation: none;
+  transform-origin: left top; /* src/pages/ratings/deck.ts counts on it. */
+  /* Drawn ahead, so a slide starts at once. */
+  will-change: transform;
+}
+
+.was-deck .board {
+  animation: none;
+}
+
+/* The front list slides over the other one on the way from Both. */
+.is-deck .board:not(.is-back) {
+  z-index: 1;
+}
+
+/* Solid while it does, or the names below show through the glass. */
+.is-deck.is-moving .board:not(.is-back) {
+  background: linear-gradient(var(--glass), var(--glass)), var(--bg);
+}
+
+/* The shadow on the list at the back: darkest next to the front list, so it
+   looks like it lies deeper. src/pages/ratings/deck.ts sets the opacity. */
+.deck-shade {
+  display: none;
+  position: absolute;
+  inset: -1px;
+  z-index: 2; /* Over the sticky heading. */
+  border-radius: var(--radius);
+  background:
+    linear-gradient(var(--shade-soft), transparent 36px),
+    linear-gradient(var(--shade-to), var(--shade-deep), var(--shade-soft) 110px);
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+}
+
+.board-men .deck-shade {
+  --shade-to: to left;
+}
+
+.board-women .deck-shade {
+  --shade-to: to right;
+}
+
+:is(.is-deck, .is-moving) .deck-shade {
+  display: block;
+}
+
+.is-moving .board {
+  position: relative;
+}
+
+/* Out of the flow, so the front list alone sets the length of the page. */
+.deck.is-deck .board.is-back {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.board-swap {
+  display: none;
+}
+
+/* Name over the count, and the button to the other list beside them. */
+.is-deck .board-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding-block: 12px;
+  background: linear-gradient(var(--head-glass), var(--head-glass)), var(--bg);
+}
+
+.is-deck .board-swap {
+  display: block;
+  grid-area: 1 / 2 / span 2;
+  align-self: center;
+  padding: 8px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: var(--strong);
+  white-space: nowrap;
+}
+
+.is-deck .board-swap:hover {
+  border-color: var(--accent);
+}
+
+/* ---------- Both / Men / Women in the top bar (src/pages/ratings/list-toggle.ts) ---------- */
+
+/* Same glass pill as the page links next to it. The chosen option is the
+   red rubber pill that slides, like the other toggles. */
+.topbar .seg {
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.topbar .seg button {
+  padding: 5px 16px;
+  border-radius: 999px;
+  color: var(--on-bar-soft);
+}
+
+.topbar .seg button:hover,
+.topbar .seg button[aria-pressed="true"] {
+  color: #fff;
+}
+
+.topbar .seg.has-pill::before {
+  border-radius: 999px;
+}
+
+/* Narrow screens: the toggle gets its own full-width row under the links,
+   like tabs under an app bar. */
+@media (max-width: 1239px) {
+  .topbar-inner:has(.show-toggle) {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    height: auto;
+    padding-top: 12px;
+    padding-bottom: 10px;
+  }
+
+  .show-toggle {
+    order: 5;
+    flex: 1 0 100%;
+  }
+
+  .show-toggle .seg {
+    display: flex;
+  }
+
+  .show-toggle .seg button {
+    flex: 1;
+  }
+}
+
+/* One list fits, so there is no Both (TWO_LISTS in src/pages/ratings/list-toggle.ts). */
+@media (width < 1020px) {
+  .show-toggle .show-both {
+    display: none;
+  }
+}
+
+.board {
+  /* No overflow: hidden here, or the sticky header stops working. */
+  min-width: 0;
+  animation: rise-in 0.5s var(--ease-out) both;
+}
+
+.board + .board {
+  animation-delay: 0.07s;
+}
+
+.board-head {
+  position: sticky;
+  top: var(--bar-h, var(--topbar-h)); /* --bar-h: measured in src/components/shell.ts. */
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px var(--pad) 14px;
+  /* Almost solid: rows slide under it when it sticks, and their text must
+     not show behind the title. */
+  background: var(--head-glass);
+  border-bottom: 1px solid var(--row-line);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.board-head h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: var(--strong);
+}
+
+.count {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 2.4rem 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px var(--row-pad, var(--pad));
+  /* Faint divider, as wide as the text above and below it. */
+  background:
+    linear-gradient(var(--row-line), var(--row-line)) top / calc(100% - 2 * var(--row-pad, var(--pad))) 1px no-repeat;
+  /* Rows ripple in, each a little after the one above (--i from player-row.ts). */
+  animation: rise-in 0.42s var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+
+.row:first-child {
+  background-image: none;
+}
+
+.row:hover {
+  background-color: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.row:last-child {
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.rank {
+  font-size: 22px;
+  font-weight: var(--strong);
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Top 3 ranks sit in balls: orange for #1, white for #2 and #3. The
+   podium classes follow the rating rank, not the row position, so the balls
+   stay with the right players in any sort. */
+.row.podium .rank {
+  position: relative;
+  display: grid;
+  place-items: center;
+  justify-self: end;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 18px;
+  color: #2a1d3b;
+  background: var(--ball-white-3d);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+
+.row.rank-1 .rank {
+  color: #3d1700;
+  background: var(--ball-orange-3d);
+}
+
+.row .avatar {
+  width: 72px;
+  height: 72px;
+}
+
+.who {
+  min-width: 0;
+  overflow: hidden; /* Long text never runs into the rating column. */
+  display: grid;
+  gap: 2px;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 18px;
+  font-weight: var(--strong);
+  letter-spacing: var(--track-strong);
+}
+
+/* A long name is cut with "…", but the style icon after it stays. */
+.name a {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: inherit;
+  text-decoration: none;
+}
+
+.name a:hover {
+  color: var(--focus);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.meta,
+.record {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.record {
+  flex-wrap: wrap; /* On narrow screens "208 matches" moves to its own line. */
+  gap: 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "(180 W / 27 L)" sits close to "208 matches". The pull is on the right of
+   "matches", not the left of the W/L, so a W/L that wraps to its own line
+   is not cut at the edge. */
+.record .matches {
+  margin-right: -7px;
+}
+
+.win-pct {
+  color: var(--soft);
+  font-weight: var(--strong);
+}
+
+/* "JPN · Age 23 · Peak 2,503.4 (12 Mar 2026)". When the line is too long,
+   the peak wraps to its own line. Each dot hangs in the gap to the left of
+   its item, outside the item's box. An item that starts a new line has its
+   dot outside .meta, where overflow: hidden cuts it off, so a line never
+   starts with a dot. */
+.meta {
+  flex-wrap: wrap;
+  gap: 0 18px;
+  overflow: hidden;
+}
+
+.meta .age,
+.meta .peak {
+  position: relative;
+}
+
+.meta .age::before,
+.meta .peak::before {
+  content: "·";
+  position: absolute;
+  left: -11px;
+}
+
+.peak {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Phones: the peak always gets its own line, and its date may wrap. */
+@media (max-width: 520px) {
+  .meta .peak {
+    flex-basis: 100%;
+    white-space: normal;
+  }
+
+  /* Details off: keep the short rows to one line. */
+  .boards.compact .meta .peak {
+    white-space: nowrap;
+  }
+}
+
+.score {
+  text-align: right;
+}
+
+.rating {
+  font-size: 26px;
+  font-weight: var(--strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.score .sub {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.trend.up {
+  color: var(--good);
+}
+
+.trend.down {
+  color: var(--red-ink);
+}
+
+/* The value the list is sorted by is bold on every row (data-sort is set
+   in main.ts). Rating needs no rule: it is already the big number. Form
+   keeps its green or red. */
+.boards[data-sort="peak_rating"] .peak,
+.boards[data-sort="win_pct"] .win-pct,
+.boards[data-sort="matches"] .matches,
+.boards[data-sort="age"] .age {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.boards[data-sort="trend"] .trend {
+  font-weight: 600;
+}
+
+.scroll-sentinel {
+  height: 1px;
+}
+
+/* ---------- Details off (class set in controls.ts): smaller rows ---------- */
+
+/* Photo and row height ease between the two sizes when the switch flips. */
+.row {
+  transition:
+    background-color 0.18s,
+    padding 0.3s var(--ease-out),
+    grid-template-columns 0.3s var(--ease-out);
+}
+
+.row .avatar {
+  transition:
+    width 0.3s var(--ease-out),
+    height 0.3s var(--ease-out);
+}
+
+.boards.compact .row {
+  grid-template-columns: 2.4rem 48px minmax(0, 1fr) auto;
+  padding-block: 10px;
+}
+
+.boards.compact .row .avatar {
+  width: 48px;
+  height: 48px;
+}
+
+.boards.compact .rating {
+  font-size: 23px;
+}
+
+.boards.compact .meta,
+.boards.compact .record > :not(.win-pct),
+.boards.compact .score .sub {
+  display: none;
+}
+
+/* The number the list is sorted by always stays on the row. */
+.boards.compact[data-sort="age"] .meta,
+.boards.compact[data-sort="peak_rating"] .meta {
+  display: flex;
+}
+
+.boards.compact[data-sort="age"] .meta > :not(.age),
+.boards.compact[data-sort="peak_rating"] .meta > :not(.peak) {
+  display: none;
+}
+
+.boards.compact[data-sort="age"] .meta .age::before,
+.boards.compact[data-sort="peak_rating"] .meta .peak::before {
+  content: none;
+}
+
+.boards.compact[data-sort="matches"] .record .matches {
+  display: inline;
+}
+
+.boards.compact[data-sort="trend"] .score .sub {
+  display: flex;
+}
+
+.boards.compact[data-sort="trend"] .score .rd {
+  display: none;
+}
+
+/* Two boards on a small laptop or tablet: tighter rows, so names fit. */
+@media (min-width: 1020px) and (max-width: 1279px) {
+  .boards[data-show="both"] .row {
+    gap: 12px;
+    --row-pad: 16px;
+  }
+
+  .boards[data-show="both"]:not(.compact) .row {
+    grid-template-columns: 2.4rem 56px minmax(0, 1fr) auto;
+  }
+
+  .boards[data-show="both"]:not(.compact) .row .avatar {
+    width: 56px;
+    height: 56px;
+  }
+
+  .boards[data-show="both"] .name {
+    gap: 6px;
+    font-size: 16px;
+  }
+
+  .boards[data-show="both"] .rating {
+    font-size: 22px;
+  }
+}
+
+/* Between phone and tablet a long name does not fit beside the rating. It
+   goes on two lines instead of being cut. */
+@media (max-width: 600px) {
+  .name a {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 520px) {
+  .row {
+    grid-template-columns: 1.5rem 52px minmax(0, 1fr) auto;
+    gap: 10px;
+    padding-block: 12px;
+    --row-pad: 12px;
+  }
+
+  .row .avatar {
+    width: 52px;
+    height: 52px;
+  }
+
+  .boards.compact .row {
+    grid-template-columns: 1.9rem 40px minmax(0, 1fr) auto;
+    padding-block: 8px;
+  }
+
+  .boards.compact .row .avatar {
+    width: 40px;
+    height: 40px;
+  }
+
+  .boards.compact .rating {
+    font-size: 19px;
+  }
+
+  .rank {
+    font-size: 18px;
+  }
+
+  .row.podium .rank {
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
+  }
+
+  .meta,
+  .record {
+    font-size: 13px;
+  }
+
+  .name {
+    font-size: 16px;
+  }
+
+  .rating {
+    font-size: 21px;
+  }
+}
+
+/* Phones: the name gets the whole width on its own line, so it is not cut.
+   The rating sits below it, beside the details. */
+@media (max-width: 520px) {
+  .boards .row {
+    grid-template-columns: 30px 44px minmax(0, 1fr) auto;
+    gap: 2px 10px;
+  }
+
+  /* Small enough for three digits beside the photo. */
+  .boards .row:not(.podium) .rank {
+    font-size: 15px;
+  }
+
+  .boards .row .avatar {
+    width: 44px;
+    height: 44px;
+  }
+
+  .boards .row > :is(.rank, .avatar) {
+    grid-row: 1 / span 3;
+  }
+
+  .boards .who {
+    display: contents;
+  }
+
+  .boards .name {
+    grid-area: 1 / 3 / auto / -1;
+    gap: 6px;
+    font-size: 15px;
+  }
+
+  .boards .style-badge {
+    width: 20px;
+    height: 20px;
+  }
+
+  .boards .meta {
+    grid-area: 2 / 3;
+  }
+
+  .boards .record {
+    grid-area: 3 / 3 / auto / -1;
+  }
+
+  .boards .score {
+    grid-area: 2 / 4;
+    align-self: start;
+  }
+
+  /* Details off: one short line under the name, with the rating at its end. */
+  .boards.compact .record {
+    grid-area: 3 / 3;
+  }
+
+  .boards.compact .score {
+    grid-area: 2 / 4 / span 2;
+    align-self: center;
+  }
+
+  .boards.compact .row .avatar {
+    width: 44px;
+    height: 44px;
+  }
+}

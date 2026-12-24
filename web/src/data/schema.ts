@@ -1,0 +1,251 @@
+// The shape of every JSON file written by app/export_web_data.py (`make web-data`).
+//
+// This is the only place that describes the data. types.ts takes its types from
+// here, and real-data.test.ts checks the real files against it, so a change in the
+// Python export that the pages do not know about fails a test.
+//
+// Every object is strict: a field that is not listed here fails too. That also
+// keeps private data out, such as an exact birth date.
+//
+// Only types.ts and the tests may import this file. Zod is a check for us, and
+// visitors should not have to download it.
+
+import { z } from "zod";
+
+/** ISO date, e.g. "2026-11-05". */
+const isoDate = z.iso.date();
+const count = z.number().int().nonnegative();
+/** 0 to 1. */
+const chance = z.number().min(0).max(1);
+/** 0 to 100. */
+const percent = z.number().min(0).max(100);
+/** Text, not a number: the ID can be larger than JavaScript numbers hold exactly. */
+const playerSk = z.string().regex(/^\d+$/);
+/** flagcdn code of a country, e.g. "de" or "gb-eng". */
+const countryCode = z.string().regex(/^[a-z]{2}(-[a-z]+)?$/);
+
+export const genderSchema = z.enum(["men", "women"]);
+
+// ---------- leaderboard.json ----------
+
+export const playerSchema = z.strictObject({
+  rank: count,
+  player_sk: playerSk,
+  name: z.string().min(1),
+  org: z.string().nullable(),
+  country: z.string(),
+  /** e.g. "Asia", "Europe", "Neutral / Other" or "Unknown". */
+  continent: z.string(),
+  flag_url: z.url().nullable(),
+  /** null when the player has no photo. The page shows a placeholder instead. */
+  photo_url: z.url().nullable(),
+  rating: z.number(),
+  rd: z.number(),
+  trend: z.number(),
+  peak_rating: z.number(),
+  peak_date: isoDate.nullable(),
+  matches: count,
+  wins: count,
+  losses: count,
+  win_pct: percent,
+  style: z.string(),
+  grip: z.string(),
+  hand: z.string(),
+  age: count.nullable(),
+  last_match_date: isoDate.nullable(),
+});
+
+export const genderBoardSchema = z.strictObject({
+  latest_match_date: isoDate.nullable(),
+  /** Highest rating first. */
+  players: z.array(playerSchema),
+});
+
+export const leaderboardSchema = z.strictObject({
+  snapshot: z.strictObject({
+    marts_built_at_utc: z.string().nullable().optional(),
+    last_collected_at_utc: z.string().nullable().optional(),
+    exported_at_utc: z.string().optional(),
+  }),
+  min_matches: count,
+  trend_days: count,
+  men: genderBoardSchema,
+  women: genderBoardSchema,
+});
+
+// ---------- history/<player_sk>.json ----------
+
+/** One match in a player's rating history. */
+export const historyPointSchema = z.strictObject({
+  date: isoDate.nullable(),
+  /** Rating and RD after this match. */
+  rating: z.number(),
+  rd: z.number(),
+  delta: z.number(),
+  result: z.enum(["W", "L", "D"]),
+  /** This player's sets first, e.g. "3-1". */
+  score: z.string().nullable(),
+  opponent: z.string(),
+  opponent_org: z.string().nullable(),
+  opponent_sk: playerSk,
+  event: z.string(),
+  /** Source ID, e.g. "wtt". Names are in src/stats/leagues.ts. */
+  league: z.string(),
+  /** A singles match inside a team match, e.g. in the Bundesliga. */
+  team: z.boolean(),
+  /** A code, e.g. "SF". Names are in src/stats/rounds.ts. */
+  round: z.string().nullable(),
+  expected_win: chance.nullable(),
+  /** The higher of the two players' RDs before this match. */
+  match_rd: z.number().nullable(),
+  /** Only on a singles match inside a team match. The same number for all singles of one team match. */
+  team_match: count.optional(),
+  /** Did this player's team win that team match? D is a draw, null is not known. */
+  team_result: z.enum(["W", "L", "D"]).nullable().optional(),
+});
+
+export const historySchema = z.strictObject({
+  player_sk: playerSk,
+  /** Oldest first. */
+  points: z.array(historyPointSchema),
+});
+
+// ---------- surprises.json ----------
+
+/**
+ * One pair on the surprise list. Player A is the one who did better than
+ * Glicko-2 expected, even if they lost more matches.
+ */
+export const surpriseRowSchema = z.strictObject({
+  /** 1 is the rarest record on that gender's list. */
+  rank: count,
+  a_sk: playerSk,
+  a_name: z.string(),
+  b_sk: playerSk,
+  b_name: z.string(),
+  /** Matches with a winner. */
+  meetings: count,
+  wins_a: count,
+  wins_b: count,
+  /** Matches with no winner, left out of the sums. */
+  no_winner: count,
+  expected_a: z.number(),
+  expected_b: z.number(),
+  /** If Glicko-2 were right, the chance of a record at least this one-sided. */
+  chance,
+  z: z.number().nullable(),
+  last_meeting: isoDate.nullable(),
+});
+
+export const surprisesSchema = z.strictObject({
+  min_meetings: count,
+  men: z.array(surpriseRowSchema),
+  women: z.array(surpriseRowSchema),
+});
+
+// ---------- about.json ----------
+
+/** One event with senior singles matches. */
+export const aboutEventSchema = z.strictObject({
+  name: z.string(),
+  /** Source ID, e.g. "wtt" or "ttbl". Names and flags are in src/stats/leagues.ts. */
+  league: z.string(),
+  /** e.g. "Grand Smash" or "Champions League". */
+  competition: z.string(),
+  /** A league season runs to its planned end, which can be in the future. */
+  start: isoDate,
+  end: isoDate,
+  city: z.string().nullable(),
+  country: z.string().nullable(),
+  /** Host country. */
+  iso: countryCode.nullable(),
+  /** Senior singles matches. */
+  men: count,
+  women: count,
+});
+
+/** Matches grouped by the favourite's win chance, e.g. from 70 to 80%. */
+const accuracyBandSchema = z.strictObject({
+  from: percent,
+  to: percent,
+  matches: count,
+  /** Average win chance of the favourites, in %. */
+  expected: percent,
+  /** How often they won, in %. */
+  won: percent,
+});
+
+export const accuracySchema = z.strictObject({
+  matches: count,
+  expected: percent,
+  won: percent,
+  /** Matches with no favourite or no winner. */
+  left_out: count,
+  bands: z.array(accuracyBandSchema),
+});
+
+export const aboutSchema = z.strictObject({
+  latest_match_date: isoDate.nullable(),
+  rated_players: count,
+  accuracy: accuracySchema,
+  /** Newest first. */
+  events: z.array(aboutEventSchema),
+});
+
+// ---------- recent.json ----------
+
+/** Just enough of a player for a name, flag and photo. */
+export const recentPlayerSchema = playerSchema.pick({ player_sk: true, name: true, flag_url: true, photo_url: true });
+
+export const recentRiseSchema = z.strictObject({
+  player: recentPlayerSchema,
+  before: z.number(),
+  after: z.number(),
+  rise: z.number(),
+  matches: count,
+});
+
+export const recentUpsetSchema = z.strictObject({
+  winner: recentPlayerSchema,
+  loser: recentPlayerSchema,
+  /** The winner's chance before the match. */
+  chance,
+  /** Winner's sets first, e.g. "3-1". */
+  score: z.string().nullable(),
+  date: isoDate,
+  event: z.string(),
+});
+
+const recentFinalSchema = z.strictObject({
+  winner: recentPlayerSchema,
+  loser: recentPlayerSchema,
+  /** null after a walkover or an injury. */
+  score: z.string().nullable(),
+});
+
+export const recentTitleSchema = z.strictObject({
+  event: z.string(),
+  start: isoDate,
+  end: isoDate,
+  city: z.string().nullable(),
+  /** Host country. */
+  iso: countryCode.nullable(),
+  men: recentFinalSchema.nullable(),
+  women: recentFinalSchema.nullable(),
+});
+
+const recentListsSchema = z.strictObject({ rises: z.array(recentRiseSchema), upsets: z.array(recentUpsetSchema) });
+
+export const recentSchema = z.strictObject({
+  from: isoDate,
+  to: isoDate,
+  days: count,
+  max_rd: z.number(),
+  min_rise_matches: count,
+  matches: count,
+  players: count,
+  men: recentListsSchema,
+  women: recentListsSchema,
+  /** Newest event first. */
+  titles: z.array(recentTitleSchema),
+});

@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 
 const root = import.meta.dirname;
 
@@ -8,7 +8,19 @@ const root = import.meta.dirname;
 const SITE = "https://mannegarn.github.io/table-tennis-analytics/";
 
 export default defineConfig({
+  // "@/lib/dom" is src/lib/dom.ts. The same alias is in tsconfig.json.
+  resolve: { alias: { "@": resolve(root, "src") } },
   plugins: [
+    {
+      // What every page's <head> starts with is written once, in src/head.html.
+      name: "shared-head",
+      transformIndexHtml: {
+        order: "pre",
+        // A function, so a "$" in the file stays as it is.
+        handler: (html) =>
+          html.replace("<!-- shared head -->", () => readFileSync(resolve(root, "src/head.html"), "utf8")),
+      },
+    },
     {
       // Link previews (WhatsApp, LinkedIn and others), from each page's own title
       // and description. No og:url: apps would then drop "?player=..." from a link.
@@ -45,22 +57,20 @@ export default defineConfig({
       },
     },
   ],
+  test: {
+    // The tests in browser-tests/ are for Playwright.
+    include: ["src/**/*.test.ts"],
+  },
   server: {
     port: 5173,
     strictPort: true,
   },
   build: {
     rolldownOptions: {
-      // One entry per HTML page.
-      input: {
-        main: resolve(root, "index.html"),
-        h2h: resolve(root, "h2h.html"),
-        about: resolve(root, "about.html"),
-        player: resolve(root, "player.html"),
-        recent: resolve(root, "recent.html"),
-        // Old address: forwards to h2h.html (src/graphs.ts).
-        graphs: resolve(root, "graphs.html"),
-      },
+      // Every HTML file in this folder is a page. graphs.html is an old address that forwards.
+      input: readdirSync(root)
+        .filter((file) => file.endsWith(".html"))
+        .map((file) => resolve(root, file)),
     },
   },
 });

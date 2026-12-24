@@ -1,0 +1,135 @@
+// Style and lint rules for the web code, like ruff for the Python code.
+// "npm run lint" checks, "npm run format" fixes.
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    // The HTML pages and pictures are left out: Biome is for the TypeScript, CSS and JSON.
+    "includes": ["**", "!dist", "!public/data", "!.browser-tests", "!**/*.html", "!**/*.svg"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        // Used in number loops, where TypeScript cannot see that the index exists.
+        "noNonNullAssertion": "off",
+        // Our CSS is sorted by part of the page, not by how specific a rule is.
+        "noDescendingSpecificity": "off"
+      },
+      "complexity": {
+        // Only for [hidden] and for people who ask for less motion. Both must always win.
+        "noImportantStyles": "off"
+      },
+      "suspicious": {
+        "noImportCycles": "error"
+      }
+    }
+  },
+  // The folder rule from README.md: pages use the shared folders, never each other.
+  "overrides": [
+    {
+      "includes": ["src/pages/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@/pages/**", "../**"],
+                    "message": "A page never uses another page. Move the shared code to components/, stats/, data/ or lib/ (see web/README.md)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/components/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@/pages/**", "../**"],
+                    "message": "components/ is shared, so it must not use a page (see web/README.md)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/stats/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@/pages/**", "@/components/**", "../**"],
+                    "message": "stats/ holds sums, not page parts, so it only uses data/ and lib/ (see web/README.md)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/data/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@/pages/**", "@/components/**", "@/stats/**", "../**"],
+                    "message": "data/ only downloads and describes the JSON, so it only uses lib/ (see web/README.md)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/lib/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@/pages/**", "@/components/**", "@/stats/**", "@/data/**", "../**"],
+                    "message": "lib/ knows nothing about table tennis or the data, so it uses no other folder (see web/README.md)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

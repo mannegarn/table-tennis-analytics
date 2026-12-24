@@ -1,7 +1,7 @@
 // Image cache for player photos and flags (a service worker).
 //
 // Plain JavaScript in public/, because the browser loads it as its own file.
-// src/image-cache.ts registers it.
+// src/lib/image-cache.ts registers it.
 //
 // The first time a photo or flag is shown it is downloaded as usual and a
 // copy is kept in the browser's Cache Storage. After that it comes from the
@@ -12,11 +12,7 @@
 // CACHE_NAME. The old cache is deleted when the new worker starts.
 
 const CACHE_NAME = "pps-images-v1";
-const IMAGE_HOSTS = new Set([
-  "wttsimfiles.blob.core.windows.net",
-  "www.ttbl.de",
-  "flagcdn.com",
-]);
+const IMAGE_HOSTS = new Set(["wttsimfiles.blob.core.windows.net", "www.ttbl.de", "flagcdn.com"]);
 
 self.addEventListener("install", () => {
   // Start straight away instead of waiting for old tabs to close.

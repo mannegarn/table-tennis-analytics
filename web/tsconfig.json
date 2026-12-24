@@ -1,11 +1,13 @@
 {
-  // Browser code in src/. vite.config.ts runs in Node: see tsconfig.node.json.
+  // Browser code in src/. Tests and config files run in Node: see tsconfig.node.json.
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["vite/client"],
+    // "@/lib/dom" is src/lib/dom.ts. The same alias is in vite.config.ts.
+    "paths": { "@/*": ["./src/*"] },
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
@@ -15,5 +17,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
 }

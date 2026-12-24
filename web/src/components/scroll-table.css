@@ -1,0 +1,71 @@
+/* ---------- Long tables (src/components/scroll-table.ts) ---------- */
+
+/* Low enough that the page still shows above or below it on a phone, so
+   there is always somewhere to scroll the page itself. */
+.scroll-box {
+  max-height: min(640px, 68vh);
+  overflow-y: auto;
+}
+
+.scroll-box.can-scroll {
+  overscroll-behavior: contain;
+}
+
+/* The outline goes inside, as the panel would cut it off. */
+.scroll-box:focus-visible {
+  outline-offset: -3px;
+}
+
+/* The headings stay in view. The line under them is a shadow, because a
+   collapsed border scrolls away. */
+.scroll-box thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface); /* Solid: rows slide under it. */
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.order-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 16px 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: var(--strong);
+  white-space: nowrap;
+}
+
+.order-btn:hover {
+  border-color: var(--accent);
+}
+
+.order-btn[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--accent);
+  color: #fff;
+}
+
+[data-theme="dark"] .order-btn[aria-pressed="true"] {
+  color: #140e1e;
+}
+
+.order-icon svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.2s var(--ease-out);
+}
+
+.order-btn[aria-pressed="true"] .order-icon svg {
+  transform: rotate(180deg);
+}

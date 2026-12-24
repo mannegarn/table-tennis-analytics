@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 PERIOD_DAYS = 30
 # Above this RD a rating is still a rough guess, so its rises and upsets say
-# little. The same limit as MAX_UPSET_RD in web/src/player-record.ts.
+# little. The same limit as MAX_UPSET_RD in web/src/pages/player/player-record.ts.
 MAX_RD = 100.0
 # One lucky win is not a rise in form.
 MIN_RISE_MATCHES = 5

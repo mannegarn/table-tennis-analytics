@@ -1,0 +1,14 @@
+/* Pop-outs (src/components/morph.ts): the window itself has no blur while it grows or
+   shrinks, as redrawing it on every frame made the motion stutter. Once it
+   lands the blur fades in. The page behind (::backdrop) is different: its
+   blur keeps one strength and morph.ts fades it in with the window. */
+dialog.is-moving {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+dialog:not(.is-moving) {
+  transition:
+    -webkit-backdrop-filter 0.2s var(--ease-out),
+    backdrop-filter 0.2s var(--ease-out);
+}

@@ -1,0 +1,340 @@
+/* Top bar and footer (shell.ts). */
+
+/* ---------- Top bar ---------- */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  /* Frosted glass: the page scrolls under it, blurred. */
+  background: var(--bar-glass);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  color: var(--on-bar);
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 255, 255, 0.07),
+    0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: var(--topbar-h);
+  max-width: 1340px;
+  margin: 0 auto;
+  padding: 0 clamp(16px, 4vw, 48px);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--on-bar);
+  text-decoration: none;
+  font: var(--strong) 20px var(--font-display);
+}
+
+.brand-box {
+  display: grid;
+  justify-items: start;
+}
+
+/* Under the name, in line with its first letter. */
+.brand-link {
+  margin-left: 24px;
+  color: var(--on-bar-soft);
+  font-size: 12px;
+  line-height: 16px;
+  text-decoration: none;
+}
+
+.brand-link:hover {
+  color: var(--on-bar);
+  text-decoration: underline;
+}
+
+.brand i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ball-orange);
+}
+
+.pages {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-right: auto;
+}
+
+/* Page links in a floating glass pill; the current page is a brighter
+   pill inside it, with a small red dot. */
+.topnav {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* About has no data to look up, so it gets an outline of its own. */
+.topnav-about {
+  background: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+}
+
+.nav-short {
+  display: none;
+}
+
+.topnav a {
+  position: relative;
+  color: var(--on-bar-soft);
+  text-decoration: none;
+  padding: 5px 16px;
+  border-radius: 999px;
+  font-size: 15px;
+  white-space: nowrap;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+
+.topnav a:hover {
+  color: var(--on-bar);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.topnav a[aria-current="page"] {
+  color: var(--on-bar);
+  font-weight: var(--strong);
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.topnav a[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--red);
+}
+
+/* Light/dark switch (src/components/shell.ts). The white thumb slides under the
+   active icon: sun on the left for light, moon on the right for dark. */
+.theme-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  width: 68px;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.theme-switch:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.ts-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition: transform 0.22s var(--ease-out);
+}
+
+.theme-switch[aria-checked="true"] .ts-thumb {
+  transform: translateX(34px);
+}
+
+.ts-icon {
+  position: relative; /* Above the thumb. */
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--on-bar-soft);
+  opacity: 0.75;
+  transition:
+    color 0.22s,
+    opacity 0.22s;
+}
+
+.ts-icon svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  stroke: currentColor;
+}
+
+.ts-moon svg {
+  stroke: none;
+}
+
+.theme-switch[aria-checked="false"] .ts-sun {
+  color: #e8671b; /* Sun orange, on the white thumb. */
+  opacity: 1;
+}
+
+.theme-switch[aria-checked="true"] .ts-moon {
+  color: #4c1d95; /* Deep purple moon, on the white thumb. */
+  opacity: 1;
+}
+
+.topbar :focus-visible {
+  outline-color: #fff;
+}
+
+/* ---------- Footer ---------- */
+
+.site-footer {
+  max-width: 1340px;
+  margin: 0 auto;
+  padding: 0 clamp(16px, 4vw, 48px);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 24px;
+  min-height: calc(var(--footer-h) - 1px);
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+
+.footer-links a {
+  padding: 8px 0;
+  color: var(--soft);
+  text-decoration: none;
+}
+
+.footer-links a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* ---------- Smaller screens ---------- */
+
+/* Room for five links: the name goes, the orange ball stays. The footer
+   has the GitHub link too. */
+@media (640px < width < 900px) {
+  .brand span,
+  .brand-link {
+    display: none;
+  }
+
+  .topnav a {
+    padding-inline: 12px;
+  }
+}
+
+/* Phones: the name and the light switch on one row, the links on the next.
+   The first row scrolls away, so the bar takes no more room than before. */
+@media (max-width: 640px) {
+  .topbar {
+    --name-row: 48px;
+    top: calc(-1 * var(--name-row));
+  }
+
+  .topbar-inner,
+  .topbar-inner:has(.show-toggle) {
+    flex-wrap: wrap;
+    gap: 0;
+    height: auto;
+    padding-block: 0 8px;
+  }
+
+  .brand-box {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: var(--name-row);
+    margin-right: auto;
+  }
+
+  .brand-link {
+    margin: 0;
+  }
+
+  .pages {
+    order: 3;
+    flex: 1 0 100%;
+    gap: 8px;
+    margin: 6px 0 0;
+  }
+
+  .topnav:not(.topnav-about) {
+    flex: 1;
+    justify-content: space-between;
+  }
+
+  .topnav a {
+    padding-inline: 12px;
+  }
+
+  .show-toggle {
+    margin-top: 8px;
+  }
+}
+
+@media (max-width: 520px) {
+  .nav-long {
+    display: none;
+  }
+
+  .nav-short {
+    display: inline;
+  }
+
+  .topnav a {
+    padding-inline: 9px;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 400px) {
+  .pages {
+    gap: 6px;
+  }
+
+  .topnav a {
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+}
+
+/* The smallest phones. The footer has the GitHub link too. */
+@media (max-width: 340px) {
+  .brand-link {
+    display: none;
+  }
+}

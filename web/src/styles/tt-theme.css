@@ -1,12 +1,9 @@
-/* Table tennis touches, in three parts you can remove one at a time.
+/* Table tennis touches, in three parts you can remove one at a time: balls, rubber,
+   and the table with its net. Deleting a part is enough to switch it off: the markup
+   it styles is plain and looks normal without it.
 
-   1. Balls        CSS below, plus loadingMessage() in src/shell.ts.
-   2. Rubber       CSS below.
-   3. Table, net   CSS below, plus the <section class="table-hero"> wrapper
-                   in src/main.ts and src/h2h.ts.
-
-   Deleting a CSS section is enough to switch that part off: the markup it
-   styles is plain and looks normal without it. */
+   This file is for every page, so nothing in it names a part of one page. The balls
+   for the top 3 ranks are in pages/ratings/ratings.css. */
 
 /* ======================================================================
    1. BALLS: switch thumbs, top 3 ranks, logo and loading are table tennis
@@ -18,9 +15,8 @@
   --ball-orange-3d: radial-gradient(circle at 32% 28%, #ffd9b0 0 14%, var(--ball-orange) 46%, #b95300 100%);
 }
 
-/* The seam round the middle of a ball. */
-.ts-thumb::after,
-.row.podium .rank::after {
+/* The seam round the middle of a ball. Give a part the class "ball" to get it. */
+.ball::after {
   content: "";
   position: absolute;
   inset: 12% 6% 38% 6%;
@@ -50,30 +46,8 @@
   background: var(--ball-orange-3d);
 }
 
-/* Top 3 ranks sit in balls: orange for #1, white for #2 and #3. The
-   podium classes follow the rating rank, not the row position, so the balls
-   stay with the right players in any sort. */
-.row.podium .rank {
-  position: relative;
-  display: grid;
-  place-items: center;
-  justify-self: end;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  font-size: 18px;
-  color: #2a1d3b;
-  background: var(--ball-white-3d);
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
-}
-
-.row.rank-1 .rank {
-  color: #3d1700;
-  background: var(--ball-orange-3d);
-}
-
-/* Bouncing ball while data loads. */
-/* Only shows if loading takes a moment, so a fast page does not flash it. */
+/* Bouncing ball while data loads (loadingMessage in components/notice.ts).
+   Only shows if loading takes a moment, so a fast page does not flash it. */
 .loading {
   display: flex;
   align-items: flex-end;
@@ -102,18 +76,6 @@
   }
   to {
     transform: translateY(0) scale(1.12, 0.88);
-  }
-}
-
-@media (max-width: 520px) {
-  .row {
-    grid-template-columns: 1.9rem 52px minmax(0, 1fr) auto;
-  }
-
-  .row.podium .rank {
-    width: 30px;
-    height: 30px;
-    font-size: 15px;
   }
 }
 
@@ -186,9 +148,7 @@
   margin: 0 0 24px;
   padding: 28px var(--hero-pad);
   color: #fff;
-  background:
-    radial-gradient(ellipse at 30% 0%, rgba(255, 255, 255, 0.09), transparent 60%),
-    var(--table-top);
+  background: radial-gradient(ellipse at 30% 0%, rgba(255, 255, 255, 0.09), transparent 60%), var(--table-top);
   border: 4px solid var(--table-line);
   border-radius: var(--radius-s);
   outline: 1px solid var(--line-strong);
@@ -209,8 +169,7 @@
   border-bottom: 5px solid #fff;
   background:
     repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.35) 0 1px, transparent 1px 5px),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.35) 0 1px, transparent 1px 4px),
-    rgba(8, 6, 12, 0.35);
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.35) 0 1px, transparent 1px 4px), rgba(8, 6, 12, 0.35);
 }
 
 .table-hero > * {

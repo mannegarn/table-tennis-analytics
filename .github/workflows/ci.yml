@@ -3,7 +3,8 @@
 #
 #   quality  ruff, mypy, sqlfluff          (make check)
 #   test     pytest against a real Postgres, then dbt build
-#   web      npm ci, npm test, npm run typecheck in web/
+#   web      style, types, unit tests, build and browser tests of the web demo
+#            (make web-check)
 #   secrets  gitleaks over the full git history
 
 name: CI
@@ -98,21 +99,29 @@ jobs:
         run: uv run dbt build --project-dir dbt --profiles-dir dbt
 
   web:
+    # A branch rule on GitHub may ask for a check by this name, so keep it.
     name: Web demo tests and typecheck
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
     steps:
       - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      # The tests use the real data. It is not in git, but app/data/ is.
+      - name: Make web/public/data from app/data
+        run: make web-data
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      - run: npm test
-      - run: npm run typecheck
+      - name: Install packages and a test browser
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - run: make web-check
 
   secrets:
     name: Secret scan

@@ -1,0 +1,101 @@
+// The one place that downloads data. A page never calls fetch() itself, so a
+// move to an API or another server only changes this file (and the preload
+// lines in the HTML pages). Shapes: types.ts.
+
+import type { AboutData, HistoryFile, LeaderboardData, RecentData, SurprisesData } from "./types";
+
+let dataVersion: string | null = null;
+const historyCache = new Map<string, Promise<HistoryFile>>();
+// Histories that have arrived, for code that cannot wait (peekHistory).
+const historyReady = new Map<string, HistoryFile>();
+
+/** URL of a file in web/public/data/, which `make web-data` writes. */
+export function dataUrl(file: string): string {
+  return `${import.meta.env.BASE_URL}data/${file}`;
+}
+
+/** URL with ?v=<exported_at_utc> so deploys never mix files from two snapshots. */
+export function versionedDataUrl(file: string, version: string | null = dataVersion): string {
+  const base = dataUrl(file);
+  if (!version) return base;
+  return `${base}?v=${encodeURIComponent(version)}`;
+}
+
+/** Update the active snapshot version; clears cached histories if the snapshot changed. */
+export function setDataVersion(version: string | null): void {
+  const next = version && version.trim() !== "" ? version.trim() : null;
+  if (next !== dataVersion) {
+    dataVersion = next;
+    historyCache.clear();
+    historyReady.clear();
+  }
+}
+
+async function fetchJson<T>(url: string, errorMessage: string): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url);
+  } catch {
+    throw new Error(errorMessage);
+  }
+  if (!response.ok) {
+    throw new Error(errorMessage);
+  }
+  return (await response.json()) as T;
+}
+
+export async function loadLeaderboard(): Promise<LeaderboardData> {
+  const data = await fetchJson<LeaderboardData>(
+    dataUrl("leaderboard.json"),
+    "Could not load the ratings right now. Please try again.",
+  );
+  setDataVersion(data.snapshot?.exported_at_utc ?? null);
+  return data;
+}
+
+/** The most surprising head-to-head records (head to head page). */
+export function loadSurprises(version: string | null = dataVersion): Promise<SurprisesData> {
+  return fetchJson<SurprisesData>(
+    versionedDataUrl("surprises.json", version),
+    "Could not load notable match-ups right now.",
+  );
+}
+
+/** Match counts per event (About page). */
+export function loadAbout(): Promise<AboutData> {
+  return fetchJson<AboutData>(dataUrl("about.json"), "Could not load the league list right now. Please try again.");
+}
+
+/** Titles, rises and upsets of the last 30 days. */
+export function loadRecent(): Promise<RecentData> {
+  return fetchJson<RecentData>(dataUrl("recent.json"), "Could not load the last 30 days right now. Please try again.");
+}
+
+const historyKey = (playerSk: string, version: string | null): string => `${version ?? ""}:${playerSk}`;
+
+/** A history that is already here (e.g. preloaded on hover), or null. */
+export function peekHistory(playerSk: string, version: string | null = dataVersion): HistoryFile | null {
+  return historyReady.get(historyKey(playerSk, version)) ?? null;
+}
+
+/** One player's rating history. Each file is downloaded once per snapshot version. */
+export function loadHistory(playerSk: string, version: string | null = dataVersion): Promise<HistoryFile> {
+  const cacheKey = historyKey(playerSk, version);
+  let request = historyCache.get(cacheKey);
+  if (!request) {
+    request = fetchJson<HistoryFile>(
+      versionedDataUrl(`history/${encodeURIComponent(playerSk)}.json`, version),
+      "Could not load the rating history right now. Please try again.",
+    );
+    request.then(
+      (history) => {
+        // Skip answers that arrive after the snapshot changed.
+        if (historyCache.get(cacheKey) === request) historyReady.set(cacheKey, history);
+      },
+      // Forget failed requests so a later try can succeed.
+      () => historyCache.delete(cacheKey),
+    );
+    historyCache.set(cacheKey, request);
+  }
+  return request;
+}
