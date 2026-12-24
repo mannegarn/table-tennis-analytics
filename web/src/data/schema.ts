@@ -104,10 +104,26 @@ export const historyPointSchema = z.strictObject({
   team_result: z.enum(["W", "L", "D"]).nullable().optional(),
 });
 
+/** Finals, deciding sets or sets at deuce of one player (app/lib/clutch.py). */
+export const clutchCountSchema = z.strictObject({
+  played: count.positive(),
+  won: count,
+  /** Wins of an average player with the same win chances before the match. */
+  expected: z.number().nonnegative(),
+  /** The rest, to compare with: other rounds, other matches or other sets. */
+  other_played: count,
+  other_won: count,
+});
+
 export const historySchema = z.strictObject({
   player_sk: playerSk,
   /** Oldest first. */
   points: z.array(historyPointSchema),
+  /** Only the kinds this player has played, and left out without any. */
+  clutch: z
+    .strictObject({ finals: clutchCountSchema, deciders: clutchCountSchema, deuce: clutchCountSchema })
+    .partial()
+    .optional(),
 });
 
 // ---------- surprises.json ----------

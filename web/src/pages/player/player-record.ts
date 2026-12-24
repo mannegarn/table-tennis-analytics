@@ -1,7 +1,7 @@
 // Sums for the player details page, all from one player's history file.
 // Pure functions, tested in player-record.test.ts.
 
-import type { HistoryPoint } from "@/data/types";
+import type { ClutchCount, HistoryPoint } from "@/data/types";
 import { leagueOf } from "@/stats/leagues";
 import { type Opponent, opponents } from "@/stats/opponents";
 import { fairCoinChance } from "@/stats/surprises";
@@ -110,6 +110,35 @@ export function byRound(points: HistoryPoint[]): RateRow[] {
       singles.filter((p) => !named.includes(p.round ?? "")),
     ),
   ].filter((row) => played(row) > 0);
+}
+
+/** Fewest finals, deciding sets or sets at deuce before a win rate says something. */
+export const MIN_CLUTCH = 5;
+
+/** By luck alone, 1 in 10 players would be this many standard deviations off or more. */
+const NOT_JUST_LUCK = 1.64;
+
+/** Fewer percentage points than this from expected is as good as equal. */
+const AS_EXPECTED = 3;
+
+export type Verdict = "better" | "maybe-better" | "usual" | "maybe-worse" | "worse";
+
+/** The win rate and the expected one in percent, or null with too few to compare. */
+export function clutchRate({
+  played,
+  won,
+  expected,
+}: ClutchCount): { percent: number; expected: number; verdict: Verdict } | null {
+  if (played < MIN_CLUTCH) return null;
+  const spread = Math.sqrt(expected * (1 - expected / played));
+  const off = spread > 0 ? (won - expected) / spread : 0;
+  const side = off > 0 ? "better" : "worse";
+  const near = (100 * Math.abs(won - expected)) / played < AS_EXPECTED;
+  return {
+    percent: (100 * won) / played,
+    expected: (100 * expected) / played,
+    verdict: Math.abs(off) >= NOT_JUST_LUCK ? side : near ? "usual" : `maybe-${side}`,
+  };
 }
 
 /** One singles match per team match: with two singles in one, the team still played once. */

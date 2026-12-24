@@ -83,6 +83,15 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
       expect(history.player_sk).toBe(player.player_sk);
       // Drawn matches count as played, so this is the same sum as on the page.
       expect(history.points.length).toBe(player.matches);
+      for (const { played, won, expected, other_played, other_won } of Object.values(history.clutch ?? {})) {
+        expect(won).toBeLessThanOrEqual(played);
+        expect(expected).toBeLessThan(played);
+        expect(other_won).toBeLessThanOrEqual(other_played);
+      }
+      // The page shows finals twice: under "By round" and under "Clutch".
+      const finals = history.points.filter((p) => !p.team && p.round === "F");
+      expect(history.clutch?.finals?.played ?? 0, `finals of ${player.name}`).toBe(finals.length);
+      expect(history.clutch?.finals?.won ?? 0).toBe(finals.filter((p) => p.result === "W").length);
     }
   }, 60_000);
 });

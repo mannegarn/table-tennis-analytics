@@ -154,6 +154,31 @@ test("a finger that starts on the chart scrolls the page", async ({ page, isMobi
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before + 80);
 });
 
+test("Clutch shows a win rate, a few without one, and leaves out what was never played", async ({ page }) => {
+  const history: HistoryFile = {
+    player_sk: first.player_sk,
+    points: [],
+    clutch: {
+      deciders: { played: 3, won: 2, expected: 1.5, other_played: 30, other_won: 20 },
+      deuce: { played: 40, won: 30, expected: 20, other_played: 100, other_won: 60 },
+    },
+  };
+  await page.route(`**/data/history/${first.player_sk}.json*`, (route) => route.fulfill({ json: history }));
+  await page.goto(`player?player=${first.player_sk}`);
+  const cards = page.locator(".clutch-list li");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toContainText("2 of 3 won");
+  await expect(cards.first()).not.toContainText("%");
+  await expect(cards.last()).toContainText("75%30 W / 10 L");
+  await expect(cards.last()).toContainText("Better than expectedExpected50%Other sets60%");
+
+  // With too few of everything there is no panel.
+  delete history.clutch?.deuce;
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "All 0 rated matches" })).toBeVisible();
+  await expect(cards).toHaveCount(0);
+});
+
 test("First to last turns the list round", async ({ page }) => {
   await page.goto(`player?player=${first.player_sk}`);
   const newest = await page.locator(rows).first().textContent();

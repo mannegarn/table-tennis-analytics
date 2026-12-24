@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryPoint } from "@/data/types";
-import { byLeague, byRound, byTeam, highlights, longestStreak, recordChance } from "./player-record";
+import { byLeague, byRound, byTeam, clutchRate, highlights, longestStreak, recordChance } from "./player-record";
 
 function point(changes: Partial<HistoryPoint>): HistoryPoint {
   return {
@@ -41,6 +41,29 @@ describe("longestStreak", () => {
   it("leaves out a short one", () => {
     expect(longestStreak(series("a", "WWWWLWWWW", 0.5))).toBeNull();
     expect(longestStreak([])).toBeNull();
+  });
+});
+
+describe("clutchRate", () => {
+  const count = (won: number, played: number, expected: number) =>
+    clutchRate({ won, played, expected, other_played: 20, other_won: 18 });
+
+  it("compares with the expected wins, not with the other matches", () => {
+    expect(count(20, 40, 20)).toEqual({ percent: 50, expected: 50, verdict: "usual" });
+  });
+
+  it("only calls it better or worse if luck alone would rarely do that", () => {
+    // 40 matches at 50% are off by about 3 wins on average, so 5 is luck and 6 is rare.
+    expect(count(21, 40, 20)?.verdict).toBe("usual");
+    expect(count(25, 40, 20)?.verdict).toBe("maybe-better");
+    expect(count(15, 40, 20)?.verdict).toBe("maybe-worse");
+    expect(count(26, 40, 20)?.verdict).toBe("better");
+    expect(count(14, 40, 20)?.verdict).toBe("worse");
+  });
+
+  it("gives no win rate with too few", () => {
+    expect(count(4, 4, 2)).toBeNull();
+    expect(count(5, 5, 2.5)).not.toBeNull();
   });
 });
 

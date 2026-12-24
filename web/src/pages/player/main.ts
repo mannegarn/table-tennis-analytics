@@ -10,10 +10,11 @@ import { preloadChart } from "@/components/lazy-chart";
 import { showErrorIn } from "@/components/notice";
 import { startPage } from "@/components/page";
 import { loadHistory, loadLeaderboard } from "@/data/load";
-import type { HistoryPoint, LeaderboardData, PlayerEntry, Players } from "@/data/types";
+import type { HistoryFile, LeaderboardData, PlayerEntry, Players } from "@/data/types";
 import { el } from "@/lib/dom";
 import { opponents } from "@/stats/opponents";
 import { allPlayers } from "@/stats/players";
+import { clutchPanel } from "./clutch";
 import { playerHeader } from "./header";
 import { allMatches } from "./match-table";
 import { matchups, opponentLists } from "./opponents";
@@ -24,10 +25,11 @@ import "./player.css";
 const playerInAddress = (): string | null => new URLSearchParams(location.search).get("player");
 
 /** Everything under the chart. */
-function details(players: Players, player: PlayerEntry, points: HistoryPoint[]): HTMLElement[] {
+function details(players: Players, player: PlayerEntry, { points, clutch }: HistoryFile): HTMLElement[] {
   const list = opponents(points);
   return [
     singlesRates(points),
+    clutchPanel(clutch),
     teamRates(points),
     matchups(players, player, points, list),
     opponentLists(players, player, list),
@@ -46,11 +48,11 @@ function showPlayer(app: HTMLElement, data: LeaderboardData, players: Players, p
     try {
       const chartReady = chart.load();
       chartReady.catch(() => undefined); // Handled below, once the matches are in.
-      const { points } = await loadHistory(player.player_sk);
+      const history = await loadHistory(player.player_sk);
       // The lists do not wait for the chart code, which is the largest download.
-      rest.replaceChildren(...details(players, player, points));
+      rest.replaceChildren(...details(players, player, history));
       await chartReady;
-      chart.show([{ player, points }]);
+      chart.show([{ player, points: history.points }]);
       status.replaceChildren();
     } catch (error) {
       showErrorIn(status, error, () => void loadMatches());
