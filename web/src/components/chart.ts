@@ -270,7 +270,14 @@ function buildOption(lines: ChartLine[], container: HTMLElement): ChartOption {
     },
     dataZoom: [
       // Wheel zoom only with Ctrl, so a normal wheel still scrolls the page.
-      { type: "inside", xAxisIndex: 0, zoomOnMouseWheel: "ctrl", moveOnMouseWheel: false },
+      // Without preventDefaultMouseMove: false, a finger that starts on the chart cannot scroll the page.
+      {
+        type: "inside",
+        xAxisIndex: 0,
+        zoomOnMouseWheel: "ctrl",
+        moveOnMouseWheel: false,
+        preventDefaultMouseMove: false,
+      },
       {
         type: "slider",
         xAxisIndex: 0,

@@ -61,6 +61,8 @@ export function createPlayerSearch(players: PlayerEntry[], onPick: (player: Play
     attrs: { id: listId, role: "listbox", "aria-label": "Matching players" },
   });
   list.hidden = true;
+  // Says "nothing found" to a screen reader: a list with no options is silent.
+  const status = el("div", { className: "sr-only", attrs: { role: "status" } });
 
   let results: PlayerEntry[] = [];
   let active = -1;
@@ -68,6 +70,7 @@ export function createPlayerSearch(players: PlayerEntry[], onPick: (player: Play
 
   function close(): void {
     list.hidden = true;
+    status.textContent = "";
     input.setAttribute("aria-expanded", "false");
     input.removeAttribute("aria-activedescendant");
     active = -1;
@@ -107,17 +110,14 @@ export function createPlayerSearch(players: PlayerEntry[], onPick: (player: Play
       .slice(0, MAX_SUGGESTIONS)
       .map((entry) => entry.player);
 
+    const nothing =
+      onlyGender === null
+        ? "No listed player matches that."
+        : `No player on the ${GENDER_OWN[onlyGender]} list matches that.`;
+    status.textContent = results.length === 0 ? nothing : "";
     list.replaceChildren(
       ...(results.length === 0
-        ? [
-            el("li", {
-              className: "no-match",
-              text:
-                onlyGender === null
-                  ? "No listed player matches that."
-                  : `No player on the ${GENDER_OWN[onlyGender]} list matches that.`,
-            }),
-          ]
+        ? [el("li", { className: "no-match", text: nothing })]
         : results.map((player, i) =>
             el(
               "li",
@@ -169,7 +169,7 @@ export function createPlayerSearch(players: PlayerEntry[], onPick: (player: Play
     pick(results[Number(option.id.slice(listId.length + 1))]);
   });
 
-  const element = el("div", { className: "search" }, [input, list]);
+  const element = el("div", { className: "search" }, [input, list, status]);
   return {
     element,
     setHint(text) {

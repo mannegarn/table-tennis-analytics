@@ -1,0 +1,6 @@
+/* Any rating chart, on a page or in the pop-up. */
+
+/* A finger moves the page up and down. Sideways and with two fingers it moves the chart. */
+.rating-chart {
+  touch-action: pan-y;
+}

@@ -54,10 +54,11 @@ function updateUrl(selected: PlayerEntry[]): void {
   history.replaceState(null, "", url);
 }
 
-/** Two players, both of the first player's gender. */
+/** Two different players, both of the first player's gender. */
 function validSelection(selected: PlayerEntry[]): PlayerEntry[] {
   const gender = selected[0]?.gender;
-  return selected.filter((p) => p.gender === gender).slice(0, MAX_PLAYERS);
+  // An address can name the same player twice.
+  return selected.filter((p, i) => p.gender === gender && selected.indexOf(p) === i).slice(0, MAX_PLAYERS);
 }
 
 function searchHint(selected: PlayerEntry[]): string {
@@ -165,6 +166,8 @@ function surpriseSection(page: Page, surprises: SurprisesData | string): HTMLEle
     void setSelection(page, [a, b]);
     // Back up to the cards, chart and record of the pair just picked.
     window.scrollTo({ top: 0, behavior: lessMotion().matches ? "auto" : "smooth" });
+    // The keyboard too, so the next Tab starts at the result.
+    page.cards.focus({ preventScroll: true });
   });
   return page.surpriseList.element;
 }
@@ -188,7 +191,7 @@ function show(app: HTMLElement, { leaderboard, surprises }: PageData): void {
     players: new Map(entries.map((p) => [p.player_sk, p])),
     selected: [],
     search: createPlayerSearch(entries, pick),
-    cards: el("div", { className: "cards" }),
+    cards: el("div", { className: "cards", attrs: { tabindex: "-1" } }),
     versus: el("div", { className: "versus-slot" }),
     chart: chartPanel(),
     matches: el("div", { className: "matches-slot" }),

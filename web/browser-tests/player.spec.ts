@@ -134,6 +134,26 @@ test.describe("with many matches on one date", () => {
   });
 });
 
+test("a finger that starts on the chart scrolls the page", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Only with a finger.");
+  await page.goto(`player?player=${first.player_sk}`);
+  const chart = page.locator(".chart");
+  await expect(chart).toHaveAttribute("aria-label", new RegExp(`${first.name} now [\\d,.]+`));
+  await chart.scrollIntoViewIfNeeded();
+  const box = await chart.boundingBox();
+  if (!box) throw new Error("The chart has no place on the page.");
+  const before = await page.evaluate(() => window.scrollY);
+  const finger = await page.context().newCDPSession(page);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await finger.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  for (let step = 1; step <= 10; step++) {
+    await finger.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - step * 15 }] });
+  }
+  await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before + 80);
+});
+
 test("First to last turns the list round", async ({ page }) => {
   await page.goto(`player?player=${first.player_sk}`);
   const newest = await page.locator(rows).first().textContent();

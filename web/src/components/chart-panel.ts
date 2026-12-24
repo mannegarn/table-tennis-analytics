@@ -5,6 +5,9 @@ import { el } from "@/lib/dom";
 import { CHART_KEY, type LazyChart, lazyChart } from "./lazy-chart";
 import "./chart-panel.css";
 
+/** What works here: two fingers on a phone, the wheel with a mouse. */
+const ZOOM = matchMedia("(pointer: coarse)").matches ? "pinch it" : "hold Ctrl and scroll";
+
 export interface ChartPanel {
   element: HTMLElement;
   chart: LazyChart;
@@ -20,7 +23,7 @@ export function chartPanel(): ChartPanel {
     status,
     el("p", {
       className: "chart-hint",
-      text: `${CHART_KEY} To zoom, drag the slider under the chart or hold Ctrl and scroll.`,
+      text: `${CHART_KEY} To zoom, drag the slider under the chart or ${ZOOM}.`,
     }),
   ]);
   return { element, chart: lazyChart(canvas), status };

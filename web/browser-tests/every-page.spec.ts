@@ -43,6 +43,16 @@ test("the links in the top bar work", async ({ page }) => {
   }
 });
 
+test("the first Tab offers to skip the top bar", async ({ page }) => {
+  await page.goto("about");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await expect(skip).toBeFocused();
+  await skip.press("Enter");
+  await expect(page.locator("#app")).toBeFocused();
+});
+
 test("the light switch is remembered", async ({ page }) => {
   await page.goto("about");
   await page.getByRole("switch", { name: "Dark mode" }).click();

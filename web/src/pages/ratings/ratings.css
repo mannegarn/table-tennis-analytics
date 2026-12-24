@@ -66,10 +66,6 @@
     display: none;
   }
 
-  .control-row .seg.has-more {
-    mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
-  }
-
   .control-row .seg button {
     flex: 1 0 auto;
     padding: 6px 10px;

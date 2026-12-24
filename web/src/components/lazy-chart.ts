@@ -1,8 +1,10 @@
 // The rating chart, loaded only when it is needed: its code (ECharts) is over 500 kB.
 // Pages use this file and never import chart.ts themselves, or it would load at once.
 
+import { formatDate, formatDecimal } from "@/lib/format";
 import { onThemeChange } from "@/lib/theme";
 import type { ChartLine, RatingChart } from "./chart";
+import "./lazy-chart.css";
 
 /** What the chart shows, for the text under it. */
 export const CHART_KEY = "The line is the rating month by month, the shaded area is its ±, and each dot is a match.";
@@ -20,7 +22,17 @@ export interface LazyChart {
   clear: () => void;
 }
 
+/** For screen readers: a chart is a picture without words. */
+function chartLabel(lines: ChartLine[]): string {
+  const parts = lines.map(({ player }) => {
+    const peak = player.peak_date ? ` on ${formatDate(player.peak_date)}` : "";
+    return `${player.name} now ${formatDecimal(player.rating)}, highest ${formatDecimal(player.peak_rating)}${peak}`;
+  });
+  return `Chart of the rating over time: ${parts.join("; ")}.`;
+}
+
 export function lazyChart(container: HTMLElement): LazyChart {
+  container.classList.add("rating-chart");
   let code: typeof import("./chart") | null = null;
   let chart: RatingChart | null = null;
   return {
@@ -34,8 +46,12 @@ export function lazyChart(container: HTMLElement): LazyChart {
         onThemeChange(() => chart?.refreshTheme());
       }
       chart.show(lines);
+      container.setAttribute("role", "img");
+      container.setAttribute("aria-label", chartLabel(lines));
     },
     clear() {
+      container.removeAttribute("role");
+      container.removeAttribute("aria-label");
       chart?.clear();
     },
   };

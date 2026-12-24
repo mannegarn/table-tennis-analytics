@@ -5,6 +5,7 @@ import { registerImageCache } from "@/lib/image-cache";
 import { lessMotion } from "@/lib/motion";
 import { keepPlace } from "@/lib/place";
 import { currentTheme, followTheme, onThemeChange, setTheme, type Theme } from "@/lib/theme";
+import { fadeWhileMore } from "./scroll-row";
 
 export type PageId = "ratings" | "h2h" | "players" | "about" | "recent";
 
@@ -97,11 +98,23 @@ function preparePages(): void {
   const where = {
     and: [
       { href_matches: `${import.meta.env.BASE_URL}*` },
-      { not: { selector_matches: "[target=_blank], [aria-haspopup], [aria-current]" } },
+      { not: { selector_matches: "[target=_blank], [aria-haspopup], [aria-current], .skip-link" } },
     ],
   };
   const rules = { prerender: [{ where, eagerness: "moderate" }] };
   document.head.append(el("script", { text: JSON.stringify(rules), attrs: { type: "speculationrules" } }));
+}
+
+/** The first Tab on a page: jump over the top bar. Only seen while it has the focus. */
+function skipLink(): HTMLElement {
+  const link = el("a", { className: "skip-link", text: "Skip to content", attrs: { href: "#app" } });
+  link.addEventListener("click", (event) => {
+    event.preventDefault(); // Keeps the address as it is: it can hold a view or a player.
+    const app = document.getElementById("app");
+    app?.setAttribute("tabindex", "-1");
+    app?.focus();
+  });
+  return link;
 }
 
 /**
@@ -123,9 +136,11 @@ export function mountShell(active: PageId): HTMLElement {
       el("span", { className: "nav-short", text: page.short }),
     ]);
   };
+  const links = el("div", { className: "topnav" }, PAGES.map(link));
+  fadeWhileMore(links);
   const nav = el("nav", { className: "pages", attrs: { "aria-label": "Pages" } }, [
     el("div", { className: "topnav topnav-about" }, [link(ABOUT)]),
-    el("div", { className: "topnav" }, PAGES.map(link)),
+    links,
   ]);
 
   const brand = el("a", { className: "brand", attrs: { href: PAGES[0]?.href ?? "/" } }, [
@@ -135,8 +150,11 @@ export function mountShell(active: PageId): HTMLElement {
 
   const brandBox = el("div", { className: "brand-box" }, [brand, outsideLink("GitHub", GITHUB_URL, "brand-link")]);
   const inner = el("div", { className: "topbar-inner" }, [brandBox, nav, themeSwitch()]);
-  const header = el("header", { className: "topbar" }, [inner]);
+  const header = el("header", { className: "topbar" }, [skipLink(), inner]);
   document.body.prepend(header);
+  // On a phone the links can be wider than the screen. The one of this page is in view.
+  const current = links.querySelector<HTMLElement>("[aria-current]");
+  if (current) links.scrollLeft = current.offsetLeft - (links.clientWidth - current.offsetWidth) / 2;
   document.body.append(footer());
   // The bar can grow (a page control may wrap to a second row on a phone).
   // --bar-h tells sticky parts of the page where the bar ends. On phones the row

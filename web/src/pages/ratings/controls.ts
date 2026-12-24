@@ -2,22 +2,11 @@
 // Each one changes the view it is given and then calls onChange().
 
 import { choiceGroup } from "@/components/choice-group";
+import { fadeWhileMore } from "@/components/scroll-row";
 import { slidingPill } from "@/components/sliding-pill";
 import { el, svgIcon } from "@/lib/dom";
 import { capitalise } from "@/lib/format";
 import { activeFilterCount, LIMITS, SORT_KEYS, SORTS, type ViewState } from "./board-view";
-
-/**
- * On a phone a row of buttons can be wider than the screen. While there is more to the
- * right, its end fades out (ratings.css).
- */
-function fadeWhileMore(row: HTMLElement): void {
-  const update = (): void => {
-    row.classList.toggle("has-more", row.scrollLeft + row.clientWidth < row.scrollWidth - 4);
-  };
-  row.addEventListener("scroll", update, { passive: true });
-  new ResizeObserver(update).observe(row);
-}
 
 /** A small label in front of a control group, e.g. "Sort". */
 function labelled(text: string, control: HTMLElement): HTMLElement {

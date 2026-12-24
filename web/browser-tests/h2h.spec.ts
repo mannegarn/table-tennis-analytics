@@ -25,6 +25,12 @@ test("a notable match-up opens that pair", async ({ page }) => {
   await expect(page.locator(".h2h-match").first()).toBeVisible();
 });
 
+test("the same player twice in the address counts once", async ({ page }) => {
+  await page.goto(`h2h?player=${first.player_sk}&compare=${first.player_sk}`);
+  await expect(page.locator(".card")).toHaveCount(1);
+  await expect(page.locator(".versus")).toHaveCount(0);
+});
+
 test("the old graphs address still works", async ({ page }) => {
   await page.goto(`graphs.html?player=${first.player_sk}`);
   await expect(page).toHaveURL(new RegExp(`/h2h(\\.html)?\\?player=${first.player_sk}`));

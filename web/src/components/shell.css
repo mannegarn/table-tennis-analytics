@@ -26,6 +26,27 @@
   padding: 0 clamp(16px, 4vw, 48px);
 }
 
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 16px;
+  z-index: 1;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: var(--strong);
+}
+
+.skip-link:focus {
+  top: 8px;
+}
+
+/* On phones the bar starts above the screen once the page is scrolled. */
+.topbar:has(.skip-link:focus) {
+  top: 0;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -71,6 +92,7 @@
 /* Page links in a floating glass pill; the current page is a brighter
    pill inside it, with a small red dot. */
 .topnav {
+  position: relative; /* shell.ts measures the place of the current link from here. */
   display: flex;
   gap: 2px;
   padding: 3px;
@@ -255,6 +277,12 @@
   .topnav a {
     padding-inline: 12px;
   }
+
+  /* Only the ball is left: a larger spot to click, in the same place. */
+  .brand {
+    padding: 10px;
+    margin: -10px;
+  }
 }
 
 /* Phones: the name and the light switch on one row, the links on the next.
@@ -288,13 +316,32 @@
   .pages {
     order: 3;
     flex: 1 0 100%;
+    min-width: 0;
     gap: 8px;
     margin: 6px 0 0;
   }
 
+  /* With more links, or larger letters, than fit, the row scrolls sideways (scroll-row.ts). */
   .topnav:not(.topnav-about) {
     flex: 1;
+    min-width: 0;
     justify-content: space-between;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .topnav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .topnav a {
+    flex: none;
+  }
+
+  /* Inside, as the row would cut it off. */
+  .topnav a:focus-visible {
+    outline-offset: -3px;
   }
 
   .topnav a {

@@ -95,6 +95,21 @@ button:not(:disabled):active {
   display: none !important;
 }
 
+/* The focus goes here from "Skip to content". A ring around the whole page says nothing. */
+#app:focus {
+  outline: none;
+}
+
+/* Only for screen readers. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 main {
   padding: 32px clamp(16px, 4vw, 48px) 64px;
   max-width: 1340px;
