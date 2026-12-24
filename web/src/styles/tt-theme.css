@@ -223,14 +223,6 @@
   color: var(--ink);
 }
 
-.table-hero .search-input:disabled {
-  opacity: 1;
-}
-
-.table-hero .search-input:disabled::placeholder {
-  color: rgba(255, 255, 255, 0.38);
-}
-
 /* On the scoreboard the rubber bar needs no wooden frame. */
 .table-hero .seg {
   border-color: rgba(255, 255, 255, 0.1);

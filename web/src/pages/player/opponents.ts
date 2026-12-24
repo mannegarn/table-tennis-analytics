@@ -43,7 +43,7 @@ export function matchups(
     const expected =
       o.expected === null
         ? ""
-        : `Glicko-2 expected ${formatDecimal(o.expected)}–${formatDecimal(o.wins + o.losses - o.expected)}`;
+        : `Expected ${formatDecimal(o.expected)}–${formatDecimal(o.wins + o.losses - o.expected)}`;
     return matchupCard(players, player, kind, title, o.sk, o.name, `${o.wins}–${o.losses}`, expected);
   };
   const single = (kind: "good" | "bad", title: string, p: HistoryPoint | null): HTMLElement | null => {
@@ -72,7 +72,7 @@ export function matchups(
     good,
     bad,
     infoHint(
-      `Records are against opponents met ${MIN_MEETINGS} or more times. The surprising win and loss have a maximum RD of ${MAX_UPSET_RD} for both players.`,
+      `Records are against opponents met ${MIN_MEETINGS} or more times. Expected is from the win chances before each match. For the surprising win and loss, both ratings had a ± of ${MAX_UPSET_RD} or less.`,
     ),
   ]);
 }

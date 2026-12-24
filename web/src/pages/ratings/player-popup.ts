@@ -31,7 +31,7 @@ export interface PopupPlayer {
   player: PlayerEntry;
   /** Rank on the board the player was opened from. */
   ratingRank: number;
-  /** What that rank counts, e.g. "among active players". */
+  /** What that rank counts, e.g. "active players". */
   rankPool: string;
 }
 

@@ -5,7 +5,7 @@ import { onThemeChange } from "@/lib/theme";
 import type { ChartLine, RatingChart } from "./chart";
 
 /** What the chart shows, for the text under it. */
-export const CHART_KEY = "The line is the rating at the end of each month. Each dot is a match.";
+export const CHART_KEY = "The line is the rating month by month, the shaded area is its ±, and each dot is a match.";
 
 /** Get the chart code early. Errors are ignored here: load() tries again and reports them. */
 export function preloadChart(): void {

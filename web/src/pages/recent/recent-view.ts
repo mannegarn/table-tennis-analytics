@@ -118,7 +118,7 @@ function rises(data: RecentData): HTMLElement {
   return section("rises", "Biggest rises", [
     pair(data, (list) => list.rises, row),
     infoHint(
-      `Players with ${data.min_rise_matches} or more matches in this period, and an RD of ${data.max_rd} or less before it.`,
+      `Players with ${data.min_rise_matches} or more matches in this period, and a rating with a ± of ${data.max_rd} or less before it.`,
     ),
   ]);
 }
@@ -137,7 +137,7 @@ function upsets(data: RecentData): HTMLElement {
   return section("upsets", "Biggest upsets", [
     pair(data, (list) => list.upsets, row),
     infoHint(
-      `The percentage is the winner's chance before the match. Both players had an RD of ${data.max_rd} or less. Open one to compare the two.`,
+      `The percentage is the winner's chance before the match. Both ratings had a ± of ${data.max_rd} or less. Open one to compare the two.`,
     ),
   ]);
 }

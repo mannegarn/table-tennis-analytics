@@ -30,6 +30,7 @@ interface PageData {
 }
 
 interface Page {
+  main: HTMLElement;
   players: Map<string, PlayerEntry>;
   selected: PlayerEntry[];
   search: PlayerSearch;
@@ -53,15 +54,15 @@ function updateUrl(selected: PlayerEntry[]): void {
   history.replaceState(null, "", url);
 }
 
-/** Keeps at most two players, both of the first player's gender. */
+/** Two players, both of the first player's gender. */
 function validSelection(selected: PlayerEntry[]): PlayerEntry[] {
   const gender = selected[0]?.gender;
   return selected.filter((p) => p.gender === gender).slice(0, MAX_PLAYERS);
 }
 
 function searchHint(selected: PlayerEntry[]): string {
-  const [first] = selected;
-  if (selected.length >= MAX_PLAYERS) return "Remove a player to pick another";
+  const [first, second] = selected;
+  if (second) return `Swap ${second.name} for…`;
   if (first) return `Add a second player from the ${GENDER_OWN[first.gender]} list`;
   return SEARCH_HINT;
 }
@@ -82,7 +83,9 @@ async function setSelection(page: Page, selected: PlayerEntry[]): Promise<void> 
   page.cards.replaceChildren(...page.selected.map((p, i) => playerCard(p, i + 1, () => removePlayer(page, p))));
   page.cards.classList.toggle("pair", page.selected.length === MAX_PLAYERS);
   page.search.setGender(page.selected[0]?.gender ?? null);
-  page.search.setDisabled(page.selected.length >= MAX_PLAYERS, searchHint(page.selected));
+  page.search.setHint(searchHint(page.selected));
+  // On a phone the intro makes room for the answer (h2h.css).
+  page.main.classList.toggle("has-pair", page.selected.length === MAX_PLAYERS);
   // Filled again below, once both histories are in.
   page.versus.replaceChildren();
   page.matches.replaceChildren();
@@ -127,9 +130,10 @@ async function setSelection(page: Page, selected: PlayerEntry[]): Promise<void> 
   }
 }
 
+/** With two players already there, the new one takes the place of the second. */
 function addPlayer(page: Page, player: PlayerEntry): void {
   if (page.selected.some((p) => p.player_sk === player.player_sk)) return;
-  void setSelection(page, [...page.selected, player]);
+  void setSelection(page, [...page.selected.slice(0, MAX_PLAYERS - 1), player]);
 }
 
 /** Shown while nobody is picked: a hint, and the two number ones to try. */
@@ -180,6 +184,7 @@ function show(app: HTMLElement, { leaderboard, surprises }: PageData): void {
   const pick = (player: PlayerEntry): void => addPlayer(page, player);
 
   const page: Page = {
+    main: app,
     players: new Map(entries.map((p) => [p.player_sk, p])),
     selected: [],
     search: createPlayerSearch(entries, pick),
@@ -201,8 +206,8 @@ function show(app: HTMLElement, { leaderboard, surprises }: PageData): void {
       el("p", {
         className: "lead",
         text:
-          "Two players' Glicko-2 rating over time, with the shaded ±RD band showing how sure the rating is. " +
-          "Men and women are rated in separate pools, so pick two men or two women.",
+          "Compare two players: their win chance, the matches between them and their ratings over time. " +
+          "Men and women are rated separately, so pick two men or two women.",
       }),
       page.search.element,
     ]),

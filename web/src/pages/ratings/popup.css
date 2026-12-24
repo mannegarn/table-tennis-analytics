@@ -147,9 +147,7 @@ html:has(.player-pop[open]) {
 .pop-stat-note {
   color: var(--muted);
   font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.35;
 }
 
 /* Form tile: the arrow and number take the up or down colour. */

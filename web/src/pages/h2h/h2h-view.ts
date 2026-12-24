@@ -10,6 +10,7 @@ import { GENDER_OWN } from "@/stats/players";
 import { eventWithRound } from "@/stats/rounds";
 import { chanceText, type DominantEntry, type SurpriseEntry } from "@/stats/surprises";
 import type { H2HMatch, H2HRecord } from "./h2h-record";
+import { SHOWN } from "./h2h-surprises";
 
 function chanceBar(a: PlayerEntry, b: PlayerEntry): HTMLElement {
   const chanceA = winChance(a.rating, a.rd, b.rating, b.rd);
@@ -44,7 +45,7 @@ function chanceBar(a: PlayerEntry, b: PlayerEntry): HTMLElement {
     ),
     el("p", {
       className: "versus-note",
-      text: "Glicko-2 win chance from both ratings and inactivity-adjusted uncertainty (±RD).",
+      text: "Worked out from both ratings and how certain they are (±).",
     }),
   ]);
 }
@@ -54,7 +55,7 @@ function surpriseNote(surprise: SurpriseEntry): HTMLElement {
     className: "record-surprise",
     text:
       `Number ${surprise.row.rank} of ${surprise.listSize} on the ${GENDER_OWN[surprise.gender]} surprise list: ` +
-      `${chanceText(surprise.row.chance)} if Glicko-2 were right.`,
+      `${chanceText(surprise.row.chance)} if the ratings were right.`,
   });
 }
 
@@ -85,8 +86,8 @@ function recordBlock(
   const notes: string[] = [];
   if (record.expectedA !== null && record.expectedB !== null) {
     notes.push(
-      `Glicko-2 expected ${formatDecimal(record.expectedA)}–${formatDecimal(record.expectedB)}, ` +
-        "from the win chance before each match.",
+      `Expected ${formatDecimal(record.expectedA)}–${formatDecimal(record.expectedB)}, ` +
+        "from the win chances before each match.",
     );
   }
   if (record.draws > 0) {
@@ -111,8 +112,9 @@ function recordBlock(
       ],
     ),
     notes.length > 0 ? el("p", { className: "versus-note", text: notes.join(" ") }) : null,
-    surprise ? surpriseNote(surprise) : null,
-    dominant ? dominantNote(dominant) : null,
+    // Only for a pair that you can also find on the list below. "Number 252 of 282" says nothing.
+    surprise && surprise.row.rank <= SHOWN ? surpriseNote(surprise) : null,
+    dominant && dominant.row.rank <= SHOWN ? dominantNote(dominant) : null,
   ]);
 }
 
@@ -156,10 +158,7 @@ function matchRow(a: PlayerEntry, b: PlayerEntry, match: H2HMatch): HTMLElement 
 export function matchesPanel(a: PlayerEntry, b: PlayerEntry, record: H2HRecord): HTMLElement {
   const count = record.matches.length;
   return el("section", { className: "h2h-matches panel" }, [
-    el("h2", {
-      className: "versus-label",
-      text: count === 1 ? "Their 1 match" : `All ${count} matches, newest first`,
-    }),
+    el("h2", { text: count === 1 ? "Their 1 match" : `All ${count} matches, newest first` }),
     el(
       "ol",
       { className: "h2h-list" },

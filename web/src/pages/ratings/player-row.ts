@@ -5,6 +5,7 @@ import type { Gender } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatDate, formatPercent, formatWhole } from "@/lib/format";
 import { playerUrl } from "@/lib/links";
+import { DEFAULT_MIN_MATCHES } from "@/stats/players";
 import type { RankedPlayer, ViewState } from "./board-view";
 import type { PopupPlayer } from "./player-popup";
 import { preloadOnHover } from "./preload";
@@ -64,15 +65,17 @@ export function playerRow(
   // The number is always the rating rank, so "3" means the same in any sort.
   // The top 3 are on balls (ratings.css).
   const podium = ratingRank <= 3 ? ` podium rank-${ratingRank}` : "";
-  const basePool = view.hideInactive ? "among active players" : "including inactive players";
-  const poolText = view.filters.minMatches > 1 ? `${basePool} (${view.filters.minMatches}+ matches)` : basePool;
+  const basePool = view.hideInactive ? "active players" : "all players";
+  // Not said for the usual number: that one is under the title of the page.
+  const { minMatches } = view.filters;
+  const poolText = minMatches === DEFAULT_MIN_MATCHES ? basePool : `${basePool}, ${minMatches}+ matches`;
   // Every row holds all the details. With Details off, ratings.css hides most
   // of them, so the switch flips at once without redrawing the boards.
   const row = el("li", { className: `row${podium}`, attrs: { style: `--i: ${stagger}` } }, [
     el("span", {
       className: podium ? "rank num ball" : "rank num",
       text: String(ratingRank),
-      attrs: { title: `Rated #${ratingRank} ${poolText}` },
+      attrs: { title: `Rated #${ratingRank} of ${poolText}` },
     }),
     avatar(player, gender, PHOTO_SIZE),
     el("div", { className: "who" }, [

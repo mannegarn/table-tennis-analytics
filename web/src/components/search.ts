@@ -26,7 +26,8 @@ export const SEARCH_HINT = "Search a player, e.g. Calderano, Sun Yingsha, JPN";
 
 export interface PlayerSearch {
   element: HTMLElement;
-  setDisabled: (disabled: boolean, placeholder: string) => void;
+  /** The grey text in the empty box. */
+  setHint: (text: string) => void;
   /** Offer only players of this gender; null offers everyone. */
   setGender: (gender: Gender | null) => void;
   /** Move keyboard focus to the search box. */
@@ -171,9 +172,8 @@ export function createPlayerSearch(players: PlayerEntry[], onPick: (player: Play
   const element = el("div", { className: "search" }, [input, list]);
   return {
     element,
-    setDisabled(disabled, placeholder) {
-      input.disabled = disabled;
-      input.placeholder = placeholder;
+    setHint(text) {
+      input.placeholder = text;
     },
     setGender(gender) {
       onlyGender = gender;

@@ -161,6 +161,14 @@
   color: var(--muted);
 }
 
+/* The titles of the two lists, as in components/info-panel.css. */
+.h2h-matches h2,
+.surprises h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: var(--strong);
+}
+
 .versus-note {
   margin: 10px 0 0;
   color: var(--muted);
@@ -361,10 +369,6 @@
   margin-bottom: 10px;
 }
 
-.sp-head .versus-label {
-  margin: 0;
-}
-
 .sp-controls {
   display: flex;
   flex-wrap: wrap;
@@ -373,7 +377,10 @@
   gap: 8px 12px;
 }
 
+/* Two columns, read from top to bottom, where there is room. */
 .sp-list {
+  columns: 2;
+  column-gap: 36px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -382,11 +389,9 @@
 /* The line is on the item, not on the button, so the button can have
    round corners when it is hovered or chosen. */
 .sp-list li {
+  break-inside: avoid;
   padding: 2px 0;
-}
-
-.sp-list li + li {
-  border-top: 1px solid var(--row-line);
+  border-bottom: 1px solid var(--row-line);
 }
 
 /* Each row is a button that loads the pair. */
@@ -465,6 +470,12 @@
   }
 }
 
+@media (max-width: 860px) {
+  .sp-list {
+    columns: auto;
+  }
+}
+
 @media (max-width: 700px) {
   .versus {
     grid-template-columns: minmax(0, 1fr);
@@ -472,6 +483,30 @@
 }
 
 @media (max-width: 520px) {
+  /* The answer first: the cards and the win chance need the room. */
+  .has-pair .table-hero .lead {
+    display: none;
+  }
+
+  .has-pair .table-hero h1 {
+    margin-bottom: 12px;
+  }
+
+  /* The name under its percentage, so it is never cut. */
+  .chance-name {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .chance-name.series-2 {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+  }
+
+  .chance-name > span:not(.chance-pct) {
+    white-space: normal;
+  }
+
   .versus,
   .h2h-matches,
   .surprises {

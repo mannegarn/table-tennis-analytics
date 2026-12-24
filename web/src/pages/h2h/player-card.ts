@@ -3,7 +3,7 @@
 import { avatar, detailsLink, flag, styleBadge } from "@/components/player-ui";
 import type { PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
-import { countOf, formatDate, formatDecimal } from "@/lib/format";
+import { countOf, formatDate, formatDecimal, titleCase } from "@/lib/format";
 import { playerUrl } from "@/lib/links";
 import { GENDER_LABEL } from "@/stats/players";
 
@@ -20,7 +20,7 @@ export function playerCard(player: PlayerEntry, series: number, onRemove: () => 
   const facts = [
     `±${Math.round(player.rd)}`,
     `Peak ${formatDecimal(player.peak_rating)} (${formatDate(player.peak_date)})`,
-    `${player.wins}–${player.losses} (${countOf(player.matches, "match", "matches")})`,
+    `${player.wins} W / ${player.losses} L (${countOf(player.matches, "match", "matches")})`,
   ];
   return el("article", { className: `card series-${series}` }, [
     avatar(player, player.gender, 56),
@@ -28,7 +28,7 @@ export function playerCard(player: PlayerEntry, series: number, onRemove: () => 
       el("div", { className: "card-name" }, [document.createTextNode(player.name), styleBadge(player)]),
       el("div", { className: "card-meta" }, [
         flag(player),
-        el("span", { text: `${player.country} · ${GENDER_LABEL[player.gender]}${rank}` }),
+        el("span", { text: `${titleCase(player.country)} · ${GENDER_LABEL[player.gender]}${rank}` }),
       ]),
       el("div", { className: "card-stats" }, [
         el("span", { className: "num card-rating", text: formatDecimal(player.rating) }),

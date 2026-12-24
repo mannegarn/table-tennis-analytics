@@ -10,8 +10,8 @@ import { capitalise, formatDecimal } from "@/lib/format";
 import { GENDER_LABEL, GENDERS } from "@/stats/players";
 import { chanceText, type DominantRow, dominantRows, pairKey } from "@/stats/surprises";
 
-/** Rows shown per list. The rest still give a pair its rank note. */
-const SHOWN = 20;
+/** Rows shown per list. */
+export const SHOWN = 10;
 
 type MatchupTab = "surprising" | "dominant";
 
@@ -47,8 +47,8 @@ function toSurpriseDisplay(row: SurpriseRow): DisplayRow {
     wins_a: row.wins_a,
     wins_b: row.wins_b,
     detail:
-      `Glicko-2 expected ${formatDecimal(row.expected_a)}–${formatDecimal(row.expected_b)}` +
-      ` · ${chanceText(row.chance)}`,
+      `Expected ${formatDecimal(row.expected_a)}–${formatDecimal(row.expected_b)} · ` +
+      capitalise(chanceText(row.chance)),
   };
 }
 
@@ -62,8 +62,8 @@ function toDominantDisplay(row: DominantRow): DisplayRow {
     wins_a: row.wins_a,
     wins_b: row.wins_b,
     detail:
-      `${capitalise(chanceText(row.fairChance))} if 50/50 · ` +
-      `Glicko-2 expected ${formatDecimal(row.expected_a)}–${formatDecimal(row.expected_b)}`,
+      `Expected ${formatDecimal(row.expected_a)}–${formatDecimal(row.expected_b)} · ` +
+      `${capitalise(chanceText(row.fairChance))} if 50/50`,
   };
 }
 
@@ -137,16 +137,16 @@ export function surprisePanel(
       const rows = data[gender];
       list.replaceChildren(...rows.slice(0, SHOWN).map((row) => matchupRow(toSurpriseDisplay(row), players, onPick)));
       note.textContent =
-        `Pairs with ${data.min_meetings} or more matches, ranked by how unlikely their record was ` +
-        "if Glicko-2 were right, from each player's win chance before every match. " +
-        `With ${rows.length} pairs on this list, a few odd-looking records are expected by luck alone.`;
+        `Pairs with ${data.min_meetings} or more matches, the least likely record first. ` +
+        "Expected is from the win chances before each match. " +
+        `With ${rows.length} pairs, a few odd records are only luck.`;
     } else {
       const rows = dominantByGender[gender];
       list.replaceChildren(...rows.slice(0, SHOWN).map((row) => matchupRow(toDominantDisplay(row), players, onPick)));
       note.textContent =
-        `Pairs with ${data.min_meetings} or more matches, ranked by how unlikely their record would be ` +
-        "if each match were a 50/50 coin flip. " +
-        "Ties show the higher win rate, then the most recent meeting first.";
+        `Pairs with ${data.min_meetings} or more matches, the most one-sided record first: ` +
+        "the least likely one if every match were a coin flip. " +
+        "Expected is from the win chances before each match.";
     }
     markPicked();
   }
@@ -154,7 +154,7 @@ export function surprisePanel(
 
   const element = el("section", { className: "surprises panel" }, [
     el("div", { className: "sp-head" }, [
-      el("h2", { className: "versus-label", text: "Notable match-ups" }),
+      el("h2", { text: "Notable match-ups" }),
       el("div", { className: "sp-controls" }, [tabs.element, genders.element]),
     ]),
     list,
