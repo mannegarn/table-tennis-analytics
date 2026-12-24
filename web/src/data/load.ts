@@ -2,7 +2,15 @@
 // move to an API or another server only changes this file (and the preload
 // lines in the HTML pages). Shapes: types.ts.
 
-import type { AboutData, HistoryFile, LeaderboardData, RecentData, RecordsData, SurprisesData } from "./types";
+import type {
+  AboutData,
+  GuessData,
+  HistoryFile,
+  LeaderboardData,
+  RecentData,
+  RecordsData,
+  SurprisesData,
+} from "./types";
 
 let dataVersion: string | null = null;
 const historyCache = new Map<string, Promise<HistoryFile>>();
@@ -74,6 +82,11 @@ export function loadRecent(): Promise<RecentData> {
 /** Number ones, unlikely titles, upsets and streaks of all years. */
 export function loadRecords(): Promise<RecordsData> {
   return fetchJson<RecordsData>(dataUrl("records.json"), "Could not load the records right now. Please try again.");
+}
+
+/** Real matches for the game "Guess the winner". */
+export function loadGuess(): Promise<GuessData> {
+  return fetchJson<GuessData>(dataUrl("guess.json"), "Could not load the game right now. Please try again.");
 }
 
 const historyKey = (playerSk: string, version: string | null): string => `${version ?? ""}:${playerSk}`;

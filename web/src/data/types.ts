@@ -38,3 +38,6 @@ export type NumberOne = z.infer<typeof schema.numberOneSchema>;
 export type RecordTitle = z.infer<typeof schema.recordTitleSchema>;
 export type RecordStreak = z.infer<typeof schema.recordStreakSchema>;
 export type RecordsData = z.infer<typeof schema.recordsSchema>;
+
+export type GuessMatch = z.infer<typeof schema.guessMatchSchema>;
+export type GuessData = z.infer<typeof schema.guessSchema>;

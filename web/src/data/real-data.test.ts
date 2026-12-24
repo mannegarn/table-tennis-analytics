@@ -6,7 +6,15 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
-import { aboutSchema, historySchema, leaderboardSchema, recentSchema, recordsSchema, surprisesSchema } from "./schema";
+import {
+  aboutSchema,
+  guessSchema,
+  historySchema,
+  leaderboardSchema,
+  recentSchema,
+  recordsSchema,
+  surprisesSchema,
+} from "./schema";
 
 const DATA = resolve(import.meta.dirname, "../../public/data");
 const present = existsSync(resolve(DATA, "leaderboard.json"));
@@ -49,6 +57,18 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
         const product = title.wins.reduce((chance, win) => chance * win.chance, 1);
         expect(product).toBeCloseTo(title.chance, 3);
       }
+    }
+  });
+
+  it("guess.json has enough matches for a game, and every player in them", () => {
+    const { players, matches } = read("guess.json", guessSchema);
+    for (const gender of ["men", "women"]) {
+      expect(matches.filter((m) => m.gender === gender).length).toBeGreaterThan(50);
+    }
+    for (const { a, b, chance_a } of matches) {
+      expect(players[a]?.player_sk).toBe(a);
+      expect(players[b]?.player_sk).toBe(b);
+      expect(Math.round(chance_a * 100)).not.toBe(50);
     }
   });
 

@@ -18,6 +18,7 @@ web/public/data/:
   singles titles (app/lib/recent.py).
 - records.json: the records of the whole data set: number ones, unlikely titles,
   biggest upsets and longest winning streaks (app/lib/records.py).
+- guess.json: the matches of the game "Guess the winner" (app/lib/guess.py).
 
 Run it with ``make web-data``.
 """
@@ -34,6 +35,7 @@ from typing import Any, Literal
 
 import polars as pl
 from lib.glicko import build_glicko_leaderboard, build_player_rating_history
+from lib.guess import guess_matches
 from lib.recent import (
     MAX_RD,
     MIN_RISE_MATCHES,
@@ -670,6 +672,41 @@ def build_records(
     return payload
 
 
+def build_guess(
+    ratings: pl.DataFrame,
+    players: pl.DataFrame,
+    events: pl.DataFrame,
+    matches: pl.DataFrame,
+    listed: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Build the guess.json payload. ``listed`` are the leaderboard rows.
+
+    Most players are in many matches, so names and photos are in a list of their own.
+    """
+    person = _person_lookup(players, listed)
+    event_names = _event_names(events)
+    found = guess_matches(matches, ratings, events)
+    player_sks = pl.concat([found["a_sk"], found["b_sk"]]).unique().sort()
+    return {
+        "players": {str(sk): person(sk) for sk in player_sks.to_list()},
+        "matches": [
+            {
+                "id": str(row["match_sk"]),
+                "gender": row["gender_category"],
+                "event": event_names[row["event_sk"]],
+                "round": row["round_code"],
+                "date": _iso(row["rating_date"]),
+                "a": str(row["a_sk"]),
+                "b": str(row["b_sk"]),
+                "chance_a": _round(row["chance_a"], 3),
+                "winner": row["winner"],
+                "score": _sets(row),
+            }
+            for row in found.iter_rows(named=True)
+        ],
+    }
+
+
 def write_histories(
     histories: dict[str, list[dict[str, Any]]],
     *,
@@ -796,6 +833,19 @@ def main() -> None:
         "Wrote %s (%.0f KB)",
         records_path.relative_to(APP_DIR.parent),
         records_path.stat().st_size / 1024,
+    )
+
+    guess = build_guess(ratings, players, events, matches, listed)
+    guess_path = OUTPUT_DIR / "guess.json"
+    guess_path.write_text(
+        json.dumps(guess, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    logger.info(
+        "Wrote %s (%d matches, %.0f KB)",
+        guess_path.relative_to(APP_DIR.parent),
+        len(guess["matches"]),
+        guess_path.stat().st_size / 1024,
     )
 
 

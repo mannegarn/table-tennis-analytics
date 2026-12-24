@@ -7,7 +7,7 @@ import { keepPlace } from "@/lib/place";
 import { currentTheme, followTheme, onThemeChange, setTheme, type Theme } from "@/lib/theme";
 import { fadeWhileMore } from "./scroll-row";
 
-export type PageId = "ratings" | "h2h" | "players" | "about" | "recent" | "records";
+export type PageId = "ratings" | "h2h" | "players" | "about" | "recent" | "records" | "guess";
 
 interface PageLink {
   id: PageId;
@@ -24,6 +24,7 @@ const PAGES: PageLink[] = [
   { id: "players", label: "Players", href: `${import.meta.env.BASE_URL}player` },
   { id: "recent", label: "Last 30 days", short: "30 days", href: `${import.meta.env.BASE_URL}recent` },
   { id: "records", label: "Records", href: `${import.meta.env.BASE_URL}records` },
+  { id: "guess", label: "Game", href: `${import.meta.env.BASE_URL}guess` },
 ];
 const ABOUT: PageLink = { id: "about", label: "About", href: `${import.meta.env.BASE_URL}about` };
 

@@ -300,3 +300,29 @@ export const recordsSchema = z.strictObject({
   men: recordListsSchema,
   women: recordListsSchema,
 });
+
+// ---------- guess.json ----------
+
+export const guessMatchSchema = z.strictObject({
+  id: z.string().regex(/^\d+$/),
+  gender: genderSchema,
+  event: z.string(),
+  /** SF or F. */
+  round: z.string(),
+  date: isoDate,
+  /** The two players. a is the one with the lower ID, so the order gives nothing away. */
+  a: playerSk,
+  b: playerSk,
+  /** Win chance of a before the match. Never 50%, so there is always a favourite. */
+  chance_a: chance,
+  winner: z.enum(["a", "b"]),
+  /** Winner's sets first. */
+  score: z.string().nullable(),
+});
+
+export const guessSchema = z.strictObject({
+  /** Everyone in the matches, by player_sk. */
+  players: z.record(playerSk, recentPlayerSchema),
+  /** Oldest first. */
+  matches: z.array(guessMatchSchema),
+});
