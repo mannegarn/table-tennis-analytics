@@ -9,9 +9,37 @@ import { el } from "@/lib/dom";
 import { countOf, formatChance, formatDate, formatScore } from "@/lib/format";
 import { h2hUrl } from "@/lib/links";
 import { eventWithRound } from "@/stats/rounds";
-import { favourite, gameQuery, newGame, pickMatches, ratingsShare, readGame, type Side, scores } from "./game";
+import {
+  favourite,
+  newGame,
+  pickMatches,
+  picksText,
+  ratingsShare,
+  readGame,
+  readPicks,
+  type Side,
+  scores,
+} from "./game";
 
 const SIDES: readonly Side[] = ["a", "b"];
+
+const PICKS_KEY = "pps-guess";
+
+function savedPicks(game: string): Side[] {
+  try {
+    return readPicks(sessionStorage.getItem(PICKS_KEY), game);
+  } catch {
+    return []; // Storage can be blocked (private mode).
+  }
+}
+
+function savePicks(game: string, picks: readonly Side[]): void {
+  try {
+    sessionStorage.setItem(PICKS_KEY, picksText(game, picks));
+  } catch {
+    // Storage can be blocked or full. A reload then starts the ten matches again.
+  }
+}
 
 const chanceOf = (match: GuessMatch, side: Side): number => (side === "a" ? match.chance_a : 1 - match.chance_a);
 
@@ -35,7 +63,8 @@ export function resultTitle({ you, ratings }: { you: number; ratings: number }):
 }
 
 export function guessPage(app: HTMLElement, data: GuessData): void {
-  let { game, picks } = readGame(location.search);
+  let game = readGame(location.search);
+  let picks = savedPicks(game);
   let matches = pickMatches(data.matches, game);
 
   const board = el("div", { className: "controls hero-tiles" });
@@ -50,9 +79,10 @@ export function guessPage(app: HTMLElement, data: GuessData): void {
     );
   }
 
-  /** Saves the game in the address, so a reload or Back brings it back. */
+  /** A reload or Back brings the game back. */
   function save(): void {
-    history.replaceState(null, "", `${location.pathname}${gameQuery(game, picks)}`);
+    history.replaceState(null, "", `${location.pathname}?game=${game}`);
+    savePicks(game, picks);
     showScore();
   }
 
@@ -112,6 +142,8 @@ export function guessPage(app: HTMLElement, data: GuessData): void {
         save();
         reveal(side);
         next.focus({ preventScroll: true });
+        // Only on a small screen is it out of view.
+        next.scrollIntoView({ block: "nearest" });
       });
       return { side, node, note };
     }).filter((part) => part !== null);
@@ -137,11 +169,11 @@ export function guessPage(app: HTMLElement, data: GuessData): void {
     slot.replaceChildren(
       el("section", { className: "guess-match" }, [
         progressSlot,
-        el("h2", { text: eventWithRound(match) }),
+        el("h2", { text: eventWithRound(match), attrs: { id: "guess-title" } }),
         el("p", { className: "guess-when", text: `${formatDate(match.date)}. Who won?` }),
         el(
           "div",
-          { className: "guess-sides" },
+          { className: "guess-sides", attrs: { role: "group", "aria-labelledby": "guess-title" } },
           sides.map(({ node }) => node),
         ),
         el("div", { className: "guess-foot" }, [answer, next]),
@@ -151,7 +183,7 @@ export function guessPage(app: HTMLElement, data: GuessData): void {
 
   /** The same ten matches, without your guesses. */
   function shareButton(): HTMLButtonElement {
-    const url = `${location.origin}${location.pathname}${gameQuery(game)}`;
+    const url = `${location.origin}${location.pathname}?game=${game}`;
     const node = button("Copy a link for a friend", "guess-share", () => {
       navigator.clipboard.writeText(url).then(
         () => {
@@ -192,7 +224,7 @@ export function guessPage(app: HTMLElement, data: GuessData): void {
         el("div", { className: "guess-again" }, [button("Ten new matches", "btn", start), shareButton()]),
         el("ol", { className: "link-list" }, matches.map(row)),
         infoHint(
-          `The game picks from ${countOf(data.matches.length, "match", "matches")}: semi-finals and finals of the biggest events since ${data.matches[0]?.date.slice(0, 4)}, where no player had a chance above 80%. Over all of them the ratings are right ${formatChance(ratingsShare(data.matches))} of the time.`,
+          `The game picks from ${countOf(data.matches.length, "match", "matches")}: semi-finals and finals of the biggest events since ${data.matches[0]?.date.slice(0, 4)}, where both ratings had a ± of 100 or less and the favourite had a chance of 51% to 80%. Over all of them the ratings are right ${formatChance(ratingsShare(data.matches))} of the time.`,
         ),
       ],
       { className: "guess-result" },
@@ -206,7 +238,7 @@ export function guessPage(app: HTMLElement, data: GuessData): void {
       el("h1", { text: "Guess the winner" }),
       el("p", {
         className: "lead",
-        text: "Ten semi-finals and finals from the biggest events. Play against the ratings.",
+        text: "Ten big matches against the ratings.",
       }),
       board,
     ]),

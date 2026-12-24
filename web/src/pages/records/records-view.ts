@@ -70,7 +70,7 @@ function titles(data: RecordsData): HTMLElement {
     [
       genderLists((gender) => data[gender].titles, titleRow, "None yet."),
       infoHint(
-        "The percentage is the chance of winning every match on the way: the win chances before each match times each other. Open a title to see them. It covers the Olympic Games, World Championships, World Cup, Grand Smashes, WTT Finals and Champions events. Group matches do not count.",
+        "The percentage is the chance of winning every match on the way: the win chances before each match, multiplied. Open a title to see them. It covers the Olympic Games, World Championships, World Cup, Grand Smashes, WTT Finals and Champions events. Titles with a rating on the way that had a ± above 100 are left out. Group matches do not count.",
       ),
     ],
     { id: "titles" },

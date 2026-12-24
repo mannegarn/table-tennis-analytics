@@ -33,3 +33,10 @@
 .fact-row.is-rise strong {
   color: var(--good);
 }
+
+/* The smallest phones: room for a long name. */
+@media (max-width: 340px) {
+  .link-list .fact-row {
+    column-gap: 9px;
+  }
+}

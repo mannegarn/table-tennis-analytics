@@ -15,8 +15,31 @@ test("Guess the winner: ten guesses give a result, which a reload keeps", async 
   await expect(title).toHaveText(before ?? "");
   await page.getByRole("button", { name: "Ten new matches" }).click();
   await expect(page.getByText("Match 1 of 10")).toBeVisible();
-  await expect(page).not.toHaveURL(/picks/);
 });
+
+test("Guess the winner: the address gives a friend the game, not your guesses", async ({ page, context }) => {
+  await page.goto("guess?game=test1");
+  const title = await page.locator(".guess-match h2").textContent();
+  await page.locator(".guess-side").first().click();
+  await expect(page.locator(".guess-answer")).toHaveText(/^(Right|Wrong)/);
+  const friend = await context.newPage();
+  await friend.goto(page.url());
+  await expect(friend.getByText("Match 1 of 10")).toBeVisible();
+  await expect(friend.locator(".guess-match h2")).toHaveText(title ?? "");
+  await expect(friend.locator(".guess-answer")).toHaveText("Pick the player you think won.");
+});
+
+for (const size of [
+  { width: 390, height: 664 },
+  { width: 1280, height: 660 },
+]) {
+  test(`Guess the winner: the next button is in view at ${size.width} by ${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto("guess?game=test1");
+    await page.locator(".guess-side").first().click();
+    await expect(page.getByRole("button", { name: "Next match" })).toBeInViewport({ ratio: 1 });
+  });
+}
 
 test("Guess the winner: the answer does not move the page", async ({ page }) => {
   await page.goto("guess?game=test1");

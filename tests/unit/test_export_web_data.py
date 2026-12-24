@@ -10,6 +10,7 @@ from pathlib import Path
 from types import ModuleType
 
 import polars as pl
+import pytest
 from app.lib.glicko import build_glicko_leaderboard
 
 from tt_stats.core.config import project_root
@@ -347,3 +348,19 @@ def test_every_host_country_in_the_snapshot_has_a_flag() -> None:
     )
     hosts = events.join(matches.unique(), on="event_sk")["country"].drop_nulls()
     assert set(hosts) - set(module.HOST_ISO2) == set()
+
+
+@pytest.mark.parametrize(
+    ("name", "label"),
+    [
+        ("WTT Finals Hong Kong 2026 presented by Sponsor", "WTT Finals Hong Kong 2026"),
+        (
+            "ITTF MEN'S AND WOMEN'S WORLD CUP MACAO 2024",
+            "ITTF Men's and Women's World Cup Macao 2024",
+        ),
+        ("2025 CCB EUROPE TOP 16", "2025 CCB Europe Top 16"),
+        ("TTBL 2026-2027", "TTBL 2026-2027"),
+    ],
+)
+def test_event_label_has_no_sponsor_and_no_shouting(name: str, label: str) -> None:
+    assert _export_module()._event_label(name) == label

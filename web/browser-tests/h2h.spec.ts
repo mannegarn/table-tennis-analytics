@@ -15,6 +15,7 @@ test("a pair in the address opens", async ({ page }) => {
   await page.goto(`h2h?player=${first.player_sk}&compare=${second.player_sk}`);
   await expect(page.locator(".card")).toHaveCount(2);
   await expect(page.locator(".versus")).toBeVisible();
+  await expect(page.locator(".record-waiting")).toHaveCount(0);
 });
 
 test("a notable match-up opens that pair", async ({ page }) => {

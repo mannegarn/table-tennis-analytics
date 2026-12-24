@@ -12,13 +12,13 @@
 }
 
 .guess-match h2 {
-  margin: 14px 0 2px;
+  margin: 8px 0 2px;
   font-size: 22px;
   font-weight: var(--strong);
 }
 
 .guess-when {
-  margin: 0 0 18px;
+  margin: 0 0 12px;
   color: var(--soft);
 }
 
@@ -71,8 +71,8 @@
   display: grid;
   justify-items: center;
   align-content: start;
-  gap: 12px;
-  padding: 24px 12px 16px;
+  gap: 8px;
+  padding: 16px 12px 10px;
   color: var(--ink);
   font: inherit;
   font-size: 18px;
@@ -134,7 +134,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px 20px;
-  min-height: 76px;
+  min-height: 64px;
 }
 
 .guess-answer {
@@ -145,6 +145,7 @@
 
 .guess-foot .btn {
   flex: none;
+  scroll-margin-bottom: 12px;
 }
 
 /* ---------- The result ---------- */
@@ -196,18 +197,37 @@
   color: var(--red-ink);
 }
 
+/* Browsers leave about 660px on a phone and on a small laptop. "Next match" must be in it. */
+@media (height < 740px) {
+  .guess-side .avatar {
+    width: 88px;
+    height: 88px;
+  }
+}
+
 @media (max-width: 520px) {
+  /* Name, score and note on one line. */
+  .guess-page .hero-tile {
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    column-gap: 8px;
+  }
+
+  .guess-page .hero-tile-note {
+    display: none;
+  }
+
   .guess-sides {
     gap: 10px;
   }
 
   .guess-side {
-    padding: 18px 8px 12px;
+    padding: 12px 8px 8px;
     font-size: 16px;
   }
 
   .guess-side .avatar {
-    width: 88px;
-    height: 88px;
+    width: 72px;
+    height: 72px;
   }
 }

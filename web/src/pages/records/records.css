@@ -123,3 +123,9 @@
     grid-template-columns: 92px minmax(0, 1fr) auto;
   }
 }
+
+@media (max-width: 340px) {
+  .title-run summary strong::after {
+    margin-left: 6px;
+  }
+}

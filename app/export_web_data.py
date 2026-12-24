@@ -150,6 +150,20 @@ LEAGUE_COMPETITIONS: dict[str, str] = {
 }
 
 _PRESENTED_BY = re.compile(r"\s+presented\s+by\s.*$", re.IGNORECASE)
+_KEEP_CAPITALS = frozenset({"ITTF", "WTT", "CCB"})
+
+
+def _event_label(name: str) -> str:
+    """The name of an event without its sponsors, and not all in capitals.
+
+    Short names such as "TTBL 2026-2027" are left as they are.
+    """
+    label = _PRESENTED_BY.sub("", name).strip()
+    words = label.split()
+    if not label.isupper() or len(words) <= 3:
+        return label
+    text = " ".join(w if w in _KEEP_CAPITALS else w.capitalize() for w in words)
+    return text.replace(" And ", " and ")
 
 
 def _round(value: float | None, digits: int = 1) -> float | None:
@@ -284,7 +298,7 @@ def build_histories(
             "opponent": row["opponent_name"],
             "opponent_org": row["opponent_org"] or None,
             "opponent_sk": str(row["opponent_player_sk"]),
-            "event": _PRESENTED_BY.sub("", row["event_name"]).strip(),
+            "event": _event_label(row["event_name"]),
             "league": row["source_system"],
             "team": row["is_team_rubber"],
             "round": row["round_code"],
@@ -435,7 +449,7 @@ def build_about(
             logger.warning("No flag for host country %r: add it to HOST_ISO2", country)
         rows.append(
             {
-                "name": _PRESENTED_BY.sub("", row["event_name"]).strip(),
+                "name": _event_label(row["event_name"]),
                 "league": row["source_system"],
                 "competition": competition_name(
                     row["source_system"], row["event_type"], row["event_tier_name"]
@@ -489,9 +503,9 @@ def _person_lookup(
 
 
 def _event_names(events: pl.DataFrame) -> dict[int, str]:
-    """The name of each event, without its sponsors."""
+    """The name of each event, as the pages show it."""
     return {
-        event_sk: _PRESENTED_BY.sub("", name).strip()
+        event_sk: _event_label(name)
         for event_sk, name in events.select("event_sk", "event_name").iter_rows()
     }
 
@@ -698,7 +712,8 @@ def build_guess(
                 "date": _iso(row["rating_date"]),
                 "a": str(row["a_sk"]),
                 "b": str(row["b_sk"]),
-                "chance_a": _round(row["chance_a"], 3),
+                # As shown. With more decimals, 36% and 65% could stand side by side.
+                "chance_a": _round(row["chance_a"], 2),
                 "winner": row["winner"],
                 "score": _sets(row),
             }

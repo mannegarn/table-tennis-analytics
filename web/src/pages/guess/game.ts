@@ -1,7 +1,8 @@
-// The game without the page: which ten matches, who was right, and the address.
+// The game without the page: which ten matches, who was right, and what is kept.
 //
-// The address holds the game and the guesses (?game=k3x9&picks=abba), so a reload and Back
-// keep them, and a friend can get the same ten matches.
+// The address holds the game (?game=k3x9), so a friend who gets it plays the same ten matches.
+// The guesses stay in this browser tab, so a reload and Back keep them, but a friend never
+// sees them.
 
 import type { GuessMatch } from "@/data/types";
 
@@ -55,17 +56,18 @@ export function ratingsShare(all: readonly GuessMatch[]): number {
 
 export const newGame = (): string => Math.random().toString(36).slice(2, 8);
 
-/** The game in the address, or a new one. Anything odd in the address is left out. */
-export function readGame(search: string): { game: string; picks: Side[] } {
-  const params = new URLSearchParams(search);
-  const game = params.get("game") ?? "";
-  if (!/^[a-z0-9]{1,12}$/.test(game)) return { game: newGame(), picks: [] };
-  const picks = params.get("picks") ?? "";
-  return { game, picks: /^[ab]*$/.test(picks) ? ([...picks].slice(0, ROUNDS) as Side[]) : [] };
+/** The game in the address, or a new one. */
+export function readGame(search: string): string {
+  const game = new URLSearchParams(search).get("game") ?? "";
+  return /^[a-z0-9]{1,12}$/.test(game) ? game : newGame();
 }
 
-export function gameQuery(game: string, picks: readonly Side[] = []): string {
-  const params = new URLSearchParams({ game });
-  if (picks.length > 0) params.set("picks", picks.join(""));
-  return `?${params.toString()}`;
+/** The guesses as one text, with the game they belong to. */
+export const picksText = (game: string, picks: readonly Side[]): string => `${game}:${picks.join("")}`;
+
+/** The guesses back from that text. None if it is of another game, or looks odd. */
+export function readPicks(text: string | null, game: string): Side[] {
+  const [savedGame, picks = ""] = (text ?? "").split(":");
+  if (savedGame !== game || !/^[ab]*$/.test(picks)) return [];
+  return [...picks].slice(0, ROUNDS) as Side[];
 }

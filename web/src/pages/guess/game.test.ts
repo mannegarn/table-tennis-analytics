@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { GuessMatch } from "@/data/types";
-import { gameQuery, pickMatches, ROUNDS, readGame, scores } from "./game";
+import { pickMatches, picksText, ROUNDS, readGame, readPicks, scores } from "./game";
 
 const match = (id: number, extra: Partial<GuessMatch> = {}): GuessMatch => ({
   id: String(id),
@@ -42,10 +42,16 @@ it("counts only the matches played so far", () => {
   expect(scores(matches, ["a", "b", "b"])).toEqual({ you: 2, ratings: 1 });
 });
 
-it("reads the address it writes, and leaves out what it cannot use", () => {
-  expect(readGame(gameQuery("k3x9", ["a", "b"]))).toEqual({ game: "k3x9", picks: ["a", "b"] });
-  expect(readGame("?game=k3x9&picks=abx")).toEqual({ game: "k3x9", picks: [] });
-  expect(readGame(`?game=k3x9&picks=${"a".repeat(30)}`).picks).toHaveLength(ROUNDS);
-  expect(readGame("?game=<b>&picks=ab").picks).toEqual([]);
-  expect(readGame("").game).toMatch(/^[a-z0-9]{1,12}$/);
+it("takes the game from the address, or a new one if it looks odd", () => {
+  expect(readGame("?game=k3x9")).toBe("k3x9");
+  expect(readGame("?game=<b>")).toMatch(/^[a-z0-9]{1,12}$/);
+  expect(readGame("")).toMatch(/^[a-z0-9]{1,12}$/);
+});
+
+it("reads the guesses it saved, but only for the same game", () => {
+  expect(readPicks(picksText("k3x9", ["a", "b"]), "k3x9")).toEqual(["a", "b"]);
+  expect(readPicks(picksText("k3x9", ["a", "b"]), "other")).toEqual([]);
+  expect(readPicks("k3x9:abx", "k3x9")).toEqual([]);
+  expect(readPicks(`k3x9:${"a".repeat(30)}`, "k3x9")).toHaveLength(ROUNDS);
+  expect(readPicks(null, "k3x9")).toEqual([]);
 });

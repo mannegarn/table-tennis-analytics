@@ -50,7 +50,8 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
       const { number_ones, titles, highest } = records[gender];
       expect(number_ones.at(-1)?.to).toBe(records.to);
       const best = board[gender].players.find((p) => p.player_sk === highest.player.player_sk);
-      expect(best?.peak_rating).toBe(highest.rating);
+      // Not always the same: this one needs a ± of 100 or less, a peak on the Ratings page does not.
+      expect(best?.peak_rating).toBeGreaterThanOrEqual(highest.rating);
       expect(titles.length).toBeGreaterThan(0);
       for (const title of titles) {
         expect(title.wins.at(-1)?.round).toBe("F");
