@@ -284,16 +284,19 @@
 
 /* ---------- Smaller screens ---------- */
 
+/* All links in view on a 1280px laptop, also beside the men and women switch. */
+@media (640px < width < 1400px) {
+  .topnav a {
+    padding-inline: 12px;
+  }
+}
+
 /* Room for the links: the name goes, the orange ball stays. The footer has the
    GitHub link too. */
 @media (640px < width < 1020px) {
   .brand span,
   .brand-link {
     display: none;
-  }
-
-  .topnav a {
-    padding-inline: 12px;
   }
 
   /* Only the ball is left: a larger spot to click, in the same place. */
@@ -354,7 +357,7 @@
   }
 }
 
-@media (max-width: 767px) {
+@media (width < 860px) {
   .nav-long {
     display: none;
   }
