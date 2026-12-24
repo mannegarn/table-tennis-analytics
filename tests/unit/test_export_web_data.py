@@ -230,10 +230,59 @@ def test_write_histories_prunes_stale_files(tmp_path: Path) -> None:
     stale = history_dir / "999999.json"
     stale.write_text('{"player_sk":"999999","points":[]}', encoding="utf-8")
 
-    export.write_histories({str(BIG_SK): []}, output_dir=tmp_path)
+    record = {"deuce": {"played": 2, "won": 1}}
+    export.write_histories(
+        {str(BIG_SK): [], "2": []}, {str(BIG_SK): record}, output_dir=tmp_path
+    )
 
     assert not stale.exists()
-    assert (history_dir / f"{BIG_SK}.json").exists()
+    written = {
+        path.stem: json.loads(path.read_text(encoding="utf-8"))
+        for path in history_dir.glob("*.json")
+    }
+    assert written[str(BIG_SK)]["clutch"] == record
+    # Nothing in the file for a player without finals, deciders or deuce.
+    assert written["2"] == {"player_sk": "2", "points": []}
+
+
+def test_build_clutch_has_counts_per_kind() -> None:
+    export = _export_module()
+    matches = pl.DataFrame(
+        {
+            "match_sk": [101],
+            "gender_category": ["women"],
+            "p1_player_sk": [BIG_SK],
+            "p2_player_sk": [2],
+            "winner_side": [1],
+            "games_won_p1": [3],
+            "games_won_p2": [1],
+            "round_code": ["F"],
+            "is_team_rubber": [False],
+            "is_rating_eligible": [True],
+            "has_result": [True],
+            "is_default_result": [False],
+            "result_type": ["played"],
+        }
+    )
+    games = pl.DataFrame(
+        {
+            "match_sk": [101],
+            "p1_points": [11],
+            "p2_points": [4],
+            "winner_side": [1],
+            "is_valid_game_score": [True],
+        }
+    )
+
+    clutch = export.build_clutch(matches, games, _ratings())
+
+    final = {"played": 1, "expected": 0.5, "other_played": 0, "other_won": 0}
+    # No deciding game and no deuce, so no zeros for them either.
+    assert clutch == {
+        str(BIG_SK): {"finals": {**final, "won": 1}},
+        "2": {"finals": {**final, "won": 0}},
+    }
+    json.dumps(clutch)
 
 
 def _about_events() -> pl.DataFrame:

@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 import polars as pl
-from app.lib.clutch import clutch_records
+import pytest
+from app.lib.clutch import clutch_expected, clutch_records
 
 
 def _match(match_sk: int, score: tuple[int, int], **changes: Any) -> dict[str, Any]:
@@ -96,3 +97,46 @@ def test_walkovers_and_unrated_matches_do_not_count() -> None:
         [(1, 12, 10), (2, 12, 10), (3, 12, 10)],
     )
     assert records == {}
+
+
+def test_expected_wins_follow_the_chance_before_the_match() -> None:
+    matches = pl.DataFrame(
+        [
+            _match(1, (4, 1), round_code="F"),
+            # Four deciders with an 81% favourite, who wins three of them.
+            *[_match(sk, (3, 2)) for sk in (2, 3, 4)],
+            _match(5, (2, 3)),
+            # Not a decider, so it changes nothing for the ones above.
+            _match(6, (3, 0)),
+        ]
+    )
+    games = pl.DataFrame(
+        {
+            "match_sk": [6, 6],
+            "p1_points": [12, 11],
+            "p2_points": [10, 3],
+            "winner_side": [1, 1],
+            "is_valid_game_score": [True, True],
+        }
+    )
+    ratings = pl.DataFrame(
+        {
+            "match_sk": [1, 2, 3, 4, 5, 6],
+            "p1_expected_win_prob": [0.7, 0.81, 0.81, 0.82, 0.82, 1.0],
+        }
+    )
+
+    expected = {
+        (row["player_sk"], row["kind"]): row["expected"]
+        for row in clutch_expected(matches, games, ratings).iter_rows(named=True)
+    }
+
+    # A final: the chance itself.
+    assert expected[(1, "finals")] == pytest.approx(0.7)
+    assert expected[(2, "finals")] == pytest.approx(0.3)
+    # A decider: what players with about that chance win, here 3 of 4.
+    assert expected[(1, "deciders")] == pytest.approx(3.0)
+    assert expected[(2, "deciders")] == pytest.approx(1.0)
+    # A chance of exactly 100% falls in the highest group, not above it.
+    assert expected[(1, "deuce")] == pytest.approx(1.0)
+    assert len(expected) == 6

@@ -21,6 +21,9 @@ CLUTCH_KINDS: tuple[ClutchKind, ...] = ("finals", "deciders", "deuce")
 
 DEUCE_POINTS = 10
 
+# Win chances before the match, grouped in steps of 5 points (``clutch_expected``).
+CHANCE_BANDS = 20
+
 
 def _sides(rows: pl.DataFrame) -> pl.DataFrame:
     """One row per player from rows with p1, p2, winner_side and ``is_clutch``."""
@@ -37,13 +40,10 @@ def _sides(rows: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def clutch_records(matches: pl.DataFrame, games: pl.DataFrame) -> pl.DataFrame:
-    """One row per player and kind, for each kind the player has played.
-
-    ``played`` and ``won`` count matches for finals and deciders, and games for deuce.
-    ``other_played`` and ``other_won`` are what to compare them with. Only rated
-    matches that were played to the end and have a winner count.
-    """
+def _clutch_rows(
+    matches: pl.DataFrame, games: pl.DataFrame
+) -> dict[ClutchKind, pl.DataFrame]:
+    """The matches or games that count for each kind, with ``is_clutch``."""
     valid = matches.filter(
         pl.col("is_rating_eligible").fill_null(False)
         & pl.col("has_result").fill_null(False)
@@ -56,7 +56,7 @@ def clutch_records(matches: pl.DataFrame, games: pl.DataFrame) -> pl.DataFrame:
     most = pl.max_horizontal("games_won_p1", "games_won_p2")
     least = pl.min_horizontal("games_won_p1", "games_won_p2")
     who = ("match_sk", "gender_category", "p1_player_sk", "p2_player_sk")
-    rows: dict[ClutchKind, pl.DataFrame] = {
+    return {
         "finals": valid.filter(~pl.col("is_team_rubber").fill_null(False)).with_columns(
             (pl.col("round_code") == "F").fill_null(False).alias("is_clutch")
         ),
@@ -76,6 +76,16 @@ def clutch_records(matches: pl.DataFrame, games: pl.DataFrame) -> pl.DataFrame:
         )
         .join(valid.select(who), on="match_sk", how="inner"),
     }
+
+
+def clutch_records(matches: pl.DataFrame, games: pl.DataFrame) -> pl.DataFrame:
+    """One row per player and kind, for each kind the player has played.
+
+    ``played`` and ``won`` count matches for finals and deciders, and games for deuce.
+    ``other_played`` and ``other_won`` are what to compare them with. Only rated
+    matches that were played to the end and have a winner count.
+    """
+    rows = _clutch_rows(matches, games)
     clutch = pl.col("is_clutch")
     return (
         pl.concat(
@@ -90,5 +100,49 @@ def clutch_records(matches: pl.DataFrame, games: pl.DataFrame) -> pl.DataFrame:
             (~clutch & pl.col("won")).sum().cast(pl.Int64).alias("other_won"),
         )
         .filter(pl.col("played") > 0)
+        .sort("gender_category", "kind", "player_sk")
+    )
+
+
+def clutch_expected(
+    matches: pl.DataFrame, games: pl.DataFrame, ratings: pl.DataFrame
+) -> pl.DataFrame:
+    """``expected``: how many of ``played`` an average player would win.
+
+    Other matches are no fair comparison. A last game or deuce mostly comes up when
+    the two are level that day, so strong players win fewer of those and weak players
+    more. This looks at the win chance the ratings gave before each match instead.
+
+    For a final that chance is the expected result. For deciders and deuce it is the
+    share won by everyone who had about the same chance: a 75% favourite wins only
+    about 60% of the deciders.
+    """
+    chance = pl.col("chance")
+    kinds = []
+    for kind, rows in _clutch_rows(matches, games).items():
+        clutch = rows.filter("is_clutch").join(
+            ratings.select("match_sk", "p1_expected_win_prob"), on="match_sk"
+        )
+        p1_chance = pl.col("p1_expected_win_prob")
+        sides = pl.concat(
+            [
+                clutch.select(
+                    "gender_category",
+                    pl.col(f"p{side}_player_sk").cast(pl.Int64).alias("player_sk"),
+                    (p1_chance if side == 1 else 1 - p1_chance).alias("chance"),
+                    (pl.col("winner_side") == side).alias("won"),
+                )
+                for side in (1, 2)
+            ]
+        )
+        band = (chance * CHANCE_BANDS).floor().clip(0, CHANCE_BANDS - 1)
+        usual = chance if kind == "finals" else pl.col("won").mean().over(band)
+        kinds.append(
+            sides.with_columns(usual.alias("expected"), pl.lit(kind).alias("kind"))
+        )
+    return (
+        pl.concat(kinds)
+        .group_by("gender_category", "player_sk", "kind")
+        .agg(pl.col("expected").sum())
         .sort("gender_category", "kind", "player_sk")
     )

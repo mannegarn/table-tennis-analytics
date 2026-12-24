@@ -8,7 +8,8 @@ web/public/data/:
   ``build_glicko_leaderboard`` for all rated players (1+ matches) so the web
   page's Matches played slider can filter down to 1 (defaulting to 5 in UI).
 - history/<player_sk>.json: one file per listed player with their rating
-  after every match, built with ``build_player_rating_history``. A page
+  after every match, built with ``build_player_rating_history``, and their record
+  in finals, deciding games and games at deuce (app/lib/clutch.py). A page
   downloads a file only when you open or pick that player.
 - surprises.json: the pairs whose record is furthest from what Glicko-2
   expected, built with ``pair_surprises`` (app/lib/surprises.py).
@@ -34,6 +35,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import polars as pl
+from lib.clutch import clutch_expected, clutch_records
 from lib.glicko import build_glicko_leaderboard, build_player_rating_history
 from lib.guess import guess_matches
 from lib.recent import (
@@ -311,6 +313,30 @@ def build_histories(
             point["team_result"] = row["p1_team_result" if is_p1 else "p2_team_result"]
         histories.setdefault(str(row["player_sk"]), []).append(point)
     return histories
+
+
+def build_clutch(
+    matches: pl.DataFrame, games: pl.DataFrame, ratings: pl.DataFrame
+) -> dict[str, dict[str, dict[str, Any]]]:
+    """Finals, deciding games and games at deuce, keyed by player_sk text and kind.
+
+    Counts, so the page works out the percentages. A kind the player never played
+    is left out.
+    """
+    records = clutch_records(matches, games).join(
+        clutch_expected(matches, games, ratings),
+        on=["gender_category", "player_sk", "kind"],
+    )
+    clutch: dict[str, dict[str, dict[str, Any]]] = {}
+    for row in records.iter_rows(named=True):
+        clutch.setdefault(str(row["player_sk"]), {})[row["kind"]] = {
+            "played": row["played"],
+            "won": row["won"],
+            "expected": _round(row["expected"], 2),
+            "other_played": row["other_played"],
+            "other_won": row["other_won"],
+        }
+    return clutch
 
 
 def surprise_rows(
@@ -724,6 +750,7 @@ def build_guess(
 
 def write_histories(
     histories: dict[str, list[dict[str, Any]]],
+    clutch: dict[str, dict[str, dict[str, Any]]] | None = None,
     *,
     output_dir: Path | None = None,
 ) -> None:
@@ -739,9 +766,12 @@ def write_histories(
     total_bytes = 0
     for player_sk, points in histories.items():
         path = history_dir / f"{player_sk}.json"
+        history: dict[str, Any] = {"player_sk": player_sk, "points": points}
+        if clutch and player_sk in clutch:
+            history["clutch"] = clutch[player_sk]
         path.write_text(
             json.dumps(
-                {"player_sk": player_sk, "points": points},
+                history,
                 ensure_ascii=False,
                 separators=(",", ":"),
             ),
@@ -765,6 +795,7 @@ def main() -> None:
     players = pl.read_parquet(DATA_DIR / "dim_players.parquet")
     events = pl.read_parquet(DATA_DIR / "dim_events.parquet")
     matches = pl.read_parquet(DATA_DIR / "fct_senior_singles_matches.parquet")
+    games = pl.read_parquet(DATA_DIR / "fct_senior_singles_games.parquet")
     team_results = pl.read_parquet(DATA_DIR / "fct_team_rubber_results.parquet")
     snapshot = json.loads(
         (DATA_DIR / "snapshot_metadata.json").read_text(encoding="utf-8")
@@ -779,7 +810,8 @@ def main() -> None:
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     write_histories(
-        build_histories(ratings, players, events, matches, team_results, listed_sks)
+        build_histories(ratings, players, events, matches, team_results, listed_sks),
+        build_clutch(matches, games, ratings),
     )
 
     out_path = OUTPUT_DIR / "leaderboard.json"
