@@ -3,10 +3,11 @@
 // Pages do not import this file but lazy-chart.ts, which loads it when it is needed.
 //
 // Only the ECharts parts we use are imported, which keeps the download small.
-// Each player gets three series:
-//   band-low-N  rating - RD   (invisible, the floor of the band)
-//   band-N      2 x RD        (stacked on the floor, shaded: the ±RD band)
-//   rating-N    rating        (the line you hover)
+// Each player gets four series:
+//   trend-N     rating at the end of each month (the line, see stats/trend.ts)
+//   band-low-N  the same, rating - RD   (invisible, the floor of the band)
+//   band-N      the same, 2 x RD        (stacked on the floor, shaded: the ±RD band)
+//   match-N     rating after every match (the faint dots, and what the box shows)
 
 import { LineChart, type LineSeriesOption } from "echarts/charts";
 import {
@@ -25,7 +26,8 @@ import { CanvasRenderer } from "echarts/renderers";
 import type { HistoryPoint, PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDate, formatDecimal, formatScore, formatSigned } from "@/lib/format";
-import { eventWithRound } from "@/stats/rounds";
+import { eventWithRound, roundName } from "@/stats/rounds";
+import { monthlyTrend, smoothTrend } from "@/stats/trend";
 import "./chart.css";
 
 use([LineChart, GridComponent, TooltipComponent, DataZoomComponent, LegendComponent, CanvasRenderer]);
@@ -39,7 +41,7 @@ export interface ChartLine {
   points: HistoryPoint[];
 }
 
-const RATING_PREFIX = "rating-";
+const MATCH_PREFIX = "match-";
 
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -55,62 +57,177 @@ function datedPoints(points: HistoryPoint[]): (HistoryPoint & { date: string })[
   return points.filter((p): p is HistoryPoint & { date: string } => p.date !== null);
 }
 
-function tooltipPart(line: ChartLine, point: HistoryPoint, colour: string): HTMLElement {
-  const resultWord = point.result === "W" ? "Won" : point.result === "L" ? "Lost" : "Drew";
-  const opponent = point.opponent + (point.opponent_org ? ` (${point.opponent_org})` : "");
-  return el("div", { className: "tt" }, [
-    el("div", { className: "tt-player", text: line.player.name, attrs: { style: `color: ${colour}` } }),
-    el("div", { className: "tt-muted", text: `${formatDate(point.date)} · ${eventWithRound(point)}` }),
-    el("div", {}, [
-      el("b", { className: `tt-${point.result}`, text: `${resultWord} ${formatScore(point.score)}`.trim() }),
-      document.createTextNode(` vs ${opponent}`),
+// ---------- The box with the matches of one date ----------
+
+/** At least one match. */
+type Matches = [HistoryPoint, ...HistoryPoint[]];
+
+/** Lines per player, so the box fits on a phone. The data has up to 11 matches on one date. */
+const MOST_LINES = { onePlayer: 8, twoPlayers: 5 };
+/** With more matches than this, a phone leaves the rounds out: there they take a line of their own. */
+const ROUNDS_ON_PHONE = 3;
+/** Pixels between the mouse and the box, and between the box and the edge of the screen. */
+const MOUSE_GAP = 16;
+const SCREEN_GAP = 8;
+
+function byEvent(matches: HistoryPoint[]): Matches[] {
+  const events = new Map<string, Matches>();
+  for (const match of matches) {
+    const event = events.get(match.event);
+    if (event) event.push(match);
+    else events.set(match.event, [match]);
+  }
+  return [...events.values()];
+}
+
+/** One line, in the columns of chart.css. The spaces at the start keep the words apart in the plain text. */
+function matchLine(match: HistoryPoint, show: { round: boolean; delta: boolean }): HTMLElement {
+  const resultWord = match.result === "W" ? "Won" : match.result === "L" ? "Lost" : "Drew";
+  const opponent = match.opponent + (match.opponent_org ? ` (${match.opponent_org})` : "");
+  return el("div", { className: "tt-match" }, [
+    el("b", { className: `tt-${match.result}`, text: `${resultWord} ${formatScore(match.score)}`.trim() }),
+    el("span", { className: "tt-who" }, [
+      el("span", { text: ` vs ${opponent}` }),
+      document.createTextNode(" "),
+      show.round ? el("span", { className: "tt-round", text: roundName(match.round) ?? "" }) : null,
     ]),
+    show.delta ? el("span", { className: "tt-delta", text: ` ${formatSigned(match.delta)}` }) : null,
+  ]);
+}
+
+/** One player on one date: the name, date and event once, a line per match, and the rating after the last one. */
+function tooltipPart(player: PlayerEntry, matches: Matches, colour: string, mostLines: number): HTMLElement {
+  const first = matches[0];
+  const last = matches.at(-1) ?? first;
+  // Never "and 1 more": the match itself takes no more room than that.
+  const shown = matches.length > mostLines ? matches.slice(0, mostLines - 1) : matches;
+  const hidden = matches.length - shown.length;
+
+  const events = byEvent(shown).flatMap((group, i) => {
+    const sameRound = group.every((match) => match.round === group[0].round);
+    const event = sameRound ? eventWithRound(group[0]) : group[0].event;
+    const show = { round: !sameRound, delta: matches.length > 1 };
+    return [
+      el("div", { className: "tt-muted", text: i === 0 ? `${formatDate(first.date)} · ${event}` : event }),
+      el(
+        "div",
+        { className: matches.length > ROUNDS_ON_PHONE ? "tt-matches tt-many" : "tt-matches" },
+        group.map((match) => matchLine(match, show)),
+      ),
+    ];
+  });
+
+  // Rounded, as the sum can end just below zero (-0.0000000000002), which would read "−0.0".
+  const change = Math.round((last.rating - (first.rating - first.delta)) * 10) / 10;
+  return el("div", { className: "tt" }, [
+    el("div", { className: "tt-player", text: player.name, attrs: { style: `color: ${colour}` } }),
+    ...events,
+    hidden > 0 ? el("div", { className: "tt-muted", text: `and ${hidden} more` }) : null,
     el("div", {}, [
       document.createTextNode("Rating "),
-      el("b", { text: formatDecimal(point.rating) }),
-      document.createTextNode(` (${formatSigned(point.delta)}) ±${Math.round(point.rd)}`),
+      el("b", { text: formatDecimal(last.rating) }),
+      document.createTextNode(` (${formatSigned(change)}) ±${Math.round(last.rd)}`),
     ]),
   ]);
 }
 
-function buildOption(lines: ChartLine[]): ChartOption {
+/** Top and bottom of what you can see: the window below the top bar, or the part of the pop-up that scrolls. */
+function visibleRange(container: HTMLElement): { top: number; bottom: number } {
+  const topBar = container.closest("dialog") ? null : document.querySelector(".topbar"); // A dialog lies over the bar.
+  let top = topBar?.getBoundingClientRect().bottom ?? 0;
+  let bottom = document.documentElement.clientHeight;
+  for (let part = container.parentElement; part && part !== document.body; part = part.parentElement) {
+    if (getComputedStyle(part).overflowY === "visible") continue;
+    const rect = part.getBoundingClientRect();
+    top = Math.max(top, rect.top);
+    bottom = Math.min(bottom, rect.bottom);
+  }
+  return { top, bottom };
+}
+
+/** Between low and high. If both cannot hold, low wins: a box that is too tall then shows its start. */
+function clamp(value: number, low: number, high: number): number {
+  return Math.max(low, Math.min(value, high));
+}
+
+/**
+ * Where the box goes, in pixels from the corner of the chart. Beside the mouse, inside the chart
+ * if it can. A phone has no room beside the finger: there it goes above it, or else below.
+ */
+function boxPlace(
+  container: HTMLElement,
+  [x, y]: [number, number],
+  [width, height]: [number, number],
+): [number, number] {
+  const chart = container.getBoundingClientRect();
+  const visible = visibleRange(container);
+  const highest = visible.top - chart.top + SCREEN_GAP;
+  const lowest = visible.bottom - chart.top - SCREEN_GAP - height;
+  const onScreen = (top: number): number => clamp(top, highest, lowest);
+  const beside = onScreen(clamp(y + MOUSE_GAP, 0, chart.height - height));
+
+  const right = x + MOUSE_GAP;
+  if (right + width <= chart.width) return [right, beside];
+  const left = x - MOUSE_GAP - width;
+  if (left >= 0) return [left, beside];
+  const above = y - MOUSE_GAP - height;
+  return [clamp(x - width / 2, 0, chart.width - width), onScreen(above >= highest ? above : y + MOUSE_GAP)];
+}
+
+// ---------- The chart ----------
+
+function buildOption(lines: ChartLine[], container: HTMLElement): ChartOption {
   const ink = cssVar("--ink");
   const muted = cssVar("--muted");
   const line = cssVar("--line");
   const surface = cssVar("--surface");
   const colours = [cssVar("--series-1"), cssVar("--series-2")];
   const font = cssVar("--font-text");
+  // Small dots are lost on an almost empty chart. The same size for both players, so it means nothing.
+  const fewDots = lines.every(({ points }) => points.length <= 50);
 
   const series: LineSeriesOption[] = lines.flatMap(({ player, points }, i) => {
     const colour = colours[i % colours.length] ?? ink;
     const dated = datedPoints(points);
-    const x = (p: { date: string }): number => Date.parse(p.date);
-    const band = {
-      type: "line" as const,
-      stack: `band-${i}`,
+    const trend = smoothTrend(monthlyTrend(dated));
+    // The same name for all four, so a click on the name in the legend hides the player as a whole.
+    const shared = { type: "line" as const, name: player.name, color: colour };
+    const monthly = {
+      ...shared,
       symbol: "none",
       silent: true,
-      lineStyle: { opacity: 0 },
       emphasis: { disabled: true },
+      // The box shows the matches nearest to the mouse. With the month ends in the race it was often empty.
+      tooltip: { show: false },
     };
+    const band = { ...monthly, stack: `band-${i}`, lineStyle: { opacity: 0 } };
     return [
-      { ...band, id: `band-low-${i}`, data: dated.map((p) => [x(p), p.rating - p.rd]) },
+      // First, so the legend takes its colour and the slider under the chart its shape.
+      {
+        ...monthly,
+        id: `trend-${i}`,
+        lineStyle: { width: 2.4 },
+        z: 3,
+        data: trend.map((p) => [p.time, p.rating]),
+      },
+      { ...band, id: `band-low-${i}`, data: trend.map((p) => [p.time, p.rating - p.rd]) },
       {
         ...band,
         id: `band-${i}`,
-        areaStyle: { color: withAlpha(colour, 0.18) },
-        data: dated.map((p) => [x(p), 2 * p.rd]),
+        areaStyle: { color: withAlpha(colour, 0.14) },
+        data: trend.map((p) => [p.time, 2 * p.rd]),
       },
       {
-        type: "line",
-        id: `${RATING_PREFIX}${i}`,
-        name: player.name,
-        color: colour,
-        data: dated.map((p) => [x(p), p.rating]),
-        showSymbol: dated.length <= 250,
-        symbolSize: 5,
-        lineStyle: { width: 2.2 },
-        emphasis: { focus: "series" },
+        ...shared,
+        id: `${MATCH_PREFIX}${i}`,
+        data: dated.map((p) => [Date.parse(p.date), p.rating]),
+        symbol: "circle",
+        symbolSize: fewDots ? 8 : 4,
+        showAllSymbol: true,
+        lineStyle: { width: 0 },
+        itemStyle: { opacity: fewDots ? 0.7 : 0.45 },
+        // The matches of the date under the mouse stand out.
+        emphasis: { scale: 1.8, itemStyle: { opacity: 1 }, lineStyle: { width: 0 } },
       },
     ];
   });
@@ -135,8 +252,12 @@ function buildOption(lines: ChartLine[]): ChartOption {
     },
     xAxis: {
       type: "time",
+      // Matches have a date but no time, so no hours on the axis.
+      minInterval: 24 * 60 * 60 * 1000,
       axisLine: { lineStyle: { color: line } },
-      axisLabel: { color: muted },
+      // Zoomed in, "Aug" and the "2" after it were printed over each other. Now one of them goes,
+      // so the day needs its month: "2 Aug".
+      axisLabel: { color: muted, hideOverlap: true, formatter: { day: "{d} {MMM}" } },
       splitLine: { show: false },
     },
     yAxis: {
@@ -167,17 +288,23 @@ function buildOption(lines: ChartLine[]): ChartOption {
       backgroundColor: surface,
       borderColor: line,
       textStyle: { color: ink, fontSize: 13 },
-      extraCssText: "box-shadow: var(--shadow); border-radius: 10px; max-width: 360px; white-space: normal;",
+      // z-index: over the text of the page header (1) and under the top bar (10). ECharts sets 9999999.
+      extraCssText:
+        "box-shadow: var(--shadow); border-radius: 10px; max-width: min(440px, 100%); white-space: normal; z-index: 2;",
+      position: (mouse, _params, _box, _rect, size) => boxPlace(container, mouse, size.contentSize),
       formatter: (raw) => {
+        // Every match on the date nearest to the mouse, of every line in the chart.
         const params = (Array.isArray(raw) ? raw : [raw]) as { seriesId?: string; dataIndex: number }[];
-        return params
-          .filter((p) => p.seriesId?.startsWith(RATING_PREFIX))
-          .flatMap((p) => {
-            const i = Number(p.seriesId?.slice(RATING_PREFIX.length));
-            const chartLine = lines[i];
-            const point = chartLine ? datedPoints(chartLine.points)[p.dataIndex] : undefined;
-            return chartLine && point ? [tooltipPart(chartLine, point, colours[i] ?? ink)] : [];
-          });
+        const parts = lines.flatMap(({ player, points }, i) => {
+          const dated = datedPoints(points);
+          const [first, ...others] = params
+            .filter((p) => p.seriesId === `${MATCH_PREFIX}${i}`)
+            .flatMap((p) => dated[p.dataIndex] ?? []);
+          const matches: Matches | null = first ? [first, ...others] : null;
+          return matches ? [{ player, matches, colour: colours[i] ?? ink }] : [];
+        });
+        const mostLines = parts.length > 1 ? MOST_LINES.twoPlayers : MOST_LINES.onePlayer;
+        return parts.map(({ player, matches, colour }) => tooltipPart(player, matches, colour, mostLines));
       },
     },
     series,
@@ -190,7 +317,7 @@ export class RatingChart {
   private lines: ChartLine[] = [];
   private readonly resizeObserver: ResizeObserver;
 
-  constructor(container: HTMLElement) {
+  constructor(private readonly container: HTMLElement) {
     // ECharts stops the page scrolling on any wheel event over the chart, even
     // when zoomOnMouseWheel is "ctrl". Catch wheel events without Ctrl first
     // (capture phase) so they never reach ECharts and the page scrolls.
@@ -211,7 +338,7 @@ export class RatingChart {
   show(lines: ChartLine[]): void {
     this.lines = lines;
     // notMerge: replace everything, so removed players disappear.
-    this.chart.setOption(buildOption(lines), { notMerge: true });
+    this.chart.setOption(buildOption(lines, this.container), { notMerge: true });
   }
 
   /** Clear the canvas so an old chart never stays behind a loading or error state. */

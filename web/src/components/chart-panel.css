@@ -3,7 +3,9 @@
 .chart-panel {
   padding: 16px 12px 8px;
   transition: opacity 0.2s;
-  animation: rise-in 0.5s var(--ease-out) both;
+  /* Not "both", as elsewhere: that keeps the panel in a layer of its own after the
+     animation, and the chart's box would then lie under the text of the page header. */
+  animation: rise-in 0.5s var(--ease-out);
 }
 
 .chart-panel.is-loading {

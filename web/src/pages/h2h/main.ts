@@ -201,7 +201,7 @@ function show(app: HTMLElement, { leaderboard, surprises }: PageData): void {
       el("p", {
         className: "lead",
         text:
-          "Two players' Glicko-2 rating after every match, with the shaded ±RD band showing how sure the rating is. " +
+          "Two players' Glicko-2 rating over time, with the shaded ±RD band showing how sure the rating is. " +
           "Men and women are rated in separate pools, so pick two men or two women.",
       }),
       page.search.element,

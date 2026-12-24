@@ -19,6 +19,53 @@
   color: var(--muted);
 }
 
+/* A line per match: result, opponent, round, rating change. The columns line up. */
+.tt-matches {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+
+.tt-match,
+.tt-who {
+  display: contents;
+}
+
+.tt-who > *,
+.tt-delta {
+  padding-left: 8px;
+}
+
+.tt-round {
+  color: var(--muted);
+}
+
+.tt-delta {
+  grid-column: 4; /* Also when there is no round. */
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Phones: no room for a column of rounds. The round follows the name, or goes below
+   it as a whole. A long list leaves it out, or the box would be twice as tall. */
+@media (max-width: 600px) {
+  .tt-who {
+    display: block;
+    padding-left: 8px;
+  }
+
+  .tt-who > * {
+    padding-left: 0;
+  }
+
+  .tt-round {
+    white-space: nowrap;
+  }
+
+  .tt-many .tt-round {
+    display: none;
+  }
+}
+
 .tt-W {
   color: var(--good);
 }

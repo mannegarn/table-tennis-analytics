@@ -1,3 +1,5 @@
+import type { Locator, Page } from "@playwright/test";
+import type { HistoryFile, HistoryPoint } from "@/data/types";
 import { expect, first, pickPlayer, test } from "./site";
 
 const rows = ".scroll-box tbody tr";
@@ -20,6 +22,116 @@ test("the chart shows the match under the mouse", async ({ page }) => {
     await expect(page.locator(".tt-player")).toHaveText(first.name, { timeout: 500 });
   }).toPass();
   await expect(page.locator(".tt")).toContainText(/(Won|Lost|Drew) .* vs .*Rating [\d,.]+ \(/);
+});
+
+test.describe("with many matches on one date", () => {
+  // The other tests ask for less motion. That turns off the animation that once put the chart
+  // in a layer below the page header, so these tests leave the motion on.
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  const event = "Paris 2024 Olympic Games";
+  const match = (number: number, date = "2024-07-26"): HistoryPoint => ({
+    date,
+    rating: 2000 + number,
+    rd: 70,
+    delta: 1,
+    result: "W",
+    score: "4-1",
+    opponent: `Opponent ${number}`,
+    opponent_org: "SWE",
+    opponent_sk: String(number),
+    event,
+    league: "wtt",
+    team: false,
+    round: number % 2 ? "R16" : "QF",
+    expected_win: 0.5,
+    match_rd: 70,
+  });
+  // 11 is the most in the real data: the Olympic Games have one date for every match.
+  const eleven = Array.from({ length: 11 }, (_, i) => match(i + 1));
+
+  /** Point at the date of these matches, in a window so low that a long box only fits over the page header. */
+  async function openBox(page: Page, matches: HistoryPoint[]): Promise<Locator> {
+    const points = [match(0, "2024-01-10"), ...matches, match(12, "2025-02-10")];
+    const history: HistoryFile = { player_sk: first.player_sk, points };
+    await page.route(`**/data/history/${first.player_sk}.json*`, (route) => route.fulfill({ json: history }));
+    await page.goto(`player?player=${first.player_sk}`);
+    const chart = page.locator(".chart");
+    await expect(chart.locator("canvas")).toBeVisible();
+    const size = page.viewportSize();
+    const before = await chart.boundingBox();
+    if (!size || !before) throw new Error("The chart has no place on the page.");
+    await page.setViewportSize({ width: size.width, height: Math.round(before.y) + 120 });
+    await expect(async () => {
+      const now = await chart.boundingBox();
+      if (now) await page.mouse.move(now.x + now.width / 2, now.y + 60, { steps: 2 });
+      await expect(page.locator(".tt").first()).toContainText("26 Jul 2024", { timeout: 500 });
+    }).toPass();
+    return page.locator(".tt").first().locator("..");
+  }
+
+  test("the box in the chart says the name, date and event once", async ({ page }) => {
+    const box = await openBox(page, eleven);
+    await expect(box.locator(".tt-player")).toHaveText([first.name]);
+    const text = (await box.textContent()) ?? "";
+    expect(text.split("26 Jul 2024")).toHaveLength(2);
+    expect(text.split(event)).toHaveLength(2);
+    await expect(box.locator(".tt-match")).toHaveCount(7);
+    await expect(box.locator(".tt-match").first()).toContainText(/Won 4–1.*vs Opponent 1 \(SWE\)/);
+    await expect(box).toContainText("and 4 more");
+    // The rating after the last match, and the change over all 11.
+    await expect(box).toContainText("Rating 2,011.0 (+11.0) ±70");
+  });
+
+  test("the box in the chart names each event of the day, and the round", async ({ page }) => {
+    const box = await openBox(page, [
+      { ...match(1), rating: 1817.4, delta: 4.3 },
+      { ...match(2), rating: 1813.1, delta: -4.3, result: "L" },
+      { ...match(3), rating: 1813.1, delta: 0, event: "Pacific Cup", round: "F" },
+    ]);
+    await expect(box.locator(".tt-muted")).toHaveText([`26 Jul 2024 · ${event}`, "Pacific Cup (Final)"]);
+    await expect(box.getByText("Quarter-final")).toBeVisible();
+    // Computers add these up to -0.0000000000002, which once read "−0.0".
+    await expect(box).toContainText("Rating 1,813.1 (+0.0) ±70");
+  });
+
+  test("the box in the chart shows a match, also with the mouse nearer to a month end", async ({ page }) => {
+    const box = await openBox(page, eleven);
+    const chart = await page.locator(".chart").boundingBox();
+    if (!chart) throw new Error("The chart has no place on the page.");
+    // About a month after the first match: the line has a point nearby, but the box is about matches.
+    await page.mouse.move(chart.x + chart.width * 0.2, chart.y + 60, { steps: 2 });
+    await expect(box).toContainText("10 Jan 2024");
+    await expect(box.locator(".tt-match")).toHaveCount(1);
+  });
+
+  test("the box in the chart is on the screen and on top of the page", async ({ page }) => {
+    const box = await openBox(page, eleven);
+    // It glides to its place, so try until it is there.
+    await expect(async () => {
+      const seen = await box.evaluate((node: HTMLElement) => {
+        const { left, top, width, height } = node.getBoundingClientRect();
+        const header = document.querySelector(".table-hero")?.getBoundingClientRect();
+        const layer = (part: Element | null): number => (part ? Number(getComputedStyle(part).zIndex) : Number.NaN);
+        // The mouse goes through the box. Without this the browser skips it in elementFromPoint().
+        node.style.setProperty("pointer-events", "auto", "important");
+        const shares = [0.02, 0.25, 0.5, 0.75, 0.98];
+        const covered = shares.flatMap((x) =>
+          shares
+            .map((y) => document.elementFromPoint(left + x * width, top + y * height))
+            .filter((found) => !node.contains(found))
+            .map((found) => found?.className ?? "off the screen"),
+        );
+        return {
+          covered,
+          overHeader: header !== undefined && top < header.bottom,
+          // It scrolls with the page, so it must go under the top bar like the rest.
+          underTopBar: layer(node) < layer(document.querySelector(".topbar")),
+        };
+      });
+      expect(seen).toEqual({ covered: [], overHeader: true, underTopBar: true });
+    }).toPass({ timeout: 5000 });
+  });
 });
 
 test("First to last turns the list round", async ({ page }) => {

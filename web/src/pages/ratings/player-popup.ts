@@ -8,7 +8,7 @@
 // Opening adds a history entry, so the phone's Back button closes the
 // pop-up instead of leaving the page.
 
-import { lazyChart } from "@/components/lazy-chart";
+import { CHART_KEY, lazyChart } from "@/components/lazy-chart";
 import { morphDialog } from "@/components/morph";
 import { showErrorIn } from "@/components/notice";
 import { playerStats, traitsText, whereText } from "@/components/player-facts";
@@ -103,9 +103,9 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
     head,
     statsBox,
     el("section", { className: "pop-section" }, [
-      el("h3", { text: "Rating after every match" }),
+      el("h3", { text: "Rating over time" }),
       el("div", { className: "pop-chart-box" }, [chartCanvas, status]),
-      el("p", { className: "chart-hint", text: "To zoom, drag the slider under the chart." }),
+      el("p", { className: "chart-hint", text: `${CHART_KEY} To zoom, drag the slider under the chart.` }),
     ]),
     matchesBox,
     el("footer", { className: "pop-foot" }, [compareLink]),
