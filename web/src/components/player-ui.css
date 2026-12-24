@@ -28,7 +28,7 @@
   flex: none;
 }
 
-/* Opens a player's own page in a new tab (detailsLink in src/components/player-ui.ts). */
+/* Opens a player's own page (detailsLink in src/components/player-ui.ts). */
 .details-link {
   flex: none;
   padding: 9px 18px;

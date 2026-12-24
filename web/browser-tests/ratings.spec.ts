@@ -51,6 +51,21 @@ test("a player opens in a window with a chart, and Back closes it", async ({ pag
   await expect(page.locator(rows).first()).toBeVisible();
 });
 
+test("Back from Player details returns to the same spot in the list", async ({ page }) => {
+  await page.goto("?show=men&top=100");
+  const row = page.locator(rows).nth(69);
+  await row.scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => window.scrollY);
+  expect(before).toBeGreaterThan(1000);
+  await row.locator(".rating").click();
+  await page.getByRole("dialog").locator(".details-link").click();
+  await expect(page).toHaveURL(/player\?player=/);
+  await page.goBack();
+  await expect(row).toBeInViewport();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThan(5);
+});
+
 test("the numbers on the top 3 balls are dark", async ({ page }) => {
   // The build once loaded the stylesheets in another order than "npm run dev" and made them light red.
   await page.goto("?show=men");

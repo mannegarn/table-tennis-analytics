@@ -39,9 +39,7 @@ test("Records: a winning streak is the same on the page of the player", async ({
   const wins = Number.parseInt((await streak.locator("strong").textContent()) ?? "", 10);
   await streak.locator("summary").click();
   await expect(streak.locator("li:not(.is-end)")).toHaveCount(wins);
-  // It opens in a new tab.
-  const href = await streak.locator(".details-link").getAttribute("href");
-  await page.goto(new URL(href ?? "", page.url()).href);
+  await streak.locator(".details-link").click();
   await expect(page.locator(".streak-line b")).toHaveText(`${wins} matches`);
 });
 

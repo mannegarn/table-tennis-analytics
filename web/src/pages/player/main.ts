@@ -1,7 +1,7 @@
 // Player page (player.html?player=<sk>): numbers, rating chart, win rates,
 // stand-out match-ups, opponents and every match. All sums: player-record.ts.
 //
-// Opened in a new tab from the pop-up and the head to head cards. Without a
+// Opened from the pop-up, the head to head cards and the winning streaks. Without a
 // player in the address (the Players tab) it shows search-page.ts.
 
 import "@/styles/index.css";

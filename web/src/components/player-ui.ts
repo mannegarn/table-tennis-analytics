@@ -136,16 +136,11 @@ export function keepPlaceholdersInTheme(root: ParentNode): void {
   });
 }
 
-/** "Player details" link that opens in a new tab, so the page you are on stays as it is. */
+/** "Player details" link. It opens in the same tab: Back returns to the same spot (src/lib/place.ts). */
 export function detailsLink(name: string, href: string): HTMLAnchorElement {
   return el("a", {
     className: "details-link",
-    text: "Player details ↗",
-    attrs: {
-      href,
-      target: "_blank",
-      rel: "noopener",
-      "aria-label": `Player details for ${name}, opens in a new tab`,
-    },
+    text: "Player details →",
+    attrs: { href, "aria-label": `Player details for ${name}` },
   });
 }
