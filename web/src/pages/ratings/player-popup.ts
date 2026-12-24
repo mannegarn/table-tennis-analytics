@@ -202,7 +202,8 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
   closeButton.addEventListener("click", close);
   // A click on the dimmed page around the window lands on the dialog itself.
   dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) close();
+    // Not the second click of a double click on a row: that one lands here too.
+    if (event.target === dialog && event.detail < 2) close();
   });
   dialog.addEventListener("close", () => {
     if (!onPopupEntry()) return; // Back button: nothing to undo.

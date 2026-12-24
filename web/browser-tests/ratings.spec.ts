@@ -28,6 +28,18 @@ test("the filter menu filters the lists", async ({ page }) => {
   await expect(page).toHaveURL(/style=Defender/);
 });
 
+test("a double click on a photo opens the window, and it stays open", async ({ page }) => {
+  await page.goto("");
+  await page.locator(".row .avatar").first().dblclick({ delay: 20 });
+  await page.waitForTimeout(700); // Longer than opening and closing take.
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("a filter value that nobody has is ignored", async ({ page }) => {
+  await page.goto("?style=Foo&org=ger");
+  await expect(page.locator(".row").first()).toBeVisible();
+});
+
 test("a player opens in a window with a chart, and Back closes it", async ({ page }) => {
   await page.goto("?show=men");
   await page.locator(rows).filter({ hasText: first.name }).locator(".rating").click();

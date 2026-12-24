@@ -6,7 +6,7 @@ import { choiceGroup } from "@/components/choice-group";
 import { nameWithFlag } from "@/components/player-ui";
 import type { Gender, PlayerEntry, Players, SurpriseRow, SurprisesData } from "@/data/types";
 import { el } from "@/lib/dom";
-import { capitalise, formatDecimal } from "@/lib/format";
+import { capitalise, formatExpected } from "@/lib/format";
 import { GENDER_LABEL, GENDERS } from "@/stats/players";
 import { chanceText, type DominantRow, dominantRows, pairKey } from "@/stats/surprises";
 
@@ -46,9 +46,7 @@ function toSurpriseDisplay(row: SurpriseRow): DisplayRow {
     b_name: row.b_name,
     wins_a: row.wins_a,
     wins_b: row.wins_b,
-    detail:
-      `Expected ${formatDecimal(row.expected_a)}–${formatDecimal(row.expected_b)} · ` +
-      capitalise(chanceText(row.chance)),
+    detail: `Expected ${formatExpected(row.expected_a, row.expected_b)} · ` + capitalise(chanceText(row.chance)),
   };
 }
 
@@ -62,7 +60,7 @@ function toDominantDisplay(row: DominantRow): DisplayRow {
     wins_a: row.wins_a,
     wins_b: row.wins_b,
     detail:
-      `Expected ${formatDecimal(row.expected_a)}–${formatDecimal(row.expected_b)} · ` +
+      `Expected ${formatExpected(row.expected_a, row.expected_b)} · ` +
       `${capitalise(chanceText(row.fairChance))} if 50/50`,
   };
 }

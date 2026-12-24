@@ -67,6 +67,19 @@ export interface ViewState {
   filters: Filters;
 }
 
+/** The filters that are a list of picked values. */
+const LIST_FILTERS = ["styles", "hands", "grips", "continents", "orgs"] as const;
+
+/** Drop values nobody has, e.g. from a mistyped address. No button could switch them off. */
+export function dropUnknown(
+  filters: Filters,
+  options: Readonly<Record<(typeof LIST_FILTERS)[number], readonly { value: string }[]>>,
+): void {
+  for (const key of LIST_FILTERS) {
+    filters[key] = filters[key].filter((value) => options[key].some((option) => option.value === value));
+  }
+}
+
 export function noFilters(): Filters {
   return {
     styles: [],

@@ -4,7 +4,7 @@
 
 import type { PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatChance, formatDate, formatDecimal, formatScore } from "@/lib/format";
+import { formatChance, formatDate, formatExpected, formatScore } from "@/lib/format";
 import { winChance } from "@/stats/glicko";
 import { GENDER_OWN } from "@/stats/players";
 import { eventWithRound } from "@/stats/rounds";
@@ -86,8 +86,7 @@ function recordBlock(
   const notes: string[] = [];
   if (record.expectedA !== null && record.expectedB !== null) {
     notes.push(
-      `Expected ${formatDecimal(record.expectedA)}–${formatDecimal(record.expectedB)}, ` +
-        "from the win chances before each match.",
+      `Expected ${formatExpected(record.expectedA, record.expectedB)}, ` + "from the win chances before each match.",
     );
   }
   if (record.draws > 0) {

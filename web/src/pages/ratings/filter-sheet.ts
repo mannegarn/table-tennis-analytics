@@ -13,7 +13,7 @@ import { morphDialog } from "@/components/morph";
 import { styleIcon } from "@/components/player-ui";
 import type { Player } from "@/data/types";
 import { el } from "@/lib/dom";
-import { titleCase } from "@/lib/format";
+import { plainText, titleCase } from "@/lib/format";
 import { type Filters, noFilters } from "./board-view";
 
 interface Choice {
@@ -251,7 +251,7 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
       el("span", { className: "org-name", text: org.label }),
       el("span", { className: "org-count", text: String(org.count) }),
     ]);
-    const haystack = `${org.label} ${org.value}`.toLowerCase();
+    const haystack = plainText(`${org.label} ${org.value}`);
     return { row, box, org, haystack };
   });
   const orgList = el(
@@ -260,7 +260,7 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
     orgRows.map((r) => r.row),
   );
   orgSearch.addEventListener("input", () => {
-    const query = orgSearch.value.trim().toLowerCase();
+    const query = plainText(orgSearch.value.trim());
     for (const r of orgRows) r.row.hidden = query !== "" && !r.haystack.includes(query);
   });
   const orgPicked = el("span", { className: "f-value" });

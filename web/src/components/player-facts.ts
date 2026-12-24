@@ -2,6 +2,7 @@
 
 import type { PlayerEntry } from "@/data/types";
 import { formatDate, formatDecimal, formatPercent, formatWhole, formText, titleCase } from "@/lib/format";
+import { recordText } from "@/stats/players";
 
 /** "Germany · GER · Age 26". The code is left out when it is the same as the country. */
 export function whereText(player: PlayerEntry): string {
@@ -44,7 +45,7 @@ export function playerStats(
     stat("Rating", formatDecimal(player.rating), `±${Math.round(player.rd)}`),
     stat("Rank", rank.value, rank.note),
     stat("Peak", formatDecimal(player.peak_rating), formatDate(player.peak_date)),
-    stat("Win %", formatPercent(player.win_pct), `${player.wins} W / ${player.losses} L`),
+    stat("Win %", formatPercent(player.win_pct), recordText(player)),
     stat("Matches", formatWhole(player.matches), `Latest ${formatDate(player.last_match_date)}`),
     stat("Form", form.text, `Last ${trendDays} days`, form.className),
   ];

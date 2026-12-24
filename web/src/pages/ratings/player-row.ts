@@ -5,7 +5,7 @@ import type { Gender } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatDate, formatPercent, formatWhole } from "@/lib/format";
 import { playerUrl } from "@/lib/links";
-import { DEFAULT_MIN_MATCHES } from "@/stats/players";
+import { DEFAULT_MIN_MATCHES, recordText, recordWords } from "@/stats/players";
 import type { RankedPlayer, ViewState } from "./board-view";
 import type { PopupPlayer } from "./player-popup";
 import { preloadOnHover } from "./preload";
@@ -106,13 +106,13 @@ export function playerRow(
         "div",
         {
           className: "record",
-          attrs: { title: `${player.wins} wins, ${player.losses} losses` },
+          attrs: { title: recordWords(player) },
         },
         [
           el("span", { className: "win-pct", text: `${formatPercent(player.win_pct)} won` }),
           el("span", { className: "matches", text: countOf(player.matches, "match", "matches") }),
           // Its own piece, so on a narrow screen it wraps instead of being cut.
-          el("span", { className: "wl", text: `(${player.wins} W / ${player.losses} L)` }),
+          el("span", { className: "wl", text: `(${recordText(player)})` }),
         ],
       ),
     ]),

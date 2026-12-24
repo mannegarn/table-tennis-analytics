@@ -29,7 +29,7 @@ function hero(data: AboutData, rows: LeagueCoverage[]): HTMLElement {
   return el("section", { className: "table-hero" }, [
     el("h1", { text: "About PingPongStats" }),
     el("div", { className: "controls about-score" }, [
-      tile(formatWhole(sum(rows, (r) => r.total)), "matches"),
+      tile(formatWhole(sum(rows, (r) => r.total)), "rated matches"),
       tile(formatWhole(data.rated_players), "rated players"),
       tile(formatWhole(sum(rows, (r) => r.events + r.seasons)), "events and seasons"),
       tile(`${years[0] ?? ""}–${years.at(-1) ?? ""}`, "years covered"),

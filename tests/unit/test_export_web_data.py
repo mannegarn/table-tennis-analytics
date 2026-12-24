@@ -263,8 +263,10 @@ def test_build_about_counts_men_and_women_per_event() -> None:
     module = _export_module()
     matches = pl.DataFrame(
         {
-            "event_sk": [10, 10, 10, 11],
-            "gender_category": ["men", "women", "men", "women"],
+            "event_sk": [10, 10, 10, 11, 11],
+            "gender_category": ["men", "women", "men", "women", "women"],
+            # The last one is a walkover.
+            "is_rating_eligible": [True, True, True, True, False],
         }
     )
 
@@ -310,6 +312,18 @@ def test_accuracy_bands_add_up_in_the_snapshot() -> None:
     assert [band["from"] for band in accuracy["bands"]] == [50, 60, 70, 80, 90]
     assert sum(b["matches"] for b in accuracy["bands"]) == accuracy["matches"]
     assert accuracy["matches"] + accuracy["left_out"] == ratings.height
+
+
+def test_about_counts_every_rated_match_in_the_snapshot() -> None:
+    module = _export_module()
+    ratings = pl.read_parquet(module.DATA_DIR / "fct_glicko_match_ratings.parquet")
+    matches = pl.read_parquet(module.DATA_DIR / "fct_senior_singles_matches.parquet")
+    events = pl.read_parquet(module.DATA_DIR / "dim_events.parquet")
+    about = module.build_about(matches, events, ratings)
+    listed = sum(e["men"] + e["women"] for e in about["events"])
+    accuracy = about["accuracy"]
+    # The About page shows all three numbers, so they must add up.
+    assert listed == accuracy["matches"] + accuracy["left_out"] == ratings.height
 
 
 def test_competition_name_uses_plain_names() -> None:

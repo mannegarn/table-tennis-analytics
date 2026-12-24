@@ -91,7 +91,10 @@ export function coveredSection(data: AboutData, rows: LeagueCoverage[], list: Li
     el("div", { className: "covered-head" }, [
       el("div", {}, [
         el("h2", { text: "What is covered" }),
-        el("p", { className: "fine", text: `Singles matches${upTo}. Open Details to see each competition.` }),
+        el("p", {
+          className: "fine",
+          text: `Rated singles matches${upTo}. Walkovers, unfinished matches and one-game matches are not rated. Open Details to see each competition.`,
+        }),
         el("p", { className: "globe-key" }, [
           el("span", { className: "key-event", text: "Events" }),
           el("span", { className: "key-league", text: "National leagues" }),

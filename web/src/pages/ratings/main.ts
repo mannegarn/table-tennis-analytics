@@ -13,7 +13,7 @@ import { capitalise, countOf, formatLongDate } from "@/lib/format";
 import { savedPlace } from "@/lib/place";
 import { INACTIVE_DAYS } from "@/stats/players";
 import { createBoard, drawBoard } from "./board";
-import type { ViewState } from "./board-view";
+import { dropUnknown, type ViewState } from "./board-view";
 import { detailsControl, filterButton, inactiveControl, limitControl, sortControl } from "./controls";
 import { createFilterSheet, filterOptions } from "./filter-sheet";
 import { listToggle } from "./list-toggle";
@@ -66,11 +66,9 @@ function show(app: HTMLElement, data: LeaderboardData, bar: HTMLElement): void {
       backToBoardsTop(boardsBox, "instant");
     });
   };
-  const sheet = createFilterSheet(
-    filterOptions([...data.men.players, ...data.women.players]),
-    view.filters,
-    filtersChanged,
-  );
+  const options = filterOptions([...data.men.players, ...data.women.players]);
+  dropUnknown(view.filters, options);
+  const sheet = createFilterSheet(options, view.filters, filtersChanged);
   const filters = filterButton(view, (button) => sheet.toggle(button));
 
   const popup = createPlayerPopup(data.trend_days);

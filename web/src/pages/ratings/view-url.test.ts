@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { noFilters, type ViewState } from "./board-view";
+import { dropUnknown, noFilters, type ViewState } from "./board-view";
 import { DEFAULT_VIEW, viewFromQuery, viewToQuery } from "./view-url";
 
 describe("view in the address bar", () => {
@@ -62,5 +62,19 @@ describe("view in the address bar", () => {
   it("ignores broken values", () => {
     const view = viewFromQuery("?show=kids&top=7&sort=height&age=old&min=-3&hand=,,");
     expect(view).toEqual(DEFAULT_VIEW);
+    expect(viewFromQuery("?age=40-20")).toEqual(DEFAULT_VIEW);
+  });
+
+  it("drops filter values that no player has", () => {
+    const { filters } = viewFromQuery("?style=Foo&hand=left,Left&org=GER,XXX");
+    const none: { value: string }[] = [];
+    dropUnknown(filters, {
+      styles: [{ value: "Attacker" }],
+      hands: [{ value: "Left" }, { value: "Right" }],
+      grips: none,
+      continents: none,
+      orgs: [{ value: "GER" }],
+    });
+    expect(filters).toEqual({ ...noFilters(), hands: ["Left"], orgs: ["GER"] });
   });
 });

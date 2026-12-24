@@ -5,7 +5,7 @@ import type { PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatDate, formatDecimal, titleCase } from "@/lib/format";
 import { playerUrl } from "@/lib/links";
-import { GENDER_LABEL } from "@/stats/players";
+import { GENDER_LABEL, recordText } from "@/stats/players";
 
 /** series 1 or 2 is the player's colour in the chart. */
 export function playerCard(player: PlayerEntry, series: number, onRemove: () => void): HTMLElement {
@@ -20,7 +20,7 @@ export function playerCard(player: PlayerEntry, series: number, onRemove: () => 
   const facts = [
     `±${Math.round(player.rd)}`,
     `Peak ${formatDecimal(player.peak_rating)} (${formatDate(player.peak_date)})`,
-    `${player.wins} W / ${player.losses} L (${countOf(player.matches, "match", "matches")})`,
+    `${recordText(player)} (${countOf(player.matches, "match", "matches")})`,
   ];
   return el("article", { className: `card series-${series}` }, [
     avatar(player, player.gender, 56),

@@ -4,7 +4,7 @@ import { infoHint, infoPanel } from "@/components/info-panel";
 import { nameWithFlag } from "@/components/player-ui";
 import type { HistoryPoint, PlayerEntry, Players } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatChance, formatDate, formatDecimal, formatScore } from "@/lib/format";
+import { formatChance, formatDate, formatExpected, formatScore } from "@/lib/format";
 import { h2hUrl } from "@/lib/links";
 import { highlights, MAX_UPSET_RD, MIN_MEETINGS, type Opponent, topOpponents } from "./player-record";
 
@@ -41,9 +41,7 @@ export function matchups(
   const record = (kind: "good" | "bad", title: string, o: Opponent | null): HTMLElement | null => {
     if (!o) return null;
     const expected =
-      o.expected === null
-        ? ""
-        : `Expected ${formatDecimal(o.expected)}–${formatDecimal(o.wins + o.losses - o.expected)}`;
+      o.expected === null ? "" : `Expected ${formatExpected(o.expected, o.wins + o.losses - o.expected)}`;
     return matchupCard(players, player, kind, title, o.sk, o.name, `${o.wins}–${o.losses}`, expected);
   };
   const single = (kind: "good" | "bad", title: string, p: HistoryPoint | null): HTMLElement | null => {

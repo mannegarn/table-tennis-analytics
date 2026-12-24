@@ -6,6 +6,7 @@ import {
   formatDate,
   formatDates,
   formatDecimal,
+  formatExpected,
   formatPercent,
   formatScore,
   formatSigned,
@@ -27,6 +28,12 @@ describe("numbers", () => {
   it("uses a real minus sign", () => {
     expect(formatSigned(12.34)).toBe("+12.3");
     expect(formatSigned(-4)).toBe("−4.0");
+  });
+
+  it("writes expected wins that add up to the number of matches", () => {
+    expect(formatExpected(0.85, 4.15)).toBe("0.9–4.1");
+    expect(formatExpected(5.8, 2.2)).toBe("5.8–2.2");
+    expect(formatExpected(0, 3)).toBe("0.0–3.0");
   });
 
   it("counts in words", () => {
@@ -73,9 +80,15 @@ describe("words", () => {
     expect(capitalise("")).toBe("");
     expect(titleCase("CHINESE TAIPEI")).toBe("Chinese Taipei");
     expect(titleCase("Hong Kong, China")).toBe("Hong Kong, China");
+    expect(titleCase("USA")).toBe("USA");
+    expect(titleCase("KOREA DPR")).toBe("Korea DPR");
+    expect(titleCase("COTE D'IVOIRE")).toBe("Cote d'Ivoire");
+    expect(titleCase("TRINIDAD AND TOBAGO")).toBe("Trinidad and Tobago");
   });
 
   it("drops accents for searching", () => {
     expect(plainText("Truls MÖREGÅRDH")).toBe("truls moregardh");
+    expect(plainText("Filip WESOŁOWSKI")).toBe("filip wesolowski");
+    expect(plainText("Türkiye")).toBe("turkiye");
   });
 });

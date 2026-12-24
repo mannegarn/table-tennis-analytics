@@ -319,8 +319,10 @@ def surprise_rows(
                 "wins_a": row[f"wins_{a}"],
                 "wins_b": row[f"wins_{b}"],
                 "no_winner": row["no_winner"],
-                "expected_a": _round(row[f"expected_{a}"], 2),
-                "expected_b": _round(row[f"expected_{b}"], 2),
+                # Shown with one decimal. With only two here, rounding twice gave
+                # another number than the page works out from the histories.
+                "expected_a": _round(row[f"expected_{a}"], 4),
+                "expected_b": _round(row[f"expected_{b}"], 4),
                 "chance": _round(row["chance"], 6),
                 "z": None if z is None else _round(-z if flip else z, 2),
                 "last_meeting": _iso(row["last_meeting_date"]),
@@ -401,10 +403,15 @@ def build_about(
 
     Only events with senior singles matches are listed. The page adds up its
     own totals per league, so those can never disagree with the event list.
+    Only rated matches count, as in ``build_accuracy``: no walkovers, for example.
     """
-    counts = matches.group_by("event_sk").agg(
-        (pl.col("gender_category") == "men").sum().alias("men"),
-        (pl.col("gender_category") == "women").sum().alias("women"),
+    counts = (
+        matches.filter("is_rating_eligible")
+        .group_by("event_sk")
+        .agg(
+            (pl.col("gender_category") == "men").sum().alias("men"),
+            (pl.col("gender_category") == "women").sum().alias("women"),
+        )
     )
     played = events.join(counts, on="event_sk", how="inner").sort(
         ["start_date", "event_name"], descending=[True, False]

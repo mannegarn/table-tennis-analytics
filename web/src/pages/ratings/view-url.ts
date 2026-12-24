@@ -70,8 +70,8 @@ export function viewFromQuery(search: string): ViewState {
 
   const age = q.get("age")?.match(/^(\d*)-(\d*)$/);
   if (age) {
-    f.ageMin = age[1] ? Number(age[1]) : null;
-    f.ageMax = age[2] ? Number(age[2]) : null;
+    const [low, high] = [age[1] ? Number(age[1]) : null, age[2] ? Number(age[2]) : null];
+    if (low === null || high === null || low <= high) [f.ageMin, f.ageMax] = [low, high];
   }
   const min = Number(q.get("min"));
   if (Number.isInteger(min) && min >= 1) f.minMatches = min;

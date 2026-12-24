@@ -2,6 +2,7 @@
 // that shows a rank, so "#3" means the same everywhere.
 
 import type { Gender, GenderBoard, LeaderboardData, Player, PlayerEntry } from "@/data/types";
+import { countOf } from "@/lib/format";
 
 export const GENDERS: readonly Gender[] = ["men", "women"];
 export const GENDER_LABEL: Record<Gender, string> = { men: "Men", women: "Women" };
@@ -33,4 +34,23 @@ function entriesForBoard(board: GenderBoard, gender: Gender): PlayerEntry[] {
 /** Men and women in one list, each tagged with their gender and default rank. */
 export function allPlayers(data: LeaderboardData): PlayerEntry[] {
   return [...entriesForBoard(data.men, "men"), ...entriesForBoard(data.women, "women")];
+}
+
+type Results = Pick<Player, "matches" | "wins" | "losses">;
+
+/** Matches without a winner. They count as half a win in the win %, so the pages show them. */
+const draws = ({ matches, wins, losses }: Results): number => matches - wins - losses;
+
+/** "200 W / 29 L", with "/ 1 D" only for a player with a draw. */
+export function recordText(player: Results): string {
+  const drawn = draws(player);
+  return `${player.wins} W / ${player.losses} L${drawn > 0 ? ` / ${drawn} D` : ""}`;
+}
+
+/** The same in words: "7 wins, 1 loss". */
+export function recordWords(player: Results): string {
+  const drawn = draws(player);
+  const parts = [countOf(player.wins, "win", "wins"), countOf(player.losses, "loss", "losses")];
+  if (drawn > 0) parts.push(countOf(drawn, "draw", "draws"));
+  return parts.join(", ");
 }

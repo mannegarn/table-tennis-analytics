@@ -162,6 +162,12 @@ test("First to last turns the list round", async ({ page }) => {
   await expect(page).toHaveURL(/order=first/);
 });
 
+test("the search finds a name with ł without that letter", async ({ page }) => {
+  await page.goto("player");
+  await page.getByRole("combobox", { name: "Search for a player" }).fill("wesolowski");
+  await expect(page.getByRole("option", { name: "WESOŁOWSKI" }).first()).toBeVisible();
+});
+
 test("an unknown player gets the search box", async ({ page }) => {
   await page.goto("player?player=1");
   await expect(page.getByText("That player is not on the list.")).toBeVisible();

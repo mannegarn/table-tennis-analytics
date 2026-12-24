@@ -17,6 +17,15 @@ export function formatDecimal(value: number): string {
   return decimalFormat.format(value);
 }
 
+/**
+ * Expected wins of both players, "0.8–4.2". The two always add up to the whole number of
+ * matches: rounded one by one they could say 0.9–4.2 for 5 matches.
+ */
+export function formatExpected(own: number, other: number): string {
+  const shown = Math.round(own * 10) / 10;
+  return `${formatDecimal(shown)}–${formatDecimal(Math.abs(Math.round(own + other) - shown))}`;
+}
+
 /** With a plus or minus sign: 12.3 -> "+12.3", -4 -> "−4.0". */
 export function formatSigned(value: number): string {
   return `${value >= 0 ? "+" : "−"}${formatDecimal(Math.abs(value))}`;
@@ -87,15 +96,33 @@ export function capitalise(text: string): string {
   return `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
 }
 
+/** Country words that are not simply a capital and small letters. */
+const COUNTRY_WORDS: Record<string, string> = {
+  Usa: "USA",
+  Dpr: "DPR",
+  "D'ivoire": "d'Ivoire",
+  And: "and",
+  Of: "of",
+  The: "the",
+};
+
 /** "CHINESE TAIPEI" -> "Chinese Taipei". Names already in mixed case stay as they are. */
 export function titleCase(name: string): string {
   if (name !== name.toUpperCase()) return name;
-  return name.toLowerCase().replace(/(^|[\s\-(/])(\p{L})/gu, (_, before: string, letter: string) => {
-    return before + letter.toUpperCase();
-  });
+  return name
+    .toLowerCase()
+    .replace(/(^|[\s\-(/])(\p{L})/gu, (_, before: string, letter: string) => before + letter.toUpperCase())
+    .replace(/[^\s\-(/),]+/g, (word) => COUNTRY_WORDS[word] ?? word);
 }
+
+/** Letters that are not a plain letter with an accent, so normalize() leaves them as they are. */
+const PLAIN_LETTERS: Record<string, string> = { ł: "l", ø: "o", đ: "d", ı: "i", æ: "ae", œ: "oe", ß: "ss" };
 
 /** Lower case without accents, for searching: "Truls MÖREGÅRDH" -> "truls moregardh". */
 export function plainText(text: string): string {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[łøđıæœß]/g, (letter) => PLAIN_LETTERS[letter] ?? letter);
 }
