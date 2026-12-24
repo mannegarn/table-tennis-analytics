@@ -12,7 +12,7 @@ import re
 import sys
 
 import pytest
-from app.lib import glicko, recent
+from app.lib import glicko, recent, records
 
 from tt_stats.analytics import glicko2
 from tt_stats.core.config import project_root
@@ -46,6 +46,12 @@ def test_upsets_use_the_same_highest_rd() -> None:
     assert _ts_number("pages/player/player-record.ts", "MAX_UPSET_RD") == pytest.approx(
         recent.MAX_RD
     )
+
+
+def test_number_one_uses_the_same_list_as_the_ratings_page() -> None:
+    file = "stats/players.ts"
+    assert _ts_number(file, "DEFAULT_MIN_MATCHES") == records.MIN_MATCHES
+    assert _ts_number(file, "INACTIVE_DAYS") == records.ACTIVE_DAYS
 
 
 def test_win_chance_uses_the_same_glicko_scale() -> None:

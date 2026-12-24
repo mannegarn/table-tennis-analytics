@@ -1,10 +1,5 @@
 /* The "Last 30 days" page (src/pages/recent/recent-view.ts). Panels, lists and the header
-   tiles come from src/components/info-panel.css. */
-
-.recent-part {
-  /* Jump links stop below the sticky top bar. */
-  scroll-margin-top: calc(var(--bar-h, var(--topbar-h)) + 16px);
-}
+   tiles come from src/components/info-panel.css and fact-rows.css. */
 
 /* Three short numbers fit side by side, also on a phone. */
 .recent-page .table-hero .controls.hero-tiles {
@@ -54,8 +49,7 @@
 
 .title-event small,
 .title-winner small,
-.title-gender,
-.recent-who small {
+.title-gender {
   color: var(--muted);
   font-size: 13px;
 }
@@ -75,37 +69,6 @@
 
 .title-winner a:hover {
   text-decoration: underline;
-}
-
-/* ---------- Rises and upsets ---------- */
-
-.link-list a.recent-row {
-  grid-template-columns: 44px minmax(0, 1fr) auto;
-  gap: 0 14px;
-  align-items: center;
-}
-
-.recent-row .avatar {
-  width: 44px;
-  height: 44px;
-}
-
-.recent-who {
-  display: grid;
-  min-width: 0;
-}
-
-.recent-who .flag-name {
-  font-weight: var(--strong);
-}
-
-.recent-beat {
-  color: var(--soft);
-  font-size: 15px;
-}
-
-.recent-row strong.is-rise {
-  color: var(--good);
 }
 
 @media (max-width: 860px) {

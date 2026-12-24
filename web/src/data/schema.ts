@@ -249,3 +249,54 @@ export const recentSchema = z.strictObject({
   /** Newest event first. */
   titles: z.array(recentTitleSchema),
 });
+
+// ---------- records.json ----------
+
+/** An unbroken time as number one, worked out on the last day of each month. */
+export const numberOneSchema = z.strictObject({
+  player: recentPlayerSchema,
+  from: isoDate,
+  to: isoDate,
+  months: count,
+});
+
+export const recordTitleSchema = z.strictObject({
+  player: recentPlayerSchema,
+  event: z.string(),
+  /** Day of the final. */
+  date: isoDate,
+  /** The chances of all wins below times each other. */
+  chance,
+  /** Every knock-out and qualifying match, the final last. */
+  wins: z.array(z.strictObject({ round: z.string(), loser: recentPlayerSchema, score: z.string().nullable(), chance })),
+});
+
+export const recordStreakSchema = z.strictObject({
+  player: recentPlayerSchema,
+  /** Rated matches won in a row. */
+  wins: count,
+  from: isoDate,
+  to: isoDate,
+  /** Opponent of the first match after it that was not won. null while it still runs. */
+  ended_by: recentPlayerSchema.nullable(),
+});
+
+const recordListsSchema = z.strictObject({
+  highest: z.strictObject({ player: recentPlayerSchema, rating: z.number(), date: isoDate }),
+  /** Oldest first. */
+  number_ones: z.array(numberOneSchema),
+  titles: z.array(recordTitleSchema),
+  upsets: z.array(recentUpsetSchema),
+  streaks: z.array(recordStreakSchema),
+});
+
+export const recordsSchema = z.strictObject({
+  /** First and last rated match. */
+  from: isoDate,
+  to: isoDate,
+  /** The first month end the number ones are worked out for. */
+  number_one_since: isoDate,
+  max_rd: z.number(),
+  men: recordListsSchema,
+  women: recordListsSchema,
+});

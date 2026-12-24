@@ -1,0 +1,35 @@
+/* Lines with a photo, a few words and one number (fact-rows.ts). */
+
+.link-list .fact-row {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 0 14px;
+  align-items: center;
+}
+
+.fact-row .avatar {
+  width: 44px;
+  height: 44px;
+}
+
+.fact-who {
+  display: grid;
+  min-width: 0;
+}
+
+.fact-who .flag-name {
+  font-weight: var(--strong);
+}
+
+.fact-who small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.fact-line {
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.fact-row.is-rise strong {
+  color: var(--good);
+}

@@ -1,5 +1,6 @@
 // The purple header of a player's page: photo, name, facts and the six main numbers.
 
+import { heroTile } from "@/components/info-panel";
 import { playerStats, traitsText, whereText } from "@/components/player-facts";
 import { avatar, flag, styleBadge } from "@/components/player-ui";
 import type { PlayerEntry } from "@/data/types";
@@ -27,16 +28,6 @@ export function playerHeader(player: PlayerEntry, trendDays: number): HTMLElemen
         ]),
       ]),
     ]),
-    el(
-      "div",
-      { className: "controls hero-tiles" },
-      playerStats(player, rank, trendDays).map(({ label, value, note }) =>
-        el("div", { className: "hero-tile" }, [
-          el("span", { className: "hero-tile-label", text: label }),
-          el("strong", { className: "num", text: value }),
-          el("span", { className: "hero-tile-note", text: note }),
-        ]),
-      ),
-    ),
+    el("div", { className: "controls hero-tiles" }, playerStats(player, rank, trendDays).map(heroTile)),
   ]);
 }

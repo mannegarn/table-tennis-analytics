@@ -16,6 +16,8 @@ web/public/data/:
   often the ratings were right.
 - recent.json: the last 30 days: biggest rating rises, biggest upsets and
   singles titles (app/lib/recent.py).
+- records.json: the records of the whole data set: number ones, unlikely titles,
+  biggest upsets and longest winning streaks (app/lib/records.py).
 
 Run it with ``make web-data``.
 """
@@ -25,6 +27,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
@@ -39,6 +42,14 @@ from lib.recent import (
     rating_rises,
     singles_titles,
     upsets,
+)
+from lib.records import (
+    NUMBER_ONE_SINCE,
+    TOP_UPSETS,
+    highest_ratings,
+    number_ones,
+    unlikely_titles,
+    winning_streaks,
 )
 from lib.surprises import MIN_MEETINGS, pair_surprises
 
@@ -446,19 +457,14 @@ def build_about(
     }
 
 
-def build_recent(
-    ratings: pl.DataFrame,
-    players: pl.DataFrame,
-    events: pl.DataFrame,
-    matches: pl.DataFrame,
-    listed: list[dict[str, Any]],
-) -> dict[str, Any]:
-    """Build the recent.json payload.
+def _person_lookup(
+    players: pl.DataFrame, listed: list[dict[str, Any]]
+) -> Callable[[int], dict[str, Any]]:
+    """A function that gives the name, flag and photo of a player.
 
-    ``listed`` are the leaderboard rows. Names, flags and photos come from there,
-    so the page does not have to download the whole leaderboard for them.
+    ``listed`` are the leaderboard rows. The rest comes from there, so a page does
+    not have to download the whole leaderboard for it.
     """
-    start, end = period(ratings)
     by_sk = {row["player_sk"]: row for row in listed}
     names = dict(
         zip(
@@ -466,9 +472,6 @@ def build_recent(
             players["player_name"].to_list(),
             strict=True,
         )
-    )
-    event_names = dict(
-        zip(events["event_sk"].to_list(), events["event_name"].to_list(), strict=True)
     )
 
     def person(player_sk: int) -> dict[str, Any]:
@@ -480,11 +483,57 @@ def build_recent(
             "photo_url": row.get("photo_url"),
         }
 
-    def score(row: dict[str, Any]) -> str | None:
-        if row["sets_won"] is None or row["sets_lost"] is None:
-            return None
-        return f"{row['sets_won']}-{row['sets_lost']}"
+    return person
 
+
+def _event_names(events: pl.DataFrame) -> dict[int, str]:
+    """The name of each event, without its sponsors."""
+    return {
+        event_sk: _PRESENTED_BY.sub("", name).strip()
+        for event_sk, name in events.select("event_sk", "event_name").iter_rows()
+    }
+
+
+def _sets(row: dict[str, Any]) -> str | None:
+    """The winner's sets first, e.g. "4-1"."""
+    if row["sets_won"] is None or row["sets_lost"] is None:
+        return None
+    return f"{row['sets_won']}-{row['sets_lost']}"
+
+
+def _upset_rows(
+    upset_wins: pl.DataFrame,
+    gender: Gender,
+    person: Callable[[int], dict[str, Any]],
+    event_names: dict[int, str],
+) -> list[dict[str, Any]]:
+    """Turn ``upsets`` rows of one gender into JSON-ready rows, in the same order."""
+    return [
+        {
+            "winner": person(row["winner_sk"]),
+            "loser": person(row["loser_sk"]),
+            "chance": _round(row["chance"], 4),
+            "score": _sets(row),
+            "date": _iso(row["rating_date"]),
+            "event": event_names[row["event_sk"]],
+        }
+        for row in upset_wins.filter(pl.col("gender_category") == gender).iter_rows(
+            named=True
+        )
+    ]
+
+
+def build_recent(
+    ratings: pl.DataFrame,
+    players: pl.DataFrame,
+    events: pl.DataFrame,
+    matches: pl.DataFrame,
+    listed: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Build the recent.json payload. ``listed`` are the leaderboard rows."""
+    start, end = period(ratings)
+    person = _person_lookup(players, listed)
+    event_names = _event_names(events)
     recent = ratings.filter(pl.col("rating_date") >= start)
     payload: dict[str, Any] = {
         "from": _iso(start),
@@ -513,21 +562,7 @@ def build_recent(
                     named=True
                 )
             ],
-            "upsets": [
-                {
-                    "winner": person(row["winner_sk"]),
-                    "loser": person(row["loser_sk"]),
-                    "chance": _round(row["chance"], 3),
-                    "score": score(row),
-                    "date": _iso(row["rating_date"]),
-                    "event": _PRESENTED_BY.sub(
-                        "", event_names[row["event_sk"]]
-                    ).strip(),
-                }
-                for row in surprises.filter(
-                    pl.col("gender_category") == gender
-                ).iter_rows(named=True)
-            ],
+            "upsets": _upset_rows(surprises, gender, person, event_names),
         }
 
     titles: dict[int, dict[str, Any]] = {}
@@ -535,7 +570,7 @@ def build_recent(
         event = titles.setdefault(
             row["event_sk"],
             {
-                "event": _PRESENTED_BY.sub("", row["event_name"]).strip(),
+                "event": event_names[row["event_sk"]],
                 "start": _iso(row["start_date"]),
                 "end": _iso(row["end_date"]),
                 "city": row["city"],
@@ -547,9 +582,91 @@ def build_recent(
         event[row["gender_category"]] = {
             "winner": person(row["winner_sk"]),
             "loser": person(row["loser_sk"]),
-            "score": score(row),
+            "score": _sets(row),
         }
     payload["titles"] = list(titles.values())
+    return payload
+
+
+def build_records(
+    ratings: pl.DataFrame,
+    players: pl.DataFrame,
+    events: pl.DataFrame,
+    matches: pl.DataFrame,
+    listed: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Build the records.json payload. ``listed`` are the leaderboard rows."""
+    person = _person_lookup(players, listed)
+    event_names = _event_names(events)
+    first, last = ratings["rating_date"].min(), ratings["rating_date"].max()
+    if not isinstance(first, date) or not isinstance(last, date):
+        raise ValueError("ratings has no dated matches")
+
+    highest = highest_ratings(ratings)
+    spells = number_ones(ratings)
+    title_wins = unlikely_titles(matches, ratings, players, events)
+    upset_wins = upsets(ratings, matches, first, top_n=TOP_UPSETS)
+    streaks = winning_streaks(ratings)
+
+    payload: dict[str, Any] = {
+        "from": _iso(first),
+        "to": _iso(last),
+        "number_one_since": _iso(NUMBER_ONE_SINCE),
+        "max_rd": MAX_RD,
+    }
+    for gender in GENDERS:
+        own = pl.col("gender_category") == gender
+        titles: dict[int, dict[str, Any]] = {}
+        for row in title_wins.filter(own).iter_rows(named=True):
+            title = titles.setdefault(
+                row["title_rank"],
+                {
+                    "player": person(row["winner_player_sk"]),
+                    "event": event_names[row["event_sk"]],
+                    "date": _iso(row["final_date"]),
+                    "chance": _round(row["title_chance"], 5),
+                    "wins": [],
+                },
+            )
+            title["wins"].append(
+                {
+                    "round": row["round_code"],
+                    "loser": person(row["loser_player_sk"]),
+                    "score": _sets(row),
+                    "chance": _round(row["chance"], 4),
+                }
+            )
+        best = highest.filter(own).row(0, named=True)
+        payload[gender] = {
+            "highest": {
+                "player": person(best["player_sk"]),
+                "rating": _round(best["rating"]),
+                "date": _iso(best["rating_date"]),
+            },
+            "number_ones": [
+                {
+                    "player": person(row["player_sk"]),
+                    "from": _iso(row["first_month"]),
+                    "to": _iso(row["last_month"]),
+                    "months": row["months"],
+                }
+                for row in spells.filter(own).iter_rows(named=True)
+            ],
+            "titles": list(titles.values()),
+            "upsets": _upset_rows(upset_wins, gender, person, event_names),
+            "streaks": [
+                {
+                    "player": person(row["player_sk"]),
+                    "wins": row["wins"],
+                    "from": _iso(row["start"]),
+                    "to": _iso(row["end"]),
+                    "ended_by": None
+                    if row["ended_by_sk"] is None
+                    else person(row["ended_by_sk"]),
+                }
+                for row in streaks.filter(own).iter_rows(named=True)
+            ],
+        }
     return payload
 
 
@@ -667,6 +784,18 @@ def main() -> None:
         recent["to"],
         len(recent["titles"]),
         recent_path.stat().st_size / 1024,
+    )
+
+    records = build_records(ratings, players, events, matches, listed)
+    records_path = OUTPUT_DIR / "records.json"
+    records_path.write_text(
+        json.dumps(records, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    logger.info(
+        "Wrote %s (%.0f KB)",
+        records_path.relative_to(APP_DIR.parent),
+        records_path.stat().st_size / 1024,
     )
 
 

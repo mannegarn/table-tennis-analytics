@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
-import { aboutSchema, historySchema, leaderboardSchema, recentSchema, surprisesSchema } from "./schema";
+import { aboutSchema, historySchema, leaderboardSchema, recentSchema, recordsSchema, surprisesSchema } from "./schema";
 
 const DATA = resolve(import.meta.dirname, "../../public/data");
 const present = existsSync(resolve(DATA, "leaderboard.json"));
@@ -33,6 +33,23 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
     expect(read("about.json", aboutSchema).events.length).toBeGreaterThan(0);
     expect(read("recent.json", recentSchema).matches).toBeGreaterThan(0);
     expect(read("surprises.json", surprisesSchema).men.length).toBeGreaterThan(0);
+  });
+
+  it("records.json runs to today, and the chances of a title fit its matches", () => {
+    const records = read("records.json", recordsSchema);
+    const board = read("leaderboard.json", leaderboardSchema);
+    for (const gender of ["men", "women"] as const) {
+      const { number_ones, titles, highest } = records[gender];
+      expect(number_ones.at(-1)?.to).toBe(records.to);
+      const best = board[gender].players.find((p) => p.player_sk === highest.player.player_sk);
+      expect(best?.peak_rating).toBe(highest.rating);
+      expect(titles.length).toBeGreaterThan(0);
+      for (const title of titles) {
+        expect(title.wins.at(-1)?.round).toBe("F");
+        const product = title.wins.reduce((chance, win) => chance * win.chance, 1);
+        expect(product).toBeCloseTo(title.chance, 3);
+      }
+    }
   });
 
   it("every listed player has a history file with the right shape", () => {

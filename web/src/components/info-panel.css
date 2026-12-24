@@ -1,9 +1,14 @@
-/* Parts of a page that lists facts (info-panel.ts). Used by the player page and the
-   last 30 days. */
+/* Parts of a page that lists facts (info-panel.ts). Used by the player page, the
+   last 30 days and the records. */
 
 .info-panel {
   margin-top: 16px;
   padding: 20px var(--pad);
+}
+
+/* A link to a panel (#id) stops below the sticky top bar. */
+.info-panel[id] {
+  scroll-margin-top: calc(var(--bar-h, var(--topbar-h)) + 16px);
 }
 
 .info-panel h2 {

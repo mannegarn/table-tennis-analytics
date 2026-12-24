@@ -1,0 +1,125 @@
+/* The "Records" page (src/pages/records/). Panels, lists and the header tiles come from
+   src/components/info-panel.css and fact-rows.css. */
+
+.records-page .table-hero .controls.hero-tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* ---------- Number one: a bar with one part per time at the top ---------- */
+
+.records-page .is-player-1 {
+  --player: var(--series-1);
+}
+
+.records-page .is-player-2 {
+  --player: var(--series-2);
+}
+
+.records-page .is-player-3 {
+  --player: var(--team);
+}
+
+.records-page .is-player-4 {
+  --player: var(--line-strong);
+}
+
+.reign-bar {
+  display: flex;
+  gap: 2px;
+  height: 22px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-s);
+}
+
+.reign-bar span {
+  flex: 0 1 0;
+  background: var(--player);
+}
+
+.reign-years {
+  position: relative;
+  height: 20px;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.reign-years span {
+  position: absolute;
+  top: 0;
+  padding-left: 5px;
+  border-left: 1px solid var(--line-strong);
+}
+
+/* The photo has the colour of the player in the bar. */
+#number-one .avatar {
+  box-shadow: 0 0 0 3px var(--player);
+}
+
+/* ---------- Titles: a line that opens ---------- */
+
+.title-run summary {
+  display: grid;
+  margin: 0 -8px;
+  padding: 9px 8px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  list-style: none;
+}
+
+.title-run summary::-webkit-details-marker {
+  display: none;
+}
+
+.title-run summary:hover {
+  background: var(--sunken);
+}
+
+.title-run summary strong::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 2px 3px 12px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.title-run[open] summary strong::after {
+  margin-bottom: -1px;
+  transform: rotate(225deg);
+}
+
+.run-wins {
+  margin: 0 0 12px 58px;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+
+.link-list .run-wins li {
+  border: 0;
+}
+
+.link-list .run-wins a {
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+  margin: 0;
+  padding: 5px 8px;
+}
+
+.run-round {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 520px) {
+  .run-wins {
+    margin-left: 0;
+  }
+
+  .link-list .run-wins a {
+    grid-template-columns: 92px minmax(0, 1fr) auto;
+  }
+}

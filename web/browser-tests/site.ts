@@ -43,6 +43,7 @@ export const PAGES = [
   { path: "h2h", nav: "Head to head", heading: "Head to head", data: "leaderboard.json" },
   { path: "player", nav: "Players", heading: "Players", data: "leaderboard.json" },
   { path: "recent", nav: "Last 30 days", heading: "Last 30 days", data: "recent.json" },
+  { path: "records", nav: "Records", heading: "Records", data: "records.json" },
   { path: "about", nav: "About", heading: "About PingPongStats", data: "about.json" },
 ] as const;
 

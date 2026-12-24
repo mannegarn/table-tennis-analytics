@@ -33,3 +33,8 @@ export type RecentRise = z.infer<typeof schema.recentRiseSchema>;
 export type RecentUpset = z.infer<typeof schema.recentUpsetSchema>;
 export type RecentTitle = z.infer<typeof schema.recentTitleSchema>;
 export type RecentData = z.infer<typeof schema.recentSchema>;
+
+export type NumberOne = z.infer<typeof schema.numberOneSchema>;
+export type RecordTitle = z.infer<typeof schema.recordTitleSchema>;
+export type RecordStreak = z.infer<typeof schema.recordStreakSchema>;
+export type RecordsData = z.infer<typeof schema.recordsSchema>;

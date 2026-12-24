@@ -1,5 +1,5 @@
 // Parts of a page that lists facts: a panel with a title, a small note, and two
-// columns side by side. Used by the player page and the last 30 days.
+// columns side by side. Used by the player page, the last 30 days and the records.
 // info-panel.css also has .link-list (lines that open another page) and
 // .hero-tiles (the numbers in the header).
 
@@ -21,6 +21,15 @@ export function infoPanel(
 /** Small grey text under a list, e.g. on what is counted. */
 export function infoHint(text: string): HTMLElement {
   return el("p", { className: "info-hint", text });
+}
+
+/** One number in the purple header, with what it is above it and a note below it. */
+export function heroTile({ label, value, note }: { label: string; value: string; note: string }): HTMLElement {
+  return el("div", { className: "hero-tile" }, [
+    el("span", { className: "hero-tile-label", text: label }),
+    el("strong", { className: "num", text: value }),
+    el("span", { className: "hero-tile-note", text: note }),
+  ]);
 }
 
 /** Two columns, or one above the other on a small screen. */
