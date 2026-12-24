@@ -127,6 +127,8 @@ def _render_page() -> None:
             "(European Championships, Europe Top 16, Champions League, and "
             "Europe Cup), and **Polish LOTTO Superliga & Ekstraklasa**. "
             "Men's and Women's Singles are rated in separate pools.\n"
+            "- **Win %:** Wins divided by matches with a winner. Draws are left "
+            "out.\n"
             "- **Inactivity RD decay:** Uncertainty (RD) grows gently over "
             "inactive stretches on a 30-day rating period "
             "(`rd_decay_days = 30.0`, capped at `350.0`), following Glicko-2 "

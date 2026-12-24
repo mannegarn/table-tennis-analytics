@@ -127,6 +127,9 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
       expect(history.player_sk).toBe(player.player_sk);
       // Drawn matches count as played, so this is the same sum as on the page.
       expect(history.points.length).toBe(player.matches);
+      // Draws are left out of Win %, here and under "Singles win rate".
+      const decided = player.wins + player.losses;
+      expect(player.win_pct, `win % of ${player.name}`).toBeCloseTo(decided > 0 ? (100 * player.wins) / decided : 0, 0);
       for (const { played, won, expected, other_played, other_won } of Object.values(history.clutch ?? {})) {
         expect(won).toBeLessThanOrEqual(played);
         expect(expected).toBeLessThan(played);

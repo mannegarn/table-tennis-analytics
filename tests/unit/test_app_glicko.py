@@ -172,7 +172,8 @@ def test_build_glicko_leaderboard_stats_filters_and_time_travel() -> None:
     assert alice["wins"] == 2
     assert alice["losses"] == 0
     assert alice["draws"] == 1
-    assert alice["win_pct"] == pytest.approx(250.0 / 3.0)
+    # The draw is left out: 2 wins from the 2 matches with a winner.
+    assert alice["win_pct"] == pytest.approx(100.0)
     # Anchor is 2025-08-01; cutoff 90d prior is 2025-05-03 -> baseline is 1650.
     assert alice["trend_delta"] == pytest.approx(1740.0 - 1650.0)
     assert alice["flag_url"] == "https://flagcdn.com/w40/cn.png"

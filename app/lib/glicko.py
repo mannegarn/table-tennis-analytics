@@ -852,12 +852,13 @@ def build_glicko_leaderboard(
     else:
         core = core.with_columns(pl.lit(0.0).alias("trend_delta"))
 
+    # Draws are left out, so Win % fits the W and L shown next to it.
+    decided = pl.col("wins") + pl.col("losses")
     core = core.with_columns(
-        (
-            100.0
-            * (pl.col("wins").cast(pl.Float64) + 0.5 * pl.col("draws").cast(pl.Float64))
-            / pl.col("matches").cast(pl.Float64)
-        ).alias("win_pct")
+        pl.when(decided > 0)
+        .then(100.0 * pl.col("wins") / decided)
+        .otherwise(0.0)  # Only draws so far: no wins to show.
+        .alias("win_pct")
     ).filter(pl.col("matches") >= min_matches)
 
     if max_rd is not None:
