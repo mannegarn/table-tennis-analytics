@@ -206,11 +206,15 @@ def test_the_web_lists_show_the_same_numbers_as_streamlit(
             ]
 
 
-def test_every_list_has_ten_players_in_the_snapshot(
+def test_no_list_is_nearly_empty_in_the_snapshot(
     snapshot: dict[str, pl.DataFrame],
 ) -> None:
-    """If this fails after a data refresh, look at the minimums again."""
+    """If this fails after a data refresh, look at the minimums again.
+
+    Not ten: that is all there are for the men's finals, so one player who stops
+    would fail this and keep the site from being published.
+    """
     best = _export_module().build_best(**snapshot, listed=[])
     for kind, listed in best["lists"].items():
         for gender in ("men", "women"):
-            assert len(listed[gender]["rows"]) == best_against.TOP_PLAYERS, kind
+            assert len(listed[gender]["rows"]) >= 5, kind

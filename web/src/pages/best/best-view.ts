@@ -36,7 +36,7 @@ function playerLists(
   data: BestData,
   rows: (gender: Gender) => BestRow[],
   title: (gender: Gender) => string,
-  row: (row: BestRow, player: BestData["players"][string], gender: Gender) => HTMLElement[],
+  row: (row: BestRow, player: BestData["players"][string], gender: Gender) => (HTMLElement | null)[],
 ): HTMLElement {
   return infoPair(
     GENDERS.map((gender) =>
