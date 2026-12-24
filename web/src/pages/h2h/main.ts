@@ -13,8 +13,9 @@ import type { LeaderboardData, PlayerEntry, SurprisesData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { h2hUrl } from "@/lib/links";
 import { lessMotion } from "@/lib/motion";
-import { allPlayers, GENDER_OWN, GENDERS } from "@/stats/players";
+import { allPlayers, GENDERS } from "@/stats/players";
 import { type DominantEntry, indexDominant, indexSurprises, pairKey, type SurpriseEntry } from "@/stats/surprises";
+import { opponentsPanel } from "./h2h-opponents";
 import { headToHead } from "./h2h-record";
 import { type SurprisePanel, surprisePanel } from "./h2h-surprises";
 import { matchesPanel, versusPanel } from "./h2h-view";
@@ -35,7 +36,7 @@ interface Page {
   selected: PlayerEntry[];
   search: PlayerSearch;
   cards: HTMLElement;
-  /** Win chance and record. Filled when two players are picked. */
+  /** Win chance and record of two players, or the most met opponents of one. */
   versus: HTMLElement;
   chart: ChartPanel;
   /** Every match between the two. */
@@ -70,7 +71,7 @@ function validSelection(selected: PlayerEntry[]): PlayerEntry[] {
 function searchHint(selected: PlayerEntry[]): string {
   const [first, second] = selected;
   if (second) return `Swap ${second.name} for…`;
-  if (first) return `Add a second player from the ${GENDER_OWN[first.gender]} list`;
+  if (first) return "Add an opponent";
   return SEARCH_HINT;
 }
 
@@ -98,7 +99,8 @@ async function setSelection(page: Page, selected: PlayerEntry[]): Promise<void> 
   // The win chance needs only the two ratings. The record and the matches come below, with the histories.
   const key = a && b ? pairKey(a.player_sk, b.player_sk) : "";
   const versus = a && b ? versusPanel(a, b, page.surprises.get(key), page.dominant.get(key)) : null;
-  page.versus.replaceChildren(...(versus ? [versus.element] : []));
+  const rivals = a && !b ? opponentsPanel(page.players, (player) => pickOpponent(page, player)) : null;
+  page.versus.replaceChildren(...[versus?.element, rivals?.element].filter((part) => part !== undefined));
   page.matches.replaceChildren();
 
   // A newer selection may finish first; only the latest one draws.
@@ -121,7 +123,8 @@ async function setSelection(page: Page, selected: PlayerEntry[]): Promise<void> 
     chartReady.catch(() => undefined); // Handled below, once the matches are in.
     const files = await Promise.all(page.selected.map((p) => loadHistory(p.player_sk)));
     if (requestId !== page.requestId) return;
-    // The record does not wait for the chart code, which is the largest download.
+    // The record and the opponents do not wait for the chart code, which is the largest download.
+    rivals?.show(files[0]?.points ?? []);
     if (a && b) {
       // A's file holds every match A played, so it has all matches against B.
       const record = headToHead(files[0]?.points ?? [], b.player_sk);
@@ -135,6 +138,8 @@ async function setSelection(page: Page, selected: PlayerEntry[]): Promise<void> 
   } catch (error) {
     if (requestId !== page.requestId) return;
     chart.clear();
+    // Only without opponents in it: the chart can fail while the matches are here.
+    if (!rivals?.element.querySelector("button")) rivals?.element.remove();
     showErrorIn(status, error, () => void setSelection(page, page.selected));
   } finally {
     if (requestId === page.requestId) chartBox.classList.remove("is-loading");
@@ -145,6 +150,13 @@ async function setSelection(page: Page, selected: PlayerEntry[]): Promise<void> 
 function addPlayer(page: Page, player: PlayerEntry): void {
   if (page.selected.some((p) => p.player_sk === player.player_sk)) return;
   void setSelection(page, [...page.selected.slice(0, MAX_PLAYERS - 1), player]);
+}
+
+/** A tap on one of the most met opponents. The win chance then takes the place of that row. */
+function pickOpponent(page: Page, player: PlayerEntry): void {
+  addPlayer(page, player);
+  // The button is gone now, so the next Tab starts at the result.
+  page.cards.focus({ preventScroll: true });
 }
 
 /** Shown while nobody is picked: a hint, and the two number ones to try. */

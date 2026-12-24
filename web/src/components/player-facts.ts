@@ -1,8 +1,8 @@
 // Facts about one player, worded the same in the pop-up and on the player's own page.
 
-import type { PlayerEntry } from "@/data/types";
+import type { LeaderboardData, PlayerEntry } from "@/data/types";
 import { formatDate, formatDecimal, formatPercent, formatWhole, formText, titleCase } from "@/lib/format";
-import { recordText } from "@/stats/players";
+import { daysWithoutMatch, recordText } from "@/stats/players";
 
 /** "Germany · GER · Age 26". The code is left out when it is the same as the country. */
 export function whereText(player: PlayerEntry): string {
@@ -32,9 +32,14 @@ export interface PlayerStat {
 export function playerStats(
   player: PlayerEntry,
   rank: { value: string; note: string },
-  trendDays: number,
+  data: LeaderboardData,
 ): PlayerStat[] {
-  const form = formText(player.trend);
+  const days = data.trend_days;
+  // The export gives 0 to a player with no match in this time. "±0" would read as a steady form.
+  const form =
+    daysWithoutMatch(player, data[player.gender].latest_match_date) >= days
+      ? { text: "None", className: "", note: `No match in ${days} days` }
+      : { ...formText(player.trend), note: `Last ${days} days` };
   const stat = (label: string, value: string, note: string, className = ""): PlayerStat => ({
     label,
     value,
@@ -47,6 +52,6 @@ export function playerStats(
     stat("Peak", formatDecimal(player.peak_rating), formatDate(player.peak_date)),
     stat("Win %", formatPercent(player.win_pct), recordText(player)),
     stat("Matches", formatWhole(player.matches), `Latest ${formatDate(player.last_match_date)}`),
-    stat("Form", form.text, `Last ${trendDays} days`, form.className),
+    stat("Form", form.text, form.note, form.className),
   ];
 }

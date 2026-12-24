@@ -14,7 +14,7 @@ import { showErrorIn } from "@/components/notice";
 import { playerStats, traitsText, whereText } from "@/components/player-facts";
 import { avatar, detailsLink, flag, keepPlaceholdersInTheme, styleBadge } from "@/components/player-ui";
 import { loadHistory, peekHistory } from "@/data/load";
-import type { HistoryPoint, PlayerEntry } from "@/data/types";
+import type { HistoryPoint, LeaderboardData, PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDate, formatScore, formatSigned } from "@/lib/format";
 import { h2hUrl, playerUrl } from "@/lib/links";
@@ -40,12 +40,12 @@ export interface PlayerPopup {
   open: (entry: PopupPlayer, origin: Element | null) => void;
 }
 
-function stats({ player, ratingRank, rankPool }: PopupPlayer, trendDays: number): HTMLElement {
+function stats({ player, ratingRank, rankPool }: PopupPlayer, data: LeaderboardData): HTMLElement {
   const rank = { value: `#${ratingRank}`, note: `${GENDER_LABEL[player.gender]}, ${rankPool}` };
   return el(
     "div",
     { className: "pop-stats" },
-    playerStats(player, rank, trendDays).map(({ label, value, note, className }) =>
+    playerStats(player, rank, data).map(({ label, value, note, className }) =>
       el("div", { className: "pop-stat" }, [
         el("span", { className: "pop-stat-label", text: label }),
         el("span", { className: `pop-stat-value num ${className}`.trim(), text: value }),
@@ -86,7 +86,7 @@ function matchPlaceholders(count: number): HTMLElement[] {
   );
 }
 
-export function createPlayerPopup(trendDays: number): PlayerPopup {
+export function createPlayerPopup(data: LeaderboardData): PlayerPopup {
   const closeButton = el("button", {
     className: "sheet-close pop-close",
     text: "×",
@@ -174,7 +174,7 @@ export function createPlayerPopup(trendDays: number): PlayerPopup {
       ]),
       detailsLink(player.name, playerUrl(player.player_sk)),
     );
-    statsBox.replaceChildren(stats(entry, trendDays));
+    statsBox.replaceChildren(stats(entry, data));
     compareLink.href = h2hUrl(player.player_sk);
     // Loading state for the chart and matches (showHistory fills them).
     // Clear any previous player's chart immediately so it cannot linger behind

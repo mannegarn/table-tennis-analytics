@@ -18,6 +18,25 @@ test("a pair in the address opens", async ({ page }) => {
   await expect(page.locator(".record-waiting")).toHaveCount(0);
 });
 
+test("with one player, a most met opponent is one tap away", async ({ page }) => {
+  // A slow download: the row is there first, and the opponents come in later.
+  await page.route("**/history/**", async (route) => {
+    await new Promise((done) => setTimeout(done, 400));
+    await route.continue();
+  });
+  await page.goto(`h2h?player=${first.player_sk}`);
+  const rival = page.locator(".rival").first();
+  await expect(rival).toContainText(/\d+–\d+$/);
+  // The faded end says that there are more. Without it, a phone seems to show only one.
+  const row = page.locator(".rival-row");
+  const hidden = await row.evaluate((node) => node.scrollWidth - node.clientWidth);
+  if (hidden > 4) await expect(row).toHaveClass(/has-more/);
+  await rival.click();
+  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".rival")).toHaveCount(0);
+  await expect(page.locator(".h2h-match").first()).toBeVisible();
+});
+
 test("a notable match-up opens that pair", async ({ page }) => {
   await page.goto("h2h");
   await page.getByRole("button", { name: "Most dominant" }).click();

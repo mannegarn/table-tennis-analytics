@@ -71,7 +71,7 @@ function show(app: HTMLElement, data: LeaderboardData, bar: HTMLElement): void {
   const sheet = createFilterSheet(options, view.filters, filtersChanged);
   const filters = filterButton(view, (button) => sheet.toggle(button));
 
-  const popup = createPlayerPopup(data.trend_days);
+  const popup = createPlayerPopup(data);
   const context: RowContext = {
     trendDays: data.trend_days,
     openPlayer: (entry, origin) => {

@@ -6,7 +6,8 @@ import type { HistoryPoint, PlayerEntry, Players } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatChance, formatDate, formatExpected, formatScore } from "@/lib/format";
 import { h2hUrl } from "@/lib/links";
-import { highlights, MAX_UPSET_RD, MIN_MEETINGS, type Opponent, topOpponents } from "./player-record";
+import { type Opponent, topOpponents } from "@/stats/opponents";
+import { highlights, MAX_UPSET_RD, MIN_MEETINGS } from "./player-record";
 
 const TOP_OPPONENTS = 5;
 

@@ -1,5 +1,5 @@
-/* Head to head page: player cards (player-card.ts), win chance, record and match list
-   (h2h-view.ts), and the notable match-ups (h2h-surprises.ts). */
+/* Head to head page: player cards (player-card.ts), most met opponents (h2h-opponents.ts),
+   win chance, record and match list (h2h-view.ts), and the notable match-ups (h2h-surprises.ts). */
 
 /* ---------- Player cards ---------- */
 
@@ -132,6 +132,59 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+
+/* ---------- Most met opponents, with one player ---------- */
+
+.rivals {
+  padding: 16px var(--pad);
+  margin-bottom: 16px;
+  animation: rise-in 0.42s var(--ease-out) both;
+}
+
+/* One line. It scrolls sideways where they do not fit (components/scroll-row.ts). */
+.rival-row {
+  display: flex;
+  gap: 8px;
+  min-height: 42px; /* As high as the buttons, which come in later. */
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.rival-row::-webkit-scrollbar {
+  display: none;
+}
+
+.rival {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rival:hover {
+  border-color: var(--accent);
+}
+
+/* The row cuts off what is outside it, so the focus ring goes inside. */
+.rival:focus-visible {
+  outline-offset: -3px;
+}
+
+.rival-score {
+  color: var(--soft);
+  font-weight: var(--strong);
 }
 
 /* ---------- Win chance, record and matches ---------- */

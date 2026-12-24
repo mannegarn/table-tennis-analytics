@@ -3,17 +3,17 @@
 import { heroTile } from "@/components/info-panel";
 import { playerStats, traitsText, whereText } from "@/components/player-facts";
 import { avatar, flag, styleBadge } from "@/components/player-ui";
-import type { PlayerEntry } from "@/data/types";
+import type { LeaderboardData, PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
 import { h2hUrl, playerUrl } from "@/lib/links";
-import { DEFAULT_MIN_MATCHES, GENDER_LABEL } from "@/stats/players";
+import { GENDER_LABEL, noRankReason } from "@/stats/players";
 
-export function playerHeader(player: PlayerEntry, trendDays: number): HTMLElement {
+export function playerHeader(player: PlayerEntry, data: LeaderboardData): HTMLElement {
   const traits = traitsText(player);
   const rank =
     player.defaultRank != null
       ? { value: `#${player.defaultRank}`, note: `${GENDER_LABEL[player.gender]}, active players` }
-      : { value: "None", note: `Inactive or under ${DEFAULT_MIN_MATCHES} matches` };
+      : { value: "None", note: noRankReason(player) };
 
   return el("section", { className: "table-hero" }, [
     el("div", { className: "pl-id" }, [
@@ -28,6 +28,6 @@ export function playerHeader(player: PlayerEntry, trendDays: number): HTMLElemen
         ]),
       ]),
     ]),
-    el("div", { className: "controls hero-tiles" }, playerStats(player, rank, trendDays).map(heroTile)),
+    el("div", { className: "controls hero-tiles" }, playerStats(player, rank, data).map(heroTile)),
   ]);
 }

@@ -3,11 +3,13 @@
 
 import "./scroll-row.css";
 
-export function fadeWhileMore(row: HTMLElement): void {
+/** Gives back a function to call after the row gets new content: that does not change its own size. */
+export function fadeWhileMore(row: HTMLElement): () => void {
   const update = (): void => {
     row.classList.toggle("has-before", row.scrollLeft > 4);
     row.classList.toggle("has-more", row.scrollLeft + row.clientWidth < row.scrollWidth - 4);
   };
   row.addEventListener("scroll", update, { passive: true });
   new ResizeObserver(update).observe(row);
+  return update;
 }

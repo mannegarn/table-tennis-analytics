@@ -15,12 +15,23 @@ export const DEFAULT_MIN_MATCHES = 5;
 export const INACTIVE_DAYS = 365;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Days from a player's last match to the latest match in the data. */
+export function daysWithoutMatch(player: Player, latestMatchDate: string | null): number {
+  if (!latestMatchDate) return 0;
+  if (!player.last_match_date) return Number.POSITIVE_INFINITY;
+  return (Date.parse(latestMatchDate) - Date.parse(player.last_match_date)) / DAY_MS;
+}
+
 /** Active = a match within INACTIVE_DAYS of the latest match in the data. */
 export function isActive(player: Player, latestMatchDate: string | null): boolean {
-  if (!latestMatchDate) return true;
-  if (!player.last_match_date) return false;
-  const cutoff = Date.parse(latestMatchDate) - INACTIVE_DAYS * DAY_MS;
-  return Date.parse(player.last_match_date) >= cutoff;
+  return daysWithoutMatch(player, latestMatchDate) <= INACTIVE_DAYS;
+}
+
+/** Why a player has no rank on the default list. */
+export function noRankReason(player: Player): string {
+  return player.matches < DEFAULT_MIN_MATCHES
+    ? `Fewer than ${DEFAULT_MIN_MATCHES} matches`
+    : `No match in ${INACTIVE_DAYS} days`;
 }
 
 function entriesForBoard(board: GenderBoard, gender: Gender): PlayerEntry[] {

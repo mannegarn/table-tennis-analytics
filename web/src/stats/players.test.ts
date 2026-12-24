@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LeaderboardData, Player } from "@/data/types";
-import { allPlayers, isActive } from "./players";
+import { allPlayers, isActive, noRankReason } from "./players";
 
 function player(player_sk: string, extra: Partial<Player> = {}): Player {
   return { player_sk, matches: 50, last_match_date: "2026-12-01", ...extra } as Player;
@@ -14,6 +14,13 @@ describe("isActive", () => {
 
   it("treats a player with no match date as inactive", () => {
     expect(isActive(player("x", { last_match_date: null }), "2026-12-01")).toBe(false);
+  });
+});
+
+describe("noRankReason", () => {
+  it("names too few matches first, then the long break", () => {
+    expect(noRankReason(player("x", { matches: 4 }))).toBe("Fewer than 5 matches");
+    expect(noRankReason(player("x", { matches: 5 }))).toBe("No match in 365 days");
   });
 });
 

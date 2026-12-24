@@ -22,7 +22,7 @@ function matchScore(entry: IndexedPlayer, query: string): number {
   return 2;
 }
 
-export const SEARCH_HINT = "Search a player, e.g. Calderano, Sun Yingsha, JPN";
+export const SEARCH_HINT = "Search by name or country";
 
 export interface PlayerSearch {
   element: HTMLElement;

@@ -1,15 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryPoint } from "@/data/types";
-import {
-  byLeague,
-  byRound,
-  byTeam,
-  highlights,
-  longestStreak,
-  opponents,
-  recordChance,
-  topOpponents,
-} from "./player-record";
+import { byLeague, byRound, byTeam, highlights, longestStreak, recordChance } from "./player-record";
 
 function point(changes: Partial<HistoryPoint>): HistoryPoint {
   return {
@@ -116,27 +107,6 @@ describe("byTeam", () => {
 
   it("is empty for a player with no team matches", () => {
     expect(byTeam([point({})])).toEqual({ own: [], team: [], unknown: 0 });
-  });
-});
-
-describe("topOpponents", () => {
-  const list = opponents([
-    ...series("often", "WLWL", 0.5),
-    ...series("easy", "WW", 0.5),
-    ...series("hard", "LLL", 0.5),
-    ...series("once", "W", 0.5),
-  ]);
-
-  it("ranks by matches, wins or losses, and skips opponents met once", () => {
-    expect(topOpponents(list, "matches", 5).map((o) => o.sk)).toEqual(["often", "hard", "easy"]);
-    // Two wins each: the one with no losses comes first.
-    expect(topOpponents(list, "wins", 5).map((o) => o.sk)).toEqual(["easy", "often"]);
-    expect(topOpponents(list, "losses", 1).map((o) => o.sk)).toEqual(["hard"]);
-  });
-
-  it("counts a match with no winner as a match only", () => {
-    const [rival] = opponents(series("d", "WD", 0.4));
-    expect(rival).toMatchObject({ matches: 2, wins: 1, losses: 0, expected: 0.4 });
   });
 });
 

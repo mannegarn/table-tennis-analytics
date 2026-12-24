@@ -12,11 +12,11 @@ import { startPage } from "@/components/page";
 import { loadHistory, loadLeaderboard } from "@/data/load";
 import type { HistoryPoint, LeaderboardData, PlayerEntry, Players } from "@/data/types";
 import { el } from "@/lib/dom";
+import { opponents } from "@/stats/opponents";
 import { allPlayers } from "@/stats/players";
 import { playerHeader } from "./header";
 import { allMatches } from "./match-table";
 import { matchups, opponentLists } from "./opponents";
-import { opponents } from "./player-record";
 import { searchPage } from "./search-page";
 import { singlesRates, teamRates } from "./win-rates";
 import "./player.css";
@@ -35,11 +35,11 @@ function details(players: Players, player: PlayerEntry, points: HistoryPoint[]):
   ].filter((part) => part !== null);
 }
 
-function showPlayer(app: HTMLElement, trendDays: number, players: Players, player: PlayerEntry): void {
+function showPlayer(app: HTMLElement, data: LeaderboardData, players: Players, player: PlayerEntry): void {
   document.title = `${player.name} · PingPongStats`;
   const { element, chart, status } = chartPanel();
   const rest = el("div");
-  app.replaceChildren(playerHeader(player, trendDays), element, rest);
+  app.replaceChildren(playerHeader(player, data), element, rest);
 
   async function loadMatches(): Promise<void> {
     status.replaceChildren(el("span", { text: "Loading matches…" }));
@@ -73,7 +73,7 @@ startPage({
     const sk = playerInAddress();
     const player = sk ? players.get(sk) : undefined;
     app.classList.toggle("player-page", player !== undefined);
-    if (player) showPlayer(app, data.trend_days, players, player);
+    if (player) showPlayer(app, data, players, player);
     else app.replaceChildren(...searchPage(entries, sk !== null));
   },
 });
