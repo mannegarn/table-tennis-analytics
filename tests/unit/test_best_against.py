@@ -1,0 +1,216 @@
+"""The lists of the web page "Best against" (app/lib/best_against.py)."""
+
+from __future__ import annotations
+
+import importlib
+import sys
+from datetime import date
+from types import ModuleType
+from typing import Any
+
+import polars as pl
+import pytest
+from app.lib import best_against
+from app.lib.best_against import biggest_gaps, qualified_players
+from app.lib.win_rates_against import (
+    OPPONENT_GROUP_SPECS,
+    build_win_rates_against_table,
+    filter_win_rates_against_rows,
+)
+
+from tt_stats.core.config import project_root
+
+RIGHT, LEFT, CHINESE, RETIRED = 1, 2, 3, 4
+
+
+def _export_module() -> ModuleType:
+    app_dir = project_root() / "app"
+    if str(app_dir) not in sys.path:
+        sys.path.insert(0, str(app_dir))
+    return importlib.import_module("export_web_data")
+
+
+def _players() -> pl.DataFrame:
+    return pl.DataFrame(
+        {
+            "player_sk": [RIGHT, LEFT, CHINESE, RETIRED],
+            "player_name": ["Rita RIGHT", "Lea LEFT", "CHEN Wei", "Olga OLD"],
+            "organization_code": ["GER", "FRA", "CHN", "SWE"],
+            "hand": ["Right", "Left", "Left", "Right"],
+            "grip": ["Shakehand"] * 4,
+            "style": ["Attacker"] * 4,
+        }
+    )
+
+
+def _tables(
+    results: list[tuple[int, int, date]],
+) -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame]:
+    """Matches, games and ratings of women's matches, as (winner, loser, day)."""
+    matches: list[dict[str, Any]] = [
+        {
+            "match_sk": number,
+            "gender_category": "women",
+            "p1_player_sk": winner,
+            "p2_player_sk": loser,
+            "winner_side": 1,
+            "games_won_p1": 3,
+            "games_won_p2": 2,
+            "round_code": "F",
+            "is_team_rubber": False,
+            "is_rating_eligible": True,
+            "has_result": True,
+            "is_default_result": False,
+            "result_type": "played",
+            "best_of": 5,
+        }
+        for number, (winner, loser, _) in enumerate(results)
+    ]
+    games = pl.DataFrame(
+        {
+            "match_sk": [match["match_sk"] for match in matches],
+            "p1_points": [12] * len(matches),
+            "p2_points": [10] * len(matches),
+            "winner_side": [1] * len(matches),
+            "is_valid_game_score": [True] * len(matches),
+        }
+    )
+    ratings = pl.DataFrame(
+        {
+            "match_sk": [match["match_sk"] for match in matches],
+            "gender_category": ["women"] * len(matches),
+            "rating_date": [day for _, _, day in results],
+            "p1_player_sk": [winner for winner, _, _ in results],
+            "p2_player_sk": [loser for _, loser, _ in results],
+            "p1_expected_win_prob": [0.75] * len(matches),
+        }
+    )
+    return pl.DataFrame(matches), games, ratings
+
+
+def _listed(rows: pl.DataFrame, kind: str) -> list[int]:
+    return rows.filter(pl.col("kind") == kind)["player_sk"].to_list()
+
+
+def test_lists_need_enough_matches_and_one_in_the_last_year(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(best_against.MINIMUMS, "left_handers", 2)
+    now, before = date(2026, 6, 1), date(2024, 6, 1)
+    matches, games, ratings = _tables(
+        [
+            (RIGHT, LEFT, now),
+            (RIGHT, LEFT, now),
+            (LEFT, RIGHT, now),
+            (LEFT, CHINESE, now),
+            (RETIRED, LEFT, before),
+            (RETIRED, LEFT, before),
+        ]
+    )
+    rows = qualified_players(matches, games, _players(), ratings)
+    # LEFT played one left-hander, and RETIRED has not played for two years.
+    assert _listed(rows, "left_handers") == [RIGHT]
+    row = rows.filter(pl.col("kind") == "left_handers").row(0, named=True)
+    assert (row["vs_matches"], row["vs_wins"], row["vs_win_pct"]) == (3, 2, 66.7)
+
+
+def test_chinese_players_are_not_listed_against_each_other(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(best_against.MINIMUMS, "chinese", 1)
+    day = date(2026, 6, 1)
+    players = _players().with_columns(
+        pl.when(pl.col("player_sk") == RIGHT)
+        .then(pl.lit("CHN"))
+        .otherwise("organization_code")
+        .alias("organization_code")
+    )
+    matches, games, ratings = _tables([(RIGHT, CHINESE, day), (LEFT, CHINESE, day)])
+    rows = qualified_players(matches, games, players, ratings)
+    assert _listed(rows, "chinese") == [LEFT]
+
+
+def test_finals_are_compared_with_the_expected_win_rate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(best_against.MINIMUMS, "finals", 2)
+    day = date(2026, 6, 1)
+    matches, games, ratings = _tables([(RIGHT, LEFT, day), (LEFT, RIGHT, day)])
+    rows = qualified_players(matches, games, _players(), ratings)
+    right = rows.filter(
+        (pl.col("kind") == "finals") & (pl.col("player_sk") == RIGHT)
+    ).row(0, named=True)
+    # The winner had a chance of 75% each time, so RIGHT had 75% and 25%.
+    assert (right["vs_win_pct"], right["baseline_win_pct"]) == (50.0, 50.0)
+
+
+def test_biggest_gaps_leave_out_players_without_enough_other_matches() -> None:
+    rows = pl.DataFrame(
+        {
+            "gender_category": ["men"] * 4,
+            "kind": ["left_handers", "left_handers", "left_handers", "chinese"],
+            "player_sk": [1, 2, 3, 4],
+            "vs_matches": [30, 30, 30, 30],
+            "baseline_matches": [30, 29, 100, 100],
+            "diff_pp": [5.0, 40.0, 12.0, 50.0],
+        }
+    )
+    assert biggest_gaps(rows)["player_sk"].to_list() == [3, 1]
+
+
+@pytest.fixture(scope="module")
+def snapshot() -> dict[str, pl.DataFrame]:
+    data = project_root() / "app" / "data"
+    names = {
+        "ratings": "fct_glicko_match_ratings",
+        "players": "dim_players",
+        "matches": "fct_senior_singles_matches",
+        "games": "fct_senior_singles_games",
+    }
+    return {
+        key: pl.read_parquet(data / f"{name}.parquet") for key, name in names.items()
+    }
+
+
+def test_the_web_lists_show_the_same_numbers_as_streamlit(
+    snapshot: dict[str, pl.DataFrame],
+) -> None:
+    """Same win rates, and in the same order, as the table on the Streamlit page."""
+    best = _export_module().build_best(**snapshot, listed=[])
+    for spec in OPPONENT_GROUP_SPECS:
+        listed = best["lists"][spec.key]
+        for gender in ("men", "women"):
+            table = filter_win_rates_against_rows(
+                build_win_rates_against_table(
+                    snapshot["matches"],
+                    snapshot["players"],
+                    gender=gender,
+                    opponent_group=spec.key,
+                ),
+                min_matches=listed["minimum"],
+                exclude_same_group=spec.key == "chinese",
+            )
+            rows = listed[gender]["rows"]
+            shown = table.filter(
+                pl.col("player_sk").is_in([int(row["player"]) for row in rows])
+            )
+            assert rows == [
+                {
+                    "player": str(row["player_sk"]),
+                    "played": row["vs_matches"],
+                    "won": row["vs_wins"],
+                    "rate": row["vs_win_pct"],
+                    "other_rate": row["baseline_win_pct"],
+                }
+                for row in shown.iter_rows(named=True)
+            ]
+
+
+def test_every_list_has_ten_players_in_the_snapshot(
+    snapshot: dict[str, pl.DataFrame],
+) -> None:
+    """If this fails after a data refresh, look at the minimums again."""
+    best = _export_module().build_best(**snapshot, listed=[])
+    for kind, listed in best["lists"].items():
+        for gender in ("men", "women"):
+            assert len(listed[gender]["rows"]) == best_against.TOP_PLAYERS, kind

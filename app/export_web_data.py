@@ -20,6 +20,9 @@ web/public/data/:
 - records.json: the records of the whole data set: number ones, unlikely titles,
   biggest upsets and longest winning streaks (app/lib/records.py).
 - guess.json: the matches of the game "Guess the winner" (app/lib/guess.py).
+- best.json: the best win rates against left-handers, penholders, choppers and
+  Chinese players, and in finals, deciding sets and at deuce
+  (app/lib/best_against.py).
 
 Run it with ``make web-data``.
 """
@@ -35,6 +38,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import polars as pl
+from lib.best_against import MINIMUMS, TOP_PLAYERS, biggest_gaps, qualified_players
 from lib.clutch import clutch_expected, clutch_records
 from lib.glicko import build_glicko_leaderboard, build_player_rating_history
 from lib.guess import guess_matches
@@ -48,6 +52,7 @@ from lib.recent import (
     upsets,
 )
 from lib.records import (
+    ACTIVE_DAYS,
     NUMBER_ONE_SINCE,
     TOP_UPSETS,
     highest_ratings,
@@ -786,6 +791,61 @@ def build_guess(
     }
 
 
+def build_best(
+    ratings: pl.DataFrame,
+    players: pl.DataFrame,
+    matches: pl.DataFrame,
+    games: pl.DataFrame,
+    listed: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Build the best.json payload. ``listed`` are the leaderboard rows.
+
+    Many players are on more than one list, so names and photos are in a list of
+    their own.
+    """
+    person = _person_lookup(players, listed)
+    qualified = qualified_players(matches, games, players, ratings)
+    gaps = biggest_gaps(qualified)
+    shown: set[int] = set()
+
+    def rows(found: pl.DataFrame) -> list[dict[str, Any]]:
+        shown.update(found["player_sk"].to_list())
+        return [
+            {
+                "player": str(row["player_sk"]),
+                "played": row["vs_matches"],
+                "won": row["vs_wins"],
+                "rate": row["vs_win_pct"],
+                "other_rate": row["baseline_win_pct"],
+            }
+            for row in found.iter_rows(named=True)
+        ]
+
+    lists: dict[str, Any] = {}
+    for kind, minimum in MINIMUMS.items():
+        lists[kind] = {"minimum": minimum}
+        for gender in GENDERS:
+            own = qualified.filter(
+                (pl.col("kind") == kind) & (pl.col("gender_category") == gender)
+            )
+            lists[kind][gender] = {
+                "qualified": own.height,
+                "rows": rows(own.head(TOP_PLAYERS)),
+            }
+    gap_rows = {
+        gender: rows(gaps.filter(pl.col("gender_category") == gender))
+        for gender in GENDERS
+    }
+    first = ratings["rating_date"].min()
+    return {
+        "from": _iso(first) if isinstance(first, date) else None,
+        "active_days": ACTIVE_DAYS,
+        "players": {str(sk): person(sk) for sk in sorted(shown)},
+        "lists": lists,
+        "left_hander_gaps": gap_rows,
+    }
+
+
 def write_histories(
     histories: dict[str, list[dict[str, Any]]],
     clutch: dict[str, dict[str, dict[str, Any]]] | None = None,
@@ -931,6 +991,19 @@ def main() -> None:
         guess_path.relative_to(APP_DIR.parent),
         len(guess["matches"]),
         guess_path.stat().st_size / 1024,
+    )
+
+    best = build_best(ratings, players, matches, games, listed)
+    best_path = OUTPUT_DIR / "best.json"
+    best_path.write_text(
+        json.dumps(best, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    logger.info(
+        "Wrote %s (%d players, %.0f KB)",
+        best_path.relative_to(APP_DIR.parent),
+        len(best["players"]),
+        best_path.stat().st_size / 1024,
     )
 
 
