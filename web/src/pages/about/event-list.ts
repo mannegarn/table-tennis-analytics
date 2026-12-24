@@ -6,6 +6,7 @@ import { columnHeading, orderButton, scrollBox } from "@/components/scroll-table
 import type { AboutData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDates, formatWhole } from "@/lib/format";
+import { savedPlace } from "@/lib/place";
 import {
   filterList,
   type LeagueCoverage,
@@ -124,6 +125,9 @@ export function eventListSection(data: AboutData, rows: LeagueCoverage[], list: 
     body,
   ]);
   const box = scrollBox(table, "Events and league seasons");
+  // 288 rows far down the page: laid out when they come near. Not on the way back to a place
+  // in this list, because lib/place.ts can only scroll rows that are there.
+  if (!savedPlace()?.box) box.classList.add("later");
   const panel = el("div", { className: "panel covered-table event-table" }, [box]);
   const order = orderButton(view.firstToLast, (firstToLast) => {
     view.firstToLast = firstToLast;

@@ -48,6 +48,12 @@ interface Page {
   surpriseList: SurprisePanel | null;
 }
 
+/** IDs of the players in the address, the first one first. */
+function playersInAddress(): string[] {
+  const params = new URLSearchParams(location.search);
+  return [params.get("player"), params.get("compare")].filter((sk) => sk !== null);
+}
+
 function updateUrl(selected: PlayerEntry[]): void {
   const [first, second] = selected;
   const url = first ? h2hUrl(first.player_sk, second?.player_sk) : location.pathname;
@@ -87,11 +93,13 @@ async function setSelection(page: Page, selected: PlayerEntry[]): Promise<void> 
   page.search.setHint(searchHint(page.selected));
   // On a phone the intro makes room for the answer (h2h.css).
   page.main.classList.toggle("has-pair", page.selected.length === MAX_PLAYERS);
-  // Filled again below, once both histories are in.
-  page.versus.replaceChildren();
+  const [a, b] = page.selected;
+  page.surpriseList?.showPair(a?.player_sk ?? null, b?.player_sk ?? null, a?.gender ?? null);
+  // The win chance needs only the two ratings. The record and the matches come below, with the histories.
+  const key = a && b ? pairKey(a.player_sk, b.player_sk) : "";
+  const versus = a && b ? versusPanel(a, b, page.surprises.get(key), page.dominant.get(key)) : null;
+  page.versus.replaceChildren(...(versus ? [versus.element] : []));
   page.matches.replaceChildren();
-  const [first, second] = page.selected;
-  page.surpriseList?.showPair(first?.player_sk ?? null, second?.player_sk ?? null, first?.gender ?? null);
 
   // A newer selection may finish first; only the latest one draws.
   // Counted before the early return, so clearing also cancels older loads.
@@ -109,19 +117,21 @@ async function setSelection(page: Page, selected: PlayerEntry[]): Promise<void> 
   status.replaceChildren(el("span", { text: "Loading rating history…" }));
   chartBox.classList.add("is-loading");
   try {
-    const [files] = await Promise.all([Promise.all(page.selected.map((p) => loadHistory(p.player_sk))), chart.load()]);
+    const chartReady = chart.load();
+    chartReady.catch(() => undefined); // Handled below, once the matches are in.
+    const files = await Promise.all(page.selected.map((p) => loadHistory(p.player_sk)));
     if (requestId !== page.requestId) return;
-    chart.show(page.selected.map((player, i) => ({ player, points: files[i]?.points ?? [] })));
-    status.replaceChildren();
-
-    const [a, b] = page.selected;
+    // The record does not wait for the chart code, which is the largest download.
     if (a && b) {
       // A's file holds every match A played, so it has all matches against B.
       const record = headToHead(files[0]?.points ?? [], b.player_sk);
-      const key = pairKey(a.player_sk, b.player_sk);
-      page.versus.replaceChildren(versusPanel(a, b, record, page.surprises.get(key), page.dominant.get(key)));
+      versus?.showRecord(record);
       if (record.matches.length > 0) page.matches.replaceChildren(matchesPanel(a, b, record));
     }
+    await chartReady;
+    if (requestId !== page.requestId) return;
+    chart.show(page.selected.map((player, i) => ({ player, points: files[i]?.points ?? [] })));
+    status.replaceChildren();
   } catch (error) {
     if (requestId !== page.requestId) return;
     chart.clear();
@@ -174,10 +184,15 @@ function surpriseSection(page: Page, surprises: SurprisesData | string): HTMLEle
 
 async function load(): Promise<PageData> {
   // The largest download. Started now, it arrives together with the data.
-  if (new URLSearchParams(location.search).has("player")) preloadChart();
+  if (playersInAddress().length > 0) preloadChart();
   // Load leaderboard first so surprises.json and history/<sk>.json share
   // the same ?v=<exported_at_utc> cache key.
   const leaderboard = await loadLeaderboard();
+  // Start on the histories now, not after surprises.json. setSelection() asks again and gets the same ones.
+  const wanted = playersInAddress();
+  for (const { player_sk } of [...leaderboard.men.players, ...leaderboard.women.players]) {
+    if (wanted.includes(player_sk)) loadHistory(player_sk).catch(() => undefined);
+  }
   return { leaderboard, surprises: await loadSurprises().catch(errorText) };
 }
 
@@ -224,10 +239,9 @@ function show(app: HTMLElement, { leaderboard, surprises }: PageData): void {
   );
 
   // Players from the address, e.g. a link from the ratings page.
-  const params = new URLSearchParams(location.search);
-  const fromUrl = [params.get("player"), params.get("compare")]
-    .map((sk) => (sk ? page.players.get(sk) : undefined))
-    .filter((p): p is PlayerEntry => p !== undefined);
+  const fromUrl = playersInAddress()
+    .map((sk) => page.players.get(sk))
+    .filter((p) => p !== undefined);
   void setSelection(page, fromUrl);
 }
 

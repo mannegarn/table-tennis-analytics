@@ -30,6 +30,14 @@ function inside(lon: number, lat: number, shape: readonly LonLat[]): boolean {
   return hit;
 }
 
+/** Is the point near this shape at all? Much quicker than inside(), and true for few shapes. */
+function boxTest(shape: readonly LonLat[]): (lon: number, lat: number) => boolean {
+  const lons = shape.map(([lon]) => lon);
+  const lats = shape.map(([, lat]) => lat);
+  const [west, east, south, north] = [Math.min(...lons), Math.max(...lons), Math.min(...lats), Math.max(...lats)];
+  return (lon, lat) => lon >= west && lon <= east && lat >= south && lat <= north;
+}
+
 type Vec = readonly [number, number, number];
 
 function toVec(lat: number, lon: number): Vec {
@@ -39,12 +47,14 @@ function toVec(lat: number, lon: number): Vec {
 
 /** Dots spread evenly over the sphere (a Fibonacci spiral), land only. */
 function landDots(): Vec[] {
+  const land = LAND.map((shape) => ({ shape, near: boxTest(shape) }));
   const golden = 180 * (3 - Math.sqrt(5));
   const dots: Vec[] = [];
   for (let i = 0; i < DOTS; i++) {
     const lat = Math.asin(1 - (2 * (i + 0.5)) / DOTS) / RADIANS;
     const lon = ((i * golden) % 360) - 180;
-    if (LAND.some((shape) => inside(lon, lat, shape)) && !inside(lon, lat, CASPIAN)) dots.push(toVec(lat, lon));
+    if (land.some(({ shape, near }) => near(lon, lat) && inside(lon, lat, shape)) && !inside(lon, lat, CASPIAN))
+      dots.push(toVec(lat, lon));
   }
   return dots;
 }

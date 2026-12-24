@@ -25,7 +25,6 @@ from __future__ import annotations
 import json
 import logging
 import re
-import shutil
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
@@ -47,7 +46,6 @@ logger = logging.getLogger(__name__)
 
 APP_DIR = Path(__file__).resolve().parent
 DATA_DIR = APP_DIR / "data"
-PLACEHOLDERS_DIR = APP_DIR / "assets" / "placeholders"
 OUTPUT_DIR = APP_DIR.parent / "web" / "public" / "data"
 
 # Export every rated player (1+ matches) so the web page's Matches played
@@ -669,14 +667,6 @@ def main() -> None:
         recent["to"],
         len(recent["titles"]),
         recent_path.stat().st_size / 1024,
-    )
-
-    placeholder_dir = OUTPUT_DIR / "placeholders"
-    placeholder_dir.mkdir(exist_ok=True)
-    for image in PLACEHOLDERS_DIR.glob("*.png"):
-        shutil.copy2(image, placeholder_dir / image.name)
-    logger.info(
-        "Copied placeholder photos to %s", placeholder_dir.relative_to(APP_DIR.parent)
     )
 
 

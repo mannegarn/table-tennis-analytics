@@ -253,6 +253,10 @@
   color: var(--muted);
 }
 
+.record-waiting {
+  visibility: hidden;
+}
+
 .record-none {
   margin: 0;
   color: var(--soft);

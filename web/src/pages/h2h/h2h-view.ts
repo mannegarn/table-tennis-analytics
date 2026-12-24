@@ -12,6 +12,8 @@ import { chanceText, type DominantEntry, type SurpriseEntry } from "@/stats/surp
 import type { H2HMatch, H2HRecord } from "./h2h-record";
 import { SHOWN } from "./h2h-surprises";
 
+const EXPECTED_FROM = "from the win chances before each match.";
+
 function chanceBar(a: PlayerEntry, b: PlayerEntry): HTMLElement {
   const chanceA = winChance(a.rating, a.rd, b.rating, b.rd);
   const chanceB = 1 - chanceA;
@@ -68,14 +70,28 @@ function dominantNote(dominant: DominantEntry): HTMLElement {
   });
 }
 
-function recordBlock(
-  a: PlayerEntry,
-  b: PlayerEntry,
-  record: H2HRecord,
-  surprise: SurpriseEntry | undefined,
-  dominant: DominantEntry | undefined,
-): HTMLElement {
-  const label = el("h2", { className: "versus-label", text: "Record against each other" });
+/** Only for a pair that you can also find on the list below. "Number 252 of 282" says nothing. */
+function listNotes(surprise: SurpriseEntry | undefined, dominant: DominantEntry | undefined): HTMLElement[] {
+  return [
+    ...(surprise && surprise.row.rank <= SHOWN ? [surpriseNote(surprise)] : []),
+    ...(dominant && dominant.row.rank <= SHOWN ? [dominantNote(dominant)] : []),
+  ];
+}
+
+const recordTitle = (): HTMLElement => el("h2", { className: "versus-label", text: "Record against each other" });
+
+/** The record while the matches are on their way: unseen, but as high as most records. */
+function emptyRecord(notes: HTMLElement[]): HTMLElement {
+  const unseen = el("div", { className: "record-waiting", attrs: { "aria-hidden": "true" } }, [
+    el("div", { className: "record-score" }, [el("span", { className: "record-wins num", text: "0" })]),
+    el("p", { className: "versus-note", text: `Expected ${formatExpected(1, 1)}, ${EXPECTED_FROM}` }),
+    ...notes,
+  ]);
+  return el("section", { className: "record" }, [recordTitle(), unseen]);
+}
+
+function recordBlock(a: PlayerEntry, b: PlayerEntry, record: H2HRecord, listed: HTMLElement[]): HTMLElement {
+  const label = recordTitle();
   if (record.matches.length === 0) {
     return el("section", { className: "record" }, [
       label,
@@ -85,9 +101,7 @@ function recordBlock(
 
   const notes: string[] = [];
   if (record.expectedA !== null && record.expectedB !== null) {
-    notes.push(
-      `Expected ${formatExpected(record.expectedA, record.expectedB)}, ` + "from the win chances before each match.",
-    );
+    notes.push(`Expected ${formatExpected(record.expectedA, record.expectedB)}, ${EXPECTED_FROM}`);
   }
   if (record.draws > 0) {
     notes.push(
@@ -111,21 +125,28 @@ function recordBlock(
       ],
     ),
     notes.length > 0 ? el("p", { className: "versus-note", text: notes.join(" ") }) : null,
-    // Only for a pair that you can also find on the list below. "Number 252 of 282" says nothing.
-    surprise && surprise.row.rank <= SHOWN ? surpriseNote(surprise) : null,
-    dominant && dominant.row.rank <= SHOWN ? dominantNote(dominant) : null,
+    ...listed,
   ]);
 }
 
-/** Win chance and record side by side (stacked on a phone). */
+export interface VersusPanel {
+  element: HTMLElement;
+  /** Fill in the record, once the matches are here. */
+  showRecord: (record: H2HRecord) => void;
+}
+
+/** Win chance and record side by side (stacked on a phone). The win chance shows at once. */
 export function versusPanel(
   a: PlayerEntry,
   b: PlayerEntry,
-  record: H2HRecord,
   surprise?: SurpriseEntry,
   dominant?: DominantEntry,
-): HTMLElement {
-  return el("div", { className: "versus panel" }, [chanceBar(a, b), recordBlock(a, b, record, surprise, dominant)]);
+): VersusPanel {
+  const waiting = emptyRecord(listNotes(surprise, dominant));
+  return {
+    element: el("div", { className: "versus panel" }, [chanceBar(a, b), waiting]),
+    showRecord: (record) => waiting.replaceWith(recordBlock(a, b, record, listNotes(surprise, dominant))),
+  };
 }
 
 function matchRow(a: PlayerEntry, b: PlayerEntry, match: H2HMatch): HTMLElement {

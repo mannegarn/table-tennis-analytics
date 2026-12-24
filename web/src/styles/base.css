@@ -118,6 +118,11 @@ main {
   margin: 0 auto;
 }
 
+/* While it loads, the footer waits below the screen. It used to show for a moment and jump away. */
+main:has(> .loading) {
+  min-height: 100vh;
+}
+
 @media (max-width: 520px) {
   main {
     padding-top: 16px;

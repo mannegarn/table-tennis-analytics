@@ -1,6 +1,5 @@
 // How a player looks on every page: photo, flag, playing style and link to their page.
 
-import { dataUrl } from "@/data/load";
 import type { Gender, Player } from "@/data/types";
 import { el, svgIcon } from "@/lib/dom";
 import { lazyImage } from "@/lib/lazy";
@@ -21,7 +20,7 @@ function supportsCorsImage(url: string): boolean {
 
 /** Placeholder photo for a player with no photo, matching the theme. */
 function placeholderUrl(gender: Gender, theme: Theme = currentTheme()): string {
-  return dataUrl(`placeholders/${gender}_${theme}.png`);
+  return `${import.meta.env.BASE_URL}placeholders/${gender}_${theme}.webp`;
 }
 
 /**

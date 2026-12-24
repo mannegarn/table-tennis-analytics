@@ -782,3 +782,10 @@
     padding: 10px 16px;
   }
 }
+
+/* The browser skips the rows until they are near the screen. The height is that of a full
+   .scroll-box (components/scroll-table.css), so nothing moves when they arrive. */
+.event-table .scroll-box.later {
+  content-visibility: auto;
+  contain-intrinsic-size: auto min(640px, 68vh);
+}
