@@ -1,3 +1,4 @@
+import type { RecentData } from "@/data/types";
 import { expect, first, test } from "./site";
 
 test("About: a search is kept in the address and after a reload", async ({ page }) => {
@@ -38,6 +39,43 @@ test("Records: a winning streak is the same on the page of the player", async ({
   const wins = await streak.locator("strong").textContent();
   await streak.click();
   await expect(page.locator(".streak-line b")).toHaveText(`${Number.parseInt(wins ?? "", 10)} matches`);
+});
+
+test("Last 30 days: the titles stay in line, also with gaps and long names", async ({ page }) => {
+  await page.route("**/data/recent.json", async (route) => {
+    const response = await route.fetch();
+    const data: RecentData = await response.json();
+    const title = data.titles.find((t) => t.men && t.women);
+    if (!title?.men) throw new Error("No event with both titles in recent.json");
+    const { winner } = title.men;
+    data.titles = [
+      title,
+      { ...title, iso: null, event: "A very long name of an event that needs more than one line on every screen" },
+      { ...title, men: null },
+      { ...title, women: null },
+      { ...title, men: { ...title.men, winner: { ...winner, photo_url: null, flag_url: null } } },
+      { ...title, men: { ...title.men, winner: { ...winner, name: "Alexandre-Konstantinos VAN DER PAPADOPOULOS" } } },
+    ];
+    await route.fulfill({ json: data });
+  });
+  await page.goto("recent");
+  await expect(page.locator(".title-list li")).toHaveCount(6);
+  /** The different left edges of all parts that match, in whole pixels. */
+  const edges = (selector: string): Promise<number[]> =>
+    page
+      .locator(`.title-list ${selector}`)
+      .evaluateAll((parts) => [...new Set(parts.map((part) => Math.round(part.getBoundingClientRect().x)))]);
+  for (const part of ["b", ".is-men .avatar", ".is-men .flag-name > span", ".is-women .avatar", ".is-women small"]) {
+    expect(await edges(part), part).toHaveLength(1);
+  }
+  // The name of the event and of both winners start at the same height, or each has its own line.
+  const wide = (page.viewportSize()?.width ?? 0) >= 1020;
+  const tops = await page
+    .locator(".title-list li")
+    .first()
+    .locator("b, .flag-name > span")
+    .evaluateAll((parts) => new Set(parts.map((part) => Math.round(part.getBoundingClientRect().y))).size);
+  expect(tops).toBe(wide ? 1 : 3);
 });
 
 test("Last 30 days: an upset opens the two players side by side", async ({ page }) => {

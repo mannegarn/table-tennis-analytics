@@ -9,80 +9,130 @@
 
 /* ---------- Titles: event, men's winner, women's winner ---------- */
 
-.title-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
+/* The headings and every row share these columns. */
+.title-headings,
 .title-list li {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px 28px;
-  padding: 14px 0;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 20px;
 }
 
-.title-list li + li {
-  border-top: 1px solid var(--row-line);
-}
-
+/* The event has the same parts as a winner: a picture 44px wide, a name, a small line. */
 .title-event {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  gap: 0 14px;
+  grid-template-columns: 44px minmax(0, 1fr);
+  column-gap: 14px;
   align-content: start;
+  padding: 9px 0;
 }
 
 .title-event .flag {
-  width: 28px;
-  height: 21px;
-  margin-top: 3px;
+  grid-row: 1 / 3;
+  justify-self: center;
+  width: 36px;
+  height: 27px;
+  margin-top: 8px; /* The middle of the photo beside it. */
+}
+
+.title-event b,
+.title-event small {
+  grid-column: 2;
 }
 
 .title-event b {
   font-weight: var(--strong);
 }
 
-.title-event small {
-  grid-column: 2;
-}
-
 .title-event small,
-.title-winner small,
 .title-gender {
   color: var(--muted);
   font-size: 13px;
 }
 
-.title-winner {
-  display: grid;
-  align-content: start;
-  justify-items: start;
+/* At the top, not in the middle: a line that wraps moves nothing beside it. */
+.title-list .fact-row,
+.title-list .flag-name {
+  align-items: start;
 }
 
-.title-winner a {
-  max-width: 100%;
-  color: var(--ink);
-  font-weight: var(--strong);
-  text-decoration: none;
+.title-list .flag-name .flag {
+  margin-top: 5px;
 }
 
-.title-winner a:hover {
-  text-decoration: underline;
+.title-list .is-men {
+  grid-column: 2;
 }
 
-@media (max-width: 860px) {
+.title-list .is-women {
+  grid-column: 3;
+}
+
+.title-none {
+  padding: 9px 0 9px 58px;
+  color: var(--muted);
+}
+
+/* Wide: the headings say it. Still read out by a screen reader. */
+@media (width >= 1020px) {
+  .title-gender {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* The event above its two winners. */
+@media (width < 1020px) {
+  .title-headings,
+  .title-none {
+    display: none;
+  }
+
   .title-list li {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: 6px 0;
   }
 
   .title-event {
     grid-column: 1 / -1;
   }
+
+  .title-list .is-men {
+    grid-column: 1;
+  }
+
+  .title-list .is-women {
+    grid-column: 2;
+  }
+
+  /* At the end of the name's line. The line below it can use the whole width. */
+  .title-list .fact-who {
+    grid-area: 1 / 2 / 2 / -1;
+  }
+
+  .title-list .fact-who .flag-name {
+    max-width: calc(100% - 50px);
+  }
+
+  .title-list .is-men .flag-name {
+    max-width: calc(100% - 34px); /* "Men" is a shorter word. */
+  }
+
+  .title-gender {
+    grid-area: 1 / 3;
+    line-height: 24px;
+  }
 }
 
-@media (max-width: 520px) {
+/* Too narrow for two names beside each other. */
+@media (width < 760px) {
   .title-list li {
-    gap: 8px 16px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .title-list .is-women {
+    grid-column: 1;
   }
 }

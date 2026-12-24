@@ -4,12 +4,12 @@
 
 import { beat, factRow, genderLists, upsetRow } from "@/components/fact-rows";
 import { infoHint, infoPanel } from "@/components/info-panel";
-import { countryFlag, nameWithFlag } from "@/components/player-ui";
+import { countryFlag } from "@/components/player-ui";
 import type { Gender, RecentData, RecentRise, RecentTitle } from "@/data/types";
 import { el } from "@/lib/dom";
 import { capitalise, formatChance, formatDates, formatLongDates, formatWhole } from "@/lib/format";
 import { playerUrl } from "@/lib/links";
-import { GENDER_LABEL } from "@/stats/players";
+import { GENDER_LABEL, GENDERS } from "@/stats/players";
 
 /** From the two rounded ratings shown beside it, so the sum always adds up. */
 export const rise = (r: Pick<RecentRise, "before" | "after">): string =>
@@ -33,40 +33,41 @@ function hero(data: RecentData): HTMLElement {
   ]);
 }
 
+/** One title: the event, then the men's and the women's winner. */
+function titleRow(title: RecentTitle): HTMLElement {
+  const winner = (gender: Gender): HTMLElement => {
+    const final = title[gender];
+    // Not every event has a final for both.
+    if (!final) return el("span", { className: `title-none is-${gender}`, text: "–" });
+    const { winner: player, loser, score } = final;
+    const note = score ? capitalise(beat(loser.name, score)) : `${loser.name} could not play or finish the final`;
+    const row = factRow({ player, gender, notes: [note] }, playerUrl(player.player_sk), `is-${gender}`);
+    row.append(el("span", { className: "title-gender", text: GENDER_LABEL[gender] }));
+    return row;
+  };
+  return el("li", {}, [
+    el("div", { className: "title-event" }, [
+      title.iso ? countryFlag(title.iso, 36) : null,
+      el("b", { text: title.event }),
+      el("small", { text: formatDates(title.start, title.end) }),
+    ]),
+    ...GENDERS.map(winner),
+  ]);
+}
+
 function titles(data: RecentData): HTMLElement {
-  const winner = (gender: Gender, title: RecentTitle["men"]): HTMLElement =>
-    el("div", { className: "title-winner" }, [
-      el("span", { className: "title-gender", text: GENDER_LABEL[gender] }),
-      title
-        ? el("a", { attrs: { href: playerUrl(title.winner.player_sk) } }, [
-            nameWithFlag(title.winner.name, title.winner),
-          ])
-        : el("span", { text: "–" }),
-      title
-        ? el("small", {
-            text: title.score
-              ? capitalise(beat(title.loser.name, title.score))
-              : `${title.loser.name} could not play or finish the final`,
-          })
-        : null,
-    ]);
-  const row = (t: RecentTitle): HTMLElement =>
-    el("li", {}, [
-      el("div", { className: "title-event" }, [
-        t.iso ? countryFlag(t.iso, 28) : el("span"),
-        el("b", { text: t.event }),
-        el("small", { text: formatDates(t.start, t.end) }),
-      ]),
-      winner("men", t.men),
-      winner("women", t.women),
-    ]);
+  if (data.titles.length === 0) {
+    return infoPanel("Singles titles", [infoHint("No singles event finished in this period.")], { id: "titles" });
+  }
+  // Only on a wide screen, and each winner says it too, so a screen reader can skip it.
+  const headings = el(
+    "div",
+    { className: "title-headings", attrs: { "aria-hidden": "true" } },
+    ["Event", ...GENDERS.map((gender) => GENDER_LABEL[gender])].map((text) => el("h3", { text })),
+  );
   return infoPanel(
     "Singles titles",
-    [
-      data.titles.length > 0
-        ? el("ul", { className: "title-list" }, data.titles.map(row))
-        : infoHint("No singles event finished in this period."),
-    ],
+    [headings, el("ul", { className: "link-list title-list" }, data.titles.map(titleRow))],
     { id: "titles" },
   );
 }

@@ -18,7 +18,7 @@ interface Fact {
   player: RecentUpset["winner"];
   gender: Gender;
   /** The number on the right. */
-  value: string;
+  value?: string;
   /** Under the name. */
   line?: string;
   /** Small and grey, below that. */
@@ -26,7 +26,7 @@ interface Fact {
 }
 
 /** Photo, name with the lines under it, and the number: the inside of one line. */
-export function factParts({ player, gender, value, line, notes }: Fact): HTMLElement[] {
+export function factParts({ player, gender, value, line, notes }: Fact): (HTMLElement | null)[] {
   return [
     avatar(player, gender, 44),
     el("span", { className: "fact-who" }, [
@@ -34,7 +34,7 @@ export function factParts({ player, gender, value, line, notes }: Fact): HTMLEle
       line ? el("span", { className: "fact-line", text: line }) : null,
       ...notes.map((text) => el("small", { text })),
     ]),
-    el("strong", { className: "num", text: value }),
+    value ? el("strong", { className: "num", text: value }) : null,
   ];
 }
 

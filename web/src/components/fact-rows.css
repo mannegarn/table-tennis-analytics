@@ -20,6 +20,11 @@
   font-weight: var(--strong);
 }
 
+/* Without a flag, or when it does not load, the name stays in line with the others. */
+.fact-who .flag-name:not(:has(.flag:not([hidden]))) {
+  padding-left: 28px;
+}
+
 .fact-who small {
   color: var(--muted);
   font-size: 13px;
