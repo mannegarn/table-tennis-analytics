@@ -27,6 +27,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_tleague",
     "ingest_ettu",
     "ingest_pl_superliga",
+    "ingest_mltt",
     "corrections",
     "staging_corrections",
     "staging_wtt",
@@ -36,12 +37,14 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "staging_tleague",
     "staging_ettu",
     "staging_pl_superliga",
+    "staging_mltt",
     "intermediate_wtt",
     "intermediate_ttbl",
     "intermediate_ttbl_damen",
     "intermediate_tleague",
     "intermediate_ettu",
     "intermediate_pl_superliga",
+    "intermediate_mltt",
     "intermediate",
     "marts_wtt",
     "marts_ittf",
@@ -50,6 +53,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "marts_tleague",
     "marts_ettu",
     "marts_pl_superliga",
+    "marts_mltt",
     "marts",
     "analytics",
     "seeds",
@@ -635,6 +639,51 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    mltt_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (SELECT COUNT(*) FROM ingest_mltt.season_targets)
+                AS seasons_discovered,
+            (SELECT MIN(season) FROM ingest_mltt.season_targets) AS min_season,
+            (SELECT MAX(season) FROM ingest_mltt.season_targets) AS max_season,
+            (SELECT COUNT(*) FROM ingest_mltt.schedule_targets)
+                AS schedules_discovered,
+            (SELECT COUNT(*) FROM ingest_mltt.schedule_matches_raw)
+                AS schedules_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_mltt.schedule_matches_raw
+            ) AS scheduled_ties,
+            (SELECT COUNT(*) FROM ingest_mltt.schedules_pending)
+                AS schedules_pending,
+            (SELECT COUNT(*) FROM ingest_mltt.matches_raw)
+                AS matches_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_mltt.matches_raw
+            ) AS raw_rubber_records,
+            (SELECT COUNT(*) FROM ingest_mltt.matches_pending)
+                AS matches_pending
+        ;
+        """,
+    )
+
+    mltt_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_mltt.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
     marts_summary: dict[str, Any] = {}
     if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
         marts_summary = _fetch_one(
@@ -676,6 +725,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'pl_superliga'
                 ) AS pl_superliga_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'mltt'
+                ) AS mltt_singles_matches,
                 (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
                     AS senior_singles_games
             ;
@@ -1210,6 +1264,53 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    # Major League Table Tennis (MLTT) Ingestion Coverage
+    mltt_seasons_discovered = int(mltt_stats.get("seasons_discovered", 0))
+    mltt_schedules_discovered = int(mltt_stats.get("schedules_discovered", 0))
+    mltt_schedules_fetched = int(mltt_stats.get("schedules_fetched", 0))
+    mltt_scheduled_ties = int(mltt_stats.get("scheduled_ties", 0))
+    mltt_matches_fetched = int(mltt_stats.get("matches_fetched", 0))
+    mltt_raw_rubbers = int(mltt_stats.get("raw_rubber_records", 0))
+    mltt_min_season = mltt_stats.get("min_season")
+    mltt_max_season = mltt_stats.get("max_season")
+    mltt_season_span = (
+        f"{mltt_min_season} to {mltt_max_season}"
+        if mltt_min_season and mltt_max_season
+        else "none"
+    )
+    mltt_rows = [
+        [
+            "In-scope seasons discovered",
+            _fmt_int(mltt_seasons_discovered),
+            f"seasons: {mltt_season_span}",
+        ],
+        [
+            "Weekend schedules fetched",
+            f"{_fmt_int(mltt_schedules_fetched)} / "
+            f"{_fmt_int(mltt_schedules_discovered)}",
+            f"{_fmt_int(mltt_scheduled_ties)} scheduled ties, "
+            f"{_fmt_int(mltt_stats.get('schedules_pending'))} pending",
+        ],
+        [
+            "Team tie box scores fetched",
+            _fmt_int(mltt_matches_fetched),
+            f"{_fmt_int(mltt_raw_rubbers)} raw rubbers, "
+            f"{_fmt_int(mltt_stats.get('matches_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## Major League Table Tennis Ingestion Coverage (`ingest_mltt`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    mltt_rows,
+                ),
+            ]
+        )
+    )
+
     # Ingestion runs
     if ingest_runs:
         sections.append(
@@ -1298,6 +1399,20 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if mltt_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## MLTT Ingestion Run History (`ingest_mltt.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(mltt_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if marts_summary or glicko_meta:
         analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
         if marts_summary:
@@ -1320,7 +1435,9 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"ETTU: "
                     f"{_fmt_int(marts_summary.get('ettu_singles_matches'))}, "
                     f"PL Superliga: "
-                    f"{_fmt_int(marts_summary.get('pl_superliga_singles_matches'))})",
+                    f"{_fmt_int(marts_summary.get('pl_superliga_singles_matches'))}, "
+                    f"MLTT: "
+                    f"{_fmt_int(marts_summary.get('mltt_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "
                     f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
                 ]

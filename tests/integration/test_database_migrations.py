@@ -84,6 +84,7 @@ def test_migrations_create_the_raw_table(
         WHERE schema_name IN (
             'ingest_ettu',
             'ingest_ittf',
+            'ingest_mltt',
             'ingest_pl_superliga',
             'ingest_tleague',
             'ingest_ttbl',
@@ -137,10 +138,12 @@ def test_migrations_create_the_raw_table(
         "034_ingest_ettu",
         "035_fuzzystrmatch_extension",
         "036_ingest_pl_superliga",
+        "037_ingest_mltt",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_ettu",
         "ingest_ittf",
+        "ingest_mltt",
         "ingest_pl_superliga",
         "ingest_tleague",
         "ingest_ttbl",
@@ -1194,6 +1197,188 @@ def test_migrations_create_the_pl_superliga_tables(
     }
     assert set(
         _columns(db_connection, "ingest_run_cooldowns", schema="ingest_pl_superliga")
+    ) == {
+        "endpoint",
+        "entity_key",
+        "failure_count",
+        "last_failed_at",
+        "retry_after",
+    }
+
+
+def test_migrations_create_the_mltt_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 037 creates ``ingest_mltt`` tables, FKs, indexes, and views."""
+    seasons = _columns(db_connection, "season_targets", schema="ingest_mltt")
+    schedules = _columns(db_connection, "schedule_targets", schema="ingest_mltt")
+    sched_raw = _columns(db_connection, "schedule_matches_raw", schema="ingest_mltt")
+    matches = _columns(db_connection, "matches_raw", schema="ingest_mltt")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_mltt")
+
+    assert set(seasons) == {
+        "season_id",
+        "season_number",
+        "season",
+        "season_start_year",
+        "season_name",
+        "start_date",
+        "end_date",
+        "is_current_season",
+        "raw_season",
+        "first_seen_at",
+        "last_seen_at",
+    }
+    assert set(schedules) == {
+        "schedule_id",
+        "season_id",
+        "venue",
+        "city",
+        "state",
+        "start_date",
+        "end_date",
+        "raw_schedule",
+        "first_seen_at",
+        "last_seen_at",
+    }
+    assert set(sched_raw) == {
+        "schedule_id",
+        "season_id",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(matches) == {
+        "match_id",
+        "schedule_id",
+        "season_id",
+        "team1_id",
+        "team2_id",
+        "schedule_team1_points",
+        "schedule_team2_points",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(runs) == {
+        "run_id",
+        "endpoint",
+        "entity_key",
+        "status",
+        "started_at",
+        "finished_at",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "error",
+    }
+
+    assert seasons["season_id"]["data_type"] == "text"
+    assert seasons["season_number"]["data_type"] == "integer"
+    assert seasons["start_date"]["is_nullable"] == "YES"
+    assert seasons["end_date"]["is_nullable"] == "YES"
+    assert seasons["is_current_season"]["data_type"] == "boolean"
+    assert seasons["raw_season"]["data_type"] == "jsonb"
+    assert schedules["start_date"]["data_type"] == "date"
+    assert schedules["end_date"]["data_type"] == "date"
+    assert schedules["venue"]["is_nullable"] == "YES"
+    assert schedules["raw_schedule"]["data_type"] == "jsonb"
+    assert sched_raw["payload"]["data_type"] == "jsonb"
+    assert matches["payload"]["data_type"] == "jsonb"
+    assert matches["schedule_team1_points"]["is_nullable"] == "YES"
+    assert matches["schedule_team2_points"]["is_nullable"] == "YES"
+
+    assert _primary_key(db_connection, "ingest_mltt", "season_targets") == ["season_id"]
+    assert _primary_key(db_connection, "ingest_mltt", "schedule_targets") == [
+        "schedule_id"
+    ]
+    assert _primary_key(db_connection, "ingest_mltt", "schedule_matches_raw") == [
+        "schedule_id"
+    ]
+    assert _primary_key(db_connection, "ingest_mltt", "matches_raw") == ["match_id"]
+    assert _primary_key(db_connection, "ingest_mltt", "ingest_runs") == ["run_id"]
+
+    fk_row = db_connection.execute(
+        """
+        SELECT constraint_name
+        FROM information_schema.table_constraints
+        WHERE table_schema = 'ingest_mltt'
+          AND table_name = 'schedule_targets'
+          AND constraint_type = 'FOREIGN KEY';
+        """
+    ).fetchone()
+    assert fk_row == {"constraint_name": "schedule_targets_season_fk"}
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_mltt';
+        """
+    ).fetchall()
+    index_defs = {row["indexname"]: row["indexdef"] for row in indexes}
+    assert {
+        "ingest_runs_entity_idx",
+        "ingest_runs_failures_idx",
+        "season_targets_season_idx",
+        "season_targets_season_number_key",
+        "schedule_targets_season_idx",
+        "schedule_matches_raw_season_idx",
+        "matches_raw_schedule_idx",
+        "matches_raw_season_idx",
+    }.issubset(index_defs)
+    assert "WHERE (status = 'failed'::text)" in index_defs["ingest_runs_failures_idx"]
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_mltt'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "ingest_run_cooldowns",
+        "matches_pending",
+        "schedules_pending",
+    ]
+
+    assert set(_columns(db_connection, "schedules_pending", schema="ingest_mltt")) == {
+        "schedule_id",
+        "season_id",
+        "season_number",
+        "season",
+        "season_start_year",
+        "venue",
+        "city",
+        "state",
+        "start_date",
+        "end_date",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(_columns(db_connection, "matches_pending", schema="ingest_mltt")) == {
+        "match_id",
+        "schedule_id",
+        "season_id",
+        "team1_id",
+        "team2_id",
+        "match_date",
+        "schedule_team1_points",
+        "schedule_team2_points",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "ingest_run_cooldowns", schema="ingest_mltt")
     ) == {
         "endpoint",
         "entity_key",

@@ -396,6 +396,10 @@ FROM (
     SELECT finished_at
     FROM ingest_pl_superliga.ingest_runs
     WHERE status = 'succeeded'
+    UNION ALL
+    SELECT finished_at
+    FROM ingest_mltt.ingest_runs
+    WHERE status = 'succeeded'
 ) AS runs
 """
 

@@ -434,6 +434,30 @@ def test_discover_review_metadata_picks_up_future_league_automatically(
                     },
                 },
             },
+            "model.tt_stats.stg_mltt__rubbers": {
+                "resource_type": "model",
+                "name": "stg_mltt__rubbers",
+                "schema": "staging_mltt",
+            },
+            "test.tt_stats.assert_mltt_match_score_overrides_valid": {
+                "resource_type": "test",
+                "name": "assert_mltt_match_score_overrides_valid",
+                "test_metadata": {
+                    "name": "match_score_overrides_valid",
+                    "kwargs": {
+                        "model": (
+                            "{{ get_where_subquery("
+                            "ref('mltt_match_score_overrides')) }}"
+                        ),
+                        "staging_rubbers_model": "stg_mltt__rubbers",
+                        "tie_id_column": "tie_id",
+                        "rubber_ordinal_column": "rubber_number",
+                        "unassigned_player_policy": "disallow_all",
+                        "check_finished": True,
+                        "exclude_cross_gender": True,
+                    },
+                },
+            },
         }
     }
     manifest_path = target_dir / "manifest.json"
@@ -441,14 +465,17 @@ def test_discover_review_metadata_picks_up_future_league_automatically(
 
     meta = discover_review_metadata(manifest_path)
     assert meta.manifest_available is True
-    assert "ettu" in meta.discovered_sources
+    assert {"ettu", "mltt"} <= set(meta.discovered_sources)
     assert len(meta.warning_tests) == 1
     assert meta.warning_tests[0].node_name == "warn_int_ettu_suspected_defaults"
     assert meta.warning_tests[0].source_system == "ettu"
     assert meta.warning_tests[0].tab == "scores"
-    assert len(meta.league_score_configs) == 1
-    assert meta.league_score_configs[0].league == "ettu"
-    assert meta.league_score_configs[0].staging_schema == "staging_ettu"
+    by_league = {c.league: c for c in meta.league_score_configs}
+    assert set(by_league) == {"ettu", "mltt"}
+    assert by_league["ettu"].staging_schema == "staging_ettu"
+    assert by_league["ettu"].exclude_cross_gender is False
+    assert by_league["mltt"].staging_schema == "staging_mltt"
+    assert by_league["mltt"].exclude_cross_gender is True
 
 
 @pytest.mark.parametrize(

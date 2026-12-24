@@ -2,7 +2,7 @@ version: 2
 
 models:
   - name: dim_events
-    description: Unified events dimension view combining wtt__dim_events, ttbl__dim_events, ttbl_damen__dim_events, tleague__dim_events, ettu__dim_events, and pl_superliga__dim_events.
+    description: Unified events dimension view combining wtt__dim_events, ttbl__dim_events, ttbl_damen__dim_events, tleague__dim_events, ettu__dim_events, pl_superliga__dim_events, and mltt__dim_events.
     columns:
       - name: event_sk
         description: Deterministic 60-bit surrogate key unique across all source systems.
@@ -10,12 +10,12 @@ models:
           - unique
           - not_null
       - name: source_system
-        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, or pl_superliga).
+        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, pl_superliga, or mltt).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt"]
       - name: source_event_id
         description: Natural event identifier cast to text across sources.
         data_tests:
@@ -40,7 +40,7 @@ models:
   - name: dim_players
     description: >
       Unified players dimension view deduplicated on player_sk across WTT,
-      TTBL, TTBL Damen, Japan T.League, ETTU, and Polish Superliga/Ekstraklasa.
+      TTBL, TTBL Damen, Japan T.League, ETTU, Polish Superliga/Ekstraklasa, and MLTT.
       Reconciled players retain WTT canonical names/metadata while backfilling
       NULL dob/hand/grip/style/head_shot and attaching league physical, sponsor,
       club, and QTTR attributes; league-only players appear with their
@@ -101,7 +101,7 @@ models:
         description: Latest non-null German QTTR rating for players with TTBL or 1. Bundesliga Damen history.
 
   - name: dim_matches
-    description: Unified match catalog dimension view combining wtt__dim_matches, ttbl__dim_matches, ttbl_damen__dim_matches, tleague__dim_matches, ettu__dim_matches, and pl_superliga__dim_matches.
+    description: Unified match catalog dimension view combining wtt__dim_matches, ttbl__dim_matches, ttbl_damen__dim_matches, tleague__dim_matches, ettu__dim_matches, pl_superliga__dim_matches, and same-gender mltt__dim_matches.
     columns:
       - name: match_sk
         description: Deterministic 60-bit match surrogate key unique across all source systems.
@@ -117,12 +117,12 @@ models:
                 to: ref('dim_events')
                 field: event_sk
       - name: source_system
-        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, or pl_superliga).
+        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, pl_superliga, or mltt).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt"]
       - name: document_code
         description: Natural match document code within the event.
         data_tests:
@@ -134,8 +134,9 @@ models:
       wtt__fct_senior_singles_matches, ttbl__fct_senior_singles_matches,
       ttbl_damen__fct_senior_singles_matches,
       tleague__fct_senior_singles_matches,
-      ettu__fct_senior_singles_matches, and
-      pl_superliga__fct_senior_singles_matches.
+      ettu__fct_senior_singles_matches,
+      pl_superliga__fct_senior_singles_matches, and
+      mltt__fct_senior_singles_matches.
     columns:
       - name: match_sk
         description: Foreign key referencing marts.dim_matches.match_sk (primary key).
@@ -155,12 +156,12 @@ models:
                 to: ref('dim_events')
                 field: event_sk
       - name: source_system
-        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, or pl_superliga).
+        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, pl_superliga, or mltt).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt"]
       - name: p1_player_sk
         description: Unified surrogate key for player 1 referencing marts.dim_players.player_sk.
         data_tests:
@@ -239,8 +240,9 @@ models:
       wtt__fct_senior_singles_games, ttbl__fct_senior_singles_games,
       ttbl_damen__fct_senior_singles_games,
       tleague__fct_senior_singles_games,
-      ettu__fct_senior_singles_games, and
-      pl_superliga__fct_senior_singles_games. Retains official scoreboard scores
+      ettu__fct_senior_singles_games,
+      pl_superliga__fct_senior_singles_games, and
+      mltt__fct_senior_singles_games. Retains official scoreboard scores
       in p1_points/p2_points alongside starting_points and actual points played
       (p1_points_played/p2_points_played) so game sums match
       fct_senior_singles_matches.points_won_p1/p2. Filter on

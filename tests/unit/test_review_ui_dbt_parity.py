@@ -220,3 +220,19 @@ def test_all_domestic_leagues_have_review_ui_score_override_metadata() -> None:
         and m["meta"]["review_ui"].get("table") == "league_match_score"
     }
     assert score_override_leagues == leagues
+
+    # Every default_result_code_sql expression is evaluated by Review UI's
+    # _fetch_staging_rubber against `staging_<league>.stg_<league>__rubbers AS r`
+    # only (no `o` override alias), so it must never reference `o.`.
+    for model_name, model in corr_models.items():
+        for test in model.get("data_tests") or []:
+            if not isinstance(test, dict) or "match_score_overrides_valid" not in test:
+                continue
+            cfg = test["match_score_overrides_valid"]
+            args = cfg.get("arguments", cfg)
+            drc = args.get("default_result_code_sql")
+            if isinstance(drc, str):
+                assert re.search(r"\bo\.", drc) is None, (
+                    f"{model_name} default_result_code_sql must reference `r.*` "
+                    f"only (found `o.` reference): {drc!r}"
+                )

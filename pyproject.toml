@@ -62,6 +62,9 @@ tt-pl-superliga-schedule-collect = "tt_stats.pl_superliga.schedule:main"
 tt-pl-superliga-matches-collect = "tt_stats.pl_superliga.matches:main"
 tt-pl-superliga-teams-collect = "tt_stats.pl_superliga.teams:main"
 tt-pl-superliga-players-collect = "tt_stats.pl_superliga.players:main"
+tt-mltt-discover = "tt_stats.mltt.discover:main"
+tt-mltt-schedule-collect = "tt_stats.mltt.schedule:main"
+tt-mltt-matches-collect = "tt_stats.mltt.matches:main"
 
 [dependency-groups]
 pipeline = [

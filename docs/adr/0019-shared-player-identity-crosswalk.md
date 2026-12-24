@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (December 2026). Extends ADR 0012 (adds bare `intermediate` schema for `dbt/models/intermediate/core/`). Supersedes the per-league `int_*_player_identity` crosswalk models in ADR 0016, ADR 0017, and ADR 0018. Extended by ADR 0020 (identity and profile overrides moved from CSV seeds to `corrections.*` / `staging_corrections` and `profile_overrides_sync.py` was replaced by `src/tt_stats/corrections/profile_keys.py`), ADR 0021 (adds `ettu` at anchor priority 4 plus `warn_int_player_identity_rejected_direct_wtt_ids`), and ADR 0022 (adds `pl_superliga` at anchor priority 5 plus nullable `source_birth_year` for manual Review UI display).
+Accepted (December 2026). Extends ADR 0012 (adds bare `intermediate` schema for `dbt/models/intermediate/core/`). Supersedes the per-league `int_*_player_identity` crosswalk models in ADR 0016, ADR 0017, and ADR 0018. Extended by ADR 0020 (identity and profile overrides moved from CSV seeds to `corrections.*` / `staging_corrections` and `profile_overrides_sync.py` was replaced by `src/tt_stats/corrections/profile_keys.py`), ADR 0021 (adds `ettu` at anchor priority 4 plus `warn_int_player_identity_rejected_direct_wtt_ids`), ADR 0022 (adds `pl_superliga` at anchor priority 5 plus nullable `source_birth_year` for manual Review UI display), and ADR 0023 (adds `mltt` at anchor priority 6, 100% manual WTT and cross-league matching).
 
 ## Context
 

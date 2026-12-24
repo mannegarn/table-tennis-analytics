@@ -177,6 +177,29 @@ def _is_standard_11pt_set(p1: int, p2: int) -> bool:
     return hi >= 11 and diff >= 2 and (hi == 11 or diff == 2)
 
 
+def _is_valid_sudden_death_set(
+    p1: int,
+    p2: int,
+    *,
+    target: int,
+    sudden_death_point: int,
+    advantage: int = 1,
+) -> bool:
+    """Validate a capped/sudden-death set score (e.g. MLTT 11-pt with 10-10 SD)."""
+    hi = max(p1, p2)
+    lo = min(p1, p2)
+    if lo < 0 or hi == lo:
+        return False
+    if sudden_death_point <= target:
+        return hi == target and lo < target
+    adv = max(advantage, 1)
+    if hi == target:
+        return lo <= target - adv
+    if target < hi < sudden_death_point:
+        return (hi - lo) == adv
+    return hi == sudden_death_point and (hi - lo) == 1
+
+
 def _parse_optional_bool(raw: Any) -> tuple[bool | None, str | None]:
     text = _clean(raw).lower()
     if not text or text in {"any", "both", "null"}:
@@ -353,12 +376,33 @@ def _fetch_staging_rubber(
                 if "scheduled_games" in avail
                 else sql.SQL("NULL::integer")
             )
+            cross_gender_expr = (
+                sql.SQL("COALESCE(r.is_cross_gender, FALSE)")
+                if "is_cross_gender" in avail
+                else sql.SQL("FALSE")
+            )
+            max_pts_expr = (
+                sql.SQL("r.max_points_per_game::integer")
+                if "max_points_per_game" in avail
+                else sql.SQL("NULL::integer")
+            )
+            adv_pts_expr = (
+                sql.SQL("r.advantage_per_game::integer")
+                if "advantage_per_game" in avail
+                else sql.SQL("NULL::integer")
+            )
+            sd_pt_expr = (
+                sql.SQL("r.sudden_death_point::integer")
+                if "sudden_death_point" in avail
+                else sql.SQL("NULL::integer")
+            )
             query = sql.SQL(
                 """
                 SELECT
                     r.rubber_id::text AS rubber_id,
                     r.discipline::text AS discipline,
                     r.game_state::text AS game_state,
+                    {cross_gender_expr} AS is_cross_gender,
                     r.home_player_1_id,
                     r.away_player_1_id,
                     r.{tie_col}::text AS stg_tie_id,
@@ -366,6 +410,9 @@ def _fetch_staging_rubber(
                     {match_fmt_expr} AS match_format,
                     {best_of_expr} AS best_of,
                     {sched_games_expr} AS scheduled_games,
+                    {max_pts_expr} AS max_points_per_game,
+                    {adv_pts_expr} AS advantage_per_game,
+                    {sd_pt_expr} AS sudden_death_point,
                     UPPER(({default_rc_expr})::text) AS upstream_default_result_code
                 FROM {tbl} AS r
                 WHERE r.rubber_id::text = %s
@@ -374,9 +421,13 @@ def _fetch_staging_rubber(
             ).format(
                 tie_col=sql.Identifier(cfg.tie_id_column),
                 ord_col=sql.Identifier(cfg.rubber_ordinal_column),
+                cross_gender_expr=cross_gender_expr,
                 match_fmt_expr=match_fmt_expr,
                 best_of_expr=best_of_expr,
                 sched_games_expr=sched_games_expr,
+                max_pts_expr=max_pts_expr,
+                adv_pts_expr=adv_pts_expr,
+                sd_pt_expr=sd_pt_expr,
                 default_rc_expr=sql.SQL(default_rc_sql),
                 tbl=sql.Identifier(cfg.staging_schema, cfg.staging_rubbers_model),
             )
@@ -784,6 +835,12 @@ def _validate_league_score_payload(
                 f"overrides ({src_sys}:{mkey} is {disc or 'unknown'}). "
                 "Use Dismiss instead if verified."
             )
+        if cfg.exclude_cross_gender and bool(rubber.get("is_cross_gender")):
+            errors.append(
+                f"Cross-gender rubbers cannot use league_match_score "
+                f"overrides ({src_sys}:{mkey} is cross-gender). "
+                "Use Dismiss instead if verified."
+            )
         if cfg.check_finished and _clean(rubber.get("game_state")) != "Finished":
             errors.append(
                 f"Rubber {src_sys}:{mkey} is not Finished "
@@ -856,6 +913,18 @@ def _validate_league_score_payload(
         if raw_sched is not None and int(raw_sched) > 0
         else (3 if match_fmt == "fixed_3_games" else None)
     )
+    raw_max_pts = rubber.get("max_points_per_game") if rubber is not None else None
+    rubber_max_pts = (
+        int(raw_max_pts) if raw_max_pts is not None and int(raw_max_pts) > 0 else None
+    )
+    raw_adv_pts = rubber.get("advantage_per_game") if rubber is not None else None
+    rubber_adv_pts = (
+        int(raw_adv_pts) if raw_adv_pts is not None and int(raw_adv_pts) > 0 else 1
+    )
+    raw_sd_pt = rubber.get("sudden_death_point") if rubber is not None else None
+    rubber_sd_pt = (
+        int(raw_sd_pt) if raw_sd_pt is not None and int(raw_sd_pt) > 0 else None
+    )
     if effective_rc == "PLAYED":
         if overall_pair is not None:
             p1_ov, p2_ov = overall_pair
@@ -911,6 +980,23 @@ def _validate_league_score_payload(
                     errors.append(
                         f"Set score {tok!r} violates standard 11-point win-by-2 rules "
                         f"required by {cfg.league}."
+                    )
+                elif (
+                    not cfg.require_standard_11pt_games
+                    and rubber_max_pts is not None
+                    and rubber_sd_pt is not None
+                    and not _is_valid_sudden_death_set(
+                        a,
+                        b,
+                        target=rubber_max_pts,
+                        sudden_death_point=rubber_sd_pt,
+                        advantage=rubber_adv_pts,
+                    )
+                ):
+                    errors.append(
+                        f"Set score {tok!r} violates {rubber_max_pts}-point "
+                        f"sudden-death ({rubber_sd_pt}) rules required by "
+                        f"{cfg.league}."
                     )
             if overall_pair is not None and (g1, g2) != overall_pair:
                 errors.append(
@@ -993,6 +1079,23 @@ def _validate_league_score_payload(
                         errors.append(
                             f"Set score {tok!r} violates standard 11-point win-by-2 "
                             f"rules required by {cfg.league}."
+                        )
+                    elif (
+                        not cfg.require_standard_11pt_games
+                        and rubber_max_pts is not None
+                        and rubber_sd_pt is not None
+                        and not _is_valid_sudden_death_set(
+                            a,
+                            b,
+                            target=rubber_max_pts,
+                            sudden_death_point=rubber_sd_pt,
+                            advantage=rubber_adv_pts,
+                        )
+                    ):
+                        errors.append(
+                            f"Set score {tok!r} violates {rubber_max_pts}-point "
+                            f"sudden-death ({rubber_sd_pt}) rules required by "
+                            f"{cfg.league}."
                         )
                 if overall_pair is not None and (g1, g2) != overall_pair:
                     errors.append(

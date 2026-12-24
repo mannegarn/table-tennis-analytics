@@ -326,6 +326,115 @@ def test_ettu_draw_and_best_of_league_score_validation(
     assert any("DRAW is not allowed" in e for e in bo5_draw_errs)
 
 
+def test_mltt_cross_gender_and_sudden_death_validation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """MLTT rejects cross-gender overrides and non-11pt sudden-death game scores."""
+    mltt_cfg = DiscoveredLeagueScoreConfig(
+        league="mltt",
+        staging_rubbers_model="stg_mltt__rubbers",
+        staging_schema="staging_mltt",
+        tie_id_column="tie_id",
+        rubber_ordinal_column="rubber_number",
+        unassigned_player_policy="disallow_all",
+        check_finished=True,
+        exclude_cross_gender=True,
+        expected_winning_games=None,
+        require_defaulting_side_without_winner=True,
+        require_winner_side=False,
+        require_standard_11pt_games=False,
+    )
+    meta = ReviewMetadata(
+        manifest_available=True,
+        warning_tests=(),
+        league_score_configs=(mltt_cfg,),
+        discovered_sources=("mltt",),
+    )
+    conn = MagicMock()
+
+    base_mltt = {
+        "rubber_id": "tie-1:4",
+        "discipline": "singles",
+        "game_state": "Finished",
+        "is_cross_gender": False,
+        "home_player_1_id": "p1",
+        "away_player_1_id": "p2",
+        "stg_tie_id": "tie-1",
+        "stg_rubber_ordinal": 4,
+        "match_format": "fixed_3_games",
+        "best_of": None,
+        "scheduled_games": 3,
+        "max_points_per_game": 11,
+        "advantage_per_game": 1,
+        "sudden_death_point": 11,
+        "upstream_default_result_code": "PLAYED",
+    }
+
+    # Cross-gender MLTT singles rubber is rejected by exclude_cross_gender.
+    monkeypatch.setattr(
+        msa,
+        "_fetch_staging_rubber",
+        lambda *_args, **_kwargs: ({**base_mltt, "is_cross_gender": True}, None),
+    )
+    _, xg_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="mltt",
+        match_key="tie-1:4",
+        overall_scores_raw="2-1",
+        results_game_scores_raw="11-10,8-11,11-9",
+        result_code_raw="PLAYED",
+        note_raw="Cross-gender override attempt",
+    )
+    assert any("cross-gender" in e.lower() for e in xg_errs)
+
+    # Same-gender MLTT singles accepts 11-10 Golden Point sudden death.
+    monkeypatch.setattr(
+        msa,
+        "_fetch_staging_rubber",
+        lambda *_args, **_kwargs: (base_mltt, None),
+    )
+    ok_payload, ok_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="mltt",
+        match_key="tie-1:4",
+        overall_scores_raw="2-1",
+        results_game_scores_raw="11-10,9-11,11-6",
+        result_code_raw="PLAYED",
+        note_raw="Verified Golden Point game",
+    )
+    assert ok_errs == ()
+    assert ok_payload is not None
+
+    # Deuce 12-10 and incomplete 9-7 violate MLTT 11-point sudden-death rules.
+    for bad_scores in ("12-10,11-8,9-11", "9-7,11-8,11-5"):
+        _, bad_errs, _ = _validate_league_score_payload(
+            conn,
+            metadata=meta,
+            source_system="mltt",
+            match_key="tie-1:4",
+            overall_scores_raw="2-1",
+            results_game_scores_raw=bad_scores,
+            result_code_raw="PLAYED",
+            note_raw="Invalid MLTT game score",
+        )
+        assert any("sudden-death" in e.lower() for e in bad_errs), bad_scores
+
+    # DRAW also validates sudden-death game scores.
+    _, bad_draw_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="mltt",
+        match_key="tie-1:4",
+        overall_scores_raw="1-1",
+        results_game_scores_raw="12-10,8-11",
+        result_code_raw="DRAW",
+        note_raw="Invalid MLTT draw score",
+    )
+    assert any("sudden-death" in e.lower() for e in bad_draw_errs)
+
+
 def test_parse_score_batch_and_to_fix_scores_save_bar_markup() -> None:
     """Score batch parser and template wire all score groups to scores-save-all."""
     form = FormData(

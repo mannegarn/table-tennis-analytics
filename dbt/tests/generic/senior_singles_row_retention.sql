@@ -3,7 +3,8 @@
     staging_rubbers_model,
     tie_id_column,
     rubber_ordinal_column,
-    require_assigned_players=true
+    require_assigned_players=true,
+    exclude_cross_gender=false
 ) %}
     {%- if not staging_rubbers_model or staging_rubbers_model is not string -%}
         {{ exceptions.raise_compiler_error(
@@ -20,6 +21,11 @@
             "senior_singles_row_retention requires a non-empty rubber_ordinal_column."
         ) }}
     {%- endif -%}
+    {%- if exclude_cross_gender is not boolean -%}
+        {{ exceptions.raise_compiler_error(
+            "senior_singles_row_retention exclude_cross_gender must be a boolean."
+        ) }}
+    {%- endif -%}
 
 select
     r.rubber_id,
@@ -32,9 +38,12 @@ left join {{ model }} as s
 where
     r.discipline = 'singles'
     and r.game_state = 'Finished'
-{%- if require_assigned_players %}
+    {%- if require_assigned_players %}
     and r.home_player_1_id is not null
     and r.away_player_1_id is not null
+    {%- endif %}
+{%- if exclude_cross_gender %}
+    and r.is_cross_gender is distinct from true
     {%- endif %}
     and s.rubber_id is null
 {% endtest %}

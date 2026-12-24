@@ -101,21 +101,59 @@
     end
 {%- endmacro %}
 
-{% macro jsonb_safe_iso_date(obj, key) -%}
+{% macro jsonb_safe_iso_date(obj, key, allow_timestamp_prefix=false) -%}
+    {%- set raw = "btrim(coalesce(" ~ obj ~ " ->> '" ~ key ~ "', ''))" -%}
+    {%- set date_str = "left(" ~ raw ~ ", 10)" if allow_timestamp_prefix else raw -%}
+    {%- set pattern = (
+        '^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])($|[Tt ])'
+        if allow_timestamp_prefix
+        else '^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+    ) -%}
+    case
+        when jsonb_typeof({{ obj }} -> '{{ key }}') is distinct from 'string'
+            then null::date
+        when {{ raw }} !~ '{{ pattern }}'
+            then null::date
+        when
+            substring({{ date_str }} from 6 for 2) in ('04', '06', '09', '11')
+            and substring({{ date_str }} from 9 for 2)::integer > 30
+            then null::date
+        when
+            substring({{ date_str }} from 6 for 2) = '02'
+            and substring({{ date_str }} from 9 for 2)::integer > 29
+            then null::date
+        when
+            substring({{ date_str }} from 6 for 2) = '02'
+            and substring({{ date_str }} from 9 for 2) = '29'
+            and not (
+                (
+                    substring({{ date_str }} from 1 for 4)::integer % 4 = 0
+                    and substring({{ date_str }} from 1 for 4)::integer % 100 <> 0
+                )
+                or substring({{ date_str }} from 1 for 4)::integer % 400 = 0
+            )
+            then null::date
+        else ({{ date_str }})::date
+    end
+{%- endmacro %}
+
+{% macro jsonb_safe_iso_timestamptz(obj, key) -%}
     {%- set raw = "btrim(coalesce(" ~ obj ~ " ->> '" ~ key ~ "', ''))" -%}
     case
-        when jsonb_typeof({{ obj }} -> '{{ key }}') <> 'string'
-            then null::date
-        when {{ raw }} !~ '^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
-            then null::date
+        when jsonb_typeof({{ obj }} -> '{{ key }}') is distinct from 'string'
+            then null::timestamptz
+        when
+            {{ raw }}
+            !~ '^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])[Tt ]([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]+)?([Zz]|[+-](0[0-9]|1[0-4]):?[0-5][0-9])$'
+            then null::timestamptz
         when
             substring({{ raw }} from 6 for 2) in ('04', '06', '09', '11')
             and substring({{ raw }} from 9 for 2)::integer > 30
-            then null::date
+            then null::timestamptz
         when
             substring({{ raw }} from 6 for 2) = '02'
             and substring({{ raw }} from 9 for 2)::integer > 29
-            then null::date
+            then null::timestamptz
         when
             substring({{ raw }} from 6 for 2) = '02'
             and substring({{ raw }} from 9 for 2) = '29'
@@ -126,7 +164,7 @@
                 )
                 or substring({{ raw }} from 1 for 4)::integer % 400 = 0
             )
-            then null::date
-        else ({{ raw }})::date
+            then null::timestamptz
+        else ({{ raw }})::timestamptz
     end
 {%- endmacro %}

@@ -68,6 +68,15 @@ const LEAGUES: League[] = [
     gendersApart: true,
     place: null,
   },
+  {
+    sources: ["mltt"],
+    name: "MLTT",
+    about: "Major League Table Tennis, United States",
+    flag: "us",
+    seasons: ["MLTT"],
+    gendersApart: false,
+    place: [38, -97],
+  },
 ];
 
 export function leagueOf(source: string): League {

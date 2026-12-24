@@ -127,6 +127,7 @@ _SOURCE_LABELS: dict[str, str] = {
     "tleague": "T.League",
     "ettu": "ETTU",
     "pl_superliga": "PL Superliga",
+    "mltt": "MLTT",
 }
 
 
@@ -414,6 +415,7 @@ class DiscoveredLeagueScoreConfig:
     rubber_ordinal_column: str
     unassigned_player_policy: str
     check_finished: bool
+    exclude_cross_gender: bool = False
     default_result_code_sql: str = "'PLAYED'"
     expected_winning_games: int | None = None
     require_defaulting_side_without_winner: bool = False
@@ -625,6 +627,9 @@ def discover_review_metadata(
                                 kw.get("unassigned_player_policy") or "disallow_all"
                             ),
                             "check_finished": bool(kw.get("check_finished", True)),
+                            "exclude_cross_gender": bool(
+                                kw.get("exclude_cross_gender", False)
+                            ),
                             "default_result_code_sql": default_rc_sql,
                         }
                     )
@@ -659,6 +664,7 @@ def discover_review_metadata(
             rubber_ordinal_column=c["rubber_ordinal_column"],
             unassigned_player_policy=c["unassigned_player_policy"],
             check_finished=c["check_finished"],
+            exclude_cross_gender=c["exclude_cross_gender"],
             default_result_code_sql=c["default_result_code_sql"],
             expected_winning_games=league_expected_games.get(c["league"]),
             require_defaulting_side_without_winner=(
@@ -1156,6 +1162,7 @@ def fetch_build_freshness(
         "tleague",
         "ettu",
         "pl_superliga",
+        "mltt",
     )
     source_states: list[SourceFreshness] = []
     any_partial = False
@@ -1700,8 +1707,8 @@ def _fetch_rubber_context(
     conn: Connection[Any],
     cfg: DiscoveredLeagueScoreConfig | None,
     rubber_ids: Sequence[str],
-) -> dict[str, tuple[str, str]]:
-    """Batch-fetch ``rubber_id -> (discipline, "home v away")`` for score rows.
+) -> dict[str, tuple[str, str, bool]]:
+    """Batch-fetch ``rubber_id -> (discipline, "home v away", is_cross_gender)``.
 
     The players give each flagged row context without a second page. Name
     columns are found per league, so a league without them still works.
@@ -1729,7 +1736,7 @@ def _fetch_rubber_context(
         conn,
         sql.SQL(
             "SELECT rubber_id::text AS rid, {disc} AS disc, "
-            "{home} AS home, {away} AS away "
+            "{home} AS home, {away} AS away, {xg} AS is_xg "
             "FROM {tbl} WHERE rubber_id::text = ANY(%s);"
         ).format(
             disc=(
@@ -1739,16 +1746,25 @@ def _fetch_rubber_context(
             ),
             home=_side_names_sql("home", columns),
             away=_side_names_sql("away", columns),
+            xg=(
+                sql.SQL("COALESCE(is_cross_gender, FALSE)")
+                if cfg.exclude_cross_gender and "is_cross_gender" in columns
+                else sql.SQL("FALSE")
+            ),
             tbl=sql.Identifier(cfg.staging_schema, cfg.staging_rubbers_model),
         ),
         (list(rubber_ids),),
     )
-    out: dict[str, tuple[str, str]] = {}
+    out: dict[str, tuple[str, str, bool]] = {}
     for r in rows:
         home = str(r.get("home") or "")
         away = str(r.get("away") or "")
         players = f"{home or '?'} v {away or '?'}" if (home or away) else ""
-        out[str(r["rid"])] = (str(r["disc"]).strip().lower(), players)
+        out[str(r["rid"])] = (
+            str(r["disc"]).strip().lower(),
+            players,
+            bool(r.get("is_xg")),
+        )
     return out
 
 
@@ -2636,14 +2652,19 @@ def fetch_pending_dashboard(
                     else row.get("source_event_id")
                 )
                 ev_id_str = str(raw_ev_id).strip() if raw_ev_id is not None else ""
-                disc, players = rubber_ctx.get(mkey, ("", ""))
+                disc, players, is_xg = rubber_ctx.get(mkey, ("", "", False))
 
                 if test.source_system == "wtt":
                     can_override = bool(ev_id_str and mkey)
                 elif lcfg is not None:
                     # Unknown discipline (e.g. minimal fixture without staging)
-                    # defaults to allowing override; non-singles explicitly blocked.
-                    can_override = bool(mkey) and (not disc or disc == "singles")
+                    # defaults to allowing override; non-singles and excluded
+                    # cross-gender rubbers are explicitly blocked.
+                    can_override = (
+                        bool(mkey)
+                        and (not disc or disc == "singles")
+                        and not (lcfg.exclude_cross_gender and is_xg)
+                    )
                 else:
                     can_override = bool(mkey) and (not disc or disc == "singles")
 
@@ -3567,6 +3588,7 @@ def search_warehouse(
         "tleague",
         "ettu",
         "pl_superliga",
+        "mltt",
     )
     selected_source = source if source in available_sources else "all"
     only_unmatched = bool(unmatched_only) and selected_scope == "players"

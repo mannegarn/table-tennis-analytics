@@ -1,9 +1,9 @@
 # dbt project configuration (`level_source` folder and schema layout).
 #
 # Models are organized layer-first, then source-second:
-#   models/staging/corrections, models/staging/wtt, models/staging/ittf, models/staging/ttbl, models/staging/ttbl_damen, models/staging/tleague, models/staging/ettu, models/staging/pl_superliga
-#   models/intermediate, models/intermediate/core, models/intermediate/ttbl, models/intermediate/ttbl_damen, models/intermediate/tleague, models/intermediate/ettu, models/intermediate/pl_superliga
-#   models/marts/wtt, models/marts/ittf, models/marts/ttbl, models/marts/ttbl_damen, models/marts/tleague, models/marts/ettu, models/marts/pl_superliga, models/marts/core
+#   models/staging/corrections, models/staging/wtt, models/staging/ittf, models/staging/ttbl, models/staging/ttbl_damen, models/staging/tleague, models/staging/ettu, models/staging/pl_superliga, models/staging/mltt
+#   models/intermediate, models/intermediate/core, models/intermediate/ttbl, models/intermediate/ttbl_damen, models/intermediate/tleague, models/intermediate/ettu, models/intermediate/pl_superliga, models/intermediate/mltt
+#   models/marts/wtt, models/marts/ittf, models/marts/ttbl, models/marts/ttbl_damen, models/marts/tleague, models/marts/ettu, models/marts/pl_superliga, models/marts/mltt, models/marts/core
 #
 # Heavy JSONB staging models stay materialized as tables by default;
 # large commentary/scoring/rally logs (stg_match_commentary,
@@ -48,6 +48,9 @@ models:
       pl_superliga:
         +schema: staging_pl_superliga
         +materialized: table
+      mltt:
+        +schema: staging_mltt
+        +materialized: table
       corrections:
         +schema: staging_corrections
         +materialized: view
@@ -72,6 +75,9 @@ models:
       pl_superliga:
         +schema: intermediate_pl_superliga
         +materialized: table
+      mltt:
+        +schema: intermediate_mltt
+        +materialized: table
     marts:
       wtt:
         +schema: marts_wtt
@@ -93,6 +99,9 @@ models:
         +materialized: table
       pl_superliga:
         +schema: marts_pl_superliga
+        +materialized: table
+      mltt:
+        +schema: marts_mltt
         +materialized: table
       core:
         +schema: marts

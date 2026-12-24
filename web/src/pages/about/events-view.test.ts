@@ -42,6 +42,42 @@ const polish = [
   event({ league: "pl_superliga", competition: "LOTTO Superliga", start: "2022-08-28", men: 430, women: 0 }),
 ];
 
+const mltt = [
+  event({
+    name: "MLTT Season 2",
+    league: "mltt",
+    competition: "MLTT",
+    start: "2024-09-13",
+    end: "2025-04-13",
+    country: "USA",
+    iso: "us",
+    men: 216,
+    women: 72,
+  }),
+  event({
+    name: "MLTT Season 3",
+    league: "mltt",
+    competition: "MLTT",
+    start: "2025-09-05",
+    end: "2026-04-19",
+    country: "USA",
+    iso: "us",
+    men: 282,
+    women: 94,
+  }),
+  event({
+    name: "MLTT Season 4",
+    league: "mltt",
+    competition: "MLTT",
+    start: "2026-09-11",
+    end: "2027-04-04",
+    country: "USA",
+    iso: "us",
+    men: 148,
+    women: 44,
+  }),
+];
+
 describe("seasonOf", () => {
   it("puts January in the season that began the summer before", () => {
     expect(seasonOf("2022-01-08")).toBe("2021/22");
@@ -84,6 +120,33 @@ describe("leagueCoverage", () => {
     const [row] = leagueCoverage([event({}), event({}), event({ start: "2024-05-01", competition: "Grand Smash" })]);
     expect(row).toMatchObject({ covers: "2023 to 2024", laterStart: null, seasons: 0, events: 3 });
     expect(row && countText(row)).toBe("3 events");
+  });
+
+  it("counts MLTT as one co-ed league with US seasons", () => {
+    const [row, ...rest] = leagueCoverage(mltt);
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({
+      covers: "2024/25 to 2026/27",
+      laterStart: null,
+      seasons: 3,
+      events: 0,
+      men: 646,
+      women: 210,
+      total: 856,
+    });
+    expect(row?.league).toMatchObject({ name: "MLTT", flag: "us" });
+    expect(row && countText(row)).toBe("3 seasons");
+    expect(row?.competitions).toHaveLength(1);
+    const listed = listEvents(mltt);
+    expect(listed.map((l) => [l.type, l.name, l.flag, l.place])).toEqual([
+      ["season", "MLTT 2026/27", "us", "USA"],
+      ["season", "MLTT 2025/26", "us", "USA"],
+      ["season", "MLTT 2024/25", "us", "USA"],
+    ]);
+    const search = { query: "major league", type: null, league: null, competition: null, firstToLast: false };
+    expect(filterList(listed, search)).toHaveLength(3);
+    expect(filterList(listed, { ...search, query: "season 3" }).map((l) => l.name)).toEqual(["MLTT 2025/26"]);
+    expect(filterList(listed, { ...search, query: "2024/25" }).map((l) => l.name)).toEqual(["MLTT 2024/25"]);
   });
 
   it("loses no match, sorts by size, and still shows a league with no entry in leagues.ts", () => {

@@ -683,8 +683,9 @@ with st.expander(
         "`11-10` sudden death, and ETTU club plus recent Polish "
         "Superliga/Ekstraklasa Bo5 deciding 5th sets play first-to-6 with "
         "`5-5` sudden death; match point totals adjust the `6-6` start to "
-        "actual points played), so there are two mutually exclusive ways to "
-        "win a standard set:"
+        "actual points played; non-Bo5/Bo7 formats such as MLTT fixed 3-game "
+        "matches are excluded from these Win Rates plots), so there are two "
+        "mutually exclusive ways to win a standard set:"
     )
     st.markdown(
         "1. **Straight win ($11\\text{-}0$ through $11\\text{-}9$):** You win "

@@ -443,6 +443,7 @@ def _base_context(
         "tleague",
         "ettu",
         "pl_superliga",
+        "mltt",
     )
     available_leagues = tuple(s for s in all_sources if s != "wtt")
     return {
