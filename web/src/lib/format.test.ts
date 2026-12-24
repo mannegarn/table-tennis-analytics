@@ -5,6 +5,7 @@ import {
   formatChance,
   formatDate,
   formatDates,
+  formatDay,
   formatDecimal,
   formatExpected,
   formatPercent,
@@ -69,6 +70,7 @@ describe("dates", () => {
   it("writes a day, and only once what two days share", () => {
     expect(formatDate("2026-03-12")).toBe("12 Mar 2026");
     expect(formatDate(null)).toBe("Unknown date");
+    expect(formatDay("2026-03-12")).toBe("12 Mar");
     // Newer browsers put thin spaces around the dash.
     expect(formatDates("2024-05-13", "2024-05-17")).toMatch(/^13\s?–\s?17 May 2024$/);
   });

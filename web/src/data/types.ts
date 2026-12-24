@@ -38,6 +38,7 @@ export type RecentData = z.infer<typeof schema.recentSchema>;
 export type NumberOne = z.infer<typeof schema.numberOneSchema>;
 export type RecordTitle = z.infer<typeof schema.recordTitleSchema>;
 export type RecordStreak = z.infer<typeof schema.recordStreakSchema>;
+export type StreakMatch = z.infer<typeof schema.streakMatchSchema>;
 export type RecordsData = z.infer<typeof schema.recordsSchema>;
 
 export type GuessMatch = z.infer<typeof schema.guessMatchSchema>;

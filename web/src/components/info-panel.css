@@ -48,7 +48,8 @@
   border-top: 1px solid var(--row-line);
 }
 
-.link-list a {
+/* :where() adds no weight, so a list can still change its lines with one class. */
+.link-list a:where(:not(.details-link)) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0 12px;
@@ -60,7 +61,7 @@
   text-decoration: none;
 }
 
-.link-list a:hover {
+.link-list a:where(:not(.details-link)):hover {
   background: var(--sunken);
 }
 

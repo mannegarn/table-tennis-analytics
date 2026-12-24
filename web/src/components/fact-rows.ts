@@ -14,7 +14,7 @@ import "./fact-rows.css";
 export const beat = (loser: string, score: string | null): string =>
   `beat ${loser} ${formatScore(score).replace("–", "\u2060–\u2060")}`.trim();
 
-interface Fact {
+export interface Fact {
   player: RecentUpset["winner"];
   gender: Gender;
   /** The number on the right. */

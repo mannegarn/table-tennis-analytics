@@ -10,6 +10,7 @@ import pytest
 from app.lib.records import (
     highest_ratings,
     number_ones,
+    streak_matches,
     unlikely_titles,
     winning_streaks,
 )
@@ -94,6 +95,39 @@ def test_winning_streaks_counts_both_sides_and_names_who_ended_it() -> None:
         (1, 2, 3),
         (3, 1, None),
     ]
+
+
+def test_streak_matches_gives_every_win_and_the_match_that_ended_it() -> None:
+    day = date(2026, 1, 10)
+    ratings = pl.DataFrame(
+        [
+            _match(1, day, 1, 4, p1_actual_score=0.0),  # Before the streak.
+            _match(2, day, 1, 2, p1_expected_win_prob=0.6),
+            _match(3, day, 5, 6),  # Two others in between.
+            _match(4, day, 2, 1, p1_actual_score=0.0, p1_expected_win_prob=0.7),
+            _match(5, day, 3, 1),
+            _match(6, day, 1, 4),  # After it.
+        ]
+    )
+    matches = pl.DataFrame(
+        {
+            "match_sk": [1, 2, 3, 4, 5, 6],
+            "games_won_p1": [0, 3, 3, 1, 3, 3],
+            "games_won_p2": [3, 2, 0, 3, 0, 1],
+        }
+    )
+    streaks = winning_streaks(ratings)
+    played = streak_matches(ratings, matches, streaks)
+    assert played.filter(pl.col("player_sk") == 1).select(
+        "opponent_sk", "score", pl.col("chance").round(3), "own_sets", "other_sets"
+    ).rows() == [
+        (2, 1.0, 0.6, 3, 2),
+        (2, 1.0, 0.3, 3, 1),
+        (3, 0.0, 0.5, 0, 3),
+    ]
+    # As many wins as the streak says, for everyone.
+    wins = played.filter(pl.col("score") == 1).group_by("player_sk").len("wins")
+    assert dict(wins.rows()) == dict(streaks.select("player_sk", "wins").rows())
 
 
 @pytest.fixture

@@ -287,14 +287,27 @@ export const recordTitleSchema = z.strictObject({
   wins: z.array(z.strictObject({ round: z.string(), loser: recentPlayerSchema, score: z.string().nullable(), chance })),
 });
 
+/** One match of a streak, seen from the player with the streak. */
+export const streakMatchSchema = z.strictObject({
+  opponent: playerSchema.pick({ player_sk: true, name: true }),
+  date: isoDate,
+  event: z.string(),
+  /** This player's sets first, e.g. "3-1". */
+  score: z.string().nullable(),
+  /** This player's chance before the match. */
+  chance,
+});
+
 export const recordStreakSchema = z.strictObject({
   player: recentPlayerSchema,
   /** Rated matches won in a row. */
   wins: count,
   from: isoDate,
   to: isoDate,
-  /** Opponent of the first match after it that was not won. null while it still runs. */
-  ended_by: recentPlayerSchema.nullable(),
+  /** Every one of those wins, the first one first. */
+  matches: z.array(streakMatchSchema),
+  /** The first match after it that was not won. null while it still runs. */
+  ended_by: streakMatchSchema.extend({ result: z.enum(["L", "D"]) }).nullable(),
 });
 
 const recordListsSchema = z.strictObject({

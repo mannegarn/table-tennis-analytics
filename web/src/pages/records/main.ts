@@ -1,4 +1,4 @@
-// Entry of the "Records" page (records.html). Its parts: records-view.ts and number-one.ts.
+// Entry of the "Records" page (records.html). Its parts: records-view.ts, number-one.ts and streaks.ts.
 
 import "@/styles/index.css";
 import { startPage } from "@/components/page";

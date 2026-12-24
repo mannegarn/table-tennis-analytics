@@ -57,9 +57,9 @@
   box-shadow: 0 0 0 3px var(--player);
 }
 
-/* ---------- Titles: a line that opens ---------- */
+/* ---------- A line that opens: titles and streaks (open-line.ts) ---------- */
 
-.title-run summary {
+.open-line summary {
   display: grid;
   margin: 0 -8px;
   padding: 9px 8px;
@@ -68,15 +68,15 @@
   list-style: none;
 }
 
-.title-run summary::-webkit-details-marker {
+.open-line summary::-webkit-details-marker {
   display: none;
 }
 
-.title-run summary:hover {
+.open-line summary:hover {
   background: var(--sunken);
 }
 
-.title-run summary strong::after {
+.open-line summary strong::after {
   content: "";
   display: inline-block;
   width: 7px;
@@ -87,45 +87,113 @@
   transform: rotate(45deg);
 }
 
-.title-run[open] summary strong::after {
+.open-line[open] summary strong::after {
   margin-bottom: -1px;
   transform: rotate(225deg);
 }
 
-.run-wins {
-  margin: 0 0 12px 58px;
+.match-lines {
+  --label: 84px;
+  margin: 0 0 12px 50px; /* The text in it starts below the name of the player. */
   padding: 0;
   list-style: none;
   font-size: 15px;
 }
 
-.link-list .run-wins li {
+.link-list .match-lines li {
   border: 0;
 }
 
-.link-list .run-wins a {
-  grid-template-columns: 104px minmax(0, 1fr) auto;
+/* Label, opponent, sets, chance. Fixed sizes, so all lines have the same columns. */
+.link-list .match-lines a {
+  grid-template-columns: var(--label) minmax(0, 1fr) 30px 38px;
+  gap: 0 10px;
   margin: 0;
   padding: 5px 8px;
 }
 
-.run-round {
+.match-lines .num:last-child {
+  text-align: right;
+}
+
+.match-label {
   color: var(--muted);
   font-size: 13px;
 }
 
+/* ---------- Streaks: the matches under the name of their event ---------- */
+
+.streak-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 2px 0 8px 58px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.open-line .scroll-box {
+  margin: 0 0 12px 41px; /* The text in it starts below the name of the player. */
+  border: 1px solid var(--row-line);
+  border-radius: var(--radius-m);
+}
+
+.streak-events {
+  padding: 4px 8px 8px;
+}
+
+.streak-events h4 {
+  margin: 0;
+  padding: 10px 8px 2px;
+  font-size: 14px;
+  font-weight: var(--strong);
+}
+
+.streak-events .match-lines {
+  --label: 52px;
+  margin: 0;
+}
+
+/* The match that ended it. */
+.link-list .is-end a {
+  margin-top: 4px;
+  background: color-mix(in srgb, var(--red-ink) 10%, transparent);
+  color: var(--red-ink);
+}
+
+/* ---------- Smaller screens ---------- */
+
 @media (max-width: 520px) {
-  .run-wins {
+  .match-lines,
+  .streak-top,
+  .open-line .scroll-box {
     margin-left: 0;
   }
 
-  .link-list .run-wins a {
-    grid-template-columns: 92px minmax(0, 1fr) auto;
+  .streak-events {
+    padding: 0 0 4px;
+  }
+
+  .link-list .match-lines a {
+    column-gap: 8px;
+  }
+}
+
+/* Room for a finger. */
+@media (pointer: coarse) {
+  .link-list .match-lines a {
+    align-content: center;
+    min-height: 44px;
+  }
+
+  .streak-top .details-link {
+    padding-block: 11px;
   }
 }
 
 @media (max-width: 340px) {
-  .title-run summary strong::after {
+  .open-line summary strong::after {
     margin-left: 6px;
   }
 }

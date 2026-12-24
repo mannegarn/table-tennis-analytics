@@ -61,6 +61,27 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
     }
   });
 
+  it("records.json has every match of a winning streak, as in the history of the player", () => {
+    const records = read("records.json", recordsSchema);
+    for (const streak of [...records.men.streaks, ...records.women.streaks]) {
+      const { player, wins, matches, ended_by } = streak;
+      expect(matches.length, player.name).toBe(wins);
+      expect(matches[0]?.date).toBe(streak.from);
+      expect(matches.at(-1)?.date).toBe(streak.to);
+      const { points } = read(`history/${player.player_sk}.json`, historySchema);
+      const facts = (p: (typeof points)[number]) => [p.opponent_sk, p.date, p.event, p.score, p.expected_win].join();
+      const shown = [...matches, ...(ended_by ? [ended_by] : [])];
+      const start = points.findIndex(
+        (_, i) => points.slice(i, i + wins).length === wins && points.slice(i, i + wins).every((p) => p.result === "W"),
+      );
+      const played = points.slice(start, start + shown.length);
+      expect(shown.map((m) => [m.opponent.player_sk, m.date, m.event, m.score, m.chance].join())).toEqual(
+        played.map(facts),
+      );
+      expect(points[start + wins]?.result).toBe(ended_by?.result);
+    }
+  });
+
   it("guess.json has enough matches for a game, and every player in them", () => {
     const { players, matches } = read("guess.json", guessSchema);
     for (const gender of ["men", "women"]) {

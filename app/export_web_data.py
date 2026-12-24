@@ -52,6 +52,7 @@ from lib.records import (
     TOP_UPSETS,
     highest_ratings,
     number_ones,
+    streak_matches,
     unlikely_titles,
     winning_streaks,
 )
@@ -630,6 +631,51 @@ def build_recent(
     return payload
 
 
+def _streak_rows(
+    streaks: pl.DataFrame,
+    streak_wins: pl.DataFrame,
+    person: Callable[[int], dict[str, Any]],
+    event_names: dict[int, str],
+) -> list[dict[str, Any]]:
+    """Turn ``winning_streaks`` rows into JSON-ready rows, each with its matches.
+
+    Opponents have only an ID and a name: the photo and flag links of all of them
+    would make the file twice as big, and the page does not show them.
+    """
+
+    def match(row: dict[str, Any]) -> dict[str, Any]:
+        opponent = person(row["opponent_sk"])
+        sets = (row["own_sets"], row["other_sets"])
+        return {
+            "opponent": {key: opponent[key] for key in ("player_sk", "name")},
+            "date": _iso(row["rating_date"]),
+            "event": event_names[row["event_sk"]],
+            "score": None if None in sets else f"{sets[0]}-{sets[1]}",
+            # As in the histories, so the page of the player shows the same.
+            "chance": _round(row["chance"], 3),
+        }
+
+    rows: list[dict[str, Any]] = []
+    for streak in streaks.iter_rows(named=True):
+        own = streak_wins.filter(pl.col("player_sk") == streak["player_sk"])
+        played = list(own.iter_rows(named=True))
+        # The match that ended it, if any, is the last one.
+        end = played.pop() if streak["ended_by_sk"] is not None else None
+        rows.append(
+            {
+                "player": person(streak["player_sk"]),
+                "wins": streak["wins"],
+                "from": _iso(streak["start"]),
+                "to": _iso(streak["end"]),
+                "matches": [match(row) for row in played],
+                "ended_by": None
+                if end is None
+                else {**match(end), "result": "L" if end["score"] == 0 else "D"},
+            }
+        )
+    return rows
+
+
 def build_records(
     ratings: pl.DataFrame,
     players: pl.DataFrame,
@@ -649,6 +695,7 @@ def build_records(
     title_wins = unlikely_titles(matches, ratings, players, events)
     upset_wins = upsets(ratings, matches, first, top_n=TOP_UPSETS)
     streaks = winning_streaks(ratings)
+    streak_wins = streak_matches(ratings, matches, streaks)
 
     payload: dict[str, Any] = {
         "from": _iso(first),
@@ -696,18 +743,9 @@ def build_records(
             ],
             "titles": list(titles.values()),
             "upsets": _upset_rows(upset_wins, gender, person, event_names),
-            "streaks": [
-                {
-                    "player": person(row["player_sk"]),
-                    "wins": row["wins"],
-                    "from": _iso(row["start"]),
-                    "to": _iso(row["end"]),
-                    "ended_by": None
-                    if row["ended_by_sk"] is None
-                    else person(row["ended_by_sk"]),
-                }
-                for row in streaks.filter(own).iter_rows(named=True)
-            ],
+            "streaks": _streak_rows(
+                streaks.filter(own), streak_wins, person, event_names
+            ),
         }
     return payload
 

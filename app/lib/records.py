@@ -45,21 +45,26 @@ TOP_UPSETS = 3
 def _sides(ratings: pl.DataFrame) -> pl.DataFrame:
     """One row per player per match, in match order."""
     p1_score = pl.col("p1_actual_score")
+    p1_chance = pl.col("p1_expected_win_prob")
     return pl.concat(
         [
             ratings.select(
                 "gender_category",
                 "rating_seq",
                 "rating_date",
+                "match_sk",
+                "event_sk",
+                pl.lit(own).alias("side"),
                 pl.col(f"{own}_player_sk").cast(pl.Int64).alias("player_sk"),
                 pl.col(f"{other}_player_sk").cast(pl.Int64).alias("opponent_sk"),
                 pl.col(f"{own}_post_rating").alias("rating"),
                 pl.col(f"{own}_post_rd").alias("rd"),
                 score.alias("score"),
+                chance.alias("chance"),
             )
-            for own, other, score in (
-                ("p1", "p2", p1_score),
-                ("p2", "p1", 1 - p1_score),
+            for own, other, score, chance in (
+                ("p1", "p2", p1_score, p1_chance),
+                ("p2", "p1", 1 - p1_score, 1 - p1_chance),
             )
         ]
     ).sort("rating_seq")
@@ -137,6 +142,8 @@ def winning_streaks(ratings: pl.DataFrame, *, top_n: int = TOP_STREAKS) -> pl.Da
 
     With the same number of wins, the streak that came first is listed first.
     ``ended_by_sk`` is the opponent of the next match, or null if there is none yet.
+    ``first_seq`` and ``last_seq`` are for ``streak_matches``: the first win, and the
+    match that ended the streak (or the last win).
     """
     sides = _sides(ratings).with_columns(
         (pl.col("score") < 1).cum_sum().over("player_sk").alias("run")
@@ -146,6 +153,7 @@ def winning_streaks(ratings: pl.DataFrame, *, top_n: int = TOP_STREAKS) -> pl.Da
         "player_sk",
         (pl.col("run") - 1).alias("run"),
         pl.col("opponent_sk").alias("ended_by_sk"),
+        pl.col("rating_seq").alias("ended_seq"),
     )
     return (
         sides.filter(pl.col("score") == 1)
@@ -154,6 +162,7 @@ def winning_streaks(ratings: pl.DataFrame, *, top_n: int = TOP_STREAKS) -> pl.Da
             pl.len().cast(pl.Int64).alias("wins"),
             pl.col("rating_date").min().alias("start"),
             pl.col("rating_date").max().alias("end"),
+            pl.col("rating_seq").min().alias("first_seq"),
             pl.col("rating_seq").max().alias("last_seq"),
         )
         .join(ends, on=["player_sk", "run"], how="left")
@@ -162,7 +171,52 @@ def winning_streaks(ratings: pl.DataFrame, *, top_n: int = TOP_STREAKS) -> pl.Da
         .sort(["gender_category", "wins", "last_seq"], descending=[False, True, False])
         .group_by("gender_category", maintain_order=True)
         .head(top_n)
-        .drop("run", "last_seq")
+        .with_columns(pl.coalesce("ended_seq", "last_seq").alias("last_seq"))
+        .drop("run", "ended_seq")
+    )
+
+
+def streak_matches(
+    ratings: pl.DataFrame, matches: pl.DataFrame, streaks: pl.DataFrame
+) -> pl.DataFrame:
+    """Every match of the streaks from ``winning_streaks``, the first match first.
+
+    One row per match, seen from the player with the streak: ``chance`` is their win
+    chance before the match and ``own_sets`` are their sets. The match that ended the
+    streak is the last one, with a ``score`` (1 won, 0.5 drawn, 0 lost) below 1.
+    """
+    is_p1 = pl.col("side") == "p1"
+    return (
+        _sides(ratings)
+        .join(
+            streaks.select("player_sk", "first_seq", "last_seq"),
+            on="player_sk",
+            how="inner",
+        )
+        .filter(pl.col("rating_seq").is_between("first_seq", "last_seq"))
+        .join(
+            matches.select("match_sk", "games_won_p1", "games_won_p2"),
+            on="match_sk",
+            how="left",
+        )
+        .select(
+            "player_sk",
+            "rating_seq",
+            "rating_date",
+            "event_sk",
+            "opponent_sk",
+            "score",
+            "chance",
+            pl.when(is_p1)
+            .then("games_won_p1")
+            .otherwise("games_won_p2")
+            .alias("own_sets"),
+            pl.when(is_p1)
+            .then("games_won_p2")
+            .otherwise("games_won_p1")
+            .alias("other_sets"),
+        )
+        .sort("player_sk", "rating_seq")
     )
 
 

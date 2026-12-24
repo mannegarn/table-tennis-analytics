@@ -74,6 +74,13 @@ export function formatDate(iso: string | null): string {
   return iso ? dateFormat.format(new Date(iso)) : "Unknown date";
 }
 
+const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/** "2026-03-12" -> "12 Mar". Only where the year is clear from what stands around it. */
+export function formatDay(iso: string): string {
+  return dayFormat.format(new Date(iso));
+}
+
 /** "13–17 May 2024", or "28 Aug 2022 – 9 Jul 2023". */
 export function formatDates(start: string, end: string): string {
   return dateFormat.formatRange(new Date(start), new Date(end));

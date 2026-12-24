@@ -35,10 +35,28 @@ test("Records: the number one of now is the one on the Ratings page", async ({ p
 
 test("Records: a winning streak is the same on the page of the player", async ({ page }) => {
   await page.goto("records");
-  const streak = page.locator("#streaks a").first();
-  const wins = await streak.locator("strong").textContent();
-  await streak.click();
-  await expect(page.locator(".streak-line b")).toHaveText(`${Number.parseInt(wins ?? "", 10)} matches`);
+  const streak = page.locator("#streaks details").first();
+  const wins = Number.parseInt((await streak.locator("strong").textContent()) ?? "", 10);
+  await streak.locator("summary").click();
+  await expect(streak.locator("li:not(.is-end)")).toHaveCount(wins);
+  // It opens in a new tab.
+  const href = await streak.locator(".details-link").getAttribute("href");
+  await page.goto(new URL(href ?? "", page.url()).href);
+  await expect(page.locator(".streak-line b")).toHaveText(`${wins} matches`);
+});
+
+test("Records: a streak opens below its line, and a match opens the two players", async ({ page }) => {
+  await page.goto("records");
+  const streak = page.locator("#streaks details").first();
+  const summary = streak.locator("summary");
+  await expect(streak.locator(".scroll-box")).toBeHidden();
+  await summary.scrollIntoViewIfNeeded();
+  const before = await summary.boundingBox();
+  await summary.click();
+  await expect(streak.locator(".scroll-box")).toBeVisible();
+  expect(await summary.boundingBox()).toEqual(before);
+  await streak.locator("li a").last().click();
+  await expect(page.locator(".card")).toHaveCount(2);
 });
 
 test("Last 30 days: the titles stay in line, also with gaps and long names", async ({ page }) => {
