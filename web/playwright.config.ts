@@ -6,7 +6,7 @@
 
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 4173;
+const PORT = Number(process.env.TEST_PORT ?? 4173);
 // The live site runs under /<repo>/, so the tests do too. A link that forgets that fails here.
 const BASE = "/table-tennis-analytics/";
 const OUT = ".browser-tests";

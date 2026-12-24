@@ -1,0 +1,94 @@
+"""How often players win when it matters: finals, deciding games and games at deuce.
+
+Each one is compared with the player's other matches or games of the same sort, so
+the two never overlap (as in ``win_rates_against.py``).
+
+Pure Polars, no Streamlit, so it can be unit-tested directly.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+import polars as pl
+
+ClutchKind = Literal["finals", "deciders", "deuce"]
+# finals: the final of a singles event. Compared with its earlier rounds and groups.
+# deciders: matches that went to the last possible game (the fifth, or the seventh).
+#   Compared with matches that were over before it.
+# deuce: games that reached 10-10. Compared with games that did not.
+CLUTCH_KINDS: tuple[ClutchKind, ...] = ("finals", "deciders", "deuce")
+
+DEUCE_POINTS = 10
+
+
+def _sides(rows: pl.DataFrame) -> pl.DataFrame:
+    """One row per player from rows with p1, p2, winner_side and ``is_clutch``."""
+    return pl.concat(
+        [
+            rows.select(
+                "gender_category",
+                pl.col(f"p{side}_player_sk").cast(pl.Int64).alias("player_sk"),
+                "is_clutch",
+                (pl.col("winner_side") == side).alias("won"),
+            )
+            for side in (1, 2)
+        ]
+    )
+
+
+def clutch_records(matches: pl.DataFrame, games: pl.DataFrame) -> pl.DataFrame:
+    """One row per player and kind, for each kind the player has played.
+
+    ``played`` and ``won`` count matches for finals and deciders, and games for deuce.
+    ``other_played`` and ``other_won`` are what to compare them with. Only rated
+    matches that were played to the end and have a winner count.
+    """
+    valid = matches.filter(
+        pl.col("is_rating_eligible").fill_null(False)
+        & pl.col("has_result").fill_null(False)
+        & ~pl.col("is_default_result").fill_null(True)
+        & (pl.col("result_type") == "played")
+        & pl.col("winner_side").is_in([1, 2])
+        & pl.col("p1_player_sk").is_not_null()
+        & pl.col("p2_player_sk").is_not_null()
+    )
+    most = pl.max_horizontal("games_won_p1", "games_won_p2")
+    least = pl.min_horizontal("games_won_p1", "games_won_p2")
+    who = ("match_sk", "gender_category", "p1_player_sk", "p2_player_sk")
+    rows: dict[ClutchKind, pl.DataFrame] = {
+        "finals": valid.filter(~pl.col("is_team_rubber").fill_null(False)).with_columns(
+            (pl.col("round_code") == "F").fill_null(False).alias("is_clutch")
+        ),
+        # One game apart at the end: the last game decided it (3-2, 4-3 or 2-1).
+        "deciders": valid.filter(most.is_not_null() & least.is_not_null()).with_columns(
+            ((most - least == 1) & (least > 0)).alias("is_clutch")
+        ),
+        "deuce": games.filter(
+            pl.col("is_valid_game_score") & pl.col("winner_side").is_in([1, 2])
+        )
+        .select(
+            "match_sk",
+            "winner_side",
+            (pl.min_horizontal("p1_points", "p2_points") >= DEUCE_POINTS).alias(
+                "is_clutch"
+            ),
+        )
+        .join(valid.select(who), on="match_sk", how="inner"),
+    }
+    clutch = pl.col("is_clutch")
+    return (
+        pl.concat(
+            _sides(rows[kind]).with_columns(pl.lit(kind).alias("kind"))
+            for kind in CLUTCH_KINDS
+        )
+        .group_by("gender_category", "player_sk", "kind")
+        .agg(
+            clutch.sum().cast(pl.Int64).alias("played"),
+            (clutch & pl.col("won")).sum().cast(pl.Int64).alias("won"),
+            (~clutch).sum().cast(pl.Int64).alias("other_played"),
+            (~clutch & pl.col("won")).sum().cast(pl.Int64).alias("other_won"),
+        )
+        .filter(pl.col("played") > 0)
+        .sort("gender_category", "kind", "player_sk")
+    )
