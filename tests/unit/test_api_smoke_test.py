@@ -381,7 +381,88 @@ def _jtta_transport(
     return httpx.MockTransport(handler)
 
 
-async def test_all_eight_sources_make_three_requests_each_and_pass() -> None:
+def _china_transport(
+    *, fail_player: bool = False, empty_event: bool = False
+) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "zh.wikipedia.org/w/api.php" in url:
+            lp, rp = "\uff08", "\uff09"
+            wikitext = (
+                "==男单签表==\n"
+                "{{4TeamBracket|sets=7\n"
+                "| RD1=半决赛\n"
+                "| RD2=金牌赛\n"
+                f"| RD1-team1=樊振东{lp}上海{rp}\n"
+                "| RD1-score1-1=11\n"
+                "| RD1-score1-2=11\n"
+                "| RD1-score1-3=11\n"
+                "| RD1-score1-4=11\n"
+                f"| RD1-team2=王楚钦{lp}北京{rp}\n"
+                "| RD1-score2-1=8\n"
+                "| RD1-score2-2=9\n"
+                "| RD1-score2-3=7\n"
+                "| RD1-score2-4=6\n"
+                f"| RD2-team1=樊振东{lp}上海{rp}\n"
+                "| RD2-score1-1=11\n"
+                "| RD2-score1-2=11\n"
+                "| RD2-score1-3=11\n"
+                "| RD2-score1-4=11\n"
+                f"| RD2-team2=林诗栋{lp}海南{rp}\n"
+                "| RD2-score2-1=9\n"
+                "| RD2-score2-2=8\n"
+                "| RD2-score2-3=7\n"
+                "| RD2-score2-4=6\n"
+                "}}\n"
+            )
+            return httpx.Response(
+                200,
+                json={
+                    "parse": {
+                        "title": smoke.FALLBACK_CHINA_ZHWIKI_TITLE,
+                        "revid": 999999,
+                        "wikitext": {"*": wikitext},
+                    }
+                },
+            )
+        if "/tournaments/" in url:
+            if empty_event:
+                return httpx.Response(
+                    200, text='<div class="entry-content">Empty</div>'
+                )
+            html = (
+                '<html><body><div class="entry-content"><p>'
+                "<strong>ROUND 1</strong><br/>"
+                '3 - <img data-image-title="China"/> Shanghai Real Estate<br/>'
+                '0 - <img data-image-title="China"/> Shandong Luneng<br/>'
+                '<img data-image-title="China"/> '
+                '<a href="https://tabletennis.media/players/fan-zhendong/">'
+                "Fan Zhendong</a> - "
+                '<img data-image-title="China"/> '
+                '<a href="https://tabletennis.media/players/wang-chuqin/">'
+                "Wang Chuqin</a> 3-0 (11-8, 11-7, 11-9)"
+                "</p></div></body></html>"
+            )
+            return httpx.Response(200, text=html)
+        if "/players/" in url:
+            if fail_player:
+                return httpx.Response(503, text="Service Unavailable")
+            html = (
+                "<html><body>"
+                '<h1 class="entry-title">Fan Zhendong</h1>'
+                '<div class="entry-content">'
+                "Born: 22/01/1997 Height: 173 cm Nationality: China "
+                "Style: Right-handed, Shakehand "
+                "Fan Zhendong (Chinese: 樊振东)"
+                "</div></body></html>"
+            )
+            return httpx.Response(200, text=html)
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+async def test_all_nine_sources_make_three_requests_each_and_pass() -> None:
     settings = smoke.build_dummy_settings()
     assert settings.postgres_password == "dummy"  # noqa: S105
     assert settings.log_to_file is False
@@ -410,6 +491,9 @@ async def test_all_eight_sources_make_three_requests_each_and_pass() -> None:
     jtta = await smoke.run_jtta_checks(
         settings, transport=_jtta_transport(), pause_seconds=0.0
     )
+    china = await smoke.run_china_checks(
+        settings, transport=_china_transport(), pause_seconds=0.0
+    )
 
     assert len(wtt) == 3
     assert len(ttbl) == 3
@@ -419,9 +503,20 @@ async def test_all_eight_sources_make_three_requests_each_and_pass() -> None:
     assert len(pl_superliga) == 3
     assert len(mltt) == 3
     assert len(jtta) == 3
+    assert len(china) == 3
     assert all(
         r.ok and r.status_code == 200
-        for r in (*wtt, *ttbl, *damen, *tleague, *ettu, *pl_superliga, *mltt, *jtta)
+        for r in (
+            *wtt,
+            *ttbl,
+            *damen,
+            *tleague,
+            *ettu,
+            *pl_superliga,
+            *mltt,
+            *jtta,
+            *china,
+        )
     )
 
     # Verify TTBL Damen covers both click-tt.de and mytischtennis.de.
@@ -430,6 +525,7 @@ async def test_all_eight_sources_make_three_requests_each_and_pass() -> None:
     assert {r.host for r in pl_superliga} == {"www.pzts.pl"}
     assert {r.host for r in mltt} == {"web.mltt.com"}
     assert {r.host for r in jtta} == {"www.japantabletennis.com"}
+    assert {r.host for r in china} == {"zh.wikipedia.org", "tabletennis.media"}
 
 
 async def test_failures_are_captured_with_status_code_and_do_not_abort() -> None:
@@ -494,6 +590,22 @@ async def test_failures_are_captured_with_status_code_and_do_not_abort() -> None
     )
     assert [r.ok for r in jtta_empty] == [True, True, False]
     assert "no MS matches parsed" in jtta_empty[2].detail
+
+    china_fail = await smoke.run_china_checks(
+        settings,
+        transport=_china_transport(fail_player=True),
+        pause_seconds=0.0,
+    )
+    assert [r.ok for r in china_fail] == [True, True, False]
+    assert china_fail[2].status_code == 503
+
+    china_empty = await smoke.run_china_checks(
+        settings,
+        transport=_china_transport(empty_event=True),
+        pause_seconds=0.0,
+    )
+    assert [r.ok for r in china_empty] == [True, False, True]
+    assert "no matches parsed" in china_empty[1].detail
 
 
 def test_format_report_and_save_outputs_and_exit_code(

@@ -1,0 +1,181 @@
+version: 2
+
+models:
+  - name: stg_china__events
+    description: Staged Chinese domestic tournaments (National Games, All-China Championships, CTTSL).
+    columns:
+      - name: event_key
+        description: Stable snake_case China event key (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: upstream_source
+        description: Upstream website or archive supplying this event.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["zh_wikipedia", "tabletennis_media", "ctta_scorecard", "chinese_archive"]
+      - name: competition_type
+        description: Chinese domestic competition family.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["national_games", "national_championships", "cttsl"]
+      - name: season
+        description: Competition year (e.g. 2025).
+        data_tests:
+          - not_null
+      - name: start_date
+        description: Event start date.
+        data_tests:
+          - not_null
+      - name: end_date
+        description: Event end date.
+        data_tests:
+          - not_null
+
+  - name: stg_china__ties
+    description: Staged CTTSL team ties (1 row per club-vs-club tie).
+    columns:
+      - name: tie_id
+        description: Stable China team tie identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: event_key
+        description: Parent China event_key.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_china__events')
+                field: event_key
+      - name: gender_category
+        description: Division gender category (men or women).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: team_a_name
+        description: Side A club name.
+        data_tests:
+          - not_null
+      - name: team_b_name
+        description: Side B club name.
+        data_tests:
+          - not_null
+
+  - name: stg_china__rubbers
+    description: >
+      Staged Chinese domestic matches and team rubbers (1 row per source_match_id)
+      across National Games, All-China Championships, and CTTSL.
+    columns:
+      - name: rubber_id
+        description: Stable match/rubber identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent team tie_id for CTTSL rubbers, or rubber_id for individual matches.
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: 1-based rubber slot within a team tie, or 1 for individual matches.
+        data_tests:
+          - not_null
+      - name: event_key
+        description: Parent China event_key.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_china__events')
+                field: event_key
+      - name: discipline
+        description: Match discipline (singles, doubles, or mixed_doubles).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles", "mixed_doubles"]
+      - name: gender_category
+        description: Singles/doubles gender category (men or women).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: match_format
+        description: Canonical match format (best_of_5, best_of_7, or fixed_3_games).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5", "best_of_7", "fixed_3_games"]
+      - name: home_player_1_id
+        description: Side 1 source_player_id.
+        data_tests:
+          - not_null
+      - name: away_player_1_id
+        description: Side 2 source_player_id.
+        data_tests:
+          - not_null
+
+  - name: stg_china__games
+    description: >
+      Staged Chinese domestic per-game scores (1 row per rubber_id, game_number)
+      for Tier A matches; Tier B matches emit 0 rows here.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_china_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number).
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent stg_china__rubbers.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_china__rubbers')
+                field: rubber_id
+      - name: game_number
+        description: 1-based game number within the match.
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Side 1 points scored in this game.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Side 2 points scored in this game.
+        data_tests:
+          - not_null
+
+  - name: stg_china__players
+    description: >
+      Staged Chinese domestic players compiled from events_raw and enriched with
+      tabletennis.media bio profiles (DOB, height, IOC country, hand/grip, Chinese name).
+    columns:
+      - name: source_player_id
+        description: Stable China source player identifier (ttm:<slug>, ttm_name:<event_key>:<M|F>:<slug>, or zhw:<event_key>:<M|F>:<name>).
+        data_tests:
+          - not_null
+          - unique
+      - name: player_name
+        description: Canonical upstream player display name.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender code (M or F).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]

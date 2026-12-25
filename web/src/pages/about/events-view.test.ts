@@ -114,6 +114,44 @@ const japanese = [
   }),
 ];
 
+const chinese = [
+  event({
+    name: "2025 Chinese Super League (Men)",
+    league: "china",
+    competition: "Chinese Super League",
+    start: "2025-06-09",
+    end: "2025-12-28",
+    country: "China",
+    iso: "cn",
+    men: 213,
+    women: 0,
+  }),
+  event({
+    name: "15th National Games of China (Adult)",
+    league: "china",
+    competition: "National Games of China",
+    start: "2025-11-07",
+    end: "2025-11-20",
+    country: "Macao, China",
+    iso: "mo",
+    city: null,
+    men: 34,
+    women: 34,
+  }),
+  event({
+    name: "2026 All-China Championships (Men's Singles)",
+    league: "china",
+    competition: "All-China Championships",
+    start: "2026-10-12",
+    end: "2026-10-20",
+    country: "China",
+    iso: "cn",
+    city: "Fuzhou",
+    men: 31,
+    women: 0,
+  }),
+];
+
 describe("seasonOf", () => {
   it("puts January in the season that began the summer before", () => {
     expect(seasonOf("2022-01-08")).toBe("2021/22");
@@ -216,6 +254,36 @@ describe("leagueCoverage", () => {
     ]);
     expect(filterList(listed, { ...search, query: "t.league" }).map((l) => l.name)).toEqual(["T.League 2025/26"]);
     expect(filterList(listed, { ...search, query: "japanese" })).toHaveLength(3);
+  });
+
+  it("groups Chinese Super League, National Games and All-China Championships into Chinese competitions", () => {
+    const [row, ...rest] = leagueCoverage(chinese);
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({
+      covers: "2025 to 2026",
+      laterStart: null,
+      seasons: 0,
+      events: 3,
+      men: 278,
+      women: 34,
+      total: 312,
+    });
+    expect(row?.league).toMatchObject({ name: "Chinese competitions", flag: "cn" });
+    expect(row && countText(row)).toBe("3 events");
+    expect(row?.competitions.map((c) => [c.name, countText(c)])).toEqual([
+      ["Chinese Super League", "1 event"],
+      ["National Games of China", "1 event"],
+      ["All-China Championships", "1 event"],
+    ]);
+    const listed = listEvents(chinese);
+    expect(listed.map((l) => [l.type, l.name, l.flag, l.place])).toEqual([
+      ["event", "2026 All-China Championships (Men's Singles)", "cn", "Fuzhou, China"],
+      ["event", "15th National Games of China (Adult)", "mo", "Macao, China"],
+      ["event", "2025 Chinese Super League (Men)", "cn", "China"],
+    ]);
+    const search = { query: "national games", type: null, league: null, competition: null, firstToLast: false };
+    expect(filterList(listed, search).map((l) => l.name)).toEqual(["15th National Games of China (Adult)"]);
+    expect(filterList(listed, { ...search, query: "chinese" })).toHaveLength(3);
   });
 
   it("loses no match, sorts by size, and still shows a league with no entry in leagues.ts", () => {

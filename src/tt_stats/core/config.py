@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from tt_stats.core.clients.china_routes import DEFAULT_CHINA_USER_AGENT
 from tt_stats.core.clients.ettu_routes import DEFAULT_ETTU_USER_AGENT
 from tt_stats.core.clients.jtta_routes import DEFAULT_JTTA_USER_AGENT
 from tt_stats.core.clients.mltt_routes import DEFAULT_MLTT_USER_AGENT
@@ -67,8 +68,8 @@ class Settings(BaseSettings):
 
     # Ingestion knobs shared by the collectors. WTT and TTBL default to 20
     # concurrent requests, ETTU defaults to 5, TTBL Damen / T.League /
-    # Polish Superliga / MLTT default to 3, and JTTA defaults to 2, each
-    # bounded via the client's asyncio semaphore.
+    # Polish Superliga / MLTT / China default to 3, and JTTA defaults to 2,
+    # each bounded via the client's asyncio semaphore.
     #
     # ``chunk_size`` is how many units of work (years, events, or matches) are
     # fetched in one batch. It controls commit granularity and progress
@@ -84,6 +85,7 @@ class Settings(BaseSettings):
     pl_superliga_max_concurrent_requests: int = 3
     mltt_max_concurrent_requests: int = 3
     jtta_max_concurrent_requests: int = 2
+    china_max_concurrent_requests: int = 3
     request_timeout_seconds: float = 40.0
     chunk_size: int = 50
     max_retry_attempts: int = 6
@@ -116,6 +118,7 @@ class Settings(BaseSettings):
     pl_superliga_user_agent: str = DEFAULT_PL_SUPERLIGA_USER_AGENT
     mltt_user_agent: str = DEFAULT_MLTT_USER_AGENT
     jtta_user_agent: str = DEFAULT_JTTA_USER_AGENT
+    china_user_agent: str = DEFAULT_CHINA_USER_AGENT
     user_agent: str | None = None
     verify_ssl: bool = True
 

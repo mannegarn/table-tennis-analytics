@@ -28,6 +28,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "## Polish Superliga/Ekstraklasa Ingestion Coverage" in md
     assert "## Major League Table Tennis Ingestion Coverage" in md
     assert "## All-Japan Championships Ingestion Coverage" in md
+    assert "## Chinese Domestic Ingestion Coverage" in md
     assert "## Table Inventory" in md
     assert "`ingest_wtt.events_by_year_raw`" in md
     assert "`ingest_ttbl.matches_raw`" in md
@@ -37,6 +38,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "`ingest_pl_superliga.matches_raw`" in md
     assert "`ingest_mltt.matches_raw`" in md
     assert "`ingest_jtta.matches_raw`" in md
+    assert "`ingest_china.events_raw`" in md
 
 
 def test_write_summary_and_cli_with_seeded_rows(
@@ -278,6 +280,36 @@ def test_write_summary_and_cli_with_seeded_rows(
         """,
         (now, now),
     )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_china.event_targets (
+            event_key, upstream_source, competition_type, season, event_name,
+            gender_scope, source_identifier, start_date, end_date, country,
+            city, is_first_to_8_games, is_current_season, is_active,
+            stage_dates
+        )
+        VALUES (
+            '2025_national_games_adult', 'zh_wikipedia', 'national_games',
+            2025, '15th National Games of China (Adult)', 'BOTH',
+            '中华人民共和国第十五届运动会乒乓球比赛 (成年组)', %s, %s, 'MAC',
+            'Macau', false, false, true, '{}'::jsonb
+        );
+        """,
+        (date(2025, 11, 7), date(2025, 11, 20)),
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_china.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at, http_status,
+            received_count
+        )
+        VALUES (
+            'china_zhwiki_page', '2025_national_games_adult', 'succeeded',
+            %s, %s, 200, 68
+        );
+        """,
+        (now, now),
+    )
 
     out_path = tmp_path / "data-summary.md"
     written = write_summary(out_path)
@@ -299,6 +331,8 @@ def test_write_summary_and_cli_with_seeded_rows(
     assert "mltt_match_result" in text
     assert "## All-Japan Championships Ingestion Run History" in text
     assert "jtta_matches" in text
+    assert "## Chinese Domestic Ingestion Run History" in text
+    assert "china_zhwiki_page" in text
     assert "2025-02-20 to 2025-02-23" in text
     assert "1 not_found sentinels" in text
     assert "2025-2026 to 2025-2026" in text

@@ -162,6 +162,16 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             gender text,
             country_code text
         );
+        create temp table pg_temp.int_china_players (
+            canonical_china_player_id text,
+            china_player_sk bigint,
+            full_name text,
+            name_en text,
+            name_zh text,
+            gender text,
+            country_code text,
+            dob date
+        );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
         );
@@ -212,6 +222,10 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
         );
         create temp table pg_temp.stg_jtta__players (
             player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_china__players (
+            source_player_id text,
             gender text
         );
         """
@@ -2630,3 +2644,381 @@ def test_jtta_identity_merges_and_kanji_cross_league_candidates(
         assert {(r["player_id"], r["violation"]) for r in cov_errors} == {
             ("2025:MS:1", "non_idempotent_canonical_id")
         }
+
+
+def test_china_identity_resolution_and_tier_a_b_scoring_sql(
+    db_connection: Connection[Any],
+) -> None:
+    """China SQL enforces priority 8, safe DOB matching, and Tier A/B scoring."""
+    with db_connection.transaction():
+        conn = db_connection
+        _create_fixture_tables(conn)
+        conn.execute(
+            """
+            drop table if exists pg_temp.stg_china__players;
+            create temp table pg_temp.stg_china__players (
+                source_player_id text,
+                upstream_source text,
+                player_name text,
+                player_name_zh text,
+                player_slug text,
+                gender text,
+                gender_category text,
+                country_code text,
+                team_name text,
+                dob date,
+                height_cm smallint,
+                hand text,
+                grip text,
+                style text,
+                latest_season smallint,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.stg_china__rubbers (
+                rubber_id text,
+                tie_id text,
+                parent_tie_id text,
+                rubber_number smallint,
+                is_team_rubber boolean,
+                event_key text,
+                source_event_id text,
+                upstream_source text,
+                competition_type text,
+                season smallint,
+                discipline text,
+                gender text,
+                gender_category text,
+                game_state text,
+                round_code text,
+                round_label text,
+                round_number smallint,
+                round_stage text,
+                round_order smallint,
+                match_format text,
+                best_of smallint,
+                scheduled_games smallint,
+                scoring_rule text,
+                max_points_per_game smallint,
+                advantage_per_game smallint,
+                sudden_death_point smallint,
+                decider_game_rule text,
+                home_player_1_id text,
+                home_player_1_name text,
+                home_player_1_slug text,
+                home_player_1_country_code text,
+                home_player_1_team_name text,
+                away_player_1_id text,
+                away_player_1_name text,
+                away_player_1_slug text,
+                away_player_1_country_code text,
+                away_player_1_team_name text,
+                home_partner_name text,
+                away_partner_name text,
+                overall_score_raw text,
+                result_suffix text,
+                is_default_upstream boolean,
+                home_games_won smallint,
+                away_games_won smallint,
+                games_count smallint,
+                derived_home_games_won smallint,
+                derived_away_games_won smallint,
+                results_game_scores_raw text,
+                match_date_local date,
+                fetched_at timestamptz,
+                start_date_local timestamp,
+                start_date_utc timestamptz,
+                winner_side smallint,
+                is_truncated_single_game boolean
+            );
+            create temp table pg_temp.stg_china__games (
+                rubber_id text,
+                event_key text,
+                season smallint,
+                game_number smallint,
+                home_points smallint,
+                away_points smallint,
+                winner_side smallint,
+                is_valid_11pt_game boolean,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.china_match_score_overrides (
+                rubber_id text,
+                tie_id text,
+                rubber_number smallint,
+                overall_scores text,
+                results_game_scores text,
+                result_code text,
+                notes text
+            );
+            create temp table pg_temp.result_types (
+                result_code text,
+                result_type text,
+                is_default_result boolean,
+                is_rating_eligible boolean
+            );
+            insert into pg_temp.result_types values
+                ('PLAYED', 'played', false, true),
+                ('DRAW', 'draw', false, true),
+                ('WO', 'walkover', true, false),
+                ('INJ', 'injury', true, false),
+                ('RET', 'retirement', true, false),
+                ('DSQ', 'disqualification', true, false),
+                ('DNS', 'did_not_start', true, false),
+                ('NO_SCORE', 'no_score', false, false);
+            """
+        )
+
+        # WTT catalog has Fan Zhendong (121404) and Wang Chuqin (121558).
+        conn.execute(
+            """
+            insert into pg_temp.wtt__dim_players values
+                (
+                    '121404', 'FAN Zhendong', 'Zhendong', 'Fan',
+                    'M', '1997-01-22', 'CHN', 'CHN'
+                ),
+                (
+                    '121558', 'WANG Chuqin', 'Chuqin', 'Wang',
+                    'M', '2000-05-11', 'CHN', 'CHN'
+                )
+            """
+        )
+
+        # China staged players:
+        # - ttm:fan-zhendong has exact DOB + CHN -> auto exact_name_country_dob match
+        # - ttm_name:wang-chuqin has no DOB -> stays source_only (no name+country)
+        # - zhw:M:樊振东 has CJK-only name -> stays source_only (match_name NULL)
+        conn.execute(
+            """
+            insert into pg_temp.stg_china__players values
+                (
+                    'ttm:fan-zhendong', 'tabletennis_media', 'Fan Zhendong', '樊振东',
+                    'fan-zhendong', 'M', 'men', 'CHN', 'Shanghai Real Estate',
+                    '1997-01-22', 173, 'Right', 'Shakehand', 'Attacker', 2025, now()
+                ),
+                (
+                    'ttm_name:wang-chuqin', 'tabletennis_media', 'Wang Chuqin', null,
+                    null, 'M', 'men', 'CHN', 'Shandong Weiqiao',
+                    null, null, null, null, null, 2026, now()
+                ),
+                (
+                    'zhw:M:樊振东', 'zh_wikipedia', '樊振东', '樊振东',
+                    null, 'M', 'men', 'CHN', '上海',
+                    null, null, null, null, null, 2025, now()
+                )
+            """
+        )
+
+        # Four singles matches covering Tier A, Tier B, fixed_3_games 1-1 draw,
+        # fixed_3_games 1-0 truncated rubber, and INJ default.
+        conn.execute(
+            """
+            insert into pg_temp.stg_china__rubbers values
+                (
+                    'ng25:m:f', 'ng25:m:f', null, 1, false,
+                    '2025_national_games_adult', '2025_national_games_adult',
+                    'zh_wikipedia', 'national_games', 2025, 'singles', 'M', 'men',
+                    'Finished', 'F', '金牌赛', null, 'knockout', 90,
+                    'best_of_7', 7, null, 'games_won', 11, 2, null, 'standard',
+                    'zhw:M:樊振东', '樊振东', null, 'CHN', '上海',
+                    'ttm_name:wang-chuqin', 'Wang Chuqin', null, 'CHN', '北京',
+                    null, null, '4-0', null, false, 4, 0, 4, 4, 0,
+                    '11-8,11-9,11-7,11-6', '2025-11-16', now(),
+                    '2025-11-16 12:00:00', '2025-11-16 04:00:00+00', 1, false
+                ),
+                (
+                    'cttsl24:t1:r2', 'cttsl24:t1', 'cttsl24:t1', 2, true,
+                    '2024_cttsl_men', '2024_cttsl_men',
+                    'tabletennis_media', 'cttsl', 2024, 'singles', 'M', 'men',
+                    'Finished', 'LEAGUE', 'Round 1', 1, 'league', 21,
+                    'best_of_5', 5, null, 'games_won', 11, 2, null, 'standard',
+                    'ttm:fan-zhendong', 'Fan Zhendong', 'fan-zhendong',
+                    'CHN', 'Shanghai',
+                    'ttm_name:wang-chuqin', 'Wang Chuqin', null,
+                    'CHN', 'Shandong',
+                    null, null, '3-1', null, false, 3, 1, 0, null, null,
+                    null, '2024-12-12', now(),
+                    '2024-12-12 12:00:00', '2024-12-12 04:00:00+00', 1, false
+                ),
+                (
+                    'cttsl26:t1:r5', 'cttsl26:t1', 'cttsl26:t1', 5, true,
+                    '2026_cttsl_men', '2026_cttsl_men',
+                    'tabletennis_media', 'cttsl', 2026, 'singles', 'M', 'men',
+                    'Finished', 'LEAGUE', 'Round 1', 1, 'league', 11,
+                    'fixed_3_games', null, 3, 'games_won', 11, 2, null, 'standard',
+                    'ttm:fan-zhendong', 'Fan Zhendong', 'fan-zhendong',
+                    'CHN', 'Shanghai',
+                    'ttm_name:wang-chuqin', 'Wang Chuqin', null,
+                    'CHN', 'Shandong',
+                    null, null, '1-1', null, false, 1, 1, 0, null, null,
+                    null, '2026-07-02', now(),
+                    '2026-07-02 12:00:00', '2026-07-02 04:00:00+00', null, false
+                ),
+                (
+                    'cttsl26:t2:r5', 'cttsl26:t2', 'cttsl26:t2', 5, true,
+                    '2026_cttsl_men', '2026_cttsl_men',
+                    'tabletennis_media', 'cttsl', 2026, 'singles', 'M', 'men',
+                    'Finished', 'LEAGUE', 'Round 2', 2, 'league', 12,
+                    'fixed_3_games', null, 3, 'games_won', 11, 2, null, 'standard',
+                    'ttm:fan-zhendong', 'Fan Zhendong', 'fan-zhendong',
+                    'CHN', 'Shanghai',
+                    'ttm_name:wang-chuqin', 'Wang Chuqin', null,
+                    'CHN', 'Shandong',
+                    null, null, '1-0', null, false, 1, 0, 0, null, null,
+                    null, '2026-07-03', now(),
+                    '2026-07-03 12:00:00', '2026-07-03 04:00:00+00', 1, true
+                ),
+                (
+                    'cttsl25:t9:r2', 'cttsl25:t9', 'cttsl25:t9', 2, true,
+                    '2025_cttsl_men', '2025_cttsl_men',
+                    'tabletennis_media', 'cttsl', 2025, 'singles', 'M', 'men',
+                    'Finished', 'LEAGUE', 'Round 5', 5, 'league', 15,
+                    'best_of_5', 5, null, 'games_won', 11, 2, null, 'standard',
+                    'ttm:fan-zhendong', 'Fan Zhendong', 'fan-zhendong',
+                    'CHN', 'Shanghai',
+                    'ttm_name:wang-chuqin', 'Wang Chuqin', null,
+                    'CHN', 'Shandong',
+                    null, null, '3-0 INJ', 'INJ', true, 3, 0, 0, null, null,
+                    null, '2025-07-26', now(),
+                    '2025-07-26 12:00:00', '2025-07-26 04:00:00+00', 1, false
+                )
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.stg_china__games values
+                ('ng25:m:f', '2025_national_games_adult', 2025, 1, 11, 8, 1,
+                    true, now()),
+                ('ng25:m:f', '2025_national_games_adult', 2025, 2, 11, 9, 1,
+                    true, now()),
+                ('ng25:m:f', '2025_national_games_adult', 2025, 3, 11, 7, 1,
+                    true, now()),
+                ('ng25:m:f', '2025_national_games_adult', 2025, 4, 11, 6, 1,
+                    true, now())
+            """
+        )
+
+        map_sql = _render_dbt_sql(
+            "models/intermediate/china/int_china_player_id_map.sql"
+        )
+        players_sql = _render_dbt_sql("models/intermediate/china/int_china_players.sql")
+        games_sql = _render_dbt_sql(
+            "models/intermediate/china/int_china_senior_singles_games.sql"
+        )
+        singles_sql = _render_dbt_sql(
+            "models/intermediate/china/int_china_senior_singles.sql"
+        )
+
+        conn.execute(f"create temp table pg_temp.int_china_player_id_map as {map_sql}")
+        conn.execute("drop table pg_temp.int_china_players")
+        conn.execute(f"create temp table pg_temp.int_china_players as {players_sql}")
+        identity = _rebuild_identity(conn)
+
+        assert identity[("china", "ttm:fan-zhendong")]["source_priority"] == 8
+        assert (
+            identity[("china", "ttm:fan-zhendong")]["match_method"]
+            == "exact_name_country_dob"
+        )
+        assert identity[("china", "ttm:fan-zhendong")]["ittf_id"] == "121404"
+        assert (
+            identity[("china", "ttm_name:wang-chuqin")]["match_method"] == "source_only"
+        )
+        assert identity[("china", "ttm_name:wang-chuqin")]["ittf_id"] is None
+        assert identity[("china", "zhw:M:樊振东")]["match_method"] == "source_only"
+        assert identity[("china", "zhw:M:樊振东")]["source_match_name"] is None
+
+        # Manually merge zh.wikipedia Fan Zhendong into tabletennis.media profile.
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                (
+                    'china', 'zhw:M:樊振东', null,
+                    'china', 'ttm:fan-zhendong', 'same player'
+                )
+            """
+        )
+        conn.execute("drop table pg_temp.int_china_player_id_map")
+        conn.execute(f"create temp table pg_temp.int_china_player_id_map as {map_sql}")
+        conn.execute("drop table pg_temp.int_china_players")
+        conn.execute(f"create temp table pg_temp.int_china_players as {players_sql}")
+        identity = _rebuild_identity(conn)
+        assert ("china", "zhw:M:樊振东") not in identity
+        assert identity[("china", "ttm:fan-zhendong")]["ittf_id"] == "121404"
+
+        conn.execute(
+            f"create temp table pg_temp.int_china_senior_singles_games as {games_sql}"
+        )
+        conn.execute(
+            f"create temp table pg_temp.int_china_senior_singles as {singles_sql}"
+        )
+        rows = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.int_china_senior_singles"
+            ).fetchall()
+        }
+
+        # Tier A National Games Bo7: points populated, merged player -> WTT 121404.
+        ng = rows["ng25:m:f"]
+        assert ng["p1_ittf_id"] == "121404"
+        assert ng["games_won_p1"] == 4
+        assert ng["games_won_p2"] == 0
+        assert ng["points_won_p1"] == 44
+        assert ng["points_won_p2"] == 30
+        assert ng["has_game_scores"] is True
+        assert ng["has_score_anomaly"] is False
+        assert ng["is_rating_eligible"] is True
+
+        # Tier B 2024 CTTSL Bo5: points NULL, games valid, rating-eligible.
+        c24 = rows["cttsl24:t1:r2"]
+        assert c24["games_won_p1"] == 3
+        assert c24["games_won_p2"] == 1
+        assert c24["points_won_p1"] is None
+        assert c24["derived_games_p1"] is None
+        assert c24["has_game_scores"] is False
+        assert c24["has_score_anomaly"] is False
+        assert c24["is_rating_eligible"] is True
+
+        # 2026 CTTSL fixed_3_games 1-1 draw: result_type=draw, rating-eligible.
+        c26_draw = rows["cttsl26:t1:r5"]
+        assert c26_draw["result_code"] == "DRAW"
+        assert c26_draw["result_type"] == "draw"
+        assert c26_draw["winner_side"] is None
+        assert c26_draw["has_score_anomaly"] is False
+        assert c26_draw["is_rating_eligible"] is True
+
+        # 2026 CTTSL fixed_3_games 1-0 truncated: ineligible for ratings.
+        c26_trunc = rows["cttsl26:t2:r5"]
+        assert c26_trunc["is_single_game_fixed_3_match"] is True
+        assert c26_trunc["has_score_anomaly"] is False
+        assert c26_trunc["is_rating_eligible"] is False
+
+        # Upstream INJ default: ineligible, NULL scores, defaulting_side=2.
+        c25_inj = rows["cttsl25:t9:r2"]
+        assert c25_inj["result_code"] == "INJ"
+        assert c25_inj["is_default_result"] is True
+        assert c25_inj["winner_side"] == 1
+        assert c25_inj["defaulting_side"] == 2
+        assert c25_inj["games_won_p1"] is None
+        assert c25_inj["points_won_p1"] is None
+        assert c25_inj["is_rating_eligible"] is False
+
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+            ).fetchall()
+            == []
+        )
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_player_identity_conflicts.sql")
+            ).fetchall()
+            == []
+        )
+        assert (
+            conn.execute(
+                _render_dbt_sql(
+                    "tests/assert_int_china_player_id_map_full_coverage.sql"
+                )
+            ).fetchall()
+            == []
+        )

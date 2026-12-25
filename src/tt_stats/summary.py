@@ -29,6 +29,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_pl_superliga",
     "ingest_mltt",
     "ingest_jtta",
+    "ingest_china",
     "corrections",
     "staging_corrections",
     "staging_wtt",
@@ -40,6 +41,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "staging_pl_superliga",
     "staging_mltt",
     "staging_jtta",
+    "staging_china",
     "intermediate_wtt",
     "intermediate_ttbl",
     "intermediate_ttbl_damen",
@@ -48,6 +50,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "intermediate_pl_superliga",
     "intermediate_mltt",
     "intermediate_jtta",
+    "intermediate_china",
     "intermediate",
     "marts_wtt",
     "marts_ittf",
@@ -58,6 +61,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "marts_pl_superliga",
     "marts_mltt",
     "marts_jtta",
+    "marts_china",
     "marts",
     "analytics",
     "seeds",
@@ -735,6 +739,47 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    china_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (SELECT COUNT(*) FROM ingest_china.event_targets WHERE is_active)
+                AS events_discovered,
+            (SELECT MIN(season) FROM ingest_china.event_targets WHERE is_active)
+                AS min_season,
+            (SELECT MAX(season) FROM ingest_china.event_targets WHERE is_active)
+                AS max_season,
+            (SELECT COUNT(*) FROM ingest_china.events_raw)
+                AS events_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_china.events_raw
+            ) AS raw_match_records,
+            (SELECT COUNT(*) FROM ingest_china.events_pending)
+                AS events_pending,
+            (SELECT COUNT(*) FROM ingest_china.players_raw)
+                AS player_profiles_fetched,
+            (SELECT COUNT(*) FROM ingest_china.players_pending)
+                AS players_pending
+        ;
+        """,
+    )
+
+    china_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_china.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
     marts_summary: dict[str, Any] = {}
     if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
         marts_summary = _fetch_one(
@@ -786,6 +831,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'jtta'
                 ) AS jtta_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'china'
+                ) AS china_singles_matches,
                 (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
                     AS senior_singles_games
             ;
@@ -1414,6 +1464,45 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    china_events_discovered = china_stats.get("events_discovered") or 0
+    china_min_season = china_stats.get("min_season")
+    china_max_season = china_stats.get("max_season")
+    china_season_span = (
+        f"{china_min_season}..{china_max_season}"
+        if china_min_season is not None and china_max_season is not None
+        else "-"
+    )
+    china_rows: list[list[str]] = [
+        [
+            "Active event targets (`ingest_china.event_targets`)",
+            _fmt_int(china_events_discovered),
+            f"Seasons {china_season_span}",
+        ],
+        [
+            "Events fetched (`ingest_china.events_raw`)",
+            _fmt_int(china_stats.get("events_fetched")),
+            f"{_fmt_int(china_stats.get('raw_match_records'))} raw matches, "
+            f"{_fmt_int(china_stats.get('events_pending'))} pending",
+        ],
+        [
+            "Player profiles fetched (`ingest_china.players_raw`)",
+            _fmt_int(china_stats.get("player_profiles_fetched")),
+            f"{_fmt_int(china_stats.get('players_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## Chinese Domestic Ingestion Coverage (`ingest_china`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    china_rows,
+                ),
+            ]
+        )
+    )
+
     # Ingestion runs
     if ingest_runs:
         sections.append(
@@ -1531,6 +1620,21 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if china_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## Chinese Domestic Ingestion Run History "
+                    "(`ingest_china.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(china_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if marts_summary or glicko_meta:
         analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
         if marts_summary:
@@ -1557,7 +1661,9 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"MLTT: "
                     f"{_fmt_int(marts_summary.get('mltt_singles_matches'))}, "
                     f"JTTA: "
-                    f"{_fmt_int(marts_summary.get('jtta_singles_matches'))})",
+                    f"{_fmt_int(marts_summary.get('jtta_singles_matches'))}, "
+                    f"China: "
+                    f"{_fmt_int(marts_summary.get('china_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "
                     f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
                 ]

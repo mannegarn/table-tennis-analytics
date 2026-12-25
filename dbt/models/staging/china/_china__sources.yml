@@ -1,0 +1,13 @@
+version: 2
+
+sources:
+  - name: china
+    description: Raw Chinese domestic table tennis (National Games, All-China Championships, CTTSL) ingestion tables.
+    schema: ingest_china
+    tables:
+      - name: event_targets
+        description: Curated registry of Chinese domestic tournaments with verified stage date anchors.
+      - name: events_raw
+        description: Normalized parsed JSONB payloads (ties, matches, games, players, linked slugs) per tournament.
+      - name: players_raw
+        description: Parsed bio JSONB payloads (DOB, height, IOC country, hand/grip, Chinese name) from tabletennis.media profiles.

@@ -158,6 +158,14 @@ known_raw_ids as (
         player_id as raw_player_id,
         gender
     from {{ ref('stg_jtta__players') }}
+
+    union all
+
+    select
+        'china'::text as source_system,
+        source_player_id as raw_player_id,
+        gender
+    from {{ ref('stg_china__players') }}
 ),
 
 known_canonical_ids as (
@@ -214,6 +222,14 @@ known_canonical_ids as (
         canonical_jtta_player_id as canonical_player_id,
         gender
     from {{ ref('int_jtta_players') }}
+
+    union all
+
+    select
+        'china'::text as source_system,
+        canonical_china_player_id as canonical_player_id,
+        gender
+    from {{ ref('int_china_players') }}
 ),
 
 known_wtt_ids as (

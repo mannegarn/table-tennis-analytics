@@ -16,6 +16,7 @@
 --   5. pl_superliga
 --   6. mltt
 --   7. jtta
+--   8. china
 --
 -- Resolution order per player:
 --   A. Explicit/direct links from staging_corrections.player_identity_overrides & upstream IDs:
@@ -168,6 +169,23 @@ league_players_raw as (
         null::text as source_country_code_ioc,
         null::text as direct_wtt_id
     from {{ ref('int_jtta_players') }} as p
+
+    union all
+
+    select
+        'china'::text as source_system,
+        p.canonical_china_player_id as canonical_source_player_id,
+        p.china_player_sk as source_player_sk,
+        p.full_name as source_full_name,
+        p.name_en as source_match_name,
+        null::text as source_name_ja,
+        p.gender,
+        p.dob as source_dob,
+        extract(year from p.dob)::smallint as source_birth_year,
+        p.country_code as source_nationality_raw,
+        p.country_code as source_country_code_ioc,
+        null::text as direct_wtt_id
+    from {{ ref('int_china_players') }} as p
 ),
 
 league_players as materialized (

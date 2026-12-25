@@ -82,6 +82,7 @@ def test_migrations_create_the_raw_table(
         SELECT schema_name
         FROM information_schema.schemata
         WHERE schema_name IN (
+            'ingest_china',
             'ingest_ettu',
             'ingest_ittf',
             'ingest_jtta',
@@ -142,8 +143,10 @@ def test_migrations_create_the_raw_table(
         "037_ingest_mltt",
         "038_ingest_jtta",
         "039_wtt_match_corrections",
+        "041_ingest_china",
     }
     assert [row["schema_name"] for row in schemas] == [
+        "ingest_china",
         "ingest_ettu",
         "ingest_ittf",
         "ingest_jtta",
@@ -1563,6 +1566,148 @@ def test_migrations_create_the_jtta_tables(
     }
     assert set(
         _columns(db_connection, "ingest_run_cooldowns", schema="ingest_jtta")
+    ) == {
+        "endpoint",
+        "entity_key",
+        "failure_count",
+        "last_failed_at",
+        "retry_after",
+    }
+
+
+def test_migrations_create_the_china_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 040 creates ingest_china tables, FKs, indexes, and pending views."""
+    targets = _columns(db_connection, "event_targets", schema="ingest_china")
+    events_raw = _columns(db_connection, "events_raw", schema="ingest_china")
+    players_raw = _columns(db_connection, "players_raw", schema="ingest_china")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_china")
+
+    assert set(targets) == {
+        "event_key",
+        "upstream_source",
+        "competition_type",
+        "season",
+        "event_name",
+        "gender_scope",
+        "source_identifier",
+        "start_date",
+        "end_date",
+        "country",
+        "city",
+        "is_first_to_8_games",
+        "is_current_season",
+        "is_active",
+        "stage_dates",
+        "first_seen_at",
+        "last_seen_at",
+    }
+    assert set(events_raw) == {
+        "event_key",
+        "upstream_source",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(players_raw) == {
+        "player_slug",
+        "upstream_source",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(runs) == {
+        "run_id",
+        "endpoint",
+        "entity_key",
+        "status",
+        "started_at",
+        "finished_at",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "error",
+    }
+
+    assert targets["stage_dates"]["data_type"] == "jsonb"
+    assert events_raw["payload"]["data_type"] == "jsonb"
+    assert players_raw["payload"]["data_type"] == "jsonb"
+
+    assert _primary_key(db_connection, "ingest_china", "event_targets") == ["event_key"]
+    assert _primary_key(db_connection, "ingest_china", "events_raw") == ["event_key"]
+    assert _primary_key(db_connection, "ingest_china", "players_raw") == ["player_slug"]
+    assert _primary_key(db_connection, "ingest_china", "ingest_runs") == ["run_id"]
+
+    fk_row = db_connection.execute(
+        """
+        SELECT constraint_name
+        FROM information_schema.table_constraints
+        WHERE table_schema = 'ingest_china'
+          AND table_name = 'events_raw'
+          AND constraint_type = 'FOREIGN KEY';
+        """
+    ).fetchone()
+    assert fk_row == {"constraint_name": "events_raw_event_fk"}
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_china';
+        """
+    ).fetchall()
+    index_defs = {row["indexname"]: row["indexdef"] for row in indexes}
+    assert {
+        "ingest_runs_entity_idx",
+        "ingest_runs_failures_idx",
+        "event_targets_season_idx",
+    }.issubset(index_defs)
+    assert "WHERE (status = 'failed'::text)" in index_defs["ingest_runs_failures_idx"]
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_china'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "events_pending",
+        "ingest_run_cooldowns",
+        "players_pending",
+    ]
+
+    assert set(_columns(db_connection, "events_pending", schema="ingest_china")) == {
+        "event_key",
+        "upstream_source",
+        "competition_type",
+        "season",
+        "event_name",
+        "gender_scope",
+        "source_identifier",
+        "start_date",
+        "end_date",
+        "is_first_to_8_games",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(_columns(db_connection, "players_pending", schema="ingest_china")) == {
+        "player_slug",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "ingest_run_cooldowns", schema="ingest_china")
     ) == {
         "endpoint",
         "entity_key",

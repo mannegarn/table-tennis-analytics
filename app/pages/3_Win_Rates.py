@@ -275,12 +275,14 @@ st.markdown(
     "- **4. Match Win % vs Point Share (per match):** How often winning a "
     "given share of points inside a single match wins that match.\n\n"
     "*Includes rating-eligible Best-of-5 and Best-of-7 senior singles matches "
-    "only (walkovers, injuries, retirements, draws, Best-of-3 rubbers, "
-    "fixed-game formats such as MLTT, Victory Matches, Golden Matches, "
-    "1-game club rubbers, and handicap matches are excluded). Points "
-    "reflect actual points played (excluding the 6-6 start in Japan T.League "
-    "deciding games; ETTU club and recent Polish Superliga/Ekstraklasa Bo5 "
-    "5th games are played first-to-6 with 5-5 sudden death).*"
+    "with per-game scores only (walkovers, injuries, retirements, draws, "
+    "Best-of-3 rubbers, fixed-game formats such as MLTT and 2026 CTTSL, "
+    "Victory Matches, Golden Matches, 1-game club rubbers, handicap matches, "
+    "and overall-score-only matches without per-game points are excluded). "
+    "Points reflect actual points played (excluding the 6-6 start in Japan "
+    "T.League deciding games; ETTU club and recent Polish "
+    "Superliga/Ekstraklasa Bo5 5th games are played first-to-6 with 5-5 "
+    "sudden death).*"
 )
 
 st.markdown(

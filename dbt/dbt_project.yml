@@ -54,6 +54,9 @@ models:
       jtta:
         +schema: staging_jtta
         +materialized: table
+      china:
+        +schema: staging_china
+        +materialized: table
       corrections:
         +schema: staging_corrections
         +materialized: view
@@ -84,6 +87,9 @@ models:
       jtta:
         +schema: intermediate_jtta
         +materialized: table
+      china:
+        +schema: intermediate_china
+        +materialized: table
     marts:
       wtt:
         +schema: marts_wtt
@@ -111,6 +117,9 @@ models:
         +materialized: table
       jtta:
         +schema: marts_jtta
+        +materialized: table
+      china:
+        +schema: marts_china
         +materialized: table
       core:
         +schema: marts

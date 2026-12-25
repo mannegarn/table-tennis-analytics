@@ -316,31 +316,16 @@ def _normalize_players(players: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def _unpivot_match_appearances(played: pl.DataFrame) -> pl.DataFrame:
-    """Expand each match into two player-appearance rows (p1 and p2)."""
-    return pl.concat(
-        [
-            played.select(
-                pl.col("p1_player_sk").alias("player_sk"),
-                pl.col("best_of").cast(pl.Int64).alias("Best Of"),
-                (pl.col("winner_side") == 1).cast(pl.UInt32).alias("won"),
-            ),
-            played.select(
-                pl.col("p2_player_sk").alias("player_sk"),
-                pl.col("best_of").cast(pl.Int64).alias("Best Of"),
-                (pl.col("winner_side") == 2).cast(pl.UInt32).alias("won"),
-            ),
-        ]
-    )
-
-
 def _unpivot_match_set_point_stats(
     played: pl.DataFrame,
     games: pl.DataFrame,
 ) -> pl.DataFrame:
-    """Aggregate valid sets and actual points played per match, then unpivot to p1/p2.
+    """Aggregate valid sets, points, and match wins per match, then unpivot to p1/p2.
 
-    Sets come from valid 11-point game rows. Match-level points prefer
+    Only matches with valid 11-point game rows and positive total points are
+    retained so Match %, Set %, and Point % always share the exact same
+    denominator (overall-score-only Tier B matches without per-game scores
+    are excluded from all three metrics together). Match-level points prefer
     ``points_won_p1`` / ``points_won_p2`` on ``played`` when present so
     6-6 deciding games (Japan T.League) reflect actual points played rather
     than scoreboard totals, falling back to summed game points otherwise.
@@ -363,7 +348,7 @@ def _unpivot_match_set_point_stats(
         )
     )
     has_match_points = {"points_won_p1", "points_won_p2"}.issubset(played.columns)
-    match_cols = ["match_sk", "p1_player_sk", "p2_player_sk", "best_of"]
+    match_cols = ["match_sk", "p1_player_sk", "p2_player_sk", "best_of", "winner_side"]
     if has_match_points:
         match_cols.extend(["points_won_p1", "points_won_p2"])
 
@@ -395,12 +380,15 @@ def _unpivot_match_set_point_stats(
     joined = joined.with_columns(
         p1_pts_expr.alias("_p1_pts"),
         p2_pts_expr.alias("_p2_pts"),
+    ).filter(
+        (pl.col("sets_played") > 0) & ((pl.col("_p1_pts") + pl.col("_p2_pts")) > 0)
     )
     return pl.concat(
         [
             joined.select(
                 pl.col("p1_player_sk").alias("player_sk"),
                 pl.col("best_of").cast(pl.Int64).alias("Best Of"),
+                (pl.col("winner_side") == 1).cast(pl.UInt32).alias("won"),
                 pl.col("sets_played"),
                 pl.col("p1_sets_won").alias("sets_won"),
                 pl.col("_p1_pts").alias("points_won"),
@@ -409,6 +397,7 @@ def _unpivot_match_set_point_stats(
             joined.select(
                 pl.col("p2_player_sk").alias("player_sk"),
                 pl.col("best_of").cast(pl.Int64).alias("Best Of"),
+                (pl.col("winner_side") == 2).cast(pl.UInt32).alias("won"),
                 pl.col("sets_played"),
                 pl.col("p2_sets_won").alias("sets_won"),
                 pl.col("_p2_pts").alias("points_won"),
@@ -430,15 +419,11 @@ def build_combined_point_set_stats(
     for the Point % -> Set % relationship.
     """
     played = _filter_played_matches(matches)
-    match_counts = (
-        _unpivot_match_appearances(played)
-        .group_by("player_sk")
-        .agg(pl.len().cast(pl.Int64).alias("Matches"))
-    )
     set_stats = (
         _unpivot_match_set_point_stats(played, games)
         .group_by("player_sk")
         .agg(
+            pl.len().cast(pl.Int64).alias("Matches"),
             pl.col("sets_played").sum().alias("Sets Played"),
             pl.col("sets_won").sum().alias("Sets Won"),
             pl.col("points_won").sum().alias("Points Won"),
@@ -448,8 +433,7 @@ def build_combined_point_set_stats(
     norm_players = _normalize_players(players)
 
     return (
-        match_counts.join(set_stats, on="player_sk", how="inner")
-        .join(norm_players, on="player_sk", how="inner")
+        set_stats.join(norm_players, on="player_sk", how="inner")
         .filter((pl.col("Sets Played") > 0) & (pl.col("Points Played") > 0))
         .with_columns(
             (100.0 * pl.col("Sets Won") / pl.col("Sets Played"))
@@ -490,18 +474,12 @@ def build_format_win_rates(
     never pool formats with different theoretical binomial curves.
     """
     played = _filter_played_matches(matches)
-    match_stats = (
-        _unpivot_match_appearances(played)
+    format_stats = (
+        _unpivot_match_set_point_stats(played, games)
         .group_by(["player_sk", "Best Of"])
         .agg(
             pl.len().cast(pl.Int64).alias("Matches"),
             pl.col("won").sum().cast(pl.Int64).alias("Wins"),
-        )
-    )
-    set_stats = (
-        _unpivot_match_set_point_stats(played, games)
-        .group_by(["player_sk", "Best Of"])
-        .agg(
             pl.col("sets_played").sum().alias("Sets Played"),
             pl.col("sets_won").sum().alias("Sets Won"),
             pl.col("points_won").sum().alias("Points Won"),
@@ -511,8 +489,7 @@ def build_format_win_rates(
     norm_players = _normalize_players(players)
 
     return (
-        match_stats.join(set_stats, on=["player_sk", "Best Of"], how="inner")
-        .join(norm_players, on="player_sk", how="inner")
+        format_stats.join(norm_players, on="player_sk", how="inner")
         .filter(
             (pl.col("Matches") > 0)
             & (pl.col("Sets Played") > 0)

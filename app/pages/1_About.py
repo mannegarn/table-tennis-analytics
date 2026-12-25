@@ -166,6 +166,10 @@ st.markdown(
     "[mltt.com](https://www.mltt.com)\n"
     "- **All-Japan Table Tennis Championships (JTTA, Men's & Women's Singles):** "
     "[japantabletennis.com/AJ/](https://www.japantabletennis.com/AJ/)\n"
+    "- **Chinese Domestic Competitions (National Games of China, All-China "
+    "Championships & Chinese Super League):** "
+    "[zh.wikipedia.org](https://zh.wikipedia.org) & "
+    "[tabletennis.media](https://tabletennis.media)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 

@@ -77,6 +77,15 @@ const LEAGUES: League[] = [
     gendersApart: false,
     place: [38, -97],
   },
+  {
+    sources: ["china"],
+    name: "Chinese competitions",
+    about: "Chinese Super League, National Games and All-China Championships",
+    flag: "cn",
+    seasons: [],
+    gendersApart: false,
+    place: [35, 114],
+  },
 ];
 
 export function leagueOf(source: string): League {

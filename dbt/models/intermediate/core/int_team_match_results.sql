@@ -165,3 +165,15 @@ select
         when 'Away' then '2'
     end as winner_side
 from {{ ref('stg_mltt__ties') }}
+
+union all
+
+-- Official CTTSL team score (best-of-5 rubbers in 2021-2025; first to 8 games in 2026).
+select
+    'china'::text as source_system,
+    event_key::text as source_event_id,
+    tie_id::text as parent_document_code,
+    null::text as team_1_code,
+    null::text as team_2_code,
+    winner_side::text as winner_side
+from {{ ref('stg_china__ties') }}

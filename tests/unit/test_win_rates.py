@@ -331,6 +331,65 @@ def test_win_rates_edge_cases_null_fallback_and_empty() -> None:
     assert empty_fmt.is_empty()
 
 
+def test_tier_b_overall_only_matches_do_not_skew_win_rate_denominators() -> None:
+    """Tier B rating-eligible matches without per-game rows must be excluded
+    from Match %, Set %, and Point % together so denominators never diverge.
+    """
+    players = pl.DataFrame(
+        {
+            "player_sk": [1, 2],
+            "player_name": ["Fan Zhendong", "Wang Chuqin"],
+            "organization_code": ["CHN", "CHN"],
+            "gender": ["M", "M"],
+            "style": ["Attacker", "Attacker"],
+            "grip": ["Shakehand", "Shakehand"],
+            "hand": ["Right", "Left"],
+        }
+    )
+    matches = pl.DataFrame(
+        {
+            "match_sk": [1, 2, 3],
+            "p1_player_sk": [1, 1, 1],
+            "p2_player_sk": [2, 2, 2],
+            "winner_side": [1, 2, 2],
+            "gender_category": ["men", "men", "men"],
+            "best_of": [5, 5, 5],
+            "result_type": ["played", "played", "played"],
+            "is_default_result": [False, False, False],
+            "is_rating_eligible": [True, True, True],
+            "has_result": [True, True, True],
+            # Match 1: Tier A with full game scores (Fan wins 3-0)
+            # Matches 2 & 3: Tier B overall-only (Wang wins 3-1, no game/point rows)
+            "points_won_p1": [33, None, None],
+            "points_won_p2": [18, None, None],
+        }
+    )
+    games = pl.DataFrame(
+        {
+            "match_sk": [1, 1, 1],
+            "p1_points": [11, 11, 11],
+            "p2_points": [6, 6, 6],
+            "winner_side": [1, 1, 1],
+            "is_valid_game_score": [True, True, True],
+        }
+    )
+
+    combined = build_combined_point_set_stats(matches, games, players)
+    by_format = build_format_win_rates(matches, games, players)
+    _, n_bins_matches, _, _ = build_match_point_share_bins(matches, best_of=5)
+
+    fan_comb = combined.filter(pl.col("player_sk") == 1).row(0, named=True)
+    fan_bo5 = by_format.filter(
+        (pl.col("player_sk") == 1) & (pl.col("Best Of") == 5)
+    ).row(0, named=True)
+    assert fan_comb["Matches"] == 1
+    assert fan_bo5["Matches"] == 1
+    assert fan_bo5["Wins"] == 1
+    assert fan_bo5["Win %"] == 100.0
+    assert fan_bo5["Set %"] == 100.0
+    assert n_bins_matches == 1
+
+
 def test_win_rates_page_renders_and_filters_work(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

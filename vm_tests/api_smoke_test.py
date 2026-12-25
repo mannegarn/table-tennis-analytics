@@ -1,7 +1,7 @@
-"""Read-only API smoke test for all eight PingPongStats upstream sources.
+"""Read-only API smoke test for all nine PingPongStats upstream sources.
 
 Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
-``.env`` file. Makes 3 polite read-only requests per source (24 total):
+``.env`` file. Makes 3 polite read-only requests per source (27 total):
 
 * WTT: calendar (current year), match entries, and TTU Connect player details.
 * TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
@@ -16,6 +16,9 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
   ``/api/results``.
 * JTTA (All-Japan Championships): ``japantabletennis.com/AJ/`` archive index,
   edition index, and ``show.cgi`` Final match sheet.
+* China (Chinese domestic competitions): ``zh.wikipedia.org`` MediaWiki Parse
+  API (15th National Games), ``tabletennis.media`` tournament page, and
+  ``tabletennis.media`` player profile page.
 
 Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
 and exits non-zero if any check fails.
@@ -38,6 +41,11 @@ from urllib.parse import urlparse
 
 import httpx
 
+from tt_stats.china.parse_ttmedia import parse_ttmedia_event
+from tt_stats.china.parse_ttmedia_player import parse_ttmedia_player_profile
+from tt_stats.china.parse_zhwiki import parse_zhwiki_national_games
+from tt_stats.core.clients.china_api import ChinaClient
+from tt_stats.core.clients.china_routes import TTMEDIA_BASE_URL, ZHWIKI_API_URL
 from tt_stats.core.clients.ettu_api import (
     ETTU_EVENT_STATUS_COMPLETED,
     EttuClient,
@@ -83,6 +91,8 @@ _ETTU_HOST = urlparse(ETTU_EVENTS_URL).hostname or "api-eu.stupaevents.com"
 _PL_SUPERLIGA_HOST = urlparse(PL_SUPERLIGA_INDEX_URL).hostname or "www.pzts.pl"
 _MLTT_HOST = urlparse(MLTT_SEASONS_URL).hostname or "web.mltt.com"
 _JTTA_HOST = urlparse(JTTA_ARCHIVE_INDEX_URL).hostname or "www.japantabletennis.com"
+_CHINA_ZHWIKI_HOST = urlparse(ZHWIKI_API_URL).hostname or "zh.wikipedia.org"
+_CHINA_TTMEDIA_HOST = urlparse(TTMEDIA_BASE_URL).hostname or "tabletennis.media"
 
 # Verified fallback IDs used only if dynamic extraction from an earlier step
 # fails or yields no usable ID.
@@ -117,6 +127,11 @@ FALLBACK_MLTT_TEAM2_ID = "dbbec1ed-2aa1-446e-816a-04a569ce9970"
 
 FALLBACK_JTTA_FISCAL_YEAR = 2025  # All-Japan Championships Jan 2026
 FALLBACK_JTTA_MATCH_ID = "1901"  # Men's Singles Final (MS1901)
+
+FALLBACK_CHINA_ZHWIKI_TITLE = "中华人民共和国第十五届运动会乒乓球比赛 (成年组)"
+FALLBACK_CHINA_TTMEDIA_EVENT_KEY = "2025_cttsl_men"
+FALLBACK_CHINA_TTMEDIA_EVENT_SLUG = "2025-chinese-super-league"
+FALLBACK_CHINA_TTMEDIA_PLAYER_SLUG = "fan-zhendong"
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -1175,12 +1190,127 @@ def _validate_jtta_matches(resp: ApiResponse, fiscal_year: int) -> str:
     return f"edition=result{fiscal_year}, matches={len(matches)}"
 
 
+def _extract_china_player_slug(event_html: Any) -> str | None:
+    if not isinstance(event_html, str) or not event_html:
+        return None
+    try:
+        parsed = parse_ttmedia_event(
+            event_html,
+            event_key=FALLBACK_CHINA_TTMEDIA_EVENT_KEY,
+            competition_type="cttsl",
+            gender_category="M",
+            is_first_to_8_games=False,
+        )
+    except ValueError:
+        return None
+    players = parsed.get("players") or []
+    for player in players:
+        if isinstance(player, dict):
+            slug = player.get("player_slug")
+            if isinstance(slug, str) and slug.strip():
+                return slug.strip()
+    return None
+
+
+async def run_china_checks(
+    settings: Settings,
+    *,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> list[CheckResult]:
+    """Run the 3 China domestic smoke checks (zh.wikipedia + tabletennis.media)."""
+    results: list[CheckResult] = []
+    async with ChinaClient(settings=settings, transport=transport) as client:
+        r1, _ = await _run_check(
+            source="China",
+            check="zhwiki_page",
+            host=_CHINA_ZHWIKI_HOST,
+            call=lambda: client.fetch_zhwiki_page(FALLBACK_CHINA_ZHWIKI_TITLE),
+            validate=_validate_china_zhwiki_page,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        r2, resp2 = await _run_check(
+            source="China",
+            check="ttmedia_event",
+            host=_CHINA_TTMEDIA_HOST,
+            call=lambda: client.fetch_ttmedia_event(FALLBACK_CHINA_TTMEDIA_EVENT_SLUG),
+            validate=_validate_china_ttmedia_event,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        player_slug = (
+            _extract_china_player_slug(resp2.data) if resp2 is not None else None
+        ) or FALLBACK_CHINA_TTMEDIA_PLAYER_SLUG
+
+        r3, _ = await _run_check(
+            source="China",
+            check="ttmedia_player",
+            host=_CHINA_TTMEDIA_HOST,
+            call=lambda: client.fetch_ttmedia_player(player_slug),
+            validate=lambda resp: _validate_china_ttmedia_player(resp, player_slug),
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_china_zhwiki_page(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, dict):
+        raise ValueError("expected JSON object from zh.wikipedia parse API")
+    parsed = parse_zhwiki_national_games(
+        resp.data, event_key="2025_national_games_adult"
+    )
+    matches = parsed.get("matches") or []
+    if not matches:
+        raise ValueError("no National Games matches parsed from zh.wikipedia page")
+    return f"matches={len(matches)}, players={len(parsed.get('players') or [])}"
+
+
+def _validate_china_ttmedia_event(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, str) or not resp.data:
+        raise ValueError("empty tabletennis.media event HTML")
+    parsed = parse_ttmedia_event(
+        resp.data,
+        event_key=FALLBACK_CHINA_TTMEDIA_EVENT_KEY,
+        competition_type="cttsl",
+        gender_category="M",
+        is_first_to_8_games=False,
+    )
+    matches = parsed.get("matches") or []
+    if not matches:
+        raise ValueError(
+            "no matches parsed from tabletennis.media/"
+            f"{FALLBACK_CHINA_TTMEDIA_EVENT_SLUG}"
+        )
+    return (
+        f"slug={FALLBACK_CHINA_TTMEDIA_EVENT_SLUG}, "
+        f"ties={len(parsed.get('ties') or [])}, matches={len(matches)}"
+    )
+
+
+def _validate_china_ttmedia_player(resp: ApiResponse, player_slug: str) -> str:
+    if not isinstance(resp.data, str) or not resp.data:
+        raise ValueError(f"empty tabletennis.media player HTML for {player_slug}")
+    parsed = parse_ttmedia_player_profile(resp.data, player_slug=player_slug)
+    name = parsed.get("player_name")
+    if not name:
+        raise ValueError(f"player_name missing in profile for {player_slug}")
+    return (
+        f"slug={player_slug}, name={name}, "
+        f"country={parsed.get('country_code') or '-'}, "
+        f"has_dob={bool(parsed.get('dob'))}"
+    )
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 24 read-only smoke checks sequentially across all 8 sources."""
+    """Run all 27 read-only smoke checks sequentially across all 9 sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
@@ -1191,6 +1321,7 @@ async def run_all_checks(
     results.extend(await run_pl_superliga_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_mltt_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_jtta_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_china_checks(resolved, pause_seconds=pause_seconds))
     return results
 
 
@@ -1285,7 +1416,7 @@ def save_outputs(
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run read-only API smoke tests across all 8 PingPongStats sources."
+        description="Run read-only API smoke tests across all 9 PingPongStats sources."
     )
     parser.add_argument(
         "--output-dir",
