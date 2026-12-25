@@ -6,8 +6,8 @@ Table tennis skill ratings and match analytics.
 
 ## What it shows
 
-- **Glicko-2 ratings** for **4,931** players from **163** countries, built from **55,413** senior singles matches (`54,475` rated, 2021-2026). WTT, the German Bundesliga (men and women, with cups), the Japan T.League, ETTU European competitions (Individual & Team Euros, Europe Top 16, Champions League, Europe Cup), the Polish LOTTO Superliga & Ekstraklasa, USA Major League Table Tennis (MLTT), the All-Japan Table Tennis Championships (JTTA), and the British Clubs League Premier Division (UK) are rated together, men and women separately.
-- **Table types:** do players win more or less than their rating expects on Asian (grippy) or European (skiddy) tables? Table brands come from YouTube footage and Gemini Vision. Against non-Chinese opponents, Chinese men beat expectations by **+5.0%** on Asian tables but **-0.1%** on European ones (paired test within players, `p = 0.002`).
+- **Glicko-2 ratings** for **4,967** players from **163** associations, built from **56,207** senior singles matches (`55,253` rated, 2021-2026). WTT, the German Bundesliga (men and women, with cups), the Japan T.League, ETTU European competitions (Individual & Team Euros, Europe Top 16, Champions League, Europe Cup), the Polish LOTTO Superliga & Ekstraklasa, USA Major League Table Tennis (MLTT), the All-Japan Table Tennis Championships (JTTA), the British Clubs League Premier Division (UK), and Chinese domestic competitions (National Games of China, All-China Championships, and Chinese Super League) are rated together, men and women separately.
+- **Table types:** do players win more or less than their rating expects on Asian (grippy) or European (skiddy) tables? Table brands come from YouTube footage and Gemini Vision. Against non-Chinese opponents, Chinese men beat expectations by **+5.2%** on Asian tables but **+0.7%** on European ones (paired test within players, `p = 0.009`).
 - **Upsets, win rates and serve/receive stats**, using **1,261,924** points from **17,816** point-tracked matches (WTT, TTBL, and T.League).
 
 ![Win rate vs. expected on Asian vs. European tables](docs/assets/table-types-win-rate.png)
@@ -18,7 +18,7 @@ Table tennis skill ratings and match analytics.
 Python collectors -> PostgreSQL -> dbt -> Glicko-2 ratings -> Parquet files -> Streamlit
 ```
 
-- **Collect:** Python (httpx, psycopg 3) downloads 203,057 WTT matches plus German men's and women's Bundesliga/Cups, Japan T.League, ETTU European competitions, Polish LOTTO Superliga & Ekstraklasa, USA Major League Table Tennis (MLTT), the All-Japan Table Tennis Championships (JTTA), and the British Clubs League Premier Division (UK) into PostgreSQL 16. Every download is logged, and an empty download never replaces real data.
+- **Collect:** Python (httpx, psycopg 3) downloads 203,057 WTT matches plus German men's and women's Bundesliga/Cups, Japan T.League, ETTU European competitions, Polish LOTTO Superliga & Ekstraklasa, USA Major League Table Tennis (MLTT), the All-Japan Table Tennis Championships (JTTA), the British Clubs League Premier Division (UK), and Chinese domestic competitions (National Games, All-China Championships, Chinese Super League) into PostgreSQL 16. Every download is logged, and an empty download never replaces real data.
 - **Clean:** dbt turns raw JSON into tested tables and matches the same player across sources. Players are never merged by name alone.
 - **Fix:** manual corrections are saved in a local-only review UI (`make review-ui`) and feed dbt like any other source.
 - **Rate and show:** Glicko-2 (written in Python) replays every match in order. The Streamlit site and a TypeScript web demo (`web/`) read only exported files, never the database.
