@@ -136,6 +136,7 @@ HOST_ISO2: dict[str, str] = {
     "Thailand": "th",
     "Tunisia": "tn",
     "Türkiye": "tr",
+    "United Kingdom": "gb",
     "USA": "us",
     "Uzbekistan": "uz",
     "Venezuela": "ve",

@@ -1,7 +1,7 @@
-"""Read-only API smoke test for all eight PingPongStats upstream sources.
+"""Read-only API smoke test for all nine PingPongStats upstream sources.
 
 Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
-``.env`` file. Makes 3 polite read-only requests per source (24 total):
+``.env`` file. Makes 3 polite read-only requests per source (27 total):
 
 * WTT: calendar (current year), match entries, and TTU Connect player details.
 * TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
@@ -16,6 +16,8 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
   ``/api/results``.
 * JTTA (All-Japan Championships): ``japantabletennis.com/AJ/`` archive index,
   edition index, and ``show.cgi`` Final match sheet.
+* UK (British Clubs League Premier): ``british.ttleagues.com`` TTLeagues API
+  competitions, division matches, and match card.
 
 Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
 and exits non-zero if any check fails.
@@ -57,6 +59,11 @@ from tt_stats.core.clients.ttbl_damen_api import (
     TtblDamenClient,
     parse_dttb_championships,
 )
+from tt_stats.core.clients.uk_api import (
+    UkClient,
+    parse_uk_premier_competition,
+)
+from tt_stats.core.clients.uk_routes import UK_API_BASE_URL
 from tt_stats.core.clients.wtt_api import WttClient
 from tt_stats.core.clients.wtt_routes import (
     WTT_CALENDAR_URL,
@@ -83,6 +90,7 @@ _ETTU_HOST = urlparse(ETTU_EVENTS_URL).hostname or "api-eu.stupaevents.com"
 _PL_SUPERLIGA_HOST = urlparse(PL_SUPERLIGA_INDEX_URL).hostname or "www.pzts.pl"
 _MLTT_HOST = urlparse(MLTT_SEASONS_URL).hostname or "web.mltt.com"
 _JTTA_HOST = urlparse(JTTA_ARCHIVE_INDEX_URL).hostname or "www.japantabletennis.com"
+_UK_HOST = urlparse(UK_API_BASE_URL).hostname or "ttleagues-api"
 
 # Verified fallback IDs used only if dynamic extraction from an earlier step
 # fails or yields no usable ID.
@@ -117,6 +125,9 @@ FALLBACK_MLTT_TEAM2_ID = "dbbec1ed-2aa1-446e-816a-04a569ce9970"
 
 FALLBACK_JTTA_FISCAL_YEAR = 2025  # All-Japan Championships Jan 2026
 FALLBACK_JTTA_MATCH_ID = "1901"  # Men's Singles Final (MS1901)
+
+FALLBACK_UK_DIVISION_ID = 8606  # Senior British Clubs League Premier 2025/26
+FALLBACK_UK_MATCH_ID = 892922  # Verified finished Senior Premier tie (2026-04-12)
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -1175,12 +1186,130 @@ def _validate_jtta_matches(resp: ApiResponse, fiscal_year: int) -> str:
     return f"edition=result{fiscal_year}, matches={len(matches)}"
 
 
+def _extract_uk_match_id(payload: Any) -> int | None:
+    """Pick a finished tie match ID from a TTLeagues division matches payload."""
+    items = (
+        payload.get("matches")
+        if isinstance(payload, dict)
+        else (payload if isinstance(payload, list) else None)
+    )
+    if not isinstance(items, list):
+        return None
+    first_id: int | None = None
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        raw_id = item.get("id")
+        if isinstance(raw_id, bool) or not isinstance(raw_id, int) or raw_id <= 0:
+            continue
+        home = item.get("home")
+        away = item.get("away")
+        if not (isinstance(home, dict) and isinstance(away, dict)):
+            continue
+        if home.get("teamId") is None or away.get("teamId") is None:
+            continue
+        if first_id is None:
+            first_id = raw_id
+        if item.get("hasResults") is True:
+            return raw_id
+    return first_id
+
+
+async def run_uk_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only checks against British Clubs League (TTLeagues API)."""
+    results: list[CheckResult] = []
+    async with UkClient(settings=settings, transport=transport) as client:
+        r1, _ = await _run_check(
+            source="UK",
+            check="competitions",
+            host=_UK_HOST,
+            call=client.fetch_competitions,
+            validate=_validate_uk_competitions,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        r2, resp2 = await _run_check(
+            source="UK",
+            check="division_matches",
+            host=_UK_HOST,
+            call=lambda: client.fetch_division_matches(FALLBACK_UK_DIVISION_ID),
+            validate=lambda resp: _validate_uk_division_matches(
+                resp, FALLBACK_UK_DIVISION_ID
+            ),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        match_id = (
+            _extract_uk_match_id(resp2.data) if resp2 is not None else None
+        ) or FALLBACK_UK_MATCH_ID
+
+        r3, _ = await _run_check(
+            source="UK",
+            check="match_card",
+            host=_UK_HOST,
+            call=lambda: client.fetch_match_card(match_id),
+            validate=lambda resp: _validate_uk_match_card(resp, match_id),
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_uk_competitions(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, list) or not resp.data:
+        raise ValueError("empty UK TTLeagues competitions list")
+    in_scope = [
+        c
+        for c in resp.data
+        if isinstance(c, dict)
+        and (
+            parsed := parse_uk_premier_competition(
+                c.get("name") if isinstance(c.get("name"), str) else None
+            )
+        )
+        is not None
+        and parsed[1] >= 2021
+    ]
+    if not in_scope:
+        raise ValueError("no in-scope UK British League Premier competitions found")
+    return f"competitions={len(resp.data)}, in_scope={len(in_scope)}"
+
+
+def _validate_uk_division_matches(resp: ApiResponse, division_id: int) -> str:
+    items = (
+        resp.data.get("matches")
+        if isinstance(resp.data, dict)
+        else (resp.data if isinstance(resp.data, list) else None)
+    )
+    if not isinstance(items, list) or not items:
+        raise ValueError(
+            f"empty UK division matches list for division_id={division_id}"
+        )
+    return f"division_id={division_id}, ties={len(items)}"
+
+
+def _validate_uk_match_card(resp: ApiResponse, match_id: int) -> str:
+    if not isinstance(resp.data, dict):
+        raise ValueError("expected UK match card JSON object")
+    sets = resp.data.get("sets")
+    if not isinstance(sets, list):
+        raise ValueError(f"missing sets list in UK match card match_id={match_id}")
+    return f"match_id={match_id}, rubbers={len(sets)}"
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 24 read-only smoke checks sequentially across all 8 sources."""
+    """Run all 27 read-only smoke checks sequentially across all 9 sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
@@ -1191,6 +1320,7 @@ async def run_all_checks(
     results.extend(await run_pl_superliga_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_mltt_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_jtta_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_uk_checks(resolved, pause_seconds=pause_seconds))
     return results
 
 
@@ -1285,7 +1415,7 @@ def save_outputs(
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run read-only API smoke tests across all 8 PingPongStats sources."
+        description="Run read-only API smoke tests across all 9 PingPongStats sources."
     )
     parser.add_argument(
         "--output-dir",

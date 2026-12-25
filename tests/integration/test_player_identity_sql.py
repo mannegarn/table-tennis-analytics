@@ -162,6 +162,12 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             gender text,
             country_code text
         );
+        create temp table pg_temp.int_uk_players (
+            canonical_uk_player_id text,
+            uk_player_sk bigint,
+            full_name text,
+            gender text
+        );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
         );
@@ -211,6 +217,10 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             gender text
         );
         create temp table pg_temp.stg_jtta__players (
+            player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_uk__players (
             player_id text,
             gender text
         );

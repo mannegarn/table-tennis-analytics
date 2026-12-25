@@ -1,0 +1,164 @@
+version: 2
+
+models:
+  - name: stg_uk__divisions
+    description: Discovered British Clubs League Premier Division buckets (1 row per division_id).
+    columns:
+      - name: division_id
+        description: Upstream TTLeagues division ID (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: competition_id
+        description: Parent TTLeagues competition ID.
+        data_tests:
+          - not_null
+      - name: competition_group
+        description: Premier group ('senior_premier' or 'women_premier').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["senior_premier", "women_premier"]
+      - name: season
+        description: Normalized season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Seasonal event identifier ('premier-' || season).
+        data_tests:
+          - not_null
+      - name: division_stage
+        description: Division stage ('regular', 'top_half', or 'bottom_half').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["regular", "top_half", "bottom_half"]
+
+  - name: stg_uk__ties
+    description: Staged British League Premier team ties (Finished match cards + Scheduled upcoming fixtures; withdrawn byes excluded).
+    columns:
+      - name: tie_id
+        description: Upstream TTLeagues match ID cast to text (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: division_id
+        description: Parent Premier division ID.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_uk__divisions')
+                field: division_id
+      - name: tie_state
+        description: Tie completion state ('Finished' or 'Scheduled').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Scheduled"]
+      - name: match_date_local
+        description: Local UK (Europe/London) match date.
+        data_tests:
+          - not_null
+      - name: home_team_id
+        description: Home team ID.
+        data_tests:
+          - not_null
+      - name: away_team_id
+        description: Away team ID.
+        data_tests:
+          - not_null
+
+  - name: stg_uk__players
+    description: Staged British League Premier players (1 row per unique TTLeagues player GUID userId).
+    columns:
+      - name: player_id
+        description: Lowercased TTLeagues player GUID userId (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: player_name
+        description: Clean player display name from printoutName.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('F' if ever appeared in Women's Premier, else 'M').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+
+  - name: stg_uk__rubbers
+    description: Staged British League Premier rubbers (6 singles + 1 doubles per Senior tie, 6 singles per Women tie).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_uk_rubbers_unique_pk
+          description: Ensure strictly 1 row per (tie_id, rubber_number) in stg_uk__rubbers.
+          arguments:
+            combination_of_columns:
+              - tie_id
+              - rubber_number
+    columns:
+      - name: rubber_id
+        description: Canonical UK rubber ID (tie_id || ':' || rubber_number, primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent team tie ID.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_uk__ties')
+                field: tie_id
+      - name: discipline
+        description: Rubber discipline ('singles' or 'doubles').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles"]
+      - name: gender_category
+        description: Gender category ('men', 'women', or 'mixed' for cross-gender Senior rubbers).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women", "mixed"]
+
+  - name: stg_uk__games
+    description: Staged British League Premier per-game point scores (complete games with non-null home and away points).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_uk_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number) in stg_uk__games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent UK rubber ID referencing stg_uk__rubbers.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_uk__rubbers')
+                field: rubber_id
+      - name: game_number
+        description: 1-based sequential game number within the rubber.
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Home side points in the game.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Away side points in the game.
+        data_tests:
+          - not_null

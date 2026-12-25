@@ -77,6 +77,15 @@ const LEAGUES: League[] = [
     gendersApart: false,
     place: [38, -97],
   },
+  {
+    sources: ["uk"],
+    name: "UK competitions",
+    about: "British League Premier",
+    flag: "gb",
+    seasons: ["British League Premier"],
+    gendersApart: false,
+    place: [54, -2],
+  },
 ];
 
 export function leagueOf(source: string): League {

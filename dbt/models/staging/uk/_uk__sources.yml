@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: uk
+    schema: ingest_uk
+    description: >
+      Raw British Clubs League Premier Division (british.ttleagues.com REST JSON
+      API) division targets, combined results/upcoming division fixture bundles,
+      and per-tie match card payloads (2021-2022 onward, Senior and Women).
+    tables:
+      - name: division_targets
+        description: Discovered British League Premier Division buckets (regular, top half, bottom half).
+      - name: division_matches_raw
+        description: Combined /divisions/{id}/matches/results and /upcoming JSONB bundles.
+      - name: matches_raw
+        description: Raw /matches/{id}/card JSONB payloads (tie metadata, sets/rubbers, games, players).

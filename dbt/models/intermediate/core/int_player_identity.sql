@@ -16,6 +16,7 @@
 --   5. pl_superliga
 --   6. mltt
 --   7. jtta
+--   8. uk
 --
 -- Resolution order per player:
 --   A. Explicit/direct links from staging_corrections.player_identity_overrides & upstream IDs:
@@ -168,6 +169,23 @@ league_players_raw as (
         null::text as source_country_code_ioc,
         null::text as direct_wtt_id
     from {{ ref('int_jtta_players') }} as p
+
+    union all
+
+    select
+        'uk'::text as source_system,
+        p.canonical_uk_player_id as canonical_source_player_id,
+        p.uk_player_sk as source_player_sk,
+        p.full_name as source_full_name,
+        p.full_name as source_match_name,
+        null::text as source_name_ja,
+        p.gender,
+        null::date as source_dob,
+        null::smallint as source_birth_year,
+        null::text as source_nationality_raw,
+        null::text as source_country_code_ioc,
+        null::text as direct_wtt_id
+    from {{ ref('int_uk_players') }} as p
 ),
 
 league_players as materialized (

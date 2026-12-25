@@ -28,6 +28,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "## Polish Superliga/Ekstraklasa Ingestion Coverage" in md
     assert "## Major League Table Tennis Ingestion Coverage" in md
     assert "## All-Japan Championships Ingestion Coverage" in md
+    assert "## British Clubs League Premier Ingestion Coverage" in md
     assert "## Table Inventory" in md
     assert "`ingest_wtt.events_by_year_raw`" in md
     assert "`ingest_ttbl.matches_raw`" in md
@@ -37,6 +38,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "`ingest_pl_superliga.matches_raw`" in md
     assert "`ingest_mltt.matches_raw`" in md
     assert "`ingest_jtta.matches_raw`" in md
+    assert "`ingest_uk.matches_raw`" in md
 
 
 def test_write_summary_and_cli_with_seeded_rows(
@@ -278,6 +280,32 @@ def test_write_summary_and_cli_with_seeded_rows(
         """,
         (now, now),
     )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_uk.division_targets (
+            division_id, competition_id, competition_group, season,
+            season_start_year, competition_name, division_name, division_stage,
+            is_current_season, raw_competition, raw_division
+        )
+        VALUES (
+            8606, 9001, 'senior_premier', '2025-2026', 2025,
+            'Senior British Club League 2025/26', 'Premier Division',
+            'regular', true, '{"id": 9001}'::jsonb, '{"id": 8606}'::jsonb
+        );
+        """
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_uk.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at, http_status,
+            received_count
+        )
+        VALUES (
+            'uk_match_card', '892922', 'succeeded', %s, %s, 200, 7
+        );
+        """,
+        (now, now),
+    )
 
     out_path = tmp_path / "data-summary.md"
     written = write_summary(out_path)
@@ -299,6 +327,8 @@ def test_write_summary_and_cli_with_seeded_rows(
     assert "mltt_match_result" in text
     assert "## All-Japan Championships Ingestion Run History" in text
     assert "jtta_matches" in text
+    assert "## British Clubs League Premier Ingestion Run History" in text
+    assert "uk_match_card" in text
     assert "2025-02-20 to 2025-02-23" in text
     assert "1 not_found sentinels" in text
     assert "2025-2026 to 2025-2026" in text

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (November 2026). Extended by ADR 0016, ADR 0017, ADR 0018, ADR 0021, ADR 0022, ADR 0023, and ADR 0024.
+Accepted (November 2026). Extended by ADR 0016, ADR 0017, ADR 0018, ADR 0021, ADR 0022, ADR 0023, ADR 0024, and ADR 0025.
 
 ## Context
 

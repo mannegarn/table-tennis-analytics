@@ -436,7 +436,8 @@ def _render_page() -> None:
             "difference and RD with 30-day inactivity growth) across the unified "
             "WTT + German domestic (TTBL, DTTB-Pokal Herren, 1. Bundesliga "
             "Damen & DTTB-Pokal Damen) + Japan T.League + ETTU + Polish LOTTO "
-            "Superliga & Ekstraklasa + MLTT + All-Japan Championships pool, and do "
+            "Superliga & Ekstraklasa + MLTT + All-Japan Championships + "
+            "British League Premier pool, and do "
             "not adjust separately for Best-of-5 vs. Best-of-7 length."
         )
 

@@ -90,6 +90,7 @@ def test_migrations_create_the_raw_table(
             'ingest_tleague',
             'ingest_ttbl',
             'ingest_ttbl_damen',
+            'ingest_uk',
             'ingest_wtt'
         )
         ORDER BY schema_name;
@@ -142,6 +143,7 @@ def test_migrations_create_the_raw_table(
         "037_ingest_mltt",
         "038_ingest_jtta",
         "039_wtt_match_corrections",
+        "040_ingest_uk",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_ettu",
@@ -152,6 +154,7 @@ def test_migrations_create_the_raw_table(
         "ingest_tleague",
         "ingest_ttbl",
         "ingest_ttbl_damen",
+        "ingest_uk",
         "ingest_wtt",
     ]
     for glicko_table in (
@@ -1564,6 +1567,164 @@ def test_migrations_create_the_jtta_tables(
     assert set(
         _columns(db_connection, "ingest_run_cooldowns", schema="ingest_jtta")
     ) == {
+        "endpoint",
+        "entity_key",
+        "failure_count",
+        "last_failed_at",
+        "retry_after",
+    }
+
+
+def test_migrations_create_the_uk_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 040 creates ``ingest_uk`` tables, constraints, and views."""
+    targets = _columns(db_connection, "division_targets", schema="ingest_uk")
+    div_raw = _columns(db_connection, "division_matches_raw", schema="ingest_uk")
+    matches = _columns(db_connection, "matches_raw", schema="ingest_uk")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_uk")
+
+    assert set(targets) == {
+        "division_id",
+        "competition_id",
+        "competition_group",
+        "season",
+        "season_start_year",
+        "competition_name",
+        "division_name",
+        "division_stage",
+        "is_archived",
+        "is_current_season",
+        "raw_competition",
+        "raw_division",
+        "first_seen_at",
+        "last_seen_at",
+    }
+    assert set(div_raw) == {
+        "division_id",
+        "competition_id",
+        "competition_group",
+        "season",
+        "season_start_year",
+        "payload",
+        "http_status",
+        "received_count",
+        "results_count",
+        "upcoming_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(matches) == {
+        "match_id",
+        "division_id",
+        "competition_id",
+        "competition_group",
+        "season",
+        "season_start_year",
+        "division_home_score",
+        "division_away_score",
+        "division_updated_at",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(runs) == {
+        "run_id",
+        "endpoint",
+        "entity_key",
+        "status",
+        "started_at",
+        "finished_at",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "error",
+    }
+
+    assert targets["division_id"]["data_type"] == "integer"
+    assert targets["is_archived"]["data_type"] == "boolean"
+    assert targets["is_current_season"]["data_type"] == "boolean"
+    assert targets["raw_competition"]["data_type"] == "jsonb"
+    assert targets["raw_division"]["data_type"] == "jsonb"
+    assert div_raw["payload"]["data_type"] == "jsonb"
+    assert matches["payload"]["data_type"] == "jsonb"
+
+    assert _primary_key(db_connection, "ingest_uk", "division_targets") == [
+        "division_id"
+    ]
+    assert _primary_key(db_connection, "ingest_uk", "division_matches_raw") == [
+        "division_id"
+    ]
+    assert _primary_key(db_connection, "ingest_uk", "matches_raw") == ["match_id"]
+    assert _primary_key(db_connection, "ingest_uk", "ingest_runs") == ["run_id"]
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_uk';
+        """
+    ).fetchall()
+    index_defs = {row["indexname"]: row["indexdef"] for row in indexes}
+    assert {
+        "ingest_runs_entity_idx",
+        "ingest_runs_failures_idx",
+        "division_targets_season_group_idx",
+        "division_matches_raw_season_group_idx",
+        "matches_raw_division_idx",
+        "matches_raw_season_group_idx",
+    }.issubset(index_defs)
+    assert "WHERE (status = 'failed'::text)" in index_defs["ingest_runs_failures_idx"]
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_uk'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "divisions_pending",
+        "ingest_run_cooldowns",
+        "matches_pending",
+    ]
+
+    assert set(_columns(db_connection, "divisions_pending", schema="ingest_uk")) == {
+        "division_id",
+        "competition_id",
+        "competition_group",
+        "season",
+        "season_start_year",
+        "competition_name",
+        "division_name",
+        "division_stage",
+        "is_archived",
+        "is_current_season",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(_columns(db_connection, "matches_pending", schema="ingest_uk")) == {
+        "match_id",
+        "division_id",
+        "competition_id",
+        "competition_group",
+        "season",
+        "season_start_year",
+        "match_date",
+        "division_home_score",
+        "division_away_score",
+        "division_updated_at",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(_columns(db_connection, "ingest_run_cooldowns", schema="ingest_uk")) == {
         "endpoint",
         "entity_key",
         "failure_count",

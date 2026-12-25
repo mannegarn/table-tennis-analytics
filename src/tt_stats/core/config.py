@@ -14,6 +14,7 @@ from tt_stats.core.clients.pl_superliga_routes import DEFAULT_PL_SUPERLIGA_USER_
 from tt_stats.core.clients.tleague_routes import DEFAULT_TLEAGUE_USER_AGENT
 from tt_stats.core.clients.ttbl_damen_routes import DEFAULT_TTBL_DAMEN_USER_AGENT
 from tt_stats.core.clients.ttbl_routes import DEFAULT_TTBL_USER_AGENT
+from tt_stats.core.clients.uk_routes import DEFAULT_UK_USER_AGENT
 from tt_stats.core.clients.wtt_routes import (
     DEFAULT_WTT_API_KEY,
     DEFAULT_WTT_TTU_API_KEY,
@@ -67,7 +68,7 @@ class Settings(BaseSettings):
 
     # Ingestion knobs shared by the collectors. WTT and TTBL default to 20
     # concurrent requests, ETTU defaults to 5, TTBL Damen / T.League /
-    # Polish Superliga / MLTT default to 3, and JTTA defaults to 2, each
+    # Polish Superliga / MLTT default to 3, and JTTA / UK default to 2, each
     # bounded via the client's asyncio semaphore.
     #
     # ``chunk_size`` is how many units of work (years, events, or matches) are
@@ -84,6 +85,8 @@ class Settings(BaseSettings):
     pl_superliga_max_concurrent_requests: int = 3
     mltt_max_concurrent_requests: int = 3
     jtta_max_concurrent_requests: int = 2
+    uk_max_concurrent_requests: int = 2
+    uk_min_request_interval_seconds: float = 0.6
     request_timeout_seconds: float = 40.0
     chunk_size: int = 50
     max_retry_attempts: int = 6
@@ -103,6 +106,8 @@ class Settings(BaseSettings):
     mltt_start_season: int = 2
     # First JTTA All-Japan archive fiscal year collected (result2020 = Jan 2021).
     jtta_start_fiscal_year: int = 2020
+    # First season start year for British Clubs League Premier Division (UK).
+    uk_start_season: int = 2021
 
     # Upstream HTTP client defaults. ``user_agent`` overrides all sources when
     # explicitly set; otherwise each client uses its own upstream default.
@@ -116,6 +121,7 @@ class Settings(BaseSettings):
     pl_superliga_user_agent: str = DEFAULT_PL_SUPERLIGA_USER_AGENT
     mltt_user_agent: str = DEFAULT_MLTT_USER_AGENT
     jtta_user_agent: str = DEFAULT_JTTA_USER_AGENT
+    uk_user_agent: str = DEFAULT_UK_USER_AGENT
     user_agent: str | None = None
     verify_ssl: bool = True
 

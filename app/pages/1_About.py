@@ -166,6 +166,8 @@ st.markdown(
     "[mltt.com](https://www.mltt.com)\n"
     "- **All-Japan Table Tennis Championships (JTTA, Men's & Women's Singles):** "
     "[japantabletennis.com/AJ/](https://www.japantabletennis.com/AJ/)\n"
+    "- **British Clubs League Premier Division (UK, Senior & Women's Premier):** "
+    "[british.ttleagues.com](https://british.ttleagues.com/)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 

@@ -114,6 +114,31 @@ const japanese = [
   }),
 ];
 
+const uk = [
+  event({
+    name: "British League Premier 2024-2025",
+    league: "uk",
+    competition: "British League Premier",
+    start: "2024-09-21",
+    end: "2025-04-27",
+    country: "United Kingdom",
+    iso: "gb",
+    men: 170,
+    women: 155,
+  }),
+  event({
+    name: "British League Premier 2025-2026",
+    league: "uk",
+    competition: "British League Premier",
+    start: "2025-09-20",
+    end: "2026-04-12",
+    country: "United Kingdom",
+    iso: "gb",
+    men: 180,
+    women: 162,
+  }),
+];
+
 describe("seasonOf", () => {
   it("puts January in the season that began the summer before", () => {
     expect(seasonOf("2022-01-08")).toBe("2021/22");
@@ -216,6 +241,29 @@ describe("leagueCoverage", () => {
     ]);
     expect(filterList(listed, { ...search, query: "t.league" }).map((l) => l.name)).toEqual(["T.League 2025/26"]);
     expect(filterList(listed, { ...search, query: "japanese" })).toHaveLength(3);
+  });
+
+  it("counts British League Premier as UK seasons", () => {
+    const [row, ...rest] = leagueCoverage(uk);
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({
+      covers: "2024/25 to 2025/26",
+      laterStart: null,
+      seasons: 2,
+      events: 0,
+      men: 350,
+      women: 317,
+      total: 667,
+    });
+    expect(row?.league).toMatchObject({ name: "UK competitions", flag: "gb" });
+    expect(row && countText(row)).toBe("2 seasons");
+    const listed = listEvents(uk);
+    expect(listed.map((l) => [l.type, l.name, l.flag, l.place])).toEqual([
+      ["season", "British League Premier 2025/26", "gb", "United Kingdom"],
+      ["season", "British League Premier 2024/25", "gb", "United Kingdom"],
+    ]);
+    const search = { query: "british league", type: null, league: null, competition: null, firstToLast: false };
+    expect(filterList(listed, search)).toHaveLength(2);
   });
 
   it("loses no match, sorts by size, and still shows a league with no entry in leagues.ts", () => {

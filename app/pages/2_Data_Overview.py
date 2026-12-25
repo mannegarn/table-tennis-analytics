@@ -39,8 +39,9 @@ st.caption(
     "Herren, 1. Bundesliga Damen, and DTTB-Pokal Damen), Japan T.League "
     "(Men's and Women's), ETTU (European Championships, Europe Top 16, "
     "Champions League, and Europe Cup), Polish LOTTO Superliga (Men's) "
-    "& Ekstraklasa (Women's), Major League Table Tennis (MLTT, USA), and "
-    "All-Japan Table Tennis Championships (JTTA) competitions. "
+    "& Ekstraklasa (Women's), Major League Table Tennis (MLTT, USA), "
+    "All-Japan Table Tennis Championships (JTTA), and British Clubs League "
+    "Premier Division (UK) competitions. "
     "Doubles, youth, and para events are not included yet, and additional "
     "domestic leagues are planned."
 )

@@ -9,7 +9,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "uk"]
       - name: parent_document_code
         description: The source's ID of the team match. For WTT only unique within an event.
         data_tests:
