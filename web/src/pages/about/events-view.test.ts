@@ -177,6 +177,42 @@ const uk = [
   }),
 ];
 
+const swedish = [
+  event({
+    name: "Pingisligan 2024-2025",
+    league: "sweden",
+    competition: "Pingisligan",
+    start: "2024-09-20",
+    end: "2025-04-25",
+    country: "Sweden",
+    iso: "se",
+    men: 410,
+    women: 300,
+  }),
+  event({
+    name: "Bordtennis-SM 2025",
+    league: "sweden",
+    competition: "Swedish Championships",
+    start: "2025-02-27",
+    end: "2025-03-02",
+    country: "Sweden",
+    iso: "se",
+    men: 52,
+    women: 47,
+  }),
+  event({
+    name: "Pingisligan 2025-2026",
+    league: "sweden",
+    competition: "Pingisligan",
+    start: "2025-09-18",
+    end: "2026-04-28",
+    country: "Sweden",
+    iso: "se",
+    men: 430,
+    women: 320,
+  }),
+];
+
 describe("seasonOf", () => {
   it("puts January in the season that began the summer before", () => {
     expect(seasonOf("2022-01-08")).toBe("2021/22");
@@ -332,6 +368,35 @@ describe("leagueCoverage", () => {
     ]);
     const search = { query: "british league", type: null, league: null, competition: null, firstToLast: false };
     expect(filterList(listed, search)).toHaveLength(2);
+  });
+
+  it("groups Pingisligan seasons and Bordtennis-SM events into Swedish competitions", () => {
+    const [row, ...rest] = leagueCoverage(swedish);
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({
+      covers: "2024/25 to 2025/26",
+      laterStart: null,
+      seasons: 2,
+      events: 1,
+      men: 892,
+      women: 667,
+      total: 1559,
+    });
+    expect(row?.league).toMatchObject({ name: "Swedish competitions", flag: "se" });
+    expect(row && countText(row)).toBe("2 seasons, 1 event");
+    expect(row?.competitions.map((c) => [c.name, countText(c)])).toEqual([
+      ["Pingisligan", "2 seasons"],
+      ["Swedish Championships", "1 event"],
+    ]);
+    const listed = listEvents(swedish);
+    expect(listed.map((l) => [l.type, l.name, l.flag, l.place])).toEqual([
+      ["season", "Pingisligan 2025/26", "se", "Sweden"],
+      ["event", "Bordtennis-SM 2025", "se", "Sweden"],
+      ["season", "Pingisligan 2024/25", "se", "Sweden"],
+    ]);
+    const search = { query: "pingisligan", type: null, league: null, competition: null, firstToLast: false };
+    expect(filterList(listed, search)).toHaveLength(2);
+    expect(filterList(listed, { ...search, query: "swedish" })).toHaveLength(3);
   });
 
   it("loses no match, sorts by size, and still shows a league with no entry in leagues.ts", () => {

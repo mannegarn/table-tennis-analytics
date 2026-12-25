@@ -30,6 +30,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "## All-Japan Championships Ingestion Coverage" in md
     assert "## British Clubs League Premier Ingestion Coverage" in md
     assert "## Chinese Domestic Ingestion Coverage" in md
+    assert "## Swedish Competitions Ingestion Coverage" in md
     assert "## Table Inventory" in md
     assert "`ingest_wtt.events_by_year_raw`" in md
     assert "`ingest_ttbl.matches_raw`" in md
@@ -41,6 +42,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "`ingest_jtta.matches_raw`" in md
     assert "`ingest_uk.matches_raw`" in md
     assert "`ingest_china.events_raw`" in md
+    assert "`ingest_sweden.ttstat_matches_raw`" in md
 
 
 def test_write_summary_and_cli_with_seeded_rows(
@@ -338,6 +340,31 @@ def test_write_summary_and_cli_with_seeded_rows(
         """,
         (now, now),
     )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_sweden.ttstat_season_targets (
+            season_id, season, season_start_year, gender_scope, phase,
+            event_label, part_label, is_current_season, expected_ties_count
+        )
+        VALUES (
+            773, '2026-2027', 2026, 'M', 'regular',
+            'Pingisligan herrar', 'Grundserien', true, 21
+        );
+        """
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_sweden.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at, http_status,
+            received_count
+        )
+        VALUES (
+            'sweden_ttstat_match', '7607', 'succeeded',
+            %s, %s, 200, 8
+        );
+        """,
+        (now, now),
+    )
 
     out_path = tmp_path / "data-summary.md"
     written = write_summary(out_path)
@@ -363,6 +390,8 @@ def test_write_summary_and_cli_with_seeded_rows(
     assert "uk_match_card" in text
     assert "## Chinese Domestic Ingestion Run History" in text
     assert "china_zhwiki_page" in text
+    assert "## Swedish Competitions Ingestion Run History" in text
+    assert "sweden_ttstat_match" in text
     assert "2025-02-20 to 2025-02-23" in text
     assert "1 not_found sentinels" in text
     assert "2025-2026 to 2025-2026" in text

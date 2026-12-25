@@ -88,6 +88,7 @@ def test_migrations_create_the_raw_table(
             'ingest_jtta',
             'ingest_mltt',
             'ingest_pl_superliga',
+            'ingest_sweden',
             'ingest_tleague',
             'ingest_ttbl',
             'ingest_ttbl_damen',
@@ -146,6 +147,7 @@ def test_migrations_create_the_raw_table(
         "039_wtt_match_corrections",
         "040_ingest_uk",
         "041_ingest_china",
+        "042_ingest_sweden",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_china",
@@ -154,6 +156,7 @@ def test_migrations_create_the_raw_table(
         "ingest_jtta",
         "ingest_mltt",
         "ingest_pl_superliga",
+        "ingest_sweden",
         "ingest_tleague",
         "ingest_ttbl",
         "ingest_ttbl_damen",
@@ -1876,3 +1879,54 @@ def test_migrations_create_the_china_tables(
         "last_failed_at",
         "retry_after",
     }
+
+
+def test_migrations_create_the_sweden_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 042 creates ``ingest_sweden`` tables, FKs, indexes, and views."""
+    expected_tables = {
+        "ingest_runs": ["run_id"],
+        "ttstat_season_targets": ["season_id"],
+        "ttstat_schedules_raw": ["season_id"],
+        "ttstat_matches_raw": ["tie_id"],
+        "ttstat_players_raw": ["player_id"],
+        "sbtf_event_targets": ["event_id"],
+        "sbtf_category_targets": ["event_category_id"],
+        "sbtf_category_matches_raw": ["event_category_id"],
+        "sbtf_event_participants_raw": ["event_id"],
+    }
+    for tbl, pk in expected_tables.items():
+        assert _primary_key(db_connection, "ingest_sweden", tbl) == pk
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_sweden'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "ingest_run_cooldowns",
+        "sbtf_category_matches_pending",
+        "sbtf_event_participants_pending",
+        "ttstat_matches_pending",
+        "ttstat_players_pending",
+        "ttstat_schedules_pending",
+    ]
+    assert "previous_received_count" in _columns(
+        db_connection, "ttstat_schedules_pending", schema="ingest_sweden"
+    )
+    assert "previous_received_count" in _columns(
+        db_connection, "ttstat_matches_pending", schema="ingest_sweden"
+    )
+    assert "previous_received_count" in _columns(
+        db_connection, "ttstat_players_pending", schema="ingest_sweden"
+    )
+    assert "previous_received_count" in _columns(
+        db_connection, "sbtf_category_matches_pending", schema="ingest_sweden"
+    )
+    assert "previous_received_count" in _columns(
+        db_connection, "sbtf_event_participants_pending", schema="ingest_sweden"
+    )

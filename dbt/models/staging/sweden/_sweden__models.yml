@@ -1,0 +1,179 @@
+version: 2
+
+models:
+  - name: stg_sweden__events
+    description: >
+      Staged Swedish competitions events (1 multi-gender seasonal event per
+      Pingisligan season and 1 multi-gender event per Bordtennis-SM edition).
+    columns:
+      - name: source_event_id
+        description: Stable Sweden event identifier (pingisligan-YYYY-YYYY or sm-YYYY).
+        data_tests:
+          - not_null
+          - unique
+      - name: competition_type
+        description: Competition family ('pingisligan' or 'sm').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["pingisligan", "sm"]
+      - name: season
+        description: Season label (YYYY-YYYY for Pingisligan, YYYY for Bordtennis-SM).
+        data_tests:
+          - not_null
+      - name: event_year
+        description: Season start year (Pingisligan) or championship year (Bordtennis-SM).
+        data_tests:
+          - not_null
+      - name: start_date
+        description: Event start date.
+        data_tests:
+          - not_null
+      - name: end_date
+        description: Event end date.
+        data_tests:
+          - not_null
+
+  - name: stg_sweden__ties
+    description: Staged Pingisligan Herrar & Damer team ties (1 row per ttstat.se tie_id).
+    columns:
+      - name: tie_id
+        description: Stable ttstat.se team tie identifier cast to text (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Parent Pingisligan source_event_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_sweden__events')
+                field: source_event_id
+      - name: gender_category
+        description: Division gender category ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: tie_state
+        description: Tie status ('Finished', 'Walkover', or 'Scheduled').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Walkover", "Scheduled"]
+      - name: winner_side
+        description: Official team tie outcome ('Home', 'Away', 'Draw', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away", "Draw"]
+              config:
+                where: "winner_side is not null"
+
+  - name: stg_sweden__rubbers
+    description: >
+      Staged Swedish matches and Pingisligan team rubbers (1 row per rubber_id:
+      ttstat:<tie_id>:<rubber_number> or sbtf:<match_id>).
+    columns:
+      - name: rubber_id
+        description: Stable match/rubber identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent Pingisligan tie_id, or rubber_id for Bordtennis-SM matches.
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: 1-based rubber slot within a team tie, or 1 for Bordtennis-SM matches.
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Parent Sweden source_event_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_sweden__events')
+                field: source_event_id
+      - name: upstream_source
+        description: Upstream data provider ('ttstat' or 'sbtf').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ttstat", "sbtf"]
+      - name: gender_category
+        description: Division gender category ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: match_format
+        description: Canonical match format ('best_of_3', 'best_of_5', or 'best_of_7').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_3", "best_of_5", "best_of_7"]
+
+  - name: stg_sweden__games
+    description: >
+      Staged Swedish per-game scores (1 row per rubber_id, game_number) across
+      Pingisligan and Bordtennis-SM. Default/walkover matches emit 0 rows.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_sweden_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number).
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent stg_sweden__rubbers.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_sweden__rubbers')
+                field: rubber_id
+      - name: game_number
+        description: 1-based game number within the match.
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Side 1 points scored in this game.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Side 2 points scored in this game.
+        data_tests:
+          - not_null
+
+  - name: stg_sweden__players
+    description: >
+      Staged Swedish players across Pingisligan (ttstat:<id> with exact DOB and
+      mapped IOC country_code) and Bordtennis-SM (sbtf:<user_role_id>).
+    columns:
+      - name: source_player_id
+        description: Stable Sweden source player identifier (ttstat:<id> or sbtf:<user_role_id>).
+        data_tests:
+          - not_null
+          - unique
+      - name: player_name
+        description: Canonical upstream player display name.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender code ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]

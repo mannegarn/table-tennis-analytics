@@ -31,6 +31,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_jtta",
     "ingest_uk",
     "ingest_china",
+    "ingest_sweden",
     "corrections",
     "staging_corrections",
     "staging_wtt",
@@ -44,6 +45,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "staging_jtta",
     "staging_uk",
     "staging_china",
+    "staging_sweden",
     "intermediate_wtt",
     "intermediate_ttbl",
     "intermediate_ttbl_damen",
@@ -54,6 +56,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "intermediate_jtta",
     "intermediate_uk",
     "intermediate_china",
+    "intermediate_sweden",
     "intermediate",
     "marts_wtt",
     "marts_ittf",
@@ -66,6 +69,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "marts_jtta",
     "marts_uk",
     "marts_china",
+    "marts_sweden",
     "marts",
     "analytics",
     "seeds",
@@ -827,6 +831,71 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    sweden_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (SELECT COUNT(*) FROM ingest_sweden.ttstat_season_targets)
+                AS season_phases_discovered,
+            (SELECT MIN(season) FROM ingest_sweden.ttstat_season_targets)
+                AS min_season,
+            (SELECT MAX(season) FROM ingest_sweden.ttstat_season_targets)
+                AS max_season,
+            (SELECT COUNT(*) FROM ingest_sweden.ttstat_schedules_raw)
+                AS schedules_fetched,
+            (SELECT COUNT(*) FROM ingest_sweden.ttstat_schedules_pending)
+                AS schedules_pending,
+            (SELECT COUNT(*) FROM ingest_sweden.ttstat_matches_raw)
+                AS ties_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_sweden.ttstat_matches_raw
+            ) AS ttstat_rubbers_fetched,
+            (SELECT COUNT(*) FROM ingest_sweden.ttstat_matches_pending)
+                AS ties_pending,
+            (SELECT COUNT(*) FROM ingest_sweden.ttstat_players_raw)
+                AS ttstat_players_fetched,
+            (SELECT COUNT(*) FROM ingest_sweden.ttstat_players_pending)
+                AS ttstat_players_pending,
+            (SELECT COUNT(*) FROM ingest_sweden.sbtf_event_targets)
+                AS sm_events_discovered,
+            (SELECT COUNT(*) FROM ingest_sweden.sbtf_category_targets)
+                AS sm_categories_discovered,
+            (SELECT COUNT(*) FROM ingest_sweden.sbtf_category_matches_raw)
+                AS sm_categories_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_sweden.sbtf_category_matches_raw
+            ) AS sm_matches_fetched,
+            (SELECT COUNT(*) FROM ingest_sweden.sbtf_category_matches_pending)
+                AS sm_categories_pending,
+            (SELECT COUNT(*) FROM ingest_sweden.sbtf_event_participants_raw)
+                AS sm_participants_events_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_sweden.sbtf_event_participants_raw
+            ) AS sm_participants_rows,
+            (SELECT COUNT(*) FROM ingest_sweden.sbtf_event_participants_pending)
+                AS sm_participants_pending
+        ;
+        """,
+    )
+
+    sweden_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_sweden.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
     marts_summary: dict[str, Any] = {}
     if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
         marts_summary = _fetch_one(
@@ -888,6 +957,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'china'
                 ) AS china_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'sweden'
+                ) AS sweden_singles_matches,
                 (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
                     AS senior_singles_games
             ;
@@ -1601,6 +1675,63 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    sweden_min_season = sweden_stats.get("min_season")
+    sweden_max_season = sweden_stats.get("max_season")
+    sweden_season_span = (
+        f"{sweden_min_season} to {sweden_max_season}"
+        if sweden_min_season is not None and sweden_max_season is not None
+        else "-"
+    )
+    sweden_rows: list[list[str]] = [
+        [
+            "Pingisligan season-phases (`ingest_sweden.ttstat_season_targets`)",
+            _fmt_int(sweden_stats.get("season_phases_discovered")),
+            f"Seasons {sweden_season_span}",
+        ],
+        [
+            "Pingisligan schedules fetched (`ingest_sweden.ttstat_schedules_raw`)",
+            _fmt_int(sweden_stats.get("schedules_fetched")),
+            f"{_fmt_int(sweden_stats.get('schedules_pending'))} pending",
+        ],
+        [
+            "Pingisligan ties fetched (`ingest_sweden.ttstat_matches_raw`)",
+            _fmt_int(sweden_stats.get("ties_fetched")),
+            f"{_fmt_int(sweden_stats.get('ttstat_rubbers_fetched'))} raw rubbers, "
+            f"{_fmt_int(sweden_stats.get('ties_pending'))} pending",
+        ],
+        [
+            "Pingisligan player bios (`ingest_sweden.ttstat_players_raw`)",
+            _fmt_int(sweden_stats.get("ttstat_players_fetched")),
+            f"{_fmt_int(sweden_stats.get('ttstat_players_pending'))} pending",
+        ],
+        [
+            "Bordtennis-SM categories (`ingest_sweden.sbtf_category_matches_raw`)",
+            _fmt_int(sweden_stats.get("sm_categories_fetched")),
+            f"{_fmt_int(sweden_stats.get('sm_events_discovered'))} events, "
+            f"{_fmt_int(sweden_stats.get('sm_categories_discovered'))} categories, "
+            f"{_fmt_int(sweden_stats.get('sm_matches_fetched'))} raw matches, "
+            f"{_fmt_int(sweden_stats.get('sm_categories_pending'))} pending",
+        ],
+        [
+            "Bordtennis-SM rosters (`ingest_sweden.sbtf_event_participants_raw`)",
+            _fmt_int(sweden_stats.get("sm_participants_events_fetched")),
+            f"{_fmt_int(sweden_stats.get('sm_participants_rows'))} participant rows, "
+            f"{_fmt_int(sweden_stats.get('sm_participants_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## Swedish Competitions Ingestion Coverage (`ingest_sweden`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    sweden_rows,
+                ),
+            ]
+        )
+    )
+
     # Ingestion runs
     if ingest_runs:
         sections.append(
@@ -1748,6 +1879,21 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if sweden_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## Swedish Competitions Ingestion Run History "
+                    "(`ingest_sweden.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(sweden_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if marts_summary or glicko_meta:
         analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
         if marts_summary:
@@ -1778,7 +1924,9 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"UK: "
                     f"{_fmt_int(marts_summary.get('uk_singles_matches'))}, "
                     f"China: "
-                    f"{_fmt_int(marts_summary.get('china_singles_matches'))})",
+                    f"{_fmt_int(marts_summary.get('china_singles_matches'))}, "
+                    f"Sweden: "
+                    f"{_fmt_int(marts_summary.get('sweden_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "
                     f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
                 ]

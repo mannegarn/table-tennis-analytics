@@ -41,8 +41,9 @@ st.caption(
     "Champions League, and Europe Cup), Polish LOTTO Superliga (Men's) "
     "& Ekstraklasa (Women's), Major League Table Tennis (MLTT, USA), "
     "All-Japan Table Tennis Championships (JTTA), British Clubs League "
-    "Premier Division (UK), and Chinese domestic (National Games of China, "
-    "All-China Championships, and Chinese Super League) competitions. "
+    "Premier Division (UK), Chinese domestic (National Games of China, "
+    "All-China Championships, and Chinese Super League), and Swedish "
+    "(Pingisligan Herrar & Damer and Bordtennis-SM) competitions. "
     "Doubles, youth, and para events are not included yet, and additional "
     "domestic leagues are planned."
 )

@@ -174,6 +174,14 @@ known_raw_ids as (
         source_player_id as raw_player_id,
         gender
     from {{ ref('stg_china__players') }}
+
+    union all
+
+    select
+        'sweden'::text as source_system,
+        source_player_id as raw_player_id,
+        gender
+    from {{ ref('stg_sweden__players') }}
 ),
 
 known_canonical_ids as (
@@ -246,6 +254,14 @@ known_canonical_ids as (
         canonical_china_player_id as canonical_player_id,
         gender
     from {{ ref('int_china_players') }}
+
+    union all
+
+    select
+        'sweden'::text as source_system,
+        canonical_sweden_player_id as canonical_player_id,
+        gender
+    from {{ ref('int_sweden_players') }}
 ),
 
 known_wtt_ids as (

@@ -1,0 +1,25 @@
+version: 2
+
+sources:
+  - name: sweden
+    description: >
+      Raw Swedish table tennis ingestion tables covering Pingisligan Herrar &
+      Damer (ttstat.se) and Bordtennis-SM senior singles (SBTF Stupa OTT API).
+    schema: ingest_sweden
+    tables:
+      - name: ttstat_season_targets
+        description: Discovered Pingisligan Herrar & Damer season-phases on ttstat.se (2021-2022 onward).
+      - name: ttstat_schedules_raw
+        description: Full-season merged Pingisligan tie schedules from ttstat.se.
+      - name: ttstat_matches_raw
+        description: Expanded Pingisligan tie detail cards with rubbers and per-game scores.
+      - name: ttstat_players_raw
+        description: Parsed Pingisligan player bio profiles (gender, country, DOB, first club) from ttstat.se.
+      - name: sbtf_event_targets
+        description: Discovered senior Bordtennis-SM events from the SBTF Stupa OTT API.
+      - name: sbtf_category_targets
+        description: Discovered senior singles categories (Herrar Singel, Damer Singel) for Bordtennis-SM.
+      - name: sbtf_category_matches_raw
+        description: Raw SBTF Stupa matches arrays for Bordtennis-SM senior singles categories.
+      - name: sbtf_event_participants_raw
+        description: Raw SBTF Stupa event participant rosters for Bordtennis-SM.

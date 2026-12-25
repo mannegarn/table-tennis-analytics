@@ -95,6 +95,15 @@ const LEAGUES: League[] = [
     gendersApart: false,
     place: [35, 114],
   },
+  {
+    sources: ["sweden"],
+    name: "Swedish competitions",
+    about: "Pingisligan and Swedish Championships (Bordtennis-SM)",
+    flag: "se",
+    seasons: ["Pingisligan"],
+    gendersApart: false,
+    place: [59, 18],
+  },
 ];
 
 export function leagueOf(source: string): League {

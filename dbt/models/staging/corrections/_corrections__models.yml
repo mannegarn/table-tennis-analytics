@@ -538,6 +538,65 @@ models:
         data_tests:
           - not_null
 
+  - name: sweden_match_score_overrides
+    description: >
+      Active Swedish (Pingisligan Herrar & Damer & Bordtennis-SM) singles match
+      and team-rubber overrides from corrections.league_match_score for
+      walkovers, injuries, retirements, disqualifications, or upstream score
+      typos.
+    meta:
+      review_ui:
+        kind: score_overrides
+        table: league_match_score
+        source_system: sweden
+    data_tests:
+      - match_score_overrides_valid:
+          name: assert_sweden_match_score_overrides_valid
+          description: >
+            Verify active sweden rows in corrections.league_match_score
+            reference valid Finished Swedish singles matches/rubbers, valid
+            result_codes, and well-formed score strings.
+          arguments:
+            staging_rubbers_model: stg_sweden__rubbers
+            tie_id_column: tie_id
+            rubber_ordinal_column: rubber_number
+            unassigned_player_policy: disallow_all
+            check_finished: true
+            default_result_code_sql: >-
+              case
+                  when r.is_default_upstream then coalesce(r.result_suffix, 'WO')
+                  else 'PLAYED'
+              end
+    columns:
+      - name: rubber_id
+        description: Canonical Sweden match or rubber identifier (ttstat:<tie_id>:<num> or sbtf:<match_id>).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent Pingisligan tie_id (or rubber_id for Bordtennis-SM matches).
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: 1-based rubber slot within a team tie, or 1 for Bordtennis-SM matches.
+        data_tests:
+          - not_null
+      - name: overall_scores
+        description: Optional corrected overall score string (e.g. 1-3).
+      - name: results_game_scores
+        description: Optional corrected comma-separated per-game scores string, or 'OMIT' to clear unreliable game scores.
+      - name: result_code
+        description: Optional result code override referencing seeds.result_types (e.g. PLAYED, WO, RET, INJ, DSQ, DNS).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('result_types')
+                field: result_code
+      - name: notes
+        description: Verification rationale and provenance for the override.
+        data_tests:
+          - not_null
+
   - name: player_identity_overrides
     description: >
       Active manual player identity links from corrections.player_identity
@@ -549,7 +608,7 @@ models:
         table: player_identity
     columns:
       - name: source_system
-        description: Source system of the player record to override (e.g. ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, uk, china).
+        description: Source system of the player record to override (e.g. ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, uk, china, sweden).
       - name: source_player_id
         description: Natural player identifier in source_system (raw ID for intra-source merges; canonical ID for WTT or cross-league links).
       - name: target_ittf_id

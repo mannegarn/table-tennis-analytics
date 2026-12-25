@@ -1,6 +1,7 @@
 -- Unified players dimension deduplicated on player_sk across WTT, TTBL,
 -- TTBL Damen, Japan T.League, ETTU, Polish Superliga/Ekstraklasa, MLTT,
--- JTTA All-Japan Championships, UK British League Premier, and China domestic events.
+-- JTTA All-Japan Championships, UK British League Premier, China domestic events,
+-- and Swedish competitions (Pingisligan & Bordtennis-SM).
 -- Reconciled players strictly preserve WTT canonical names and metadata
 -- (required by WTT commentary attribution) while letting league profiles
 -- backfill NULL dob/hand/grip/style/head_shot and attach physical, sponsor,
@@ -26,6 +27,8 @@ with all_keys as (
     select player_sk from {{ ref('uk__dim_players') }}
     union
     select player_sk from {{ ref('china__dim_players') }}
+    union
+    select player_sk from {{ ref('sweden__dim_players') }}
 ),
 
 country_lookup as (
@@ -63,7 +66,8 @@ merged as (
             ml.ittf_id,
             jp.ittf_id,
             uk.ittf_id,
-            ch.ittf_id
+            ch.ittf_id,
+            se.ittf_id
         ) as ittf_id,
         coalesce(
             w.player_name,
@@ -75,7 +79,8 @@ merged as (
             ml.player_name,
             jp.player_name,
             uk.player_name,
-            ch.player_name
+            ch.player_name,
+            se.player_name
         ) as player_name,
         coalesce(
             w.player_given_name,
@@ -87,7 +92,8 @@ merged as (
             ml.player_given_name,
             jp.player_given_name,
             uk.player_given_name,
-            ch.player_given_name
+            ch.player_given_name,
+            se.player_given_name
         ) as player_given_name,
         coalesce(
             w.player_family_name,
@@ -99,7 +105,8 @@ merged as (
             ml.player_family_name,
             jp.player_family_name,
             uk.player_family_name,
-            ch.player_family_name
+            ch.player_family_name,
+            se.player_family_name
         ) as player_family_name,
         coalesce(
             w.country_code,
@@ -111,7 +118,8 @@ merged as (
             ml.country_code,
             jp.country_code,
             uk.country_code,
-            ch.country_code
+            ch.country_code,
+            se.country_code
         ) as country_code,
         coalesce(
             w.country_name,
@@ -123,7 +131,8 @@ merged as (
             ml.country_name,
             jp.country_name,
             uk.country_name,
-            ch.country_name
+            ch.country_name,
+            se.country_name
         ) as raw_country_name,
         coalesce(
             w.organization_code,
@@ -135,7 +144,8 @@ merged as (
             ml.organization_code,
             jp.organization_code,
             uk.organization_code,
-            ch.organization_code
+            ch.organization_code,
+            se.organization_code
         ) as organization_code,
         coalesce(
             w.organization_name,
@@ -147,7 +157,8 @@ merged as (
             ml.organization_name,
             jp.organization_name,
             uk.organization_name,
-            ch.organization_name
+            ch.organization_name,
+            se.organization_name
         ) as raw_organization_name,
         coalesce(
             w.dob,
@@ -159,7 +170,8 @@ merged as (
             ml.dob,
             jp.dob,
             uk.dob,
-            ch.dob
+            ch.dob,
+            se.dob
         ) as dob,
         coalesce(
             w.gender,
@@ -171,7 +183,8 @@ merged as (
             ml.gender,
             jp.gender,
             uk.gender,
-            ch.gender
+            ch.gender,
+            se.gender
         ) as gender,
         coalesce(
             w.hand,
@@ -183,7 +196,8 @@ merged as (
             ml.hand,
             jp.hand,
             uk.hand,
-            ch.hand
+            ch.hand,
+            se.hand
         ) as hand,
         coalesce(
             w.grip,
@@ -195,7 +209,8 @@ merged as (
             ml.grip,
             jp.grip,
             uk.grip,
-            ch.grip
+            ch.grip,
+            se.grip
         ) as grip,
         coalesce(
             w.style,
@@ -207,7 +222,8 @@ merged as (
             ml.style,
             jp.style,
             uk.style,
-            ch.style
+            ch.style,
+            se.style
         ) as style,
         coalesce(
             w.head_shot,
@@ -219,7 +235,8 @@ merged as (
             ml.head_shot,
             jp.head_shot,
             uk.head_shot,
-            ch.head_shot
+            ch.head_shot,
+            se.head_shot
         ) as head_shot,
         coalesce(w.has_wtt_profile, false) as has_wtt_profile,
         coalesce(t.height_cm, tl.height_cm, ch.height_cm) as height_cm,
@@ -248,6 +265,8 @@ merged as (
         on k.player_sk = uk.player_sk
     left join {{ ref('china__dim_players') }} as ch
         on k.player_sk = ch.player_sk
+    left join {{ ref('sweden__dim_players') }} as se
+        on k.player_sk = se.player_sk
 )
 
 select

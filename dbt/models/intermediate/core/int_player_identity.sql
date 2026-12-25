@@ -18,6 +18,7 @@
 --   7. jtta
 --   8. uk
 --   9. china
+--   10. sweden
 --
 -- Resolution order per player:
 --   A. Explicit/direct links from staging_corrections.player_identity_overrides & upstream IDs:
@@ -204,6 +205,23 @@ league_players_raw as (
         p.country_code as source_country_code_ioc,
         null::text as direct_wtt_id
     from {{ ref('int_china_players') }} as p
+
+    union all
+
+    select
+        'sweden'::text as source_system,
+        p.canonical_sweden_player_id as canonical_source_player_id,
+        p.sweden_player_sk as source_player_sk,
+        p.full_name as source_full_name,
+        p.full_name as source_match_name,
+        null::text as source_name_ja,
+        p.gender,
+        p.dob as source_dob,
+        extract(year from p.dob)::smallint as source_birth_year,
+        p.country_code as source_nationality_raw,
+        p.country_code as source_country_code_ioc,
+        null::text as direct_wtt_id
+    from {{ ref('int_sweden_players') }} as p
 ),
 
 league_players as materialized (

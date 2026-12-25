@@ -60,6 +60,9 @@ models:
       china:
         +schema: staging_china
         +materialized: table
+      sweden:
+        +schema: staging_sweden
+        +materialized: table
       corrections:
         +schema: staging_corrections
         +materialized: view
@@ -96,6 +99,9 @@ models:
       china:
         +schema: intermediate_china
         +materialized: table
+      sweden:
+        +schema: intermediate_sweden
+        +materialized: table
     marts:
       wtt:
         +schema: marts_wtt
@@ -129,6 +135,9 @@ models:
         +materialized: table
       china:
         +schema: marts_china
+        +materialized: table
+      sweden:
+        +schema: marts_sweden
         +materialized: table
       core:
         +schema: marts

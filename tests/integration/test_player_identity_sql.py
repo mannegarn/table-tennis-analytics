@@ -178,6 +178,14 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             country_code text,
             dob date
         );
+        create temp table pg_temp.int_sweden_players (
+            canonical_sweden_player_id text,
+            sweden_player_sk bigint,
+            full_name text,
+            gender text,
+            country_code text,
+            dob date
+        );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
         );
@@ -235,6 +243,10 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             gender text
         );
         create temp table pg_temp.stg_china__players (
+            source_player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_sweden__players (
             source_player_id text,
             gender text
         );
@@ -3028,6 +3040,269 @@ def test_china_identity_resolution_and_tier_a_b_scoring_sql(
             conn.execute(
                 _render_dbt_sql(
                     "tests/assert_int_china_player_id_map_full_coverage.sql"
+                )
+            ).fetchall()
+            == []
+        )
+
+
+def test_sweden_identity_and_singles_sql_paths(test_settings: Settings) -> None:
+    """Verify Sweden identity (priority 10, DOB auto-match, SBTF merge) & scores."""
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+        conn.execute(
+            """
+            create temp table pg_temp.result_types (
+                result_code text,
+                result_type text,
+                is_default_result boolean,
+                is_rating_eligible boolean
+            );
+            insert into pg_temp.result_types values
+                ('PLAYED', 'played', false, true),
+                ('WO', 'walkover', true, false),
+                ('RET', 'retirement', true, false);
+            create temp table pg_temp.sweden_match_score_overrides (
+                rubber_id text,
+                tie_id text,
+                rubber_number smallint,
+                overall_scores text,
+                results_game_scores text,
+                result_code text,
+                notes text
+            );
+            drop table pg_temp.stg_sweden__players;
+            create temp table pg_temp.stg_sweden__players (
+                source_player_id text,
+                upstream_source text,
+                player_name text,
+                gender text,
+                country_raw text,
+                country_code text,
+                dob date,
+                club_name text,
+                license_id text,
+                first_season text,
+                latest_season text,
+                latest_season_start_year smallint,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.stg_sweden__rubbers (
+                rubber_id text,
+                tie_id text,
+                parent_tie_id text,
+                rubber_number smallint,
+                is_team_rubber boolean,
+                source_event_id text,
+                upstream_source text,
+                competition_type text,
+                season text,
+                season_start_year smallint,
+                phase text,
+                discipline text,
+                gender text,
+                gender_category text,
+                game_state text,
+                round_code text,
+                round_label text,
+                round_stage text,
+                round_order smallint,
+                match_format text,
+                best_of smallint,
+                scheduled_games smallint,
+                scoring_rule text,
+                max_points_per_game smallint,
+                advantage_per_game smallint,
+                sudden_death_point smallint,
+                decider_game_rule text,
+                home_player_1_id text,
+                home_player_1_name text,
+                home_player_2_id text,
+                home_player_2_name text,
+                home_team_name text,
+                away_player_1_id text,
+                away_player_1_name text,
+                away_player_2_id text,
+                away_player_2_name text,
+                away_team_name text,
+                overall_score_raw text,
+                result_suffix text,
+                is_default_upstream boolean,
+                home_games_won smallint,
+                away_games_won smallint,
+                games_count smallint,
+                derived_home_games_won smallint,
+                derived_away_games_won smallint,
+                results_game_scores_raw text,
+                winner_side smallint,
+                match_date_local date,
+                start_date_local timestamp,
+                start_date_utc timestamptz,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.stg_sweden__games (
+                rubber_id text,
+                source_event_id text,
+                season text,
+                game_number smallint,
+                home_points smallint,
+                away_points smallint,
+                winner_side smallint,
+                is_valid_11pt_game boolean,
+                fetched_at timestamptz
+            );
+            """
+        )
+
+        conn.execute(
+            """
+            insert into pg_temp.wtt__dim_players values
+                (
+                    '131165', 'MOREGARD Truls', 'Truls', 'Moregard', 'M',
+                    '2002-02-16', 'SWE', 'SWE'
+                )
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.stg_sweden__players values
+                (
+                    'ttstat:100', 'ttstat', 'Truls Möregårdh', 'M', 'SWE', 'SWE',
+                    '2002-02-16', 'Eslövs AI BTK', null, '2025-2026', '2025-2026',
+                    2025, now()
+                ),
+                (
+                    'sbtf:500', 'sbtf', 'Truls Möregårdh', 'M', null, null,
+                    null, 'Eslövs AI BTK', '12345', '2026', '2026',
+                    2026, now()
+                ),
+                (
+                    'ttstat:200', 'ttstat', 'Viktor Brodd', 'M', 'SWE', 'SWE',
+                    '1990-01-10', 'Halmstad BTK', null, '2025-2026', '2025-2026',
+                    2025, now()
+                )
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.stg_sweden__rubbers values
+                (
+                    'ttstat:7607:1', '7607', '7607', 1, true,
+                    'pingisligan-2025-2026', 'ttstat', 'pingisligan', '2025-2026',
+                    2025, 'regular', 'singles', 'M', 'men', 'Finished',
+                    'LEAGUE', 'Omgång 1', 'league', 10, 'best_of_5', 5, null,
+                    'games_won', 11, 2, null, 'standard',
+                    'ttstat:100', 'Truls Möregårdh', null, null, 'Eslövs AI BTK',
+                    'ttstat:200', 'Viktor Brodd', null, null, 'Halmstad BTK',
+                    '3-0', null, false, 3, 0, 3, 3, 0, '11-7,11-8,11-5', 1,
+                    '2025-10-01', '2025-10-01 18:30:00',
+                    '2025-10-01 16:30:00+00', now()
+                ),
+                (
+                    'sbtf:50188', 'sbtf:50188', null, 1, false,
+                    'sm-2026', 'sbtf', 'sm', '2026',
+                    2026, 'championships', 'singles', 'M', 'men', 'Finished',
+                    'F', 'Final', 'knockout', 90, 'best_of_7', 7, null,
+                    'games_won', 11, 2, null, 'standard',
+                    'sbtf:500', 'Truls Möregårdh', null, null, 'Eslövs AI BTK',
+                    'ttstat:200', 'Viktor Brodd', null, null, 'Halmstad BTK',
+                    '0-0 WO', 'WO', true, null, null, 0, null, null, null, 1,
+                    '2026-03-22', '2026-03-22 14:00:00',
+                    '2026-03-22 13:00:00+00', now()
+                )
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.stg_sweden__games values
+                ('ttstat:7607:1', 'pingisligan-2025-2026', '2025-2026',
+                    1, 11, 7, 1, true, now()),
+                ('ttstat:7607:1', 'pingisligan-2025-2026', '2025-2026',
+                    2, 11, 8, 1, true, now()),
+                ('ttstat:7607:1', 'pingisligan-2025-2026', '2025-2026',
+                    3, 11, 5, 1, true, now())
+            """
+        )
+
+        map_sql = _render_dbt_sql(
+            "models/intermediate/sweden/int_sweden_player_id_map.sql"
+        )
+        players_sql = _render_dbt_sql(
+            "models/intermediate/sweden/int_sweden_players.sql"
+        )
+        games_sql = _render_dbt_sql(
+            "models/intermediate/sweden/int_sweden_senior_singles_games.sql"
+        )
+        singles_sql = _render_dbt_sql(
+            "models/intermediate/sweden/int_sweden_senior_singles.sql"
+        )
+
+        conn.execute(f"create temp table pg_temp.int_sweden_player_id_map as {map_sql}")
+        conn.execute("drop table pg_temp.int_sweden_players")
+        conn.execute(f"create temp table pg_temp.int_sweden_players as {players_sql}")
+        identity = _rebuild_identity(conn)
+
+        assert identity[("sweden", "ttstat:100")]["source_priority"] == 10
+        assert identity[("sweden", "ttstat:100")]["match_method"] == "source_only"
+        assert identity[("sweden", "sbtf:500")]["match_method"] == "source_only"
+
+        # Merge sbtf:500 into ttstat:100 and link ttstat:100 to WTT 131165.
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('sweden', 'sbtf:500', null, 'sweden', 'ttstat:100', 'same player'),
+                ('sweden', 'ttstat:100', '131165', null, null, 'Truls Moregard')
+            """
+        )
+        conn.execute("drop table pg_temp.int_sweden_player_id_map")
+        conn.execute(f"create temp table pg_temp.int_sweden_player_id_map as {map_sql}")
+        conn.execute("drop table pg_temp.int_sweden_players")
+        conn.execute(f"create temp table pg_temp.int_sweden_players as {players_sql}")
+        identity = _rebuild_identity(conn)
+        assert ("sweden", "sbtf:500") not in identity
+        assert identity[("sweden", "ttstat:100")]["ittf_id"] == "131165"
+
+        conn.execute(
+            f"create temp table pg_temp.int_sweden_senior_singles_games as {games_sql}"
+        )
+        conn.execute(
+            f"create temp table pg_temp.int_sweden_senior_singles as {singles_sql}"
+        )
+        rows = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.int_sweden_senior_singles"
+            ).fetchall()
+        }
+        pl = rows["ttstat:7607:1"]
+        assert pl["p1_ittf_id"] == "131165"
+        assert (pl["games_won_p1"], pl["games_won_p2"]) == (3, 0)
+        assert (pl["points_won_p1"], pl["points_won_p2"]) == (33, 20)
+        assert pl["is_rating_eligible"] is True
+
+        wo = rows["sbtf:50188"]
+        assert wo["p1_ittf_id"] == "131165"
+        assert wo["result_code"] == "WO"
+        assert wo["is_default_result"] is True
+        assert (wo["winner_side"], wo["defaulting_side"]) == (1, 2)
+        assert wo["is_rating_eligible"] is False
+
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+            ).fetchall()
+            == []
+        )
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_player_identity_conflicts.sql")
+            ).fetchall()
+            == []
+        )
+        assert (
+            conn.execute(
+                _render_dbt_sql(
+                    "tests/assert_int_sweden_player_id_map_full_coverage.sql"
                 )
             ).fetchall()
             == []

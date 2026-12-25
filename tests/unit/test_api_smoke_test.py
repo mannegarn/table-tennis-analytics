@@ -801,3 +801,93 @@ def test_run_uk_checks_happy_path_and_extractors() -> None:
         "match_card",
     ]
     assert smoke._extract_uk_match_id(div_matches) == 892922
+
+
+def _sweden_transport(*, fail_sbtf: bool = False) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "/seasons/773/team-matches" in url:
+            html = (
+                "<html><body>"
+                '<div class="mud-select"><input value="2026/2027" /></div>'
+                '<div class="mud-select"><input value="Pingisligan herrar" /></div>'
+                '<div class="mud-select"><input value="Grundserien" /></div>'
+                "<table><tbody>"
+                '<tr class="round-card-header-row">'
+                '<th class="col-date">Omgång 1</th></tr>'
+                '<tr id="team-match-row-7607">'
+                '<td class="col-date">2026-09-22 18:30</td>'
+                '<td class="col-home">Eslövs AI BTK</td>'
+                '<td class="col-away">Halmstad BTK</td>'
+                '<td class="col-score">5-2</td>'
+                "</tr></tbody></table></body></html>"
+            )
+            return httpx.Response(200, text=html)
+        if "/players/24790" in url:
+            html = (
+                "<html><body>"
+                '<h4 class="mud-typography-h4">Nomin Baasan</h4>'
+                "<p><strong>Född:</strong> 2004-07-27</p>"
+                "<p><strong>Kön:</strong> Kvinna</p>"
+                "<p><strong>Land:</strong> SWE</p>"
+                "</body></html>"
+            )
+            return httpx.Response(200, text=html)
+        if "/ott/v1/get_events" in url:
+            assert request.headers.get("tenant") == "sbtf"
+            if fail_sbtf:
+                return httpx.Response(503, text="Service Unavailable")
+            return httpx.Response(
+                200,
+                json={
+                    "code": 200,
+                    "data": [
+                        {
+                            "id": 181,
+                            "name": "Bordtennis-SM 2026",
+                            "published": True,
+                            "is_deleted": False,
+                            "start_date": "2026-03-19",
+                            "end_date": "2026-03-22",
+                        }
+                    ],
+                },
+            )
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+def test_run_sweden_checks_happy_path_and_redacts_dob() -> None:
+    """run_sweden_checks runs 3 checks and never outputs exact birth dates."""
+    settings = smoke.build_dummy_settings()
+    ok_results = asyncio.run(
+        smoke.run_sweden_checks(
+            settings,
+            transport=_sweden_transport(),
+            pause_seconds=0.0,
+        )
+    )
+    assert len(ok_results) == 3
+    assert all(r.ok and r.status_code == 200 for r in ok_results)
+    assert [r.check for r in ok_results] == [
+        "ttstat_season",
+        "ttstat_player",
+        "sbtf_events",
+    ]
+    assert {r.host for r in ok_results} == {
+        "www.ttstat.se",
+        "api-eu.stupaevents.com",
+    }
+    assert "2004-07-27" not in ok_results[1].detail
+    assert "has_dob=True" in ok_results[1].detail
+
+    fail_results = asyncio.run(
+        smoke.run_sweden_checks(
+            settings,
+            transport=_sweden_transport(fail_sbtf=True),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in fail_results] == [True, True, False]
+    assert fail_results[2].status_code == 503

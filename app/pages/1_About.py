@@ -172,6 +172,9 @@ st.markdown(
     "Championships & Chinese Super League):** "
     "[zh.wikipedia.org](https://zh.wikipedia.org) & "
     "[tabletennis.media](https://tabletennis.media)\n"
+    "- **Swedish Competitions (Pingisligan Herrar & Damer & Bordtennis-SM):** "
+    "[ttstat.se](https://www.ttstat.se) & "
+    "[sbtf.se](https://sbtf.se)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 

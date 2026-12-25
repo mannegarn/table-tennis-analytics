@@ -46,7 +46,7 @@ ARGS_select := $(if $(SELECT),--select $(SELECT))
 COLLECT_WTT_PRE := events-collect event-sponsors-collect matches-collect
 COLLECT_WTT_PARALLEL := match-details-collect match-commentary-collect
 COLLECT_WTT_POST := match-details-archived-collect player-details-collect player-directory-collect ittf-players-seed event-sponsors-refresh
-COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen collect-tleague collect-ettu collect-pl-superliga collect-mltt collect-jtta collect-uk collect-china
+COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen collect-tleague collect-ettu collect-pl-superliga collect-mltt collect-jtta collect-uk collect-china collect-sweden
 
 # Abort a recipe whose required variable is empty, instead of running it with a
 # blank argument. The value comes from .env or the command line.
@@ -72,7 +72,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect player-directory-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ettu-discover ettu-matches-collect ettu-participants-collect collect-ettu ettu-collect-all pl-superliga-discover pl-superliga-schedule-collect pl-superliga-matches-collect pl-superliga-teams-collect pl-superliga-players-collect collect-pl-superliga pl-superliga-collect-all mltt-discover mltt-schedule-collect mltt-matches-collect collect-mltt mltt-collect-all jtta-discover jtta-timetables-collect jtta-matches-collect collect-jtta jtta-collect-all uk-discover uk-divisions-collect uk-matches-collect collect-uk uk-collect-all china-discover china-events-collect china-players-collect collect-china china-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run web-check rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-ettu dbt-pl-superliga dbt-mltt dbt-jtta dbt-uk dbt-china dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect player-directory-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ettu-discover ettu-matches-collect ettu-participants-collect collect-ettu ettu-collect-all pl-superliga-discover pl-superliga-schedule-collect pl-superliga-matches-collect pl-superliga-teams-collect pl-superliga-players-collect collect-pl-superliga pl-superliga-collect-all mltt-discover mltt-schedule-collect mltt-matches-collect collect-mltt mltt-collect-all jtta-discover jtta-timetables-collect jtta-matches-collect collect-jtta jtta-collect-all uk-discover uk-divisions-collect uk-matches-collect collect-uk uk-collect-all china-discover china-events-collect china-players-collect collect-china china-collect-all sweden-discover sweden-schedule-collect sweden-matches-collect sweden-players-collect sweden-sm-matches-collect sweden-sm-participants-collect collect-sweden sweden-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run web-check rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-ettu dbt-pl-superliga dbt-mltt dbt-jtta dbt-uk dbt-china dbt-sweden dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -367,7 +367,35 @@ collect-china: ## Run the China domestic ingestion pipeline (discover -> events 
 
 china-collect-all: collect-china ## Alias for collect-china
 
-collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen + T.League + ETTU + PL Superliga + MLTT + JTTA + UK + China); report failures at the end
+sweden-discover: ## Discover Pingisligan seasons (ttstat.se) and Bordtennis-SM (SBTF Stupa) into ingest_sweden
+	uv run tt-sweden-discover $(ARGS_seasons)
+
+sweden-schedule-collect: ## Collect pending Pingisligan season schedules into ingest_sweden.ttstat_schedules_raw
+	uv run tt-sweden-schedule-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+sweden-matches-collect: ## Collect pending Pingisligan tie scorecards into ingest_sweden.ttstat_matches_raw
+	uv run tt-sweden-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+sweden-players-collect: ## Collect pending Pingisligan player profiles into ingest_sweden.ttstat_players_raw
+	uv run tt-sweden-players-collect $(strip $(ARGS_players) $(ARGS_limit))
+
+sweden-sm-matches-collect: ## Collect pending Bordtennis-SM senior singles matches into ingest_sweden.sbtf_category_matches_raw
+	uv run tt-sweden-sm-matches-collect $(strip $(ARGS_events) $(ARGS_limit))
+
+sweden-sm-participants-collect: ## Collect pending Bordtennis-SM participant rosters into ingest_sweden.sbtf_event_participants_raw
+	uv run tt-sweden-sm-participants-collect $(strip $(ARGS_events) $(ARGS_limit))
+
+collect-sweden: ## Run the Swedish Pingisligan + Bordtennis-SM ingestion pipeline
+	uv run tt-sweden-discover $(ARGS_seasons)
+	uv run tt-sweden-schedule-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+	uv run tt-sweden-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+	uv run tt-sweden-players-collect $(strip $(ARGS_players) $(ARGS_limit))
+	uv run tt-sweden-sm-matches-collect $(strip $(ARGS_events) $(ARGS_limit))
+	uv run tt-sweden-sm-participants-collect $(strip $(ARGS_events) $(ARGS_limit))
+
+sweden-collect-all: collect-sweden ## Alias for collect-sweden
+
+collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen + T.League + ETTU + PL Superliga + MLTT + JTTA + UK + China + Sweden); report failures at the end
 	@failed=""; \
 	for source in $(COLLECT_SOURCES); do \
 		printf '\n================ %s ================\n' "$$source"; \
@@ -519,6 +547,11 @@ dbt-uk: ## Seed, build and test UK British League models, shared player identity
 dbt-china: ## Seed, build and test China domestic models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
 	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/china+"
+	$(sync_profile_keys_and_refresh)
+
+dbt-sweden: ## Seed, build and test Sweden models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
+	uv run tt-corrections-guard
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/sweden+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-test: ## Run dbt data tests (optional: SELECT=model+)

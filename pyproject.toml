@@ -74,6 +74,12 @@ tt-uk-matches-collect = "tt_stats.uk.matches:main"
 tt-china-discover = "tt_stats.china.discover:main"
 tt-china-events-collect = "tt_stats.china.events:main"
 tt-china-players-collect = "tt_stats.china.players:main"
+tt-sweden-discover = "tt_stats.sweden.discover:main"
+tt-sweden-schedule-collect = "tt_stats.sweden.schedule:main"
+tt-sweden-matches-collect = "tt_stats.sweden.matches:main"
+tt-sweden-players-collect = "tt_stats.sweden.players:main"
+tt-sweden-sm-matches-collect = "tt_stats.sweden.sm_matches:main"
+tt-sweden-sm-participants-collect = "tt_stats.sweden.sm_participants:main"
 
 [dependency-groups]
 pipeline = [

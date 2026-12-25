@@ -1,7 +1,7 @@
-"""Read-only API smoke test for all nine PingPongStats upstream sources.
+"""Read-only API smoke test for all eleven PingPongStats upstream sources.
 
 Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
-``.env`` file. Makes 3 polite read-only requests per source (27 total):
+``.env`` file. Makes 3 polite read-only requests per source (33 total):
 
 * WTT: calendar (current year), match entries, and TTU Connect player details.
 * TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
@@ -21,6 +21,8 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
 * China (Chinese domestic competitions): ``zh.wikipedia.org`` MediaWiki Parse
   API (15th National Games), ``tabletennis.media`` tournament page, and
   ``tabletennis.media`` player profile page.
+* Sweden (Pingisligan & Bordtennis-SM): ``ttstat.se`` season schedule HTML,
+  ``ttstat.se`` player profile HTML, and SBTF Stupa OTT ``get_events``.
 
 Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
 and exits non-zero if any check fails.
@@ -61,6 +63,14 @@ from tt_stats.core.clients.mltt_api import MlttClient, parse_mltt_season_number
 from tt_stats.core.clients.mltt_routes import MLTT_SEASONS_URL, validate_mltt_uuid
 from tt_stats.core.clients.pl_superliga_api import PlSuperligaClient
 from tt_stats.core.clients.pl_superliga_routes import PL_SUPERLIGA_INDEX_URL
+from tt_stats.core.clients.sweden_api import (
+    SwedenClient,
+    classify_sbtf_sm_event,
+)
+from tt_stats.core.clients.sweden_routes import (
+    SBTF_EVENTS_URL,
+    TTSTAT_BASE_URL,
+)
 from tt_stats.core.clients.tleague_api import TleagueClient, parse_tleague_seasons
 from tt_stats.core.clients.ttbl_api import TtblClient
 from tt_stats.core.clients.ttbl_damen_api import (
@@ -89,6 +99,10 @@ from tt_stats.pl_superliga.parse import (
     parse_league_page,
     parse_match_page,
 )
+from tt_stats.sweden.parse_ttstat import (
+    parse_ttstat_player_html,
+    parse_ttstat_season_page_html,
+)
 from tt_stats.tleague.parse import parse_schedule_html
 
 _WTT_CALENDAR_HOST = urlparse(WTT_CALENDAR_URL).hostname or "wtt-calendar"
@@ -101,6 +115,8 @@ _JTTA_HOST = urlparse(JTTA_ARCHIVE_INDEX_URL).hostname or "www.japantabletennis.
 _UK_HOST = urlparse(UK_API_BASE_URL).hostname or "ttleagues-api"
 _CHINA_ZHWIKI_HOST = urlparse(ZHWIKI_API_URL).hostname or "zh.wikipedia.org"
 _CHINA_TTMEDIA_HOST = urlparse(TTMEDIA_BASE_URL).hostname or "tabletennis.media"
+_SWEDEN_TTSTAT_HOST = urlparse(TTSTAT_BASE_URL).hostname or "www.ttstat.se"
+_SWEDEN_SBTF_HOST = urlparse(SBTF_EVENTS_URL).hostname or "api-eu.stupaevents.com"
 
 # Verified fallback IDs used only if dynamic extraction from an earlier step
 # fails or yields no usable ID.
@@ -143,6 +159,9 @@ FALLBACK_CHINA_ZHWIKI_TITLE = "中华人民共和国第十五届运动会乒乓�
 FALLBACK_CHINA_TTMEDIA_EVENT_KEY = "2025_cttsl_men"
 FALLBACK_CHINA_TTMEDIA_EVENT_SLUG = "2025-chinese-super-league"
 FALLBACK_CHINA_TTMEDIA_PLAYER_SLUG = "fan-zhendong"
+
+FALLBACK_SWEDEN_TTSTAT_SEASON_ID = 773  # 2026-2027 Pingisligan Herrar Grundserien
+FALLBACK_SWEDEN_TTSTAT_PLAYER_ID = 24790  # Nomin Baasan (verified ttstat bio)
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -1434,12 +1453,99 @@ def _validate_china_ttmedia_player(resp: ApiResponse, player_slug: str) -> str:
     )
 
 
+async def run_sweden_checks(
+    settings: Settings,
+    *,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> list[CheckResult]:
+    """Run the 3 Sweden smoke checks (ttstat.se schedule/player + SBTF Stupa)."""
+    results: list[CheckResult] = []
+    async with SwedenClient(settings=settings, transport=transport) as client:
+        r1, _ = await _run_check(
+            source="Sweden",
+            check="ttstat_season",
+            host=_SWEDEN_TTSTAT_HOST,
+            call=lambda: client.fetch_ttstat_season_matches(
+                FALLBACK_SWEDEN_TTSTAT_SEASON_ID
+            ),
+            validate=_validate_sweden_ttstat_season,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        r2, _ = await _run_check(
+            source="Sweden",
+            check="ttstat_player",
+            host=_SWEDEN_TTSTAT_HOST,
+            call=lambda: client.fetch_ttstat_player(FALLBACK_SWEDEN_TTSTAT_PLAYER_ID),
+            validate=lambda resp: _validate_sweden_ttstat_player(
+                resp, FALLBACK_SWEDEN_TTSTAT_PLAYER_ID
+            ),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        r3, _ = await _run_check(
+            source="Sweden",
+            check="sbtf_events",
+            host=_SWEDEN_SBTF_HOST,
+            call=lambda: client.fetch_sbtf_events(),
+            validate=_validate_sweden_sbtf_events,
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_sweden_ttstat_season(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, str) or not resp.data:
+        raise ValueError("empty ttstat.se season HTML")
+    page = parse_ttstat_season_page_html(resp.data)
+    if not page.ties:
+        raise ValueError(
+            f"no ties parsed for ttstat season {FALLBACK_SWEDEN_TTSTAT_SEASON_ID}"
+        )
+    return (
+        f"season_id={FALLBACK_SWEDEN_TTSTAT_SEASON_ID}, "
+        f"season={page.season_label}, ties={len(page.ties)}"
+    )
+
+
+def _validate_sweden_ttstat_player(resp: ApiResponse, player_id: int) -> str:
+    if not isinstance(resp.data, str) or not resp.data:
+        raise ValueError(f"empty ttstat.se player HTML for {player_id}")
+    parsed = parse_ttstat_player_html(resp.data, player_id=player_id)
+    if not parsed.full_name:
+        raise ValueError(f"full_name missing in ttstat profile {player_id}")
+    return (
+        f"player_id={player_id}, name={parsed.full_name}, "
+        f"country={parsed.country_raw or '-'}, "
+        f"has_dob={bool(parsed.dob)}"
+    )
+
+
+def _validate_sweden_sbtf_events(resp: ApiResponse) -> str:
+    payload = resp.data
+    events = payload.get("data") if isinstance(payload, dict) else payload
+    if not isinstance(events, list) or not events:
+        raise ValueError("empty SBTF Stupa events list")
+    sm_events = [
+        ev
+        for ev in events
+        if isinstance(ev, dict) and classify_sbtf_sm_event(ev) is not None
+    ]
+    if not sm_events:
+        raise ValueError("no Bordtennis-SM events found in SBTF Stupa catalog")
+    return f"events={len(events)}, sm_events={len(sm_events)}"
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 27 read-only smoke checks sequentially across all 9 sources."""
+    """Run all 33 read-only smoke checks sequentially across all 11 sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
@@ -1452,6 +1558,7 @@ async def run_all_checks(
     results.extend(await run_jtta_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_uk_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_china_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_sweden_checks(resolved, pause_seconds=pause_seconds))
     return results
 
 

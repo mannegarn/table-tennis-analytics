@@ -15,7 +15,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden"]
       - name: source_event_id
         description: Natural event identifier cast to text across sources.
         data_tests:
@@ -123,7 +123,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden"]
       - name: document_code
         description: Natural match document code within the event.
         data_tests:
@@ -164,7 +164,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden"]
       - name: p1_player_sk
         description: Unified surrogate key for player 1 referencing marts.dim_players.player_sk.
         data_tests:

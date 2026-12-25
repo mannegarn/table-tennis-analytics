@@ -194,3 +194,20 @@ select
     null::text as team_2_code,
     winner_side::text as winner_side
 from {{ ref('stg_china__ties') }}
+
+union all
+
+-- Official Pingisligan Herrar & Damer team score (2023-24+ Women's ties can draw 5-5).
+select
+    'sweden'::text as source_system,
+    source_event_id::text as source_event_id,
+    tie_id::text as parent_document_code,
+    null::text as team_1_code,
+    null::text as team_2_code,
+    case winner_side
+        when 'Home' then '1'
+        when 'Away' then '2'
+        when 'Draw' then 'draw'
+    end as winner_side
+from {{ ref('stg_sweden__ties') }}
+where tie_state = 'Finished'
