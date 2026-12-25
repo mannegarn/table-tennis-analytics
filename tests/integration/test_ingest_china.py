@@ -20,11 +20,14 @@ from tt_stats.china.land import (
 from tt_stats.china.players import pending_players
 from tt_stats.core.collector import FetchSummary
 from tt_stats.core.ingest_runs import (
+    ENDPOINT_CHINA_TAKKYU_TOPIC,
     ENDPOINT_CHINA_TTMEDIA_EVENT,
     ENDPOINT_CHINA_TTMEDIA_PLAYER,
+    ENDPOINT_CHINA_XAVIRU,
     STATUS_FAILED,
     RunRecord,
     record_run,
+    record_runs,
 )
 
 pytestmark = pytest.mark.integration
@@ -316,3 +319,119 @@ def test_china_pending_views_window_stale_inactive_and_player_refresh(
 
     pl_reasons = {k.player_slug: r for k, r in pending_players(db_connection)}
     assert pl_reasons == {"stale-player": "stale"}
+
+
+def test_china_wave2_jp_upstreams_pending_and_cooldown(
+    db_connection: Connection[Any],
+) -> None:
+    """Verify migration 042 admits takkyu_topic and xaviru and wires cooldowns."""
+    targets = select_catalog_targets(["2023_cttsl_women", "2025_cttsl_women"])
+    assert land_event_targets(db_connection, targets) == 2
+
+    ev_map = {
+        k.event_key: (k.upstream_source, r) for k, r in pending_events(db_connection)
+    }
+    assert ev_map == {
+        "2023_cttsl_women": ("takkyu_topic", "new"),
+        "2025_cttsl_women": ("xaviru", "new"),
+    }
+
+    now = datetime.now(UTC)
+    record_runs(
+        db_connection,
+        [
+            RunRecord(
+                endpoint=ENDPOINT_CHINA_TAKKYU_TOPIC,
+                entity_key="2023_cttsl_women",  # gitleaks:allow
+                status=STATUS_FAILED,
+                started_at=now - timedelta(seconds=5),
+                http_status=503,
+                error="upstream busy",
+            ),
+            RunRecord(
+                endpoint=ENDPOINT_CHINA_XAVIRU,
+                entity_key="2025_cttsl_women",  # gitleaks:allow
+                status=STATUS_FAILED,
+                started_at=now - timedelta(seconds=5),
+                http_status=503,
+                error="upstream busy",
+            ),
+        ],
+        schema="ingest_china",
+    )
+    assert pending_events(db_connection) == []
+    # Neither JP source emits players_pending rows.
+    assert pending_players(db_connection) == []
+
+    # Verify migration 042 also admits both upstream_sources into events_raw.
+    tkt_key = EventKey(
+        event_key="2023_cttsl_women",  # gitleaks:allow
+        upstream_source="takkyu_topic",
+        competition_type="cttsl",
+        gender_scope="F",
+        source_identifier="2023-first-stage-w-result|2023-second-stage-result",
+        is_first_to_8_games=False,
+    )
+    xvr_key = EventKey(
+        event_key="2025_cttsl_women",  # gitleaks:allow
+        upstream_source="xaviru",
+        competition_type="cttsl",
+        gender_scope="F",
+        source_identifier="superleague2025-result",
+        is_first_to_8_games=False,
+    )
+    assert (
+        land_events_raw(
+            db_connection,
+            FetchSummary(
+                key=tkt_key,
+                status_code=200,
+                received_count=1,
+                payload_sha256=_SHA_A,
+                fetched_at=now,
+                error=None,
+            ),
+            {
+                "upstream_source": "takkyu_topic",
+                "matches": [{"id": 1}],
+                "players": [],
+            },
+        )
+        == []
+    )
+    assert (
+        land_events_raw(
+            db_connection,
+            FetchSummary(
+                key=xvr_key,
+                status_code=200,
+                received_count=1,
+                payload_sha256=_SHA_B,
+                fetched_at=now,
+                error=None,
+            ),
+            {
+                "upstream_source": "xaviru",
+                "matches": [{"id": 2}],
+                "players": [],
+            },
+        )
+        == []
+    )
+    rows = db_connection.execute(
+        """
+        SELECT event_key, upstream_source
+        FROM ingest_china.events_raw
+        ORDER BY event_key;
+        """
+    ).fetchall()
+    assert rows == [
+        {
+            "event_key": "2023_cttsl_women",  # gitleaks:allow
+            "upstream_source": "takkyu_topic",
+        },
+        {
+            "event_key": "2025_cttsl_women",  # gitleaks:allow
+            "upstream_source": "xaviru",
+        },
+    ]

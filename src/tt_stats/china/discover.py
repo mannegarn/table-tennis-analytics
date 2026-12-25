@@ -1,4 +1,4 @@
-"""Curated Wave 1 catalog discovery for ``ingest_china.event_targets``."""
+"""Curated Wave 1 + Wave 2 catalog discovery for ``ingest_china.event_targets``."""
 
 from __future__ import annotations
 
@@ -260,6 +260,149 @@ WAVE1_EVENT_TARGETS: tuple[EventTarget, ...] = (
     ),
 )
 
+# Verified Wave 2 full-tournament Women's CTTSL registry (2023-2026) from
+# takkyu-topic.com (2023-2024 Tier A) and xaviru.com (2025-2026 Tier B).
+WAVE2_EVENT_TARGETS: tuple[EventTarget, ...] = (
+    EventTarget(
+        event_key="2023_cttsl_women",  # gitleaks:allow
+        upstream_source="takkyu_topic",
+        competition_type="cttsl",
+        season=2023,
+        event_name="2023 Chinese Super League (Women)",
+        gender_scope="F",
+        source_identifier="2023-first-stage-w-result|2023-second-stage-result",
+        start_date=date(2023, 7, 16),
+        end_date=date(2023, 12, 24),
+        country="CHN",
+        city="Ji'an / Shenzhen",
+        is_first_to_8_games=False,
+        is_current_season=False,
+        is_active=True,
+        stage_dates={
+            "RR-R01": "2023-07-16",
+            "RR-R02": "2023-07-17",
+            "RR-R03": "2023-07-18",
+            "RR-R04": "2023-07-19",
+            "RR-R05": "2023-07-20",
+            "SF": "2023-12-22",
+            "F": "2023-12-24",
+        },
+    ),
+    EventTarget(
+        event_key="2024_cttsl_women",  # gitleaks:allow
+        upstream_source="takkyu_topic",
+        competition_type="cttsl",
+        season=2024,
+        event_name="2024 Chinese Super League (Women)",
+        gender_scope="F",
+        source_identifier="2024-first-stage-result|2024-second-stage-result",
+        start_date=date(2024, 12, 12),
+        end_date=date(2025, 1, 1),
+        country="CHN",
+        city="Changsha / Shanghai",
+        is_first_to_8_games=False,
+        is_current_season=False,
+        is_active=True,
+        stage_dates={
+            "RR-R01": "2024-12-12",
+            "RR-R02": "2024-12-13",
+            "RR-R03": "2024-12-14",
+            "RR-R04": "2024-12-15",
+            "RR-R05": "2024-12-16",
+            "SF": "2024-12-30",
+            "F": "2025-01-01",
+        },
+    ),
+    EventTarget(
+        event_key="2025_cttsl_women",  # gitleaks:allow
+        upstream_source="xaviru",
+        competition_type="cttsl",
+        season=2025,
+        event_name="2025 Chinese Super League (Women)",
+        gender_scope="F",
+        source_identifier=(
+            "superleague2025-result|chinattleague2025-result2"
+            "|chinaleague2025-result3|chinaleague2025rinal-result"
+        ),
+        start_date=date(2025, 6, 9),
+        end_date=date(2025, 12, 28),
+        country="CHN",
+        city="Xiong'an / Xiamen / Urumqi / Nanjing",
+        is_first_to_8_games=False,
+        is_current_season=False,
+        is_active=True,
+        stage_dates={
+            "RR-R01": "2025-06-09",
+            "RR-R02": "2025-06-09",
+            "RR-R03": "2025-06-10",
+            "RR-R04": "2025-06-10",
+            "RR-R05": "2025-06-11",
+            "RR-R06": "2025-06-11",
+            "RR-R07": "2025-07-25",
+            "RR-R08": "2025-07-25",
+            "RR-R09": "2025-07-26",
+            "RR-R10": "2025-07-26",
+            "RR-R11": "2025-07-27",
+            "RR-R12": "2025-07-27",
+            "RR-R13": "2025-07-28",
+            "RR-R14": "2025-07-28",
+            "RR-R15": "2025-08-29",
+            "RR-R16": "2025-08-29",
+            "RR-R17": "2025-08-30",
+            "RR-R18": "2025-08-30",
+            "RR-R19": "2025-08-31",
+            "RR-R20": "2025-08-31",
+            "RR-R21": "2025-09-01",
+            "RR-R22": "2025-09-01",
+            "SF": "2025-12-26",
+            "F": "2025-12-28",
+        },
+    ),
+    EventTarget(
+        event_key="2026_cttsl_women",  # gitleaks:allow
+        upstream_source="xaviru",
+        competition_type="cttsl",
+        season=2026,
+        event_name="2026 Chinese Super League (Women)",
+        gender_scope="F",
+        source_identifier=(
+            "chinasuper2026-result1|chinasuper2026-result2|chinafinal2026-result"
+        ),
+        start_date=date(2026, 7, 23),
+        end_date=date(2026, 12, 27),
+        country="CHN",
+        city="Dalian / Xiong'an / Guangzhou",
+        is_first_to_8_games=True,
+        is_current_season=True,
+        is_active=True,
+        stage_dates={
+            "RR-R01": "2026-07-23",
+            "RR-R02": "2026-07-23",
+            "RR-R03": "2026-07-24",
+            "RR-R04": "2026-07-24",
+            "RR-R05": "2026-07-25",
+            "RR-R06": "2026-07-25",
+            "RR-R07": "2026-07-26",
+            "RR-R08": "2026-07-26",
+            "RR-R09": "2026-07-29",
+            "RR-R10": "2026-07-29",
+            "RR-R11": "2026-07-30",
+            "RR-R12": "2026-07-30",
+            "RR-R13": "2026-07-31",
+            "RR-R14": "2026-07-31",
+            "RR-R15": "2026-08-01",
+            "RR-R16": "2026-08-01",
+            "SF": "2026-12-25",
+            "F": "2026-12-27",
+        },
+    ),
+)
+
+CHINA_EVENT_TARGETS: tuple[EventTarget, ...] = (
+    *WAVE1_EVENT_TARGETS,
+    *WAVE2_EVENT_TARGETS,
+)
+
 
 def parse_event_key_arg(raw: str) -> str:
     """Parse one ``--event-keys`` CLI argument."""
@@ -303,11 +446,11 @@ def check_known_event_keys(
 def select_catalog_targets(
     event_keys: Sequence[str] | None = None,
 ) -> list[EventTarget]:
-    """Return all curated Wave 1 targets, or filter by explicit ``event_keys``."""
+    """Return all curated China targets, or filter by explicit ``event_keys``."""
     if event_keys is None:
-        return list(WAVE1_EVENT_TARGETS)
+        return list(CHINA_EVENT_TARGETS)
     requested = validate_event_key_list(event_keys)
-    by_key = {t.event_key: t for t in WAVE1_EVENT_TARGETS}
+    by_key = {t.event_key: t for t in CHINA_EVENT_TARGETS}
     unknown = [k for k in requested if k not in by_key]
     if unknown:
         raise ValueError(
@@ -321,7 +464,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Console entry point used by ``tt-china-discover``."""
     parser = argparse.ArgumentParser(
         description=(
-            "Register curated Wave 1 Chinese domestic tournaments into "
+            "Register curated Chinese domestic tournaments into "
             "ingest_china.event_targets."
         )
     )
@@ -330,7 +473,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         nargs="+",
         type=parse_event_key_arg,
         default=None,
-        help="Optional explicit event_key values to upsert (defaults to all Wave 1).",
+        help=(
+            "Optional explicit event_key values to upsert "
+            "(defaults to all catalog targets)."
+        ),
     )
     args = parser.parse_args(argv)
     configure_logging()

@@ -4,8 +4,8 @@
 ) }}
 
 -- Staged Chinese domestic per-game scores (1 row per rubber_id, game_number)
--- for Tier A matches (National Games M&W, 2025 CTTSL, 2026 All-China R16-F).
--- Tier B matches have empty games arrays and emit 0 rows here.
+-- for Tier A matches (National Games M&W, 2023-2024 Women's CTTSL, 2025 Men's
+-- CTTSL, 2026 All-China R16-F). Tier B matches emit 0 rows here.
 with source_payloads as (
     select
         event_key,

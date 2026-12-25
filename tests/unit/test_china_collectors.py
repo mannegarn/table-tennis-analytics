@@ -6,27 +6,47 @@ from datetime import date
 
 import pytest
 
-from tt_stats.china.discover import WAVE1_EVENT_TARGETS, select_catalog_targets
-from tt_stats.china.events import check_event_payload
+from tt_stats.china.discover import (
+    CHINA_EVENT_TARGETS,
+    WAVE1_EVENT_TARGETS,
+    WAVE2_EVENT_TARGETS,
+    select_catalog_targets,
+)
+from tt_stats.china.events import _endpoint_for_upstream, check_event_payload
 from tt_stats.china.land import EventKey, PlayerSlugKey
 from tt_stats.china.players import check_player_payload
 from tt_stats.core.collector import PayloadShapeError
 
 
-def test_wave1_catalog_covers_all_eight_verified_events() -> None:
+def test_china_catalog_covers_wave1_and_wave2_verified_events() -> None:
     targets = select_catalog_targets()
-    assert len(targets) == 8
+    assert len(WAVE1_EVENT_TARGETS) == 8
+    assert len(WAVE2_EVENT_TARGETS) == 4
+    assert len(targets) == 12
     keys = [t.event_key for t in targets]
-    assert keys == [t.event_key for t in WAVE1_EVENT_TARGETS]
+    assert keys == [t.event_key for t in CHINA_EVENT_TARGETS]
     assert "2025_national_games_adult" in keys
     assert "2026_cttsl_men" in keys
     assert "2026_all_china_men" in keys
+    assert "2023_cttsl_women" in keys
+    assert "2024_cttsl_women" in keys
+    assert "2025_cttsl_women" in keys
+    assert "2026_cttsl_women" in keys
 
     filtered = select_catalog_targets(["2025_cttsl_men", "2025_cttsl_men"])
     assert [t.event_key for t in filtered] == ["2025_cttsl_men"]
 
     with pytest.raises(ValueError, match="Unknown China catalog event_key"):
         select_catalog_targets(["nonexistent_event"])
+
+
+def test_endpoint_routing_covers_all_four_china_upstreams() -> None:
+    assert _endpoint_for_upstream("zh_wikipedia").endpoint == "china_zhwiki_page"
+    assert _endpoint_for_upstream("tabletennis_media").endpoint == "china_ttmedia_event"
+    assert _endpoint_for_upstream("takkyu_topic").endpoint == "china_takkyu_topic"
+    assert _endpoint_for_upstream("xaviru").endpoint == "china_xaviru"
+    with pytest.raises(ValueError, match="Unsupported China event upstream_source"):
+        _endpoint_for_upstream("unknown_source")
 
 
 def test_check_event_payload_validates_completed_event_and_duplicates() -> None:

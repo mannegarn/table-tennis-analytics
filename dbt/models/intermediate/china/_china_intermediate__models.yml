@@ -34,8 +34,8 @@ models:
       Compiled intra-China player table (1 row per canonical_china_player_id).
       Exposes tabletennis.media bio attributes (exact DOB, height, IOC country,
       hand, grip, style, Simplified Chinese name) for safe exact_name_country_dob
-      WTT matching while keeping Chinese-only Wikipedia players unlinked until
-      manually reviewed.
+      WTT matching while keeping Chinese-only Wikipedia, takkyu-topic.com, and
+      xaviru.com players unlinked until manually reviewed.
     data_tests:
       - players_possible_duplicates:
           name: warn_int_china_players_possible_duplicates

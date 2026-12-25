@@ -55,6 +55,8 @@ ENDPOINT_UK_MATCH_CARD = "uk_match_card"
 ENDPOINT_CHINA_ZHWIKI_PAGE = "china_zhwiki_page"
 ENDPOINT_CHINA_TTMEDIA_EVENT = "china_ttmedia_event"
 ENDPOINT_CHINA_TTMEDIA_PLAYER = "china_ttmedia_player"
+ENDPOINT_CHINA_TAKKYU_TOPIC = "china_takkyu_topic"
+ENDPOINT_CHINA_XAVIRU = "china_xaviru"
 
 STATUS_SUCCEEDED = "succeeded"
 STATUS_FAILED = "failed"

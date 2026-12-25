@@ -170,8 +170,10 @@ st.markdown(
     "[british.ttleagues.com](https://british.ttleagues.com/)\n"
     "- **Chinese Domestic Competitions (National Games of China, All-China "
     "Championships & Chinese Super League):** "
-    "[zh.wikipedia.org](https://zh.wikipedia.org) & "
-    "[tabletennis.media](https://tabletennis.media)\n"
+    "[zh.wikipedia.org](https://zh.wikipedia.org), "
+    "[tabletennis.media](https://tabletennis.media), "
+    "[takkyu-topic.com](https://takkyu-topic.com) & "
+    "[xaviru.com](https://xaviru.com)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 

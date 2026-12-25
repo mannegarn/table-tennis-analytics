@@ -11,7 +11,9 @@ from typing import TYPE_CHECKING, Any
 
 from tt_stats.china.discover import check_known_event_keys, parse_event_key_arg
 from tt_stats.china.land import EventKey, land_events_chunk
+from tt_stats.china.parse_takkyu_topic import parse_takkyu_topic_cttsl
 from tt_stats.china.parse_ttmedia import parse_ttmedia_event
+from tt_stats.china.parse_xaviru import parse_xaviru_cttsl
 from tt_stats.china.parse_zhwiki import parse_zhwiki_national_games
 from tt_stats.core.cli import (
     chunk_count,
@@ -21,6 +23,7 @@ from tt_stats.core.cli import (
     run_with_progress,
 )
 from tt_stats.core.clients.china_api import ChinaClient
+from tt_stats.core.clients.china_routes import parse_china_slug_list
 from tt_stats.core.clients.http import ApiPayloadError, ApiResponse
 from tt_stats.core.collector import (
     Checked,
@@ -34,7 +37,9 @@ from tt_stats.core.collector import (
 from tt_stats.core.config import Settings, get_settings
 from tt_stats.core.db import get_connection
 from tt_stats.core.ingest_runs import (
+    ENDPOINT_CHINA_TAKKYU_TOPIC,
     ENDPOINT_CHINA_TTMEDIA_EVENT,
+    ENDPOINT_CHINA_XAVIRU,
     ENDPOINT_CHINA_ZHWIKI_PAGE,
     record_runs,
 )
@@ -151,6 +156,68 @@ async def _fetch_ttmedia_event(client: ChinaClient, key: EventKey) -> ApiRespons
     )
 
 
+async def _fetch_takkyu_topic_event(client: ChinaClient, key: EventKey) -> ApiResponse:
+    if key.gender_scope not in {"M", "F"}:
+        raise ValueError(
+            f"takkyu_topic event {key.event_key!r} requires gender_scope "
+            f"'M' or 'F', got {key.gender_scope!r}"
+        )
+    slugs = parse_china_slug_list(key.source_identifier, name="takkyu_topic_slug")
+    pages: list[str] = []
+    contents: list[bytes] = []
+    last_status = 200
+    for slug in slugs:
+        response = await client.fetch_takkyu_topic_cttsl(slug)
+        last_status = response.status_code
+        pages.append(str(response.data))
+        contents.append(response.content)
+    try:
+        parsed = parse_takkyu_topic_cttsl(
+            pages,
+            event_key=key.event_key,
+            gender_category=key.gender_scope,
+            is_first_to_8_games=key.is_first_to_8_games,
+        )
+    except ValueError as error:
+        raise ApiPayloadError(str(error), status_code=last_status) from error
+    return ApiResponse(
+        status_code=last_status,
+        content=b"\n<!--PAGE_SPLIT-->\n".join(contents),
+        data=parsed,
+    )
+
+
+async def _fetch_xaviru_event(client: ChinaClient, key: EventKey) -> ApiResponse:
+    if key.gender_scope not in {"M", "F"}:
+        raise ValueError(
+            f"xaviru event {key.event_key!r} requires gender_scope "
+            f"'M' or 'F', got {key.gender_scope!r}"
+        )
+    slugs = parse_china_slug_list(key.source_identifier, name="xaviru_slug")
+    pages: list[str] = []
+    contents: list[bytes] = []
+    last_status = 200
+    for slug in slugs:
+        response = await client.fetch_xaviru_event(slug)
+        last_status = response.status_code
+        pages.append(str(response.data))
+        contents.append(response.content)
+    try:
+        parsed = parse_xaviru_cttsl(
+            pages,
+            event_key=key.event_key,
+            gender_category=key.gender_scope,
+            is_first_to_8_games=key.is_first_to_8_games,
+        )
+    except ValueError as error:
+        raise ApiPayloadError(str(error), status_code=last_status) from error
+    return ApiResponse(
+        status_code=last_status,
+        content=b"\n<!--PAGE_SPLIT-->\n".join(contents),
+        data=parsed,
+    )
+
+
 def check_event_payload(key: EventKey, payload: object) -> Checked:
     """Validate one parsed China event payload before landing."""
     if not isinstance(payload, dict):
@@ -251,12 +318,38 @@ TTMEDIA_EVENTS = Endpoint[EventKey, ChinaClient](
     entity_key=lambda key: key.event_key,
 )
 
+TAKKYU_TOPIC_EVENTS = Endpoint[EventKey, ChinaClient](
+    name="china_takkyu_topic_events",
+    endpoint=ENDPOINT_CHINA_TAKKYU_TOPIC,
+    unit="event",
+    found_label="matches",
+    fetch=_fetch_takkyu_topic_event,
+    check=check_event_payload,
+    raw_table="ingest_china.events_raw",
+    entity_key=lambda key: key.event_key,
+)
+
+XAVIRU_EVENTS = Endpoint[EventKey, ChinaClient](
+    name="china_xaviru_events",
+    endpoint=ENDPOINT_CHINA_XAVIRU,
+    unit="event",
+    found_label="matches",
+    fetch=_fetch_xaviru_event,
+    check=check_event_payload,
+    raw_table="ingest_china.events_raw",
+    entity_key=lambda key: key.event_key,
+)
+
 
 def _endpoint_for_upstream(upstream_source: str) -> Endpoint[EventKey, ChinaClient]:
     if upstream_source == "zh_wikipedia":
         return ZHWIKI_EVENTS
     if upstream_source == "tabletennis_media":
         return TTMEDIA_EVENTS
+    if upstream_source == "takkyu_topic":
+        return TAKKYU_TOPIC_EVENTS
+    if upstream_source == "xaviru":
+        return XAVIRU_EVENTS
     raise ValueError(f"Unsupported China event upstream_source: {upstream_source!r}")
 
 

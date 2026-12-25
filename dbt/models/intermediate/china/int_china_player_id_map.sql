@@ -4,7 +4,8 @@
 ) }}
 
 -- Tall crosswalk mapping every known China domestic source_player_id
--- (ttm:<slug>, ttm_name:<event_key>:<M|F>:<slug>, zhw:<event_key>:<M|F>:<name>) to one
+-- (ttm:<slug>, ttm_name:<event_key>:<M|F>:<slug>, zhw:<event_key>:<M|F>:<name>,
+-- tkt:<event_key>:<M|F>:<name>, xvr:<event_key>:<M|F>:<name>) to one
 -- canonical_china_player_id and deterministic china_player_sk.
 -- Never auto-merges by name alone or name + country; intra-source merges are
 -- applied strictly from staging_corrections.player_identity_overrides.

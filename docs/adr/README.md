@@ -34,4 +34,4 @@ Format: Status, Context, Decision, Consequences. Kept deliberately brief.
 | [0023](0023-mltt-integration.md) | Major League Table Tennis (`mltt`) integration via `web.mltt.com` | Accepted |
 | [0024](0024-jtta-all-japan-integration.md) | All-Japan Table Tennis Championships (`jtta`) integration via `japantabletennis.com/AJ/` | Accepted |
 | [0025](0025-uk-british-league-integration.md) | British Clubs League Premier Division (`uk`) integration via `british.ttleagues.com` | Accepted |
-| [0026](0026-china-domestic-integration.md) | Chinese domestic competitions (`china`) integration via `zh.wikipedia.org` and `tabletennis.media` | Accepted |
+| [0026](0026-china-domestic-integration.md) | Chinese domestic competitions (`china`) integration via `zh.wikipedia.org`, `tabletennis.media`, `takkyu-topic.com`, and `xaviru.com` | Accepted |
