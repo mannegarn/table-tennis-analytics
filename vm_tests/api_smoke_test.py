@@ -1,7 +1,7 @@
-"""Read-only API smoke test for all seven PingPongStats upstream sources.
+"""Read-only API smoke test for all eight PingPongStats upstream sources.
 
 Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
-``.env`` file. Makes 3 polite read-only requests per source (21 total):
+``.env`` file. Makes 3 polite read-only requests per source (24 total):
 
 * WTT: calendar (current year), match entries, and TTU Connect player details.
 * TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
@@ -14,6 +14,8 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
   protocol HTML.
 * MLTT: ``web.mltt.com`` ``/api/seasons``, ``/api/schedules/{id}/matches``, and
   ``/api/results``.
+* JTTA (All-Japan Championships): ``japantabletennis.com/AJ/`` archive index,
+  edition index, and ``show.cgi`` Final match sheet.
 
 Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
 and exits non-zero if any check fails.
@@ -43,6 +45,8 @@ from tt_stats.core.clients.ettu_api import (
 )
 from tt_stats.core.clients.ettu_routes import ETTU_EVENTS_URL
 from tt_stats.core.clients.http import ApiError, ApiResponse
+from tt_stats.core.clients.jtta_api import JttaClient
+from tt_stats.core.clients.jtta_routes import JTTA_ARCHIVE_INDEX_URL
 from tt_stats.core.clients.mltt_api import MlttClient, parse_mltt_season_number
 from tt_stats.core.clients.mltt_routes import MLTT_SEASONS_URL, validate_mltt_uuid
 from tt_stats.core.clients.pl_superliga_api import PlSuperligaClient
@@ -60,6 +64,11 @@ from tt_stats.core.clients.wtt_routes import (
     WTT_PLAYER_DETAILS_URL,
 )
 from tt_stats.core.config import Settings, project_root
+from tt_stats.jtta.parse import (
+    parse_archive_index,
+    parse_edition_index,
+    parse_matches_page,
+)
 from tt_stats.pl_superliga.parse import (
     parse_index_page,
     parse_league_page,
@@ -73,6 +82,7 @@ _WTT_PLAYER_HOST = urlparse(WTT_PLAYER_DETAILS_URL).hostname or "wtt-ttu-connect
 _ETTU_HOST = urlparse(ETTU_EVENTS_URL).hostname or "api-eu.stupaevents.com"
 _PL_SUPERLIGA_HOST = urlparse(PL_SUPERLIGA_INDEX_URL).hostname or "www.pzts.pl"
 _MLTT_HOST = urlparse(MLTT_SEASONS_URL).hostname or "web.mltt.com"
+_JTTA_HOST = urlparse(JTTA_ARCHIVE_INDEX_URL).hostname or "www.japantabletennis.com"
 
 # Verified fallback IDs used only if dynamic extraction from an earlier step
 # fails or yields no usable ID.
@@ -104,6 +114,9 @@ FALLBACK_MLTT_MATCH_ID = (
 )
 FALLBACK_MLTT_TEAM1_ID = "f534c2f7-3843-49e3-8ac0-bd376e8bc453"
 FALLBACK_MLTT_TEAM2_ID = "dbbec1ed-2aa1-446e-816a-04a569ce9970"
+
+FALLBACK_JTTA_FISCAL_YEAR = 2025  # All-Japan Championships Jan 2026
+FALLBACK_JTTA_MATCH_ID = "1901"  # Men's Singles Final (MS1901)
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -1059,12 +1072,115 @@ def _validate_mltt_results(resp: ApiResponse, match_id: str) -> str:
     return f"match={match_id[:8]}..., score={score_a}-{score_b}"
 
 
+def _extract_jtta_fiscal_year(html: Any) -> int | None:
+    if not isinstance(html, str) or not html:
+        return None
+    try:
+        editions = parse_archive_index(html)
+    except (ValueError, ApiError):
+        return None
+    in_scope = [
+        int(e["fiscal_year"])
+        for e in editions
+        if isinstance(e.get("fiscal_year"), int)
+        and not isinstance(e.get("fiscal_year"), bool)
+        and int(e["fiscal_year"]) >= 2020
+    ]
+    return max(in_scope) if in_scope else None
+
+
+async def run_jtta_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only checks against JTTA (``www.japantabletennis.com/AJ/``)."""
+    results: list[CheckResult] = []
+    async with JttaClient(settings=settings, transport=transport) as client:
+        r1, resp1 = await _run_check(
+            source="JTTA",
+            check="archive_index",
+            host=_JTTA_HOST,
+            call=client.fetch_archive_index,
+            validate=_validate_jtta_archive_index,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        fiscal_year = (
+            _extract_jtta_fiscal_year(resp1.data) if resp1 is not None else None
+        ) or FALLBACK_JTTA_FISCAL_YEAR
+
+        r2, _ = await _run_check(
+            source="JTTA",
+            check="edition_index",
+            host=_JTTA_HOST,
+            call=lambda: client.fetch_edition_index(fiscal_year),
+            validate=lambda resp: _validate_jtta_edition_index(resp, fiscal_year),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        # Query the Men's Singles Final against the verified completed fallback
+        # edition so smoke checks do not false-fail on Days 1 to 5 of a live
+        # January tournament before the Final has been played.
+        r3, _ = await _run_check(
+            source="JTTA",
+            check="matches",
+            host=_JTTA_HOST,
+            call=lambda: client.fetch_matches(
+                FALLBACK_JTTA_FISCAL_YEAR, "MS", id_range=FALLBACK_JTTA_MATCH_ID
+            ),
+            validate=lambda resp: _validate_jtta_matches(
+                resp, FALLBACK_JTTA_FISCAL_YEAR
+            ),
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_jtta_archive_index(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, str) or not resp.data:
+        raise ValueError("empty JTTA archive index HTML")
+    editions = parse_archive_index(resp.data)
+    in_scope = [e for e in editions if int(e["fiscal_year"]) >= 2020]
+    if not in_scope:
+        raise ValueError("no in-scope JTTA editions (result2020+) found")
+    latest = max(int(e["fiscal_year"]) for e in in_scope)
+    return f"editions={len(editions)}, in_scope={len(in_scope)}, latest=result{latest}"
+
+
+def _validate_jtta_edition_index(resp: ApiResponse, fiscal_year: int) -> str:
+    if not isinstance(resp.data, str) or not resp.data:
+        raise ValueError(f"empty JTTA edition index HTML for result{fiscal_year}")
+    parsed = parse_edition_index(resp.data, fiscal_year=fiscal_year)
+    timetables = parsed.get("timetables") or []
+    if not timetables:
+        raise ValueError(f"no timetable links found in result{fiscal_year}")
+    return f"edition=result{fiscal_year}, timetables={len(timetables)}"
+
+
+def _validate_jtta_matches(resp: ApiResponse, fiscal_year: int) -> str:
+    if not isinstance(resp.data, str) or not resp.data:
+        raise ValueError(f"empty JTTA matches HTML for result{fiscal_year}")
+    parsed = parse_matches_page(resp.data, fiscal_year=fiscal_year, category="MS")
+    matches = parsed.get("matches") or []
+    if not matches:
+        raise ValueError(
+            f"no MS matches parsed from result{fiscal_year}/show.cgi "
+            f"(ID={FALLBACK_JTTA_MATCH_ID})"
+        )
+    return f"edition=result{fiscal_year}, matches={len(matches)}"
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 21 read-only smoke checks sequentially across all 7 sources."""
+    """Run all 24 read-only smoke checks sequentially across all 8 sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
@@ -1074,6 +1190,7 @@ async def run_all_checks(
     results.extend(await run_ettu_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_pl_superliga_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_mltt_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_jtta_checks(resolved, pause_seconds=pause_seconds))
     return results
 
 
@@ -1168,7 +1285,7 @@ def save_outputs(
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run read-only API smoke tests across all 7 PingPongStats sources."
+        description="Run read-only API smoke tests across all 8 PingPongStats sources."
     )
     parser.add_argument(
         "--output-dir",

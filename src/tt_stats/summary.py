@@ -28,6 +28,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_ettu",
     "ingest_pl_superliga",
     "ingest_mltt",
+    "ingest_jtta",
     "corrections",
     "staging_corrections",
     "staging_wtt",
@@ -38,6 +39,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "staging_ettu",
     "staging_pl_superliga",
     "staging_mltt",
+    "staging_jtta",
     "intermediate_wtt",
     "intermediate_ttbl",
     "intermediate_ttbl_damen",
@@ -45,6 +47,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "intermediate_ettu",
     "intermediate_pl_superliga",
     "intermediate_mltt",
+    "intermediate_jtta",
     "intermediate",
     "marts_wtt",
     "marts_ittf",
@@ -54,6 +57,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "marts_ettu",
     "marts_pl_superliga",
     "marts_mltt",
+    "marts_jtta",
     "marts",
     "analytics",
     "seeds",
@@ -684,6 +688,53 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    jtta_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (SELECT COUNT(*) FROM ingest_jtta.edition_targets)
+                AS editions_discovered,
+            (SELECT MIN(event_year) FROM ingest_jtta.edition_targets)
+                AS min_event_year,
+            (SELECT MAX(event_year) FROM ingest_jtta.edition_targets)
+                AS max_event_year,
+            (SELECT COUNT(*) FROM ingest_jtta.timetable_targets)
+                AS timetables_discovered,
+            (SELECT COUNT(*) FROM ingest_jtta.timetables_raw)
+                AS timetables_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_jtta.timetables_raw
+            ) AS timetable_slots,
+            (SELECT COUNT(*) FROM ingest_jtta.timetables_pending)
+                AS timetables_pending,
+            (SELECT COUNT(*) FROM ingest_jtta.matches_raw)
+                AS match_sheets_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_jtta.matches_raw
+            ) AS raw_match_records,
+            (SELECT COUNT(*) FROM ingest_jtta.matches_pending)
+                AS matches_pending
+        ;
+        """,
+    )
+
+    jtta_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_jtta.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
     marts_summary: dict[str, Any] = {}
     if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
         marts_summary = _fetch_one(
@@ -730,6 +781,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'mltt'
                 ) AS mltt_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'jtta'
+                ) AS jtta_singles_matches,
                 (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
                     AS senior_singles_games
             ;
@@ -1311,6 +1367,53 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    # All-Japan Table Tennis Championships (JTTA) Ingestion Coverage
+    jtta_editions_discovered = int(jtta_stats.get("editions_discovered", 0))
+    jtta_timetables_discovered = int(jtta_stats.get("timetables_discovered", 0))
+    jtta_timetables_fetched = int(jtta_stats.get("timetables_fetched", 0))
+    jtta_timetable_slots = int(jtta_stats.get("timetable_slots", 0))
+    jtta_match_sheets_fetched = int(jtta_stats.get("match_sheets_fetched", 0))
+    jtta_raw_matches = int(jtta_stats.get("raw_match_records", 0))
+    jtta_min_year = jtta_stats.get("min_event_year")
+    jtta_max_year = jtta_stats.get("max_event_year")
+    jtta_year_span = (
+        f"{jtta_min_year} to {jtta_max_year}"
+        if jtta_min_year and jtta_max_year
+        else "none"
+    )
+    jtta_rows = [
+        [
+            "In-scope editions discovered",
+            _fmt_int(jtta_editions_discovered),
+            f"years: {jtta_year_span}",
+        ],
+        [
+            "Daily timetables fetched",
+            f"{_fmt_int(jtta_timetables_fetched)} / "
+            f"{_fmt_int(jtta_timetables_discovered)}",
+            f"{_fmt_int(jtta_timetable_slots)} schedule slots, "
+            f"{_fmt_int(jtta_stats.get('timetables_pending'))} pending",
+        ],
+        [
+            "Senior singles match sheets fetched",
+            _fmt_int(jtta_match_sheets_fetched),
+            f"{_fmt_int(jtta_raw_matches)} raw matches, "
+            f"{_fmt_int(jtta_stats.get('matches_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## All-Japan Championships Ingestion Coverage (`ingest_jtta`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    jtta_rows,
+                ),
+            ]
+        )
+    )
+
     # Ingestion runs
     if ingest_runs:
         sections.append(
@@ -1413,6 +1516,21 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if jtta_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## All-Japan Championships Ingestion Run History "
+                    "(`ingest_jtta.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(jtta_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if marts_summary or glicko_meta:
         analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
         if marts_summary:
@@ -1437,7 +1555,9 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"PL Superliga: "
                     f"{_fmt_int(marts_summary.get('pl_superliga_singles_matches'))}, "
                     f"MLTT: "
-                    f"{_fmt_int(marts_summary.get('mltt_singles_matches'))})",
+                    f"{_fmt_int(marts_summary.get('mltt_singles_matches'))}, "
+                    f"JTTA: "
+                    f"{_fmt_int(marts_summary.get('jtta_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "
                     f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
                 ]

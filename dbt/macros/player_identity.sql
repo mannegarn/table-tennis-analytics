@@ -1,5 +1,5 @@
 {% macro player_identity_sources() -%}
-    {{ return(['ttbl', 'ttbl_damen', 'tleague', 'ettu', 'pl_superliga', 'mltt']) }}
+    {{ return(['ttbl', 'ttbl_damen', 'tleague', 'ettu', 'pl_superliga', 'mltt', 'jtta']) }}
 {%- endmacro %}
 
 {% macro player_identity_source_ranks() %}

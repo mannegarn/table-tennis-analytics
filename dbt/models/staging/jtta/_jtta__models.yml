@@ -1,0 +1,316 @@
+version: 2
+
+models:
+  - name: stg_jtta__editions
+    description: Staged All-Japan Table Tennis Championships editions (1 row per fiscal_year).
+    columns:
+      - name: fiscal_year
+        description: Archive fiscal year (result{fiscal_year}/ = January of fiscal_year + 1), primary key.
+        data_tests:
+          - not_null
+          - unique
+      - name: event_year
+        description: Calendar year of the championship (fiscal_year + 1).
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Canonical natural event identifier (event_year cast to text).
+        data_tests:
+          - not_null
+          - unique
+      - name: event_name
+        description: Display event name (e.g. All-Japan Championships 2026).
+        data_tests:
+          - not_null
+      - name: start_date
+        description: Earliest discovered timetable date for the edition.
+        data_tests:
+          - not_null
+      - name: end_date
+        description: Latest discovered timetable date for the edition.
+        data_tests:
+          - not_null
+
+  - name: stg_jtta__timetable_slots
+    description: Staged All-Japan daily timetable schedule slots (1 row per fiscal_year, match_code).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_jtta_timetable_slots_unique_pk
+          description: Ensure strictly 1 timetable slot per (fiscal_year, match_code).
+          arguments:
+            combination_of_columns:
+              - fiscal_year
+              - match_code
+    columns:
+      - name: fiscal_year
+        description: Archive fiscal year referencing stg_jtta__editions.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_jtta__editions')
+                field: fiscal_year
+      - name: match_code
+        description: Four-digit category-prefixed match code (e.g. MS1901, WS2901).
+        data_tests:
+          - not_null
+      - name: category
+        description: Senior singles category code (MS or WS).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MS", "WS"]
+      - name: match_date_local
+        description: Local JST date parsed from the timetable heading.
+        data_tests:
+          - not_null
+      - name: match_start_utc
+        description: UTC timestamp converted from JST match date and scheduled start time (00:00 JST when list_range).
+        data_tests:
+          - not_null
+      - name: slot_source
+        description: Whether the slot came from the court/time table or a day-level list_range fallback.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["table", "list_range"]
+
+  - name: stg_jtta__rubbers
+    description: >
+      Staged All-Japan senior singles matches (1 row per fiscal_year:match_code).
+      Named stg_jtta__rubbers for parity with shared score-override validation
+      and Review UI discovery across all non-WTT sources.
+    columns:
+      - name: rubber_id
+        description: Canonical JTTA match key (fiscal_year::text || ':' || match_code), primary key.
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Standalone match key (equals rubber_id for All-Japan individual matches).
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: Constant 1 for standalone individual matches.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1]
+                quote: false
+      - name: match_code
+        description: Four-digit category-prefixed match code (e.g. MS1901, WS2901).
+        data_tests:
+          - not_null
+      - name: match_number
+        description: Numeric portion of match_code (e.g. 1901 for MS1901).
+        data_tests:
+          - not_null
+      - name: fiscal_year
+        description: Archive fiscal year referencing stg_jtta__editions.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_jtta__editions')
+                field: fiscal_year
+      - name: season
+        description: Edition calendar year as text (equals source_event_id, e.g. 2026) for parity with shared generic tests.
+        data_tests:
+          - not_null
+      - name: category
+        description: Senior singles category code (MS or WS).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MS", "WS"]
+      - name: gender
+        description: Canonical player gender code (M or F).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: gender_category
+        description: Competition gender category (men or women).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: discipline
+        description: Constant 'singles' (doubles and junior categories are excluded).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles"]
+      - name: game_state
+        description: Constant 'Finished' for archived show.cgi results.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished"]
+      - name: round_code
+        description: Normalized round code (QUAL for R1-R3 Bo5, R64..F for R4-Final Bo7).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["QUAL", "R64", "R32", "R16", "QF", "SF", "F"]
+      - name: match_format
+        description: Best-of format (best_of_5 for R1-R3, best_of_7 for R4-Final).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5", "best_of_7"]
+      - name: best_of
+        description: Best-of game count (5 or 7).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [5, 7]
+                quote: false
+      - name: decider_game_rule
+        description: Deciding-game rule (always 'standard' 11-point win-by-2).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard"]
+      - name: is_bye
+        description: True for blank-opponent cascade byes following double walkovers.
+        data_tests:
+          - not_null
+      - name: is_double_walkover
+        description: True for double walkovers (L-L) where both players withdrew.
+        data_tests:
+          - not_null
+      - name: is_walkover
+        description: True for single (W-L/L-W) and double (L-L) walkovers.
+        data_tests:
+          - not_null
+      - name: has_malformed_game_token
+        description: True when game_scores_raw contains a non-string, overflow, or unrecognized token.
+        data_tests:
+          - not_null
+      - name: has_timetable_slot
+        description: True when the match matched a discovered timetable slot.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Winning side (1 or 2; NULL for double walkovers or unresolved ties).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+              config:
+                where: "winner_side is not null"
+      - name: match_date_local
+        description: Local JST match date (from timetable slot, fallback edition start_date).
+        data_tests:
+          - not_null
+      - name: match_start_utc
+        description: UTC timestamp converted from JST match date and scheduled start time.
+        data_tests:
+          - not_null
+
+  - name: stg_jtta__games
+    description: Staged per-game scores (1 row per rubber_id, game_number) for played All-Japan senior singles matches.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_jtta_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number) in stg_jtta__games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent match key referencing stg_jtta__rubbers.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_jtta__rubbers')
+                field: rubber_id
+      - name: game_number
+        description: 1-based ordinal among valid numeric games within the match.
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Official points won by player 1.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Official points won by player 2.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Game winning side (1 or 2; NULL on tied game scores).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+              config:
+                where: "winner_side is not null"
+      - name: is_valid_11pt_game
+        description: True when game_number <= best_of and score satisfies standard 11-point win-by-2 rules.
+        data_tests:
+          - not_null
+
+  - name: stg_jtta__players
+    description: Staged All-Japan per-edition entrant players (1 row per fiscal_year:category:draw_number).
+    columns:
+      - name: player_id
+        description: Per-edition entrant key (fiscal_year:category:draw_number), primary key.
+        data_tests:
+          - not_null
+          - unique
+      - name: fiscal_year
+        description: Archive fiscal year referencing stg_jtta__editions.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_jtta__editions')
+                field: fiscal_year
+      - name: category
+        description: Senior singles category code (MS or WS).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MS", "WS"]
+      - name: gender
+        description: Canonical player gender code (M or F).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: draw_number
+        description: Positive draw/bracket slot number within the edition and category.
+        data_tests:
+          - not_null
+      - name: name_ja
+        description: Japanese player name as published on show.cgi.
+        data_tests:
+          - not_null
+      - name: appearance_count
+        description: Total bracket match appearances for this draw slot (including walkovers and cascade byes, not only played matches).
+        data_tests:
+          - not_null
+      - name: has_slot_conflict
+        description: True when one draw slot displayed multiple names or affiliations across rounds.
+        data_tests:
+          - not_null

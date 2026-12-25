@@ -84,6 +84,7 @@ def test_migrations_create_the_raw_table(
         WHERE schema_name IN (
             'ingest_ettu',
             'ingest_ittf',
+            'ingest_jtta',
             'ingest_mltt',
             'ingest_pl_superliga',
             'ingest_tleague',
@@ -139,10 +140,12 @@ def test_migrations_create_the_raw_table(
         "035_fuzzystrmatch_extension",
         "036_ingest_pl_superliga",
         "037_ingest_mltt",
+        "038_ingest_jtta",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_ettu",
         "ingest_ittf",
+        "ingest_jtta",
         "ingest_mltt",
         "ingest_pl_superliga",
         "ingest_tleague",
@@ -1379,6 +1382,176 @@ def test_migrations_create_the_mltt_tables(
     }
     assert set(
         _columns(db_connection, "ingest_run_cooldowns", schema="ingest_mltt")
+    ) == {
+        "endpoint",
+        "entity_key",
+        "failure_count",
+        "last_failed_at",
+        "retry_after",
+    }
+
+
+def test_migrations_create_the_jtta_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 038 creates ``ingest_jtta`` tables, constraints, and views."""
+    editions = _columns(db_connection, "edition_targets", schema="ingest_jtta")
+    tt_targets = _columns(db_connection, "timetable_targets", schema="ingest_jtta")
+    tt_raw = _columns(db_connection, "timetables_raw", schema="ingest_jtta")
+    matches = _columns(db_connection, "matches_raw", schema="ingest_jtta")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_jtta")
+
+    assert set(editions) == {
+        "fiscal_year",
+        "event_year",
+        "edition_label",
+        "start_date",
+        "end_date",
+        "is_current_edition",
+        "raw_edition",
+        "first_seen_at",
+        "last_seen_at",
+    }
+    assert set(tt_targets) == {
+        "fiscal_year",
+        "timetable_file",
+        "day_label",
+        "first_date",
+        "last_date",
+        "first_seen_at",
+        "last_seen_at",
+    }
+    assert set(tt_raw) == {
+        "fiscal_year",
+        "timetable_file",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(matches) == {
+        "fiscal_year",
+        "category",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(runs) == {
+        "run_id",
+        "endpoint",
+        "entity_key",
+        "status",
+        "started_at",
+        "finished_at",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "error",
+    }
+
+    assert editions["fiscal_year"]["data_type"] == "integer"
+    assert editions["fiscal_year"]["is_nullable"] == "NO"
+    assert editions["event_year"]["data_type"] == "integer"
+    assert editions["event_year"]["is_nullable"] == "NO"
+    assert editions["start_date"]["data_type"] == "date"
+    assert editions["start_date"]["is_nullable"] == "NO"
+    assert editions["end_date"]["data_type"] == "date"
+    assert editions["end_date"]["is_nullable"] == "NO"
+    assert editions["is_current_edition"]["data_type"] == "boolean"
+    assert editions["raw_edition"]["data_type"] == "jsonb"
+    assert tt_targets["first_date"]["data_type"] == "date"
+    assert tt_targets["first_date"]["is_nullable"] == "NO"
+    assert tt_targets["last_date"]["data_type"] == "date"
+    assert tt_targets["last_date"]["is_nullable"] == "NO"
+    assert tt_raw["payload"]["data_type"] == "jsonb"
+    assert matches["payload"]["data_type"] == "jsonb"
+
+    assert _primary_key(db_connection, "ingest_jtta", "edition_targets") == [
+        "fiscal_year"
+    ]
+    assert _primary_key(db_connection, "ingest_jtta", "timetable_targets") == [
+        "fiscal_year",
+        "timetable_file",
+    ]
+    assert _primary_key(db_connection, "ingest_jtta", "timetables_raw") == [
+        "fiscal_year",
+        "timetable_file",
+    ]
+    assert _primary_key(db_connection, "ingest_jtta", "matches_raw") == [
+        "fiscal_year",
+        "category",
+    ]
+    assert _primary_key(db_connection, "ingest_jtta", "ingest_runs") == ["run_id"]
+
+    fk_row = db_connection.execute(
+        """
+        SELECT constraint_name
+        FROM information_schema.table_constraints
+        WHERE table_schema = 'ingest_jtta'
+          AND table_name = 'timetable_targets'
+          AND constraint_type = 'FOREIGN KEY';
+        """
+    ).fetchone()
+    assert fk_row == {"constraint_name": "timetable_targets_edition_fk"}
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_jtta';
+        """
+    ).fetchall()
+    index_defs = {row["indexname"]: row["indexdef"] for row in indexes}
+    assert {
+        "ingest_runs_entity_idx",
+        "ingest_runs_failures_idx",
+        "edition_targets_event_year_key",
+    }.issubset(index_defs)
+    assert "WHERE (status = 'failed'::text)" in index_defs["ingest_runs_failures_idx"]
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_jtta'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "ingest_run_cooldowns",
+        "matches_pending",
+        "timetables_pending",
+    ]
+
+    assert set(_columns(db_connection, "timetables_pending", schema="ingest_jtta")) == {
+        "fiscal_year",
+        "event_year",
+        "timetable_file",
+        "day_label",
+        "first_date",
+        "last_date",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(_columns(db_connection, "matches_pending", schema="ingest_jtta")) == {
+        "fiscal_year",
+        "event_year",
+        "category",
+        "edition_label",
+        "start_date",
+        "end_date",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "ingest_run_cooldowns", schema="ingest_jtta")
     ) == {
         "endpoint",
         "entity_key",

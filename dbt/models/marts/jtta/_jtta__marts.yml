@@ -1,0 +1,627 @@
+version: 2
+
+models:
+  - name: jtta__dim_events
+    description: >
+      All-Japan Table Tennis Championships events dimension (1 row per annual
+      edition from Jan 2021 onward), mirroring other source dim_events tables
+      for unified marts.dim_events while retaining JTTA fiscal_year and
+      edition_label on the source mart.
+    columns:
+      - name: event_sk
+        description: Deterministic 60-bit surrogate key hashed from ('jtta', source_event_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: source_system
+        description: Constant source identifier ('jtta').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["jtta"]
+      - name: source_event_id
+        description: Calendar year of the championship cast to text (e.g. '2026').
+        data_tests:
+          - unique
+          - not_null
+      - name: event_name
+        description: Display event name (e.g. All-Japan Championships 2026).
+        data_tests:
+          - not_null
+      - name: event_type
+        description: Competition category ('National Championships').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["National Championships"]
+      - name: event_tier_name
+        description: Competition tier name ('All-Japan Championships').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["All-Japan Championships"]
+      - name: event_year
+        description: Calendar year of the championship (fiscal_year + 1).
+        data_tests:
+          - unique
+          - not_null
+      - name: start_date
+        description: Earliest senior singles match date in the edition (fallback timetable start_date).
+        data_tests:
+          - not_null
+      - name: end_date
+        description: Latest senior singles match date in the edition (fallback timetable end_date).
+        data_tests:
+          - not_null
+      - name: duration_days
+        description: Inclusive calendar duration of the senior singles event in days.
+        data_tests:
+          - not_null
+      - name: country
+        description: Host country ('Japan').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Japan"]
+      - name: continent_code
+        description: Host continent slug ('asia').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["asia"]
+      - name: has_matches
+        description: True when staged senior singles matches exist for this edition.
+        data_tests:
+          - not_null
+      - name: has_match_details
+        description: True when Finished senior singles matches exist for this edition.
+        data_tests:
+          - not_null
+      - name: has_commentary
+        description: Constant false (archive HTML has no rally-by-rally commentary).
+        data_tests:
+          - not_null
+      - name: has_sponsors
+        description: Constant false (table/ball sponsors are not published on archive HTML).
+        data_tests:
+          - not_null
+      - name: fiscal_year
+        description: JTTA archive fiscal year (result{fiscal_year}/).
+        data_tests:
+          - unique
+          - not_null
+      - name: edition_label
+        description: Japanese championship edition title from the archive index page.
+        data_tests:
+          - not_null
+      - name: is_current_edition
+        description: True for the latest discovered All-Japan edition.
+        data_tests:
+          - not_null
+
+  - name: jtta__dim_players
+    description: >
+      All-Japan Table Tennis Championships players dimension (1 row per
+      compiled canonical JTTA player), keyed on unified player_sk from
+      intermediate.int_player_identity with head_shot NULL and country_code
+      NULL on unlinked JTTA players while preserving Japanese name, club,
+      prefecture, and edition counts on the source mart.
+    columns:
+      - name: player_sk
+        description: Unified deterministic 60-bit player surrogate key (primary key).
+        data_tests:
+          - unique
+          - not_null
+      - name: source_player_sk
+        description: Permanent deterministic JTTA surrogate key hashed from ('jtta', canonical_jtta_player_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: canonical_jtta_player_id
+        description: Canonical intra-JTTA player identifier.
+        data_tests:
+          - unique
+          - not_null
+      - name: ittf_id
+        description: Reconciled ITTF/WTT player ID (NULL for non-WTT players).
+        data_tests:
+          - unique:
+              config:
+                where: "ittf_id is not null"
+          - relationships:
+              arguments:
+                to: ref('int_wtt_player_catalog')
+                field: ittf_id
+      - name: player_name
+        description: Canonical display name (WTT name when matched, else cross-league anchor or Japanese name).
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: hand
+        description: Playing hand from manual overrides (Right, Left, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Right", "Left"]
+      - name: grip
+        description: Playing grip from manual overrides (Shakehand, Penhold, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Shakehand", "Penhold"]
+      - name: style
+        description: Playing style from manual overrides (Attacker, Defender, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Attacker", "Defender"]
+      - name: has_wtt_profile
+        description: True when reconciled to an int_wtt_player_catalog record.
+        data_tests:
+          - not_null
+      - name: match_method
+        description: Cross-source reconciliation provenance from int_player_identity.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - manual_override
+                  - manual_block
+                  - ittf_id
+                  - exact_name_country_dob
+                  - manual_cross_league
+                  - manual_cross_league_block
+                  - exact_cross_league_name_country_dob
+                  - source_only
+      - name: name_ja
+        description: Japanese player name as published on show.cgi.
+        data_tests:
+          - not_null
+      - name: first_event_year
+        description: Earliest All-Japan calendar year entered across merged draw slots.
+        data_tests:
+          - not_null
+      - name: latest_event_year
+        description: Latest All-Japan calendar year entered across merged draw slots.
+        data_tests:
+          - not_null
+      - name: editions_played
+        description: Distinct All-Japan editions entered across merged draw slots.
+        data_tests:
+          - not_null
+      - name: singles_matches_played
+        description: Total played senior singles matches across merged draw slots.
+        data_tests:
+          - not_null
+      - name: singles_matches_total
+        description: Total 2-player senior singles matches (played + walkovers) across merged draw slots.
+        data_tests:
+          - not_null
+      - name: source_id_count
+        description: Count of raw per-edition draw slots merged into this canonical player.
+        data_tests:
+          - not_null
+
+  - name: jtta__dim_matches
+    description: >
+      Master All-Japan senior singles match dimension covering all staged MS
+      and WS matches (retaining cascade byes as catalog rows with is_bye = true;
+      cascade byes are excluded from jtta__fct_senior_singles_matches).
+    columns:
+      - name: match_sk
+        description: Deterministic 60-bit surrogate key hashed from ('jtta', source_event_id, rubber_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: event_sk
+        description: Foreign key to marts_jtta.dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('jtta__dim_events')
+                field: event_sk
+      - name: source_system
+        description: Constant source identifier ('jtta').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["jtta"]
+      - name: source_event_id
+        description: Calendar year of the championship cast to text.
+        data_tests:
+          - not_null
+      - name: document_code
+        description: Natural match identifier (fiscal_year:match_code).
+        data_tests:
+          - unique
+          - not_null
+      - name: discipline
+        description: Constant 'singles'.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles"]
+      - name: is_team_rubber
+        description: Constant false (individual championship tournament).
+        data_tests:
+          - not_null
+      - name: gender_category
+        description: Competition gender category ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: sub_event_type
+        description: Human-readable event discipline label ('Men''s Singles' or 'Women''s Singles').
+        data_tests:
+          - not_null
+      - name: age_category
+        description: Constant 'senior'.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["senior"]
+      - name: is_youth
+        description: Constant false (junior brackets are excluded at collection).
+        data_tests:
+          - not_null
+      - name: is_para
+        description: Constant false.
+        data_tests:
+          - not_null
+      - name: round_code
+        description: Canonical round code (QUAL for R1-R3 Bo5, R64..F for R4-Final Bo7).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["QUAL", "R64", "R32", "R16", "QF", "SF", "F"]
+      - name: round_stage
+        description: Canonical round stage ('qualifying' or 'knockout').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["qualifying", "knockout"]
+      - name: round_order
+        description: Numeric round progression order.
+        data_tests:
+          - not_null
+      - name: start_date_utc
+        description: Match start timestamp in UTC (converted from Asia/Tokyo).
+        data_tests:
+          - not_null
+      - name: start_date_local
+        description: Match start wall-clock timestamp in JST.
+        data_tests:
+          - not_null
+      - name: result_status
+        description: Constant 'OFFICIAL' for archived show.cgi results.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["OFFICIAL"]
+      - name: is_bye
+        description: True for blank-opponent cascade byes following double walkovers.
+        data_tests:
+          - not_null
+      - name: fiscal_year
+        description: JTTA archive fiscal year.
+        data_tests:
+          - not_null
+      - name: event_year
+        description: Calendar year of the championship (fiscal_year + 1).
+        data_tests:
+          - not_null
+      - name: match_code
+        description: Category-prefixed 4-digit match code (e.g. MS1901).
+        data_tests:
+          - not_null
+      - name: round_label_ja
+        description: Original Japanese round label from show.cgi.
+        data_tests:
+          - not_null
+      - name: match_format
+        description: Best-of format (best_of_5 or best_of_7).
+        data_tests:
+          - not_null
+      - name: best_of
+        description: Best-of game count (5 or 7).
+        data_tests:
+          - not_null
+      - name: decider_game_rule
+        description: Constant 'standard' 11-point win-by-2 decider rule.
+        data_tests:
+          - not_null
+      - name: is_walkover
+        description: True for single (W-L/L-W) and double (L-L) walkovers.
+        data_tests:
+          - not_null
+      - name: is_double_walkover
+        description: True for double walkovers (L-L).
+        data_tests:
+          - not_null
+      - name: match_date_local
+        description: Local JST calendar date of the match.
+        data_tests:
+          - not_null
+      - name: has_timetable_slot
+        description: True when matched to a discovered timetable slot.
+        data_tests:
+          - not_null
+
+  - name: jtta__fct_senior_singles_matches
+    description: >
+      Clean All-Japan Table Tennis Championships senior singles match fact table
+      (1 row per Finished 2-player MS/WS match; excludes cascade byes; retains
+      single and double walkovers with is_rating_eligible = false).
+    data_tests:
+      - senior_singles_matches_scope:
+          name: assert_jtta_fct_senior_singles_matches_scope
+          description: >
+            Assert marts_jtta.fct_senior_singles_matches contains only OFFICIAL
+            non-bye senior able-bodied singles matches with source_system = 'jtta'
+            and never self-play.
+          arguments:
+            dim_matches_model: jtta__dim_matches
+            expected_source_system: jtta
+            extra_where: "dm.is_bye is distinct from false"
+      - senior_singles_matches_result_consistency:
+          name: assert_jtta_fct_senior_singles_matches_result_consistency
+          description: >
+            Verify winner, loser, defaulting player, and default score
+            invariants on jtta__fct_senior_singles_matches.
+      - senior_singles_matches_gender_consistency:
+          name: assert_jtta_fct_senior_singles_matches_gender_consistency
+          description: >
+            Assert every All-Japan senior singles match gender_category matches
+            both players' profile gender.
+          arguments:
+            dim_players_model: jtta__dim_players
+    columns:
+      - name: match_sk
+        description: Foreign key to marts_jtta.dim_matches.match_sk (primary key).
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('jtta__dim_matches')
+                field: match_sk
+      - name: event_sk
+        description: Foreign key to marts_jtta.dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('jtta__dim_events')
+                field: event_sk
+      - name: source_system
+        description: Constant source identifier ('jtta').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["jtta"]
+      - name: p1_player_sk
+        description: Unified player_sk for player 1.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('jtta__dim_players')
+                field: player_sk
+      - name: p1_source_player_sk
+        description: Permanent JTTA source surrogate key for player 1.
+        data_tests:
+          - not_null
+      - name: p2_player_sk
+        description: Unified player_sk for player 2.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('jtta__dim_players')
+                field: player_sk
+      - name: p2_source_player_sk
+        description: Permanent JTTA source surrogate key for player 2.
+        data_tests:
+          - not_null
+      - name: winner_player_sk
+        description: Unified player_sk for winning player (NULL on double walkovers).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('jtta__dim_players')
+                field: player_sk
+      - name: loser_player_sk
+        description: Unified player_sk for losing player (NULL on double walkovers).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('jtta__dim_players')
+                field: player_sk
+      - name: defaulting_player_sk
+        description: Unified player_sk for defaulting player on single defaults (NULL on double walkovers or played matches).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('jtta__dim_players')
+                field: player_sk
+      - name: gender_category
+        description: Competition gender category ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: match_format
+        description: Best-of format ('best_of_5' for R1-R3, 'best_of_7' for R4-Final).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5", "best_of_7"]
+      - name: best_of
+        description: Best-of game count (5 or 7).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [5, 7]
+                quote: false
+      - name: decider_game_rule
+        description: Constant 'standard' 11-point win-by-2 decider rule.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard"]
+      - name: result_type
+        description: Canonical result classification from seeds.result_types.
+        data_tests:
+          - not_null
+      - name: is_rating_eligible
+        description: True when eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null
+      - name: start_date_utc
+        description: Match start timestamp in UTC.
+        data_tests:
+          - not_null
+      - name: start_date_local
+        description: Match start wall-clock timestamp in JST.
+        data_tests:
+          - not_null
+      - name: is_default_result
+        description: True for walkovers, retirements, or other default outcomes.
+        data_tests:
+          - not_null
+      - name: has_result
+        description: True when the match has a usable outcome.
+        data_tests:
+          - not_null
+      - name: has_score_anomaly
+        description: True when match score failed consistency checks.
+        data_tests:
+          - not_null
+      - name: has_invalid_game_score
+        description: True when any unpacked game failed standard 11-point rules.
+        data_tests:
+          - not_null
+      - name: is_double_walkover
+        description: True for unresolved L-L double walkovers.
+        data_tests:
+          - not_null
+      - name: fiscal_year
+        description: JTTA archive fiscal year.
+        data_tests:
+          - not_null
+      - name: event_year
+        description: Calendar year of the championship (fiscal_year + 1).
+        data_tests:
+          - not_null
+      - name: match_code
+        description: Category-prefixed 4-digit match code (e.g. MS1901).
+        data_tests:
+          - not_null
+      - name: round_label_ja
+        description: Original Japanese round label from show.cgi.
+        data_tests:
+          - not_null
+      - name: match_date_local
+        description: Local JST calendar date of the match.
+        data_tests:
+          - not_null
+
+  - name: jtta__fct_senior_singles_games
+    description: >
+      Clean All-Japan Table Tennis Championships senior singles per-game fact
+      table (1 row per played game in a non-default senior MS/WS match).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_jtta_fct_senior_singles_games_unique_pk
+          description: Ensure strictly 1 row per (match_sk, game_number) in jtta__fct_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - match_sk
+              - game_number
+    columns:
+      - name: match_sk
+        description: Foreign key to marts_jtta.fct_senior_singles_matches.match_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('jtta__fct_senior_singles_matches')
+                field: match_sk
+      - name: game_number
+        description: 1-based game number within the match (1..7).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7]
+                quote: false
+      - name: p1_points
+        description: Player 1 points at game end.
+        data_tests:
+          - not_null
+      - name: p2_points
+        description: Player 2 points at game end.
+        data_tests:
+          - not_null
+      - name: starting_points
+        description: Starting score per side for this game (0 for JTTA).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0]
+                quote: false
+      - name: p1_points_played
+        description: Actual points won by player 1 (equals p1_points).
+        data_tests:
+          - not_null
+      - name: p2_points_played
+        description: Actual points won by player 2 (equals p2_points).
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Unsigned point margin in the game.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Game winner (1 = player 1, 2 = player 2).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: is_valid_game_score
+        description: True for valid standard 11-point win-by-2 game score.
+        data_tests:
+          - not_null
+      - name: is_rating_eligible
+        description: True when the parent match is eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null

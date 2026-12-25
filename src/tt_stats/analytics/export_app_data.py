@@ -400,6 +400,10 @@ FROM (
     SELECT finished_at
     FROM ingest_mltt.ingest_runs
     WHERE status = 'succeeded'
+    UNION ALL
+    SELECT finished_at
+    FROM ingest_jtta.ingest_runs
+    WHERE status = 'succeeded'
 ) AS runs
 """
 

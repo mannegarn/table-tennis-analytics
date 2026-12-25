@@ -8,6 +8,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from tt_stats.core.clients.ettu_routes import DEFAULT_ETTU_USER_AGENT
+from tt_stats.core.clients.jtta_routes import DEFAULT_JTTA_USER_AGENT
 from tt_stats.core.clients.mltt_routes import DEFAULT_MLTT_USER_AGENT
 from tt_stats.core.clients.pl_superliga_routes import DEFAULT_PL_SUPERLIGA_USER_AGENT
 from tt_stats.core.clients.tleague_routes import DEFAULT_TLEAGUE_USER_AGENT
@@ -65,9 +66,9 @@ class Settings(BaseSettings):
     test_database_url: str | None = None
 
     # Ingestion knobs shared by the collectors. WTT and TTBL default to 20
-    # concurrent requests, ETTU defaults to 5, and TTBL Damen / T.League /
-    # Polish Superliga / MLTT default to 3, each bounded via the client's
-    # asyncio semaphore.
+    # concurrent requests, ETTU defaults to 5, TTBL Damen / T.League /
+    # Polish Superliga / MLTT default to 3, and JTTA defaults to 2, each
+    # bounded via the client's asyncio semaphore.
     #
     # ``chunk_size`` is how many units of work (years, events, or matches) are
     # fetched in one batch. It controls commit granularity and progress
@@ -82,6 +83,7 @@ class Settings(BaseSettings):
     ettu_max_concurrent_requests: int = 5
     pl_superliga_max_concurrent_requests: int = 3
     mltt_max_concurrent_requests: int = 3
+    jtta_max_concurrent_requests: int = 2
     request_timeout_seconds: float = 40.0
     chunk_size: int = 50
     max_retry_attempts: int = 6
@@ -99,6 +101,8 @@ class Settings(BaseSettings):
     pl_superliga_start_season: int = 2021
     # First MLTT season number collected (Season 1 has no digital schedule/results).
     mltt_start_season: int = 2
+    # First JTTA All-Japan archive fiscal year collected (result2020 = Jan 2021).
+    jtta_start_fiscal_year: int = 2020
 
     # Upstream HTTP client defaults. ``user_agent`` overrides all sources when
     # explicitly set; otherwise each client uses its own upstream default.
@@ -111,6 +115,7 @@ class Settings(BaseSettings):
     ettu_user_agent: str = DEFAULT_ETTU_USER_AGENT
     pl_superliga_user_agent: str = DEFAULT_PL_SUPERLIGA_USER_AGENT
     mltt_user_agent: str = DEFAULT_MLTT_USER_AGENT
+    jtta_user_agent: str = DEFAULT_JTTA_USER_AGENT
     user_agent: str | None = None
     verify_ssl: bool = True
 

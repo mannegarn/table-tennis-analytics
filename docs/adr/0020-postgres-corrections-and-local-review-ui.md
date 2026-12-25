@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (December 2026). Extends ADR 0004, ADR 0012, ADR 0013, and ADR 0019. Extended by ADR 0022 (birth-year comparison badges in Review UI and match dates plus player names in match/score triage checks) and ADR 0023 (`exclude_cross_gender` guard on `league_match_score` overrides and Review UI score rows).
+Accepted (December 2026). Extends ADR 0004, ADR 0012, ADR 0013, and ADR 0019. Extended by ADR 0022 (birth-year comparison badges in Review UI and match dates plus player names in match/score triage checks), ADR 0023 (`exclude_cross_gender` guard on `league_match_score` overrides and Review UI score rows), and ADR 0024 (JTTA club/prefecture `latest_affiliation_raw` enrichment in intra-league duplicate triage and `name_ja` kanji cross-league candidates).
 
 ## Context
 

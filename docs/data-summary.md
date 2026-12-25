@@ -1,8 +1,8 @@
 # Database Data Summary
 
-- **Generated at**: 2026-12-24 14:24:02 UTC
-- **Database**: `tt_stats` (5053 MB)
-- **Applied migrations**: 37
+- **Generated at**: 2026-12-25 12:00:16 UTC
+- **Database**: `tt_stats` (5068 MB)
+- **Applied migrations**: 38
 
 ## Executive Data Overview
 
@@ -26,7 +26,7 @@
 | Matches -> have unpacked players | 203,057 | 202,972 (100.0%) | 85 (0.0%) | from match_details_players_unpacked |
 | Matches -> commentary fetched | 203,057 | 203,057 (100.0%) | 0 (0.0%) | 0 pending |
 | Matches -> have commentary (>0 rows) | 203,057 | 69,048 (34.0%) | 134,009 (66.0%) | 6,931,730 total rows |
-| Seen players -> WTT details fetched | 13,213 | 13,213 (100.0%) | 0 (0.0%) | 20 pending |
+| Seen players -> WTT details fetched | 13,213 | 13,213 (100.0%) | 0 (0.0%) | 45 pending |
 | Seen players -> WTT profile unpacked | 13,213 | 12,472 (94.4%) | 741 (5.6%) | non-empty GetPlayers response |
 | Seen players -> ITTF profile | 13,213 | 2,931 (22.2%) | 10,282 (77.8%) | 10,282 pending; 2,931 total ITTF rows |
 
@@ -108,6 +108,14 @@
 | Weekend schedules fetched | 44 / 44 | 260 scheduled ties, 0 pending |
 | Team tie box scores fetched | 218 | 1,090 raw rubbers, 0 pending |
 
+## All-Japan Championships Ingestion Coverage (`ingest_jtta`)
+
+| Entity / Check | Count | Notes |
+| --- | --- | --- |
+| In-scope editions discovered | 6 | years: 2021 to 2026 |
+| Daily timetables fetched | 44 / 44 | 2,684 schedule slots, 0 pending |
+| Senior singles match sheets fetched | 12 | 2,684 raw matches, 0 pending |
+
 ## Ingestion Run History (`ingest_wtt.ingest_runs`)
 
 | Endpoint | Total Runs | Succeeded | Failed | Last Run |
@@ -167,39 +175,51 @@
 | mltt_match_result | 218 | 218 (100.0%) | 0 (0.0%) | 2026-12-24 11:46 UTC |
 | mltt_schedule_matches | 44 | 44 (100.0%) | 0 (0.0%) | 2026-12-24 11:46 UTC |
 
+## All-Japan Championships Ingestion Run History (`ingest_jtta.ingest_runs`)
+
+| Endpoint | Total Runs | Succeeded | Failed | Last Run |
+| --- | --- | --- | --- | --- |
+| jtta_timetable | 44 | 44 (100.0%) | 0 (0.0%) | 2026-12-25 10:03 UTC |
+| jtta_matches | 12 | 12 (100.0%) | 0 (0.0%) | 2026-12-25 10:03 UTC |
+
 ## Unified Marts & Glicko-2 Ratings
 
-- **Unified `marts.dim_events`:** 3,024
-- **Unified `marts.dim_players`:** 13,118
-- **Unified `marts.dim_matches`:** 226,653
-- **Unified `marts.fct_senior_singles_matches`:** 50,532 (WTT: 36,100, TTBL: 2,404, TTBL Damen: 2,409, T.League: 2,385, ETTU: 2,086, PL Superliga: 4,292, MLTT: 856)
-- **Unified `marts.fct_senior_singles_games`:** 193,620
-- **Latest Glicko-2 run (`run_id=35` at 2026-12-24 14:23 UTC):** 49,727 match ratings, 3,862 players rated (mode=`match`, rd_decay=`30.0 days`)
+- **Unified `marts.dim_events`:** 3,030
+- **Unified `marts.dim_players`:** 14,032
+- **Unified `marts.dim_matches`:** 229,337
+- **Unified `marts.fct_senior_singles_matches`:** 53,213 (WTT: 36,100, TTBL: 2,404, TTBL Damen: 2,409, T.League: 2,385, ETTU: 2,086, PL Superliga: 4,292, MLTT: 856, JTTA: 2,681)
+- **Unified `marts.fct_senior_singles_games`:** 204,281
+- **Latest Glicko-2 run (`run_id=36` at 2026-12-25 12:00 UTC):** 52,296 match ratings, 4,771 players rated (mode=`match`, rd_decay=`30.0 days`)
 
 ## Table Inventory (Row Counts & Disk Size)
 
 | Table | Rows | Total Size |
 | --- | --- | --- |
-| `analytics.fct_glicko_point_ratings` | 49,724 | 14 MB |
-| `analytics.fct_glicko_set_ratings` | 49,727 | 14 MB |
-| `analytics.fct_glicko_match_ratings` | 49,727 | 14 MB |
+| `analytics.fct_glicko_set_ratings` | 52,296 | 15 MB |
+| `analytics.fct_glicko_point_ratings` | 52,293 | 15 MB |
+| `analytics.fct_glicko_match_ratings` | 52,296 | 15 MB |
 | `analytics.fct_table_type_glicko_match_ratings` | 35,165 | 11 MB |
-| `analytics.glicko_run_metadata` | 35 | 64 kB |
+| `analytics.glicko_run_metadata` | 36 | 64 kB |
 | `analytics.dim_table_brands` | 13 | 32 kB |
-| `corrections.change_log` | 1,375 | 1088 kB |
-| `corrections.player_identity` | 922 | 352 kB |
+| `corrections.change_log` | 3,159 | 2472 kB |
+| `corrections.player_identity` | 2,704 | 824 kB |
 | `corrections.event_sponsor` | 251 | 88 kB |
 | `corrections.league_match_score` | 104 | 88 kB |
 | `corrections.wtt_match_format` | 24 | 80 kB |
 | `corrections.wtt_match_score` | 45 | 80 kB |
 | `corrections.player_profile` | 12 | 64 kB |
-| `corrections.dismissal` | 3 | 48 kB |
+| `corrections.dismissal` | 5 | 48 kB |
 | `ingest_ettu.category_matches_raw` | 19 | 62 MB |
 | `ingest_ettu.event_participants_raw` | 12 | 8840 kB |
 | `ingest_ettu.category_targets` | 19 | 488 kB |
 | `ingest_ettu.event_targets` | 12 | 128 kB |
 | `ingest_ettu.ingest_runs` | 45 | 56 kB |
 | `ingest_ittf.ittf_player_profiles` | 2,931 | 1752 kB |
+| `ingest_jtta.matches_raw` | 12 | 408 kB |
+| `ingest_jtta.timetables_raw` | 44 | 144 kB |
+| `ingest_jtta.ingest_runs` | 56 | 88 kB |
+| `ingest_jtta.edition_targets` | 6 | 48 kB |
+| `ingest_jtta.timetable_targets` | 44 | 32 kB |
 | `ingest_mltt.matches_raw` | 218 | 3024 kB |
 | `ingest_mltt.ingest_runs` | 262 | 160 kB |
 | `ingest_mltt.schedule_matches_raw` | 44 | 152 kB |
@@ -237,12 +257,16 @@
 | `ingest_wtt.events_unpacked` | 2,972 | 840 kB |
 | `ingest_wtt.events_by_year_raw` | 102 | 648 kB |
 | `ingest_wtt.archived_results_fetches` | 456 | 128 kB |
-| `intermediate.int_player_identity` | 1,978 | 552 kB |
+| `intermediate.int_player_identity` | 3,085 | 1064 kB |
 | `intermediate.int_team_match_results` | 5,392 | 424 kB |
 | `intermediate_ettu.int_ettu_senior_singles_games` | 7,748 | 984 kB |
-| `intermediate_ettu.int_ettu_senior_singles` | 2,086 | 936 kB |
+| `intermediate_ettu.int_ettu_senior_singles` | 2,086 | 928 kB |
 | `intermediate_ettu.int_ettu_players` | 619 | 136 kB |
 | `intermediate_ettu.int_ettu_player_id_map` | 620 | 72 kB |
+| `intermediate_jtta.int_jtta_senior_singles_games` | 10,661 | 1264 kB |
+| `intermediate_jtta.int_jtta_senior_singles` | 2,681 | 1064 kB |
+| `intermediate_jtta.int_jtta_players` | 1,107 | 264 kB |
+| `intermediate_jtta.int_jtta_player_id_map` | 2,696 | 248 kB |
 | `intermediate_mltt.int_mltt_senior_singles` | 856 | 1032 kB |
 | `intermediate_mltt.int_mltt_senior_singles_games` | 2,568 | 776 kB |
 | `intermediate_mltt.int_mltt_players` | 123 | 40 kB |
@@ -274,6 +298,11 @@
 | `marts_ettu.fct_senior_singles_games` | 7,748 | 744 kB |
 | `marts_ettu.dim_players` | 619 | 136 kB |
 | `marts_ettu.dim_events` | 12 | 16 kB |
+| `marts_jtta.fct_senior_singles_matches` | 2,681 | 1376 kB |
+| `marts_jtta.dim_matches` | 2,684 | 1088 kB |
+| `marts_jtta.fct_senior_singles_games` | 10,661 | 1008 kB |
+| `marts_jtta.dim_players` | 1,107 | 264 kB |
+| `marts_jtta.dim_events` | 6 | 16 kB |
 | `marts_mltt.dim_matches` | 1,090 | 1224 kB |
 | `marts_mltt.fct_senior_singles_matches` | 856 | 1168 kB |
 | `marts_mltt.fct_senior_singles_games` | 2,568 | 280 kB |
@@ -285,14 +314,14 @@
 | `marts_pl_superliga.dim_players` | 595 | 136 kB |
 | `marts_pl_superliga.dim_events` | 12 | 16 kB |
 | `marts_tleague.dim_matches` | 3,120 | 1200 kB |
-| `marts_tleague.fct_senior_singles_matches` | 2,385 | 1136 kB |
+| `marts_tleague.fct_senior_singles_matches` | 2,385 | 1144 kB |
 | `marts_tleague.fct_senior_singles_games` | 8,692 | 832 kB |
 | `marts_tleague.fct_player_match_point_stats` | 4,766 | 776 kB |
 | `marts_tleague.dim_players` | 258 | 72 kB |
 | `marts_tleague.dim_events` | 6 | 16 kB |
 | `marts_ttbl.fct_scoring_updates` | 178,526 | 66 MB |
 | `marts_ttbl.dim_matches` | 3,082 | 1520 kB |
-| `marts_ttbl.fct_senior_singles_matches` | 2,404 | 1368 kB |
+| `marts_ttbl.fct_senior_singles_matches` | 2,404 | 1376 kB |
 | `marts_ttbl.fct_senior_singles_games` | 9,319 | 888 kB |
 | `marts_ttbl.fct_player_match_point_stats` | 3,708 | 592 kB |
 | `marts_ttbl.dim_players` | 195 | 136 kB |
@@ -320,6 +349,11 @@
 | `staging_ettu.stg_ettu__players` | 620 | 136 kB |
 | `staging_ettu.stg_ettu__categories` | 19 | 16 kB |
 | `staging_ettu.stg_ettu__events` | 12 | 16 kB |
+| `staging_jtta.stg_jtta__rubbers` | 2,684 | 1288 kB |
+| `staging_jtta.stg_jtta__games` | 10,661 | 920 kB |
+| `staging_jtta.stg_jtta__players` | 2,696 | 424 kB |
+| `staging_jtta.stg_jtta__timetable_slots` | 2,684 | 416 kB |
+| `staging_jtta.stg_jtta__editions` | 6 | 16 kB |
 | `staging_mltt.stg_mltt__rubbers` | 1,090 | 1032 kB |
 | `staging_mltt.stg_mltt__games` | 3,270 | 944 kB |
 | `staging_mltt.stg_mltt__ties` | 260 | 264 kB |

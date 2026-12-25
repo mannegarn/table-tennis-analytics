@@ -77,6 +77,15 @@ const LEAGUES: League[] = [
     gendersApart: false,
     place: [38, -97],
   },
+  {
+    sources: ["jtta"],
+    name: "All-Japan Championships",
+    about: "Japanese national singles championships",
+    flag: "jp",
+    seasons: [],
+    gendersApart: false,
+    place: [35.68, 139.7],
+  },
 ];
 
 export function leagueOf(source: string): League {

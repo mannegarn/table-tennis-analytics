@@ -44,7 +44,7 @@ ARGS_select := $(if $(SELECT),--select $(SELECT))
 COLLECT_WTT_PRE := events-collect event-sponsors-collect matches-collect
 COLLECT_WTT_PARALLEL := match-details-collect match-commentary-collect
 COLLECT_WTT_POST := match-details-archived-collect player-details-collect player-directory-collect ittf-players-seed event-sponsors-refresh
-COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen collect-tleague collect-ettu collect-pl-superliga collect-mltt
+COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen collect-tleague collect-ettu collect-pl-superliga collect-mltt collect-jtta
 
 # Abort a recipe whose required variable is empty, instead of running it with a
 # blank argument. The value comes from .env or the command line.
@@ -70,7 +70,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect player-directory-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ettu-discover ettu-matches-collect ettu-participants-collect collect-ettu ettu-collect-all pl-superliga-discover pl-superliga-schedule-collect pl-superliga-matches-collect pl-superliga-teams-collect pl-superliga-players-collect collect-pl-superliga pl-superliga-collect-all mltt-discover mltt-schedule-collect mltt-matches-collect collect-mltt mltt-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run web-check rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-ettu dbt-pl-superliga dbt-mltt dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect player-directory-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ettu-discover ettu-matches-collect ettu-participants-collect collect-ettu ettu-collect-all pl-superliga-discover pl-superliga-schedule-collect pl-superliga-matches-collect pl-superliga-teams-collect pl-superliga-players-collect collect-pl-superliga pl-superliga-collect-all mltt-discover mltt-schedule-collect mltt-matches-collect collect-mltt mltt-collect-all jtta-discover jtta-timetables-collect jtta-matches-collect collect-jtta jtta-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run web-check rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-ettu dbt-pl-superliga dbt-mltt dbt-jtta dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -317,7 +317,23 @@ collect-mltt: ## Run the MLTT ingestion pipeline (discover -> schedule -> matche
 
 mltt-collect-all: collect-mltt ## Alias for collect-mltt
 
-collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen + T.League + ETTU + PL Superliga + MLTT); report failures at the end
+jtta-discover: ## Discover All-Japan Championships editions and timetables into ingest_jtta
+	uv run tt-jtta-discover $(ARGS_years)
+
+jtta-timetables-collect: ## Collect pending All-Japan daily timetables into ingest_jtta.timetables_raw
+	uv run tt-jtta-timetables-collect $(strip $(ARGS_years) $(ARGS_limit))
+
+jtta-matches-collect: ## Collect pending All-Japan MS/WS match sheets into ingest_jtta.matches_raw
+	uv run tt-jtta-matches-collect $(strip $(ARGS_years) $(ARGS_limit))
+
+collect-jtta: ## Run the JTTA All-Japan ingestion pipeline (discover -> timetables -> matches)
+	uv run tt-jtta-discover $(ARGS_years)
+	uv run tt-jtta-timetables-collect $(strip $(ARGS_years) $(ARGS_limit))
+	uv run tt-jtta-matches-collect $(strip $(ARGS_years) $(ARGS_limit))
+
+jtta-collect-all: collect-jtta ## Alias for collect-jtta
+
+collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen + T.League + ETTU + PL Superliga + MLTT + JTTA); report failures at the end
 	@failed=""; \
 	for source in $(COLLECT_SOURCES); do \
 		printf '\n================ %s ================\n' "$$source"; \
@@ -454,6 +470,11 @@ dbt-pl-superliga: ## Seed, build and test Polish Superliga/Ekstraklasa models, s
 dbt-mltt: ## Seed, build and test MLTT models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
 	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/mltt+"
+	$(sync_profile_keys_and_refresh)
+
+dbt-jtta: ## Seed, build and test JTTA All-Japan models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
+	uv run tt-corrections-guard
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/jtta+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-test: ## Run dbt data tests (optional: SELECT=model+)

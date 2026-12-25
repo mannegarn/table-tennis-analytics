@@ -164,6 +164,8 @@ st.markdown(
     "[pzts.pl](https://www.pzts.pl/rozgrywki-ligowe/)\n"
     "- **Major League Table Tennis (MLTT, USA, Men's & Women's):** "
     "[mltt.com](https://www.mltt.com)\n"
+    "- **All-Japan Table Tennis Championships (JTTA, Men's & Women's Singles):** "
+    "[japantabletennis.com/AJ/](https://www.japantabletennis.com/AJ/)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 

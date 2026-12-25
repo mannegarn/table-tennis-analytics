@@ -154,6 +154,14 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             gender text,
             country_code text
         );
+        create temp table pg_temp.int_jtta_players (
+            canonical_jtta_player_id text,
+            jtta_player_sk bigint,
+            full_name text,
+            name_ja text,
+            gender text,
+            country_code text
+        );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
         );
@@ -199,6 +207,10 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             resolution_method text
         );
         create temp table pg_temp.stg_mltt__players (
+            player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_jtta__players (
             player_id text,
             gender text
         );
@@ -2089,4 +2101,532 @@ def test_int_mltt_player_id_map_and_players_merges(
         ).fetchall()
         assert {(r["player_id"], r["violation"]) for r in cov_errors} == {
             (p_old, "non_idempotent_canonical_id")
+        }
+
+
+def test_jtta_identity_merges_and_kanji_cross_league_candidates(
+    test_settings: Settings,
+) -> None:
+    """Verify JTTA merges, priority 7 identity, and T.League kanji candidates."""
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+        conn.execute("drop table pg_temp.stg_jtta__players")
+        conn.execute("drop table pg_temp.int_jtta_players")
+        conn.execute(
+            """
+            create temp table pg_temp.stg_jtta__players (
+                player_id text,
+                fiscal_year smallint,
+                event_year smallint,
+                category text,
+                gender text,
+                draw_number integer,
+                name_ja text,
+                affiliation_raw text,
+                club_ja text,
+                prefecture_ja text,
+                appearance_count integer
+            );
+            create temp table pg_temp.stg_jtta__rubbers (
+                rubber_id text,
+                tie_id text,
+                source_event_id text,
+                fiscal_year smallint,
+                event_year smallint,
+                season text,
+                match_code text,
+                match_number integer,
+                rubber_number smallint,
+                category text,
+                gender_category text,
+                discipline text,
+                game_state text,
+                round_label_ja text,
+                round_code text,
+                round_stage text,
+                round_order smallint,
+                match_date_local date,
+                match_datetime_local timestamp,
+                match_start_utc timestamptz,
+                table_number smallint,
+                match_format text,
+                best_of smallint,
+                scheduled_games smallint,
+                scoring_rule text,
+                max_points_per_game smallint,
+                advantage_per_game smallint,
+                sudden_death_point smallint,
+                decider_game_rule text,
+                is_bye boolean,
+                is_walkover boolean,
+                is_double_walkover boolean,
+                overall_score_raw text,
+                home_games_won smallint,
+                away_games_won smallint,
+                winner_side smallint,
+                home_player_1_id text,
+                away_player_1_id text
+            );
+            create temp table pg_temp.stg_jtta__games (
+                rubber_id text,
+                game_number smallint,
+                home_points smallint,
+                away_points smallint
+            );
+            create temp table pg_temp.jtta_match_score_overrides (
+                rubber_id text,
+                tie_id text,
+                rubber_number smallint,
+                overall_scores text,
+                results_game_scores text,
+                result_code text,
+                notes text
+            );
+            create temp table pg_temp.result_types (
+                result_code text,
+                result_type text,
+                is_default_result boolean,
+                is_rating_eligible boolean
+            );
+            """
+        )
+
+        conn.execute(
+            """
+            insert into pg_temp.result_types values
+                ('PLAYED', 'played', false, true),
+                ('WO', 'walkover', true, false),
+                ('RET', 'retirement', true, false)
+            """
+        )
+
+        # Two editions of Tomokazu Harimoto + two same-year homonyms + two women.
+        conn.execute(
+            """
+            insert into pg_temp.stg_jtta__players values
+                (
+                    '2024:MS:1', 2024, 2025, 'MS', 'M', 1,
+                    '張本 智和', '智和企画・宮城', '智和企画', '宮城', 6
+                ),
+                (
+                    '2025:MS:1', 2025, 2026, 'MS', 'M', 1,
+                    '張本 智和', 'トヨタ自動車・宮城', 'トヨタ自動車', '宮城', 5
+                ),
+                (
+                    '2025:MS:10', 2025, 2026, 'MS', 'M', 10,
+                    '高橋 拓己', '國學院大・東京', '國學院大', '東京', 2
+                ),
+                (
+                    '2025:MS:20', 2025, 2026, 'MS', 'M', 20,
+                    '高橋 拓己', 'フジ・愛媛', 'フジ', '愛媛', 1
+                ),
+                (
+                    '2025:WS:1', 2025, 2026, 'WS', 'F', 1,
+                    '張本 美和', '木下グループ・神奈川', '木下グループ', '神奈川', 6
+                ),
+                (
+                    '2025:WS:2', 2025, 2026, 'WS', 'F', 2,
+                    '早田 ひな', '日本生命・福岡', '日本生命', '福岡', 6
+                )
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.stg_jtta__rubbers values
+                (
+                    '2024:MS1901', '2024:MS1901', '2025', 2024, 2025, '2025',
+                    'MS1901', 1901, 1, 'MS', 'men', 'singles', 'Finished',
+                    '決勝', 'F', 'knockout', 90, '2025-01-26',
+                    '2025-01-26 14:00:00', '2025-01-26 05:00:00+00', 1,
+                    'best_of_7', 7, null, 'games_won', 11, 2, null, 'standard',
+                    false, false, false, '4-0', 4, 0, 1, '2024:MS:1', '2025:MS:10'
+                ),
+                (
+                    '2025:MS1901', '2025:MS1901', '2026', 2025, 2026, '2026',
+                    'MS1901', 1901, 1, 'MS', 'men', 'singles', 'Finished',
+                    '決勝', 'F', 'knockout', 90, '2026-01-25',
+                    '2026-01-25 14:00:00', '2026-01-25 05:00:00+00', 1,
+                    'best_of_7', 7, null, 'games_won', 11, 2, null, 'standard',
+                    false, false, false, '4-0', 4, 0, 1, '2025:MS:1', '2025:MS:20'
+                ),
+                (
+                    '2025:MS1101', '2025:MS1101', '2026', 2025, 2026, '2026',
+                    'MS1101', 1101, 1, 'MS', 'men', 'singles', 'Finished',
+                    '1回戦', 'QUAL', 'qualifying', 11, '2026-01-20',
+                    '2026-01-20 10:00:00', '2026-01-20 01:00:00+00', 2,
+                    'best_of_5', 5, null, 'games_won', 11, 2, null, 'standard',
+                    false, true, false, 'W-L', null, null, 1,
+                    '2025:MS:1', '2025:MS:10'
+                ),
+                (
+                    '2025:MS1102', '2025:MS1102', '2026', 2025, 2026, '2026',
+                    'MS1102', 1102, 1, 'MS', 'men', 'singles', 'Finished',
+                    '1回戦', 'QUAL', 'qualifying', 11, '2026-01-20',
+                    '2026-01-20 10:30:00', '2026-01-20 01:30:00+00', 3,
+                    'best_of_5', 5, null, 'games_won', 11, 2, null, 'standard',
+                    true, true, false, 'W-L', null, null, 1, '2025:MS:1', null
+                ),
+                (
+                    '2025:MS1103', '2025:MS1103', '2026', 2025, 2026, '2026',
+                    'MS1103', 1103, 1, 'MS', 'men', 'singles', 'Finished',
+                    '1回戦', 'QUAL', 'qualifying', 11, '2026-01-20',
+                    '2026-01-20 11:00:00', '2026-01-20 02:00:00+00', 4,
+                    'best_of_5', 5, null, 'games_won', 11, 2, null, 'standard',
+                    false, true, true, 'L-L', null, null, null,
+                    '2025:MS:10', '2025:MS:20'
+                ),
+                (
+                    '2025:WS2901', '2025:WS2901', '2026', 2025, 2026, '2026',
+                    'WS2901', 2901, 1, 'WS', 'women', 'singles', 'Finished',
+                    '決勝', 'F', 'knockout', 90, '2026-01-25',
+                    '2026-01-25 13:00:00', '2026-01-25 04:00:00+00', 1,
+                    'best_of_7', 7, null, 'games_won', 11, 2, null, 'standard',
+                    false, false, false, '4-0', 4, 0, 1, '2025:WS:1', '2025:WS:2'
+                )
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.stg_jtta__games values
+                ('2024:MS1901', 1, 11, 5),
+                ('2024:MS1901', 2, 11, 6),
+                ('2024:MS1901', 3, 11, 7),
+                ('2024:MS1901', 4, 11, 8),
+                ('2025:MS1901', 1, 11, 4),
+                ('2025:MS1901', 2, 11, 5),
+                ('2025:MS1901', 3, 11, 6),
+                ('2025:MS1901', 4, 11, 7),
+                ('2025:WS2901', 1, 11, 9),
+                ('2025:WS2901', 2, 11, 8),
+                ('2025:WS2901', 3, 11, 7),
+                ('2025:WS2901', 4, 11, 6)
+            """
+        )
+        # Intra-JTTA manual merge: newer edition -> older edition (Review UI order:
+        # 2025:MS:1 -> 2024:MS:1). latest_club_ja must still come from 2026!
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('jtta', '2025:MS:1', null, 'jtta', '2024:MS:1', 'same player')
+            """
+        )
+
+        map_sql = _render_dbt_sql("models/intermediate/jtta/int_jtta_player_id_map.sql")
+        conn.execute(f"create temp table pg_temp.int_jtta_player_id_map as {map_sql}")
+        players_sql = _render_dbt_sql("models/intermediate/jtta/int_jtta_players.sql")
+        conn.execute(f"create temp table pg_temp.int_jtta_players as {players_sql}")
+
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_jtta_player_id_map_full_coverage.sql")
+            ).fetchall()
+            == []
+        )
+
+        jtta_players = {
+            r["canonical_jtta_player_id"]: dict(r)
+            for r in conn.execute("select * from pg_temp.int_jtta_players").fetchall()
+        }
+        assert set(jtta_players) == {
+            "2024:MS:1",
+            "2025:MS:10",
+            "2025:MS:20",
+            "2025:WS:1",
+            "2025:WS:2",
+        }
+        harimoto = jtta_players["2024:MS:1"]
+        assert harimoto["source_id_count"] == 2
+        assert harimoto["editions_played"] == 2
+        assert harimoto["first_event_year"] == 2025
+        assert harimoto["latest_event_year"] == 2026
+        assert harimoto["latest_club_ja"] == "トヨタ自動車"
+        assert harimoto["latest_affiliation_raw"] == "トヨタ自動車・宮城"
+        assert harimoto["country_code"] is None
+        # Played = 2 (2024:MS1901, 2025:MS1901); total = 3 (+ WO; bye excluded).
+        assert harimoto["singles_matches_played"] == 2
+        assert harimoto["singles_matches_total"] == 3
+
+        # Seed WTT + TTBL + T.League rows:
+        # - Harimoto linked TTBL -> T.League (TTBL anchor has source_name_ja=NULL;
+        #   tests multi-league cluster rollup for name_ja_pairs) + WTT 123980.
+        # - Miwa in T.League (non-WTT, full-width space in name_ja).
+        # - Hina Hayata in T.League with cross-league NONE/NONE block (suppressed).
+        # - Opposite-gender decoy (never matched).
+        conn.execute(
+            """
+            insert into pg_temp.wtt__dim_players values
+                (
+                    '123980', 'HARIMOTO Tomokazu', 'Tomokazu', 'Harimoto',
+                    'M', '2003-06-27', 'JPN', 'JPN'
+                ),
+                (
+                    '136841', 'HARIMOTO Miwa', 'Miwa', 'Harimoto',
+                    'F', '2008-06-16', 'JPN', 'JPN'
+                )
+            """
+        )
+        ttbl_m_sk = _sk(conn, "ttbl", "ttbl-1")
+        tl_m_sk = _sk(conn, "tleague", "1001")
+        tl_f_sk = _sk(conn, "tleague", "3001")
+        tl_blocked_sk = _sk(conn, "tleague", "3002")
+        tl_decoy_sk = _sk(conn, "tleague", "3099")
+        conn.execute(
+            """
+            insert into pg_temp.int_ttbl_players values (
+                'ttbl-1', %s, 'Tomokazu Harimoto', 'M', '2003-06-27', 'JPN', '123980'
+            )
+            """,
+            (ttbl_m_sk,),
+        )
+        conn.execute(
+            """
+            insert into pg_temp.int_tleague_players values
+                (
+                    '1001', %s, 'Tomokazu Harimoto', 'Tomokazu Harimoto',
+                    '張本 智和', 'M', '2003-06-27', 'JPN'
+                ),
+                (
+                    '3001', %s, 'Miwa Harimoto', 'Miwa Harimoto',
+                    '張本　美和', 'F', '2008-06-16', 'JPN'
+                ),
+                (
+                    '3002', %s, 'Hina Hayata', 'Hina Hayata',
+                    '早田 ひな', 'F', '2000-07-07', 'JPN'
+                ),
+                (
+                    '3099', %s, 'Tomokazu Decoy', 'Tomokazu Decoy',
+                    '張本 智和', 'F', '2003-06-27', 'JPN'
+                )
+            """,
+            (tl_m_sk, tl_f_sk, tl_blocked_sk, tl_decoy_sk),
+        )
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('tleague', '3001', 'NONE', null, null, 'temp WTT block'),
+                ('tleague', '3002', null, 'NONE', 'NONE', 'cross-league block')
+            """
+        )
+
+        identity = _rebuild_identity(conn)
+        # Never auto-merged on kanji name alone: JTTA stays source_only at priority 7.
+        assert identity[("jtta", "2024:MS:1")]["source_priority"] == 7
+        assert identity[("jtta", "2024:MS:1")]["match_method"] == "source_only"
+        assert identity[("jtta", "2024:MS:1")]["ittf_id"] is None
+        assert identity[("jtta", "2025:WS:1")]["match_method"] == "source_only"
+
+        # Cross-league candidate warning surfaces Harimoto rolled up to root
+        # TTBL anchor (via T.League member's source_name_ja) and Miwa (full-width
+        # space), while suppressing cross-league-blocked 3002 and opposite-gender 3099.
+        candidates = conn.execute(
+            _render_dbt_sql(
+                "tests/warn_int_player_identity_cross_league_candidates.sql"
+            )
+        ).fetchall()
+        cand_map = {
+            (
+                r["higher_source_system"],
+                r["higher_player_id"],
+                r["lower_source_system"],
+                r["lower_player_id"],
+            ): (r["match_reason"], r["suggested_action"])
+            for r in candidates
+        }
+        assert cand_map == {
+            ("ttbl", "ttbl-1", "jtta", "2024:MS:1"): (
+                "name_ja",
+                "set_target_ittf_id_on_lower",
+            ),
+            ("tleague", "3001", "jtta", "2025:WS:1"): (
+                "name_ja",
+                "link_lower_to_higher",
+            ),
+        }
+
+        # Manual links: 2024:MS:1 -> WTT 123980 and 2025:WS:1 -> tleague 3001.
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('jtta', '2024:MS:1', '123980', null, null, 'confirmed Harimoto'),
+                ('jtta', '2025:WS:1', null, 'tleague', '3001', 'confirmed Miwa')
+            """
+        )
+        identity = _rebuild_identity(conn)
+        assert identity[("jtta", "2024:MS:1")]["ittf_id"] == "123980"
+        harimoto_sk = _sk(conn, "ittf", "123980")
+        assert identity[("jtta", "2024:MS:1")]["player_sk"] == harimoto_sk
+        assert identity[("jtta", "2025:WS:1")]["match_method"] == "manual_cross_league"
+        assert identity[("jtta", "2025:WS:1")]["player_sk"] == tl_f_sk
+        assert identity[("jtta", "2025:WS:1")]["anchor_source_system"] == "tleague"
+
+        # Removing the temporary WTT block on tleague 3001 lets Miwa auto-match
+        # WTT 136841 and propagate ittf_id + player_sk down to linked jtta 2025:WS:1.
+        conn.execute(
+            "delete from pg_temp.player_identity_overrides "
+            "where source_system = 'tleague' and source_player_id = '3001'"
+        )
+        identity = _rebuild_identity(conn)
+        miwa_sk = _sk(conn, "ittf", "136841")
+        assert identity[("jtta", "2025:WS:1")]["ittf_id"] == "136841"
+        assert identity[("jtta", "2025:WS:1")]["player_sk"] == miwa_sk
+
+        # Exercise int_jtta_senior_singles_games + int_jtta_senior_singles overrides:
+        # - PLAYED override with results_game_scores only (blank overall_scores) on W-L
+        # - OMIT override on played match 2024:MS1901
+        # - RET override on played match 2025:MS1901
+        # - Double walkover 2025:MS1103 stays L-L (winner_side=NULL)
+        conn.execute(
+            """
+            insert into pg_temp.jtta_match_score_overrides values
+                (
+                    '2025:MS1101', '2025:MS1101', 1, null,
+                    '11-8,11-7,11-6', 'PLAYED', 'played match wrongly marked W-L'
+                ),
+                (
+                    '2024:MS1901', '2024:MS1901', 1, null,
+                    'OMIT', null, 'drop corrupted set scores'
+                ),
+                (
+                    '2025:MS1901', '2025:MS1901', 1, null,
+                    null, 'RET', 'mid-match retirement'
+                )
+            """
+        )
+        games_sql = _render_dbt_sql(
+            "models/intermediate/jtta/int_jtta_senior_singles_games.sql"
+        )
+        conn.execute(
+            f"create temp table pg_temp.int_jtta_senior_singles_games as {games_sql}"
+        )
+        singles_sql = _render_dbt_sql(
+            "models/intermediate/jtta/int_jtta_senior_singles.sql"
+        )
+        conn.execute(
+            f"create temp table pg_temp.int_jtta_senior_singles as {singles_sql}"
+        )
+        singles = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.int_jtta_senior_singles"
+            ).fetchall()
+        }
+        # Cascade bye 2025:MS1102 is excluded.
+        assert "2025:MS1102" not in singles
+        # W-L overridden to PLAYED with game scores only derives 3-0 cleanly.
+        m_played = singles["2025:MS1101"]
+        assert m_played["result_type"] == "played"
+        assert m_played["games_won_p1"] == 3
+        assert m_played["games_won_p2"] == 0
+        assert m_played["winner_side"] == 1
+        assert m_played["is_rating_eligible"] is True
+        # OMIT keeps match rating-eligible with NULL points.
+        m_omit = singles["2024:MS1901"]
+        assert m_omit["is_rating_eligible"] is True
+        assert m_omit["points_won_p1"] is None
+        # RET marks match ineligible and clears games/points.
+        m_ret = singles["2025:MS1901"]
+        assert m_ret["result_type"] == "retirement"
+        assert m_ret["is_rating_eligible"] is False
+        assert m_ret["defaulting_side"] == 2
+        assert m_ret["games_won_p1"] is None
+        # Double walkover keeps winner_side=NULL, defaulting_side=NULL.
+        m_dwo = singles["2025:MS1103"]
+        assert m_dwo["is_double_walkover"] is True
+        assert m_dwo["winner_side"] is None
+        assert m_dwo["defaulting_side"] is None
+        assert m_dwo["is_rating_eligible"] is False
+
+        # Overriding L-L double walkover to PLAYED clears is_double_walkover.
+        conn.execute(
+            """
+            insert into pg_temp.jtta_match_score_overrides values (
+                '2025:MS1103', '2025:MS1103', 1, '3-0',
+                '11-5,11-6,11-7', 'PLAYED', 'corrected double WO'
+            )
+            """
+        )
+        conn.execute("drop table pg_temp.int_jtta_senior_singles_games")
+        conn.execute(
+            f"create temp table pg_temp.int_jtta_senior_singles_games as {games_sql}"
+        )
+        conn.execute("drop table pg_temp.int_jtta_senior_singles")
+        conn.execute(
+            f"create temp table pg_temp.int_jtta_senior_singles as {singles_sql}"
+        )
+        row_dwo = conn.execute(
+            "select is_double_walkover, result_type, winner_side "
+            "from pg_temp.int_jtta_senior_singles where rubber_id = '2025:MS1103'"
+        ).fetchone()
+        assert row_dwo is not None
+        assert row_dwo["is_double_walkover"] is False
+        assert row_dwo["result_type"] == "played"
+        assert row_dwo["winner_side"] == 1
+
+        # Override validation and conflict checks pass; both candidates disappear.
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+            ).fetchall()
+            == []
+        )
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_player_identity_conflicts.sql")
+            ).fetchall()
+            == []
+        )
+        assert (
+            conn.execute(
+                _render_dbt_sql(
+                    "tests/warn_int_player_identity_cross_league_candidates.sql"
+                )
+            ).fetchall()
+            == []
+        )
+
+        # Invalid JTTA overrides are rejected: wrong anchor direction,
+        # gender mismatch on intra-source merge, and ITTF override on merged ID.
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('tleague', '3099', null, 'jtta', '2025:WS:1', 'bad anchor direction'),
+                ('jtta', '2025:WS:2', null, 'jtta', '2025:MS:10', 'bad gender merge'),
+                ('jtta', '2025:MS:1', '123980', null, null, 'non-canonical raw id')
+            """
+        )
+        override_errors = conn.execute(
+            _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+        ).fetchall()
+        error_set = {
+            (r["source_system"], r["source_id"], r["violation"])
+            for r in override_errors
+        }
+        assert error_set == {
+            ("tleague", "3099", "invalid_anchor_direction"),
+            ("jtta", "2025:WS:2", "intra_source_gender_mismatch"),
+            ("jtta", "2025:MS:1", "duplicate_source_key"),
+            ("jtta", "2025:MS:1", "ittf_override_not_on_canonical_id"),
+        }
+
+        # Chained intra-JTTA merge (2024:MS:1 -> 2025:MS:10 with 2025:MS:1 -> 2024:MS:1)
+        # fails assert_int_jtta_player_id_map_full_coverage with non_idempotent.
+        conn.execute(
+            """
+            delete from pg_temp.player_identity_overrides
+            where source_system = 'jtta' and source_player_id = '2024:MS:1'
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('jtta', '2024:MS:1', null, 'jtta', '2025:MS:10', 'bad chain')
+            """
+        )
+        conn.execute("drop table pg_temp.int_jtta_player_id_map")
+        conn.execute(f"create temp table pg_temp.int_jtta_player_id_map as {map_sql}")
+        cov_errors = conn.execute(
+            _render_dbt_sql("tests/assert_int_jtta_player_id_map_full_coverage.sql")
+        ).fetchall()
+        assert {(r["player_id"], r["violation"]) for r in cov_errors} == {
+            ("2025:MS:1", "non_idempotent_canonical_id")
         }

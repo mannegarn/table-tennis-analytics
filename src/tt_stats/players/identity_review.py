@@ -115,7 +115,12 @@ _INTRA_ATTR_COLS = (
     "weight_kg",
     "equipment_sponsor",
 )
-_INTRA_TEAM_COLS = ("latest_team_name", "latest_team_name_ja", "latest_club_name")
+_INTRA_TEAM_COLS = (
+    "latest_team_name",
+    "latest_team_name_ja",
+    "latest_club_name",
+    "latest_affiliation_raw",
+)
 
 ReviewKey = tuple[str, str, str, str, str]
 OverrideKey = tuple[str, str]

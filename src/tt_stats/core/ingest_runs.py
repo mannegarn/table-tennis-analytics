@@ -48,6 +48,8 @@ ENDPOINT_PL_SUPERLIGA_TEAM = "pl_superliga_team"
 ENDPOINT_PL_SUPERLIGA_PLAYER = "pl_superliga_player"
 ENDPOINT_MLTT_SCHEDULE_MATCHES = "mltt_schedule_matches"
 ENDPOINT_MLTT_MATCH_RESULT = "mltt_match_result"
+ENDPOINT_JTTA_TIMETABLE = "jtta_timetable"
+ENDPOINT_JTTA_MATCHES = "jtta_matches"
 
 STATUS_SUCCEEDED = "succeeded"
 STATUS_FAILED = "failed"

@@ -128,6 +128,7 @@ _SOURCE_LABELS: dict[str, str] = {
     "ettu": "ETTU",
     "pl_superliga": "PL Superliga",
     "mltt": "MLTT",
+    "jtta": "JTTA",
 }
 
 
@@ -1163,6 +1164,7 @@ def fetch_build_freshness(
         "ettu",
         "pl_superliga",
         "mltt",
+        "jtta",
     )
     source_states: list[SourceFreshness] = []
     any_partial = False
@@ -3589,6 +3591,7 @@ def search_warehouse(
         "ettu",
         "pl_superliga",
         "mltt",
+        "jtta",
     )
     selected_source = source if source in available_sources else "all"
     only_unmatched = bool(unmatched_only) and selected_scope == "players"

@@ -150,6 +150,14 @@ known_raw_ids as (
         player_id as raw_player_id,
         gender
     from {{ ref('stg_mltt__players') }}
+
+    union all
+
+    select
+        'jtta'::text as source_system,
+        player_id as raw_player_id,
+        gender
+    from {{ ref('stg_jtta__players') }}
 ),
 
 known_canonical_ids as (
@@ -198,6 +206,14 @@ known_canonical_ids as (
         canonical_mltt_player_id as canonical_player_id,
         gender
     from {{ ref('int_mltt_players') }}
+
+    union all
+
+    select
+        'jtta'::text as source_system,
+        canonical_jtta_player_id as canonical_player_id,
+        gender
+    from {{ ref('int_jtta_players') }}
 ),
 
 known_wtt_ids as (

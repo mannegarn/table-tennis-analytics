@@ -1,0 +1,285 @@
+version: 2
+
+models:
+  - name: int_jtta_player_id_map
+    description: >
+      Crosswalk mapping every known All-Japan per-edition player_id
+      (fiscal_year:category:draw_number) to one canonical_jtta_player_id and
+      deterministic jtta_player_sk. Never auto-merges across editions; manual
+      merges come strictly from staging_corrections.player_identity_overrides.
+    columns:
+      - name: player_id
+        description: Raw All-Japan per-edition entrant key (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: canonical_jtta_player_id
+        description: Canonical intra-JTTA player identifier after manual overrides.
+        data_tests:
+          - not_null
+      - name: jtta_player_sk
+        description: Deterministic source_player_sk('jtta', canonical_jtta_player_id).
+        data_tests:
+          - not_null
+      - name: resolution_method
+        description: How player_id was mapped ('direct' or 'manual_override').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["direct", "manual_override"]
+
+  - name: int_jtta_players
+    description: >
+      Compiled intra-JTTA player table (1 row per canonical_jtta_player_id).
+      Keeps unlinked per-edition draw slots distinct and leaves country_code
+      NULL so citizenship is never guessed from tournament participation.
+    data_tests:
+      - players_possible_duplicates:
+          name: warn_int_jtta_players_possible_duplicates
+          description: >
+            Surface distinct same-gender canonical_jtta_player_ids sharing an
+            exact Japanese name across editions for manual review in Review UI.
+          config:
+            severity: warn
+            meta:
+              review_ui:
+                tab: identity
+                check_name: players_possible_duplicates
+                source_system: jtta
+                key_columns: ["player_1_id", "player_2_id"]
+          arguments:
+            source_system: jtta
+            id_column: canonical_jtta_player_id
+            name_column: full_name
+            gender_column: gender
+            extra_exact_name_column: name_ja
+    columns:
+      - name: canonical_jtta_player_id
+        description: Canonical intra-JTTA player identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: jtta_player_sk
+        description: Deterministic source_player_sk.
+        data_tests:
+          - not_null
+          - unique
+      - name: full_name
+        description: Japanese player display name (equals name_ja).
+        data_tests:
+          - not_null
+      - name: name_ja
+        description: Japanese player name as published on show.cgi.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('M' or 'F', matching marts.dim_players).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: source_id_count
+        description: Count of raw per-edition draw slots merged into this canonical player.
+        data_tests:
+          - not_null
+
+  - name: int_jtta_senior_singles_games
+    description: >
+      Per-game scores for Finished 2-player All-Japan senior singles matches
+      (standard 11-point win-by-2 rules; excludes defaults, byes, and OMIT
+      overrides).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_jtta_senior_singles_games_unique_pk
+          description: Assert (rubber_id, game_number) is unique in int_jtta_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent match key (fiscal_year:match_code).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_jtta_senior_singles')
+                field: rubber_id
+      - name: game_number
+        description: 1-based game number within the match.
+        data_tests:
+          - not_null
+      - name: p1_points
+        description: Official points won by player 1.
+        data_tests:
+          - not_null
+      - name: p2_points
+        description: Official points won by player 2.
+        data_tests:
+          - not_null
+      - name: p1_points_played
+        description: Actual points won by player 1 (equals p1_points under standard 0-0 start).
+        data_tests:
+          - not_null
+      - name: p2_points_played
+        description: Actual points won by player 2 (equals p2_points under standard 0-0 start).
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Game winning side (1 or 2; NULL on tied scores).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+              config:
+                where: "winner_side is not null"
+      - name: is_valid_game_score
+        description: True for valid standard 11-point win-by-2 game within best_of.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true]
+                quote: false
+
+  - name: int_jtta_senior_singles
+    description: >
+      Clean, rating-ready All-Japan senior singles matches (1 row per Finished
+      2-player singles match; excludes cascade byes; keeps single and double
+      walkovers with is_rating_eligible = false).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_jtta_senior_singles_unique_pk
+          description: Ensure strictly 1 row per (tie_id, rubber_number) in int_jtta_senior_singles.
+          arguments:
+            combination_of_columns:
+              - tie_id
+              - rubber_number
+      - senior_singles_row_retention:
+          name: assert_int_jtta_senior_singles_row_retention
+          description: >
+            Verify 100% of Finished 2-player singles matches from
+            stg_jtta__rubbers are retained in int_jtta_senior_singles.
+          arguments:
+            staging_rubbers_model: stg_jtta__rubbers
+            tie_id_column: tie_id
+            rubber_ordinal_column: rubber_number
+            require_assigned_players: true
+      - senior_singles_result_consistency:
+          name: assert_int_jtta_senior_singles_result_consistency
+          description: >
+            Assert result, score, and rating-eligibility consistency in
+            int_jtta_senior_singles (allowing double walkovers with NULL
+            winner_side and NULL defaulting_side).
+          arguments:
+            require_defaulting_side_without_winner: false
+      - senior_singles_suspected_defaults:
+          name: warn_int_jtta_senior_singles_suspected_defaults
+          description: >
+            Surface played All-Japan singles matches with two consecutive 11-0
+            or 0-11 games for review in staging_corrections.jtta_match_score_overrides.
+          config:
+            severity: warn
+            meta:
+              review_ui:
+                tab: scores
+                check_name: senior_singles_suspected_defaults
+                source_system: jtta
+                key_columns: ["rubber_id"]
+          arguments:
+            source_system: jtta
+            games_model: int_jtta_senior_singles_games
+            staging_rubbers_model: stg_jtta__rubbers
+            tie_id_column: tie_id
+            extra_staging_columns:
+              - results_game_scores_raw
+    columns:
+      - name: rubber_id
+        description: Canonical JTTA match identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Standalone match key (equals rubber_id).
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Natural event identifier (event_year cast to text).
+        data_tests:
+          - not_null
+      - name: gender_category
+        description: Division label ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: round_code
+        description: Canonical round code (QUAL for R1-R3 Bo5, R64..F for R4-Final Bo7).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["QUAL", "R64", "R32", "R16", "QF", "SF", "F"]
+      - name: match_format
+        description: Canonical match format ('best_of_5' or 'best_of_7').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5", "best_of_7"]
+      - name: p1_canonical_jtta_player_id
+        description: Canonical intra-JTTA player ID for player 1.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_jtta_players')
+                field: canonical_jtta_player_id
+      - name: p1_source_player_sk
+        description: Permanent JTTA surrogate key for player 1.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_jtta_players')
+                field: jtta_player_sk
+      - name: p1_player_sk
+        description: Unified player_sk for player 1.
+        data_tests:
+          - not_null
+      - name: p2_canonical_jtta_player_id
+        description: Canonical intra-JTTA player ID for player 2.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_jtta_players')
+                field: canonical_jtta_player_id
+      - name: p2_source_player_sk
+        description: Permanent JTTA surrogate key for player 2.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_jtta_players')
+                field: jtta_player_sk
+      - name: p2_player_sk
+        description: Unified player_sk for player 2.
+        data_tests:
+          - not_null
+      - name: result_code
+        description: Resolved result code referencing seeds.result_types.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('result_types')
+                field: result_code
+      - name: is_rating_eligible
+        description: True when eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null

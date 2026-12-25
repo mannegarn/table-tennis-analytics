@@ -215,6 +215,7 @@ def test_render_health_report_clean_state() -> None:
             "ETTU": 0,
             "PL Superliga": 0,
             "MLTT": 0,
+            "JTTA": 0,
         },
         live_matches=(),
         dbt_summary=DbtRunSummary(state="ok", generated_at="2026-12-05T09:50:00Z"),
@@ -236,11 +237,12 @@ def test_render_health_report_clean_state() -> None:
     assert "No active failed fetches" in rendered
     assert (
         "Active failed fetches "
-        "(WTT / TTBL / TTBL Damen / T.League / ETTU / PL Superliga / MLTT)" in rendered
+        "(WTT / TTBL / TTBL Damen / T.League / ETTU / PL Superliga / MLTT / JTTA)"
+        in rendered
     )
     assert (
-        "WTT 0, TTBL 0, TTBL Damen 0, T.League 0, ETTU 0, PL Superliga 0, MLTT 0."
-        in rendered
+        "WTT 0, TTBL 0, TTBL Damen 0, T.League 0, ETTU 0, "
+        "PL Superliga 0, MLTT 0, JTTA 0." in rendered
     )
     assert "All dbt tests passed with zero warnings." in rendered
     assert "0 blank `table_sponsor` rows (out of 10 total)." in rendered
@@ -300,6 +302,16 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
             last_failed_at=datetime(2026, 12, 5, 6, 45, tzinfo=UTC),
             retry_after=datetime(2026, 12, 5, 11, 50, tzinfo=UTC),
             error="HTTP 504",
+        ),
+        FailedFetch(
+            source="JTTA",
+            endpoint="jtta_matches",
+            entity_key="2025:MS",
+            http_status=503,
+            failure_count_7d=1,
+            last_failed_at=datetime(2026, 12, 5, 6, 30, tzinfo=UTC),
+            retry_after=datetime(2026, 12, 5, 11, 55, tzinfo=UTC),
+            error="HTTP 503",
         ),
     )
     live = (
@@ -366,6 +378,7 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
             "ETTU": 1,
             "PL Superliga": 3,
             "MLTT": 2,
+            "JTTA": 1,
         },
         live_matches=live,
         dbt_summary=DbtRunSummary(
@@ -398,21 +411,22 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
     assert "\u2014" not in rendered
     assert r"HTTP 500 Internal \| Error See docs" in rendered
     assert "**Summary by issue:**" in rendered
-    assert "5 (1 / 1 / 0 / 1 / 0 / 1 / 1)" in rendered
+    assert "6 (1 / 1 / 0 / 1 / 0 / 1 / 1 / 1)" in rendered
     assert "1 x WTT `wtt_getofficialresult`" in rendered
     assert "1 x T.League `tleague_match`" in rendered
     assert "1 x PL Superliga `pl_superliga_match`" in rendered
     assert "1 x MLTT `mltt_match_result`" in rendered
+    assert "1 x JTTA `jtta_matches`" in rendered
     assert (
-        "WTT 208, TTBL 2, TTBL Damen 0, T.League 4, ETTU 1, PL Superliga 3, MLTT 2."
-        in rendered
+        "WTT 208, TTBL 2, TTBL Damen 0, T.League 4, ETTU 1, "
+        "PL Superliga 3, MLTT 2, JTTA 1." in rendered
     )
     assert "### Details: `not_null_id` (fail, 2 rows)" in rendered
     assert "`test.tt_stats.not_null_id.0123456789`" in rendered
     assert "`dbt/target/compiled/tt_stats/not_null_id.sql`" in rendered
     assert "_Showing 1 of 2 matching rows._" in rendered
     assert "1 stuck (not queued)" in rendered
-    assert "_Showing 1 of 5 active failures._" in rendered
+    assert "_Showing 1 of 6 active failures._" in rendered
     assert "_Showing 1 of 2 LIVE matches._" in rendered
     assert "_Showing 1 of 2 dbt warnings/failures._" in rendered
     assert "_Showing 1 of 2 events missing table sponsors._" in rendered

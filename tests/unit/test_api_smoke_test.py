@@ -313,7 +313,75 @@ def _mltt_transport(*, fail_results: bool = False) -> httpx.MockTransport:
     return httpx.MockTransport(handler)
 
 
-async def test_all_seven_sources_make_three_requests_each_and_pass() -> None:
+def _jtta_transport(
+    *, fail_matches: bool = False, empty_matches: bool = False
+) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.endswith("/AJ/"):
+            html = (
+                "<html><head><title>全日本卓球選手権大会</title></head><body>"
+                '<a href="result2025/">'
+                "2026 年 (令和7年度)</a>"
+                "</body></html>"
+            )
+            return httpx.Response(
+                200,
+                content=html.encode("euc-jp"),
+                headers={"content-type": "text/html; charset=EUC-JP"},
+            )
+        if "/AJ/result2025/show.cgi" in url:
+            if fail_matches:
+                return httpx.Response(503, text="Service Unavailable")
+            if empty_matches:
+                html = (
+                    '<html><body><form action="search.cgi" method="get">'
+                    '<input name="string"></form></body></html>'
+                )
+            else:
+                html = (
+                    '<html><body><form action="search.cgi" method="get">'
+                    '<input name="string"></form>'
+                    '<table class="game">'
+                    '<tr><td colspan="5">男子シングルス 決勝: '
+                    '<a href="show.cgi?MS+MS1901">試合番号 1901</a></td></tr>'
+                    "<tr>"
+                    '<td rowspan="2">1</td>'
+                    '<td rowspan="2"><dl><dt><a href="show.cgi?MS+1">松島 輝空</a>'
+                    "<dd>木下グループ(神奈川)</dl></td>"
+                    "<th>4-0</th>"
+                    '<td rowspan="2"><dl><dt><a href="show.cgi?MS+2">篠塚 大登</a>'
+                    "<dd>愛知工業大(愛知)</dl></td>"
+                    '<td rowspan="2">2</td>'
+                    "</tr>"
+                    "<tr><td>11-8<br>11-9<br>11-7<br>11-6</td></tr>"
+                    '<tr><td colspan="5">勝者: 松島 輝空</td></tr>'
+                    "</table></body></html>"
+                )
+            return httpx.Response(
+                200,
+                content=html.encode("euc-jp"),
+                headers={"content-type": "text/html; charset=EUC-JP"},
+            )
+        if url.endswith("/AJ/result2025/"):
+            html = (
+                "<html><head><title>2026年全日本卓球選手権大会</title></head><body>"
+                '<nav id="navigation"><ul>'
+                '<li><a href="timetable1.shtml">第1日 - 1/20</a></li>'
+                "</ul></nav>"
+                "</body></html>"
+            )
+            return httpx.Response(
+                200,
+                content=html.encode("euc-jp"),
+                headers={"content-type": "text/html; charset=EUC-JP"},
+            )
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+async def test_all_eight_sources_make_three_requests_each_and_pass() -> None:
     settings = smoke.build_dummy_settings()
     assert settings.postgres_password == "dummy"  # noqa: S105
     assert settings.log_to_file is False
@@ -339,6 +407,9 @@ async def test_all_seven_sources_make_three_requests_each_and_pass() -> None:
     mltt = await smoke.run_mltt_checks(
         settings, transport=_mltt_transport(), pause_seconds=0.0
     )
+    jtta = await smoke.run_jtta_checks(
+        settings, transport=_jtta_transport(), pause_seconds=0.0
+    )
 
     assert len(wtt) == 3
     assert len(ttbl) == 3
@@ -347,9 +418,10 @@ async def test_all_seven_sources_make_three_requests_each_and_pass() -> None:
     assert len(ettu) == 3
     assert len(pl_superliga) == 3
     assert len(mltt) == 3
+    assert len(jtta) == 3
     assert all(
         r.ok and r.status_code == 200
-        for r in (*wtt, *ttbl, *damen, *tleague, *ettu, *pl_superliga, *mltt)
+        for r in (*wtt, *ttbl, *damen, *tleague, *ettu, *pl_superliga, *mltt, *jtta)
     )
 
     # Verify TTBL Damen covers both click-tt.de and mytischtennis.de.
@@ -357,6 +429,7 @@ async def test_all_seven_sources_make_three_requests_each_and_pass() -> None:
     assert {r.host for r in ettu} == {"api-eu.stupaevents.com"}
     assert {r.host for r in pl_superliga} == {"www.pzts.pl"}
     assert {r.host for r in mltt} == {"web.mltt.com"}
+    assert {r.host for r in jtta} == {"www.japantabletennis.com"}
 
 
 async def test_failures_are_captured_with_status_code_and_do_not_abort() -> None:
@@ -405,6 +478,22 @@ async def test_failures_are_captured_with_status_code_and_do_not_abort() -> None
     )
     assert [r.ok for r in mltt] == [True, True, False]
     assert mltt[2].status_code == 403
+
+    jtta = await smoke.run_jtta_checks(
+        settings,
+        transport=_jtta_transport(fail_matches=True),
+        pause_seconds=0.0,
+    )
+    assert [r.ok for r in jtta] == [True, True, False]
+    assert jtta[2].status_code == 503
+
+    jtta_empty = await smoke.run_jtta_checks(
+        settings,
+        transport=_jtta_transport(empty_matches=True),
+        pause_seconds=0.0,
+    )
+    assert [r.ok for r in jtta_empty] == [True, True, False]
+    assert "no MS matches parsed" in jtta_empty[2].detail
 
 
 def test_format_report_and_save_outputs_and_exit_code(

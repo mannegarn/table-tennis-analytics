@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+  - name: jtta
+    description: Raw All-Japan Table Tennis Championships (japantabletennis.com/AJ/) ingestion tables.
+    schema: ingest_jtta
+    tables:
+      - name: edition_targets
+        description: Discovered All-Japan Championships editions (1 row per fiscal_year, Jan of fiscal_year + 1).
+      - name: timetable_targets
+        description: Linked timetable*.shtml files discovered from each All-Japan edition index page.
+      - name: timetables_raw
+        description: Parsed daily timetable schedule slots (date, JST start time, court, match code) per edition.
+      - name: matches_raw
+        description: Parsed show.cgi senior singles (MS and WS) match sheets per edition.

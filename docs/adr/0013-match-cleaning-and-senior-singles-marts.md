@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (November 2026). Extended by ADR 0017, ADR 0018, ADR 0020 (format and score overrides moved from CSV seeds to `corrections.*` / `staging_corrections`), ADR 0021 (`ettu` Golden Match, 1-game `fixed_3_games`, and 6-point decider rules), ADR 0022 (`pl_superliga` 6 scoring regimes, `decider_game_rule`, and 6-point decider bagel detection), and ADR 0023 (`mltt` `fixed_3_games` with 10-10 Golden Point, cross-gender isolation in `marts_mltt`, and Golden Game team tie results).
+Accepted (November 2026). Extended by ADR 0017, ADR 0018, ADR 0020 (format and score overrides moved from CSV seeds to `corrections.*` / `staging_corrections`), ADR 0021 (`ettu` Golden Match, 1-game `fixed_3_games`, and 6-point decider rules), ADR 0022 (`pl_superliga` 6 scoring regimes, `decider_game_rule`, and 6-point decider bagel detection), ADR 0023 (`mltt` `fixed_3_games` with 10-10 Golden Point, cross-gender isolation in `marts_mltt`, and Golden Game team tie results), and ADR 0024 (`jtta` All-Japan individual tournament Bo5/Bo7 progression, double walkovers, and cascade bye catalog rows).
 
 ## Context
 
