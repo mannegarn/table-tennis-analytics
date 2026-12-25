@@ -324,7 +324,7 @@ def test_china_pending_views_window_stale_inactive_and_player_refresh(
 def test_china_wave2_jp_upstreams_pending_and_cooldown(
     db_connection: Connection[Any],
 ) -> None:
-    """Verify migration 042 admits takkyu_topic and xaviru and wires cooldowns."""
+    """Verify migration 043 admits takkyu_topic and xaviru and wires cooldowns."""
     targets = select_catalog_targets(["2023_cttsl_women", "2025_cttsl_women"])
     assert land_event_targets(db_connection, targets) == 2
 
@@ -363,7 +363,7 @@ def test_china_wave2_jp_upstreams_pending_and_cooldown(
     # Neither JP source emits players_pending rows.
     assert pending_players(db_connection) == []
 
-    # Verify migration 042 also admits both upstream_sources into events_raw.
+    # Verify migration 043 also admits both upstream_sources into events_raw.
     tkt_key = EventKey(
         event_key="2023_cttsl_women",  # gitleaks:allow
         upstream_source="takkyu_topic",
