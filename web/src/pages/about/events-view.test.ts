@@ -78,7 +78,18 @@ const mltt = [
   }),
 ];
 
-const jtta = [
+const japanese = [
+  event({
+    name: "T.League 2025-2026",
+    league: "tleague",
+    competition: "T.League",
+    start: "2025-07-26",
+    end: "2026-03-28",
+    country: "Japan",
+    iso: "jp",
+    men: 230,
+    women: 229,
+  }),
   event({
     name: "All-Japan Championships 2021",
     league: "jtta",
@@ -174,30 +185,37 @@ describe("leagueCoverage", () => {
     expect(filterList(listed, { ...search, query: "2024/25" }).map((l) => l.name)).toEqual(["MLTT 2024/25"]);
   });
 
-  it("counts All-Japan Championships as annual Japanese events", () => {
-    const [row, ...rest] = leagueCoverage(jtta);
+  it("merges T.League and All-Japan Championships into one Japanese competitions row", () => {
+    const [row, ...rest] = leagueCoverage(japanese);
     expect(rest).toEqual([]);
     expect(row).toMatchObject({
-      covers: "2021 to 2026",
+      covers: "2020/21 to 2025/26",
       laterStart: null,
-      seasons: 0,
+      seasons: 1,
       events: 2,
-      men: 471,
-      women: 431,
-      total: 902,
+      men: 701,
+      women: 660,
+      total: 1361,
     });
-    expect(row?.league).toMatchObject({ name: "All-Japan Championships", flag: "jp" });
-    expect(row && countText(row)).toBe("2 events");
-    const listed = listEvents(jtta);
+    expect(row?.league).toMatchObject({ name: "Japanese competitions", flag: "jp" });
+    expect(row && countText(row)).toBe("1 season, 2 events");
+    expect(row?.competitions.map((c) => [c.name, countText(c)])).toEqual([
+      ["All-Japan Championships", "2 events"],
+      ["T.League", "1 season"],
+    ]);
+    const listed = listEvents(japanese);
     expect(listed.map((l) => [l.type, l.name, l.flag, l.place])).toEqual([
       ["event", "All-Japan Championships 2026", "jp", "Japan"],
+      ["season", "T.League 2025/26", "jp", "Japan"],
       ["event", "All-Japan Championships 2021", "jp", "Japan"],
     ]);
     const search = { query: "all-japan", type: null, league: null, competition: null, firstToLast: false };
-    expect(filterList(listed, search)).toHaveLength(2);
-    expect(filterList(listed, { ...search, query: "2026" }).map((l) => l.name)).toEqual([
+    expect(filterList(listed, search).map((l) => l.name)).toEqual([
       "All-Japan Championships 2026",
+      "All-Japan Championships 2021",
     ]);
+    expect(filterList(listed, { ...search, query: "t.league" }).map((l) => l.name)).toEqual(["T.League 2025/26"]);
+    expect(filterList(listed, { ...search, query: "japanese" })).toHaveLength(3);
   });
 
   it("loses no match, sorts by size, and still shows a league with no entry in leagues.ts", () => {

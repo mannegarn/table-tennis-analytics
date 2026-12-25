@@ -111,6 +111,16 @@ export interface Listing {
 
 /** Every event and league season, newest first. */
 export function listEvents(events: readonly AboutEvent[]): Listing[] {
+  const competitionsByLeague = new Map<string, Set<string>>();
+  for (const e of events) {
+    const name = leagueOf(e.league).name;
+    let set = competitionsByLeague.get(name);
+    if (!set) {
+      set = new Set();
+      competitionsByLeague.set(name, set);
+    }
+    set.add(e.competition);
+  }
   let single = 0;
   const groups = groupBy(events, (e) => {
     const league = leagueOf(e.league);
@@ -132,8 +142,9 @@ export function listEvents(events: readonly AboutEvent[]): Listing[] {
           .sort()
           .at(-1) ?? e.end;
       const place = [e.city, e.country].filter(Boolean).join(", ");
-      // A text that names several leagues would make a search for one find them all.
-      const about = league.seasons.length > 1 ? "" : league.about;
+      // A text that names several competitions would make a search for one find them all.
+      const multiComp = (competitionsByLeague.get(league.name)?.size ?? 0) > 1 || league.seasons.length > 1;
+      const about = multiComp ? "" : league.about;
       const words = [name, ...group.map((g) => g.name), e.competition, league.name, about, place];
       return [
         {

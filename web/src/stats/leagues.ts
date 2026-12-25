@@ -41,9 +41,9 @@ const LEAGUES: League[] = [
     place: [50, 9],
   },
   {
-    sources: ["tleague"],
-    name: "T.League",
-    about: "Japanese league",
+    sources: ["tleague", "jtta"],
+    name: "Japanese competitions",
+    about: "T.League and All-Japan Championships",
     flag: "jp",
     seasons: ["T.League"],
     gendersApart: false,
@@ -76,15 +76,6 @@ const LEAGUES: League[] = [
     seasons: ["MLTT"],
     gendersApart: false,
     place: [38, -97],
-  },
-  {
-    sources: ["jtta"],
-    name: "All-Japan Championships",
-    about: "Japanese national singles championships",
-    flag: "jp",
-    seasons: [],
-    gendersApart: false,
-    place: [35.68, 139.7],
   },
 ];
 
