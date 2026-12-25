@@ -25,6 +25,7 @@ left join game_winners as gw
     on fm.match_sk = gw.match_sk
 where
     fm.result_type in ('played', 'draw')
+    and coalesce(fm.overall_score_raw, '') <> 'DEDUCED'
     and (
         coalesce(gw.derived_games_p1, 0) <> fm.games_won_p1
         or coalesce(gw.derived_games_p2, 0) <> fm.games_won_p2

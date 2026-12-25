@@ -131,6 +131,52 @@ with senior_singles_union as (
         and not (r.event_id = 2615 and r.rubber_number in (4, 5))
 ),
 
+with_player_overrides as (
+    select
+        m.event_id,
+        m.document_code,
+        m.is_team_rubber,
+        m.parent_document_code,
+        m.rubber_number,
+        m.gender_category,
+        m.raw_round_token,
+        m.start_date_utc,
+        m.start_date_local,
+        m.raw_best_of,
+        m.max_points_per_game,
+        m.advantage_per_game,
+        m.sudden_death_point,
+        m.overall_score_raw,
+        m.overall_games_p1,
+        m.overall_games_p2,
+        m.result_suffix,
+        coalesce(po1.correct_player_id, m.p1_player_id) as p1_player_id,
+        m.p1_player_org,
+        coalesce(po2.correct_player_id, m.p2_player_id) as p2_player_id,
+        m.p2_player_org,
+        m.p1_timeout,
+        m.p2_timeout,
+        m.p1_card_y,
+        m.p2_card_y,
+        m.p1_card_yr1,
+        m.p2_card_yr1,
+        m.p1_card_yr2,
+        m.p2_card_yr2
+    from senior_singles_union as m
+    left join {{ ref('wtt_match_player_overrides') }} as po1
+        on
+            m.event_id = po1.event_id
+            and m.document_code = po1.document_code
+            and po1.player_side = 1
+            and m.p1_player_id = po1.wrong_player_id
+    left join {{ ref('wtt_match_player_overrides') }} as po2
+        on
+            m.event_id = po2.event_id
+            and m.document_code = po2.document_code
+            and po2.player_side = 2
+            and m.p2_player_id = po2.wrong_player_id
+),
+
 game_totals as (
     select
         event_id,
@@ -205,7 +251,7 @@ with_score_overrides as (
         m.p2_card_yr1,
         m.p1_card_yr2,
         m.p2_card_yr2
-    from senior_singles_union as m
+    from with_player_overrides as m
     left join {{ ref('match_score_overrides') }} as so
         on
             m.event_id = so.event_id
@@ -335,6 +381,65 @@ classified as (
     from enriched as e
     inner join {{ ref('result_types') }} as rt
         on e.result_code = rt.result_code
+),
+
+deduced_matches as (
+    select
+        dm.event_id,
+        dm.document_code,
+        false as is_team_rubber,
+        null::text as parent_document_code,
+        null::smallint as rubber_number,
+        dm.p1_player_id,
+        null::text as p1_player_org,
+        dm.p2_player_id,
+        null::text as p2_player_org,
+        dm.gender_category,
+        dm.raw_round_token,
+        rc.round_code,
+        rc.round_stage,
+        rc.round_order,
+        (dm.match_date::timestamp at time zone 'UTC') as start_date_utc,
+        dm.match_date::timestamp as start_date_local,
+        dm.match_format,
+        dm.best_of,
+        case
+            when dm.match_format = 'fixed_3_games' then 3::smallint
+            when dm.match_format = 'fixed_4_games' then 4::smallint
+        end as scheduled_games,
+        'games_won'::text as scoring_rule,
+        11::smallint as max_points_per_game,
+        2::smallint as advantage_per_game,
+        99::smallint as sudden_death_point,
+        rt.result_code,
+        rt.result_type,
+        rt.is_default_result,
+        true as has_result,
+        dm.winner_side,
+        null::smallint as defaulting_side,
+        false as has_score_anomaly,
+        false as has_invalid_game_score,
+        rt.is_rating_eligible,
+        'DEDUCED'::text as overall_score_raw,
+        null::smallint as games_won_p1,
+        null::smallint as games_won_p2,
+        null::integer as points_won_p1,
+        null::integer as points_won_p2,
+        null::smallint as derived_games_p1,
+        null::smallint as derived_games_p2,
+        null::smallint as p1_timeout,
+        null::smallint as p2_timeout,
+        null::smallint as p1_card_y,
+        null::smallint as p2_card_y,
+        null::smallint as p1_card_yr1,
+        null::smallint as p2_card_yr1,
+        null::smallint as p1_card_yr2,
+        null::smallint as p2_card_yr2
+    from {{ ref('wtt_deduced_matches') }} as dm
+    inner join {{ ref('round_codes') }} as rc
+        on dm.raw_round_token = rc.raw_round_token
+    inner join {{ ref('result_types') }} as rt
+        on rt.result_code = 'PLAYED'
 )
 
 select
@@ -401,3 +506,7 @@ select
     p1_card_yr2,
     p2_card_yr2
 from classified
+
+union all
+
+select * from deduced_matches

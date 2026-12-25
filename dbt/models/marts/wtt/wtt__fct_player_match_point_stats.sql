@@ -66,6 +66,7 @@ with match_players as materialized (
             on e.match_sk = mp.match_sk
         where
             e.event_sk is distinct from mp.event_sk
+            or e.player_sk not in (mp.p1_player_sk, mp.p2_player_sk)
             or e.gender_category is distinct from mp.gender_category
             or e.best_of is distinct from mp.best_of
             or e.is_rating_eligible is distinct from mp.is_rating_eligible

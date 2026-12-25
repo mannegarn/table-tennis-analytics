@@ -129,6 +129,8 @@ EDITABLE_TABLES: frozenset[str] = frozenset(
         "league_match_score",
         "wtt_match_score",
         "wtt_match_format",
+        "wtt_match_player",
+        "wtt_deduced_match",
     }
 )
 
@@ -2476,7 +2478,7 @@ def redo_correction_action(
     correction_id: int,
     snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
 ) -> IdentityActionResult:
-    """Re-validate and reactivate a reverted correction across all 7 tables."""
+    """Re-validate and reactivate a reverted correction across all tables."""
     tbl = _clean(table_name).lower()
     if tbl == "player_identity":
         return redo_step5_correction(
@@ -2639,6 +2641,171 @@ def redo_correction_action(
                 ok=False,
                 kind="err",
                 message=f"Cannot reactivate #{correction_id}: " + " ".join(errs),
+            )
+    elif tbl == "wtt_match_player":
+        if not (
+            _regclass_exists(conn, "staging_wtt.stg_match_details")
+            and _regclass_exists(conn, "staging_wtt.stg_match_entries")
+            and _regclass_exists(conn, "staging_wtt.stg_team_match_rubbers")
+            and _regclass_exists(conn, "marts_wtt.dim_players")
+        ):
+            return IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=(
+                    f"Cannot reactivate #{correction_id}: WTT staging/mart tables "
+                    "are not built yet. Run `make dbt-build` first."
+                ),
+            )
+        eid = int(row["event_id"])
+        doc = str(row["document_code"])
+        side = int(row["player_side"])
+        wrong_pid = int(row["wrong_player_id"])
+        correct_pid = int(row["correct_player_id"])
+        m_row = conn.execute(
+            """
+            SELECT gender_category, raw_p1_id, raw_p2_id
+            FROM (
+                SELECT
+                    e.gender_category,
+                    COALESCE(
+                        d.comp_1_player_1_id,
+                        CASE
+                            WHEN d.comp_1_id ~ '^[0-9]+$' AND d.comp_1_id::bigint > 0
+                                THEN d.comp_1_id::bigint
+                        END
+                    ) AS raw_p1_id,
+                    COALESCE(
+                        d.comp_2_player_1_id,
+                        CASE
+                            WHEN d.comp_2_id ~ '^[0-9]+$' AND d.comp_2_id::bigint > 0
+                                THEN d.comp_2_id::bigint
+                        END
+                    ) AS raw_p2_id
+                FROM staging_wtt.stg_match_details AS d
+                INNER JOIN staging_wtt.stg_match_entries AS e
+                    ON d.event_id = e.event_id AND d.document_code = e.document_code
+                WHERE d.event_id = %s AND d.document_code = %s
+                  AND e.discipline = 'singles' AND NOT e.is_youth AND NOT e.is_para
+                  AND d.result_status = 'OFFICIAL'
+                  AND d.comp_1_player_2_id IS NULL AND d.comp_2_player_2_id IS NULL
+                UNION ALL
+                SELECT
+                    r.gender_category,
+                    r.comp_1_player_1_id AS raw_p1_id,
+                    r.comp_2_player_1_id AS raw_p2_id
+                FROM staging_wtt.stg_team_match_rubbers AS r
+                WHERE r.event_id = %s AND r.document_code = %s
+                  AND r.discipline = 'singles' AND NOT r.is_youth AND NOT r.is_para
+                  AND r.result_status = 'OFFICIAL'
+            ) AS s
+            LIMIT 1;
+            """,
+            (eid, doc, eid, doc),
+        ).fetchone()
+        p_row = conn.execute(
+            "SELECT ittf_id, gender FROM marts_wtt.dim_players WHERE ittf_id = %s;",
+            (str(correct_pid),),
+        ).fetchone()
+        mp_errs: list[str] = []
+        if m_row is None:
+            mp_errs.append(f"WTT senior singles match {eid}:{doc} not found.")
+        else:
+            raw_pid = m_row["raw_p1_id"] if side == 1 else m_row["raw_p2_id"]
+            if raw_pid != wrong_pid:
+                mp_errs.append(
+                    f"Side p{side} has raw player_id={raw_pid}, expected {wrong_pid}."
+                )
+        if p_row is None:
+            mp_errs.append(f"Player {correct_pid} not found in marts_wtt.dim_players.")
+        elif m_row is not None:
+            expected_g = (
+                "M"
+                if m_row["gender_category"] == "men"
+                else ("F" if m_row["gender_category"] == "women" else None)
+            )
+            if expected_g and p_row["gender"] and p_row["gender"] != expected_g:
+                mp_errs.append(
+                    f"Player {correct_pid} gender {p_row['gender']!r} does not "
+                    f"match {m_row['gender_category']!r}."
+                )
+        if mp_errs:
+            return IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=f"Cannot reactivate #{correction_id}: " + " ".join(mp_errs),
+            )
+    elif tbl == "wtt_deduced_match":
+        if not (
+            _regclass_exists(conn, "staging_wtt.stg_match_entries")
+            and _regclass_exists(conn, "staging_wtt.stg_team_match_rubbers")
+            and _regclass_exists(conn, "marts_wtt.dim_events")
+            and _regclass_exists(conn, "marts_wtt.dim_players")
+        ):
+            return IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=(
+                    f"Cannot reactivate #{correction_id}: WTT staging/mart tables "
+                    "are not built yet. Run `make dbt-build` first."
+                ),
+            )
+        eid = int(row["event_id"])
+        doc = str(row["document_code"])
+        gender_cat = str(row["gender_category"])
+        p1_id = str(row["p1_player_id"])
+        p2_id = str(row["p2_player_id"])
+        ev_row = conn.execute(
+            """
+            SELECT source_event_id, event_type, event_name
+            FROM marts_wtt.dim_events
+            WHERE source_event_id = %s;
+            """,
+            (eid,),
+        ).fetchone()
+        dup_row = conn.execute(
+            """
+            SELECT 1 AS hit FROM staging_wtt.stg_match_entries
+            WHERE event_id = %s AND document_code = %s
+            UNION ALL
+            SELECT 1 AS hit FROM staging_wtt.stg_team_match_rubbers
+            WHERE event_id = %s AND document_code = %s
+            LIMIT 1;
+            """,
+            (eid, doc, eid, doc),
+        ).fetchone()
+        p_rows = conn.execute(
+            """
+            SELECT ittf_id, gender
+            FROM marts_wtt.dim_players
+            WHERE ittf_id IN (%s, %s);
+            """,
+            (p1_id, p2_id),
+        ).fetchall()
+        p_by_id = {str(r["ittf_id"]): r["gender"] for r in p_rows}
+        dm_errs: list[str] = []
+        if ev_row is None:
+            dm_errs.append(f"WTT event {eid} not found in marts_wtt.dim_events.")
+        elif ev_row["event_type"] == "Para Open" or re.search(
+            r"\b(para|paralympic)\b", str(ev_row["event_name"] or ""), re.IGNORECASE
+        ):
+            dm_errs.append(f"WTT event {eid} is a Para event.")
+        if dup_row is not None:
+            dm_errs.append(f"Upstream WTT already contains match {eid}:{doc}.")
+        expected_g = "M" if gender_cat == "men" else "F"
+        for pid in (p1_id, p2_id):
+            if pid not in p_by_id:
+                dm_errs.append(f"Player {pid} not found in marts_wtt.dim_players.")
+            elif p_by_id[pid] and p_by_id[pid] != expected_g:
+                dm_errs.append(
+                    f"Player {pid} gender {p_by_id[pid]!r} does not match "
+                    f"{gender_cat!r}."
+                )
+        if dm_errs:
+            return IdentityActionResult(
+                ok=False,
+                kind="err",
+                message=f"Cannot reactivate #{correction_id}: " + " ".join(dm_errs),
             )
 
     try:

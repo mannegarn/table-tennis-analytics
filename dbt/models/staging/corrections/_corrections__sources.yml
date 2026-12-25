@@ -20,5 +20,9 @@ sources:
         description: Verified per-match WTT score and default-suffix overrides keyed by (event_id, document_code).
       - name: wtt_match_format
         description: Curated WTT matchConfig format overrides by exact document_code or tournament/round scope.
+      - name: wtt_match_player
+        description: Verified per-match WTT player-ID overrides when upstream tagged a match side with the wrong namesake ITTF ID.
+      - name: wtt_deduced_match
+        description: Bracket-deduced missing WTT senior singles matches (winner-only, NULL game/point scores) when WTT omitted an entire round upstream.
       - name: dismissal
         description: Reviewed warning items confirmed not to be data errors (pair/rubber/set dismissals).

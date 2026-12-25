@@ -33,7 +33,8 @@ from tt_stats.review_ui.match_sponsor_actions import (
 from tt_stats.review_ui.profile_actions import VALID_GRIPS, VALID_HANDS, VALID_STYLES
 
 _ROOT = project_root()
-_MIGRATION_032 = _ROOT / "db" / "migrations" / "032_corrections_schema.sql"
+_MIGRATIONS_DIR = _ROOT / "db" / "migrations"
+_MIGRATION_032 = _MIGRATIONS_DIR / "032_corrections_schema.sql"
 _CORRECTIONS_YML = (
     _ROOT / "dbt" / "models" / "staging" / "corrections" / "_corrections__models.yml"
 )
@@ -98,14 +99,14 @@ def _extract_sql_in_list(sql_text: str, constraint_name: str) -> set[str]:
 
 
 def test_editable_tables_match_schema_migration_and_dbt_metadata() -> None:
-    sql_text = _MIGRATION_032.read_text(encoding="utf-8")
-    migration_tables = {
-        name
+    migration_tables: set[str] = set()
+    for mig in sorted(_MIGRATIONS_DIR.glob("*.sql")):
+        sql_text = mig.read_text(encoding="utf-8")
         for name in re.findall(
             r"CREATE TABLE IF NOT EXISTS corrections\.([a-z_]+)", sql_text
-        )
-        if name != "change_log"
-    }
+        ):
+            if name != "change_log":
+                migration_tables.add(name)
     assert set(CORRECTION_TABLES) == migration_tables
     assert set(EDITABLE_TABLES) == migration_tables
 

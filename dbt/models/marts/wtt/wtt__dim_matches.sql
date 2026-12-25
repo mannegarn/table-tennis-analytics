@@ -118,10 +118,57 @@ team_rubbers as (
         on r.comp_2_player_2_id::text = p2b.ittf_id
 ),
 
+deduced_matches as (
+    select
+        dm.event_id,
+        dm.document_code,
+        false as is_team_rubber,
+        null::text as parent_document_code,
+        null::smallint as rubber_number,
+        null::bigint as source_match_id,
+        'singles'::text as discipline,
+        dm.gender_category,
+        case
+            when dm.gender_category = 'men' then 'Men''s Singles'
+            else 'Women''s Singles'
+        end as sub_event_type,
+        case
+            when dm.gender_category = 'men' then 'Men''s Singles'
+            else 'Women''s Singles'
+        end as sub_event_name,
+        'Deduced from bracket (upstream round missing)'::text as sub_event_description,
+        'senior'::text as age_category,
+        false as is_youth,
+        false as is_para,
+        null::text as para_class,
+        dm.raw_round_token,
+        null::smallint as group_number,
+        coalesce(
+            case
+                when substring(dm.document_code from 27 for 4) ~ '^[0-9]{4}$'
+                    then substring(dm.document_code from 27 for 4)::integer
+            end,
+            0
+        ) as match_number_in_round,
+        (dm.match_date::timestamp at time zone 'UTC') as start_date_utc,
+        dm.match_date::timestamp as start_date_local,
+        null::text as venue_name,
+        null::text as table_name,
+        null::text as table_number,
+        null::text as duration,
+        null::boolean as ttr_review,
+        null::smallint as max_challenges_per_competitor,
+        'OFFICIAL'::text as result_status,
+        false as has_match_details
+    from {{ ref('wtt_deduced_matches') }} as dm
+),
+
 all_matches as (
     select * from entry_matches
     union all
     select * from team_rubbers
+    union all
+    select * from deduced_matches
 ),
 
 commentary_matches as (

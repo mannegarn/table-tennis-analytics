@@ -141,6 +141,7 @@ def test_migrations_create_the_raw_table(
         "036_ingest_pl_superliga",
         "037_ingest_mltt",
         "038_ingest_jtta",
+        "039_wtt_match_corrections",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_ettu",
@@ -746,7 +747,9 @@ def test_migrations_create_the_corrections_schema_objects(
         "league_match_score",
         "player_identity",
         "player_profile",
+        "wtt_deduced_match",
         "wtt_match_format",
+        "wtt_match_player",
         "wtt_match_score",
     ]
 
@@ -756,7 +759,9 @@ def test_migrations_create_the_corrections_schema_objects(
         "league_match_score",
         "player_identity",
         "player_profile",
+        "wtt_deduced_match",
         "wtt_match_format",
+        "wtt_match_player",
         "wtt_match_score",
     ):
         assert _primary_key(db_connection, "corrections", tbl) == ["correction_id"]
@@ -781,6 +786,8 @@ def test_migrations_create_the_corrections_schema_objects(
         "wtt_match_format_active_id_uidx",
         "wtt_match_format_active_doc_uidx",
         "wtt_match_format_active_scope_uidx",
+        "wtt_match_player_active_key_uidx",
+        "wtt_deduced_match_active_key_uidx",
         "dismissal_active_key_uidx",
         "change_log_changed_at_idx",
         "change_log_table_key_idx",
@@ -808,6 +815,10 @@ def test_migrations_create_the_corrections_schema_objects(
         "trg_wtt_match_score_audit",
         "trg_wtt_match_format_touch_updated_at",
         "trg_wtt_match_format_audit",
+        "trg_wtt_match_player_touch_updated_at",
+        "trg_wtt_match_player_audit",
+        "trg_wtt_deduced_match_touch_updated_at",
+        "trg_wtt_deduced_match_audit",
         "trg_dismissal_touch_updated_at",
         "trg_dismissal_audit",
     }.issubset(trigger_names)

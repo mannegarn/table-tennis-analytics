@@ -207,7 +207,7 @@ def _corrections_schema_ready(conn: Connection[Any]) -> bool:
 def _fetch_consistent_snapshot_data(
     conn: Connection[Any],
 ) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
-    """Read all 7 tables + change_log under a single REPEATABLE READ snapshot."""
+    """Read all corrections tables and change_log in one REPEATABLE READ snapshot."""
     tables_data: dict[str, list[dict[str, Any]]] = {}
     with conn.transaction():
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;")

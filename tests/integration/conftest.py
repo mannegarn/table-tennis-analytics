@@ -86,6 +86,8 @@ CORRECTIONS_TABLES = (
     "corrections.league_match_score",
     "corrections.wtt_match_score",
     "corrections.wtt_match_format",
+    "corrections.wtt_match_player",
+    "corrections.wtt_deduced_match",
     "corrections.dismissal",
     "corrections.change_log",
 )

@@ -6,7 +6,7 @@ Table tennis skill ratings and match analytics.
 
 ## What it shows
 
-- **Glicko-2 ratings** for **4,771** players from **158** countries, built from **53,213** senior singles matches (`52,296` rated, 2021-2026). WTT, the German Bundesliga (men and women, with cups), the Japan T.League, ETTU European competitions (Individual & Team Euros, Europe Top 16, Champions League, Europe Cup), the Polish LOTTO Superliga & Ekstraklasa, USA Major League Table Tennis (MLTT), and the All-Japan Table Tennis Championships (JTTA) are rated together, men and women separately.
+- **Glicko-2 ratings** for **4,772** players from **158** countries, built from **53,227** senior singles matches (`52,310` rated, 2021-2026). WTT, the German Bundesliga (men and women, with cups), the Japan T.League, ETTU European competitions (Individual & Team Euros, Europe Top 16, Champions League, Europe Cup), the Polish LOTTO Superliga & Ekstraklasa, USA Major League Table Tennis (MLTT), and the All-Japan Table Tennis Championships (JTTA) are rated together, men and women separately.
 - **Table types:** do players win more or less than their rating expects on Asian (grippy) or European (skiddy) tables? Table brands come from YouTube footage and Gemini Vision. Against non-Chinese opponents, Chinese men beat expectations by **+5.0%** on Asian tables but **-0.1%** on European ones (paired test within players, `p = 0.002`).
 - **Upsets, win rates and serve/receive stats**, using **1,261,924** points from **17,816** point-tracked matches (WTT, TTBL, and T.League).
 

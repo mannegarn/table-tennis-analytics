@@ -22,6 +22,8 @@ CORRECTION_TABLES: tuple[str, ...] = (
     "league_match_score",
     "wtt_match_score",
     "wtt_match_format",
+    "wtt_match_player",
+    "wtt_deduced_match",
     "dismissal",
 )
 
@@ -210,6 +212,59 @@ TABLE_SPECS: Mapping[str, TableSpec] = {
         ),
         note_required=True,
     ),
+    "wtt_match_player": TableSpec(
+        name="wtt_match_player",
+        id_column="correction_id",
+        columns=(
+            "correction_id",
+            "event_id",
+            "document_code",
+            "player_side",
+            "wrong_player_id",
+            "correct_player_id",
+            "status",
+            "note",
+            "created_at",
+            "updated_at",
+        ),
+        key_columns=("event_id", "document_code", "player_side"),
+        payload_columns=("wrong_player_id", "correct_player_id"),
+        note_required=True,
+    ),
+    "wtt_deduced_match": TableSpec(
+        name="wtt_deduced_match",
+        id_column="correction_id",
+        columns=(
+            "correction_id",
+            "event_id",
+            "document_code",
+            "gender_category",
+            "raw_round_token",
+            "match_date",
+            "match_format",
+            "best_of",
+            "p1_player_id",
+            "p2_player_id",
+            "winner_side",
+            "status",
+            "note",
+            "created_at",
+            "updated_at",
+        ),
+        key_columns=("event_id", "document_code"),
+        payload_columns=(
+            "gender_category",
+            "raw_round_token",
+            "match_date",
+            "match_format",
+            "best_of",
+            "p1_player_id",
+            "p2_player_id",
+            "winner_side",
+        ),
+        date_columns=("match_date",),
+        note_required=True,
+    ),
     "dismissal": TableSpec(
         name="dismissal",
         id_column="correction_id",
@@ -379,6 +434,14 @@ def build_safe_row_key(table_name: str, row: Mapping[str, Any]) -> str:
         return f"{row.get('event_id', '')}|{row.get('document_code', '')}"
     if table_name == "wtt_match_format":
         return str(row.get("override_id", ""))
+    if table_name == "wtt_match_player":
+        return (
+            f"{row.get('event_id', '')}|"
+            f"{row.get('document_code', '')}|"
+            f"p{row.get('player_side', '')}"
+        )
+    if table_name == "wtt_deduced_match":
+        return f"{row.get('event_id', '')}|{row.get('document_code', '')}"
     if table_name == "dismissal":
         return (
             f"{row.get('check_name', '')}|"

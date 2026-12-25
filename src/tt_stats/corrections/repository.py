@@ -49,6 +49,26 @@ _REQUIRED_NON_NULL_COLUMNS: Mapping[str, tuple[str, ...]] = {
         "scoring_rule",
         "note",
     ),
+    "wtt_match_player": (
+        "event_id",
+        "document_code",
+        "player_side",
+        "wrong_player_id",
+        "correct_player_id",
+        "note",
+    ),
+    "wtt_deduced_match": (
+        "event_id",
+        "document_code",
+        "gender_category",
+        "raw_round_token",
+        "match_date",
+        "match_format",
+        "p1_player_id",
+        "p2_player_id",
+        "winner_side",
+        "note",
+    ),
     "dismissal": ("check_name", "source_system", "item_key", "note"),
 }
 
@@ -173,6 +193,39 @@ def _normalize_row_data(
         )
         sr = clean_optional_text(raw.get("scoring_rule"))
         out["scoring_rule"] = sr.lower() if sr else None
+    elif table_name == "wtt_match_player":
+        out["event_id"] = clean_optional_int(raw.get("event_id"), field_name="event_id")
+        out["document_code"] = clean_optional_text(raw.get("document_code"))
+        out["player_side"] = clean_optional_int(
+            raw.get("player_side"), field_name="player_side"
+        )
+        out["wrong_player_id"] = clean_optional_int(
+            raw.get("wrong_player_id"), field_name="wrong_player_id"
+        )
+        out["correct_player_id"] = clean_optional_int(
+            raw.get("correct_player_id"), field_name="correct_player_id"
+        )
+    elif table_name == "wtt_deduced_match":
+        out["event_id"] = clean_optional_int(raw.get("event_id"), field_name="event_id")
+        out["document_code"] = clean_optional_text(raw.get("document_code"))
+        gc = clean_optional_text(raw.get("gender_category"))
+        out["gender_category"] = gc.lower() if gc else None
+        out["raw_round_token"] = clean_optional_text(raw.get("raw_round_token"))
+        out["match_date"] = clean_optional_date(
+            raw.get("match_date"), field_name="match_date", disallow_future=False
+        )
+        mf = clean_optional_text(raw.get("match_format"))
+        out["match_format"] = mf.lower() if mf else None
+        out["best_of"] = clean_optional_int(raw.get("best_of"), field_name="best_of")
+        out["p1_player_id"] = clean_optional_int(
+            raw.get("p1_player_id"), field_name="p1_player_id"
+        )
+        out["p2_player_id"] = clean_optional_int(
+            raw.get("p2_player_id"), field_name="p2_player_id"
+        )
+        out["winner_side"] = clean_optional_int(
+            raw.get("winner_side"), field_name="winner_side"
+        )
     elif table_name == "dismissal":
         cn = clean_optional_text(raw.get("check_name"))
         out["check_name"] = cn.lower() if cn else None

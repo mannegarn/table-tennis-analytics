@@ -73,6 +73,8 @@ TABLE_LABELS: dict[str, str] = {
     "league_match_score": "League score",
     "wtt_match_score": "WTT score",
     "wtt_match_format": "WTT format",
+    "wtt_match_player": "WTT match player",
+    "wtt_deduced_match": "WTT deduced match",
     "dismissal": "Dismissed warning",
     "snapshot": "Backup",
 }
@@ -1173,6 +1175,8 @@ def fetch_build_freshness(
         "event_sponsor",
         "wtt_match_score",
         "wtt_match_format",
+        "wtt_match_player",
+        "wtt_deduced_match",
         "player_identity",
         "player_profile",
         "dismissal",
@@ -3114,6 +3118,53 @@ def _format_done_row(
         if scoring:
             fmt_bits.append(scoring)
         value_parts.append(" ".join(fmt_bits) + " (" + ", ".join(scope_bits) + ")")
+    elif table == "wtt_match_player":
+        eid = int(row["event_id"])
+        doc = str(row.get("document_code") or "")
+        side = row.get("player_side")
+        key_summary = f"{eid}:{doc}:p{side}"
+        context_label = event_names.get(eid, f"event {eid}")
+        wrong_id = str(row.get("wrong_player_id") or "")
+        correct_id = str(row.get("correct_player_id") or "")
+        value_parts.append(
+            f"p{side}: {wrong_id} -> {correct_id}"
+            + (f" ({ittf_names[correct_id]})" if correct_id in ittf_names else "")
+        )
+        raw_fields = {
+            "event_id": str(eid),
+            "document_code": doc,
+            "player_side": str(side or ""),
+            "wrong_player_id": wrong_id,
+            "correct_player_id": correct_id,
+            "note": str(row.get("note") or ""),
+        }
+    elif table == "wtt_deduced_match":
+        eid = int(row["event_id"])
+        doc = str(row.get("document_code") or "")
+        key_summary = f"{eid}:{doc}"
+        context_label = event_names.get(eid, f"event {eid}")
+        p1_id = str(row.get("p1_player_id") or "")
+        p2_id = str(row.get("p2_player_id") or "")
+        p1_lbl = ittf_names.get(p1_id, p1_id)
+        p2_lbl = ittf_names.get(p2_id, p2_id)
+        w_side = int(row.get("winner_side") or 0)
+        winner_lbl = p1_lbl if w_side == 1 else p2_lbl
+        value_parts.append(
+            f"{p1_lbl} vs {p2_lbl} (winner: {winner_lbl}; {row.get('match_date')})"
+        )
+        raw_fields = {
+            "event_id": str(eid),
+            "document_code": doc,
+            "gender_category": str(row.get("gender_category") or ""),
+            "raw_round_token": str(row.get("raw_round_token") or ""),
+            "match_date": str(row.get("match_date") or ""),
+            "match_format": str(row.get("match_format") or ""),
+            "best_of": str(row.get("best_of") or ""),
+            "p1_player_id": p1_id,
+            "p2_player_id": p2_id,
+            "winner_side": str(w_side),
+            "note": str(row.get("note") or ""),
+        }
     elif table == "dismissal":
         key_summary = f"{row.get('source_system')}:{row.get('item_key')}"
         context_label = str(row.get("check_name") or "")
@@ -3173,7 +3224,13 @@ def fetch_done_page(
     def _row_partial(tbl_name: str, rec: Mapping[str, Any]) -> bool:
         if not last_run_was_partial:
             return False
-        if tbl_name in {"event_sponsor", "wtt_match_score", "wtt_match_format"}:
+        if tbl_name in {
+            "event_sponsor",
+            "wtt_match_score",
+            "wtt_match_format",
+            "wtt_match_player",
+            "wtt_deduced_match",
+        }:
             return "wtt" in uncovered_sources
         if tbl_name in {"league_match_score", "dismissal", "player_identity"}:
             src_val = str(rec.get("source_system") or "").lower()

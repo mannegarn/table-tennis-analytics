@@ -453,6 +453,8 @@ def test_import_export_reset_guard_and_restore_full_round_trip(
             corrections.league_match_score,
             corrections.wtt_match_score,
             corrections.wtt_match_format,
+            corrections.wtt_match_player,
+            corrections.wtt_deduced_match,
             corrections.dismissal,
             corrections.change_log
         RESTART IDENTITY;
@@ -667,3 +669,98 @@ def test_guard_blocks_partial_truncate_reset_divergence_and_protects_restore_dob
         restore_snapshot(db_connection, snapshot_path=bad_snap, force=True)
     assert restore_exc.value.__cause__ is None
     assert sample_dob not in str(restore_exc.value)
+
+
+def test_wtt_match_player_and_deduced_match_lifecycle(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+) -> None:
+    """Migration 039 tables support save, validation, revert, reactivate, and backup."""
+    snap = tmp_path / "m039_snapshot.json"
+
+    mp_res = save_correction(
+        db_connection,
+        "wtt_match_player",
+        {
+            "event_id": 2345,
+            "document_code": "TTEMSINGLES-----------R256000500----------",
+            "player_side": 1,
+            "wrong_player_id": 116936,
+            "correct_player_id": 119463,
+            "note": "Wrong namesake ITTF ID on Tokyo 2020 R256",
+        },
+        snapshot_path=snap,
+    )
+    assert mp_res.action == "inserted"
+    assert mp_res.row_key == "2345|TTEMSINGLES-----------R256000500----------|p1"
+
+    dm_res = save_correction(
+        db_connection,
+        "wtt_deduced_match",
+        {
+            "event_id": 2473,
+            "document_code": "TTEWSINGLES-----------R32-000100----------",
+            "gender_category": "women",
+            "raw_round_token": "R32-",
+            "match_date": "2021-09-05",
+            "match_format": "best_of_7",
+            "best_of": 7,
+            "p1_player_id": 111656,
+            "p2_player_id": 137427,
+            "winner_side": 1,
+            "note": "Bracket-deduced 2021 African Championships WS R32",
+        },
+        snapshot_path=snap,
+    )
+    assert dm_res.action == "inserted"
+    assert dm_res.row_key == "2473|TTEWSINGLES-----------R32-000100----------"
+
+    # Reject invalid CHECK constraints (same player IDs, invalid winner_side/format).
+    with pytest.raises(CorrectionValidationError):
+        save_correction(
+            db_connection,
+            "wtt_match_player",
+            {
+                "event_id": 2345,
+                "document_code": "TTEMSINGLES-----------R256000500----------",
+                "player_side": 2,
+                "wrong_player_id": 105508,
+                "correct_player_id": 105508,
+                "note": "Self-override must fail",
+            },
+            snapshot_path=snap,
+        )
+
+    with pytest.raises(CorrectionValidationError):
+        save_correction(
+            db_connection,
+            "wtt_deduced_match",
+            {
+                "event_id": 2473,
+                "document_code": "TTEWSINGLES-----------R32-000200----------",
+                "gender_category": "women",
+                "raw_round_token": "R32-",
+                "match_date": "2021-09-05",
+                "match_format": "best_of_7",
+                "best_of": 5,
+                "p1_player_id": 111656,
+                "p2_player_id": 137427,
+                "winner_side": 1,
+                "note": "Mismatched best_of must fail",
+            },
+            snapshot_path=snap,
+        )
+
+    # Revert, reactivate, and full snapshot restore round-trip for both tables.
+    for tbl, cid in (
+        ("wtt_match_player", mp_res.correction_id),
+        ("wtt_deduced_match", dm_res.correction_id),
+    ):
+        rev = revert_correction(db_connection, tbl, cid, snapshot_path=snap)
+        assert rev.action == "reverted"
+        react = reactivate_correction(db_connection, tbl, cid, snapshot_path=snap)
+        assert react.action == "reactivated"
+
+    restored = restore_snapshot(db_connection, snapshot_path=snap, force=True)
+    assert restored.table_counts["wtt_match_player"] == 1
+    assert restored.table_counts["wtt_deduced_match"] == 1

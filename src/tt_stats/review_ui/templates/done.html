@@ -472,6 +472,24 @@
                 <button type="submit" class="btn btn-sm btn-primary">Redo</button>
               </form>
               {% endif %}
+            {% elif row.table_name in ('wtt_match_player', 'wtt_deduced_match') %}
+              {% if row.status == 'active' %}
+              <form method="post" action="/actions/correction/undo" class="inline-form">
+                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                <input type="hidden" name="table_name" value="{{ row.table_name }}">
+                <input type="hidden" name="correction_id" value="{{ row.correction_id }}">
+                <input type="hidden" name="next" value="{{ current_url }}">
+                <button type="submit" class="btn btn-sm btn-ghost">Undo</button>
+              </form>
+              {% else %}
+              <form method="post" action="/actions/correction/redo" class="inline-form">
+                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                <input type="hidden" name="table_name" value="{{ row.table_name }}">
+                <input type="hidden" name="correction_id" value="{{ row.correction_id }}">
+                <input type="hidden" name="next" value="{{ current_url }}">
+                <button type="submit" class="btn btn-sm btn-primary">Redo</button>
+              </form>
+              {% endif %}
             {% else %}
             <span class="pill pill-muted">Read-only</span>
             {% endif %}

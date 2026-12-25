@@ -17,19 +17,19 @@ Maintaining them in Excel or LibreOffice caused four recurring problems:
 
 ## Decision
 
-1. **Authoritative `corrections` schema (migration `032_corrections_schema.sql`):**
-   - Store all manual overrides and warning dismissals in 7 migration-owned PostgreSQL tables under `corrections`: `player_identity`, `player_profile`, `event_sponsor`, `wtt_match_score`, `wtt_match_format`, `league_match_score` (one table for all domestic leagues via `source_system`), and `dismissal`.
+1. **Authoritative `corrections` schema (migration `032_corrections_schema.sql`, extended by `039_wtt_match_corrections.sql`):**
+   - Store all manual overrides and warning dismissals in 9 migration-owned PostgreSQL tables under `corrections`: `player_identity`, `player_profile`, `event_sponsor`, `wtt_match_score`, `wtt_match_format`, `wtt_match_player` (per-match wrong-namesake ITTF ID overrides, e.g. Tokyo 2020 `Nikhil KUMAR` `116936` -> `119463`), `wtt_deduced_match` (bracket-deduced missing WTT senior singles rounds stored winner-only with `NULL` game/point scores, e.g. 14 of 16 `2021 ITTF African Championships` Women's R32 matches), `league_match_score` (one table for all domestic leagues via `source_system`), and `dismissal`.
    - Every table supports reversible `status IN ('active', 'reverted')`, partial unique indexes on active natural keys for idempotent saves, and strict `CHECK` constraints matching dbt rules.
    - An append-only `corrections.change_log` maintained by PostgreSQL triggers records every `insert`, `update`, `revert`, `reactivate`, `delete`, `promote`, and `restore` event. The trigger redacts `dob` values inside Postgres before writing JSONB snapshots so exact birth dates never enter `change_log`.
 2. **Atomic private backup and reset safety (`src/tt_stats/corrections/`):**
    - Every mutation through the corrections service writes an atomic `0o600` JSON backup to `data/corrections/snapshot.json` (gitignored, backed up privately by `gp`).
-   - `make corrections-restore` restores all 7 tables and `change_log` after a `make db-reset` (`make corrections-export` exports on demand).
+   - `make corrections-restore` restores all 9 tables and `change_log` after a `make db-reset` (`make corrections-export` exports on demand).
    - `make corrections-guard` runs before `make dbt-build`, `make dbt-test`, `make dbt-<source>`, and `make event-sponsors-refresh` and fails fast if `corrections.*` is empty or behind `data/corrections/snapshot.json`.
 3. **dbt interface (`staging_corrections`) and downstream propagation:**
-   - Expose active rows through 9 views in `dbt/models/staging/corrections/` (schema `staging_corrections`), keeping existing model names so downstream SQL stays clean and CI needs empty stubs only for the 5 remaining static reference lookup CSVs in `dbt/seeds/`.
+   - Expose active rows through 15 views in `dbt/models/staging/corrections/` (schema `staging_corrections`), keeping existing model names so downstream SQL stays clean and CI needs empty stubs only for the 5 remaining static reference lookup CSVs in `dbt/seeds/`.
    - Flip DOB precedence in `wtt__dim_players`, `ttbl__dim_players`, and `tleague__dim_players` to `coalesce(o.dob, p.dob)` so a verified manual birth date can fix a wrong upstream date.
    - Filter dismissed warnings through `staging_corrections.review_dismissals` in `players_possible_duplicates`, `senior_singles_suspected_defaults`, and non-standard set score warning tests.
-   - Update `marts_wtt.fct_player_match_point_stats` to diff against `match_players` on incremental builds and delete newly ineligible matches in a `post_hook`, so score/format edits and undos propagate on a normal `make dbt-build` without `--full-refresh`.
+   - Update `marts_wtt.fct_player_match_point_stats` to diff against `match_players` (including player surrogate keys) on incremental builds and delete newly ineligible matches in a `post_hook`, so score, format, and match-player edits and undos propagate on a normal `make dbt-build` without `--full-refresh`.
    - Replace `profile_overrides_sync.py` with `src/tt_stats/corrections/profile_keys.py` (`make corrections-sync-profile-keys`), which runs automatically inside `make dbt-build` and `make dbt-<source>` to promote active non-ITTF `corrections.player_profile` rows onto resolved canonical keys (auto-discovering `intermediate_<league>.int_<league>_player_id_map` tables) and rebuilds only the `dim_players` marts when a key changes.
    - Update `event_sponsors/video_identify.py` to write Gemini Vision suggestions into `corrections.event_sponsor` (`table_sponsor_source = 'gemini_youtube'`) without overwriting active manual entries.
 4. **ADR 0004 preservation:**

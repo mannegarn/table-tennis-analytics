@@ -579,6 +579,129 @@ models:
         data_tests:
           - not_null
 
+  - name: wtt_match_player_overrides
+    description: >
+      Active per-match WTT player-ID overrides from corrections.wtt_match_player
+      for upstream wrong-namesake ITTF IDs.
+    meta:
+      review_ui:
+        kind: match_player_overrides
+        table: wtt_match_player
+        source_system: wtt
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_wtt_match_player_overrides_unique_pk
+          description: Ensure strictly 1 active row per (event_id, document_code, player_side).
+          arguments:
+            combination_of_columns:
+              - event_id
+              - document_code
+              - player_side
+    columns:
+      - name: event_id
+        description: WTT event identifier.
+        data_tests:
+          - not_null
+      - name: document_code
+        description: Exact WTT match document_code within the event.
+        data_tests:
+          - not_null
+      - name: player_side
+        description: Competitor side to replace (1 or 2).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: wrong_player_id
+        description: Upstream wrong ITTF/WTT player ID expected on that side.
+        data_tests:
+          - not_null
+      - name: correct_player_id
+        description: Verified canonical ITTF/WTT player ID for that match side.
+        data_tests:
+          - not_null
+      - name: notes
+        description: Verification rationale and provenance for the player-ID override.
+        data_tests:
+          - not_null
+
+  - name: wtt_deduced_matches
+    description: >
+      Active bracket-deduced missing WTT senior singles matches from
+      corrections.wtt_deduced_match (winner-only, NULL game/point scores).
+    meta:
+      review_ui:
+        kind: deduced_matches
+        table: wtt_deduced_match
+        source_system: wtt
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_wtt_deduced_matches_unique_pk
+          description: Ensure strictly 1 active deduced match per (event_id, document_code).
+          arguments:
+            combination_of_columns:
+              - event_id
+              - document_code
+    columns:
+      - name: event_id
+        description: WTT event identifier.
+        data_tests:
+          - not_null
+      - name: document_code
+        description: Standard WTT document_code for the missing bracket slot.
+        data_tests:
+          - not_null
+      - name: gender_category
+        description: Singles gender category (men or women).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: raw_round_token
+        description: 4-character WTT round token mapped to seeds.round_codes.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('round_codes')
+                field: raw_round_token
+      - name: match_date
+        description: Tournament date when the missing round was played.
+        data_tests:
+          - not_null
+      - name: match_format
+        description: Canonical match format for the round.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_3", "best_of_5", "best_of_7", "fixed_3_games", "fixed_4_games"]
+      - name: best_of
+        description: Best-of game count (NULL for fixed-game formats).
+      - name: p1_player_id
+        description: Top-slot competitor ITTF/WTT player ID.
+        data_tests:
+          - not_null
+      - name: p2_player_id
+        description: Bottom-slot competitor ITTF/WTT player ID.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Deduced winning side (1 or 2).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+      - name: notes
+        description: Bracket deduction provenance for the missing match.
+        data_tests:
+          - not_null
+
   - name: review_dismissals
     description: >
       Active reviewed warning dismissals from corrections.dismissal (confirmed
