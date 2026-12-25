@@ -1,9 +1,9 @@
 # dbt project configuration (`level_source` folder and schema layout).
 #
 # Models are organized layer-first, then source-second:
-#   models/staging/corrections, models/staging/wtt, models/staging/ittf, models/staging/ttbl, models/staging/ttbl_damen, models/staging/tleague, models/staging/ettu, models/staging/pl_superliga, models/staging/mltt, models/staging/jtta
-#   models/intermediate, models/intermediate/core, models/intermediate/ttbl, models/intermediate/ttbl_damen, models/intermediate/tleague, models/intermediate/ettu, models/intermediate/pl_superliga, models/intermediate/mltt, models/intermediate/jtta
-#   models/marts/wtt, models/marts/ittf, models/marts/ttbl, models/marts/ttbl_damen, models/marts/tleague, models/marts/ettu, models/marts/pl_superliga, models/marts/mltt, models/marts/jtta, models/marts/core
+#   models/staging/corrections, models/staging/wtt, models/staging/ittf, models/staging/ttbl, models/staging/ttbl_damen, models/staging/tleague, models/staging/ettu, models/staging/pl_superliga, models/staging/mltt, models/staging/jtta, models/staging/uk
+#   models/intermediate, models/intermediate/core, models/intermediate/ttbl, models/intermediate/ttbl_damen, models/intermediate/tleague, models/intermediate/ettu, models/intermediate/pl_superliga, models/intermediate/mltt, models/intermediate/jtta, models/intermediate/uk
+#   models/marts/wtt, models/marts/ittf, models/marts/ttbl, models/marts/ttbl_damen, models/marts/tleague, models/marts/ettu, models/marts/pl_superliga, models/marts/mltt, models/marts/jtta, models/marts/uk, models/marts/core
 #
 # Heavy JSONB staging models stay materialized as tables by default;
 # large commentary/scoring/rally logs (stg_match_commentary,
@@ -54,6 +54,9 @@ models:
       jtta:
         +schema: staging_jtta
         +materialized: table
+      uk:
+        +schema: staging_uk
+        +materialized: table
       china:
         +schema: staging_china
         +materialized: table
@@ -87,6 +90,9 @@ models:
       jtta:
         +schema: intermediate_jtta
         +materialized: table
+      uk:
+        +schema: intermediate_uk
+        +materialized: table
       china:
         +schema: intermediate_china
         +materialized: table
@@ -117,6 +123,9 @@ models:
         +materialized: table
       jtta:
         +schema: marts_jtta
+        +materialized: table
+      uk:
+        +schema: marts_uk
         +materialized: table
       china:
         +schema: marts_china

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -749,3 +750,54 @@ def test_mltt_smoke_helpers_edge_cases() -> None:
     )
     with pytest.raises(ValueError, match="no in-scope MLTT seasons"):
         smoke._validate_mltt_seasons(s1_resp)
+
+
+def test_run_uk_checks_happy_path_and_extractors() -> None:
+    """run_uk_checks runs 3 checks and parses competitions/divisions/cards."""
+    comps = [
+        {"id": 9001, "name": "Senior British Club League 2025/26"},
+        {"id": 1001, "name": "Senior British League 2019/20"},
+    ]
+    div_matches = {
+        "matches": [
+            {
+                "id": 892920,
+                "hasResults": False,
+                "home": {"teamId": None},
+                "away": {"teamId": 2},
+            },
+            {
+                "id": 892922,
+                "hasResults": True,
+                "home": {"teamId": 1},
+                "away": {"teamId": 2},
+            },
+        ]
+    }
+    card = {"match": {"id": 892922}, "sets": [{"id": 1}, {"id": 2}], "players": []}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/competitions"):
+            return httpx.Response(200, json=comps)
+        if path.endswith("/divisions/8606/matches/results"):
+            return httpx.Response(200, json=div_matches)
+        if path.endswith("/matches/892922/card"):
+            return httpx.Response(200, json=card)
+        return httpx.Response(404, json={"error": path})
+
+    results = asyncio.run(
+        smoke.run_uk_checks(
+            smoke.build_dummy_settings(),
+            transport=httpx.MockTransport(handler),
+            pause_seconds=0.0,
+        )
+    )
+    assert len(results) == 3
+    assert all(r.ok for r in results)
+    assert [r.check for r in results] == [
+        "competitions",
+        "division_matches",
+        "match_card",
+    ]
+    assert smoke._extract_uk_match_id(div_matches) == 892922

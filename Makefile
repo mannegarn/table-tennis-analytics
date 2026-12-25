@@ -46,7 +46,7 @@ ARGS_select := $(if $(SELECT),--select $(SELECT))
 COLLECT_WTT_PRE := events-collect event-sponsors-collect matches-collect
 COLLECT_WTT_PARALLEL := match-details-collect match-commentary-collect
 COLLECT_WTT_POST := match-details-archived-collect player-details-collect player-directory-collect ittf-players-seed event-sponsors-refresh
-COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen collect-tleague collect-ettu collect-pl-superliga collect-mltt collect-jtta collect-china
+COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen collect-tleague collect-ettu collect-pl-superliga collect-mltt collect-jtta collect-uk collect-china
 
 # Abort a recipe whose required variable is empty, instead of running it with a
 # blank argument. The value comes from .env or the command line.
@@ -72,7 +72,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect player-directory-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ettu-discover ettu-matches-collect ettu-participants-collect collect-ettu ettu-collect-all pl-superliga-discover pl-superliga-schedule-collect pl-superliga-matches-collect pl-superliga-teams-collect pl-superliga-players-collect collect-pl-superliga pl-superliga-collect-all mltt-discover mltt-schedule-collect mltt-matches-collect collect-mltt mltt-collect-all jtta-discover jtta-timetables-collect jtta-matches-collect collect-jtta jtta-collect-all china-discover china-events-collect china-players-collect collect-china china-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run web-check rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-ettu dbt-pl-superliga dbt-mltt dbt-jtta dbt-china dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect player-directory-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ettu-discover ettu-matches-collect ettu-participants-collect collect-ettu ettu-collect-all pl-superliga-discover pl-superliga-schedule-collect pl-superliga-matches-collect pl-superliga-teams-collect pl-superliga-players-collect collect-pl-superliga pl-superliga-collect-all mltt-discover mltt-schedule-collect mltt-matches-collect collect-mltt mltt-collect-all jtta-discover jtta-timetables-collect jtta-matches-collect collect-jtta jtta-collect-all uk-discover uk-divisions-collect uk-matches-collect collect-uk uk-collect-all china-discover china-events-collect china-players-collect collect-china china-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run web-check rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-ettu dbt-pl-superliga dbt-mltt dbt-jtta dbt-uk dbt-china dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -335,6 +335,22 @@ collect-jtta: ## Run the JTTA All-Japan ingestion pipeline (discover -> timetabl
 
 jtta-collect-all: collect-jtta ## Alias for collect-jtta
 
+uk-discover: ## Discover British League Premier divisions into ingest_uk.division_targets
+	uv run tt-uk-discover $(ARGS_seasons)
+
+uk-divisions-collect: ## Collect pending British League Premier division fixtures into ingest_uk.division_matches_raw
+	uv run tt-uk-divisions-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+uk-matches-collect: ## Collect pending British League Premier match cards into ingest_uk.matches_raw
+	uv run tt-uk-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+collect-uk: ## Run the UK British League Premier ingestion pipeline (discover -> divisions -> matches)
+	uv run tt-uk-discover $(ARGS_seasons)
+	uv run tt-uk-divisions-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+	uv run tt-uk-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))
+
+uk-collect-all: collect-uk ## Alias for collect-uk
+
 china-discover: ## Register curated Chinese domestic event targets into ingest_china
 	uv run tt-china-discover $(ARGS_event_keys)
 
@@ -351,7 +367,7 @@ collect-china: ## Run the China domestic ingestion pipeline (discover -> events 
 
 china-collect-all: collect-china ## Alias for collect-china
 
-collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen + T.League + ETTU + PL Superliga + MLTT + JTTA + China); report failures at the end
+collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen + T.League + ETTU + PL Superliga + MLTT + JTTA + UK + China); report failures at the end
 	@failed=""; \
 	for source in $(COLLECT_SOURCES); do \
 		printf '\n================ %s ================\n' "$$source"; \
@@ -493,6 +509,11 @@ dbt-mltt: ## Seed, build and test MLTT models, shared player identity, and downs
 dbt-jtta: ## Seed, build and test JTTA All-Japan models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
 	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/jtta+"
+	$(sync_profile_keys_and_refresh)
+
+dbt-uk: ## Seed, build and test UK British League models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
+	uv run tt-corrections-guard
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/uk+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-china: ## Seed, build and test China domestic models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)

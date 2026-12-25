@@ -162,6 +162,14 @@ known_raw_ids as (
     union all
 
     select
+        'uk'::text as source_system,
+        player_id as raw_player_id,
+        gender
+    from {{ ref('stg_uk__players') }}
+
+    union all
+
+    select
         'china'::text as source_system,
         source_player_id as raw_player_id,
         gender
@@ -222,6 +230,14 @@ known_canonical_ids as (
         canonical_jtta_player_id as canonical_player_id,
         gender
     from {{ ref('int_jtta_players') }}
+
+    union all
+
+    select
+        'uk'::text as source_system,
+        canonical_uk_player_id as canonical_player_id,
+        gender
+    from {{ ref('int_uk_players') }}
 
     union all
 

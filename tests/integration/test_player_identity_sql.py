@@ -162,6 +162,12 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             gender text,
             country_code text
         );
+        create temp table pg_temp.int_uk_players (
+            canonical_uk_player_id text,
+            uk_player_sk bigint,
+            full_name text,
+            gender text
+        );
         create temp table pg_temp.int_china_players (
             canonical_china_player_id text,
             china_player_sk bigint,
@@ -221,6 +227,10 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             gender text
         );
         create temp table pg_temp.stg_jtta__players (
+            player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_uk__players (
             player_id text,
             gender text
         );
@@ -2913,7 +2923,7 @@ def test_china_identity_resolution_and_tier_a_b_scoring_sql(
         conn.execute(f"create temp table pg_temp.int_china_players as {players_sql}")
         identity = _rebuild_identity(conn)
 
-        assert identity[("china", "ttm:fan-zhendong")]["source_priority"] == 8
+        assert identity[("china", "ttm:fan-zhendong")]["source_priority"] == 9
         assert (
             identity[("china", "ttm:fan-zhendong")]["match_method"]
             == "exact_name_country_dob"

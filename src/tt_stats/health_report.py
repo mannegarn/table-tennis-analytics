@@ -58,6 +58,7 @@ INGEST_SOURCES: tuple[tuple[str, str], ...] = (
     ("PL Superliga", "ingest_pl_superliga"),
     ("MLTT", "ingest_mltt"),
     ("JTTA", "ingest_jtta"),
+    ("UK", "ingest_uk"),
     ("China", "ingest_china"),
 )
 
@@ -1475,6 +1476,7 @@ def render_health_report(
     )
     mltt_active = sum(1 for f in data.active_failures if f.source == "MLTT")
     jtta_active = sum(1 for f in data.active_failures if f.source == "JTTA")
+    uk_active = sum(1 for f in data.active_failures if f.source == "UK")
     china_active = sum(1 for f in data.active_failures if f.source == "China")
     total_live = len(data.live_matches)
     stuck_live = sum(1 for m in data.live_matches if m.in_pending_queue is False)
@@ -1526,13 +1528,13 @@ def render_health_report(
     glance_rows = [
         [
             "Active failed fetches "
-            "(WTT / TTBL / TTBL Damen / T.League / ETTU / PL Superliga / MLTT / "
-            "JTTA / China)",
+            "(WTT / TTBL / TTBL Damen / T.League / ETTU / PL Superliga / "
+            "MLTT / JTTA / UK / China)",
             (
                 f"{_fmt_int(total_active_failures)} "
                 f"({wtt_active} / {ttbl_active} / {damen_active} / "
                 f"{tleague_active} / {ettu_active} / {pl_superliga_active} / "
-                f"{mltt_active} / {jtta_active} / {china_active})"
+                f"{mltt_active} / {jtta_active} / {uk_active} / {china_active})"
             ),
             "ok" if total_active_failures == 0 else "needs retry or check",
         ],
@@ -1640,6 +1642,7 @@ def render_health_report(
     pl_superliga_hist = data.historical_failure_counts.get("PL Superliga", 0)
     mltt_hist = data.historical_failure_counts.get("MLTT", 0)
     jtta_hist = data.historical_failure_counts.get("JTTA", 0)
+    uk_hist = data.historical_failure_counts.get("UK", 0)
     china_hist = data.historical_failure_counts.get("China", 0)
     failure_lines = ["## Active Failed Fetches", ""]
     if not data.active_failures:
@@ -1701,7 +1704,7 @@ def render_health_report(
         f"TTBL Damen {_fmt_int(damen_hist)}, T.League {_fmt_int(tleague_hist)}, "
         f"ETTU {_fmt_int(ettu_hist)}, PL Superliga {_fmt_int(pl_superliga_hist)}, "
         f"MLTT {_fmt_int(mltt_hist)}, JTTA {_fmt_int(jtta_hist)}, "
-        f"China {_fmt_int(china_hist)}."
+        f"UK {_fmt_int(uk_hist)}, China {_fmt_int(china_hist)}."
     )
     sections.append("\n".join(failure_lines))
 

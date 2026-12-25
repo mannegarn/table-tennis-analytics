@@ -131,6 +131,7 @@ _SOURCE_LABELS: dict[str, str] = {
     "pl_superliga": "PL Superliga",
     "mltt": "MLTT",
     "jtta": "JTTA",
+    "uk": "UK",
     "china": "China",
 }
 
@@ -1168,6 +1169,7 @@ def fetch_build_freshness(
         "pl_superliga",
         "mltt",
         "jtta",
+        "uk",
         "china",
     )
     source_states: list[SourceFreshness] = []
@@ -3651,6 +3653,7 @@ def search_warehouse(
         "pl_superliga",
         "mltt",
         "jtta",
+        "uk",
         "china",
     )
     selected_source = source if source in available_sources else "all"

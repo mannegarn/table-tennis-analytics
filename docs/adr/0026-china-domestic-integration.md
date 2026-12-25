@@ -34,7 +34,7 @@ Wave 1 events span two data tiers:
    - Wire CTTSL team ties (`stg_china__ties`) into `intermediate.int_team_match_results` (supporting both 2021 to 2025 best-of-5 ties and 2026 first-to-8-games ties) while standalone National Games and All-China singles stay `is_team_rubber = false`.
 3. **Player identity safety (`exact_name_country_dob` + manual Chinese triage):**
    - Key raw players by upstream namespace (`ttm:<slug>`, `ttm_name:<event_key>:<M|F>:<slug>`, `zhw:<event_key>:<M|F>:<simplified_name>`), with zero automatic merging by name alone or name + country.
-   - Append `'china'` at anchor priority `8` in `dbt/macros/player_identity.sql` (`wtt -> ttbl -> ttbl_damen -> tleague -> ettu -> pl_superliga -> mltt -> jtta -> china`).
+   - Append `'china'` at anchor priority `9` in `dbt/macros/player_identity.sql` (`wtt -> ttbl -> ttbl_damen -> tleague -> ettu -> pl_superliga -> mltt -> jtta -> uk -> china`).
    - Pass `source_match_name = p.name_en` (`NULL` for Chinese-only `zh.wikipedia.org` players) and IOC `country_code` directly into `intermediate.int_player_identity`, allowing `tabletennis.media` profiles with exact DOB + IOC country to match WTT automatically via `exact_name_country_dob`, while Chinese-only and unlinked rows stay `source_only` until triaged in `make review-ui` (aided by `extra_exact_name_column: name_zh` in `warn_int_china_players_possible_duplicates`).
    - Keep `head_shot = NULL` on `china__dim_players` (never hotlink third-party images) and coalesce `height_cm` into unified `marts.dim_players`.
 

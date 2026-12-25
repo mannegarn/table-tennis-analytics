@@ -40,9 +40,9 @@ st.caption(
     "(Men's and Women's), ETTU (European Championships, Europe Top 16, "
     "Champions League, and Europe Cup), Polish LOTTO Superliga (Men's) "
     "& Ekstraklasa (Women's), Major League Table Tennis (MLTT, USA), "
-    "All-Japan Table Tennis Championships (JTTA), and Chinese domestic "
-    "(National Games of China, All-China Championships, and Chinese Super "
-    "League) competitions. "
+    "All-Japan Table Tennis Championships (JTTA), British Clubs League "
+    "Premier Division (UK), and Chinese domestic (National Games of China, "
+    "All-China Championships, and Chinese Super League) competitions. "
     "Doubles, youth, and para events are not included yet, and additional "
     "domestic leagues are planned."
 )

@@ -437,7 +437,7 @@ def _render_page() -> None:
             "WTT + German domestic (TTBL, DTTB-Pokal Herren, 1. Bundesliga "
             "Damen & DTTB-Pokal Damen) + Japan T.League + ETTU + Polish LOTTO "
             "Superliga & Ekstraklasa + MLTT + All-Japan Championships + "
-            "Chinese domestic competitions pool, and do "
+            "British League Premier + Chinese domestic competitions pool, and do "
             "not adjust separately for Best-of-5 vs. Best-of-7 length."
         )
 

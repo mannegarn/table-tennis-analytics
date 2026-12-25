@@ -168,6 +168,23 @@ from {{ ref('stg_mltt__ties') }}
 
 union all
 
+-- British Clubs League Premier Division (Women's 6-rubber ties can end 3-3 draw).
+select
+    'uk'::text as source_system,
+    source_event_id::text as source_event_id,
+    tie_id::text as parent_document_code,
+    null::text as team_1_code,
+    null::text as team_2_code,
+    case winner_side
+        when 'Home' then '1'
+        when 'Away' then '2'
+        when 'Draw' then 'draw'
+    end as winner_side
+from {{ ref('stg_uk__ties') }}
+where tie_state = 'Finished'
+
+union all
+
 -- Official CTTSL team score (best-of-5 rubbers in 2021-2025; first to 8 games in 2026).
 select
     'china'::text as source_system,

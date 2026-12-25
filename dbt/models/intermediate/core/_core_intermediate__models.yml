@@ -8,7 +8,7 @@ models:
       to one unified player_sk across WTT and all national leagues. WTT-matched
       players use ittf|<id>; non-WTT players appearing in multiple leagues share
       their highest-priority anchor league's source_player_sk using fixed order
-      ttbl -> ttbl_damen -> tleague -> ettu -> pl_superliga -> mltt -> jtta -> china.
+      ttbl -> ttbl_damen -> tleague -> ettu -> pl_superliga -> mltt -> jtta -> uk -> china.
     data_tests:
       - unique_combination_of_columns:
           name: assert_int_player_identity_unique_pk
@@ -51,14 +51,14 @@ models:
               - anchor_source_player_id
     columns:
       - name: source_system
-        description: Domestic league source identifier (ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, or china).
+        description: Domestic league source identifier (ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, uk, or china).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "china"]
+                values: ["ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china"]
       - name: source_priority
-        description: Fixed anchor precedence rank (1 = ttbl, 2 = ttbl_damen, 3 = tleague, 4 = ettu, 5 = pl_superliga, 6 = mltt, 7 = jtta, 8 = china).
+        description: Fixed anchor precedence rank (1 = ttbl, 2 = ttbl_damen, 3 = tleague, 4 = ettu, 5 = pl_superliga, 6 = mltt, 7 = jtta, 8 = uk, 9 = china).
         data_tests:
           - not_null
           - accepted_values:
@@ -100,7 +100,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ["ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "china"]
+                values: ["ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china"]
       - name: anchor_source_player_id
         description: Canonical player ID of the cluster's anchor row in anchor_source_system (self when unlinked).
         data_tests:

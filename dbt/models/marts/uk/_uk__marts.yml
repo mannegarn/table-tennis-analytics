@@ -1,0 +1,243 @@
+version: 2
+
+models:
+  - name: uk__dim_events
+    description: >
+      British Clubs League Premier Division season events dimension (1
+      multi-gender event per season: 'British League Premier <season>').
+    columns:
+      - name: event_sk
+        description: Deterministic 60-bit surrogate key hashed from ('uk', source_event_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: source_system
+        description: Constant source identifier ('uk').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["uk"]
+      - name: source_event_id
+        description: Natural season event identifier ('premier-' || season).
+        data_tests:
+          - unique
+          - not_null
+      - name: event_name
+        description: Season display name (e.g. British League Premier 2025-2026).
+        data_tests:
+          - not_null
+      - name: event_type
+        description: Competition category ('National League').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["National League"]
+      - name: event_tier_name
+        description: Competition tier name ('British League Premier').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["British League Premier"]
+      - name: country
+        description: Host country ('United Kingdom').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["United Kingdom"]
+      - name: continent_code
+        description: Host continent slug ('europe').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["europe"]
+
+  - name: uk__dim_players
+    description: >
+      British Clubs League Premier Division players dimension (1 row per
+      compiled canonical UK player), keyed on unified player_sk from
+      intermediate.int_player_identity.
+    columns:
+      - name: player_sk
+        description: Unified deterministic 60-bit player surrogate key (primary key).
+        data_tests:
+          - unique
+          - not_null
+      - name: source_player_sk
+        description: Permanent deterministic UK surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: canonical_uk_player_id
+        description: Canonical intra-UK player GUID.
+        data_tests:
+          - unique
+          - not_null
+      - name: ittf_id
+        description: Reconciled ITTF/WTT player ID (NULL for non-WTT players).
+        data_tests:
+          - unique:
+              config:
+                where: "ittf_id is not null"
+          - relationships:
+              arguments:
+                to: ref('int_wtt_player_catalog')
+                field: ittf_id
+      - name: player_name
+        description: Canonical display name.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+
+  - name: uk__dim_matches
+    description: >
+      Master UK British League Premier match dimension covering all unpacked
+      rubbers (singles and doubles, including cross-gender rubbers and team
+      forfeits). Unified marts.dim_matches filters out is_cross_gender.
+    columns:
+      - name: match_sk
+        description: Deterministic 60-bit surrogate key hashed from ('uk', source_event_id, rubber_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: event_sk
+        description: Foreign key to marts_uk.dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('uk__dim_events')
+                field: event_sk
+      - name: source_system
+        description: Constant source identifier ('uk').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["uk"]
+      - name: document_code
+        description: Natural rubber identifier (<tie_id>:<rubber_number>).
+        data_tests:
+          - unique
+          - not_null
+      - name: discipline
+        description: Rubber discipline ('singles' or 'doubles').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles"]
+
+  - name: uk__fct_senior_singles_matches
+    description: >
+      Clean UK British League Premier senior singles match fact table (1 row
+      per Finished 2-player same-gender singles rubber).
+    data_tests:
+      - senior_singles_matches_scope:
+          name: assert_uk_fct_senior_singles_matches_scope
+          description: >
+            Assert marts_uk.fct_senior_singles_matches contains only OFFICIAL
+            same-gender senior able-bodied singles rubbers with source_system = 'uk'.
+          arguments:
+            dim_matches_model: uk__dim_matches
+            expected_source_system: uk
+            extra_where: "dm.is_cross_gender is distinct from false or dm.gender_category is null or dm.gender_category not in ('men', 'women')"
+      - senior_singles_matches_result_consistency:
+          name: assert_uk_fct_senior_singles_matches_result_consistency
+          description: >
+            Verify winner, loser, defaulting player, and default score
+            invariants on uk__fct_senior_singles_matches.
+      - senior_singles_matches_gender_consistency:
+          name: assert_uk_fct_senior_singles_matches_gender_consistency
+          description: >
+            Assert every UK senior singles match gender_category matches both
+            players' profile gender.
+          arguments:
+            dim_players_model: uk__dim_players
+    columns:
+      - name: match_sk
+        description: Foreign key to marts_uk.dim_matches.match_sk (primary key).
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('uk__dim_matches')
+                field: match_sk
+      - name: event_sk
+        description: Foreign key to marts_uk.dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('uk__dim_events')
+                field: event_sk
+      - name: p1_player_sk
+        description: Unified player_sk for side 1 (home) player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('uk__dim_players')
+                field: player_sk
+      - name: p2_player_sk
+        description: Unified player_sk for side 2 (away) player.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('uk__dim_players')
+                field: player_sk
+      - name: gender_category
+        description: Competition gender category ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+
+  - name: uk__fct_senior_singles_games
+    description: Clean UK British League Premier senior singles per-game fact table.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_uk_fct_senior_singles_games_unique_pk
+          description: Ensure strictly 1 row per (match_sk, game_number) in uk__fct_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - match_sk
+              - game_number
+    columns:
+      - name: match_sk
+        description: Foreign key to marts_uk.fct_senior_singles_matches.match_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('uk__fct_senior_singles_matches')
+                field: match_sk
+      - name: game_number
+        description: 1-based game number within the rubber (1..5).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+      - name: p1_points
+        description: Home player points at game end.
+        data_tests:
+          - not_null
+      - name: p2_points
+        description: Away player points at game end.
+        data_tests:
+          - not_null

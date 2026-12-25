@@ -29,6 +29,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_pl_superliga",
     "ingest_mltt",
     "ingest_jtta",
+    "ingest_uk",
     "ingest_china",
     "corrections",
     "staging_corrections",
@@ -41,6 +42,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "staging_pl_superliga",
     "staging_mltt",
     "staging_jtta",
+    "staging_uk",
     "staging_china",
     "intermediate_wtt",
     "intermediate_ttbl",
@@ -50,6 +52,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "intermediate_pl_superliga",
     "intermediate_mltt",
     "intermediate_jtta",
+    "intermediate_uk",
     "intermediate_china",
     "intermediate",
     "marts_wtt",
@@ -61,6 +64,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "marts_pl_superliga",
     "marts_mltt",
     "marts_jtta",
+    "marts_uk",
     "marts_china",
     "marts",
     "analytics",
@@ -739,6 +743,49 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    uk_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (SELECT COUNT(DISTINCT season) FROM ingest_uk.division_targets)
+                AS seasons_discovered,
+            (SELECT MIN(season) FROM ingest_uk.division_targets) AS min_season,
+            (SELECT MAX(season) FROM ingest_uk.division_targets) AS max_season,
+            (SELECT COUNT(*) FROM ingest_uk.division_targets)
+                AS divisions_discovered,
+            (SELECT COUNT(*) FROM ingest_uk.division_matches_raw)
+                AS divisions_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_uk.division_matches_raw
+            ) AS scheduled_ties,
+            (SELECT COUNT(*) FROM ingest_uk.divisions_pending)
+                AS divisions_pending,
+            (SELECT COUNT(*) FROM ingest_uk.matches_raw) AS matches_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_uk.matches_raw
+            ) AS raw_rubber_records,
+            (SELECT COUNT(*) FROM ingest_uk.matches_pending) AS matches_pending
+        ;
+        """,
+    )
+
+    uk_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_uk.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
     china_stats = _fetch_one(
         conn,
         """
@@ -831,6 +878,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'jtta'
                 ) AS jtta_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'uk'
+                ) AS uk_singles_matches,
                 (
                     SELECT COUNT(*)
                     FROM marts.fct_senior_singles_matches
@@ -1464,6 +1516,52 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    # British Clubs League Premier (UK) Ingestion Coverage
+    uk_seasons_discovered = int(uk_stats.get("seasons_discovered", 0))
+    uk_divisions_discovered = int(uk_stats.get("divisions_discovered", 0))
+    uk_divisions_fetched = int(uk_stats.get("divisions_fetched", 0))
+    uk_scheduled_ties = int(uk_stats.get("scheduled_ties", 0))
+    uk_matches_fetched = int(uk_stats.get("matches_fetched", 0))
+    uk_raw_rubbers = int(uk_stats.get("raw_rubber_records", 0))
+    uk_min_season = uk_stats.get("min_season")
+    uk_max_season = uk_stats.get("max_season")
+    uk_season_span = (
+        f"{uk_min_season} to {uk_max_season}"
+        if uk_min_season and uk_max_season
+        else "none"
+    )
+    uk_rows = [
+        [
+            "In-scope seasons discovered",
+            _fmt_int(uk_seasons_discovered),
+            f"seasons: {uk_season_span}",
+        ],
+        [
+            "Premier divisions fetched",
+            f"{_fmt_int(uk_divisions_fetched)} / {_fmt_int(uk_divisions_discovered)}",
+            f"{_fmt_int(uk_scheduled_ties)} ties, "
+            f"{_fmt_int(uk_stats.get('divisions_pending'))} pending",
+        ],
+        [
+            "Finished match cards fetched",
+            _fmt_int(uk_matches_fetched),
+            f"{_fmt_int(uk_raw_rubbers)} raw rubbers, "
+            f"{_fmt_int(uk_stats.get('matches_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## British Clubs League Premier Ingestion Coverage (`ingest_uk`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    uk_rows,
+                ),
+            ]
+        )
+    )
+
     china_events_discovered = china_stats.get("events_discovered") or 0
     china_min_season = china_stats.get("min_season")
     china_max_season = china_stats.get("max_season")
@@ -1620,6 +1718,21 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if uk_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## British Clubs League Premier Ingestion Run History "
+                    "(`ingest_uk.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(uk_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if china_ingest_runs:
         sections.append(
             "\n".join(
@@ -1662,6 +1775,8 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"{_fmt_int(marts_summary.get('mltt_singles_matches'))}, "
                     f"JTTA: "
                     f"{_fmt_int(marts_summary.get('jtta_singles_matches'))}, "
+                    f"UK: "
+                    f"{_fmt_int(marts_summary.get('uk_singles_matches'))}, "
                     f"China: "
                     f"{_fmt_int(marts_summary.get('china_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "

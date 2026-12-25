@@ -980,7 +980,8 @@ def render_sidebar_footer(snapshot_timestamp: str | None) -> None:
         st.caption(
             "Disclaimer: Independent, non-commercial analytics project using "
             "publicly available WTT, ITTF, TTBL, DTTB, T.League, ETTU, PZTS, "
-            "MLTT, JTTA, and Chinese domestic (CTTSL, National Games, "
-            "All-China Championships) match records. Not affiliated with or "
-            "endorsed by any of these organizations."
+            "MLTT, JTTA, Table Tennis England (British Clubs League), and "
+            "Chinese domestic (CTTSL, National Games, All-China Championships) "
+            "match records. Not affiliated with or endorsed by any of these "
+            "organizations."
         )

@@ -78,6 +78,15 @@ const LEAGUES: League[] = [
     place: [38, -97],
   },
   {
+    sources: ["uk"],
+    name: "UK competitions",
+    about: "British League Premier",
+    flag: "gb",
+    seasons: ["British League Premier"],
+    gendersApart: false,
+    place: [54, -2],
+  },
+  {
     sources: ["china"],
     name: "Chinese competitions",
     about: "Chinese Super League, National Games and All-China Championships",

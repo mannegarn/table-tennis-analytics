@@ -138,4 +138,20 @@ select
     winner_side,
     is_valid_game_score,
     is_rating_eligible
+from {{ ref('uk__fct_senior_singles_games') }}
+
+union all
+
+select
+    match_sk,
+    game_number,
+    p1_points,
+    p2_points,
+    starting_points,
+    p1_points_played,
+    p2_points_played,
+    point_margin,
+    winner_side,
+    is_valid_game_score,
+    is_rating_eligible
 from {{ ref('china__fct_senior_singles_games') }}
