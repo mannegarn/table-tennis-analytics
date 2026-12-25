@@ -15,7 +15,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ["zh_wikipedia", "tabletennis_media", "ctta_scorecard", "chinese_archive"]
+                values: ["zh_wikipedia", "tabletennis_media", "takkyu_topic", "xaviru", "ctta_scorecard", "chinese_archive"]
       - name: competition_type
         description: Chinese domestic competition family.
         data_tests:
@@ -164,7 +164,7 @@ models:
       tabletennis.media bio profiles (DOB, height, IOC country, hand/grip, Chinese name).
     columns:
       - name: source_player_id
-        description: Stable China source player identifier (ttm:<slug>, ttm_name:<event_key>:<M|F>:<slug>, or zhw:<event_key>:<M|F>:<name>).
+        description: Stable China source player identifier (ttm:<slug>, ttm_name:<event_key>:<M|F>:<slug>, zhw:<event_key>:<M|F>:<name>, tkt:<event_key>:<M|F>:<name>, or xvr:<event_key>:<M|F>:<name>).
         data_tests:
           - not_null
           - unique

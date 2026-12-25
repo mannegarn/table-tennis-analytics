@@ -148,6 +148,7 @@ def test_migrations_create_the_raw_table(
         "040_ingest_uk",
         "041_ingest_china",
         "042_ingest_sweden",
+        "043_ingest_china_jp_sources",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_china",

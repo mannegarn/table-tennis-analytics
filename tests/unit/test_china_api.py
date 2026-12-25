@@ -11,11 +11,16 @@ import pytest
 from tt_stats.core.clients.china_api import ChinaClient
 from tt_stats.core.clients.china_routes import (
     DEFAULT_CHINA_USER_AGENT,
+    TAKKYU_TOPIC_BASE_URL,
     TTMEDIA_BASE_URL,
+    XAVIRU_BASE_URL,
     ZHWIKI_API_URL,
+    get_china_takkyu_topic_cttsl_route,
     get_china_ttmedia_event_route,
     get_china_ttmedia_player_route,
+    get_china_xaviru_event_route,
     get_china_zhwiki_parse_route,
+    parse_china_slug_list,
 )
 from tt_stats.core.clients.http import ApiRequestError
 from tt_stats.core.config import Settings
@@ -118,5 +123,65 @@ def test_china_client_blocks_disallowed_redirect_host_and_wp_admin() -> None:
         ) as client:
             with pytest.raises(ApiRequestError, match="wp-admin"):
                 await client.fetch_ttmedia_event("2025-chinese-super-league")
+
+    asyncio.run(_run())
+
+
+def test_jp_routes_slug_lists_and_cms_wp_admin_guard() -> None:
+    tkt = get_china_takkyu_topic_cttsl_route("2023-first-stage-w-result")
+    expected_tkt = (
+        f"{TAKKYU_TOPIC_BASE_URL}"
+        "/tournament/china-super-league/2023-first-stage-w-result/"
+    )
+    assert tkt["url"] == expected_tkt
+    xvr = get_china_xaviru_event_route("superleague2025-result")
+    assert xvr["url"] == f"{XAVIRU_BASE_URL}/superleague2025-result/"
+
+    assert parse_china_slug_list("a-1|b-2", name="slug") == ("a-1", "b-2")
+    for bad in ("", "a-1|a-1", "a-1|", "Bad-Slug"):
+        with pytest.raises(ValueError, match=r"Invalid|Duplicate"):
+            parse_china_slug_list(bad, name="slug")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "takkyu-topic.com":
+            if "bad-redirect" in request.url.path:
+                return httpx.Response(
+                    302,
+                    headers={"location": "https://takkyu-topic.com/cms/wp-admin/"},
+                )
+            return httpx.Response(200, text="<html>tkt-ok</html>")
+        if request.url.host == "www.xaviru.com":
+            if "evil-redirect" in request.url.path:
+                return httpx.Response(
+                    302, headers={"location": "https://evil.example.com/x"}
+                )
+            if "port-redirect" in request.url.path:
+                return httpx.Response(
+                    302, headers={"location": "https://www.xaviru.com:8443/x"}
+                )
+            return httpx.Response(200, text="<html>xvr-ok</html>")
+        return httpx.Response(404)
+
+    async def _run() -> None:
+        async with ChinaClient(
+            settings=_test_settings(),
+            transport=httpx.MockTransport(handler),
+        ) as client:
+            r1 = await client.fetch_takkyu_topic_cttsl("2023-first-stage-w-result")
+            assert r1.status_code == 200
+            assert "tkt-ok" in r1.data
+
+            r2 = await client.fetch_xaviru_event("superleague2025-result")
+            assert r2.status_code == 200
+            assert "xvr-ok" in r2.data
+
+            with pytest.raises(ApiRequestError, match="wp-admin"):
+                await client.fetch_takkyu_topic_cttsl("bad-redirect")
+
+            with pytest.raises(ApiRequestError, match="disallowed China upstream URL"):
+                await client.fetch_xaviru_event("evil-redirect")
+
+            with pytest.raises(ApiRequestError, match="non-standard port"):
+                await client.fetch_xaviru_event("port-redirect")
 
     asyncio.run(_run())

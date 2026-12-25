@@ -1,9 +1,11 @@
 """Route builders for Chinese domestic table tennis upstreams.
 
-Wave 1 uses two open upstream websites behind one ``china`` ingestion slice:
+Supports open upstream websites behind one ``china`` ingestion slice:
 - ``zh.wikipedia.org`` MediaWiki Parse API (15th National Games Adult Singles)
 - ``tabletennis.media`` WordPress HTML pages (Men's CTTSL 2021-2026,
   2026 All-China Men's Singles, and linked player profiles)
+- ``takkyu-topic.com`` WordPress HTML pages (Women's CTTSL 2023-2024, Tier A)
+- ``xaviru.com`` WordPress HTML pages (Women's CTTSL 2025-2026, Tier B)
 """
 
 from __future__ import annotations
@@ -13,10 +15,12 @@ from typing import Any
 
 ZHWIKI_API_URL = "https://zh.wikipedia.org/w/api.php"
 TTMEDIA_BASE_URL = "https://tabletennis.media"
+TAKKYU_TOPIC_BASE_URL = "https://takkyu-topic.com"
+XAVIRU_BASE_URL = "https://www.xaviru.com"
 
 # MediaWiki API requires a descriptive User-Agent (generic browser UAs can be
-# throttled or rejected). This UA is accepted cleanly by both zh.wikipedia.org
-# and tabletennis.media.
+# throttled or rejected). This UA is accepted cleanly by zh.wikipedia.org,
+# tabletennis.media, takkyu-topic.com, and xaviru.com.
 DEFAULT_CHINA_USER_AGENT = (
     "PingPongStats/1.0 (non-commercial table tennis research; python httpx)"
 )
@@ -46,7 +50,7 @@ def validate_user_agent(user_agent: str) -> str:
 
 
 def validate_ttmedia_slug(value: str, *, name: str) -> str:
-    """Validate a lowercase ASCII URL slug for ``tabletennis.media``."""
+    """Validate a lowercase ASCII URL slug for China HTML archive pages."""
     if (
         not isinstance(value, str)
         or not value
@@ -127,5 +131,46 @@ def get_china_ttmedia_player_route(
     return {
         "method": "GET",
         "url": f"{TTMEDIA_BASE_URL}/players/{slug}/",
+        "headers": _build_ttmedia_headers(user_agent),
+    }
+
+
+def parse_china_slug_list(source_identifier: str, *, name: str) -> tuple[str, ...]:
+    """Split and validate a ``|``-separated list of lowercase ASCII URL slugs."""
+    if not isinstance(source_identifier, str) or not source_identifier.strip():
+        raise ValueError(f"Invalid {name}: {source_identifier!r}")
+    parts = [part.strip() for part in source_identifier.split("|")]
+    slugs = tuple(validate_ttmedia_slug(part, name=name) for part in parts)
+    if not slugs or len(set(slugs)) != len(slugs):
+        raise ValueError(
+            f"Duplicate or empty slug list in {name}: {source_identifier!r}"
+        )
+    return slugs
+
+
+def get_china_takkyu_topic_cttsl_route(
+    page_slug: str,
+    *,
+    user_agent: str = DEFAULT_CHINA_USER_AGENT,
+) -> dict[str, Any]:
+    """Build the GET request for one ``takkyu-topic.com`` CTTSL results page."""
+    slug = validate_ttmedia_slug(page_slug, name="takkyu_topic_slug")
+    return {
+        "method": "GET",
+        "url": f"{TAKKYU_TOPIC_BASE_URL}/tournament/china-super-league/{slug}/",
+        "headers": _build_ttmedia_headers(user_agent),
+    }
+
+
+def get_china_xaviru_event_route(
+    page_slug: str,
+    *,
+    user_agent: str = DEFAULT_CHINA_USER_AGENT,
+) -> dict[str, Any]:
+    """Build the GET request for one ``xaviru.com`` CTTSL results page."""
+    slug = validate_ttmedia_slug(page_slug, name="xaviru_slug")
+    return {
+        "method": "GET",
+        "url": f"{XAVIRU_BASE_URL}/{slug}/",
         "headers": _build_ttmedia_headers(user_agent),
     }
