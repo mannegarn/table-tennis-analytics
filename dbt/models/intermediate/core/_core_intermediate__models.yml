@@ -63,7 +63,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: [1, 2, 3, 4, 5, 6, 7, 8]
+                values: [1, 2, 3, 4, 5, 6, 7, 8, 9]
                 quote: false
       - name: canonical_source_player_id
         description: Canonical intra-league player identifier from int_<league>_players.
