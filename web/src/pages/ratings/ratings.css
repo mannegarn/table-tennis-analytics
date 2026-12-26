@@ -543,10 +543,6 @@
   font-weight: 600;
 }
 
-.scroll-sentinel {
-  height: 1px;
-}
-
 /* ---------- Details off (class set in controls.ts): smaller rows ---------- */
 
 /* Photo and row height ease between the two sizes when the switch flips. */

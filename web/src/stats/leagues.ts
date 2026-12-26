@@ -131,6 +131,15 @@ const LEAGUES: League[] = [
     gendersApart: false,
     place: [56, 38],
   },
+  {
+    sources: ["korea"],
+    name: "Korean competitions",
+    about: "KSOC national tournaments and KTTP Pro Table Tennis League",
+    flag: "kr",
+    seasons: [],
+    gendersApart: false,
+    place: [38, 127],
+  },
 ];
 
 export function leagueOf(source: string): League {

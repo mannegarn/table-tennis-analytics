@@ -179,6 +179,12 @@ def _is_standard_11pt_set(p1: int, p2: int) -> bool:
     return hi >= 11 and diff >= 2 and (hi == 11 or diff == 2)
 
 
+def _is_valid_first_to_6_deuce_set(p1: int, p2: int) -> bool:
+    hi = max(p1, p2)
+    lo = min(p1, p2)
+    return lo >= 0 and hi >= 6 and (hi - lo) >= 2 and (hi == 6 or (hi - lo) == 2)
+
+
 def _is_valid_sudden_death_set(
     p1: int,
     p2: int,
@@ -232,6 +238,13 @@ def _validate_league_set_score(
         ):
             return (
                 f"Set score {tok!r} violates 6-point sudden-death decider "
+                f"rules required by {cfg.league}."
+            )
+        return None
+    if is_decider and rubber_decider_rule == "first_to_6_deuce":
+        if not _is_valid_first_to_6_deuce_set(a, b):
+            return (
+                f"Set score {tok!r} violates 6-point win-by-2 decider "
                 f"rules required by {cfg.league}."
             )
         return None

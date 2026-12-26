@@ -96,6 +96,13 @@ tt-russia-fntr-schedules-collect = "tt_stats.russia.fntr_schedules:main"
 tt-russia-fntr-game-pages-collect = "tt_stats.russia.fntr_game_pages:main"
 tt-russia-fntr-meetings-collect = "tt_stats.russia.fntr_meetings:main"
 tt-russia-fntr-players-collect = "tt_stats.russia.fntr_players:main"
+tt-korea-discover = "tt_stats.korea.discover:main"
+tt-korea-ksoc-divisions-collect = "tt_stats.korea.ksoc_divisions:main"
+tt-korea-ksoc-schedules-collect = "tt_stats.korea.ksoc_schedules:main"
+tt-korea-ksoc-matches-collect = "tt_stats.korea.ksoc_matches:main"
+tt-korea-ksoc-rosters-collect = "tt_stats.korea.ksoc_rosters:main"
+tt-korea-kttp-results-collect = "tt_stats.korea.kttp_results:main"
+tt-korea-kttp-players-collect = "tt_stats.korea.kttp_players:main"
 
 [dependency-groups]
 pipeline = [

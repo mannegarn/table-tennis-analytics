@@ -1,7 +1,7 @@
-"""Read-only API smoke test for all 15 PingPongStats upstream sources.
+"""Read-only API smoke test for all 16 PingPongStats upstream sources.
 
 Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
-``.env`` file. Makes 3 polite read-only requests per source (45 total):
+``.env`` file. Makes 3 polite read-only checks per source (48 total):
 
 * WTT: calendar (current year), match entries, and TTU Connect player details.
 * TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
@@ -34,6 +34,10 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
 * Russia (PLNT Premier & Super League and FNTR Senior National Events):
   ``plnt.ttfr.ru`` ``/api/v2/calendar/filters``, ``/api/results/get``, and
   ``ttfr.ru`` ``/api/fntr/player/{id}``.
+* Korea (KSOC National Events and KTTP Pro Table Tennis League):
+  ``result.sports.or.kr`` ``/TT/INF201.do``, ``/TT/INF302.do`` (with session
+  cookies), and ``www.kttp.kr`` ``/bbs/get_competition.php`` plus athlete
+  profile DOB-presence check.
 
 Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
 and exits non-zero if any check fails.
@@ -44,6 +48,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import socket
 import sys
 import time
@@ -67,7 +72,7 @@ from tt_stats.core.clients.ettu_api import (
     classify_ettu_competition,
 )
 from tt_stats.core.clients.ettu_routes import ETTU_EVENTS_URL
-from tt_stats.core.clients.http import ApiError, ApiResponse
+from tt_stats.core.clients.http import ApiError, ApiRequestError, ApiResponse
 from tt_stats.core.clients.jtta_api import JttaClient
 from tt_stats.core.clients.jtta_routes import JTTA_ARCHIVE_INDEX_URL
 from tt_stats.core.clients.mltt_api import MlttClient, parse_mltt_season_number
@@ -158,6 +163,16 @@ _UTT_HOST = urlparse(UTT_SEASONS_URL).hostname or "ultimatetabletennis.in"
 _UKRAINE_HOST = urlparse(UKRAINE_BASE_URL).hostname or "www.ua-tabletennis.com"
 _RUSSIA_PLNT_HOST = urlparse(PLNT_BASE_URL).hostname or "plnt.ttfr.ru"
 _RUSSIA_FNTR_HOST = urlparse(FNTR_BASE_URL).hostname or "ttfr.ru"
+_KOREA_KSOC_BASE_URL = "https://result.sports.or.kr/TT"
+_KOREA_KTTP_BASE_URL = "https://www.kttp.kr/bbs"
+_KOREA_KSOC_HOST = urlparse(_KOREA_KSOC_BASE_URL).hostname or "result.sports.or.kr"
+_KOREA_KTTP_HOST = urlparse(_KOREA_KTTP_BASE_URL).hostname or "www.kttp.kr"
+_KOREA_SMOKE_USER_AGENT = (
+    "PingPongStats/1.0 (+https://github.com/mdannegarn/table-tennis-analytics)"
+)
+_KSOC_TO_CD_RE = re.compile(r"""fn[A-Za-z0-9_]*\([^)]*?['"](20\d{7})['"]""")
+_KSOC_ATHLETE_ID_RE = re.compile(r"""fnViewHistory\(\s*['"](\d{8,16})['"]\s*\)""")
+_KTTP_DOB_ROW_RE = re.compile(r"생년월일.*?\b\d{4}[-.]\d{2}[-.]\d{2}\b", re.DOTALL)
 
 # Verified fallback IDs used only if dynamic extraction from an earlier step
 # fails or yields no usable ID.
@@ -218,6 +233,11 @@ FALLBACK_RUSSIA_PLNT_SEASON_ID = 34  # 2025-2026 PLNT season
 FALLBACK_RUSSIA_PLNT_LEAGUE_ID = 1  # PLNT Premier League
 FALLBACK_RUSSIA_PLNT_SEX_ID = 1  # Men
 FALLBACK_RUSSIA_FNTR_PLAYER_ID = 9  # Global FNTR player profile
+
+FALLBACK_KOREA_KSOC_TO_CD = "202514178"  # 79th Korean National Championships
+FALLBACK_KOREA_KTTP_YEAR = 2026
+FALLBACK_KOREA_KTTP_TEAM_ID = 163  # SeAH (Men)
+FALLBACK_KOREA_KTTP_PLAYER_WR_ID = 643  # Verified KTTP athlete profile
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -2294,12 +2314,290 @@ def _validate_russia_fntr_player(resp: ApiResponse, *, player_id: int) -> str:
     )
 
 
+def _extract_korea_ksoc_to_cd(html: Any) -> str | None:
+    """Extract the first in-scope (>=2021) KSOC tournament ``toCd`` from INF201 HTML."""
+    if not isinstance(html, str) or not html:
+        return None
+    for candidate in _KSOC_TO_CD_RE.findall(html):
+        if int(candidate[:4]) >= 2021:
+            return candidate
+    return None
+
+
+async def _guard_korea_request(
+    request: httpx.Request,
+    *,
+    allowed_host: str,
+) -> None:
+    if (
+        request.url.scheme != "https"
+        or request.url.host != allowed_host
+        or request.url.port not in (None, 443)
+    ):
+        raise ApiRequestError(
+            f"Blocked unexpected Korea smoke request URL: {request.url.host}"
+        )
+
+
+async def _korea_http_get_text(
+    client: httpx.AsyncClient,
+    url: str,
+    *,
+    params: dict[str, str | int] | None = None,
+    headers: dict[str, str] | None = None,
+) -> ApiResponse:
+    response = await client.get(url, params=params, headers=headers)
+    if response.status_code != 200:
+        raise ApiRequestError(
+            f"HTTP {response.status_code} for {url}",
+            status_code=response.status_code,
+        )
+    return ApiResponse(
+        status_code=response.status_code,
+        content=response.content,
+        data=response.text,
+    )
+
+
+async def _korea_http_post_form_text(
+    client: httpx.AsyncClient,
+    url: str,
+    *,
+    data: dict[str, str],
+    headers: dict[str, str] | None = None,
+) -> ApiResponse:
+    response = await client.post(url, data=data, headers=headers)
+    if response.status_code != 200:
+        raise ApiRequestError(
+            f"HTTP {response.status_code} for {url}",
+            status_code=response.status_code,
+        )
+    return ApiResponse(
+        status_code=response.status_code,
+        content=response.content,
+        data=response.text,
+    )
+
+
+async def _fetch_korea_kttp_competitions_and_player(
+    client: httpx.AsyncClient,
+    *,
+    year: int,
+    team_id: int,
+    player_wr_id: int,
+    pause_seconds: float,
+) -> ApiResponse:
+    comp_url = f"{_KOREA_KTTP_BASE_URL}/get_competition.php"
+    comp_resp = await client.get(comp_url, params={"competition_year": year})
+    if comp_resp.status_code != 200:
+        raise ApiRequestError(
+            f"HTTP {comp_resp.status_code} for {comp_url}",
+            status_code=comp_resp.status_code,
+        )
+    try:
+        competitions = comp_resp.json()
+    except json.JSONDecodeError as error:
+        raise ValueError(
+            "KTTP get_competition.php response is not valid JSON"
+        ) from error
+
+    if pause_seconds > 0:
+        await asyncio.sleep(pause_seconds)
+
+    player_url = f"{_KOREA_KTTP_BASE_URL}/board.php"
+    player_resp = await client.get(
+        player_url,
+        params={
+            "bo_table": "player",
+            "teamid": team_id,
+            "wr_id": player_wr_id,
+        },
+    )
+    if player_resp.status_code != 200:
+        raise ApiRequestError(
+            f"HTTP {player_resp.status_code} for {player_url}",
+            status_code=player_resp.status_code,
+        )
+    return ApiResponse(
+        status_code=200,
+        content=comp_resp.content + player_resp.content,
+        data={
+            "competitions": competitions,
+            "player_html": player_resp.text,
+        },
+    )
+
+
+async def run_korea_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only checks against Korea (KSOC and KTTP)."""
+    results: list[CheckResult] = []
+    timeout = settings.request_timeout_seconds
+
+    async def _guard_ksoc(request: httpx.Request) -> None:
+        await _guard_korea_request(request, allowed_host=_KOREA_KSOC_HOST)
+
+    async def _guard_kttp(request: httpx.Request) -> None:
+        await _guard_korea_request(request, allowed_host=_KOREA_KTTP_HOST)
+
+    user_agent = (
+        settings.user_agent or settings.korea_user_agent or _KOREA_SMOKE_USER_AGENT
+    )
+
+    # Stateful KSOC client preserves JSESSIONID from INF201.do into INF302.do.
+    async with httpx.AsyncClient(
+        timeout=timeout,
+        verify=settings.verify_ssl,
+        follow_redirects=False,
+        headers={"User-Agent": user_agent},
+        event_hooks={"request": [_guard_ksoc]},
+        transport=transport,
+    ) as ksoc_client:
+        r1, resp1 = await _run_check(
+            source="Korea",
+            check="ksoc_tournaments",
+            host=_KOREA_KSOC_HOST,
+            call=lambda: _korea_http_get_text(
+                ksoc_client, f"{_KOREA_KSOC_BASE_URL}/INF201.do"
+            ),
+            validate=_validate_korea_ksoc_tournaments,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        to_cd = (
+            _extract_korea_ksoc_to_cd(resp1.data) if resp1 is not None else None
+        ) or FALLBACK_KOREA_KSOC_TO_CD
+
+        r2, _ = await _run_check(
+            source="Korea",
+            check="ksoc_roster",
+            host=_KOREA_KSOC_HOST,
+            call=lambda: _korea_http_post_form_text(
+                ksoc_client,
+                f"{_KOREA_KSOC_BASE_URL}/INF302.do",
+                data={
+                    "classCd": "09",
+                    "toCd": to_cd,
+                    "searchKindCd": "",
+                    "searchDetailClassCd": "",
+                },
+                headers={"Referer": f"{_KOREA_KSOC_BASE_URL}/INF201.do"},
+            ),
+            validate=lambda resp: _validate_korea_ksoc_roster(resp, to_cd=to_cd),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+    async with httpx.AsyncClient(
+        timeout=timeout,
+        verify=settings.verify_ssl,
+        follow_redirects=False,
+        headers={
+            "User-Agent": user_agent,
+            "Connection": "close",
+        },
+        event_hooks={"request": [_guard_kttp]},
+        transport=transport,
+    ) as kttp_client:
+        r3, _ = await _run_check(
+            source="Korea",
+            check="kttp_competitions_and_player",
+            host=_KOREA_KTTP_HOST,
+            call=lambda: _fetch_korea_kttp_competitions_and_player(
+                kttp_client,
+                year=FALLBACK_KOREA_KTTP_YEAR,
+                team_id=FALLBACK_KOREA_KTTP_TEAM_ID,
+                player_wr_id=FALLBACK_KOREA_KTTP_PLAYER_WR_ID,
+                pause_seconds=pause_seconds,
+            ),
+            validate=lambda resp: _validate_korea_kttp_competitions_and_player(
+                resp,
+                year=FALLBACK_KOREA_KTTP_YEAR,
+                player_wr_id=FALLBACK_KOREA_KTTP_PLAYER_WR_ID,
+            ),
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_korea_ksoc_tournaments(resp: ApiResponse) -> str:
+    html = resp.data
+    if not isinstance(html, str) or not html:
+        raise ValueError("empty KSOC INF201.do HTML")
+    if "SearchVO" not in html and "INF201" not in html and "총게시물" not in html:
+        raise ValueError("KSOC INF201.do HTML missing SearchVO form")
+    all_to_cds = list(dict.fromkeys(_KSOC_TO_CD_RE.findall(html)))
+    in_scope = [cd for cd in all_to_cds if int(cd[:4]) >= 2021]
+    if not in_scope:
+        raise ValueError("no in-scope KSOC tournaments (>=2021) found on INF201.do")
+    return (
+        f"tournaments={len(all_to_cds)}, in_scope={len(in_scope)}, sample={in_scope[0]}"
+    )
+
+
+def _validate_korea_ksoc_roster(resp: ApiResponse, *, to_cd: str) -> str:
+    html = resp.data
+    if not isinstance(html, str) or not html:
+        raise ValueError(f"empty KSOC INF302.do roster HTML for to_cd={to_cd}")
+    athlete_ids = set(_KSOC_ATHLETE_ID_RE.findall(html))
+    if not athlete_ids:
+        raise ValueError(f"no KSOC roster athlete IDs parsed for to_cd={to_cd}")
+    return f"to_cd={to_cd}, unique_athletes={len(athlete_ids)}"
+
+
+def _validate_korea_kttp_competitions_and_player(
+    resp: ApiResponse,
+    *,
+    year: int,
+    player_wr_id: int,
+) -> str:
+    payload = resp.data
+    if not isinstance(payload, dict):
+        raise ValueError("KTTP smoke payload is not a dict")
+    competitions = payload.get("competitions")
+    if not isinstance(competitions, list) or not competitions:
+        raise ValueError(f"empty KTTP competitions list for year={year}")
+    real_comps = [
+        item
+        for item in competitions
+        if isinstance(item, dict)
+        and item.get("wr_id") is not None
+        and item.get("competition_type") in ("L", "T")
+        and "테스트" not in str(item.get("wr_subject") or "")
+    ]
+    if not real_comps:
+        raise ValueError(f"no non-test KTTP competitions found for year={year}")
+
+    player_html = payload.get("player_html")
+    if (
+        not isinstance(player_html, str)
+        or "info-table" not in player_html
+        or "이름" not in player_html
+    ):
+        raise ValueError(
+            f"KTTP player page wr_id={player_wr_id} missing info-table profile"
+        )
+    # Never log or print raw birth dates; expose boolean presence only.
+    info_section = player_html.split("info-table", 1)[1]
+    has_dob = _KTTP_DOB_ROW_RE.search(info_section) is not None
+    return (
+        f"year={year}, comps={len(competitions)}, real={len(real_comps)}, "
+        f"wr_id={player_wr_id}, has_dob={has_dob}"
+    )
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 45 read-only smoke checks sequentially across all 15 sources."""
+    """Run all 48 read-only smoke checks sequentially across all 16 sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
@@ -2317,6 +2615,7 @@ async def run_all_checks(
     results.extend(await run_utt_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_ukraine_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_russia_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_korea_checks(resolved, pause_seconds=pause_seconds))
     return results
 
 
@@ -2411,7 +2710,7 @@ def save_outputs(
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run read-only API smoke tests across all 15 PingPongStats sources."
+        description="Run read-only API smoke tests across all 16 PingPongStats sources."
     )
     parser.add_argument(
         "--output-dir",

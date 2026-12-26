@@ -1,0 +1,297 @@
+version: 2
+
+models:
+  - name: int_korea_player_id_map
+    description: >
+      Crosswalk mapping every known Korean singles player_id (ksoc:<id_no>,
+      kttp:<wr_id>, or kttp_card:...) to one canonical_korea_player_id and
+      deterministic korea_player_sk. Never auto-merges by name; intra-source
+      merges come strictly from staging_corrections.player_identity_overrides.
+    columns:
+      - name: player_id
+        description: Raw Korea player_id (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: canonical_korea_player_id
+        description: Canonical intra-Korea player identifier after manual overrides.
+        data_tests:
+          - not_null
+      - name: korea_player_sk
+        description: Deterministic source_player_sk('korea', canonical_korea_player_id).
+        data_tests:
+          - not_null
+      - name: resolution_method
+        description: How player_id was mapped ('direct' or 'manual_override').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["direct", "manual_override"]
+
+  - name: int_korea_players
+    description: >
+      Compiled intra-Korea player table (1 row per canonical_korea_player_id,
+      strictly scoped to Finished same-gender singles players). Exposes 2-token
+      romanized Latin names, Hangul name_ko, exact DOB (KTTP), birth_year (KTTP
+      or KSOC roster), height_cm, hand/grip/style, and latest_team_name.
+    data_tests:
+      - players_possible_duplicates:
+          name: warn_int_korea_players_possible_duplicates
+          description: >
+            Surface distinct same-gender canonical_korea_player_ids sharing
+            normalized Latin name tokens, exact Hangul name_ko, or DOB + country
+            for manual review in Review UI.
+          config:
+            severity: warn
+            meta:
+              review_ui:
+                tab: identity
+                check_name: players_possible_duplicates
+                source_system: korea
+                key_columns: ["player_1_id", "player_2_id"]
+          arguments:
+            source_system: korea
+            id_column: canonical_korea_player_id
+            name_column: full_name
+            gender_column: gender
+            dob_column: dob
+            country_column: country_code
+            extra_exact_name_column: name_ko
+    columns:
+      - name: canonical_korea_player_id
+        description: Canonical intra-Korea player identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: korea_player_sk
+        description: Deterministic source_player_sk.
+        data_tests:
+          - not_null
+          - unique
+      - name: full_name
+        description: Romanized Latin 'Family Givenname' display name.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('M' or 'F', matching marts.dim_players).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: source_id_count
+        description: Count of raw Korea player_ids merged into this canonical player.
+        data_tests:
+          - not_null
+
+  - name: int_korea_senior_singles_games
+    description: >
+      Per-game scores for Finished 2-player same-gender Korean senior singles
+      matches across KSOC and KTTP. Validates KSOC standard 11-pt win-by-2 and
+      KTTP Game 5 first_to_6_deuce rules.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_korea_senior_singles_games_unique_pk
+          description: Assert (rubber_id, game_number) is unique in int_korea_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent match key referencing int_korea_senior_singles.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_korea_senior_singles')
+                field: rubber_id
+      - name: game_number
+        description: 1-based game number within the match.
+        data_tests:
+          - not_null
+      - name: p1_points
+        description: Official points won by player 1.
+        data_tests:
+          - not_null
+      - name: p2_points
+        description: Official points won by player 2.
+        data_tests:
+          - not_null
+      - name: p1_points_played
+        description: Actual points won by player 1 (equals p1_points).
+        data_tests:
+          - not_null
+      - name: p2_points_played
+        description: Actual points won by player 2 (equals p2_points).
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Unsigned point margin in the game.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Game winning side (1 or 2; NULL on tied scores).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+              config:
+                where: "winner_side is not null"
+      - name: is_decider_6pt_deuce_game
+        description: True for KTTP Game 5 played first-to-6 win-by-2.
+        data_tests:
+          - not_null
+      - name: is_valid_game_score
+        description: True for valid game score under the match's KSOC or KTTP rules (kept not_null only so Review UI allows KTTP 6-pt decider overrides).
+        data_tests:
+          - not_null
+
+  - name: int_korea_senior_singles
+    description: >
+      Clean, rating-ready Korean senior singles matches (1 row per Finished
+      2-player same-gender non-self singles match across KSOC and KTTP).
+      Defaults and score anomalies stay with is_rating_eligible = false.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_korea_senior_singles_unique_pk
+          description: Ensure strictly 1 row per (tie_id, rubber_number) in int_korea_senior_singles.
+          arguments:
+            combination_of_columns:
+              - tie_id
+              - rubber_number
+      - senior_singles_row_retention:
+          name: assert_int_korea_senior_singles_row_retention
+          description: >
+            Verify 100% of Finished 2-player same-gender singles matches from
+            stg_korea__rubbers are retained in int_korea_senior_singles.
+          arguments:
+            staging_rubbers_model: stg_korea__rubbers
+            tie_id_column: tie_id
+            rubber_ordinal_column: rubber_number
+            require_assigned_players: true
+            exclude_cross_gender: true
+      - senior_singles_result_consistency:
+          name: assert_int_korea_senior_singles_result_consistency
+          description: >
+            Assert result, score, and rating-eligibility consistency in
+            int_korea_senior_singles across KSOC and KTTP matches.
+          arguments:
+            require_defaulting_side_without_winner: false
+      - senior_singles_suspected_defaults:
+          name: warn_int_korea_senior_singles_suspected_defaults
+          description: >
+            Surface played Korean singles matches with two consecutive bagel
+            games (11-0/0-11, including 11-0+6-0 KTTP deciders) for walkover/
+            retirement review in staging_corrections.korea_match_score_overrides.
+          config:
+            severity: warn
+            meta:
+              review_ui:
+                tab: scores
+                check_name: senior_singles_suspected_defaults
+                source_system: korea
+                key_columns: ["rubber_id"]
+          arguments:
+            source_system: korea
+            games_model: int_korea_senior_singles_games
+            staging_rubbers_model: stg_korea__rubbers
+            tie_id_column: tie_id
+            extra_staging_columns:
+              - results_game_scores
+    columns:
+      - name: rubber_id
+        description: Canonical Korea match identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Standalone match identifier (equals rubber_id).
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Natural logical event identifier (ksoc:* or kttp:*).
+        data_tests:
+          - not_null
+      - name: gender_category
+        description: Division label ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: round_code
+        description: Canonical round code.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["GROUP", "QUAL", "PLAYOFF", "PLACEMENT", "R128", "R64", "R32", "R16", "QF", "SF", "BRONZE", "F"]
+      - name: match_format
+        description: Canonical match format ('best_of_5' or 'best_of_7').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5", "best_of_7"]
+      - name: decider_game_rule
+        description: Decider game rule ('standard' for KSOC, 'first_to_6_deuce' for KTTP).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard", "first_to_6_deuce"]
+      - name: p1_canonical_korea_player_id
+        description: Canonical intra-Korea player ID for player 1.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_korea_players')
+                field: canonical_korea_player_id
+      - name: p1_source_player_sk
+        description: Permanent Korea surrogate key for player 1.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_korea_players')
+                field: korea_player_sk
+      - name: p1_player_sk
+        description: Unified player_sk for player 1.
+        data_tests:
+          - not_null
+      - name: p2_canonical_korea_player_id
+        description: Canonical intra-Korea player ID for player 2.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_korea_players')
+                field: canonical_korea_player_id
+      - name: p2_source_player_sk
+        description: Permanent Korea surrogate key for player 2.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_korea_players')
+                field: korea_player_sk
+      - name: p2_player_sk
+        description: Unified player_sk for player 2.
+        data_tests:
+          - not_null
+      - name: result_code
+        description: Resolved result code referencing seeds.result_types.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('result_types')
+                field: result_code
+      - name: is_rating_eligible
+        description: True when eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null

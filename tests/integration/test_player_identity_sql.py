@@ -32,6 +32,7 @@ _MACRO_FILES = (
     "player_identity.sql",
     "jsonb_field.sql",
     "transliterate_cyrillic.sql",
+    "transliterate_hangul.sql",
 )
 _MACRO_BLOCK_RE = re.compile(r"\{%-?\s*macro\b.*?\{%-?\s*endmacro\s*-?%\}", re.DOTALL)
 
@@ -231,6 +232,23 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             birth_year smallint,
             latest_team_name text
         );
+        create temp table pg_temp.int_korea_players (
+            canonical_korea_player_id text,
+            korea_player_sk bigint,
+            full_name text,
+            given_name text,
+            family_name text,
+            name_ko text,
+            gender text,
+            country_code text,
+            dob date,
+            birth_year smallint,
+            height_cm smallint,
+            hand text,
+            grip text,
+            style text,
+            latest_team_name text
+        );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
         );
@@ -308,6 +326,10 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             gender text
         );
         create temp table pg_temp.stg_russia__players (
+            player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_korea__players (
             player_id text,
             gender text
         );
@@ -7326,6 +7348,763 @@ def test_russia_staging_intermediate_marts_and_identity_sql(
             """
             insert into pg_temp.player_identity_overrides values
                 ('ukraine', 'UA-BRIDGE', null, 'russia', '22', 'bad direction')
+            """
+        )
+        violations = conn.execute(
+            _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+        ).fetchall()
+        assert len(violations) >= 1
+
+
+def test_korea_models_and_identity_priority_sql(
+    test_settings: Settings,
+) -> None:
+    """Exercise Korea (KSOC + KTTP) dbt models, first_to_6_deuce, and priority 15."""
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+        conn.execute(
+            """
+            create temp table pg_temp.result_types (
+                result_code text,
+                result_type text,
+                is_default_result boolean,
+                is_rating_eligible boolean
+            );
+            insert into pg_temp.result_types values
+                ('PLAYED', 'played', false, true),
+                ('DRAW', 'draw', false, true),
+                ('WO', 'walkover', true, false),
+                ('RET', 'retired', true, false),
+                ('INJ', 'injury', true, false),
+                ('DSQ', 'disqualified', true, false),
+                ('DNS', 'did_not_start', true, false),
+                ('NO_SCORE', 'no_score', false, false);
+            create temp table pg_temp.review_dismissals (
+                check_name text,
+                source_system text,
+                item_key text,
+                status text
+            );
+            create temp table pg_temp.player_profile_overrides (
+                ittf_id text,
+                source_system text,
+                source_player_id text,
+                dob date,
+                hand text,
+                grip text,
+                style text
+            );
+            create temp table pg_temp.korea_match_score_overrides (
+                rubber_id text,
+                tie_id text,
+                rubber_number integer,
+                overall_scores text,
+                results_game_scores text,
+                result_code text,
+                notes text
+            );
+            create temp table pg_temp.src_korea__ksoc_event_targets (
+                to_cd text,
+                event_name_ko text,
+                competition_family text,
+                edition_number integer,
+                is_finals_split boolean,
+                start_date date,
+                end_date date,
+                venue_ko text,
+                is_active boolean,
+                exclusion_reason text,
+                raw_row jsonb,
+                discovered_at timestamptz,
+                updated_at timestamptz
+            );
+            create temp table pg_temp.src_korea__ksoc_division_targets (
+                to_cd text,
+                kind_cd text,
+                detail_class_cd text,
+                division_name_ko text,
+                gender text,
+                is_active boolean,
+                exclusion_reason text,
+                raw_division jsonb,
+                discovered_at timestamptz,
+                updated_at timestamptz
+            );
+            create temp table pg_temp.src_korea__ksoc_matches_raw (
+                to_cd text,
+                detail_class_cd text,
+                gubun text,
+                match_slot_key text,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_korea__ksoc_rosters_raw (
+                to_cd text,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_korea__kttp_competition_targets (
+                competition_key text,
+                competition_num integer,
+                competition_type text,
+                competition_year integer,
+                competition_name_ko text,
+                is_active boolean,
+                exclusion_reason text,
+                raw_competition jsonb,
+                discovered_at timestamptz,
+                updated_at timestamptz
+            );
+            create temp table pg_temp.src_korea__kttp_results_raw (
+                competition_key text,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_korea__kttp_team_rosters_raw (
+                snapshot_year integer,
+                team_id integer,
+                gender text,
+                team_name_ko text,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_korea__kttp_players_raw (
+                wr_id integer,
+                team_id integer,
+                gender text,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            """
+        )
+
+        # WTT + Russia priority-14 fixtures
+        conn.execute(
+            """
+            insert into pg_temp.wtt__dim_players values
+                ('130001', 'SHIN Yubin', 'Yubin', 'SHIN', 'F',
+                 date '2004-07-05', 'KOR', 'KOR'),
+                ('130002', 'PARK Gyuhyeon', 'Gyuhyeon', 'PARK', 'M',
+                 date '2005-03-11', 'KOR', 'KOR');
+            insert into pg_temp.int_russia_players values (
+                'RU-BRIDGE', 140001, 'Bridge Player', 'Bridge', 'Player',
+                null, 'M', null, null, null, null
+            );
+            insert into pg_temp.stg_russia__players values ('RU-BRIDGE', 'M');
+            """
+        )
+
+        # KSOC events: 79th Nationals main + 본선, plus dual-bracket 202106487
+        conn.execute(
+            """
+            insert into pg_temp.src_korea__ksoc_event_targets values
+                ('202514178', '제79회 전국남녀종합탁구선수권대회', 'nationals', 79,
+                 false, date '2026-01-21', date '2026-01-27', '충북 제천',
+                 true, null, '{}'::jsonb, now(), now()),
+                ('202514180', '제79회 전국남녀종합탁구선수권대회(본선)',
+                 'nationals', 79,
+                 true, date '2026-01-25', date '2026-01-27', '충북 제천',
+                 true, null, '{}'::jsonb, now(), now()),
+                ('202106487', '2021 춘계 회장기 실업탁구대회', 'corporate', null,
+                 false, date '2021-09-06', date '2021-09-11', '강원도 삼척',
+                 true, null, '{}'::jsonb, now(), now());
+            insert into pg_temp.src_korea__ksoc_division_targets values
+                ('202514178', 'A', '09A11', '남자부 개인단식', 'M', true, null,
+                 '{}'::jsonb, now(), now()),
+                ('202514180', 'A', '09A11', '남자부 개인단식', 'M', true, null,
+                 '{}'::jsonb, now(), now()),
+                ('202106487', 'A', '09A11', '기업부 남자단식', 'M', true, null,
+                 '{}'::jsonb, now(), now()),
+                ('202106487', '3', '09311', '내셔널 남자단식', 'M', true, null,
+                 '{}'::jsonb, now(), now());
+            """
+        )
+
+        # KSOC matches:
+        #  - main 64강 (checks digit-boundary regex: 64강 -> R64, not SF!)
+        #  - 본선 예선 1 (checks is_finals_split: 예선 1 -> R32, not QUAL!)
+        #  - 본선 결승 -> F
+        #  - 202106487 enterprise F + national F (must NOT trigger duplicate Final!)
+        #  - live score typo (2:1, 11-7, 11-12, 11-9) covered by override
+        ksoc_matches = [
+            (
+                "202514178",
+                "09A11",
+                "T",
+                "091064",
+                {
+                    "to_cd": "202514178",
+                    "kind_cd": "A",
+                    "detail_class_cd": "09A11",
+                    "gubun": "T",
+                    "match_slot_key": "091064",
+                    "round_label_ko": "64강",
+                    "p1_id_no": "201307000781",
+                    "p2_id_no": "201405001234",
+                    "p1_name_ko": "김이수",
+                    "p2_name_ko": "남궁민",
+                    "p1_result_tag": "승",
+                    "p2_result_tag": "패",
+                    "p1_sets_raw": "3",
+                    "p2_sets_raw": "0",
+                    "reason_code_ko": "",
+                    "match_date_raw": None,
+                    "sets": [
+                        {"game_number": 1, "p1_points": 11, "p2_points": 6},
+                        {"game_number": 2, "p1_points": 11, "p2_points": 7},
+                        {"game_number": 3, "p1_points": 11, "p2_points": 8},
+                    ],
+                },
+                "1",
+                1,
+            ),
+            (
+                "202514180",
+                "09A11",
+                "T",
+                "091032",
+                {
+                    "to_cd": "202514180",
+                    "kind_cd": "A",
+                    "detail_class_cd": "09A11",
+                    "gubun": "T",
+                    "match_slot_key": "091032",
+                    "round_label_ko": "예선 1",
+                    "p1_id_no": "201307000781",
+                    "p2_id_no": "201405001234",
+                    "p1_name_ko": "김이수",
+                    "p2_name_ko": "남궁민",
+                    "p1_result_tag": "승",
+                    "p2_result_tag": "패",
+                    "p1_sets_raw": "3",
+                    "p2_sets_raw": "1",
+                    "reason_code_ko": "",
+                    "match_date_raw": None,
+                    "sets": [
+                        {"game_number": 1, "p1_points": 11, "p2_points": 9},
+                        {"game_number": 2, "p1_points": 8, "p2_points": 11},
+                        {"game_number": 3, "p1_points": 11, "p2_points": 7},
+                        {"game_number": 4, "p1_points": 11, "p2_points": 5},
+                    ],
+                },
+                "2",
+                1,
+            ),
+            (
+                "202514180",
+                "09A11",
+                "T",
+                "091001",
+                {
+                    "to_cd": "202514180",
+                    "kind_cd": "A",
+                    "detail_class_cd": "09A11",
+                    "gubun": "T",
+                    "match_slot_key": "091001",
+                    "round_label_ko": "결승",
+                    "p1_id_no": "201307000781",
+                    "p2_id_no": "201405001234",
+                    "p1_name_ko": "김이수",
+                    "p2_name_ko": "남궁민",
+                    "p1_result_tag": "승",
+                    "p2_result_tag": "패",
+                    "p1_sets_raw": "3",
+                    "p2_sets_raw": "0",
+                    "reason_code_ko": "",
+                    "match_date_raw": None,
+                    "sets": [
+                        {"game_number": 1, "p1_points": 11, "p2_points": 8},
+                        {"game_number": 2, "p1_points": 11, "p2_points": 9},
+                        {"game_number": 3, "p1_points": 11, "p2_points": 6},
+                    ],
+                },
+                "3",
+                1,
+            ),
+            (
+                "202106487",
+                "09A11",
+                "T",
+                "091001",
+                {
+                    "to_cd": "202106487",
+                    "kind_cd": "A",
+                    "detail_class_cd": "09A11",
+                    "gubun": "T",
+                    "match_slot_key": "091001",
+                    "round_label_ko": "결승",
+                    "p1_id_no": "201307000781",
+                    "p2_id_no": "201405001234",
+                    "p1_name_ko": "김이수",
+                    "p2_name_ko": "남궁민",
+                    "p1_result_tag": "승",
+                    "p2_result_tag": "패",
+                    "p1_sets_raw": "3",
+                    "p2_sets_raw": "0",
+                    "reason_code_ko": "",
+                    "match_date_raw": None,
+                    "sets": [
+                        {"game_number": 1, "p1_points": 11, "p2_points": 5},
+                        {"game_number": 2, "p1_points": 11, "p2_points": 6},
+                        {"game_number": 3, "p1_points": 11, "p2_points": 7},
+                    ],
+                },
+                "4",
+                1,
+            ),
+            (
+                "202106487",
+                "09311",
+                "T",
+                "091001",
+                {
+                    "to_cd": "202106487",
+                    "kind_cd": "3",
+                    "detail_class_cd": "09311",
+                    "gubun": "T",
+                    "match_slot_key": "091001",
+                    "round_label_ko": "결승",
+                    "p1_id_no": "201307000781",
+                    "p2_id_no": "201405001234",
+                    "p1_name_ko": "김이수",
+                    "p2_name_ko": "남궁민",
+                    "p1_result_tag": "승",
+                    "p2_result_tag": "패",
+                    "p1_sets_raw": "2",
+                    "p2_sets_raw": "1",
+                    "reason_code_ko": "",
+                    "match_date_raw": None,
+                    "sets": [
+                        {"game_number": 1, "p1_points": 11, "p2_points": 7},
+                        {"game_number": 2, "p1_points": 11, "p2_points": 12},
+                        {"game_number": 3, "p1_points": 11, "p2_points": 9},
+                    ],
+                },
+                "5",
+                1,
+            ),
+        ]
+        for to_cd, dcd, gubun, slot, payload, sha_ch, rcnt in ksoc_matches:
+            conn.execute(
+                """
+                insert into pg_temp.src_korea__ksoc_matches_raw values
+                    (%s, %s, %s, %s, %s::jsonb, repeat(%s, 64), %s, now())
+                """,
+                (to_cd, dcd, gubun, slot, json.dumps(payload), sha_ch, rcnt),
+            )
+
+        # Override for the live typo row (2:1, 11-7, 11-12, 11-9 -> RET)
+        conn.execute(
+            """
+            insert into pg_temp.korea_match_score_overrides values (
+                'ksoc:202106487:09311:T:091001',
+                'ksoc:202106487:09311:T:091001',
+                1,
+                null,
+                null,
+                'RET',
+                'Upstream score typo override test'
+            )
+            """
+        )
+
+        # KSOC roster with birth_year for KSOC-only players (dob=NULL!)
+        ksoc_roster = {
+            "to_cd": "202514178",
+            "athletes": [
+                {
+                    "id_no": "201307000781",
+                    "name_ko": "김이수",
+                    "gender": "M",
+                    "birth_year": 2004,
+                    "affiliation_raw": "세아 탁구단 (남)",
+                    "affiliation_clean": "세아 탁구단",
+                    "province_ko": "서울",
+                    "events_ko": "개인전",
+                },
+                {
+                    "id_no": "201405001234",
+                    "name_ko": "남궁민",
+                    "gender": "M",
+                    "birth_year": 2001,
+                    "affiliation_raw": "미래에셋증권",
+                    "affiliation_clean": "미래에셋증권",
+                    "province_ko": "경기",
+                    "events_ko": "개인전",
+                },
+            ],
+        }
+        conn.execute(
+            """
+            insert into pg_temp.src_korea__ksoc_rosters_raw values
+                ('202514178', %s::jsonb, repeat('6', 64), 2, now())
+            """,
+            (json.dumps(ksoc_roster),),
+        )
+
+        # KTTP competitions: 16-L + 18-T (Series 1) + inactive test comp 50-T
+        conn.execute(
+            """
+            insert into pg_temp.src_korea__kttp_competition_targets values
+                ('16-L', 16, 'L', 2025, '2025 두나무 프로탁구리그 SERIES 1',
+                 true, null, '{}'::jsonb, now(), now()),
+                ('18-T', 18, 'T', 2025, '2025 두나무 프로탁구리그 SERIES 1 본선',
+                 true, null, '{}'::jsonb, now(), now()),
+                ('50-T', 50, 'T', 2026, '뉴테스트 토너먼트',
+                 false, 'test_competition', '{}'::jsonb, now(), now());
+            """
+        )
+
+        kttp_roster_m = {
+            "snapshot_year": 2025,
+            "team_id": 161,
+            "gender": "M",
+            "team_name_ko": "미래에셋증권",
+            "players": [
+                {
+                    "wr_id": 701,
+                    "name_ko": "박규현",
+                    "team_id": 161,
+                    "team_name_ko": "미래에셋증권",
+                    "gender": "M",
+                }
+            ],
+        }
+        kttp_roster_f = {
+            "snapshot_year": 2025,
+            "team_id": 165,
+            "gender": "F",
+            "team_name_ko": "대한항공",
+            "players": [
+                {
+                    "wr_id": 801,
+                    "name_ko": "신유빈",
+                    "team_id": 165,
+                    "team_name_ko": "대한항공",
+                    "gender": "F",
+                }
+            ],
+        }
+        conn.execute(
+            """
+            insert into pg_temp.src_korea__kttp_team_rosters_raw values
+                (2025, 161, 'M', '미래에셋증권', %s::jsonb, repeat('7', 64), 1, now()),
+                (2025, 165, 'F', '대한항공', %s::jsonb, repeat('8', 64), 1, now())
+            """,
+            (json.dumps(kttp_roster_m), json.dumps(kttp_roster_f)),
+        )
+
+        kttp_bio_701 = {
+            "wr_id": 701,
+            "team_id": 161,
+            "gender": "M",
+            "team_name_ko": "미래에셋증권",
+            "name_ko": "박규현",
+            "dob": "2005-03-11",
+            "height_cm": 176,
+            "alma_mater_ko": "대전동산고등학교",
+            "play_style_ko": "오른손 쉐이크 올라운드",
+        }
+        kttp_bio_801 = {
+            "wr_id": 801,
+            "team_id": 165,
+            "gender": "F",
+            "team_name_ko": "대한항공",
+            "name_ko": "신유빈",
+            "dob": "2004-07-05",
+            "height_cm": 169,
+            "alma_mater_ko": "청명중학교",
+            "play_style_ko": "오른손 쉐이크 공격형",
+        }
+        conn.execute(
+            """
+            insert into pg_temp.src_korea__kttp_players_raw values
+                (701, 161, 'M', %s::jsonb, repeat('9', 64), 1, now()),
+                (801, 165, 'F', %s::jsonb, repeat('a', 64), 1, now())
+            """,
+            (json.dumps(kttp_bio_701), json.dumps(kttp_bio_801)),
+        )
+
+        # KTTP results:
+        #  - 16-L: prelim group match with Game 5 7-5 (first_to_6_deuce valid!)
+        #    and '미래에셋증권 탁구단' team drift resolving to kttp:701, plus
+        #    unlinked card opponent -> kttp_card:M:장우진:세아
+        #  - 18-T: finals match with status_ko='경기중' + 0-3 (still Finished!),
+        #    plus a doubles card that must be excluded
+        kttp_16 = {
+            "competition_key": "16-L",
+            "competition_num": 16,
+            "competition_type": "L",
+            "competition_year": 2025,
+            "competition_name_ko": "2025 두나무 프로탁구리그 SERIES 1",
+            "total_count": 1,
+            "tournaments": {"57": "남자단식 1조"},
+            "cards": [
+                {
+                    "card_key": "16-L:57:1-1",
+                    "tournament_id": "57",
+                    "division_label_ko": "남자단식 1조",
+                    "gender": "M",
+                    "is_doubles": False,
+                    "match_slot": "1-1",
+                    "title_raw": "박규현(미래에셋증권 탁구단) vs 장우진(세아 탁구단)",
+                    "entry_label_ko": "2025 두나무 프로탁구리그 SERIES 1",
+                    "table_label": "Table 1",
+                    "status_ko": "경기종료",
+                    "p1_name_raw": "박규현(미래에셋증권 탁구단)",
+                    "p2_name_raw": "장우진(세아 탁구단)",
+                    "p1_name_ko": "박규현",
+                    "p2_name_ko": "장우진",
+                    "p1_team_ko": "미래에셋증권 탁구단",
+                    "p2_team_ko": "세아 탁구단",
+                    "p1_sets_raw": "3",
+                    "p2_sets_raw": "2",
+                    "winner_side_raw": 1,
+                    "sets": [
+                        {"game_number": 1, "p1_points": 11, "p2_points": 8},
+                        {"game_number": 2, "p1_points": 9, "p2_points": 11},
+                        {"game_number": 3, "p1_points": 11, "p2_points": 7},
+                        {"game_number": 4, "p1_points": 10, "p2_points": 12},
+                        {"game_number": 5, "p1_points": 7, "p2_points": 5},
+                    ],
+                }
+            ],
+        }
+        kttp_18 = {
+            "competition_key": "18-T",
+            "competition_num": 18,
+            "competition_type": "T",
+            "competition_year": 2025,
+            "competition_name_ko": "2025 두나무 프로탁구리그 SERIES 1 본선",
+            "total_count": 2,
+            "tournaments": {"76": "여자단식본선", "77": "남자복식"},
+            "cards": [
+                {
+                    "card_key": "18-T:76:4-1",
+                    "tournament_id": "76",
+                    "division_label_ko": "여자단식본선",
+                    "gender": "F",
+                    "is_doubles": False,
+                    "match_slot": "4-1",
+                    "title_raw": "결승",
+                    "entry_label_ko": "2025 두나무 프로탁구리그 SERIES 1 본선",
+                    "table_label": "Table 1",
+                    "status_ko": "경기중",
+                    "p1_name_raw": "이다은(한국마사회)",
+                    "p2_name_raw": "신유빈(대한항공)",
+                    "p1_name_ko": "이다은",
+                    "p2_name_ko": "신유빈",
+                    "p1_team_ko": "한국마사회",
+                    "p2_team_ko": "대한항공",
+                    "p1_sets_raw": "0",
+                    "p2_sets_raw": "3",
+                    "winner_side_raw": 2,
+                    "sets": [
+                        {"game_number": 1, "p1_points": 8, "p2_points": 11},
+                        {"game_number": 2, "p1_points": 7, "p2_points": 11},
+                        {"game_number": 3, "p1_points": 6, "p2_points": 11},
+                    ],
+                },
+                {
+                    "card_key": "18-T:77:4-1",
+                    "tournament_id": "77",
+                    "division_label_ko": "남자복식",
+                    "gender": "M",
+                    "is_doubles": True,
+                    "match_slot": "4-1",
+                    "title_raw": "결승",
+                    "entry_label_ko": "2025 두나무 프로탁구리그 SERIES 1 본선",
+                    "table_label": "Table 2",
+                    "status_ko": "경기종료",
+                    "p1_name_raw": "박규현/장우진(세아)",
+                    "p2_name_raw": "김이수/남궁민(미래에셋증권)",
+                    "p1_name_ko": "박규현/장우진",
+                    "p2_name_ko": "김이수/남궁민",
+                    "p1_team_ko": "세아",
+                    "p2_team_ko": "미래에셋증권",
+                    "p1_sets_raw": "3",
+                    "p2_sets_raw": "0",
+                    "winner_side_raw": 1,
+                    "sets": [],
+                },
+            ],
+        }
+        conn.execute(
+            """
+            insert into pg_temp.src_korea__kttp_results_raw values
+                ('16-L', %s::jsonb, repeat('b', 64), 1, now()),
+                ('18-T', %s::jsonb, repeat('c', 64), 2, now())
+            """,
+            (json.dumps(kttp_16), json.dumps(kttp_18)),
+        )
+
+        # Cross-league override: korea (15) -> russia (14)
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('korea', 'ksoc:201405001234', null, 'russia', 'RU-BRIDGE',
+                 'priority 15->14 test')
+            """
+        )
+
+        # Build staging_korea + int_korea_players
+        for model_name, rel_path in (
+            ("stg_korea__events", "models/staging/korea/stg_korea__events.sql"),
+            ("stg_korea__rubbers", "models/staging/korea/stg_korea__rubbers.sql"),
+            ("stg_korea__games", "models/staging/korea/stg_korea__games.sql"),
+            ("stg_korea__players", "models/staging/korea/stg_korea__players.sql"),
+            (
+                "int_korea_player_id_map",
+                "models/intermediate/korea/int_korea_player_id_map.sql",
+            ),
+            (
+                "int_korea_players",
+                "models/intermediate/korea/int_korea_players.sql",
+            ),
+        ):
+            conn.execute(f"drop table if exists pg_temp.{model_name}")
+            conn.execute(
+                f"create temp table pg_temp.{model_name} as {_render_dbt_sql(rel_path)}"
+            )
+
+        events = {
+            r["source_event_id"]: dict(r)
+            for r in conn.execute("select * from pg_temp.stg_korea__events").fetchall()
+        }
+        assert "ksoc:nationals-79" in events
+        assert events["ksoc:nationals-79"]["country"] == "Korea Republic"
+        assert events["ksoc:nationals-79"]["city"] == "Jecheon"
+        assert events["ksoc:nationals-79"]["event_year"] == 2026
+        assert "ksoc:202106487-enterprise" in events
+        assert "ksoc:202106487-national" in events
+        assert "kttp:2025-series-1" in events
+        assert events["kttp:2025-series-1"]["city"] == "Gwangmyeong"
+        assert "kttp:50-T" not in events
+
+        rubbers = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute("select * from pg_temp.stg_korea__rubbers").fetchall()
+        }
+        assert rubbers["ksoc:202514178:09A11:T:091064"]["round_code"] == "R64"
+        assert rubbers["ksoc:202514180:09A11:T:091032"]["round_code"] == "R32"
+        assert (
+            rubbers["ksoc:202514178:09A11:T:091064"]["start_date_utc"]
+            < rubbers["ksoc:202514180:09A11:T:091032"]["start_date_utc"]
+        )
+        assert rubbers["kttp:16-L:57:1-1"]["home_player_1_id"] == "kttp:701"
+        assert (
+            rubbers["kttp:16-L:57:1-1"]["away_player_1_id"] == "kttp_card:M:장우진:세아"
+        )
+        assert rubbers["kttp:18-T:76:4-1"]["game_state"] == "Finished"
+        assert "kttp:18-T:77:4-1" not in rubbers
+
+        players = {
+            r["player_id"]: dict(r)
+            for r in conn.execute("select * from pg_temp.stg_korea__players").fetchall()
+        }
+        assert players["ksoc:201307000781"]["player_name"] == "Kim Isu"
+        assert players["ksoc:201307000781"]["dob"] is None
+        assert players["ksoc:201307000781"]["birth_year"] == 2004
+        assert players["ksoc:201307000781"]["country_code"] is None
+        assert players["ksoc:201405001234"]["player_name"] == "Namgung Min"
+        assert players["kttp:701"]["player_name"] == "Park Gyuhyeon"
+        assert players["kttp:701"]["hand"] == "Right"
+        assert players["kttp:701"]["grip"] == "Shakehand"
+        assert players["kttp:701"]["style"] is None
+        assert players["kttp:701"]["country_code"] == "KOR"
+        assert players["kttp:801"]["player_name"] == "Shin Yubin"
+        assert players["kttp:801"]["style"] == "Attacker"
+        assert players["kttp_card:M:장우진:세아"]["player_name"] == "Jang Ujin"
+
+        identity = _rebuild_identity(conn)
+        assert identity[("korea", "kttp:801")]["source_priority"] == 15
+        assert (
+            identity[("korea", "kttp:801")]["match_method"] == "exact_name_country_dob"
+        )
+        assert identity[("korea", "kttp:801")]["ittf_id"] == "130001"
+        assert identity[("korea", "kttp:701")]["ittf_id"] == "130002"
+        assert identity[("korea", "ksoc:201307000781")]["source_birth_year"] == 2004
+        assert (
+            identity[("korea", "ksoc:201405001234")]["match_method"]
+            == "manual_cross_league"
+        )
+        assert (
+            identity[("korea", "ksoc:201405001234")]["anchor_source_system"] == "russia"
+        )
+
+        # Build senior singles games & matches + marts_korea
+        for model_name, rel_path in (
+            (
+                "int_korea_senior_singles_games",
+                "models/intermediate/korea/int_korea_senior_singles_games.sql",
+            ),
+            (
+                "int_korea_senior_singles",
+                "models/intermediate/korea/int_korea_senior_singles.sql",
+            ),
+            ("korea__dim_events", "models/marts/korea/korea__dim_events.sql"),
+            ("korea__dim_players", "models/marts/korea/korea__dim_players.sql"),
+            ("korea__dim_matches", "models/marts/korea/korea__dim_matches.sql"),
+            (
+                "korea__fct_senior_singles_matches",
+                "models/marts/korea/korea__fct_senior_singles_matches.sql",
+            ),
+            (
+                "korea__fct_senior_singles_games",
+                "models/marts/korea/korea__fct_senior_singles_games.sql",
+            ),
+        ):
+            conn.execute(f"drop table if exists pg_temp.{model_name}")
+            conn.execute(
+                f"create temp table pg_temp.{model_name} as {_render_dbt_sql(rel_path)}"
+            )
+
+        singles = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.int_korea_senior_singles"
+            ).fetchall()
+        }
+        assert singles["kttp:16-L:57:1-1"]["decider_game_rule"] == "first_to_6_deuce"
+        assert singles["kttp:16-L:57:1-1"]["has_score_anomaly"] is False
+        assert singles["kttp:16-L:57:1-1"]["has_invalid_game_score"] is False
+        assert singles["kttp:16-L:57:1-1"]["is_rating_eligible"] is True
+        assert singles["ksoc:202106487:09311:T:091001"]["result_code"] == "RET"
+        assert singles["ksoc:202106487:09311:T:091001"]["is_rating_eligible"] is False
+
+        # Every Korea assertion and warning test runs cleanly with 0 violations!
+        for test_sql in (
+            "tests/assert_stg_korea_match_dates_within_event_window.sql",
+            "tests/assert_int_korea_player_id_map_full_coverage.sql",
+            "tests/assert_stg_korea_rubbers_finished_completeness.sql",
+            "tests/assert_stg_korea_games_reconcile_rubbers.sql",
+            "tests/assert_stg_korea_players_no_mixed_gender.sql",
+            "tests/assert_korea_single_singles_final_per_event.sql",
+            "tests/warn_stg_korea_games_non_standard_scores.sql",
+            "tests/warn_stg_korea_kttp_unmapped_competition_dates.sql",
+            "tests/warn_korea_mixed_round_formats.sql",
+            "tests/warn_korea_dim_matches_live_count.sql",
+            "tests/assert_int_player_overrides_valid.sql",
+        ):
+            bad = conn.execute(_render_dbt_sql(test_sql)).fetchall()
+            assert bad == [], f"{test_sql} returned unexpected rows: {bad}"
+
+        # Reverse cross-league direction (russia 14 -> korea 15) must fail!
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('russia', 'RU-BRIDGE', null, 'korea', 'ksoc:201405001234',
+                 'bad direction')
             """
         )
         violations = conn.execute(

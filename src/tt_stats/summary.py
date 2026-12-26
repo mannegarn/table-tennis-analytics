@@ -36,6 +36,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_utt",
     "ingest_ukraine",
     "ingest_russia",
+    "ingest_korea",
     "corrections",
     "staging_corrections",
     "staging_wtt",
@@ -54,6 +55,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "staging_utt",
     "staging_ukraine",
     "staging_russia",
+    "staging_korea",
     "intermediate_wtt",
     "intermediate_ttbl",
     "intermediate_ttbl_damen",
@@ -69,6 +71,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "intermediate_utt",
     "intermediate_ukraine",
     "intermediate_russia",
+    "intermediate_korea",
     "intermediate",
     "marts_wtt",
     "marts_ittf",
@@ -86,6 +89,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "marts_utt",
     "marts_ukraine",
     "marts_russia",
+    "marts_korea",
     "marts",
     "analytics",
     "seeds",
@@ -1213,6 +1217,156 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    korea_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (
+                SELECT COUNT(*)
+                FROM ingest_korea.ksoc_event_targets
+                WHERE is_active
+            ) AS ksoc_events_active,
+            (
+                SELECT COUNT(*)
+                FROM ingest_korea.ksoc_event_targets
+                WHERE NOT is_active
+            ) AS ksoc_events_inactive,
+            (
+                SELECT MIN(COALESCE(start_date, end_date))
+                FROM ingest_korea.ksoc_event_targets
+                WHERE is_active
+            ) AS ksoc_min_date,
+            (
+                SELECT MAX(COALESCE(end_date, start_date))
+                FROM ingest_korea.ksoc_event_targets
+                WHERE is_active
+            ) AS ksoc_max_date,
+            (
+                SELECT COUNT(*)
+                FROM ingest_korea.ksoc_division_targets AS dt
+                INNER JOIN ingest_korea.ksoc_event_targets AS et
+                    ON dt.to_cd = et.to_cd
+                WHERE dt.is_active
+                  AND et.is_active
+            ) AS ksoc_divisions_active,
+            (SELECT COUNT(*) FROM ingest_korea.ksoc_divisions_pending)
+                AS ksoc_divisions_pending,
+            (
+                SELECT COUNT(*)
+                FROM ingest_korea.ksoc_schedules_raw AS s
+                INNER JOIN ingest_korea.ksoc_division_targets AS dt
+                    ON s.to_cd = dt.to_cd
+                   AND s.kind_cd = dt.kind_cd
+                   AND s.detail_class_cd = dt.detail_class_cd
+                INNER JOIN ingest_korea.ksoc_event_targets AS et
+                    ON dt.to_cd = et.to_cd
+                WHERE dt.is_active
+                  AND et.is_active
+            ) AS ksoc_schedules_fetched,
+            (
+                SELECT COALESCE(SUM(s.received_count), 0)
+                FROM ingest_korea.ksoc_schedules_raw AS s
+                INNER JOIN ingest_korea.ksoc_division_targets AS dt
+                    ON s.to_cd = dt.to_cd
+                   AND s.kind_cd = dt.kind_cd
+                   AND s.detail_class_cd = dt.detail_class_cd
+                INNER JOIN ingest_korea.ksoc_event_targets AS et
+                    ON dt.to_cd = et.to_cd
+                WHERE dt.is_active
+                  AND et.is_active
+            ) AS ksoc_schedule_matches,
+            (SELECT COUNT(*) FROM ingest_korea.ksoc_schedules_pending)
+                AS ksoc_schedules_pending,
+            (
+                SELECT COUNT(*)
+                FROM ingest_korea.ksoc_matches_raw AS m
+                INNER JOIN ingest_korea.ksoc_event_targets AS et
+                    ON m.to_cd = et.to_cd
+                WHERE et.is_active
+            ) AS ksoc_matches_fetched,
+            (SELECT COUNT(*) FROM ingest_korea.ksoc_matches_pending)
+                AS ksoc_matches_pending,
+            (
+                SELECT COUNT(*)
+                FROM ingest_korea.ksoc_rosters_raw AS r
+                INNER JOIN ingest_korea.ksoc_event_targets AS et
+                    ON r.to_cd = et.to_cd
+                WHERE et.is_active
+            ) AS ksoc_rosters_fetched,
+            (
+                SELECT COALESCE(SUM(r.received_count), 0)
+                FROM ingest_korea.ksoc_rosters_raw AS r
+                INNER JOIN ingest_korea.ksoc_event_targets AS et
+                    ON r.to_cd = et.to_cd
+                WHERE et.is_active
+            ) AS ksoc_roster_athletes,
+            (SELECT COUNT(*) FROM ingest_korea.ksoc_rosters_pending)
+                AS ksoc_rosters_pending,
+            (
+                SELECT COUNT(*)
+                FROM ingest_korea.kttp_competition_targets
+                WHERE is_active
+            ) AS kttp_comps_active,
+            (
+                SELECT COUNT(*)
+                FROM ingest_korea.kttp_competition_targets
+                WHERE NOT is_active
+            ) AS kttp_comps_inactive,
+            (
+                SELECT MIN(competition_year)
+                FROM ingest_korea.kttp_competition_targets
+                WHERE is_active
+            ) AS kttp_min_year,
+            (
+                SELECT MAX(competition_year)
+                FROM ingest_korea.kttp_competition_targets
+                WHERE is_active
+            ) AS kttp_max_year,
+            (
+                SELECT COUNT(*)
+                FROM ingest_korea.kttp_results_raw AS rr
+                INNER JOIN ingest_korea.kttp_competition_targets AS ct
+                    ON rr.competition_key = ct.competition_key
+                WHERE ct.is_active
+            ) AS kttp_results_fetched,
+            (
+                SELECT COALESCE(SUM(rr.received_count), 0)
+                FROM ingest_korea.kttp_results_raw AS rr
+                INNER JOIN ingest_korea.kttp_competition_targets AS ct
+                    ON rr.competition_key = ct.competition_key
+                WHERE ct.is_active
+            ) AS kttp_result_cards,
+            (SELECT COUNT(*) FROM ingest_korea.kttp_results_pending)
+                AS kttp_results_pending,
+            (SELECT COUNT(*) FROM ingest_korea.kttp_team_rosters_raw)
+                AS kttp_team_rosters_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_korea.kttp_team_rosters_raw
+            ) AS kttp_team_roster_players,
+            (SELECT COUNT(*) FROM ingest_korea.kttp_players_raw)
+                AS kttp_players_fetched,
+            (SELECT COUNT(*) FROM ingest_korea.kttp_players_pending)
+                AS kttp_players_pending
+        ;
+        """,
+    )
+
+    korea_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_korea.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
     marts_summary: dict[str, Any] = {}
     if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
         marts_summary = _fetch_one(
@@ -1299,6 +1453,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'russia'
                 ) AS russia_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'korea'
+                ) AS korea_singles_matches,
                 (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
                     AS senior_singles_games
             ;
@@ -2258,6 +2417,85 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    korea_ksoc_min = korea_stats.get("ksoc_min_date")
+    korea_ksoc_max = korea_stats.get("ksoc_max_date")
+    korea_ksoc_span = (
+        f"{korea_ksoc_min} to {korea_ksoc_max}"
+        if korea_ksoc_min is not None and korea_ksoc_max is not None
+        else "-"
+    )
+    korea_kttp_min = korea_stats.get("kttp_min_year")
+    korea_kttp_max = korea_stats.get("kttp_max_year")
+    korea_kttp_span = (
+        f"{korea_kttp_min} to {korea_kttp_max}"
+        if korea_kttp_min is not None and korea_kttp_max is not None
+        else "-"
+    )
+    korea_rows: list[list[str]] = [
+        [
+            "Active KSOC events (`ingest_korea.ksoc_event_targets`)",
+            _fmt_int(korea_stats.get("ksoc_events_active")),
+            f"Dates {korea_ksoc_span}, "
+            f"{_fmt_int(korea_stats.get('ksoc_events_inactive'))} excluded",
+        ],
+        [
+            "Active KSOC divisions (`ingest_korea.ksoc_division_targets`)",
+            _fmt_int(korea_stats.get("ksoc_divisions_active")),
+            f"{_fmt_int(korea_stats.get('ksoc_divisions_pending'))} events pending",
+        ],
+        [
+            "KSOC schedules fetched (`ingest_korea.ksoc_schedules_raw`)",
+            _fmt_int(korea_stats.get("ksoc_schedules_fetched")),
+            f"{_fmt_int(korea_stats.get('ksoc_schedule_matches'))} schedule rows, "
+            f"{_fmt_int(korea_stats.get('ksoc_schedules_pending'))} pending",
+        ],
+        [
+            "KSOC matches fetched (`ingest_korea.ksoc_matches_raw`)",
+            _fmt_int(korea_stats.get("ksoc_matches_fetched")),
+            f"{_fmt_int(korea_stats.get('ksoc_matches_pending'))} pending",
+        ],
+        [
+            "KSOC rosters fetched (`ingest_korea.ksoc_rosters_raw`)",
+            _fmt_int(korea_stats.get("ksoc_rosters_fetched")),
+            f"{_fmt_int(korea_stats.get('ksoc_roster_athletes'))} athletes, "
+            f"{_fmt_int(korea_stats.get('ksoc_rosters_pending'))} pending",
+        ],
+        [
+            "Active KTTP competitions (`ingest_korea.kttp_competition_targets`)",
+            _fmt_int(korea_stats.get("kttp_comps_active")),
+            f"Years {korea_kttp_span}, "
+            f"{_fmt_int(korea_stats.get('kttp_comps_inactive'))} excluded",
+        ],
+        [
+            "KTTP results fetched (`ingest_korea.kttp_results_raw`)",
+            _fmt_int(korea_stats.get("kttp_results_fetched")),
+            f"{_fmt_int(korea_stats.get('kttp_result_cards'))} result cards, "
+            f"{_fmt_int(korea_stats.get('kttp_results_pending'))} pending",
+        ],
+        [
+            "KTTP team rosters (`ingest_korea.kttp_team_rosters_raw`)",
+            _fmt_int(korea_stats.get("kttp_team_rosters_fetched")),
+            f"{_fmt_int(korea_stats.get('kttp_team_roster_players'))} roster entries",
+        ],
+        [
+            "KTTP player profiles (`ingest_korea.kttp_players_raw`)",
+            _fmt_int(korea_stats.get("kttp_players_fetched")),
+            f"{_fmt_int(korea_stats.get('kttp_players_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## Korean Competitions Ingestion Coverage (`ingest_korea`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    korea_rows,
+                ),
+            ]
+        )
+    )
+
     # Ingestion runs
     if ingest_runs:
         sections.append(
@@ -2480,6 +2718,21 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if korea_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## Korean Competitions Ingestion Run History "
+                    "(`ingest_korea.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(korea_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if marts_summary or glicko_meta:
         analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
         if marts_summary:
@@ -2520,7 +2773,9 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"Ukraine: "
                     f"{_fmt_int(marts_summary.get('ukraine_singles_matches'))}, "
                     f"Russia: "
-                    f"{_fmt_int(marts_summary.get('russia_singles_matches'))})",
+                    f"{_fmt_int(marts_summary.get('russia_singles_matches'))}, "
+                    f"Korea: "
+                    f"{_fmt_int(marts_summary.get('korea_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "
                     f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
                 ]

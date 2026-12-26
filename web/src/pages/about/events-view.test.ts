@@ -592,6 +592,54 @@ describe("leagueCoverage", () => {
     ]);
   });
 
+  it("counts KSOC national tournaments and KTTP Pro Table Tennis League as Korean events", () => {
+    const korea = [
+      event({
+        name: "79th Korean National Championships",
+        league: "korea",
+        competition: "Korean National Championships",
+        start: "2026-01-21",
+        end: "2026-01-27",
+        city: "Jecheon",
+        country: "Korea Republic",
+        iso: "kr",
+        men: 240,
+        women: 180,
+      }),
+      event({
+        name: "2025 KTTP Pro Table Tennis League Final",
+        league: "korea",
+        competition: "KTTP Pro Table Tennis League",
+        start: "2025-11-14",
+        end: "2025-11-16",
+        country: "Korea Republic",
+        iso: "kr",
+        men: 15,
+        women: 15,
+      }),
+    ];
+    const [row] = leagueCoverage(korea);
+    expect(row).toMatchObject({
+      seasons: 0,
+      events: 2,
+      men: 255,
+      women: 195,
+      total: 450,
+    });
+    expect(row?.league).toMatchObject({ name: "Korean competitions", flag: "kr" });
+    expect(row && countText(row)).toBe("2 events");
+    const listed = listEvents(korea);
+    expect(listed.map((l) => [l.type, l.name, l.flag, l.place])).toEqual([
+      ["event", "79th Korean National Championships", "kr", "Jecheon, Korea Republic"],
+      ["event", "2025 KTTP Pro Table Tennis League Final", "kr", "Korea Republic"],
+    ]);
+    const search = { query: "korean", type: null, league: null, competition: null, firstToLast: false };
+    expect(filterList(listed, search)).toHaveLength(2);
+    expect(filterList(listed, { ...search, query: "kttp" }).map((l) => l.name)).toEqual([
+      "2025 KTTP Pro Table Tennis League Final",
+    ]);
+  });
+
   it("loses no match, sorts by size, and still shows a league with no entry in leagues.ts", () => {
     const rows = leagueCoverage([...german, event({}), event({ league: "new_league", men: 1, women: 0 })]);
     expect(rows.map((r) => r.league.name)).toEqual(["Bundesliga", "WTT + ITTF", "new_league"]);

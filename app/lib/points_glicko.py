@@ -43,6 +43,7 @@ POINTS_MODEL_LABEL = "Points Glicko-2 (Binomial)"
 DECIDER_RULE_STANDARD = "standard"
 DECIDER_RULE_START_6_6 = "start_6_6"
 DECIDER_RULE_FIRST_TO_6_SD = "first_to_6_sd"
+DECIDER_RULE_FIRST_TO_6_DEUCE = "first_to_6_deuce"
 DECIDER_RULE_FIRST_TO_7_SD = "first_to_7_sd"
 
 
@@ -162,6 +163,16 @@ def decider_set_win_prob(
             margin=1,
             starting_points=0,
             sudden_death_point=6,
+        )
+    if decider_game_rule == DECIDER_RULE_FIRST_TO_6_DEUCE:
+        if target <= 6:
+            return p_regular_set
+        return point_to_set_win_prob(
+            p_point,
+            target=6,
+            margin=2,
+            starting_points=0,
+            sudden_death_point=None,
         )
     if decider_game_rule == DECIDER_RULE_FIRST_TO_7_SD:
         if target <= 7:

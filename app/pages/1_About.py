@@ -187,6 +187,11 @@ st.markdown(
     "National Events, Men's & Women's):** "
     "[plnt.ttfr.ru](https://plnt.ttfr.ru) & "
     "[ttfr.ru](https://ttfr.ru)\n"
+    "- **Korean Competitions (KSOC National Championships, Jongbyeol, "
+    "President's Cup, National Sports Festival, Senior Trials & Corporate "
+    "events, and KTTP Pro Table Tennis League, Men's & Women's):** "
+    "[result.sports.or.kr](https://result.sports.or.kr/TT/INF201.do) & "
+    "[kttp.kr](https://www.kttp.kr)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 

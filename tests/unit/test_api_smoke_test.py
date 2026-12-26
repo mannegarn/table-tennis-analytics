@@ -1623,10 +1623,169 @@ def test_run_russia_checks_happy_path_redacts_dob_and_handles_failures() -> None
     assert "2002-04-07" not in str(exc_info.value)
 
 
-def test_run_all_checks_covers_all_fifteen_sources(
+def _korea_transport(
+    *,
+    empty_roster: bool = False,
+    fail_kttp: bool = False,
+    seen_cookies: list[str] | None = None,
+) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        path = request.url.path
+        if host == "result.sports.or.kr" and path == "/TT/INF201.do":
+            html = (
+                "<html><body>"
+                "<form id='SearchVO' name='SearchVO'></form>"
+                "<p>총게시물 194건</p>"
+                "<table>"
+                "<tr onclick=\"fnEventInfo('09', '202514178')\">"
+                "<td>제79회 전국남녀종합탁구선수권대회</td></tr>"
+                "<tr onclick=\"fnEventInfo('09', '201900001')\">"
+                "<td>2019 Old Event</td></tr>"
+                "</table></body></html>"
+            )
+            return httpx.Response(
+                200,
+                text=html,
+                headers={"Set-Cookie": "JSESSIONID=ksoc-smoke-cookie-123; Path=/"},
+            )
+        if host == "result.sports.or.kr" and path == "/TT/INF302.do":
+            cookie_hdr = request.headers.get("cookie", "")
+            if seen_cookies is not None:
+                seen_cookies.append(cookie_hdr)
+            assert request.headers.get("referer") == (
+                "https://result.sports.or.kr/TT/INF201.do"
+            )
+            body = request.content.decode("utf-8")
+            assert "toCd=202514178" in body
+            assert "classCd=09" in body
+            if empty_roster:
+                return httpx.Response(
+                    200, text="<html><body><table></table></body></html>"
+                )
+            roster_html = (
+                "<html><body><table>"
+                "<tr><td><a href=\"javascript:fnViewHistory('201307000781');\">"
+                "오준성 (남)</a></td><td>2006년생</td></tr>"
+                "<tr><td><a href=\"javascript:fnViewHistory('201603007855');\">"
+                "이연수 (남)</a></td><td>2004년생</td></tr>"
+                "<tr><td><a href=\"javascript:fnViewHistory('201603007855');\">"
+                "이연수 (남)</a></td><td>2004년생</td></tr>"
+                "</table></body></html>"
+            )
+            return httpx.Response(200, text=roster_html)
+        if host == "www.kttp.kr" and path == "/bbs/get_competition.php":
+            assert request.url.params.get("competition_year") == "2026"
+            assert request.headers.get("connection") == "close"
+            if fail_kttp:
+                return httpx.Response(503, text="Service Unavailable")
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "wr_id": 50,
+                        "wr_subject": "뉴테스트 토너먼트",
+                        "competition_type": "T",
+                    },
+                    {
+                        "wr_id": 35,
+                        "wr_subject": "2026 프로탁구리그FINALS IN 광명시",
+                        "competition_type": "T",
+                    },
+                    {
+                        "wr_id": 26,
+                        "wr_subject": "2026 두나무프로탁구리그시리즈1",
+                        "competition_type": "L",
+                    },
+                ],
+            )
+        if host == "www.kttp.kr" and path == "/bbs/board.php":
+            assert request.url.params.get("bo_table") == "player"
+            assert request.url.params.get("teamid") == "163"
+            assert request.url.params.get("wr_id") == "643"
+            player_html = (
+                "<html><body><div class='info-table'><table>"
+                "<tr><th>소속팀</th><td>세아</td></tr>"
+                "<tr><th>이름</th><td>장우진</td></tr>"
+                "<tr><th>생년월일</th><td>1995-09-10</td></tr>"
+                "<tr><th>신장</th><td>173cm</td></tr>"
+                "</table></div></body></html>"
+            )
+            return httpx.Response(200, text=player_html)
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+def test_run_korea_checks_cookies_dob_redaction_and_failures() -> None:
+    """run_korea_checks tests KSOC cookies + KTTP endpoints and never logs raw DOBs."""
+    settings = smoke.build_dummy_settings()
+    seen_cookies: list[str] = []
+    ok_results = asyncio.run(
+        smoke.run_korea_checks(
+            settings,
+            transport=_korea_transport(seen_cookies=seen_cookies),
+            pause_seconds=0.0,
+        )
+    )
+    assert len(ok_results) == 3
+    assert all(r.ok and r.status_code == 200 for r in ok_results)
+    assert [r.source for r in ok_results] == ["Korea", "Korea", "Korea"]
+    assert [r.check for r in ok_results] == [
+        "ksoc_tournaments",
+        "ksoc_roster",
+        "kttp_competitions_and_player",
+    ]
+    assert {r.host for r in ok_results} == {"result.sports.or.kr", "www.kttp.kr"}
+    assert seen_cookies == ["JSESSIONID=ksoc-smoke-cookie-123"]
+    assert "tournaments=2, in_scope=1, sample=202514178" in ok_results[0].detail
+    assert "to_cd=202514178, unique_athletes=2" in ok_results[1].detail
+    assert "year=2026, comps=3, real=2, wr_id=643, has_dob=True" in ok_results[2].detail
+    for result in ok_results:
+        assert "1995-09-10" not in result.detail
+
+    empty_roster = asyncio.run(
+        smoke.run_korea_checks(
+            settings,
+            transport=_korea_transport(empty_roster=True),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in empty_roster] == [True, False, True]
+    assert "no KSOC roster athlete IDs" in empty_roster[1].detail
+
+    fail_kttp = asyncio.run(
+        smoke.run_korea_checks(
+            settings,
+            transport=_korea_transport(fail_kttp=True),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in fail_kttp] == [True, True, False]
+    assert fail_kttp[2].status_code == 503
+
+    # Validation edge case must not leak raw DOB even on error.
+    bad_player = smoke.ApiResponse(
+        status_code=200,
+        content=b"{}",
+        data={
+            "competitions": [
+                {"wr_id": 35, "wr_subject": "2026 Finals", "competition_type": "T"}
+            ],
+            "player_html": "<div>1995-09-10</div>",
+        },
+    )
+    with pytest.raises(ValueError, match="missing info-table profile") as exc_info:
+        smoke._validate_korea_kttp_competitions_and_player(
+            bad_player, year=2026, player_wr_id=643
+        )
+    assert "1995-09-10" not in str(exc_info.value)
+
+
+def test_run_all_checks_covers_all_sixteen_sources(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """run_all_checks invokes all 15 source suites (45 checks total)."""
+    """run_all_checks invokes all 16 source suites (48 checks total)."""
     runners = (
         "run_wtt_checks",
         "run_ttbl_checks",
@@ -1643,8 +1802,9 @@ def test_run_all_checks_covers_all_fifteen_sources(
         "run_utt_checks",
         "run_ukraine_checks",
         "run_russia_checks",
+        "run_korea_checks",
     )
-    assert len(runners) == 15
+    assert len(runners) == 16
     called: list[str] = []
 
     for name in runners:
@@ -1675,4 +1835,4 @@ def test_run_all_checks_covers_all_fifteen_sources(
 
     results = asyncio.run(smoke.run_all_checks(pause_seconds=0.0))
     assert called == list(runners)
-    assert len(results) == 45
+    assert len(results) == 48

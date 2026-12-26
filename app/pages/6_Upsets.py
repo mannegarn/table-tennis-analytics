@@ -443,7 +443,8 @@ def _render_page() -> None:
             "Ultimate Table Tennis (UTT) + Ukrainian competitions "
             "(Super League, National Championships & Ukrainian Cup) + "
             "Russian competitions (PLNT Premier & Super League & FNTR "
-            "senior national events) pool, and do "
+            "senior national events) + Korean competitions (KSOC national "
+            "events & KTTP Pro Table Tennis League) pool, and do "
             "not adjust separately for Best-of-5 vs. Best-of-7 length."
         )
 

@@ -958,3 +958,144 @@ def test_russia_mixed_plnt_first_to_7_sd_and_fntr_standard_validation(
         note_raw="Invalid 6-pt decider",
     )
     assert any("6-point sudden-death decider" in e for e in bad_6_errs)
+
+
+def test_korea_first_to_6_deuce_decider_and_standard_non_deciders_validation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Korea KTTP validates 6-pt win-by-2 deciders and 11-pt non-deciders."""
+    korea_cfg = DiscoveredLeagueScoreConfig(
+        league="korea",
+        staging_rubbers_model="stg_korea__rubbers",
+        staging_schema="staging_korea",
+        tie_id_column="tie_id",
+        rubber_ordinal_column="rubber_number",
+        unassigned_player_policy="disallow_all",
+        check_finished=True,
+        exclude_cross_gender=True,
+        expected_winning_games=None,
+        require_defaulting_side_without_winner=False,
+        require_winner_side=False,
+        require_standard_11pt_games=False,
+    )
+    meta = ReviewMetadata(
+        manifest_available=True,
+        warning_tests=(),
+        league_score_configs=(korea_cfg,),
+        discovered_sources=("korea",),
+    )
+    conn = MagicMock()
+    monkeypatch.setattr(
+        msa,
+        "_has_active_suspected_default_dismissal",
+        lambda *_a, **_k: False,
+    )
+
+    kttp_rubber = {
+        "rubber_id": "kttp:23-T:83:4-1",
+        "discipline": "singles",
+        "game_state": "Finished",
+        "is_cross_gender": False,
+        "home_player_1_id": "kttp:643",
+        "away_player_1_id": "kttp:701",
+        "stg_tie_id": "kttp:23-T:83:4-1",
+        "stg_rubber_ordinal": 1,
+        "match_format": "best_of_5",
+        "best_of": 5,
+        "scheduled_games": None,
+        "max_points_per_game": 11,
+        "advantage_per_game": 2,
+        "sudden_death_point": None,
+        "decider_game_rule": "first_to_6_deuce",
+        "upstream_default_result_code": "PLAYED",
+    }
+    monkeypatch.setattr(
+        msa,
+        "_fetch_staging_rubber",
+        lambda *_a, **_k: (kttp_rubber, None),
+    )
+
+    # Valid KTTP Game 5 deciders: 6-4, 7-5, 8-6, 11-9 (with standard 11-pt Games 1-4).
+    for good_decider in ("6-4", "7-5", "8-6", "11-9"):
+        ok_payload, ok_errs, _ = _validate_league_score_payload(
+            conn,
+            metadata=meta,
+            source_system="korea",
+            match_key="kttp:23-T:83:4-1",
+            overall_scores_raw="3-2",
+            results_game_scores_raw=f"11-8,9-11,12-10,8-11,{good_decider}",
+            result_code_raw="PLAYED",
+            note_raw="Verified KTTP 5-setter",
+        )
+        assert ok_errs == (), good_decider
+        assert ok_payload is not None
+
+    # Invalid KTTP Game 5 deciders: 6-5 (not win-by-2), 7-4 (past 6 by >2), 11-8.
+    for bad_decider in ("6-5", "7-4", "11-8"):
+        _, bad_errs, _ = _validate_league_score_payload(
+            conn,
+            metadata=meta,
+            source_system="korea",
+            match_key="kttp:23-T:83:4-1",
+            overall_scores_raw="3-2",
+            results_game_scores_raw=f"11-8,9-11,11-9,8-11,{bad_decider}",
+            result_code_raw="PLAYED",
+            note_raw="Invalid KTTP decider",
+        )
+        assert any("6-point win-by-2 decider" in e for e in bad_errs), bad_decider
+
+    # Non-decider games must still enforce standard 11-point win-by-2 rules.
+    for bad_non_decider in (
+        "6-4,11-8,11-7",
+        "11-10,11-8,11-7",
+    ):
+        _, non_dec_errs, _ = _validate_league_score_payload(
+            conn,
+            metadata=meta,
+            source_system="korea",
+            match_key="kttp:23-T:83:4-1",
+            overall_scores_raw="3-0",
+            results_game_scores_raw=bad_non_decider,
+            result_code_raw="PLAYED",
+            note_raw="Invalid non-decider",
+        )
+        assert any("standard 11-point win-by-2" in e for e in non_dec_errs), (
+            bad_non_decider
+        )
+
+    # KSOC standard 11-pt win-by-2 decider rejects 6-4 in Game 5 and accepts 12-10.
+    ksoc_rubber = {
+        **kttp_rubber,
+        "rubber_id": "ksoc:202514180:09A11:T:091001",
+        "stg_tie_id": "ksoc:202514180:09A11:T:091001",
+        "decider_game_rule": "standard",
+    }
+    monkeypatch.setattr(
+        msa,
+        "_fetch_staging_rubber",
+        lambda *_a, **_k: (ksoc_rubber, None),
+    )
+    ksoc_ok, ksoc_ok_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="korea",
+        match_key="ksoc:202514180:09A11:T:091001",
+        overall_scores_raw="3-2",
+        results_game_scores_raw="11-8,9-11,11-9,8-11,12-10",
+        result_code_raw="PLAYED",
+        note_raw="Verified KSOC 5-setter",
+    )
+    assert ksoc_ok_errs == ()
+    assert ksoc_ok is not None
+
+    _, ksoc_bad_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="korea",
+        match_key="ksoc:202514180:09A11:T:091001",
+        overall_scores_raw="3-2",
+        results_game_scores_raw="11-8,9-11,11-9,8-11,6-4",
+        result_code_raw="PLAYED",
+        note_raw="Invalid KSOC Game 5",
+    )
+    assert any("standard 11-point win-by-2" in e for e in ksoc_bad_errs)

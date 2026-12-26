@@ -1,0 +1,209 @@
+version: 2
+
+models:
+  - name: stg_korea__events
+    description: >
+      Staged Korean table tennis events combining KSOC senior domestic
+      tournaments (with Nationals main + 본선 merged per edition and dual-bracket
+      202106487 split into enterprise/national) and KTTP Pro League stops.
+    columns:
+      - name: source_event_id
+        description: Stable Korea logical event identifier (ksoc:nationals-<ed>, ksoc:<to_cd>, ksoc:<to_cd>-enterprise/national, or kttp:<slug>).
+        data_tests:
+          - not_null
+          - unique
+      - name: upstream_source
+        description: Upstream provider ('ksoc' or 'kttp').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ksoc", "kttp"]
+      - name: event_name
+        description: Canonical English display event name.
+        data_tests:
+          - not_null
+      - name: season
+        description: Event calendar year label (YYYY).
+        data_tests:
+          - not_null
+      - name: event_year
+        description: Event calendar year derived from start_date.
+        data_tests:
+          - not_null
+      - name: start_date
+        description: Event start date.
+        data_tests:
+          - not_null
+      - name: end_date
+        description: Event end date.
+        data_tests:
+          - not_null
+      - name: country
+        description: Host country ('Korea Republic').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Korea Republic"]
+      - name: continent_code
+        description: Host continent slug ('asia').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["asia"]
+
+  - name: stg_korea__rubbers
+    description: >
+      Unified staged Korean senior singles matches across KSOC domestic
+      tournaments (standard 11-pt win-by-2) and KTTP Pro League (Bo5 with Game 5
+      first_to_6_deuce).
+    columns:
+      - name: rubber_id
+        description: Stable Korea match identifier (ksoc:<to_cd>:<detail_class_cd>:<gubun>:<slot> or kttp:<card_key>).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Standalone match identifier (equals rubber_id).
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: Constant 1 for standalone Korean singles matches.
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Parent Korea source_event_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_korea__events')
+                field: source_event_id
+      - name: upstream_source
+        description: Upstream provider ('ksoc' or 'kttp').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ksoc", "kttp"]
+      - name: gender_category
+        description: Division gender category ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: match_format
+        description: Canonical match format ('best_of_5' or 'best_of_7').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5", "best_of_7"]
+      - name: max_points_per_game
+        description: Target points per regular game (strictly 11, NOT NULL).
+        data_tests:
+          - not_null
+      - name: advantage_per_game
+        description: Minimum winning margin per game (strictly 2, NOT NULL).
+        data_tests:
+          - not_null
+      - name: decider_game_rule
+        description: Decider game rule ('standard' for KSOC, 'first_to_6_deuce' for KTTP).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard", "first_to_6_deuce"]
+
+  - name: stg_korea__games
+    description: >
+      Staged Korean per-game scores unpacked from stg_korea__rubbers.results_game_scores
+      (zero raw TOAST re-joins). Default/walkover and non-Finished matches emit 0 rows.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_korea_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number).
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent stg_korea__rubbers.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_korea__rubbers')
+                field: rubber_id
+      - name: game_number
+        description: 1-based game number within the match.
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Side 1 points scored in this game.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Side 2 points scored in this game.
+        data_tests:
+          - not_null
+
+  - name: stg_korea__players
+    description: >
+      Staged Korean table tennis players scoped strictly to Finished
+      same-gender singles appearances, with 2-token 'Family Givenname' Hangul
+      romanization, KSOC birth_year/affiliation enrichment, and KTTP DOB/height/
+      play-style enrichment.
+    columns:
+      - name: player_id
+        description: Natural Korea player ID (ksoc:<id_no>, kttp:<wr_id>, or kttp_card:<gender>:<name_ko>:<team_norm>).
+        data_tests:
+          - not_null
+          - unique
+      - name: player_name
+        description: Romanized Latin 'Family Givenname' display name.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender code ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: country_code
+        description: "'KOR' only on KTTP rostered players with 2-4 Hangul syllable name and Korean alma mater, else NULL."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["KOR"]
+              config:
+                where: "country_code is not null"
+      - name: hand
+        description: Playing hand from KTTP profile ('Right', 'Left', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Right", "Left"]
+              config:
+                where: "hand is not null"
+      - name: grip
+        description: Playing grip from KTTP profile ('Shakehand', 'Penhold', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Shakehand", "Penhold"]
+              config:
+                where: "grip is not null"
+      - name: style
+        description: Playing style from KTTP profile ('Attacker', 'Defender', or NULL; never 'Allround').
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Attacker", "Defender"]
+              config:
+                where: "style is not null"
