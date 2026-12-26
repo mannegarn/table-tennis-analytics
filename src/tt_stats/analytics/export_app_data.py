@@ -420,6 +420,10 @@ FROM (
     SELECT finished_at
     FROM ingest_results_ittf.ingest_runs
     WHERE status = 'succeeded'
+    UNION ALL
+    SELECT finished_at
+    FROM ingest_utt.ingest_runs
+    WHERE status = 'succeeded'
 ) AS runs
 """
 

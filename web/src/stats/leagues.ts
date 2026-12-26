@@ -104,6 +104,15 @@ const LEAGUES: League[] = [
     gendersApart: false,
     place: [59, 18],
   },
+  {
+    sources: ["utt"],
+    name: "Ultimate Table Tennis",
+    about: "UTT national league, India",
+    flag: "in",
+    seasons: [],
+    gendersApart: false,
+    place: [20, 78],
+  },
 ];
 
 export function leagueOf(source: string): League {

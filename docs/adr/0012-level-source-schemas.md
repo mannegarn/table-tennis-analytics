@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (November 2026). Supersedes ADR 0007. Extended by ADR 0015 (adds `analytics`), ADR 0016, ADR 0017, ADR 0018, ADR 0019 (adds bare `intermediate` for `models/intermediate/core/`), ADR 0020 (adds migration-owned `corrections` and dbt `staging_corrections`), ADR 0021 (adds `ettu`), ADR 0022 (adds `pl_superliga`), ADR 0023 (adds `mltt`), ADR 0024 (adds `jtta`), ADR 0025 (adds `uk`), ADR 0026 (adds `china`), ADR 0027 (adds `sweden`), and ADR 0028 (adds `results_ittf`).
+Accepted (November 2026). Supersedes ADR 0007. Extended by ADR 0015 (adds `analytics`), ADR 0016, ADR 0017, ADR 0018, ADR 0019 (adds bare `intermediate` for `models/intermediate/core/`), ADR 0020 (adds migration-owned `corrections` and dbt `staging_corrections`), ADR 0021 (adds `ettu`), ADR 0022 (adds `pl_superliga`), ADR 0023 (adds `mltt`), ADR 0024 (adds `jtta`), ADR 0025 (adds `uk`), ADR 0026 (adds `china`), ADR 0027 (adds `sweden`), ADR 0028 (adds `results_ittf`), and ADR 0029 (adds `utt`).
 
 ## Context
 

@@ -33,6 +33,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_china",
     "ingest_sweden",
     "ingest_results_ittf",
+    "ingest_utt",
     "corrections",
     "staging_corrections",
     "staging_wtt",
@@ -48,6 +49,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "staging_china",
     "staging_sweden",
     "staging_results_ittf",
+    "staging_utt",
     "intermediate_wtt",
     "intermediate_ttbl",
     "intermediate_ttbl_damen",
@@ -60,6 +62,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "intermediate_china",
     "intermediate_sweden",
     "intermediate_results_ittf",
+    "intermediate_utt",
     "intermediate",
     "marts_wtt",
     "marts_ittf",
@@ -74,6 +77,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "marts_china",
     "marts_sweden",
     "marts_results_ittf",
+    "marts_utt",
     "marts",
     "analytics",
     "seeds",
@@ -950,6 +954,51 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    utt_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (SELECT COUNT(*) FROM ingest_utt.season_targets)
+                AS seasons_discovered,
+            (SELECT MIN(season_number) FROM ingest_utt.season_targets)
+                AS min_season,
+            (SELECT MAX(season_number) FROM ingest_utt.season_targets)
+                AS max_season,
+            (SELECT COUNT(*) FROM ingest_utt.fixtures_raw)
+                AS fixtures_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_utt.fixtures_raw
+            ) AS scheduled_ties,
+            (SELECT COUNT(*) FROM ingest_utt.fixtures_pending)
+                AS fixtures_pending,
+            (SELECT COUNT(*) FROM ingest_utt.matches_raw)
+                AS matches_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_utt.matches_raw
+            ) AS raw_rubber_records,
+            (SELECT COUNT(*) FROM ingest_utt.matches_pending)
+                AS matches_pending
+        ;
+        """,
+    )
+
+    utt_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_utt.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
     marts_summary: dict[str, Any] = {}
     if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
         marts_summary = _fetch_one(
@@ -1021,6 +1070,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'results_ittf'
                 ) AS results_ittf_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'utt'
+                ) AS utt_singles_matches,
                 (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
                     AS senior_singles_games
             ;
@@ -1830,6 +1884,45 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    utt_min_season = utt_stats.get("min_season")
+    utt_max_season = utt_stats.get("max_season")
+    utt_season_span = (
+        f"Season {utt_min_season} to Season {utt_max_season}"
+        if utt_min_season is not None and utt_max_season is not None
+        else "-"
+    )
+    utt_rows: list[list[str]] = [
+        [
+            "In-scope seasons (`ingest_utt.season_targets`)",
+            _fmt_int(utt_stats.get("seasons_discovered")),
+            utt_season_span,
+        ],
+        [
+            "Season fixtures (`ingest_utt.fixtures_raw`)",
+            _fmt_int(utt_stats.get("fixtures_fetched")),
+            f"{_fmt_int(utt_stats.get('scheduled_ties'))} scheduled ties, "
+            f"{_fmt_int(utt_stats.get('fixtures_pending'))} pending",
+        ],
+        [
+            "Team tie match-centers (`ingest_utt.matches_raw`)",
+            _fmt_int(utt_stats.get("matches_fetched")),
+            f"{_fmt_int(utt_stats.get('raw_rubber_records'))} raw rubbers, "
+            f"{_fmt_int(utt_stats.get('matches_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## Ultimate Table Tennis Ingestion Coverage (`ingest_utt`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    utt_rows,
+                ),
+            ]
+        )
+    )
+
     # Ingestion runs
     if ingest_runs:
         sections.append(
@@ -2007,6 +2100,21 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if utt_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## Ultimate Table Tennis Ingestion Run History "
+                    "(`ingest_utt.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(utt_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if marts_summary or glicko_meta:
         analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
         if marts_summary:
@@ -2041,7 +2149,9 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"Sweden: "
                     f"{_fmt_int(marts_summary.get('sweden_singles_matches'))}, "
                     f"ITTF Results: "
-                    f"{_fmt_int(marts_summary.get('results_ittf_singles_matches'))})",
+                    f"{_fmt_int(marts_summary.get('results_ittf_singles_matches'))}, "
+                    f"UTT: "
+                    f"{_fmt_int(marts_summary.get('utt_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "
                     f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
                 ]

@@ -439,7 +439,8 @@ def _render_page() -> None:
             "Damen & DTTB-Pokal Damen) + Japan T.League + ETTU + Polish LOTTO "
             "Superliga & Ekstraklasa + MLTT + All-Japan Championships + "
             "British League Premier + Chinese domestic competitions + "
-            "Swedish competitions (Pingisligan & Bordtennis-SM) pool, and do "
+            "Swedish competitions (Pingisligan & Bordtennis-SM) + "
+            "Ultimate Table Tennis (UTT) pool, and do "
             "not adjust separately for Best-of-5 vs. Best-of-7 length."
         )
 

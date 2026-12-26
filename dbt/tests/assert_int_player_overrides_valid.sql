@@ -190,6 +190,14 @@ known_raw_ids as (
         player_id as raw_player_id,
         gender
     from {{ ref('stg_results_ittf__players') }}
+
+    union all
+
+    select
+        'utt'::text as source_system,
+        player_id as raw_player_id,
+        gender
+    from {{ ref('stg_utt__players') }}
 ),
 
 known_canonical_ids as (
@@ -278,6 +286,14 @@ known_canonical_ids as (
         canonical_results_ittf_player_id as canonical_player_id,
         gender
     from {{ ref('int_results_ittf_players') }}
+
+    union all
+
+    select
+        'utt'::text as source_system,
+        canonical_utt_player_id as canonical_player_id,
+        gender
+    from {{ ref('int_utt_players') }}
 ),
 
 known_wtt_ids as (

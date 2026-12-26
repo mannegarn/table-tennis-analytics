@@ -18,6 +18,7 @@ from tt_stats.core.clients.tleague_routes import DEFAULT_TLEAGUE_USER_AGENT
 from tt_stats.core.clients.ttbl_damen_routes import DEFAULT_TTBL_DAMEN_USER_AGENT
 from tt_stats.core.clients.ttbl_routes import DEFAULT_TTBL_USER_AGENT
 from tt_stats.core.clients.uk_routes import DEFAULT_UK_USER_AGENT
+from tt_stats.core.clients.utt_routes import DEFAULT_UTT_USER_AGENT
 from tt_stats.core.clients.wtt_routes import (
     DEFAULT_WTT_API_KEY,
     DEFAULT_WTT_TTU_API_KEY,
@@ -70,10 +71,10 @@ class Settings(BaseSettings):
     test_database_url: str | None = None
 
     # Ingestion knobs shared by the collectors. WTT and TTBL default to 20
-    # concurrent requests, ETTU defaults to 5, TTBL Damen / T.League /
-    # Polish Superliga / MLTT / China default to 3, JTTA / UK default to 2,
-    # and Sweden defaults to 1 (ttstat.se Azure App Service stalls on concurrent
-    # requests), each bounded via the client's asyncio semaphore.
+    # concurrent requests, ETTU and results.ittf.com default to 5, TTBL Damen /
+    # T.League / Polish Superliga / MLTT / China / UTT default to 3, JTTA / UK
+    # default to 2, and Sweden defaults to 1 (ttstat.se Azure App Service stalls
+    # on concurrent requests), each bounded via the client's asyncio semaphore.
     #
     # ``chunk_size`` is how many units of work (years, events, or matches) are
     # fetched in one batch. It controls commit granularity and progress
@@ -95,6 +96,7 @@ class Settings(BaseSettings):
     sweden_max_concurrent_requests: int = 1
     sweden_min_request_interval_seconds: float = 0.2
     results_ittf_max_concurrent_requests: int = 5
+    utt_max_concurrent_requests: int = 3
     request_timeout_seconds: float = 40.0
     chunk_size: int = 50
     max_retry_attempts: int = 6
@@ -120,6 +122,8 @@ class Settings(BaseSettings):
     sweden_start_season: int = 2021
     # First calendar year for ITTF-hosted Bornan results (results.ittf.com).
     results_ittf_start_year: int = 2021
+    # First India UTT season number collected (Seasons 4-5 have CMS/ID defects).
+    utt_start_season: int = 6
 
     # Upstream HTTP client defaults. ``user_agent`` overrides all sources when
     # explicitly set; otherwise each client uses its own upstream default.
@@ -137,6 +141,7 @@ class Settings(BaseSettings):
     china_user_agent: str = DEFAULT_CHINA_USER_AGENT
     sweden_user_agent: str = DEFAULT_SWEDEN_USER_AGENT
     results_ittf_user_agent: str = DEFAULT_RESULTS_ITTF_USER_AGENT
+    utt_user_agent: str = DEFAULT_UTT_USER_AGENT
     user_agent: str | None = None
     verify_ssl: bool = True
 

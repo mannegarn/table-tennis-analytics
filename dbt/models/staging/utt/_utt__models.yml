@@ -1,0 +1,435 @@
+version: 2
+
+models:
+  - name: stg_utt__events
+    description: >
+      Discovered in-scope India Ultimate Table Tennis (UTT) seasons (Season 6
+      onward) from ingest_utt.season_targets enriched with schedule-derived
+      calendar date bounds and modal host city parsed from trimmed fixtures_raw
+      place/stadium labels.
+    columns:
+      - name: season_number
+        description: Positive UTT season number (6, 7, ...; primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Natural season key ('season-' || season_number).
+        data_tests:
+          - not_null
+          - unique
+      - name: event_name
+        description: Display event name ('UTT Season ' || season_number).
+        data_tests:
+          - not_null
+      - name: event_year
+        description: Calendar year of the season.
+        data_tests:
+          - not_null
+      - name: season
+        description: Season label (calendar year when scheduled, else source_event_id).
+        data_tests:
+          - not_null
+      - name: country
+        description: Host country ('India').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["India"]
+      - name: continent_code
+        description: Host continent slug ('asia').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["asia"]
+      - name: is_active_upstream
+        description: Upstream activeSeason boolean flag from /api/seasons.
+        data_tests:
+          - not_null
+      - name: is_current_season
+        description: True for the latest discovered UTT season.
+        data_tests:
+          - not_null
+      - name: fixture_count
+        description: Count of distinct non-null fixture slugs in fixtures_raw for this season.
+        data_tests:
+          - not_null
+
+  - name: stg_utt__ties
+    description: >
+      One row per UTT team tie (Season 6 onward) FULL OUTER JOINing
+      fixtures_raw and matches_raw on tie_slug. Team scores, winner_side, and
+      swapped header team names are aligned to the rubber-side frame
+      (team_1_players = Home, team_2_players = Away); round labels come
+      strictly from fixtures_raw fixtureTitle.
+    columns:
+      - name: tie_id
+        description: Globally unique trimmed UTT tie slug (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: season_number
+        description: Parent UTT season number.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_utt__events')
+                field: season_number
+      - name: source_event_id
+        description: Parent season key ('season-' || season_number).
+        data_tests:
+          - not_null
+      - name: season
+        description: Parent season label.
+        data_tests:
+          - not_null
+      - name: is_in_schedule
+        description: True when this tie currently appears in fixtures_raw.
+        data_tests:
+          - not_null
+      - name: has_match_detail
+        description: True when a match-center payload exists in matches_raw for this tie.
+        data_tests:
+          - not_null
+      - name: is_header_swapped
+        description: True when raw header scores strictly matched swapped rubber totals and team names were aligned.
+        data_tests:
+          - not_null
+      - name: is_unmapped_round_token
+        description: True when fixtureTitle did not match any known UTT round pattern.
+        data_tests:
+          - not_null
+      - name: round_code
+        description: Canonical round code ('LEAGUE', 'SF', or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["LEAGUE", "SF", "F"]
+      - name: round_name
+        description: Standardized round display name.
+        data_tests:
+          - not_null
+      - name: round_stage
+        description: Canonical round stage ('league' or 'knockout').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["league", "knockout"]
+      - name: round_order
+        description: Numeric round sort order (20 = League, 80 = Semifinal, 90 = Final).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [20, 80, 90]
+                quote: false
+      - name: tie_state
+        description: Normalized tie lifecycle state ('Finished', 'Live', or 'Scheduled').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Live", "Scheduled"]
+      - name: winner_side
+        description: Winning side in rubber-side frame for Finished ties only ('Home', 'Away', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: rubber_count
+        description: Total rubber objects unpacked from matches_raw for this tie.
+        data_tests:
+          - not_null
+      - name: played_rubber_count
+        description: Number of rubbers with at least one valid non-zero game.
+        data_tests:
+          - not_null
+
+  - name: stg_utt__rubbers
+    description: >
+      One row per UTT match-center rubber (Season 6 onward), unpacked in a
+      single pass over ingest_utt.matches_raw. Discipline and gender are
+      inferred strictly from UTT fixed slot order (M1/M4 = men's singles,
+      M2/M5 = women's singles, M3 = mixed doubles); home_games_won and
+      away_games_won are derived from valid non-zero games[].
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_utt_rubbers_unique_tie_slot
+          description: Ensure strictly 1 row per (tie_id, rubber_number) in stg_utt__rubbers.
+          arguments:
+            combination_of_columns:
+              - tie_id
+              - rubber_number
+    columns:
+      - name: rubber_id
+        description: Canonical UTT rubber key (tie_id || ':' || rubber_number, primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent UTT tie slug.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_utt__ties')
+                field: tie_id
+      - name: season_number
+        description: Parent UTT season number.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_utt__events')
+                field: season_number
+      - name: source_event_id
+        description: Parent season key ('season-' || season_number).
+        data_tests:
+          - not_null
+      - name: season
+        description: Parent season label.
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: 1-based rubber slot within the tie (1..5).
+        data_tests:
+          - not_null
+      - name: discipline
+        description: Slot-inferred discipline ('singles' for M1/M2/M4/M5, 'mixed_doubles' for M3).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["singles", "mixed_doubles"]
+      - name: gender_category
+        description: Slot-inferred gender category ('men' for M1/M4, 'women' for M2/M5, 'mixed' for M3).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["men", "women", "mixed"]
+      - name: inferred_singles_gender
+        description: Slot-inferred singles player gender ('M' for M1/M4, 'F' for M2/M5, NULL for M3).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: is_self_match
+        description: True if a singles rubber lists the same player on both sides.
+        data_tests:
+          - not_null
+      - name: match_format
+        description: Canonical UTT rubber format ('fixed_3_games').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["fixed_3_games"]
+      - name: scheduled_games
+        description: Fixed number of games scheduled per UTT rubber (3).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [3]
+                quote: false
+      - name: scoring_rule
+        description: Match winner scoring rule ('games_won').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["games_won"]
+      - name: max_points_per_game
+        description: Target points per game (11).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [11]
+                quote: false
+      - name: advantage_per_game
+        description: Minimum winning margin at sudden death (1).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1]
+                quote: false
+      - name: sudden_death_point
+        description: Golden Point sudden-death cap (11 at 10-10).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [11]
+                quote: false
+      - name: decider_game_rule
+        description: Decider rule key aligned with marts.fct_senior_singles_matches ('standard').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard"]
+      - name: game_state
+        description: Normalized rubber state ('Finished', 'Live', 'Unplayed', or 'Invalid').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Live", "Unplayed", "Invalid"]
+      - name: winner_side
+        description: Winning side for Finished rubbers only ('Home', 'Away', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: home_player_count
+        description: Count of valid player objects in team_1_players[].
+        data_tests:
+          - not_null
+      - name: away_player_count
+        description: Count of valid player objects in team_2_players[].
+        data_tests:
+          - not_null
+      - name: games_count
+        description: Count of valid non-zero games unpacked for this rubber.
+        data_tests:
+          - not_null
+      - name: derived_home_games_won
+        description: Count of valid non-zero games won by side 1 (team_1_players).
+        data_tests:
+          - not_null
+      - name: derived_away_games_won
+        description: Count of valid non-zero games won by side 2 (team_2_players).
+        data_tests:
+          - not_null
+      - name: tied_games_count
+        description: Count of tied non-zero games in this rubber.
+        data_tests:
+          - not_null
+      - name: has_malformed_game_score
+        description: True when any game score token was non-blank and unparseable or missing one side.
+        data_tests:
+          - not_null
+      - name: fetched_at
+        description: UTC timestamp when the parent matches_raw payload was fetched.
+        data_tests:
+          - not_null
+
+  - name: stg_utt__games
+    description: >
+      One row per valid non-zero played game inside a Finished UTT rubber,
+      unpacked directly from stg_utt__rubbers.results_game_scores_raw and
+      validated against UTT's 11-point 10-10 Golden Point sudden-death rule.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_utt_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number) in stg_utt__games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent UTT rubber_id referencing stg_utt__rubbers.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_utt__rubbers')
+                field: rubber_id
+      - name: tie_id
+        description: Parent UTT tie slug.
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Parent season key ('season-' || season_number).
+        data_tests:
+          - not_null
+      - name: season_number
+        description: Parent UTT season number.
+        data_tests:
+          - not_null
+      - name: season
+        description: Parent season label.
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: 1-based rubber slot within the tie.
+        data_tests:
+          - not_null
+      - name: game_number
+        description: 1-based game number within the rubber (1..3 for standard UTT rubbers).
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Points scored by side 1 (team_1_players).
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Points scored by side 2 (team_2_players).
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Unsigned point margin abs(home_points - away_points).
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Game winner ('Home', 'Away', or NULL on a tie).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: is_10_10_sudden_death_game
+        description: True when the game ended 11-10 via UTT Golden Point sudden death.
+        data_tests:
+          - not_null
+      - name: is_standard_utt_score
+        description: True when game_number is 1..3 and points conform to 11-point sudden-death rules (winner = 11, loser in 0..10).
+        data_tests:
+          - not_null
+
+  - name: stg_utt__players
+    description: >
+      One row per distinct UTT player_id appearing in Finished singles rubbers
+      (strictly discipline = 'singles' and game_state = 'Finished'), with
+      slot-inferred gender and latest franchise team name for Review UI.
+    columns:
+      - name: player_id
+        description: 24-character Strapi v5 documentId from ultimatetabletennis.in (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: player_name
+        description: Trimmed full player display name.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Slot-inferred player gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: distinct_gender_count
+        description: Count of distinct slot-inferred genders observed for this player_id across Finished singles.
+        data_tests:
+          - not_null
+      - name: latest_team_name
+        description: Most recent non-null franchise team name for this player (NULL when team header was TBD).
+      - name: first_season_number
+        description: Earliest UTT season number in which this player played a Finished singles rubber.
+        data_tests:
+          - not_null
+      - name: latest_season_number
+        description: Latest UTT season number in which this player played a Finished singles rubber.
+        data_tests:
+          - not_null
+      - name: singles_rubbers_played
+        description: Count of Finished singles rubbers played under this player_id.
+        data_tests:
+          - not_null

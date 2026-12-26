@@ -1,8 +1,8 @@
 # Database Data Summary
 
-- **Generated at**: 2026-12-26 01:06:47 UTC
-- **Database**: `tt_stats` (5190 MB)
-- **Applied migrations**: 44
+- **Generated at**: 2026-12-26 10:53:36 UTC
+- **Database**: `tt_stats` (5192 MB)
+- **Applied migrations**: 45
 
 ## Executive Data Overview
 
@@ -151,6 +151,14 @@
 | Event metadata (`ingest_results_ittf.champs_raw`) | 87 | 0 pending |
 | Daily match files (`ingest_results_ittf.day_matches_raw`) | 410 | 11,708 top-level match/tie payloads, 0 pending |
 
+## Ultimate Table Tennis Ingestion Coverage (`ingest_utt`)
+
+| Entity / Check | Count | Notes |
+| --- | --- | --- |
+| In-scope seasons (`ingest_utt.season_targets`) | 2 | Season 6 to Season 7 |
+| Season fixtures (`ingest_utt.fixtures_raw`) | 2 | 47 scheduled ties, 0 pending |
+| Team tie match-centers (`ingest_utt.matches_raw`) | 47 | 234 raw rubbers, 0 pending |
+
 ## Ingestion Run History (`ingest_wtt.ingest_runs`)
 
 | Endpoint | Total Runs | Succeeded | Failed | Last Run |
@@ -250,27 +258,34 @@
 | --- | --- | --- | --- | --- |
 | results_ittf_day_matches | 410 | 410 (100.0%) | 0 (0.0%) | 2026-12-26 00:17 UTC |
 
+## Ultimate Table Tennis Ingestion Run History (`ingest_utt.ingest_runs`)
+
+| Endpoint | Total Runs | Succeeded | Failed | Last Run |
+| --- | --- | --- | --- | --- |
+| utt_match_center | 47 | 47 (100.0%) | 0 (0.0%) | 2026-12-26 10:36 UTC |
+| utt_fixtures | 2 | 2 (100.0%) | 0 (0.0%) | 2026-12-26 10:35 UTC |
+
 ## Unified Marts & Glicko-2 Ratings
 
-- **Unified `marts.dim_events`:** 3,143
+- **Unified `marts.dim_events`:** 3,145
 - **Unified `marts.dim_players`:** 15,048
-- **Unified `marts.dim_matches`:** 253,757
-- **Unified `marts.fct_senior_singles_matches`:** 74,270 (WTT: 36,114, TTBL: 2,404, TTBL Damen: 2,409, T.League: 2,385, ETTU: 2,086, PL Superliga: 4,292, MLTT: 856, JTTA: 2,681, UK: 2,186, China: 1,077, Sweden: 4,276, ITTF Results: 13,504)
-- **Unified `marts.fct_senior_singles_games`:** 280,247
-- **Latest Glicko-2 run (`run_id=42` at 2026-12-26 01:06 UTC):** 72,563 match ratings, 6,008 players rated (mode=`match`, rd_decay=`30.0 days`)
+- **Unified `marts.dim_matches`:** 253,991
+- **Unified `marts.fct_senior_singles_matches`:** 74,454 (WTT: 36,114, TTBL: 2,404, TTBL Damen: 2,409, T.League: 2,385, ETTU: 2,086, PL Superliga: 4,292, MLTT: 856, JTTA: 2,681, UK: 2,186, China: 1,077, Sweden: 4,276, ITTF Results: 13,504, UTT: 184)
+- **Unified `marts.fct_senior_singles_games`:** 280,794
+- **Latest Glicko-2 run (`run_id=43` at 2026-12-26 10:53 UTC):** 72,744 match ratings, 6,008 players rated (mode=`match`, rd_decay=`30.0 days`)
 
 ## Table Inventory (Row Counts & Disk Size)
 
 | Table | Rows | Total Size |
 | --- | --- | --- |
-| `analytics.fct_glicko_set_ratings` | 72,549 | 21 MB |
-| `analytics.fct_glicko_point_ratings` | 71,864 | 21 MB |
-| `analytics.fct_glicko_match_ratings` | 72,563 | 21 MB |
+| `analytics.fct_glicko_set_ratings` | 72,730 | 21 MB |
+| `analytics.fct_glicko_point_ratings` | 72,045 | 21 MB |
+| `analytics.fct_glicko_match_ratings` | 72,744 | 21 MB |
 | `analytics.fct_table_type_glicko_match_ratings` | 35,179 | 11 MB |
-| `analytics.glicko_run_metadata` | 42 | 64 kB |
+| `analytics.glicko_run_metadata` | 43 | 64 kB |
 | `analytics.dim_table_brands` | 13 | 32 kB |
-| `corrections.change_log` | 3,939 | 3144 kB |
-| `corrections.player_identity` | 3,407 | 1048 kB |
+| `corrections.change_log` | 4,001 | 3192 kB |
+| `corrections.player_identity` | 3,469 | 1064 kB |
 | `corrections.league_match_score` | 151 | 104 kB |
 | `corrections.event_sponsor` | 251 | 88 kB |
 | `corrections.wtt_match_format` | 24 | 80 kB |
@@ -336,6 +351,10 @@
 | `ingest_uk.division_matches_raw` | 18 | 552 kB |
 | `ingest_uk.division_targets` | 18 | 280 kB |
 | `ingest_uk.ingest_runs` | 394 | 184 kB |
+| `ingest_utt.matches_raw` | 47 | 200 kB |
+| `ingest_utt.ingest_runs` | 49 | 88 kB |
+| `ingest_utt.fixtures_raw` | 2 | 48 kB |
+| `ingest_utt.season_targets` | 2 | 48 kB |
 | `ingest_wtt.match_details_raw` | 203,057 | 1447 MB |
 | `ingest_wtt.match_commentary_raw` | 203,057 | 740 MB |
 | `ingest_wtt.ingest_runs` | 445,618 | 175 MB |
@@ -348,8 +367,8 @@
 | `ingest_wtt.events_unpacked` | 2,972 | 840 kB |
 | `ingest_wtt.events_by_year_raw` | 102 | 648 kB |
 | `ingest_wtt.archived_results_fetches` | 456 | 128 kB |
-| `intermediate.int_player_identity` | 5,805 | 1576 kB |
-| `intermediate.int_team_match_results` | 8,505 | 704 kB |
+| `intermediate.int_player_identity` | 5,866 | 1576 kB |
+| `intermediate.int_team_match_results` | 8,552 | 712 kB |
 | `intermediate_china.int_china_senior_singles` | 1,077 | 1032 kB |
 | `intermediate_china.int_china_senior_singles_games` | 1,519 | 376 kB |
 | `intermediate_china.int_china_player_id_map` | 316 | 72 kB |
@@ -371,7 +390,7 @@
 | `intermediate_pl_superliga.int_pl_superliga_player_id_map` | 1,236 | 136 kB |
 | `intermediate_pl_superliga.int_pl_superliga_players` | 595 | 136 kB |
 | `intermediate_results_ittf.int_results_ittf_senior_singles_games` | 49,971 | 8744 kB |
-| `intermediate_results_ittf.int_results_ittf_senior_singles` | 13,504 | 6224 kB |
+| `intermediate_results_ittf.int_results_ittf_senior_singles` | 13,504 | 6216 kB |
 | `intermediate_results_ittf.int_results_ittf_players` | 2,028 | 224 kB |
 | `intermediate_results_ittf.int_results_ittf_player_id_map` | 2,030 | 160 kB |
 | `intermediate_sweden.int_sweden_senior_singles` | 4,276 | 1936 kB |
@@ -394,11 +413,15 @@
 | `intermediate_uk.int_uk_senior_singles_games` | 8,233 | 1128 kB |
 | `intermediate_uk.int_uk_player_id_map` | 210 | 40 kB |
 | `intermediate_uk.int_uk_players` | 210 | 40 kB |
+| `intermediate_utt.int_utt_senior_singles` | 184 | 136 kB |
+| `intermediate_utt.int_utt_senior_singles_games` | 547 | 136 kB |
+| `intermediate_utt.int_utt_players` | 61 | 24 kB |
+| `intermediate_utt.int_utt_player_id_map` | 62 | 16 kB |
 | `intermediate_wtt.int_wtt_senior_singles_games` | 140,398 | 13 MB |
 | `intermediate_wtt.int_wtt_senior_singles` | 36,147 | 11 MB |
 | `intermediate_wtt.int_wtt_player_catalog` | 57,690 | 7208 kB |
 | `intermediate_wtt.int_event_equipment_sponsors` | 425 | 40 kB |
-| `marts.fct_team_rubber_results` | 30,582 | 3288 kB |
+| `marts.fct_team_rubber_results` | 30,766 | 3296 kB |
 | `marts.mart_metadata` | 1 | 8192 bytes |
 | `marts_china.fct_senior_singles_matches` | 1,077 | 1184 kB |
 | `marts_china.dim_matches` | 1,528 | 952 kB |
@@ -436,14 +459,14 @@
 | `marts_sweden.dim_players` | 302 | 72 kB |
 | `marts_sweden.dim_events` | 8 | 16 kB |
 | `marts_tleague.dim_matches` | 3,120 | 1200 kB |
-| `marts_tleague.fct_senior_singles_matches` | 2,385 | 1144 kB |
+| `marts_tleague.fct_senior_singles_matches` | 2,385 | 1136 kB |
 | `marts_tleague.fct_senior_singles_games` | 8,692 | 832 kB |
 | `marts_tleague.fct_player_match_point_stats` | 4,766 | 776 kB |
 | `marts_tleague.dim_players` | 258 | 72 kB |
 | `marts_tleague.dim_events` | 6 | 16 kB |
 | `marts_ttbl.fct_scoring_updates` | 178,526 | 66 MB |
-| `marts_ttbl.fct_senior_singles_matches` | 2,404 | 1800 kB |
 | `marts_ttbl.dim_matches` | 3,082 | 1520 kB |
+| `marts_ttbl.fct_senior_singles_matches` | 2,404 | 1368 kB |
 | `marts_ttbl.fct_senior_singles_games` | 9,319 | 888 kB |
 | `marts_ttbl.fct_player_match_point_stats` | 3,708 | 592 kB |
 | `marts_ttbl.dim_players` | 195 | 136 kB |
@@ -458,6 +481,11 @@
 | `marts_uk.fct_senior_singles_games` | 8,233 | 816 kB |
 | `marts_uk.dim_players` | 210 | 72 kB |
 | `marts_uk.dim_events` | 6 | 16 kB |
+| `marts_utt.fct_senior_singles_matches` | 184 | 216 kB |
+| `marts_utt.dim_matches` | 234 | 208 kB |
+| `marts_utt.fct_senior_singles_games` | 547 | 104 kB |
+| `marts_utt.dim_players` | 61 | 24 kB |
+| `marts_utt.dim_events` | 2 | 16 kB |
 | `marts_wtt.fct_match_commentary` | 6,920,173 | 1775 MB |
 | `marts_wtt.dim_matches` | 208,593 | 92 MB |
 | `marts_wtt.fct_senior_singles_matches` | 36,114 | 17 MB |
@@ -514,7 +542,7 @@
 | `staging_tleague.stg_tleague__players` | 250 | 136 kB |
 | `staging_tleague.stg_tleague__teams` | 12 | 16 kB |
 | `staging_ttbl.stg_ttbl__sets` | 10,129 | 1696 kB |
-| `staging_ttbl.stg_ttbl__rubbers` | 3,082 | 1576 kB |
+| `staging_ttbl.stg_ttbl__rubbers` | 3,082 | 1376 kB |
 | `staging_ttbl.stg_ttbl__ties` | 721 | 1032 kB |
 | `staging_ttbl.stg_ttbl__players` | 694 | 520 kB |
 | `staging_ttbl.stg_ttbl__teams` | 194 | 136 kB |
@@ -528,6 +556,11 @@
 | `staging_uk.stg_uk__ties` | 413 | 136 kB |
 | `staging_uk.stg_uk__players` | 210 | 40 kB |
 | `staging_uk.stg_uk__divisions` | 18 | 16 kB |
+| `staging_utt.stg_utt__games` | 691 | 136 kB |
+| `staging_utt.stg_utt__rubbers` | 234 | 136 kB |
+| `staging_utt.stg_utt__ties` | 47 | 40 kB |
+| `staging_utt.stg_utt__events` | 2 | 16 kB |
+| `staging_utt.stg_utt__players` | 62 | 16 kB |
 | `staging_wtt.stg_match_details` | 202,973 | 96 MB |
 | `staging_wtt.stg_match_entries` | 203,057 | 33 MB |
 | `staging_wtt.stg_wtt_player_directory` | 57,688 | 7208 kB |

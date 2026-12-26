@@ -950,3 +950,395 @@ def test_run_results_ittf_checks_happy_path_and_failure() -> None:
     )
     assert [r.ok for r in fail_results] == [True, True, False]
     assert fail_results[2].status_code == 503
+
+
+def _utt_transport(
+    *,
+    fail_match_center: bool = False,
+    empty_fixtures: bool = False,
+    empty_matches: bool = False,
+) -> httpx.MockTransport:
+    slug = "7-dempo-goa-challengers-vs-u-mumba-tt-58d932"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/api/seasons"):
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": 7,
+                            "documentId": "uttseason7docid000000007",
+                            "title": "7",
+                            "createdAt": "2026-05-26T11:29:23.550Z",
+                            "updatedAt": "2026-05-26T11:29:23.550Z",
+                            "publishedAt": "2026-05-26T11:29:23.550Z",
+                            "activeSeason": True,
+                        },
+                        {
+                            "id": 6,
+                            "documentId": "uttseason6docid000000006",
+                            "title": "6",
+                            "createdAt": "2025-05-01T10:00:00.000Z",
+                            "updatedAt": "2025-05-01T10:00:00.000Z",
+                            "publishedAt": "2025-05-01T10:00:00.000Z",
+                            "activeSeason": False,
+                        },
+                        {
+                            "id": 5,
+                            "documentId": "uttseason5docid000000005",
+                            "title": "5",
+                            "activeSeason": False,
+                        },
+                    ],
+                    "meta": {
+                        "pagination": {
+                            "page": 1,
+                            "pageSize": 25,
+                            "pageCount": 1,
+                            "total": 3,
+                        }
+                    },
+                },
+            )
+        if path.endswith("/api/fixtures") and request.url.params.get("season") == "7":
+            fixtures = (
+                []
+                if empty_fixtures
+                else [
+                    {
+                        "season": {"title": "7"},
+                        "fixtureTitle": "Final",
+                        "title": "Dempo Goa Challengers vs U Mumba TT",
+                        "slug": slug,
+                        "date": "2026-07-26T14:00:00.000Z",
+                        "showMatchCenter": True,
+                        "eventStatus": "Completed",
+                        "result": "Dempo Goa Challengers won 8-4",
+                        "bookTicketLink": None,
+                        "place": None,
+                        "stadium": "Dr Shyama Prasad Mukherjee Indoor Stadium, Goa",
+                        "team1": {
+                            "teamName": "Dempo Goa Challengers",
+                            "teamLogo": {
+                                "name": "goa.png",
+                                "width": 100,
+                                "height": 100,
+                                "url": "/uploads/goa.png",
+                            },
+                        },
+                        "team2": {
+                            "teamName": "U Mumba TT",
+                            "teamLogo": {
+                                "name": "mumba.png",
+                                "width": 100,
+                                "height": 100,
+                                "url": "/uploads/mumba.png",
+                            },
+                        },
+                        "team1Score": "8",
+                        "team2Score": "4",
+                    }
+                ]
+            )
+            return httpx.Response(200, json={"data": {"fixturesAndResults": fixtures}})
+        if (
+            path.endswith("/api/utt/match-center")
+            and request.url.params.get("slug") == slug
+        ):
+            if fail_match_center:
+                return httpx.Response(503, text="Service Unavailable")
+            matches = (
+                []
+                if empty_matches
+                else [
+                    {
+                        "id": "rubber-1",
+                        "matchTitle": "Match 1",
+                        "team_1_players": [
+                            {
+                                "player_id": "p1docid00000000000000001",
+                                "player_name": "Harmeet Desai",
+                                "player_image": None,
+                                "player_gender": "",
+                                "player_nationality": "India",
+                            }
+                        ],
+                        "team_2_players": [
+                            {
+                                "player_id": "p2docid00000000000000002",
+                                "player_name": "Manush Shah",
+                                "player_image": None,
+                                "player_gender": "",
+                                "player_nationality": "India",
+                            }
+                        ],
+                        "team_1_score": "2",
+                        "team_2_score": "1",
+                        "games": [
+                            {
+                                "id": "g1",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "8",
+                            },
+                            {
+                                "id": "g2",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "10",
+                                "team_2_Game_Score": "11",
+                            },
+                            {
+                                "id": "g3",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "9",
+                            },
+                        ],
+                        "stats": [],
+                    }
+                ]
+            )
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "season": "7",
+                        "fixture_title": "Dempo Goa Challengers vs U Mumba TT",
+                        "title": "Dempo Goa Challengers vs U Mumba TT",
+                        "slug": slug,
+                        "tie_id": "686a1234567890abcdef1234",
+                        "show_match_center": True,
+                        "event_status": "Completed",
+                        "book_ticket_link": "",
+                        "place": "",
+                        "result": "Dempo Goa Challengers won 8-4",
+                        "stadium": "Dr Shyama Prasad Mukherjee Indoor Stadium, Goa",
+                        "date": "2026-07-26T14:00:00.000Z",
+                        "team1": {
+                            "team_name": "Dempo Goa Challengers",
+                            "team_logo": "",
+                            "score": "8",
+                        },
+                        "team2": {
+                            "team_name": "U Mumba TT",
+                            "team_logo": "",
+                            "score": "4",
+                        },
+                        "matches": matches,
+                    },
+                    "poll": False,
+                },
+            )
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+def test_run_utt_checks_happy_path_failures_and_helpers() -> None:
+    """run_utt_checks validates seasons, fixtures, and match-center payloads."""
+    settings = smoke.build_dummy_settings()
+    ok_results = asyncio.run(
+        smoke.run_utt_checks(
+            settings,
+            transport=_utt_transport(),
+            pause_seconds=0.0,
+        )
+    )
+    assert len(ok_results) == 3
+    assert all(r.ok and r.status_code == 200 for r in ok_results)
+    assert [r.source for r in ok_results] == ["UTT", "UTT", "UTT"]
+    assert [r.check for r in ok_results] == ["seasons", "fixtures", "match_center"]
+    assert {r.host for r in ok_results} == {"ultimatetabletennis.in"}
+    assert "in_scope=2, latest=S7" in ok_results[0].detail
+    assert "season=S7, fixtures=1, with_slug=1" in ok_results[1].detail
+    assert "rubbers=1, games=3" in ok_results[2].detail
+
+    fail_results = asyncio.run(
+        smoke.run_utt_checks(
+            settings,
+            transport=_utt_transport(fail_match_center=True),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in fail_results] == [True, True, False]
+    assert fail_results[2].status_code == 503
+
+    empty_fix = asyncio.run(
+        smoke.run_utt_checks(
+            settings,
+            transport=_utt_transport(empty_fixtures=True),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in empty_fix] == [True, False, True]
+    assert "empty UTT fixtures list" in empty_fix[1].detail
+
+    empty_mc = asyncio.run(
+        smoke.run_utt_checks(
+            settings,
+            transport=_utt_transport(empty_matches=True),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in empty_mc] == [True, True, False]
+    assert "no rubbers found" in empty_mc[2].detail
+
+    # Helper edge cases: below-min seasons rejected, invalid/null slugs skipped.
+    assert (
+        smoke._extract_utt_season(
+            {"data": [{"title": "5", "activeSeason": True}]},
+            min_season=6,
+        )
+        is None
+    )
+    assert (
+        smoke._extract_utt_season(
+            {
+                "data": [
+                    {"title": "6", "activeSeason": False},
+                    {"title": "7", "activeSeason": False},
+                ]
+            },
+            min_season=6,
+        )
+        == 7
+    )
+    assert (
+        smoke._extract_utt_tie_slug(
+            {
+                "data": {
+                    "fixturesAndResults": [
+                        {"slug": None, "showMatchCenter": True},
+                        {"slug": "bad slug!", "showMatchCenter": True},
+                        {"slug": "unshown-tie", "showMatchCenter": False},
+                        {
+                            "slug": "upcoming-tie",
+                            "showMatchCenter": True,
+                            "eventStatus": "Upcoming",
+                            "team1Score": "0",
+                            "team2Score": "0",
+                        },
+                        {
+                            "slug": "bool-score-tie",
+                            "showMatchCenter": True,
+                            "team1Score": True,
+                            "team2Score": False,
+                        },
+                        {
+                            "slug": "completed-tie-1",
+                            "showMatchCenter": True,
+                            "eventStatus": "Completed",
+                            "team1Score": "0",
+                            "team2Score": "0",
+                        },
+                    ]
+                }
+            }
+        )
+        == "completed-tie-1"
+    )
+    assert (
+        smoke._extract_utt_tie_slug(
+            {
+                "data": {
+                    "fixturesAndResults": [
+                        {
+                            "slug": "upcoming-tie",
+                            "showMatchCenter": True,
+                            "eventStatus": None,
+                            "team1Score": "0",
+                            "team2Score": "0",
+                        },
+                        {
+                            "slug": "scored-s6-tie",
+                            "showMatchCenter": True,
+                            "eventStatus": None,
+                            "team1Score": "9",
+                            "team2Score": "6",
+                        },
+                    ]
+                }
+            }
+        )
+        == "scored-s6-tie"
+    )
+    assert (
+        smoke._extract_utt_tie_slug(
+            {
+                "data": {
+                    "fixturesAndResults": [
+                        {"slug": "unshown-tie", "showMatchCenter": False},
+                        {
+                            "slug": "upcoming-shown-tie",
+                            "showMatchCenter": True,
+                            "team1Score": "0",
+                            "team2Score": "0",
+                        },
+                    ]
+                }
+            }
+        )
+        == "upcoming-shown-tie"
+    )
+    s5_only = smoke.ApiResponse(
+        status_code=200,
+        content=b'{"data":[{"title":"5"}]}',
+        data={"data": [{"title": "5"}]},
+    )
+    with pytest.raises(ValueError, match="no in-scope UTT seasons"):
+        smoke._validate_utt_seasons(s5_only, min_season=6)
+
+
+def test_run_all_checks_covers_all_thirteen_sources(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """run_all_checks invokes all 13 source suites (39 checks total)."""
+    runners = (
+        "run_wtt_checks",
+        "run_ttbl_checks",
+        "run_ttbl_damen_checks",
+        "run_tleague_checks",
+        "run_ettu_checks",
+        "run_pl_superliga_checks",
+        "run_mltt_checks",
+        "run_jtta_checks",
+        "run_uk_checks",
+        "run_china_checks",
+        "run_sweden_checks",
+        "run_results_ittf_checks",
+        "run_utt_checks",
+    )
+    assert len(runners) == 13
+    called: list[str] = []
+
+    for name in runners:
+
+        async def _fake(
+            settings: object,
+            *,
+            pause_seconds: float = 0.0,
+            _name: str = name,
+        ) -> list[smoke.CheckResult]:
+            _ = (settings, pause_seconds)
+            called.append(_name)
+            return [
+                smoke.CheckResult(
+                    source=_name,
+                    check=f"c{i}",
+                    host="example.test",
+                    ok=True,
+                    status_code=200,
+                    response_bytes=10,
+                    elapsed_ms=1,
+                    detail="ok",
+                )
+                for i in range(3)
+            ]
+
+        monkeypatch.setattr(smoke, name, _fake)
+
+    results = asyncio.run(smoke.run_all_checks(pause_seconds=0.0))
+    assert called == list(runners)
+    assert len(results) == 39

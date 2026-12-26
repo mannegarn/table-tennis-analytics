@@ -196,6 +196,15 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             ittf_id text,
             country_code text
         );
+        create temp table pg_temp.int_utt_players (
+            canonical_utt_player_id text,
+            utt_player_sk bigint,
+            full_name text,
+            gender text,
+            country_code text,
+            dob date,
+            latest_team_name text
+        );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
         );
@@ -261,6 +270,10 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             gender text
         );
         create temp table pg_temp.stg_results_ittf__players (
+            player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_utt__players (
             player_id text,
             gender text
         );
@@ -4021,3 +4034,1401 @@ def test_results_ittf_staging_identity_and_singles_sql_paths(
             "tests/warn_stg_results_ittf_players_mixed_gender.sql",
         ]:
             assert conn.execute(_render_dbt_sql(test_path)).fetchall() == [], test_path
+
+
+def test_utt_staging_intermediate_and_priority_12_identity(
+    test_settings: Settings,
+) -> None:
+    """Verify UTT staging, intermediate, truncated clinchers, and priority 12."""
+    import json
+
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+
+        conn.execute(
+            """
+            create temp table pg_temp.result_types (
+                result_code text,
+                result_type text,
+                is_default_result boolean,
+                is_rating_eligible boolean,
+                description text
+            );
+            insert into pg_temp.result_types values
+                ('PLAYED', 'played', false, true, 'Played match'),
+                ('DRAW', 'draw', false, true, 'Draw'),
+                ('WO', 'walkover', true, false, 'Walkover'),
+                ('RET', 'retired', true, false, 'Retired'),
+                ('INJ', 'injured', true, false, 'Injured'),
+                ('DSQ', 'disqualified', true, false, 'Disqualified'),
+                ('DNS', 'did_not_start', true, false, 'Did not start'),
+                ('NO_SCORE', 'no_score', false, false, 'No score');
+            create temp table pg_temp.review_dismissals (
+                check_name text,
+                source_system text,
+                item_key text,
+                note text
+            );
+            create temp table pg_temp.utt_match_score_overrides (
+                rubber_id text,
+                tie_id text,
+                rubber_number smallint,
+                overall_scores text,
+                results_game_scores text,
+                result_code text,
+                notes text
+            );
+            create temp table pg_temp.src_utt__season_targets (
+                season_number smallint,
+                season_document_id text,
+                season_api_id integer,
+                published_at timestamptz,
+                is_active_upstream boolean,
+                is_current_season boolean,
+                raw_season jsonb,
+                discovered_at timestamptz,
+                updated_at timestamptz
+            );
+            create temp table pg_temp.src_utt__fixtures_raw (
+                season_number smallint,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_utt__matches_raw (
+                tie_slug text,
+                season_number smallint,
+                schedule_team1_score smallint,
+                schedule_team2_score smallint,
+                schedule_event_status text,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            """
+        )
+
+        # Higher-priority results_ittf player (priority 11) + WTT profile to test
+        # priority-12 anchor ordering for UTT.
+        conn.execute(
+            """
+            insert into pg_temp.wtt__dim_players values
+                (
+                    '119532', 'GNANASEKARAN Sathiyan', 'Sathiyan', 'Gnanasekaran',
+                    'M', '1993-01-08', 'IND', 'IND'
+                )
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.int_results_ittf_players values
+                (%s, %s, 'Harmeet Desai', 'M', null, 'IND')
+            """,
+            ("ri-harmeet", _sk(conn, "results_ittf", "ri-harmeet")),
+        )
+        conn.execute(
+            "insert into pg_temp.stg_results_ittf__players values ('ri-harmeet', 'M')"
+        )
+
+        # Include S5 to prove staging filters strictly to season_number >= 6.
+        conn.execute(
+            """
+            insert into pg_temp.src_utt__season_targets values
+                (
+                    5, 'doc-s5', 5, '2024-08-01T00:00:00Z',
+                    false, false, '{}'::jsonb, now(), now()
+                ),
+                (
+                    6, 'doc-s6', 6, '2025-05-01T00:00:00Z',
+                    false, false, '{}'::jsonb, now(), now()
+                ),
+                (
+                    7, 'doc-s7', 7, '2026-05-26T11:29:23Z',
+                    true, true, '{}'::jsonb, now(), now()
+                )
+            """
+        )
+
+        s6_fixtures = {
+            "data": {
+                "fixturesAndResults": [
+                    {
+                        "fixtureTitle": "TIE 2 ",
+                        "title": "Ahmedabad SG Pipers vs Dempo Goa Challengers",
+                        "slug": "s6-tie-2-swapped",
+                        "date": "2025-06-01T14:00:00.000Z",
+                        "eventStatus": None,
+                        "stadium": "EKA Arena: Ahmedabad ",
+                        "place": None,
+                        "team1": {"teamName": "Ahmedabad SG Pipers"},
+                        "team2": {"teamName": "Dempo Goa Challengers"},
+                        "team1Score": "5",
+                        "team2Score": "10",
+                    },
+                    {
+                        "fixtureTitle": "Semi Final 1",
+                        "title": "SF1",
+                        "slug": "s6-sf1",
+                        "date": "2025-06-13T14:00:00.000Z",
+                        "eventStatus": None,
+                        "stadium": None,
+                        "place": None,
+                        "team1": {"teamName": "U Mumba TT"},
+                        "team2": None,
+                        "team1Score": "8",
+                        "team2Score": "7",
+                    },
+                    {
+                        "fixtureTitle": "TIE 22",
+                        "title": "SF2 unlabeled",
+                        "slug": "s6-tie-22-sf2",
+                        "date": "2025-06-14T14:00:00.000Z",
+                        "eventStatus": None,
+                        "stadium": "EKA Arena: Ahmedabad ",
+                        "place": None,
+                        "team1": {"teamName": "Dempo Goa Challengers"},
+                        "team2": None,
+                        "team1Score": "8",
+                        "team2Score": "7",
+                    },
+                    {
+                        "fixtureTitle": "TIE 23 - FInals",
+                        "title": "Finals - U Mumba TT vs U Mumba TT ",
+                        "slug": "s6-final",
+                        "date": "2025-06-15T14:00:00.000Z",
+                        "eventStatus": None,
+                        "stadium": "EKA Arena",
+                        "place": "Ahmedabad ",
+                        "team1": {"teamName": "U Mumba TT"},
+                        "team2": None,
+                        "team1Score": "8",
+                        "team2Score": "4",
+                    },
+                ]
+            }
+        }
+        s7_fixtures = {
+            "data": {
+                "fixturesAndResults": [
+                    {
+                        "fixtureTitle": "League",
+                        "title": "*Dempo Goa Challengers vs U Mumba TT",
+                        "slug": "s7-tie-4",
+                        "date": "2026-07-12T14:00:00.000Z",
+                        "eventStatus": "Completed",
+                        "stadium": "Dr Shyama Prasad Mukherjee Indoor Stadium, Goa",
+                        "place": None,
+                        "team1": {"teamName": "Dabang Delhi T.T.C."},
+                        "team2": {"teamName": "Kolkata ThunderBlades"},
+                        "team1Score": "9",
+                        "team2Score": "6",
+                    },
+                    {
+                        "fixtureTitle": "Semi-Finals",
+                        "title": "SF1",
+                        "slug": "s7-sf1",
+                        "date": "2026-07-24T14:00:00.000Z",
+                        "eventStatus": "Completed",
+                        "stadium": "Dr Shyama Prasad Mukherjee Indoor Stadium, Goa",
+                        "place": None,
+                        "team1": {"teamName": "Dempo Goa Challengers"},
+                        "team2": {"teamName": "Dabang Delhi T.T.C."},
+                        "team1Score": "8",
+                        "team2Score": "2",
+                    },
+                    {
+                        "fixtureTitle": "Final",
+                        "title": "Final",
+                        "slug": "s7-final",
+                        "date": "2026-07-26T14:00:00.000Z",
+                        "eventStatus": "Completed",
+                        "stadium": "Dr Shyama Prasad Mukherjee Indoor Stadium, Goa",
+                        "place": None,
+                        "team1": {"teamName": "Dempo Goa Challengers"},
+                        "team2": {"teamName": "U Mumba TT"},
+                        "team1Score": "7",
+                        "team2Score": "8",
+                    },
+                ]
+            }
+        }
+
+        conn.execute(
+            """
+            insert into pg_temp.src_utt__fixtures_raw values
+                (6, %s::jsonb, 'sha-s6', 4, now()),
+                (7, %s::jsonb, 'sha-s7', 3, now())
+            """,
+            (json.dumps(s6_fixtures), json.dumps(s7_fixtures)),
+        )
+
+        # S6 TIE 2: header 5-10 vs rubbers 10-5 (Goa side 1, Ahmedabad side 2),
+        # M2 has wrong player_gender='Male' on a woman, M3 has an XD-only player,
+        # M4 has blank stated scores ""-"" and whitespace game scores "10 "/" 10".
+        s6_tie2_mc = {
+            "data": {
+                "season": "6",
+                "fixture_title": "Ahmedabad SG Pipers vs Dempo Goa Challengers",
+                "title": "Ahmedabad SG Pipers vs Dempo Goa Challengers",
+                "slug": "s6-tie-2-swapped",
+                "tie_id": "",
+                "event_status": "",
+                "stadium": "EKA Arena: Ahmedabad ",
+                "place": "",
+                "date": "2025-06-01T14:00:00.000Z",
+                "team1": {"team_name": "Ahmedabad SG Pipers", "score": "5"},
+                "team2": {"team_name": "Dempo Goa Challengers", "score": "10"},
+                "matches": [
+                    {
+                        "id": "r1",
+                        "matchTitle": "Match 1",
+                        "team_1_score": "3",
+                        "team_2_score": "0",
+                        "team_1_players": [
+                            {
+                                "player_id": "p_harmeet",
+                                "player_name": "Harmeet Desai ",
+                                "player_gender": "",
+                            }
+                        ],
+                        "team_2_players": [
+                            {
+                                "player_id": "p_ricardo",
+                                "player_name": "Ricardo Walther ",
+                                "player_gender": "",
+                            }
+                        ],
+                        "games": [
+                            {
+                                "id": "g1",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "7",
+                            },
+                            {
+                                "id": "g2",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "8",
+                            },
+                            {
+                                "id": "g3",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "9",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "r2",
+                        "matchTitle": "Match 2",
+                        "team_1_score": "2",
+                        "team_2_score": "1",
+                        "team_1_players": [
+                            {
+                                "player_id": "p_nithya",
+                                "player_name": "Nithyashree Mani",
+                                "player_gender": "Male",
+                            }
+                        ],
+                        "team_2_players": [
+                            {
+                                "player_id": "p_ayhika",
+                                "player_name": "Ayhika Mukherjee",
+                                "player_gender": "",
+                            }
+                        ],
+                        "games": [
+                            {
+                                "id": "g4",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "6",
+                            },
+                            {
+                                "id": "g5",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "9",
+                                "team_2_Game_Score": "11",
+                            },
+                            {
+                                "id": "g6",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": " 10",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "r3",
+                        "matchTitle": "Match 3",
+                        "team_1_score": "2",
+                        "team_2_score": "1",
+                        "team_1_players": [
+                            {
+                                "player_id": "p_harmeet",
+                                "player_name": "Harmeet Desai",
+                                "player_gender": "",
+                            },
+                            {
+                                "player_id": "p_xd_only",
+                                "player_name": "XD Only Player",
+                                "player_gender": "",
+                            },
+                        ],
+                        "team_2_players": [
+                            {
+                                "player_id": "p_ricardo",
+                                "player_name": "Ricardo Walther",
+                                "player_gender": "",
+                            },
+                            {
+                                "player_id": "p_ayhika",
+                                "player_name": "Ayhika Mukherjee",
+                                "player_gender": "",
+                            },
+                        ],
+                        "games": [
+                            {
+                                "id": "g7",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "10 ",
+                            },
+                            {
+                                "id": "g8",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "8",
+                                "team_2_Game_Score": "11",
+                            },
+                            {
+                                "id": "g9",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "9",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "r4",
+                        "matchTitle": "Match 4",
+                        "team_1_score": "",
+                        "team_2_score": "",
+                        "team_1_players": [
+                            {
+                                "player_id": "p_sathiyan",
+                                "player_name": "Sathiyan Gnanasekaran",
+                                "player_gender": "",
+                            }
+                        ],
+                        "team_2_players": [
+                            {
+                                "player_id": "p_ricardo",
+                                "player_name": "Ricardo Walther ",
+                                "player_gender": "",
+                            }
+                        ],
+                        "games": [
+                            {
+                                "id": "g10",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "8",
+                            },
+                            {
+                                "id": "g11",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "9",
+                                "team_2_Game_Score": "11",
+                            },
+                            {
+                                "id": "g12",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "9",
+                                "team_2_Game_Score": "11",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "r5",
+                        "matchTitle": "Match 5",
+                        "team_1_score": "2",
+                        "team_2_score": "1",
+                        "team_1_players": [
+                            {
+                                "player_id": "p_nithya",
+                                "player_name": "Nithyashree Mani",
+                                "player_gender": "Male",
+                            }
+                        ],
+                        "team_2_players": [
+                            {
+                                "player_id": "p_ayhika",
+                                "player_name": "Ayhika Mukherjee",
+                                "player_gender": "",
+                            }
+                        ],
+                        "games": [
+                            {
+                                "id": "g13",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "7",
+                            },
+                            {
+                                "id": "g14",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "5",
+                            },
+                            {
+                                "id": "g15",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "8",
+                                "team_2_Game_Score": "11",
+                            },
+                        ],
+                    },
+                ],
+            },
+            "poll": False,
+        }
+
+        # S6 Final with 'TBD' away team.
+        s6_final_mc = {
+            "data": {
+                "season": "6",
+                "fixture_title": "Finals - U Mumba TT vs U Mumba TT ",
+                "title": "Finals - U Mumba TT vs U Mumba TT ",
+                "slug": "s6-final",
+                "tie_id": "",
+                "event_status": "",
+                "stadium": "EKA Arena",
+                "place": "Ahmedabad ",
+                "date": "2025-06-15T14:00:00.000Z",
+                "team1": {"team_name": "U Mumba TT", "score": "8"},
+                "team2": {"team_name": "TBD", "score": "4"},
+                "matches": [
+                    {
+                        "id": "rf1",
+                        "matchTitle": "Match 1",
+                        "team_1_score": "3",
+                        "team_2_score": "0",
+                        "team_1_players": [
+                            {
+                                "player_id": "p_sathiyan",
+                                "player_name": "Sathiyan Gnanasekaran",
+                            }
+                        ],
+                        "team_2_players": [
+                            {"player_id": "p_harmeet", "player_name": "Harmeet Desai"}
+                        ],
+                        "games": [
+                            {
+                                "id": "gf1",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "5",
+                            },
+                            {
+                                "id": "gf2",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "6",
+                            },
+                            {
+                                "id": "gf3",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "7",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "rf2",
+                        "matchTitle": "Match 2",
+                        "team_1_score": "2",
+                        "team_2_score": "1",
+                        "team_1_players": [
+                            {"player_id": "p_ayhika", "player_name": "Ayhika Mukherjee"}
+                        ],
+                        "team_2_players": [
+                            {"player_id": "p_nithya", "player_name": "Nithyashree Mani"}
+                        ],
+                        "games": [
+                            {
+                                "id": "gf4",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "8",
+                            },
+                            {
+                                "id": "gf5",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "9",
+                            },
+                            {
+                                "id": "gf6",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "6",
+                                "team_2_Game_Score": "11",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "rf3",
+                        "matchTitle": "Match 3",
+                        "team_1_score": "1",
+                        "team_2_score": "2",
+                        "team_1_players": [
+                            {
+                                "player_id": "p_sathiyan",
+                                "player_name": "Sathiyan Gnanasekaran",
+                            },
+                            {
+                                "player_id": "p_ayhika",
+                                "player_name": "Ayhika Mukherjee",
+                            },
+                        ],
+                        "team_2_players": [
+                            {"player_id": "p_harmeet", "player_name": "Harmeet Desai"},
+                            {
+                                "player_id": "p_nithya",
+                                "player_name": "Nithyashree Mani",
+                            },
+                        ],
+                        "games": [
+                            {
+                                "id": "gf7",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "9",
+                            },
+                            {
+                                "id": "gf8",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "7",
+                                "team_2_Game_Score": "11",
+                            },
+                            {
+                                "id": "gf9",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "8",
+                                "team_2_Game_Score": "11",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "rf4",
+                        "matchTitle": "Match 4",
+                        "team_1_score": "2",
+                        "team_2_score": "1",
+                        "team_1_players": [
+                            {"player_id": "p_ricardo", "player_name": "Ricardo Walther"}
+                        ],
+                        "team_2_players": [
+                            {"player_id": "p_harmeet", "player_name": "Harmeet Desai"}
+                        ],
+                        "games": [
+                            {
+                                "id": "gf10",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "9",
+                            },
+                            {
+                                "id": "gf11",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "8",
+                            },
+                            {
+                                "id": "gf12",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "9",
+                                "team_2_Game_Score": "11",
+                            },
+                        ],
+                    },
+                ],
+            },
+            "poll": False,
+        }
+
+        # S7 TIE 4: M1 missing team_2_players; S7 SF1: M4 truncated 2-0 + M5 unplayed.
+        s7_tie4_mc = {
+            "data": {
+                "season": "7",
+                "fixture_title": "*Dabang Delhi T.T.C. vs Kolkata ThunderBlades",
+                "title": "*Dabang Delhi T.T.C. vs Kolkata ThunderBlades",
+                "slug": "s7-tie-4",
+                "tie_id": "660000000000000000000001",
+                "event_status": "Completed",
+                "stadium": "Dr Shyama Prasad Mukherjee Indoor Stadium, Goa",
+                "place": "",
+                "date": "2026-07-12T14:00:00.000Z",
+                "team1": {"team_name": "Dabang Delhi T.T.C.", "score": "2"},
+                "team2": {"team_name": "Kolkata ThunderBlades", "score": "1"},
+                "matches": [
+                    {
+                        "id": "s7t4m1",
+                        "matchTitle": "Match 1",
+                        "team_1_score": "2",
+                        "team_2_score": "1",
+                        "team_1_players": [
+                            {
+                                "player_id": "p_sathiyan",
+                                "player_name": "Sathiyan Gnanasekaran",
+                            }
+                        ],
+                        "team_2_players": [],
+                        "games": [
+                            {
+                                "id": "s7g1",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "6",
+                                "team_2_Game_Score": "11",
+                            },
+                            {
+                                "id": "s7g2",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "7",
+                            },
+                            {
+                                "id": "s7g3",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "4",
+                            },
+                        ],
+                    }
+                ],
+            },
+            "poll": False,
+        }
+        s7_sf1_mc = {
+            "data": {
+                "season": "7",
+                "fixture_title": "Dempo Goa Challengers vs Dabang Delhi T.T.C.",
+                "title": "Dempo Goa Challengers vs Dabang Delhi T.T.C.",
+                "slug": "s7-sf1",
+                "tie_id": "660000000000000000000002",
+                "event_status": "Completed",
+                "stadium": "Dr Shyama Prasad Mukherjee Indoor Stadium, Goa",
+                "place": "",
+                "date": "2026-07-24T14:00:00.000Z",
+                "team1": {"team_name": "Dempo Goa Challengers", "score": "8"},
+                "team2": {"team_name": "Dabang Delhi T.T.C.", "score": "2"},
+                "matches": [
+                    {
+                        "id": "sf1m1",
+                        "matchTitle": "Match 1",
+                        "team_1_score": "3",
+                        "team_2_score": "0",
+                        "team_1_players": [
+                            {"player_id": "p_harmeet", "player_name": "Harmeet Desai"}
+                        ],
+                        "team_2_players": [
+                            {
+                                "player_id": "p_sathiyan",
+                                "player_name": "Sathiyan Gnanasekaran",
+                            }
+                        ],
+                        "games": [
+                            {
+                                "id": "sfg1",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "7",
+                            },
+                            {
+                                "id": "sfg2",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "8",
+                            },
+                            {
+                                "id": "sfg3",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "6",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "sf1m2",
+                        "matchTitle": "Match 2",
+                        "team_1_score": "2",
+                        "team_2_score": "1",
+                        "team_1_players": [
+                            {"player_id": "p_nithya", "player_name": "Nithyashree Mani"}
+                        ],
+                        "team_2_players": [
+                            {"player_id": "p_ayhika", "player_name": "Ayhika Mukherjee"}
+                        ],
+                        "games": [
+                            {
+                                "id": "sfg4",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "9",
+                            },
+                            {
+                                "id": "sfg5",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "7",
+                            },
+                            {
+                                "id": "sfg6",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "8",
+                                "team_2_Game_Score": "11",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "sf1m3",
+                        "matchTitle": "Match 3",
+                        "team_1_score": "1",
+                        "team_2_score": "1",
+                        "team_1_players": [
+                            {"player_id": "p_harmeet", "player_name": "Harmeet Desai"},
+                            {
+                                "player_id": "p_nithya",
+                                "player_name": "Nithyashree Mani",
+                            },
+                        ],
+                        "team_2_players": [
+                            {
+                                "player_id": "p_sathiyan",
+                                "player_name": "Sathiyan Gnanasekaran",
+                            },
+                            {
+                                "player_id": "p_ayhika",
+                                "player_name": "Ayhika Mukherjee",
+                            },
+                        ],
+                        "games": [
+                            {
+                                "id": "sfg7",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "9",
+                            },
+                            {
+                                "id": "sfg8",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "10",
+                                "team_2_Game_Score": "11",
+                            },
+                            {
+                                "id": "sfg9",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "0",
+                                "team_2_Game_Score": "0",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "sf1m4",
+                        "matchTitle": "Match 4",
+                        "team_1_score": "2",
+                        "team_2_score": "0",
+                        "team_1_players": [
+                            {"player_id": "p_ricardo", "player_name": "Ricardo Walther"}
+                        ],
+                        "team_2_players": [
+                            {
+                                "player_id": "p_sathiyan",
+                                "player_name": "Sathiyan Gnanasekaran",
+                            }
+                        ],
+                        "games": [
+                            {
+                                "id": "sfg10",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "7",
+                            },
+                            {
+                                "id": "sfg11",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "5",
+                            },
+                            {
+                                "id": "sfg12",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "",
+                                "team_2_Game_Score": "",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "sf1m5",
+                        "matchTitle": "Match 5",
+                        "team_1_score": "0",
+                        "team_2_score": "0",
+                        "team_1_players": [
+                            {"player_id": "p_nithya", "player_name": "Nithyashree Mani"}
+                        ],
+                        "team_2_players": [
+                            {"player_id": "p_ayhika", "player_name": "Ayhika Mukherjee"}
+                        ],
+                        "games": [],
+                    },
+                ],
+            },
+            "poll": False,
+        }
+
+        conn.execute(
+            """
+            insert into pg_temp.src_utt__matches_raw values
+                ('s6-tie-2-swapped', 6, 5, 10, null, %s::jsonb, 'm1', 5, now()),
+                ('s6-final', 6, 8, 4, null, %s::jsonb, 'm2', 4, now()),
+                ('s7-tie-4', 7, 9, 6, 'Completed', %s::jsonb, 'm3', 1, now()),
+                ('s7-sf1', 7, 8, 2, 'Completed', %s::jsonb, 'm4', 5, now())
+            """,
+            (
+                json.dumps(s6_tie2_mc),
+                json.dumps(s6_final_mc),
+                json.dumps(s7_tie4_mc),
+                json.dumps(s7_sf1_mc),
+            ),
+        )
+
+        # Link UTT Harmeet (priority 12) -> results_ittf Harmeet (priority 11),
+        # and UTT Sathiyan -> WTT 119532.
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                (
+                    'utt', 'p_harmeet', null,
+                    'results_ittf', 'ri-harmeet', 'priority 12->11'
+                ),
+                ('utt', 'p_sathiyan', '119532', null, null, 'WTT link')
+            """
+        )
+
+        for model_name, rel_path in [
+            ("stg_utt__events", "models/staging/utt/stg_utt__events.sql"),
+            ("stg_utt__ties", "models/staging/utt/stg_utt__ties.sql"),
+            ("stg_utt__rubbers", "models/staging/utt/stg_utt__rubbers.sql"),
+            ("stg_utt__games", "models/staging/utt/stg_utt__games.sql"),
+            ("stg_utt__players", "models/staging/utt/stg_utt__players.sql"),
+            (
+                "int_utt_player_id_map",
+                "models/intermediate/utt/int_utt_player_id_map.sql",
+            ),
+            ("int_utt_players", "models/intermediate/utt/int_utt_players.sql"),
+        ]:
+            conn.execute(f"drop table if exists pg_temp.{model_name}")
+            sql = _render_dbt_sql(rel_path)
+            conn.execute(f"create temp table pg_temp.{model_name} as {sql}")
+
+        # Events: S5 skipped, S6 city = Ahmedabad, S7 city = Goa.
+        events = {
+            r["season_number"]: dict(r)
+            for r in conn.execute("select * from pg_temp.stg_utt__events").fetchall()
+        }
+        assert set(events.keys()) == {6, 7}
+        assert events[6]["source_event_id"] == "season-6"
+        assert events[6]["event_name"] == "UTT Season 6"
+        assert events[6]["city"] == "Ahmedabad"
+        assert events[7]["city"] == "Goa"
+
+        # Ties: S6 TIE 2 swapped to rubber frame; TBD -> NULL; TIE 22 -> SF; Final -> F.
+        ties = {
+            r["tie_id"]: dict(r)
+            for r in conn.execute("select * from pg_temp.stg_utt__ties").fetchall()
+        }
+        t2 = ties["s6-tie-2-swapped"]
+        assert t2["is_header_swapped"] is True
+        assert (t2["home_team_name"], t2["away_team_name"]) == (
+            "Dempo Goa Challengers",
+            "Ahmedabad SG Pipers",
+        )
+        assert (t2["home_team_score"], t2["away_team_score"]) == (10, 5)
+        assert t2["winner_side"] == "Home"
+        assert t2["round_code"] == "LEAGUE"
+        assert ties["s6-tie-22-sf2"]["round_code"] == "SF"
+        assert ties["s6-final"]["round_code"] == "F"
+        assert ties["s6-final"]["away_team_name"] is None
+        assert (
+            ties["s7-tie-4"]["tie_title"]
+            == "Dabang Delhi T.T.C. vs Kolkata ThunderBlades"
+        )
+
+        # Players: singles-only (p_xd_only omitted); wrong upstream 'Male' ignored.
+        players = {
+            r["player_id"]: dict(r)
+            for r in conn.execute("select * from pg_temp.stg_utt__players").fetchall()
+        }
+        assert "p_xd_only" not in players
+        assert players["p_nithya"]["gender"] == "F"
+        assert players["p_ricardo"]["player_name"] == "Ricardo Walther"
+
+        # Identity: priority 12, cross-league to results_ittf (11), WTT link works.
+        identity = _rebuild_identity(conn)
+        assert identity[("utt", "p_harmeet")]["source_priority"] == 12
+        assert identity[("utt", "p_harmeet")]["match_method"] == "manual_cross_league"
+        assert identity[("utt", "p_harmeet")]["anchor_source_system"] == "results_ittf"
+        assert (
+            identity[("utt", "p_harmeet")]["player_sk"]
+            == identity[("results_ittf", "ri-harmeet")]["player_sk"]
+        )
+        assert identity[("utt", "p_sathiyan")]["ittf_id"] == "119532"
+
+        # Intermediate games & senior singles.
+        conn.execute(
+            "create temp table pg_temp.int_utt_senior_singles_games as "
+            + _render_dbt_sql(
+                "models/intermediate/utt/int_utt_senior_singles_games.sql"
+            )
+        )
+        conn.execute(
+            "create temp table pg_temp.int_utt_senior_singles as "
+            + _render_dbt_sql("models/intermediate/utt/int_utt_senior_singles.sql")
+        )
+        singles = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.int_utt_senior_singles"
+            ).fetchall()
+        }
+        # Missing-player S7 TIE 4 M1 and unplayed S7 SF1 M5 stay out of singles fact.
+        assert "s7-tie-4:1" not in singles
+        assert "s7-sf1:5" not in singles
+        # S6 TIE 2 M4 blank stated score derived cleanly as 1-2 from games[].
+        assert (
+            singles["s6-tie-2-swapped:4"]["games_won_p1"],
+            singles["s6-tie-2-swapped:4"]["games_won_p2"],
+        ) == (1, 2)
+        assert singles["s6-tie-2-swapped:4"]["is_rating_eligible"] is True
+        # S7 SF1 M4 2-0 truncated playoff rubber marked ineligible.
+        assert singles["s7-sf1:4"]["is_truncated_fixed_3_match"] is True
+        assert singles["s7-sf1:4"]["is_rating_eligible"] is False
+
+        # All UTT dbt singular assertions & warnings pass cleanly.
+        for test_path in [
+            "tests/assert_int_player_overrides_valid.sql",
+            "tests/assert_int_player_identity_conflicts.sql",
+            "tests/assert_int_utt_player_id_map_full_coverage.sql",
+            "tests/assert_stg_utt_games_reconcile_rubbers.sql",
+            "tests/assert_stg_utt_rubbers_slot_discipline_invariant.sql",
+            "tests/assert_stg_utt_players_no_mixed_gender.sql",
+            "tests/warn_stg_utt_games_non_standard_scores.sql",
+            "tests/warn_stg_utt_ties_unmapped_round_token.sql",
+        ]:
+            assert conn.execute(_render_dbt_sql(test_path)).fetchall() == [], test_path
+
+        # Reverse direction (results_ittf priority 11 -> utt priority 12) must fail.
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('results_ittf', 'ri-harmeet', null, 'utt', 'p_harmeet', 'bad dir')
+            """
+        )
+        bad_dir = {
+            (r["source_system"], r["source_id"], r["violation"])
+            for r in conn.execute(
+                _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+            ).fetchall()
+        }
+        assert ("results_ittf", "ri-harmeet", "invalid_anchor_direction") in bad_dir
+
+
+def test_utt_live_league_malformed_games_and_unmapped_rounds(
+    test_settings: Settings,
+) -> None:
+    """Verify UTT regressions: live League at 8-1, malformed scores, Quarter-Final."""
+    import json
+
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+        conn.execute(
+            """
+            create temp table pg_temp.result_types (
+                result_code text,
+                result_type text,
+                is_default_result boolean,
+                is_rating_eligible boolean,
+                description text
+            );
+            insert into pg_temp.result_types values
+                ('PLAYED', 'played', false, true, 'Played match'),
+                ('DRAW', 'draw', false, true, 'Draw'),
+                ('WO', 'walkover', true, false, 'Walkover');
+            create temp table pg_temp.review_dismissals (
+                check_name text,
+                source_system text,
+                item_key text,
+                note text
+            );
+            create temp table pg_temp.utt_match_score_overrides (
+                rubber_id text,
+                tie_id text,
+                rubber_number smallint,
+                overall_scores text,
+                results_game_scores text,
+                result_code text,
+                notes text
+            );
+            create temp table pg_temp.src_utt__season_targets (
+                season_number smallint,
+                season_document_id text,
+                season_api_id integer,
+                published_at timestamptz,
+                is_active_upstream boolean,
+                is_current_season boolean,
+                raw_season jsonb,
+                discovered_at timestamptz,
+                updated_at timestamptz
+            );
+            create temp table pg_temp.src_utt__fixtures_raw (
+                season_number smallint,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_utt__matches_raw (
+                tie_slug text,
+                season_number smallint,
+                schedule_team1_score smallint,
+                schedule_team2_score smallint,
+                schedule_event_status text,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            """
+        )
+
+        # S9 has NULL published_at and no fixtures to verify event_year fallback.
+        conn.execute(
+            """
+            insert into pg_temp.src_utt__season_targets values
+                (
+                    8, 'doc-s8', 8, '2027-05-01T00:00:00Z',
+                    true, false, '{}'::jsonb, now(), now()
+                ),
+                (
+                    9, 'doc-s9', 9, null,
+                    false, true, '{}'::jsonb, '2028-03-01T00:00:00Z', now()
+                )
+            """
+        )
+
+        s8_fixtures = {
+            "data": {
+                "fixturesAndResults": [
+                    {
+                        "fixtureTitle": "League",
+                        "title": "*Team A vs Team B",
+                        "slug": "s8-live-league",
+                        "date": "2027-06-01T14:00:00.000Z",
+                        "eventStatus": "",
+                        "stadium": "EKA Arena: Ahmedabad",
+                        "place": None,
+                        "team1": {"teamName": "Team A"},
+                        "team2": {"teamName": "Team B"},
+                        "team1Score": "8",
+                        "team2Score": "1",
+                    },
+                    {
+                        "fixtureTitle": "League",
+                        "title": "Team A vs Team B",
+                        "slug": "s8-malformed",
+                        "date": "2027-06-02T14:00:00.000Z",
+                        "eventStatus": "Completed",
+                        "stadium": "EKA Arena: Ahmedabad",
+                        "place": None,
+                        "team1": {"teamName": "Team A"},
+                        "team2": {"teamName": "Team B"},
+                        "team1Score": "2",
+                        "team2Score": "0",
+                    },
+                    {
+                        "fixtureTitle": "Quarter-Final",
+                        "title": "Team A vs Team B",
+                        "slug": "s8-qf-unmapped",
+                        "date": "2027-06-10T14:00:00.000Z",
+                        "eventStatus": "",
+                        "stadium": "EKA Arena: Ahmedabad",
+                        "place": None,
+                        "team1": {"teamName": "Team A"},
+                        "team2": {"teamName": "Team B"},
+                        "team1Score": "0",
+                        "team2Score": "0",
+                    },
+                ]
+            }
+        }
+        conn.execute(
+            """
+            insert into pg_temp.src_utt__fixtures_raw values
+                (8, %s::jsonb, 'sha-s8', 3, now())
+            """,
+            (json.dumps(s8_fixtures),),
+        )
+
+        # Live League tie at 8-1 across 3 played rubbers with blank event_status.
+        live_mc = {
+            "data": {
+                "season": "8",
+                "title": "*Team A vs Team B",
+                "slug": "s8-live-league",
+                "event_status": "",
+                "date": "2027-06-01T14:00:00.000Z",
+                "team1": {"team_name": "Team A", "score": "8"},
+                "team2": {"team_name": "Team B", "score": "1"},
+                "matches": [
+                    {
+                        "id": "lm1",
+                        "matchTitle": "Match 1",
+                        "team_1_score": "3",
+                        "team_2_score": "0",
+                        "team_1_players": [{"player_id": "pa1", "player_name": "A1"}],
+                        "team_2_players": [{"player_id": "pb1", "player_name": "B1"}],
+                        "games": [
+                            {
+                                "id": "lg1",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "5",
+                            },
+                            {
+                                "id": "lg2",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "6",
+                            },
+                            {
+                                "id": "lg3",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "7",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "lm2",
+                        "matchTitle": "Match 2",
+                        "team_1_score": "3",
+                        "team_2_score": "0",
+                        "team_1_players": [{"player_id": "pa2", "player_name": "A2"}],
+                        "team_2_players": [{"player_id": "pb2", "player_name": "B2"}],
+                        "games": [
+                            {
+                                "id": "lg4",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "5",
+                            },
+                            {
+                                "id": "lg5",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "6",
+                            },
+                            {
+                                "id": "lg6",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "7",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "lm3",
+                        "matchTitle": "Match 3",
+                        "team_1_score": "2",
+                        "team_2_score": "1",
+                        "team_1_players": [
+                            {"player_id": "pa1", "player_name": "A1"},
+                            {"player_id": "pa2", "player_name": "A2"},
+                        ],
+                        "team_2_players": [
+                            {"player_id": "pb1", "player_name": "B1"},
+                            {"player_id": "pb2", "player_name": "B2"},
+                        ],
+                        "games": [
+                            {
+                                "id": "lg7",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "8",
+                            },
+                            {
+                                "id": "lg8",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "8",
+                            },
+                            {
+                                "id": "lg9",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "8",
+                                "team_2_Game_Score": "11",
+                            },
+                        ],
+                    },
+                ],
+            }
+        }
+        # Finished League tie with malformed Game 3 score token ('abc' vs '9').
+        malformed_mc = {
+            "data": {
+                "season": "8",
+                "title": "Team A vs Team B",
+                "slug": "s8-malformed",
+                "event_status": "Completed",
+                "date": "2027-06-02T14:00:00.000Z",
+                "team1": {"team_name": "Team A", "score": "2"},
+                "team2": {"team_name": "Team B", "score": "0"},
+                "matches": [
+                    {
+                        "id": "mm1",
+                        "matchTitle": "Match 1",
+                        "team_1_score": "2",
+                        "team_2_score": "0",
+                        "team_1_players": [{"player_id": "pa1", "player_name": "A1"}],
+                        "team_2_players": [{"player_id": "pb1", "player_name": "B1"}],
+                        "games": [
+                            {
+                                "id": "mg1",
+                                "title": "Game 1",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "5",
+                            },
+                            {
+                                "id": "mg2",
+                                "title": "Game 2",
+                                "team_1_Game_Score": "11",
+                                "team_2_Game_Score": "7",
+                            },
+                            {
+                                "id": "mg3",
+                                "title": "Game 3",
+                                "team_1_Game_Score": "abc",
+                                "team_2_Game_Score": "9",
+                            },
+                        ],
+                    }
+                ],
+            }
+        }
+        conn.execute(
+            """
+            insert into pg_temp.src_utt__matches_raw values
+                ('s8-live-league', 8, 8, 1, '', %s::jsonb, 'lm', 3, now()),
+                ('s8-malformed', 8, 2, 0, 'Completed', %s::jsonb, 'mm', 1, now())
+            """,
+            (json.dumps(live_mc), json.dumps(malformed_mc)),
+        )
+
+        def _build_all() -> None:
+            for model_name, rel_path in [
+                ("stg_utt__events", "models/staging/utt/stg_utt__events.sql"),
+                ("stg_utt__ties", "models/staging/utt/stg_utt__ties.sql"),
+                ("stg_utt__rubbers", "models/staging/utt/stg_utt__rubbers.sql"),
+                ("stg_utt__games", "models/staging/utt/stg_utt__games.sql"),
+                ("stg_utt__players", "models/staging/utt/stg_utt__players.sql"),
+                (
+                    "int_utt_player_id_map",
+                    "models/intermediate/utt/int_utt_player_id_map.sql",
+                ),
+                ("int_utt_players", "models/intermediate/utt/int_utt_players.sql"),
+            ]:
+                conn.execute(f"drop table if exists pg_temp.{model_name}")
+                conn.execute(
+                    f"create temp table pg_temp.{model_name} as "
+                    + _render_dbt_sql(rel_path)
+                )
+            _rebuild_identity(conn)
+            for model_name, rel_path in [
+                (
+                    "int_utt_senior_singles_games",
+                    "models/intermediate/utt/int_utt_senior_singles_games.sql",
+                ),
+                (
+                    "int_utt_senior_singles",
+                    "models/intermediate/utt/int_utt_senior_singles.sql",
+                ),
+            ]:
+                conn.execute(f"drop table if exists pg_temp.{model_name}")
+                conn.execute(
+                    f"create temp table pg_temp.{model_name} as "
+                    + _render_dbt_sql(rel_path)
+                )
+
+        _build_all()
+
+        # S9 with NULL published_at falls back to discovered_at year (2028).
+        ev9 = conn.execute(
+            "select event_year from pg_temp.stg_utt__events where season_number = 9"
+        ).fetchone()
+        assert ev9 is not None
+        assert ev9["event_year"] == 2028
+
+        # Live League tie at 8-1 stays Live, leading '*' stripped from tie_title.
+        ties = {
+            r["tie_id"]: dict(r)
+            for r in conn.execute("select * from pg_temp.stg_utt__ties").fetchall()
+        }
+        assert ties["s8-live-league"]["tie_state"] == "Live"
+        assert ties["s8-live-league"]["tie_title"] == "Team A vs Team B"
+
+        # Quarter-Final is NOT mapped to F and surfaces in unmapped round warning.
+        assert ties["s8-qf-unmapped"]["round_code"] != "F"
+        assert ties["s8-qf-unmapped"]["is_unmapped_round_token"] is True
+        unmapped = conn.execute(
+            _render_dbt_sql("tests/warn_stg_utt_ties_unmapped_round_token.sql")
+        ).fetchall()
+        assert [r["raw_round_token"] for r in unmapped] == ["Quarter-Final"]
+
+        # Live League rubbers stay out of int_utt_senior_singles; malformed rubber
+        # flags has_score_anomaly = True and is_rating_eligible = False.
+        singles = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.int_utt_senior_singles"
+            ).fetchall()
+        }
+        assert "s8-live-league:1" not in singles
+        assert singles["s8-malformed:1"]["has_score_anomaly"] is True
+        assert singles["s8-malformed:1"]["is_rating_eligible"] is False
+
+        # Override with leading 0-0 gives contiguous game_number [1, 2] and clears flag.
+        conn.execute(
+            """
+            insert into pg_temp.utt_match_score_overrides values
+                (
+                    's8-malformed:1', 's8-malformed', 1,
+                    '2-0', '0-0,11-5,11-7', 'PLAYED', 'fix malformed g3'
+                )
+            """
+        )
+        _build_all()
+        fixed_row = conn.execute(
+            "select has_score_anomaly from pg_temp.int_utt_senior_singles "
+            "where rubber_id = 's8-malformed:1'"
+        ).fetchone()
+        assert fixed_row is not None
+        assert fixed_row["has_score_anomaly"] is False
+        game_nums = [
+            r["game_number"]
+            for r in conn.execute(
+                "select game_number from pg_temp.int_utt_senior_singles_games "
+                "where rubber_id = 's8-malformed:1' order by game_number"
+            ).fetchall()
+        ]
+        assert game_nums == [1, 2]
