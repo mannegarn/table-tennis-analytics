@@ -6,6 +6,7 @@ import { columnHeading, orderButton, scrollBox } from "@/components/scroll-table
 import type { AboutData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDates, formatWhole } from "@/lib/format";
+import { renderInChunks } from "@/lib/lazy";
 import { savedPlace } from "@/lib/place";
 import {
   filterList,
@@ -16,6 +17,9 @@ import {
   viewToQuery,
 } from "./events-view";
 import { matchCells, nameCell, section } from "./parts";
+
+const EVENT_CHUNK_SIZE = 40;
+const EVENT_ROOT_MARGIN = "600px 0px";
 
 function listRow(item: Listing, latestMatch: string | null): HTMLElement {
   // Most names already say the competition, such as "WTT Feeder Gdansk 2026".
@@ -81,8 +85,11 @@ export function eventListSection(data: AboutData, rows: LeagueCoverage[], list: 
 
   const summary = el("p", { className: "fine event-summary", attrs: { "aria-live": "polite" } });
   const body = el("tbody");
+  let stopChunks = (): void => {};
+  let restoreBox = Boolean(savedPlace()?.box);
 
   function draw(): void {
+    stopChunks();
     const found = filterList(list, view);
     const men = found.reduce((total, l) => total + l.men, 0);
     const women = found.reduce((total, l) => total + l.women, 0);
@@ -90,8 +97,25 @@ export function eventListSection(data: AboutData, rows: LeagueCoverage[], list: 
       found.length === 0
         ? "Nothing found. Try a city, country or year."
         : `${formatWhole(found.length)} found, with ${formatWhole(men)} men's and ${formatWhole(women)} women's matches.`;
-    body.replaceChildren(...found.map((l) => listRow(l, data.latest_match_date)));
+    body.replaceChildren();
     panel.hidden = found.length === 0;
+    if (found.length > 0) {
+      // Returning to a saved scroll position in this box needs every row there so lib/place.ts can scroll to it.
+      const firstChunk = restoreBox ? found.length : 0;
+      restoreBox = false;
+      stopChunks = renderInChunks({
+        list: body,
+        items: found,
+        chunkSize: EVENT_CHUNK_SIZE,
+        firstChunk,
+        root: box,
+        after: table,
+        rootMargin: EVENT_ROOT_MARGIN,
+        renderItem: (l) => listRow(l, data.latest_match_date),
+      });
+    } else {
+      stopChunks = () => {};
+    }
     box.scrollTop = 0;
   }
 
@@ -125,9 +149,6 @@ export function eventListSection(data: AboutData, rows: LeagueCoverage[], list: 
     body,
   ]);
   const box = scrollBox(table, "Events and league seasons");
-  // 288 rows far down the page: laid out when they come near. Not on the way back to a place
-  // in this list, because lib/place.ts can only scroll rows that are there.
-  if (!savedPlace()?.box) box.classList.add("later");
   const panel = el("div", { className: "panel covered-table event-table" }, [box]);
   const order = orderButton(view.firstToLast, (firstToLast) => {
     view.firstToLast = firstToLast;

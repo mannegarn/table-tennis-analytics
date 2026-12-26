@@ -138,6 +138,7 @@ _SOURCE_LABELS: dict[str, str] = {
     "utt": "UTT",
     "ukraine": "Ukraine",
     "russia": "Russia",
+    "korea": "Korea",
 }
 
 
@@ -1186,6 +1187,7 @@ def fetch_build_freshness(
         "utt",
         "ukraine",
         "russia",
+        "korea",
     )
     source_states: list[SourceFreshness] = []
     any_partial = False
@@ -3675,6 +3677,7 @@ def search_warehouse(
         "utt",
         "ukraine",
         "russia",
+        "korea",
     )
     selected_source = source if source in available_sources else "all"
     only_unmatched = bool(unmatched_only) and selected_scope == "players"

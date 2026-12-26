@@ -55,7 +55,7 @@ ARGS_select := $(if $(SELECT),--select $(SELECT))
 COLLECT_WTT_PRE := events-collect event-sponsors-collect matches-collect
 COLLECT_WTT_PARALLEL := match-details-collect match-commentary-collect
 COLLECT_WTT_POST := match-details-archived-collect player-details-collect player-directory-collect ittf-players-seed event-sponsors-refresh
-COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen collect-tleague collect-ettu collect-pl-superliga collect-mltt collect-jtta collect-uk collect-china collect-sweden collect-results-ittf collect-utt collect-ukraine collect-russia
+COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen collect-tleague collect-ettu collect-pl-superliga collect-mltt collect-jtta collect-uk collect-china collect-sweden collect-results-ittf collect-utt collect-ukraine collect-russia collect-korea
 
 # Abort a recipe whose required variable is empty, instead of running it with a
 # blank argument. The value comes from .env or the command line.
@@ -81,7 +81,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect player-directory-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ettu-discover ettu-matches-collect ettu-participants-collect collect-ettu ettu-collect-all pl-superliga-discover pl-superliga-schedule-collect pl-superliga-matches-collect pl-superliga-teams-collect pl-superliga-players-collect collect-pl-superliga pl-superliga-collect-all mltt-discover mltt-schedule-collect mltt-matches-collect collect-mltt mltt-collect-all jtta-discover jtta-timetables-collect jtta-matches-collect collect-jtta jtta-collect-all uk-discover uk-divisions-collect uk-matches-collect collect-uk uk-collect-all china-discover china-events-collect china-players-collect collect-china china-collect-all sweden-discover sweden-schedule-collect sweden-matches-collect sweden-players-collect sweden-sm-matches-collect sweden-sm-participants-collect collect-sweden sweden-collect-all results-ittf-discover results-ittf-matches-collect collect-results-ittf results-ittf-collect-all utt-discover utt-schedule-collect utt-matches-collect collect-utt utt-collect-all ukraine-discover ukraine-tournaments-collect ukraine-players-collect collect-ukraine ukraine-collect-all russia-discover russia-plnt-collect russia-fntr-details-collect russia-fntr-participants-collect russia-fntr-schedules-collect russia-fntr-game-pages-collect russia-fntr-meetings-collect russia-fntr-players-collect collect-russia russia-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run web-check rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-ettu dbt-pl-superliga dbt-mltt dbt-jtta dbt-uk dbt-china dbt-sweden dbt-results-ittf dbt-utt dbt-ukraine dbt-russia dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect player-directory-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ettu-discover ettu-matches-collect ettu-participants-collect collect-ettu ettu-collect-all pl-superliga-discover pl-superliga-schedule-collect pl-superliga-matches-collect pl-superliga-teams-collect pl-superliga-players-collect collect-pl-superliga pl-superliga-collect-all mltt-discover mltt-schedule-collect mltt-matches-collect collect-mltt mltt-collect-all jtta-discover jtta-timetables-collect jtta-matches-collect collect-jtta jtta-collect-all uk-discover uk-divisions-collect uk-matches-collect collect-uk uk-collect-all china-discover china-events-collect china-players-collect collect-china china-collect-all sweden-discover sweden-schedule-collect sweden-matches-collect sweden-players-collect sweden-sm-matches-collect sweden-sm-participants-collect collect-sweden sweden-collect-all results-ittf-discover results-ittf-matches-collect collect-results-ittf results-ittf-collect-all utt-discover utt-schedule-collect utt-matches-collect collect-utt utt-collect-all ukraine-discover ukraine-tournaments-collect ukraine-players-collect collect-ukraine ukraine-collect-all russia-discover russia-plnt-collect russia-fntr-details-collect russia-fntr-participants-collect russia-fntr-schedules-collect russia-fntr-game-pages-collect russia-fntr-meetings-collect russia-fntr-players-collect collect-russia russia-collect-all korea-discover korea-ksoc-divisions-collect korea-ksoc-schedules-collect korea-ksoc-matches-collect korea-ksoc-rosters-collect korea-kttp-results-collect korea-kttp-players-collect collect-korea korea-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run web-check rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-ettu dbt-pl-superliga dbt-mltt dbt-jtta dbt-uk dbt-china dbt-sweden dbt-results-ittf dbt-utt dbt-ukraine dbt-russia dbt-korea dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -484,7 +484,39 @@ collect-russia: ## Run the Russia (PLNT + FNTR) ingestion pipeline in dependency
 
 russia-collect-all: collect-russia ## Alias for collect-russia
 
-collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen + T.League + ETTU + PL Superliga + MLTT + JTTA + UK + China + Sweden + results.ittf.com + UTT + Ukraine + Russia); report failures at the end
+korea-discover: ## Discover KSOC tournaments, KTTP competitions, and KTTP team rosters into ingest_korea
+	uv run tt-korea-discover $(strip $(ARGS_events) $(ARGS_years))
+
+korea-ksoc-divisions-collect: ## Collect pending KSOC tournament divisions into ingest_korea.ksoc_division_targets
+	uv run tt-korea-ksoc-divisions-collect $(strip $(ARGS_events) $(ARGS_limit))
+
+korea-ksoc-schedules-collect: ## Collect pending KSOC senior singles schedules into ingest_korea.ksoc_schedules_raw
+	uv run tt-korea-ksoc-schedules-collect $(strip $(ARGS_events) $(ARGS_limit))
+
+korea-ksoc-matches-collect: ## Collect pending KSOC match scorecards into ingest_korea.ksoc_matches_raw
+	uv run tt-korea-ksoc-matches-collect $(strip $(ARGS_events) $(ARGS_limit))
+
+korea-ksoc-rosters-collect: ## Collect pending KSOC full-tournament rosters into ingest_korea.ksoc_rosters_raw
+	uv run tt-korea-ksoc-rosters-collect $(strip $(ARGS_events) $(ARGS_limit))
+
+korea-kttp-results-collect: ## Collect pending KTTP competition results into ingest_korea.kttp_results_raw
+	uv run tt-korea-kttp-results-collect $(strip $(ARGS_event_keys) $(ARGS_limit))
+
+korea-kttp-players-collect: ## Collect pending KTTP athlete profiles into ingest_korea.kttp_players_raw
+	uv run tt-korea-kttp-players-collect $(strip $(ARGS_players) $(ARGS_limit))
+
+collect-korea: ## Run the Korea (KSOC + KTTP) ingestion pipeline in dependency order
+	uv run tt-korea-discover $(strip $(ARGS_events) $(ARGS_years))
+	uv run tt-korea-ksoc-divisions-collect $(strip $(ARGS_events) $(ARGS_limit))
+	uv run tt-korea-ksoc-schedules-collect $(strip $(ARGS_events) $(ARGS_limit))
+	uv run tt-korea-ksoc-matches-collect $(strip $(ARGS_events) $(ARGS_limit))
+	uv run tt-korea-ksoc-rosters-collect $(strip $(ARGS_events) $(ARGS_limit))
+	uv run tt-korea-kttp-results-collect $(strip $(ARGS_event_keys) $(ARGS_limit))
+	uv run tt-korea-kttp-players-collect $(strip $(ARGS_players) $(ARGS_limit))
+
+korea-collect-all: collect-korea ## Alias for collect-korea
+
+collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen + T.League + ETTU + PL Superliga + MLTT + JTTA + UK + China + Sweden + results.ittf.com + UTT + Ukraine + Russia + Korea); report failures at the end
 	@failed=""; \
 	for source in $(COLLECT_SOURCES); do \
 		printf '\n================ %s ================\n' "$$source"; \
@@ -661,6 +693,11 @@ dbt-ukraine: ## Seed, build and test Ukraine models, shared player identity, and
 dbt-russia: ## Seed, build and test Russia models, shared player identity, and downstream unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
 	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/russia+"
+	$(sync_profile_keys_and_refresh)
+
+dbt-korea: ## Seed, build and test Korea models, shared player identity, and downstream unified marts (skips heavy WTT staging)
+	uv run tt-corrections-guard
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/korea+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-test: ## Run dbt data tests (optional: SELECT=model+)

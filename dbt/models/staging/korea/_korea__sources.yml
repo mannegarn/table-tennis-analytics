@@ -1,0 +1,27 @@
+version: 2
+
+sources:
+  - name: korea
+    description: >
+      Raw Korean table tennis ingestion tables covering KSOC senior domestic
+      tournaments (result.sports.or.kr/TT) and KTTP Pro League (www.kttp.kr).
+    schema: ingest_korea
+    tables:
+      - name: ksoc_event_targets
+        description: Discovered KSOC table tennis tournament targets (2021 onward).
+      - name: ksoc_division_targets
+        description: Discovered KSOC division codes per tournament (active strictly for senior singles 09A11/09B11/09311/09611).
+      - name: ksoc_schedules_raw
+        description: Raw KSOC division schedule payloads from INF301.do.
+      - name: ksoc_matches_raw
+        description: Raw KSOC individual singles match detail payloads from INF306.do (div.pcView).
+      - name: ksoc_rosters_raw
+        description: Raw KSOC tournament athlete roster payloads from INF302.do.
+      - name: kttp_competition_targets
+        description: Discovered KTTP Pro League competition targets from /bbs/get_competition.php.
+      - name: kttp_results_raw
+        description: Raw KTTP competition result card payloads from bo_table=cp_result.
+      - name: kttp_team_rosters_raw
+        description: Raw KTTP team roster snapshots keyed by (snapshot_year, team_id).
+      - name: kttp_players_raw
+        description: Raw KTTP player bio profiles (DOB, height, alma mater, play style) from bo_table=player.

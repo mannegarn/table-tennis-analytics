@@ -213,6 +213,12 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
                 'National League', 'PLNT Premier League',
                 2024, '2024-10-01', '2025-06-15', 258, 'Russia', NULL, 'europe',
                 NULL, NULL, true, true, false, false
+            ),
+            (
+                26, 'kttp:23-T', 'korea', '2025 KTTP Pro Table Tennis League Final',
+                'Pro League', 'KTTP Pro Table Tennis League',
+                2025, '2025-11-14', '2025-11-16', 3, 'Korea Republic', NULL, 'asia',
+                NULL, NULL, true, true, false, false
             );
         """
     )
@@ -236,7 +242,8 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
         INSERT INTO marts.dim_matches VALUES
             (1001, 10, 'women', 'singles', false, false),
             (1002, 20, 'women', 'singles', false, false),
-            (1003, 25, 'women', 'singles', false, false);
+            (1003, 25, 'women', 'singles', false, false),
+            (1004, 26, 'women', 'singles', false, false);
         """
     )
     db_connection.execute(
@@ -265,6 +272,14 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
                 'best_of_5', 5, NULL, 11, 1, 11, 'first_to_7_sd',
                 'played', false, true, true, false,
                 3, 2, 46, 44
+            ),
+            (
+                1004, 26, 'korea', false, NULL, NULL, 102, 101, 102, 101, 1, 'women',
+                'F', 'knockout', 90,
+                '2025-11-16 05:00:00+00', '2025-11-16 14:00:00',
+                'best_of_5', 5, NULL, 11, 2, NULL, 'first_to_6_deuce',
+                'played', false, true, true, false,
+                3, 2, 46, 44
             );
         """
     )
@@ -284,7 +299,12 @@ def _marts_fixture(db_connection: Connection[Any]) -> Iterator[None]:
             (1003, 2, 8, 11, 0, 8, 11, 3, 2, true, true),
             (1003, 3, 11, 7, 0, 11, 7, 4, 1, true, true),
             (1003, 4, 9, 11, 0, 9, 11, 2, 2, true, true),
-            (1003, 5, 7, 5, 0, 7, 5, 2, 1, true, true);
+            (1003, 5, 7, 5, 0, 7, 5, 2, 1, true, true),
+            (1004, 1, 11, 9, 0, 11, 9, 2, 1, true, true),
+            (1004, 2, 8, 11, 0, 8, 11, 3, 2, true, true),
+            (1004, 3, 11, 8, 0, 11, 8, 3, 1, true, true),
+            (1004, 4, 9, 11, 0, 9, 11, 2, 2, true, true),
+            (1004, 5, 7, 5, 0, 7, 5, 2, 1, true, true);
         """
     )
     db_connection.execute(
@@ -347,7 +367,7 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
         Glicko2Config(),
         dry_run=True,
     )
-    assert (dry_matches, dry_players) == (3, 2)
+    assert (dry_matches, dry_players) == (4, 2)
     count_after_dry = db_connection.execute(
         "SELECT count(*) AS cnt FROM analytics.fct_glicko_match_ratings;"
     ).fetchone()
@@ -358,7 +378,7 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
         Glicko2Config(),
         dry_run=False,
     )
-    assert (matches_rated, players_rated) == (3, 2)
+    assert (matches_rated, players_rated) == (4, 2)
 
     match_rows = db_connection.execute(
         """
@@ -367,7 +387,7 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
         ORDER BY match_sk ASC;
         """
     ).fetchall()
-    assert len(match_rows) == 3
+    assert len(match_rows) == 4
     first_match = match_rows[0]
     assert first_match["match_sk"] == 1001
     assert first_match["p1_pre_rating"] == pytest.approx(1500.0)
@@ -394,7 +414,7 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
         ORDER BY match_sk ASC;
         """
     ).fetchall()
-    assert len(set_rows) == 3
+    assert len(set_rows) == 4
     assert set_rows[0]["games_won_p1"] == 3
     assert set_rows[0]["games_won_p2"] == 1
     assert set_rows[0]["p1_actual_score"] == pytest.approx(0.75)
@@ -406,7 +426,7 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
         ORDER BY match_sk ASC;
         """
     ).fetchall()
-    assert len(point_rows) == 3
+    assert len(point_rows) == 4
     assert point_rows[0]["points_won_p1"] == 41
     assert point_rows[0]["points_won_p2"] == 30
     assert point_rows[0]["p1_actual_score"] == pytest.approx(41.0 / 71.0)
@@ -418,7 +438,7 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
         """
     ).fetchall()
     assert len(meta_rows) == 1
-    assert meta_rows[0]["matches_rated"] == 3
+    assert meta_rows[0]["matches_rated"] == 4
     assert meta_rows[0]["players_rated"] == 2
     assert meta_rows[0]["config"]["update_mode"] == "match"
 
@@ -438,6 +458,7 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
         "standard",
         "first_to_6_sd",
         "first_to_7_sd",
+        "first_to_6_deuce",
     ]
 
     exported_games = pl.read_parquet(tmp_path / "fct_senior_singles_games.parquet")

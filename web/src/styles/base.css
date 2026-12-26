@@ -110,6 +110,11 @@ button:not(:disabled):active {
   white-space: nowrap;
 }
 
+/* Empty marker watched by renderInChunks (src/lib/lazy.ts) to load the next rows. */
+.scroll-sentinel {
+  height: 1px;
+}
+
 main {
   padding: 32px clamp(16px, 4vw, 48px) 64px;
   max-width: 1340px;

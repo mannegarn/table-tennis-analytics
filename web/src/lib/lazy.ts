@@ -77,6 +77,12 @@ interface ChunkOptions<T> {
   chunkSize: number;
   /** Rows to draw at once, if more than a chunk. */
   firstChunk?: number;
+  /** Scrolling container to watch (defaults to the viewport). */
+  root?: Element | null;
+  /** Element to place the sentinel after (defaults to list; pass the table when list is a tbody). */
+  after?: HTMLElement;
+  /** How early to load the next chunk. */
+  rootMargin?: string;
   renderItem: (item: T, index: number) => HTMLElement;
 }
 
@@ -84,7 +90,16 @@ interface ChunkOptions<T> {
  * Draw items into list chunkSize at a time, adding more as you scroll.
  * Returns a function that stops the scrolling watcher.
  */
-export function renderInChunks<T>({ list, items, chunkSize, firstChunk = 0, renderItem }: ChunkOptions<T>): () => void {
+export function renderInChunks<T>({
+  list,
+  items,
+  chunkSize,
+  firstChunk = 0,
+  root = null,
+  after = list,
+  rootMargin = LIST_MARGIN,
+  renderItem,
+}: ChunkOptions<T>): () => void {
   let shown = 0;
 
   const appendChunk = (size = chunkSize): void => {
@@ -106,7 +121,7 @@ export function renderInChunks<T>({ list, items, chunkSize, firstChunk = 0, rend
   const sentinel = document.createElement("div");
   sentinel.className = "scroll-sentinel";
   sentinel.setAttribute("aria-hidden", "true");
-  list.after(sentinel);
+  after.after(sentinel);
 
   const observer = new IntersectionObserver(
     (entries) => {
@@ -121,7 +136,7 @@ export function renderInChunks<T>({ list, items, chunkSize, firstChunk = 0, rend
       observer.unobserve(sentinel);
       observer.observe(sentinel);
     },
-    { rootMargin: LIST_MARGIN },
+    { root, rootMargin },
   );
   observer.observe(sentinel);
 

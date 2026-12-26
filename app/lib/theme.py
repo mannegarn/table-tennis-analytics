@@ -984,7 +984,8 @@ def render_sidebar_footer(snapshot_timestamp: str | None) -> None:
             "Chinese domestic (CTTSL, National Games, All-China Championships), "
             "Swedish (Pingisligan, Bordtennis-SM), Indian (Ultimate Table "
             "Tennis), Ukrainian (Super League, National Championships, "
-            "Ukrainian Cup), and Russian (PLNT Premier & Super League, FNTR "
-            "senior national events) match records. Not affiliated with or "
-            "endorsed by any of these organizations."
+            "Ukrainian Cup), Russian (PLNT Premier & Super League, FNTR "
+            "senior national events), and Korean (KSOC national events, "
+            "KTTP Pro Table Tennis League) match records. Not affiliated "
+            "with or endorsed by any of these organizations."
         )

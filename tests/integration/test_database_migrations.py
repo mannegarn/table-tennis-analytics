@@ -86,6 +86,7 @@ def test_migrations_create_the_raw_table(
             'ingest_ettu',
             'ingest_ittf',
             'ingest_jtta',
+            'ingest_korea',
             'ingest_mltt',
             'ingest_pl_superliga',
             'ingest_results_ittf',
@@ -159,12 +160,15 @@ def test_migrations_create_the_raw_table(
         "047_ingest_russia",
         "048_russia_game_pages_skip_team_wo",
         "049_russia_meetings_requeue_truncated",
+        "050_ingest_korea",
+        "051_korea_alphanumeric_to_cd",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_china",
         "ingest_ettu",
         "ingest_ittf",
         "ingest_jtta",
+        "ingest_korea",
         "ingest_mltt",
         "ingest_pl_superliga",
         "ingest_results_ittf",
@@ -2609,6 +2613,312 @@ def test_migrations_create_the_russia_tables(
     }
     assert set(
         _columns(db_connection, "ingest_run_cooldowns", schema="ingest_russia")
+    ) == {
+        "endpoint",
+        "entity_key",
+        "failure_count",
+        "last_failed_at",
+        "retry_after",
+    }
+
+
+def test_migrations_create_the_korea_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 050 creates ``ingest_korea`` tables, FKs, indexes, and views."""
+    ksoc_events = _columns(db_connection, "ksoc_event_targets", schema="ingest_korea")
+    ksoc_divs = _columns(db_connection, "ksoc_division_targets", schema="ingest_korea")
+    ksoc_sched = _columns(db_connection, "ksoc_schedules_raw", schema="ingest_korea")
+    ksoc_matches = _columns(db_connection, "ksoc_matches_raw", schema="ingest_korea")
+    ksoc_rosters = _columns(db_connection, "ksoc_rosters_raw", schema="ingest_korea")
+    kttp_comps = _columns(
+        db_connection, "kttp_competition_targets", schema="ingest_korea"
+    )
+    kttp_results = _columns(db_connection, "kttp_results_raw", schema="ingest_korea")
+    kttp_rosters = _columns(
+        db_connection, "kttp_team_rosters_raw", schema="ingest_korea"
+    )
+    kttp_players = _columns(db_connection, "kttp_players_raw", schema="ingest_korea")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_korea")
+
+    assert set(ksoc_events) == {
+        "to_cd",
+        "event_name_ko",
+        "competition_family",
+        "edition_number",
+        "is_finals_split",
+        "start_date",
+        "end_date",
+        "venue_ko",
+        "is_active",
+        "exclusion_reason",
+        "raw_row",
+        "discovered_at",
+        "updated_at",
+    }
+    assert set(ksoc_divs) == {
+        "to_cd",
+        "kind_cd",
+        "detail_class_cd",
+        "division_name_ko",
+        "gender",
+        "is_active",
+        "exclusion_reason",
+        "raw_division",
+        "discovered_at",
+        "updated_at",
+    }
+    assert set(ksoc_sched) == {
+        "to_cd",
+        "kind_cd",
+        "detail_class_cd",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(ksoc_matches) == {
+        "to_cd",
+        "detail_class_cd",
+        "gubun",
+        "match_slot_key",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(ksoc_rosters) == {
+        "to_cd",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(kttp_comps) == {
+        "competition_key",
+        "competition_num",
+        "competition_type",
+        "competition_year",
+        "competition_name_ko",
+        "is_active",
+        "exclusion_reason",
+        "raw_competition",
+        "discovered_at",
+        "updated_at",
+    }
+    assert set(kttp_results) == {
+        "competition_key",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(kttp_rosters) == {
+        "snapshot_year",
+        "team_id",
+        "gender",
+        "team_name_ko",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(kttp_players) == {
+        "wr_id",
+        "team_id",
+        "gender",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(runs) == {
+        "run_id",
+        "endpoint",
+        "entity_key",
+        "status",
+        "started_at",
+        "finished_at",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "error",
+    }
+
+    expected_tables = {
+        "ingest_runs": ["run_id"],
+        "ksoc_event_targets": ["to_cd"],
+        "ksoc_division_targets": ["to_cd", "kind_cd", "detail_class_cd"],
+        "ksoc_schedules_raw": ["to_cd", "kind_cd", "detail_class_cd"],
+        "ksoc_matches_raw": ["to_cd", "detail_class_cd", "gubun", "match_slot_key"],
+        "ksoc_rosters_raw": ["to_cd"],
+        "kttp_competition_targets": ["competition_key"],
+        "kttp_results_raw": ["competition_key"],
+        "kttp_team_rosters_raw": ["snapshot_year", "team_id"],
+        "kttp_players_raw": ["wr_id"],
+    }
+    for tbl, pk in expected_tables.items():
+        assert _primary_key(db_connection, "ingest_korea", tbl) == pk
+
+    fk_rows = db_connection.execute(
+        """
+        SELECT table_name, constraint_name
+        FROM information_schema.table_constraints
+        WHERE table_schema = 'ingest_korea'
+          AND constraint_type = 'FOREIGN KEY'
+        ORDER BY table_name, constraint_name;
+        """
+    ).fetchall()
+    assert [(row["table_name"], row["constraint_name"]) for row in fk_rows] == [
+        ("ksoc_division_targets", "ksoc_division_targets_event_fk"),
+        ("ksoc_matches_raw", "ksoc_matches_raw_event_fk"),
+        ("ksoc_rosters_raw", "ksoc_rosters_raw_event_fk"),
+        ("ksoc_schedules_raw", "ksoc_schedules_raw_division_fk"),
+        ("kttp_results_raw", "kttp_results_raw_comp_fk"),
+    ]
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_korea';
+        """
+    ).fetchall()
+    index_defs = {row["indexname"]: row["indexdef"] for row in indexes}
+    assert {
+        "ingest_runs_entity_idx",
+        "ingest_runs_failures_idx",
+        "ksoc_event_targets_family_idx",
+        "ksoc_division_targets_active_idx",
+        "ksoc_matches_raw_event_div_idx",
+        "kttp_competition_targets_year_idx",
+    }.issubset(index_defs)
+    assert "WHERE (status = 'failed'::text)" in index_defs["ingest_runs_failures_idx"]
+    assert (
+        "WHERE is_active" in index_defs["ksoc_division_targets_active_idx"]
+        or "WHERE (is_active)" in index_defs["ksoc_division_targets_active_idx"]
+    )
+
+    # DB-level CHECK constraint rejects activating non-senior-singles divisions.
+    db_connection.execute(
+        """
+        INSERT INTO ingest_korea.ksoc_event_targets (
+            to_cd, event_name_ko, competition_family
+        )
+        VALUES ('202599999', '테스트대회', 'nationals');
+        """
+    )
+    with pytest.raises(psycopg.errors.CheckViolation):
+        db_connection.execute(
+            """
+            INSERT INTO ingest_korea.ksoc_division_targets (
+                to_cd, kind_cd, detail_class_cd, division_name_ko, gender, is_active
+            )
+            VALUES ('202599999', 'A', '09A12', '개인복식', 'M', TRUE);
+            """
+        )
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_korea'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "ingest_run_cooldowns",
+        "ksoc_divisions_pending",
+        "ksoc_matches_pending",
+        "ksoc_rosters_pending",
+        "ksoc_schedules_pending",
+        "kttp_players_pending",
+        "kttp_results_pending",
+    ]
+    assert set(
+        _columns(db_connection, "ksoc_divisions_pending", schema="ingest_korea")
+    ) == {
+        "to_cd",
+        "event_name_ko",
+        "competition_family",
+        "effective_start_date",
+        "effective_end_date",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "ksoc_schedules_pending", schema="ingest_korea")
+    ) == {
+        "to_cd",
+        "kind_cd",
+        "detail_class_cd",
+        "division_name_ko",
+        "gender",
+        "effective_start_date",
+        "effective_end_date",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "ksoc_matches_pending", schema="ingest_korea")
+    ) == {
+        "to_cd",
+        "kind_cd",
+        "detail_class_cd",
+        "gubun",
+        "match_slot_key",
+        "pcnt_gbn",
+        "rh_cd",
+        "nsl_round",
+        "group_cd",
+        "game_cd",
+        "round_label_ko",
+        "search_vo",
+        "effective_start_date",
+        "effective_end_date",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "ksoc_rosters_pending", schema="ingest_korea")
+    ) == {
+        "to_cd",
+        "event_name_ko",
+        "competition_family",
+        "effective_start_date",
+        "effective_end_date",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "kttp_results_pending", schema="ingest_korea")
+    ) == {
+        "competition_key",
+        "competition_num",
+        "competition_type",
+        "competition_year",
+        "competition_name_ko",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "kttp_players_pending", schema="ingest_korea")
+    ) == {
+        "wr_id",
+        "team_id",
+        "gender",
+        "latest_snapshot_year",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "ingest_run_cooldowns", schema="ingest_korea")
     ) == {
         "endpoint",
         "entity_key",

@@ -20,6 +20,16 @@ from tt_stats.core.migrations import apply_migrations
 # The only tables tests write to. Truncating them removes fixture data without
 # the cost of dropping and recreating a schema.
 INGEST_TABLES = (
+    "ingest_korea.kttp_players_raw",
+    "ingest_korea.kttp_team_rosters_raw",
+    "ingest_korea.kttp_results_raw",
+    "ingest_korea.kttp_competition_targets",
+    "ingest_korea.ksoc_rosters_raw",
+    "ingest_korea.ksoc_matches_raw",
+    "ingest_korea.ksoc_schedules_raw",
+    "ingest_korea.ksoc_division_targets",
+    "ingest_korea.ksoc_event_targets",
+    "ingest_korea.ingest_runs",
     "ingest_russia.fntr_players_raw",
     "ingest_russia.fntr_player_meetings_raw",
     "ingest_russia.fntr_game_pages_raw",

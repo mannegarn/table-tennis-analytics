@@ -9,6 +9,7 @@ import polars as pl
 import pytest
 from app.lib.charts import MOBILE_PLOTLY_CONFIG
 from app.lib.points_glicko import (
+    DECIDER_RULE_FIRST_TO_6_DEUCE,
     DECIDER_RULE_FIRST_TO_6_SD,
     DECIDER_RULE_FIRST_TO_7_SD,
     DECIDER_RULE_STANDARD,
@@ -486,6 +487,81 @@ def test_first_to_7_sd_decider_binomial_evaluation() -> None:
         / 5.0
     )
     assert res_7pt.overall.set_log_loss == pytest.approx(expected_set_ll, abs=1e-9)
+
+
+def test_first_to_6_deuce_decider_binomial_evaluation() -> None:
+    import math
+
+    p_dec_6_sd = point_to_set_win_prob(
+        0.58, target=6, margin=1, starting_points=0, sudden_death_point=6
+    )
+    p_dec_6_deuce = decider_set_win_prob(
+        0.58,
+        decider_game_rule=DECIDER_RULE_FIRST_TO_6_DEUCE,
+        p_regular_set=0.72,
+        target=11,
+    )
+    p_std_11 = point_to_set_win_prob(0.58)
+    assert p_dec_6_sd < p_dec_6_deuce < p_std_11
+    assert p_dec_6_deuce == pytest.approx(
+        point_to_set_win_prob(
+            0.58, target=6, margin=2, starting_points=0, sudden_death_point=None
+        )
+    )
+    assert decider_set_win_prob(
+        0.58,
+        decider_game_rule=DECIDER_RULE_FIRST_TO_6_DEUCE,
+        p_regular_set=0.72,
+        target=6,
+    ) == pytest.approx(0.72)
+    assert decider_set_win_prob(
+        0.58,
+        decider_game_rule=DECIDER_RULE_FIRST_TO_6_DEUCE,
+        p_regular_set=0.72,
+        target=5,
+    ) == pytest.approx(0.72)
+
+    kttp_matches = _sample_matches().with_columns(
+        pl.lit("korea").alias("source_system"),
+        pl.lit(11).alias("max_points_per_game"),
+        pl.lit(2).alias("advantage_per_game"),
+        pl.lit(None, dtype=pl.Int64).alias("sudden_death_point"),
+        pl.lit(DECIDER_RULE_FIRST_TO_6_DEUCE).alias("decider_game_rule"),
+    )
+    res_std = evaluate_point_vs_match_accuracy(
+        _sample_point_ratings(),
+        _sample_match_ratings(),
+        _sample_matches(),
+        gender="women",
+        best_of_filter=5,
+        min_prior_matches=1,
+    )
+    res_6_deuce = evaluate_point_vs_match_accuracy(
+        _sample_point_ratings(),
+        _sample_match_ratings(),
+        kttp_matches,
+        gender="women",
+        best_of_filter=5,
+        min_prior_matches=1,
+    )
+    assert res_std.overall is not None
+    assert res_6_deuce.overall is not None
+    assert res_6_deuce.overall.point_match_log_loss != pytest.approx(
+        res_std.overall.point_match_log_loss
+    )
+    p_reg_103 = point_to_set_win_prob(0.38)
+    p_dec_103 = point_to_set_win_prob(
+        0.38, target=6, margin=2, starting_points=0, sudden_death_point=None
+    )
+    expected_set_ll = (
+        -(
+            2 * math.log(p_reg_103)
+            + 2 * math.log(1.0 - p_reg_103)
+            + math.log(1.0 - p_dec_103)
+        )
+        / 5.0
+    )
+    assert res_6_deuce.overall.set_log_loss == pytest.approx(expected_set_ll, abs=1e-9)
 
 
 def test_build_point_glicko_leaderboard_and_time_travel() -> None:

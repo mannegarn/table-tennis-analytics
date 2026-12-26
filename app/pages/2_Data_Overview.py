@@ -45,8 +45,10 @@ st.caption(
     "All-China Championships, and Chinese Super League), Swedish "
     "(Pingisligan Herrar & Damer and Bordtennis-SM), Indian "
     "(Ultimate Table Tennis, UTT), Ukrainian (Super League, National "
-    "Championships, and Ukrainian Cup), and Russian (PLNT Premier & "
-    "Super League and FNTR senior national events) competitions. "
+    "Championships, and Ukrainian Cup), Russian (PLNT Premier & "
+    "Super League and FNTR senior national events), and Korean "
+    "(KSOC national events and KTTP Pro Table Tennis League) "
+    "competitions. "
     "Doubles, youth, and para events are not included yet, and additional "
     "domestic leagues are planned."
 )

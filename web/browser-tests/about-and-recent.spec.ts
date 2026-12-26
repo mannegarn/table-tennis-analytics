@@ -18,6 +18,21 @@ test("About: Details opens the competitions of a league", async ({ page }) => {
   await expect(page.locator(".league-group.is-open .competition-row").first()).toBeVisible();
 });
 
+test("About: the event list loads more rows as you scroll and resets on search", async ({ page }) => {
+  await page.goto("about");
+  const box = page.locator(".event-table .scroll-box");
+  const rows = box.locator("tbody tr");
+  await expect(rows).toHaveCount(40);
+  await expect(box.locator(".scroll-sentinel")).toHaveCount(1);
+  await box.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect.poll(() => rows.count()).toBeGreaterThan(40);
+  await page.getByRole("searchbox").fill("KTTP");
+  await expect(rows).toHaveCount(7);
+  await expect(box.locator(".scroll-sentinel")).toHaveCount(0);
+});
+
 test("Records: a title opens to show each win, and a win opens the two players", async ({ page }) => {
   await page.goto("records");
   const title = page.locator("#titles details").first();

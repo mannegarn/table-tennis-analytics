@@ -35,6 +35,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "## Ultimate Table Tennis Ingestion Coverage" in md
     assert "## Ukrainian Competitions Ingestion Coverage" in md
     assert "## Russian Competitions Ingestion Coverage" in md
+    assert "## Korean Competitions Ingestion Coverage" in md
     assert "## Table Inventory" in md
     assert "`ingest_wtt.events_by_year_raw`" in md
     assert "`ingest_ttbl.matches_raw`" in md
@@ -51,6 +52,8 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "`ingest_utt.matches_raw`" in md
     assert "`ingest_ukraine.tournaments_raw`" in md
     assert "`ingest_russia.plnt_results_raw`" in md
+    assert "`ingest_korea.ksoc_matches_raw`" in md
+    assert "`ingest_korea.kttp_results_raw`" in md
 
 
 def test_write_summary_and_cli_with_seeded_rows(
@@ -477,6 +480,43 @@ def test_write_summary_and_cli_with_seeded_rows(
         """,
         (now, now),
     )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_korea.ksoc_event_targets (
+            to_cd, event_name_ko, competition_family,
+            start_date, end_date, is_active
+        )
+        VALUES (
+            '202514178', '제79회 전국남녀종합탁구선수권대회', 'nationals',
+            %s, %s, true
+        );
+        """,
+        (date(2026, 1, 21), date(2026, 1, 27)),
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_korea.kttp_competition_targets (
+            competition_key, competition_num, competition_type,
+            competition_year, competition_name_ko, is_active
+        )
+        VALUES (
+            '23-T', 23, 'T', 2025, '2025 두나무 프로탁구리그 Final', true
+        );
+        """
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_korea.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at, http_status,
+            received_count
+        )
+        VALUES (
+            'korea_ksoc_match', '202514178:09A11:T:091001',
+            'succeeded', %s, %s, 200, 1
+        );
+        """,
+        (now, now),
+    )
 
     out_path = tmp_path / "data-summary.md"
     written = write_summary(out_path)
@@ -514,6 +554,9 @@ def test_write_summary_and_cli_with_seeded_rows(
     assert "## Russian Competitions Ingestion Coverage (`ingest_russia`)" in text
     assert "## Russian Competitions Ingestion Run History" in text
     assert "russia_plnt_results" in text
+    assert "## Korean Competitions Ingestion Coverage (`ingest_korea`)" in text
+    assert "## Korean Competitions Ingestion Run History" in text
+    assert "korea_ksoc_match" in text
     assert "Season 7 to Season 7" in text
     assert "2025-02-20 to 2025-02-23" in text
     assert "1 not_found sentinels" in text
