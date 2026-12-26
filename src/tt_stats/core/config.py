@@ -12,6 +12,7 @@ from tt_stats.core.clients.ettu_routes import DEFAULT_ETTU_USER_AGENT
 from tt_stats.core.clients.jtta_routes import DEFAULT_JTTA_USER_AGENT
 from tt_stats.core.clients.mltt_routes import DEFAULT_MLTT_USER_AGENT
 from tt_stats.core.clients.pl_superliga_routes import DEFAULT_PL_SUPERLIGA_USER_AGENT
+from tt_stats.core.clients.results_ittf_routes import DEFAULT_RESULTS_ITTF_USER_AGENT
 from tt_stats.core.clients.sweden_routes import DEFAULT_SWEDEN_USER_AGENT
 from tt_stats.core.clients.tleague_routes import DEFAULT_TLEAGUE_USER_AGENT
 from tt_stats.core.clients.ttbl_damen_routes import DEFAULT_TTBL_DAMEN_USER_AGENT
@@ -93,6 +94,7 @@ class Settings(BaseSettings):
     china_max_concurrent_requests: int = 3
     sweden_max_concurrent_requests: int = 1
     sweden_min_request_interval_seconds: float = 0.2
+    results_ittf_max_concurrent_requests: int = 5
     request_timeout_seconds: float = 40.0
     chunk_size: int = 50
     max_retry_attempts: int = 6
@@ -116,6 +118,8 @@ class Settings(BaseSettings):
     uk_start_season: int = 2021
     # First season start year for Swedish Pingisligan (2021-2022 onward).
     sweden_start_season: int = 2021
+    # First calendar year for ITTF-hosted Bornan results (results.ittf.com).
+    results_ittf_start_year: int = 2021
 
     # Upstream HTTP client defaults. ``user_agent`` overrides all sources when
     # explicitly set; otherwise each client uses its own upstream default.
@@ -132,6 +136,7 @@ class Settings(BaseSettings):
     uk_user_agent: str = DEFAULT_UK_USER_AGENT
     china_user_agent: str = DEFAULT_CHINA_USER_AGENT
     sweden_user_agent: str = DEFAULT_SWEDEN_USER_AGENT
+    results_ittf_user_agent: str = DEFAULT_RESULTS_ITTF_USER_AGENT
     user_agent: str | None = None
     verify_ssl: bool = True
 

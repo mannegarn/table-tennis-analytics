@@ -14,7 +14,7 @@ test("About: a search is kept in the address and after a reload", async ({ page 
 
 test("About: Details opens the competitions of a league", async ({ page }) => {
   await page.goto("about");
-  await page.getByRole("button", { name: "Show the competitions in World Table Tennis" }).click();
+  await page.getByRole("button", { name: "Show the competitions in WTT + ITTF" }).click();
   await expect(page.locator(".league-group.is-open .competition-row").first()).toBeVisible();
 });
 

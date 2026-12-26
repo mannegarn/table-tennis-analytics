@@ -80,6 +80,8 @@ tt-sweden-matches-collect = "tt_stats.sweden.matches:main"
 tt-sweden-players-collect = "tt_stats.sweden.players:main"
 tt-sweden-sm-matches-collect = "tt_stats.sweden.sm_matches:main"
 tt-sweden-sm-participants-collect = "tt_stats.sweden.sm_participants:main"
+tt-results-ittf-discover = "tt_stats.results_ittf.discover:main"
+tt-results-ittf-matches-collect = "tt_stats.results_ittf.matches:main"
 
 [dependency-groups]
 pipeline = [

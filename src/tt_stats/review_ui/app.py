@@ -448,6 +448,7 @@ def _base_context(
         "uk",
         "china",
         "sweden",
+        "results_ittf",
     )
     available_leagues = tuple(s for s in all_sources if s != "wtt")
     return {

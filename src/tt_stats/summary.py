@@ -32,6 +32,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_uk",
     "ingest_china",
     "ingest_sweden",
+    "ingest_results_ittf",
     "corrections",
     "staging_corrections",
     "staging_wtt",
@@ -46,6 +47,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "staging_uk",
     "staging_china",
     "staging_sweden",
+    "staging_results_ittf",
     "intermediate_wtt",
     "intermediate_ttbl",
     "intermediate_ttbl_damen",
@@ -57,6 +59,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "intermediate_uk",
     "intermediate_china",
     "intermediate_sweden",
+    "intermediate_results_ittf",
     "intermediate",
     "marts_wtt",
     "marts_ittf",
@@ -70,6 +73,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "marts_uk",
     "marts_china",
     "marts_sweden",
+    "marts_results_ittf",
     "marts",
     "analytics",
     "seeds",
@@ -896,6 +900,56 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    results_ittf_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (
+                SELECT COUNT(*)
+                FROM ingest_results_ittf.event_targets
+                WHERE is_active
+            ) AS events_discovered,
+            (
+                SELECT MIN(event_year)
+                FROM ingest_results_ittf.event_targets
+                WHERE is_active
+            ) AS min_year,
+            (
+                SELECT MAX(event_year)
+                FROM ingest_results_ittf.event_targets
+                WHERE is_active
+            ) AS max_year,
+            (SELECT COUNT(*) FROM ingest_results_ittf.champs_raw)
+                AS champs_fetched,
+            (SELECT COUNT(*) FROM ingest_results_ittf.champs_pending)
+                AS champs_pending,
+            (SELECT COUNT(*) FROM ingest_results_ittf.day_matches_raw)
+                AS day_files_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_results_ittf.day_matches_raw
+            ) AS raw_match_records,
+            (SELECT COUNT(*) FROM ingest_results_ittf.day_matches_pending)
+                AS day_files_pending
+        ;
+        """,
+    )
+
+    results_ittf_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_results_ittf.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
     marts_summary: dict[str, Any] = {}
     if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
         marts_summary = _fetch_one(
@@ -962,6 +1016,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'sweden'
                 ) AS sweden_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'results_ittf'
+                ) AS results_ittf_singles_matches,
                 (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
                     AS senior_singles_games
             ;
@@ -1732,6 +1791,45 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    ri_min_year = results_ittf_stats.get("min_year")
+    ri_max_year = results_ittf_stats.get("max_year")
+    ri_year_span = (
+        f"{ri_min_year} to {ri_max_year}"
+        if ri_min_year is not None and ri_max_year is not None
+        else "-"
+    )
+    results_ittf_rows: list[list[str]] = [
+        [
+            "Active senior events (`ingest_results_ittf.event_targets`)",
+            _fmt_int(results_ittf_stats.get("events_discovered")),
+            f"Years {ri_year_span}",
+        ],
+        [
+            "Event metadata (`ingest_results_ittf.champs_raw`)",
+            _fmt_int(results_ittf_stats.get("champs_fetched")),
+            f"{_fmt_int(results_ittf_stats.get('champs_pending'))} pending",
+        ],
+        [
+            "Daily match files (`ingest_results_ittf.day_matches_raw`)",
+            _fmt_int(results_ittf_stats.get("day_files_fetched")),
+            f"{_fmt_int(results_ittf_stats.get('raw_match_records'))} "
+            "top-level match/tie payloads, "
+            f"{_fmt_int(results_ittf_stats.get('day_files_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## ITTF Results Ingestion Coverage (`ingest_results_ittf`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    results_ittf_rows,
+                ),
+            ]
+        )
+    )
+
     # Ingestion runs
     if ingest_runs:
         sections.append(
@@ -1894,6 +1992,21 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if results_ittf_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## ITTF Results Ingestion Run History "
+                    "(`ingest_results_ittf.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(results_ittf_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if marts_summary or glicko_meta:
         analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
         if marts_summary:
@@ -1926,7 +2039,9 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"China: "
                     f"{_fmt_int(marts_summary.get('china_singles_matches'))}, "
                     f"Sweden: "
-                    f"{_fmt_int(marts_summary.get('sweden_singles_matches'))})",
+                    f"{_fmt_int(marts_summary.get('sweden_singles_matches'))}, "
+                    f"ITTF Results: "
+                    f"{_fmt_int(marts_summary.get('results_ittf_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "
                     f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
                 ]

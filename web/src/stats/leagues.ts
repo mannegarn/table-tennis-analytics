@@ -23,9 +23,9 @@ export interface League {
 
 const LEAGUES: League[] = [
   {
-    sources: ["wtt"],
-    name: "World Table Tennis",
-    about: "World tour, World Championships, World Cup and Olympics",
+    sources: ["wtt", "results_ittf"],
+    name: "WTT + ITTF",
+    about: "World tour, World Championships, World Cup, Olympics, continental events and multi-sport games",
     flag: null,
     seasons: [],
     gendersApart: false,

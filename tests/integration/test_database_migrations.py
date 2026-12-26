@@ -88,6 +88,7 @@ def test_migrations_create_the_raw_table(
             'ingest_jtta',
             'ingest_mltt',
             'ingest_pl_superliga',
+            'ingest_results_ittf',
             'ingest_sweden',
             'ingest_tleague',
             'ingest_ttbl',
@@ -149,6 +150,7 @@ def test_migrations_create_the_raw_table(
         "041_ingest_china",
         "042_ingest_sweden",
         "043_ingest_china_jp_sources",
+        "044_ingest_results_ittf",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_china",
@@ -157,6 +159,7 @@ def test_migrations_create_the_raw_table(
         "ingest_jtta",
         "ingest_mltt",
         "ingest_pl_superliga",
+        "ingest_results_ittf",
         "ingest_sweden",
         "ingest_tleague",
         "ingest_ttbl",
@@ -1930,4 +1933,68 @@ def test_migrations_create_the_sweden_tables(
     )
     assert "previous_received_count" in _columns(
         db_connection, "sbtf_event_participants_pending", schema="ingest_sweden"
+    )
+
+
+def test_migrations_create_the_results_ittf_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 044 creates ``ingest_results_ittf`` tables, FKs, indexes, and views."""
+    expected_tables = {
+        "ingest_runs": ["run_id"],
+        "event_targets": ["champ_code"],
+        "champs_raw": ["champ_code"],
+        "day_matches_raw": ["champ_code", "match_date"],
+    }
+    for tbl, pk in expected_tables.items():
+        assert _primary_key(db_connection, "ingest_results_ittf", tbl) == pk
+
+    fk_rows = db_connection.execute(
+        """
+        SELECT table_name, constraint_name
+        FROM information_schema.table_constraints
+        WHERE table_schema = 'ingest_results_ittf'
+          AND constraint_type = 'FOREIGN KEY'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [(row["table_name"], row["constraint_name"]) for row in fk_rows] == [
+        ("champs_raw", "champs_raw_event_fk"),
+        ("day_matches_raw", "day_matches_raw_event_fk"),
+    ]
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_results_ittf';
+        """
+    ).fetchall()
+    index_defs = {row["indexname"]: row["indexdef"] for row in indexes}
+    assert {
+        "ingest_runs_entity_idx",
+        "ingest_runs_failures_idx",
+        "event_targets_year_idx",
+        "day_matches_raw_champ_idx",
+    }.issubset(index_defs)
+    assert "WHERE (status = 'failed'::text)" in index_defs["ingest_runs_failures_idx"]
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_results_ittf'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "champs_pending",
+        "day_matches_pending",
+        "ingest_run_cooldowns",
+    ]
+    assert "previous_received_count" in _columns(
+        db_connection, "champs_pending", schema="ingest_results_ittf"
+    )
+    assert "previous_received_count" in _columns(
+        db_connection, "day_matches_pending", schema="ingest_results_ittf"
     )

@@ -62,6 +62,7 @@ ENDPOINT_SWEDEN_TTSTAT_MATCH = "sweden_ttstat_match"
 ENDPOINT_SWEDEN_TTSTAT_PLAYER = "sweden_ttstat_player"
 ENDPOINT_SWEDEN_SBTF_CATEGORY_MATCHES = "sweden_sbtf_category_matches"
 ENDPOINT_SWEDEN_SBTF_EVENT_PARTICIPANTS = "sweden_sbtf_event_participants"
+ENDPOINT_RESULTS_ITTF_DAY_MATCHES = "results_ittf_day_matches"
 
 STATUS_SUCCEEDED = "succeeded"
 STATUS_FAILED = "failed"

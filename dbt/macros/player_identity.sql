@@ -3,6 +3,7 @@
         return([
             'ttbl', 'ttbl_damen', 'tleague', 'ettu',
             'pl_superliga', 'mltt', 'jtta', 'uk', 'china', 'sweden',
+            'results_ittf',
         ])
     }}
 {%- endmacro %}

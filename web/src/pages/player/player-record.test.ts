@@ -76,7 +76,7 @@ describe("byLeague", () => {
     ]);
     expect(rows.map((r) => [r.label, r.wins, r.losses])).toEqual([
       ["Bundesliga", 1, 1],
-      ["World Table Tennis", 1, 0],
+      ["WTT + ITTF", 1, 0],
     ]);
   });
 });
@@ -116,13 +116,13 @@ describe("byTeam", () => {
     expect(rows(rates.own)).toEqual([
       ["All team events", 2, 0, 1],
       ["Bundesliga", 2, 0, 0],
-      ["World Table Tennis", 0, 0, 1],
+      ["WTT + ITTF", 0, 0, 1],
       ["Team finals", 0, 0, 1],
     ]);
     expect(rows(rates.team)).toEqual([
       ["All team events", 1, 1, 0],
       ["Bundesliga", 1, 1, 0],
-      ["World Table Tennis", 0, 0, 0],
+      ["WTT + ITTF", 0, 0, 0],
       ["Team finals", 0, 0, 0],
     ]);
     expect(rates.unknown).toBe(1);

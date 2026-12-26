@@ -211,3 +211,18 @@ select
     end as winner_side
 from {{ ref('stg_sweden__ties') }}
 where tie_state = 'Finished'
+
+union all
+
+-- Official ITTF-hosted tournament team tie results from results.ittf.com.
+select
+    'results_ittf'::text as source_system,
+    source_event_id::text as source_event_id,
+    tie_id::text as parent_document_code,
+    null::text as team_1_code,
+    null::text as team_2_code,
+    winner_side::text as winner_side
+from {{ ref('stg_results_ittf__ties') }}
+where
+    is_team_tie
+    and tie_state = 'Finished'
