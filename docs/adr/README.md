@@ -20,15 +20,15 @@ Format: Status, Context, Decision, Consequences. Kept deliberately brief.
 | [0009](0009-fetch-match-logs-alongside-match-details.md) | Fetch match logs alongside match details for serve and deuce analysis | Accepted |
 | [0010](0010-match-entries-identity-is-event-and-document-code.md) | Match identity is the event plus the document code, not the upstream id | Accepted |
 | [0011](0011-ci-quality-gates-and-dependency-security.md) | Layered CI quality gates and dependency security | Accepted |
-| [0012](0012-level-source-schemas.md) | Layer-and-source (`level_source`) schemas, local run history, and `public` migration ledger | Accepted (extended by 0015, 0016, 0017, 0018, 0019, 0020, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030) |
-| [0013](0013-match-cleaning-and-senior-singles-marts.md) | Match cleaning, team-tie rubber unification, and senior singles marts | Accepted (extended by 0017, 0018, 0020, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030) |
-| [0014](0014-parquet-snapshots-for-streamlit-deployment.md) | Pre-computed Parquet snapshots for the Streamlit dashboard | Accepted (extended by 0016, 0017, 0018, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030) |
+| [0012](0012-level-source-schemas.md) | Layer-and-source (`level_source`) schemas, local run history, and `public` migration ledger | Accepted (extended by 0015, 0016, 0017, 0018, 0019, 0020, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031) |
+| [0013](0013-match-cleaning-and-senior-singles-marts.md) | Match cleaning, team-tie rubber unification, and senior singles marts | Accepted (extended by 0017, 0018, 0020, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031) |
+| [0014](0014-parquet-snapshots-for-streamlit-deployment.md) | Pre-computed Parquet snapshots for the Streamlit dashboard | Accepted (extended by 0016, 0017, 0018, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031) |
 | [0015](0015-glicko2-match-ratings.md) | Glicko-2 match ratings in a decoupled `analytics` schema | Accepted (RD decay default superseded by 0016) |
 | [0016](0016-ttbl-integration-and-glicko2-rd-decay.md) | TTBL integration, multi-grain Glicko-2, and 30-day RD inactivity decay | Accepted (extended by 0017, 0018; identity crosswalk superseded by 0019) |
 | [0017](0017-ttbl-damen-integration.md) | German Women's Bundesliga (`ttbl_damen`) integration | Accepted (extended by 0018; identity crosswalk superseded by 0019) |
 | [0018](0018-tleague-integration.md) | Japan Nojima T.League (`tleague`) integration | Accepted (identity crosswalk superseded by 0019) |
-| [0019](0019-shared-player-identity-crosswalk.md) | Shared cross-league player identity crosswalk (`intermediate.int_player_identity`) | Accepted (extended by 0020, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030) |
-| [0020](0020-postgres-corrections-and-local-review-ui.md) | PostgreSQL `corrections` schema and local HTML Review UI (`make review-ui`) | Accepted (extended by 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030) |
+| [0019](0019-shared-player-identity-crosswalk.md) | Shared cross-league player identity crosswalk (`intermediate.int_player_identity`) | Accepted (extended by 0020, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031) |
+| [0020](0020-postgres-corrections-and-local-review-ui.md) | PostgreSQL `corrections` schema and local HTML Review UI (`make review-ui`) | Accepted (extended by 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031) |
 | [0021](0021-ettu-integration.md) | European Table Tennis Union (`ettu`) integration via `ettu.tv` | Accepted |
 | [0022](0022-pl-superliga-integration.md) | Polish LOTTO Superliga & Ekstraklasa (`pl_superliga`) integration via `pzts.pl` | Accepted |
 | [0023](0023-mltt-integration.md) | Major League Table Tennis (`mltt`) integration via `web.mltt.com` | Accepted |
@@ -39,3 +39,4 @@ Format: Status, Context, Decision, Consequences. Kept deliberately brief.
 | [0028](0028-results-ittf-integration.md) | ITTF tournament results (`results_ittf`) integration via `results.ittf.com` (Bornan static JSON) | Accepted |
 | [0029](0029-utt-integration.md) | India Ultimate Table Tennis (`utt`) integration via `ultimatetabletennis.in` | Accepted |
 | [0030](0030-ukraine-integration.md) | Ukrainian senior competitions (`ukraine`) integration via `ua-tabletennis.com` | Accepted |
+| [0031](0031-russia-integration.md) | Russian senior competitions (`russia`: PLNT Premier & Super League + FNTR flagships) integration via `plnt.ttfr.ru/api/` and `ttfr.ru/api/fntr/` | Accepted |

@@ -1,0 +1,319 @@
+version: 2
+
+models:
+  - name: stg_russia__events
+    description: >
+      Staged Russian competitions events: 1 unified M+W seasonal event per
+      PLNT Premier League / Super League season and 1 event per active FNTR
+      senior national flagship championship.
+    columns:
+      - name: source_event_id
+        description: Stable Russia event identifier (plnt-premier-YYYY-YYYY, plnt-super-YYYY-YYYY, or fntr-<championship_id>).
+        data_tests:
+          - not_null
+          - unique
+      - name: upstream_source
+        description: Upstream provider ('plnt' or 'fntr').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["plnt", "fntr"]
+      - name: event_name
+        description: Canonical English display event name.
+        data_tests:
+          - not_null
+      - name: season
+        description: Season label (YYYY-YYYY for PLNT, YYYY for FNTR).
+        data_tests:
+          - not_null
+      - name: event_year
+        description: Season start year (PLNT) or championship year (FNTR).
+        data_tests:
+          - not_null
+      - name: start_date
+        description: Event start date.
+        data_tests:
+          - not_null
+      - name: end_date
+        description: Event end date.
+        data_tests:
+          - not_null
+      - name: country
+        description: Host country ('Russia').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Russia"]
+
+  - name: stg_russia__fntr_final_games
+    description: >
+      Staged FNTR stage=final knockout singles matches and M/F team rubbers
+      joining fntr_schedules_raw (stage_type='final') with fntr_game_pages_raw.
+    columns:
+      - name: game_id
+        description: FNTR stage=final game_id (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: rubber_id
+        description: Canonical Russia KO rubber identifier ('fntr-ko:<game_id>').
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Parent FNTR source_event_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_russia__events')
+                field: source_event_id
+      - name: gender_category
+        description: Division gender category ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+
+  - name: stg_russia__fntr_meetings_events
+    description: >
+      Single-pass unpacked FNTR player meetings matched to active FNTR flagship
+      championships on normalized title and +-2 day date overlap.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_russia_fntr_meetings_events_unique_pk
+          description: Ensure strictly 1 row per (owner_player_id, meetings_year, event_ord).
+          arguments:
+            combination_of_columns:
+              - owner_player_id
+              - meetings_year
+              - event_ord
+    columns:
+      - name: owner_player_id
+        description: Global FNTR player_id whose /meetings endpoint returned this event.
+        data_tests:
+          - not_null
+      - name: championship_id
+        description: Matched active FNTR flagship championship_id.
+        data_tests:
+          - not_null
+
+  - name: stg_russia__fntr_group_singles
+    description: >
+      Canonical FNTR stage=group singles matches joined 1:1 against non-KO
+      meetings.single[].games[] with 3-tier per_event_id -> global_player_id
+      resolution.
+    columns:
+      - name: rubber_id
+        description: Canonical FNTR group singles identifier ('fntr-grp:<c>:<d>:<g>').
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Parent FNTR source_event_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_russia__events')
+                field: source_event_id
+      - name: gender_category
+        description: Division gender category ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+
+  - name: stg_russia__fntr_group_team_ties
+    description: >
+      Canonical FNTR stage=group M/F team ties joined 1:1 against non-KO
+      meetings.team[].series[].
+    columns:
+      - name: tie_id
+        description: Canonical FNTR group team tie identifier ('fntr-grp-tie:<c>:<d>:<s>').
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Parent FNTR source_event_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_russia__events')
+                field: source_event_id
+      - name: gender_category
+        description: Division gender category ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+
+  - name: stg_russia__ties
+    description: >
+      Staged Russian team ties combining PLNT Premier & Super League ties
+      (including whole-team single and double walkovers) and FNTR M/F team
+      ties across group and knockout stages.
+    columns:
+      - name: tie_id
+        description: Stable Russia team tie identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Parent Russia source_event_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_russia__events')
+                field: source_event_id
+      - name: gender_category
+        description: Division gender category ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: tie_state
+        description: Tie status ('Finished', 'Walkover', or 'Scheduled').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Walkover", "Scheduled"]
+      - name: winner_side
+        description: Official team tie outcome ('Home', 'Away', 'Draw', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away", "Draw"]
+              config:
+                where: "winner_side is not null"
+
+  - name: stg_russia__rubbers
+    description: >
+      Unified staged Russian matches and team rubbers across PLNT Premier &
+      Super League (10-10 SD regular sets + first_to_7_sd Game 5) and FNTR
+      senior flagships (standard 11-point win-by-2).
+    columns:
+      - name: rubber_id
+        description: Stable Russia match/rubber identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent team tie_id, or rubber_id for standalone FNTR singles matches.
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: 1-based rubber slot within a team tie, or 1 for standalone FNTR singles.
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Parent Russia source_event_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_russia__events')
+                field: source_event_id
+      - name: upstream_source
+        description: Upstream provider ('plnt' or 'fntr').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["plnt", "fntr"]
+      - name: gender_category
+        description: Division gender category ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: match_format
+        description: Canonical match format ('best_of_3', 'best_of_5', or 'best_of_7').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_3", "best_of_5", "best_of_7"]
+      - name: decider_game_rule
+        description: Decider game rule ('first_to_7_sd' for PLNT, 'standard' for FNTR).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard", "first_to_7_sd"]
+
+  - name: stg_russia__games
+    description: >
+      Staged Russian per-game scores unpacked from stg_russia__rubbers
+      results_game_scores_raw (zero raw TOAST re-joins). Default/walkover and
+      non-Finished matches emit 0 rows.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_russia_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number).
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent stg_russia__rubbers.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_russia__rubbers')
+                field: rubber_id
+      - name: game_number
+        description: 1-based game number within the match.
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Side 1 points scored in this game.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Side 2 points scored in this game.
+        data_tests:
+          - not_null
+
+  - name: stg_russia__players
+    description: >
+      Staged Russian competitions players scoped strictly to Finished
+      same-gender singles appearances, using ICAO Doc 9303 clean transliteration
+      for Latin names and region/federal_district verified 'RUS' country codes.
+    columns:
+      - name: player_id
+        description: Global FNTR player_id cast to text (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: player_name
+        description: Transliterated Latin 'Given Family' display name.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender code ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: country_code
+        description: "'RUS' iff fntr_players_raw has non-null region and federal_district, else NULL."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["RUS"]
+              config:
+                where: "country_code is not null"

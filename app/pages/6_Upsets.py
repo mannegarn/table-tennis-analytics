@@ -441,7 +441,9 @@ def _render_page() -> None:
             "British League Premier + Chinese domestic competitions + "
             "Swedish competitions (Pingisligan & Bordtennis-SM) + "
             "Ultimate Table Tennis (UTT) + Ukrainian competitions "
-            "(Super League, National Championships & Ukrainian Cup) pool, and do "
+            "(Super League, National Championships & Ukrainian Cup) + "
+            "Russian competitions (PLNT Premier & Super League & FNTR "
+            "senior national events) pool, and do "
             "not adjust separately for Best-of-5 vs. Best-of-7 length."
         )
 

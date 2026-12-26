@@ -148,6 +148,7 @@ HOST_ISO2: dict[str, str] = {
     "Poland": "pl",
     "Portugal": "pt",
     "Qatar": "qa",
+    "Russia": "ru",
     "Rwanda": "rw",
     "Saudi Arabia": "sa",
     "Singapore": "sg",

@@ -1,0 +1,32 @@
+version: 2
+
+sources:
+  - name: russia
+    description: >
+      Raw Russian table tennis ingestion tables covering PLNT Premier League
+      and Super League (plnt.ttfr.ru) and FNTR senior national flagship
+      tournaments (ttfr.ru/api/fntr).
+    schema: ingest_russia
+    tables:
+      - name: plnt_targets
+        description: Discovered PLNT season x league x sex targets (Premier & Super League, 2021-2022 onward).
+      - name: plnt_results_raw
+        description: Full-season PLNT tie and rubber score payloads from /api/results/get.
+      - name: fntr_championships_raw
+        description: Full FNTR championship catalog snapshot from /api/fntr/championship (includes PLNT tour date windows).
+      - name: fntr_event_targets
+        description: Discovered FNTR senior national flagship events (2021 onward).
+      - name: fntr_championship_details_raw
+        description: Raw FNTR championship detail payloads from /api/fntr/championship/{id}.
+      - name: fntr_discipline_targets
+        description: Active senior M/F singles and M/F team disciplines per FNTR championship.
+      - name: fntr_participants_raw
+        description: Raw FNTR discipline participant rosters (singles players and team rosters with competitors[]).
+      - name: fntr_schedules_raw
+        description: Raw FNTR group and final stage schedules from /api/fntr/championship/{id}/schedule.
+      - name: fntr_game_pages_raw
+        description: Raw FNTR stage=final match detail payloads from /api/fntr/v2/game-page/{id}.
+      - name: fntr_player_meetings_raw
+        description: Raw FNTR player meeting histories by calendar year from /api/fntr/player/{id}/meetings.
+      - name: fntr_players_raw
+        description: Raw FNTR player bio profiles (name, DOB, gender, region, federal_district) from /api/fntr/player/{id}.

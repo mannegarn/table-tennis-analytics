@@ -48,14 +48,14 @@ with consecutive_bagels as (
         (
             g1.p1_points = 11
             and g1.p2_points = 0
-            and g2.p1_points in (11, 6)
+            and g2.p1_points in (11, 6, 7)
             and g2.p2_points = 0
         )
         or (
             g1.p1_points = 0
             and g1.p2_points = 11
             and g2.p1_points = 0
-            and g2.p2_points in (11, 6)
+            and g2.p2_points in (11, 6, 7)
         )
 )
 

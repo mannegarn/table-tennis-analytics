@@ -137,6 +137,7 @@ _SOURCE_LABELS: dict[str, str] = {
     "results_ittf": "ITTF Results",
     "utt": "UTT",
     "ukraine": "Ukraine",
+    "russia": "Russia",
 }
 
 
@@ -262,7 +263,7 @@ def describe_identity_fields(
     country_pill: tuple[str, str] | None = None
     if same_country == "true":
         country_pill = ("good", "Matches")
-    elif same_country == "false":
+    elif same_country == "false" and src_country and tgt_country:
         country_pill = ("bad", "Differs")
     elif src_country and tgt_country:
         country_pill = (
@@ -1184,6 +1185,7 @@ def fetch_build_freshness(
         "results_ittf",
         "utt",
         "ukraine",
+        "russia",
     )
     source_states: list[SourceFreshness] = []
     any_partial = False
@@ -3672,6 +3674,7 @@ def search_warehouse(
         "results_ittf",
         "utt",
         "ukraine",
+        "russia",
     )
     selected_source = source if source in available_sources else "all"
     only_unmatched = bool(unmatched_only) and selected_scope == "players"

@@ -24,6 +24,8 @@ services:
       - max_parallel_maintenance_workers=4
       - -c
       - random_page_cost=1.1
+      - -c
+      - jit=off
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}

@@ -222,6 +222,7 @@ def test_render_health_report_clean_state() -> None:
             "ITTF Results": 0,
             "UTT": 0,
             "Ukraine": 0,
+            "Russia": 0,
         },
         live_matches=(),
         dbt_summary=DbtRunSummary(state="ok", generated_at="2026-12-05T09:50:00Z"),
@@ -244,12 +245,13 @@ def test_render_health_report_clean_state() -> None:
     assert (
         "Active failed fetches "
         "(WTT / TTBL / TTBL Damen / T.League / ETTU / PL Superliga / "
-        "MLTT / JTTA / UK / China / Sweden / ITTF Results / UTT / Ukraine)" in rendered
+        "MLTT / JTTA / UK / China / Sweden / ITTF Results / UTT / "
+        "Ukraine / Russia)" in rendered
     )
     assert (
         "WTT 0, TTBL 0, TTBL Damen 0, T.League 0, ETTU 0, "
         "PL Superliga 0, MLTT 0, JTTA 0, UK 0, China 0, Sweden 0, "
-        "ITTF Results 0, UTT 0, Ukraine 0." in rendered
+        "ITTF Results 0, UTT 0, Ukraine 0, Russia 0." in rendered
     )
     assert "All dbt tests passed with zero warnings." in rendered
     assert "0 blank `table_sponsor` rows (out of 10 total)." in rendered
@@ -380,6 +382,16 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
             retry_after=datetime(2026, 12, 5, 11, 59, tzinfo=UTC),
             error="HTTP 503",
         ),
+        FailedFetch(
+            source="Russia",
+            endpoint="russia_plnt_results",
+            entity_key="34:1:1",
+            http_status=503,
+            failure_count_7d=1,
+            last_failed_at=datetime(2026, 12, 5, 5, 50, tzinfo=UTC),
+            retry_after=datetime(2026, 12, 5, 11, 59, tzinfo=UTC),
+            error="HTTP 503",
+        ),
     )
     live = (
         LiveMatch(
@@ -452,6 +464,7 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
             "ITTF Results": 3,
             "UTT": 1,
             "Ukraine": 2,
+            "Russia": 1,
         },
         live_matches=live,
         dbt_summary=DbtRunSummary(
@@ -484,7 +497,7 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
     assert "\u2014" not in rendered
     assert r"HTTP 500 Internal \| Error See docs" in rendered
     assert "**Summary by issue:**" in rendered
-    assert "12 (1 / 1 / 0 / 1 / 0 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1)" in rendered
+    assert "13 (1 / 1 / 0 / 1 / 0 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1)" in rendered
     assert "1 x WTT `wtt_getofficialresult`" in rendered
     assert "1 x T.League `tleague_match`" in rendered
     assert "1 x PL Superliga `pl_superliga_match`" in rendered
@@ -496,17 +509,18 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
     assert "1 x ITTF Results `results_ittf_day_matches`" in rendered
     assert "1 x UTT `utt_match_center`" in rendered
     assert "1 x Ukraine `ukraine_tournament`" in rendered
+    assert "1 x Russia `russia_plnt_results`" in rendered
     assert (
         "WTT 208, TTBL 2, TTBL Damen 0, T.League 4, ETTU 1, "
         "PL Superliga 3, MLTT 2, JTTA 1, UK 4, China 1, Sweden 2, "
-        "ITTF Results 3, UTT 1, Ukraine 2." in rendered
+        "ITTF Results 3, UTT 1, Ukraine 2, Russia 1." in rendered
     )
     assert "### Details: `not_null_id` (fail, 2 rows)" in rendered
     assert "`test.tt_stats.not_null_id.0123456789`" in rendered
     assert "`dbt/target/compiled/tt_stats/not_null_id.sql`" in rendered
     assert "_Showing 1 of 2 matching rows._" in rendered
     assert "1 stuck (not queued)" in rendered
-    assert "_Showing 1 of 12 active failures._" in rendered
+    assert "_Showing 1 of 13 active failures._" in rendered
     assert "_Showing 1 of 2 LIVE matches._" in rendered
     assert "_Showing 1 of 2 dbt warnings/failures._" in rendered
     assert "_Showing 1 of 2 events missing table sponsors._" in rendered
@@ -954,3 +968,28 @@ def test_export_dbt_warnings_csv_skips_identity_and_redacts_dob(tmp_path: Path) 
     # Lock file skips cleanly without overwriting.
     (tmp_path / f".~lock.{out_csv.name}#").write_text("lock", encoding="utf-8")
     assert export_dbt_warnings_csv(conn, dbt_summary, out_csv) == 0
+
+
+def test_fetch_active_failures_suppresses_skipped_russia_team_wo_game_pages() -> None:
+    conn = MagicMock()
+    executed: list[str] = []
+
+    def fake_execute(query: Any, params: Any = None) -> MagicMock:
+        text = query.as_string(None) if hasattr(query, "as_string") else str(query)
+        executed.append(text)
+        cur = MagicMock()
+        if "to_regclass" in text:
+            cur.fetchone.return_value = {"exists": True}
+        elif "COUNT(*)" in text:
+            cur.fetchone.return_value = {"cnt": 12}
+        else:
+            cur.fetchall.return_value = []
+        return cur
+
+    conn.execute.side_effect = fake_execute
+    active, hist = health_report._fetch_active_failures(conn, "Russia", "ingest_russia")
+    assert active == []
+    assert hist == 12
+    assert any(
+        "russia_fntr_game_page" in q and "fntr_schedules_raw" in q for q in executed
+    )

@@ -1,7 +1,7 @@
-"""Read-only API smoke test for all 14 PingPongStats upstream sources.
+"""Read-only API smoke test for all 15 PingPongStats upstream sources.
 
 Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
-``.env`` file. Makes 3 polite read-only requests per source (42 total):
+``.env`` file. Makes 3 polite read-only requests per source (45 total):
 
 * WTT: calendar (current year), match entries, and TTU Connect player details.
 * TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
@@ -31,6 +31,9 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
 * Ukraine (Ukrainian Super League, Championships & Cup): ``ua-tabletennis.com``
   ``/sitemap/tournaments.xml``, ``/en/api/tournaments/{slug}``, and
   ``/en/api/players/{slug}/overview``.
+* Russia (PLNT Premier & Super League and FNTR Senior National Events):
+  ``plnt.ttfr.ru`` ``/api/v2/calendar/filters``, ``/api/results/get``, and
+  ``ttfr.ru`` ``/api/fntr/player/{id}``.
 
 Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
 and exits non-zero if any check fails.
@@ -73,6 +76,15 @@ from tt_stats.core.clients.pl_superliga_api import PlSuperligaClient
 from tt_stats.core.clients.pl_superliga_routes import PL_SUPERLIGA_INDEX_URL
 from tt_stats.core.clients.results_ittf_api import ResultsIttfClient
 from tt_stats.core.clients.results_ittf_routes import RESULTS_ITTF_BASE_URL
+from tt_stats.core.clients.russia_api import (
+    RussiaClient,
+    parse_plnt_season_span,
+)
+from tt_stats.core.clients.russia_routes import (
+    FNTR_BASE_URL,
+    PLNT_BASE_URL,
+    validate_russia_positive_id,
+)
 from tt_stats.core.clients.sweden_api import (
     SwedenClient,
     classify_sbtf_sm_event,
@@ -144,6 +156,8 @@ _SWEDEN_SBTF_HOST = urlparse(SBTF_EVENTS_URL).hostname or "api-eu.stupaevents.co
 _RESULTS_ITTF_HOST = urlparse(RESULTS_ITTF_BASE_URL).hostname or "results.ittf.com"
 _UTT_HOST = urlparse(UTT_SEASONS_URL).hostname or "ultimatetabletennis.in"
 _UKRAINE_HOST = urlparse(UKRAINE_BASE_URL).hostname or "www.ua-tabletennis.com"
+_RUSSIA_PLNT_HOST = urlparse(PLNT_BASE_URL).hostname or "plnt.ttfr.ru"
+_RUSSIA_FNTR_HOST = urlparse(FNTR_BASE_URL).hostname or "ttfr.ru"
 
 # Verified fallback IDs used only if dynamic extraction from an earlier step
 # fails or yields no usable ID.
@@ -199,6 +213,11 @@ FALLBACK_UTT_TIE_SLUG = "7-dempo-goa-challengers-vs-u-mumba-tt-58d932"  # S7 Fin
 
 FALLBACK_UKRAINE_TOURNAMENT_SLUG = "men-championship-2026"
 FALLBACK_UKRAINE_PLAYER_SLUG = "tretiak-nazar-2004"
+
+FALLBACK_RUSSIA_PLNT_SEASON_ID = 34  # 2025-2026 PLNT season
+FALLBACK_RUSSIA_PLNT_LEAGUE_ID = 1  # PLNT Premier League
+FALLBACK_RUSSIA_PLNT_SEX_ID = 1  # Men
+FALLBACK_RUSSIA_FNTR_PLAYER_ID = 9  # Global FNTR player profile
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -2020,12 +2039,267 @@ def _validate_ukraine_player_overview(resp: ApiResponse, *, slug: str) -> str:
     return f"slug={slug}, ratings={ratings_count}, ittf_id={ittf_label}"
 
 
+def _extract_russia_plnt_season_id(
+    filters_payload: Any,
+    *,
+    start_year: int,
+) -> int | None:
+    """Pick the latest completed in-scope PLNT season ID from calendar filters."""
+    if not isinstance(filters_payload, dict):
+        return None
+    season_filter = filters_payload.get("season_filter")
+    items = season_filter.get("items") if isinstance(season_filter, dict) else None
+    if not isinstance(items, list):
+        return None
+    now = datetime.now(UTC)
+    current_ym = (now.year, now.month)
+    completed: list[tuple[int, int]] = []
+    in_scope: list[tuple[int, int]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        raw_id = item.get("id")
+        if isinstance(raw_id, bool) or not isinstance(raw_id, int) or raw_id <= 0:
+            continue
+        span = parse_plnt_season_span(
+            item.get("name") if isinstance(item.get("name"), str) else None
+        )
+        if span is None:
+            continue
+        s_start, s_end = span
+        if s_start < start_year:
+            continue
+        in_scope.append((s_start, raw_id))
+        if current_ym >= (s_end, 7):
+            completed.append((s_start, raw_id))
+    chosen = completed or in_scope
+    if not chosen:
+        return None
+    chosen.sort(reverse=True)
+    return chosen[0][1]
+
+
+def _extract_russia_fntr_player_id(results_payload: Any) -> int | None:
+    """Pick one valid global FNTR player ID from a PLNT results payload."""
+    if not isinstance(results_payload, dict):
+        return None
+    results = results_payload.get("results")
+    if not isinstance(results, dict):
+        return None
+    for ties in results.values():
+        if not isinstance(ties, list):
+            continue
+        for tie in ties:
+            if not isinstance(tie, dict):
+                continue
+            games = tie.get("games")
+            if not isinstance(games, list):
+                continue
+            for game in games:
+                if not isinstance(game, dict):
+                    continue
+                for key in ("player_a", "player_b"):
+                    player = game.get(key)
+                    if not isinstance(player, dict):
+                        continue
+                    raw_id = player.get("id")
+                    if isinstance(raw_id, bool) or not isinstance(raw_id, int):
+                        continue
+                    try:
+                        return validate_russia_positive_id(raw_id, name="player_id")
+                    except ValueError:
+                        continue
+    return None
+
+
+async def run_russia_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only checks against Russia (``plnt.ttfr.ru`` and ``ttfr.ru``)."""
+    results: list[CheckResult] = []
+    start_year = settings.russia_start_year
+    min_interval = 0.0 if pause_seconds <= 0.0 else None
+
+    async with RussiaClient(
+        settings=settings,
+        transport=transport,
+        min_request_interval_seconds=min_interval,
+    ) as client:
+        r1, resp1 = await _run_check(
+            source="Russia",
+            check="plnt_filters",
+            host=_RUSSIA_PLNT_HOST,
+            call=client.fetch_plnt_calendar_filters,
+            validate=lambda resp: _validate_russia_plnt_filters(
+                resp, start_year=start_year
+            ),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        season_id = (
+            _extract_russia_plnt_season_id(resp1.data, start_year=start_year)
+            if resp1 is not None
+            else None
+        ) or FALLBACK_RUSSIA_PLNT_SEASON_ID
+
+        r2, resp2 = await _run_check(
+            source="Russia",
+            check="plnt_results",
+            host=_RUSSIA_PLNT_HOST,
+            call=lambda: client.fetch_plnt_results(
+                season_id,
+                FALLBACK_RUSSIA_PLNT_LEAGUE_ID,
+                FALLBACK_RUSSIA_PLNT_SEX_ID,
+            ),
+            validate=lambda resp: _validate_russia_plnt_results(
+                resp,
+                season_id=season_id,
+                league_id=FALLBACK_RUSSIA_PLNT_LEAGUE_ID,
+                sex_id=FALLBACK_RUSSIA_PLNT_SEX_ID,
+            ),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        player_id = (
+            _extract_russia_fntr_player_id(resp2.data) if resp2 is not None else None
+        ) or FALLBACK_RUSSIA_FNTR_PLAYER_ID
+
+        r3, _ = await _run_check(
+            source="Russia",
+            check="fntr_player",
+            host=_RUSSIA_FNTR_HOST,
+            call=lambda: client.fetch_fntr_player(player_id),
+            validate=lambda resp: _validate_russia_fntr_player(
+                resp, player_id=player_id
+            ),
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_russia_plnt_filters(resp: ApiResponse, *, start_year: int) -> str:
+    payload = resp.data
+    if not isinstance(payload, dict):
+        raise ValueError("PLNT calendar filters response is not a JSON object")
+    season_items = (
+        payload["season_filter"].get("items")
+        if isinstance(payload.get("season_filter"), dict)
+        else None
+    )
+    league_items = (
+        payload["league_filter"].get("items")
+        if isinstance(payload.get("league_filter"), dict)
+        else None
+    )
+    gender_items = (
+        payload["gender_filter"].get("items")
+        if isinstance(payload.get("gender_filter"), dict)
+        else None
+    )
+    if (
+        not isinstance(season_items, list)
+        or not season_items
+        or not isinstance(league_items, list)
+        or not league_items
+        or not isinstance(gender_items, list)
+        or not gender_items
+    ):
+        raise ValueError("PLNT calendar filters missing season/league/gender items")
+    in_scope = [
+        item
+        for item in season_items
+        if isinstance(item, dict)
+        and (
+            span := parse_plnt_season_span(
+                item.get("name") if isinstance(item.get("name"), str) else None
+            )
+        )
+        is not None
+        and span[0] >= start_year
+    ]
+    if not in_scope:
+        raise ValueError(f"no in-scope PLNT seasons (>={start_year}) found")
+    return (
+        f"seasons={len(season_items)}, in_scope={len(in_scope)}, "
+        f"leagues={len(league_items)}"
+    )
+
+
+def _validate_russia_plnt_results(
+    resp: ApiResponse,
+    *,
+    season_id: int,
+    league_id: int,
+    sex_id: int,
+) -> str:
+    payload = resp.data
+    if not isinstance(payload, dict):
+        raise ValueError("PLNT results response is not a JSON object")
+    results = payload.get("results")
+    if not isinstance(results, dict) or not results:
+        raise ValueError(
+            f"empty PLNT results for season={season_id} league={league_id} sex={sex_id}"
+        )
+    tie_count = 0
+    rubber_count = 0
+    for ties in results.values():
+        if not isinstance(ties, list):
+            continue
+        tie_count += len(ties)
+        for tie in ties:
+            if isinstance(tie, dict) and isinstance(tie.get("games"), list):
+                rubber_count += len(tie["games"])
+    if tie_count == 0:
+        raise ValueError(f"no ties in PLNT results for season={season_id}")
+    return (
+        f"season={season_id}, dates={len(results)}, "
+        f"ties={tie_count}, rubbers={rubber_count}"
+    )
+
+
+def _validate_russia_fntr_player(resp: ApiResponse, *, player_id: int) -> str:
+    payload = resp.data
+    if not isinstance(payload, dict):
+        raise ValueError(f"FNTR player response for {player_id} is not a JSON object")
+    first_name = payload.get("first_name")
+    last_name = payload.get("last_name")
+    if (
+        not isinstance(first_name, str)
+        or not first_name.strip()
+        or not isinstance(last_name, str)
+        or not last_name.strip()
+    ):
+        raise ValueError(f"FNTR player {player_id} missing first_name or last_name")
+    raw_gender = payload.get("gender")
+    gender = (
+        raw_gender.strip()
+        if isinstance(raw_gender, str) and raw_gender.strip()
+        else "unknown"
+    )
+    # Never log or print raw birth dates; expose boolean presence only.
+    raw_birthday = payload.get("birthday")
+    has_dob = isinstance(raw_birthday, str) and bool(raw_birthday.strip())
+    has_region = isinstance(payload.get("region"), str) and bool(
+        payload["region"].strip()
+    )
+    return (
+        f"player_id={player_id}, gender={gender}, "
+        f"has_dob={has_dob}, domestic={has_region}"
+    )
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 42 read-only smoke checks sequentially across all 14 sources."""
+    """Run all 45 read-only smoke checks sequentially across all 15 sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
@@ -2042,6 +2316,7 @@ async def run_all_checks(
     results.extend(await run_results_ittf_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_utt_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_ukraine_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_russia_checks(resolved, pause_seconds=pause_seconds))
     return results
 
 
@@ -2136,7 +2411,7 @@ def save_outputs(
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run read-only API smoke tests across all 14 PingPongStats sources."
+        description="Run read-only API smoke tests across all 15 PingPongStats sources."
     )
     parser.add_argument(
         "--output-dir",

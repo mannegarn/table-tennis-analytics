@@ -383,7 +383,7 @@ def _render_page() -> None:
     st.caption(
         "How players perform on different WTT / ITTF tournament table brands "
         "and surfaces compared with pre-match Glicko-2 expectations (ratings "
-        "come from the unified 14-source pool; table-brand labels cover WTT "
+        "come from the unified 15-source pool; table-brand labels cover WTT "
         "tournaments only). Men's and Women's Singles are analyzed separately."
     )
 
@@ -1066,12 +1066,13 @@ def _render_page() -> None:
             "and backspin differently (Kamijima & Ushiyama, ITTF Sports Science "
             "Congress, 2011/2013).\n"
             "2. **Expected win rate baseline & scope:** Computed from pre-match "
-            "Glicko-2 win probabilities in the unified 14-source senior singles "
+            "Glicko-2 win probabilities in the unified 15-source senior singles "
             "pool (WTT, ITTF-hosted tournaments, German Bundesliga/Cups, "
             "Japan T.League, ETTU, Polish "
             "Superliga/Ekstraklasa, MLTT, All-Japan Championships, British "
             "League Premier, Chinese domestic competitions, Swedish "
-            "competitions, Ultimate Table Tennis, and Ukrainian competitions; "
+            "competitions, Ultimate Table Tennis, Ukrainian competitions, and "
+            "Russian competitions; "
             "Men's and "
             "Women's rated separately), controlling for opponent strength. "
             "Table-brand labels currently cover **WTT / ITTF tournaments only** "

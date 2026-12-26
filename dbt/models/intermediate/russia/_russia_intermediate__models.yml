@@ -1,0 +1,300 @@
+version: 2
+
+models:
+  - name: int_russia_player_id_map
+    description: >
+      Crosswalk mapping every known Russian singles player_id (global FNTR ID)
+      to one canonical_russia_player_id and deterministic russia_player_sk.
+      Never auto-merges by name; intra-source merges come strictly from
+      staging_corrections.player_identity_overrides.
+    columns:
+      - name: player_id
+        description: Raw global FNTR player_id cast to text (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: canonical_russia_player_id
+        description: Canonical intra-Russia player identifier after manual overrides.
+        data_tests:
+          - not_null
+      - name: russia_player_sk
+        description: Deterministic source_player_sk('russia', canonical_russia_player_id).
+        data_tests:
+          - not_null
+      - name: resolution_method
+        description: How player_id was mapped ('direct' or 'manual_override').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["direct", "manual_override"]
+
+  - name: int_russia_players
+    description: >
+      Compiled intra-Russia player table (1 row per canonical_russia_player_id,
+      strictly scoped to Finished same-gender singles players). Exposes ICAO
+      Doc 9303 transliterated Latin names, exact DOB, and verified 'RUS'
+      country_code (NULL for foreign/CIS players).
+    data_tests:
+      - players_possible_duplicates:
+          name: warn_int_russia_players_possible_duplicates
+          description: >
+            Surface distinct same-gender canonical_russia_player_ids sharing
+            normalized Latin name tokens or DOB + country for manual review in
+            Review UI.
+          config:
+            severity: warn
+            meta:
+              review_ui:
+                tab: identity
+                check_name: players_possible_duplicates
+                source_system: russia
+                key_columns: ["player_1_id", "player_2_id"]
+          arguments:
+            source_system: russia
+            id_column: canonical_russia_player_id
+            name_column: full_name
+            gender_column: gender
+            dob_column: dob
+            country_column: country_code
+    columns:
+      - name: canonical_russia_player_id
+        description: Canonical intra-Russia player identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: russia_player_sk
+        description: Deterministic source_player_sk.
+        data_tests:
+          - not_null
+          - unique
+      - name: full_name
+        description: ICAO Doc 9303 transliterated Latin display name ('Given Family').
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('M' or 'F', matching marts.dim_players).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: source_id_count
+        description: Count of raw FNTR player_ids merged into this canonical player.
+        data_tests:
+          - not_null
+
+  - name: int_russia_senior_singles_games
+    description: >
+      Per-game scores for Finished 2-player same-gender Russian senior singles
+      matches and team rubbers across PLNT and FNTR flagships. Validates PLNT
+      10-10 SD + 7-pt SD Game 5 and FNTR standard 11-pt win-by-2 rules.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_russia_senior_singles_games_unique_pk
+          description: Assert (rubber_id, game_number) is unique in int_russia_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent match/rubber key referencing int_russia_senior_singles.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_russia_senior_singles')
+                field: rubber_id
+      - name: game_number
+        description: 1-based game number within the match.
+        data_tests:
+          - not_null
+      - name: p1_points
+        description: Official points won by player 1.
+        data_tests:
+          - not_null
+      - name: p2_points
+        description: Official points won by player 2.
+        data_tests:
+          - not_null
+      - name: p1_points_played
+        description: Actual points won by player 1 (equals p1_points).
+        data_tests:
+          - not_null
+      - name: p2_points_played
+        description: Actual points won by player 2 (equals p2_points).
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Unsigned point margin in the game.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Game winning side (1 or 2; NULL on tied scores).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+              config:
+                where: "winner_side is not null"
+      - name: is_decider_7pt_game
+        description: True for PLNT Game 5 played first-to-7 sudden death.
+        data_tests:
+          - not_null
+      - name: is_10_10_sudden_death_game
+        description: True for PLNT Games 1-4 ending 11-10 or 10-11 sudden death.
+        data_tests:
+          - not_null
+      - name: is_valid_game_score
+        description: True for valid game score under the match's PLNT or FNTR rules (kept not_null only so Review UI allows PLNT sudden-death and 7-pt decider overrides).
+        data_tests:
+          - not_null
+
+  - name: int_russia_senior_singles
+    description: >
+      Clean, rating-ready Russian senior singles matches and team rubbers
+      (1 row per Finished 2-player same-gender non-self singles match/rubber).
+      Defaults and score anomalies stay with is_rating_eligible = false.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_russia_senior_singles_unique_pk
+          description: Ensure strictly 1 row per (tie_id, rubber_number) in int_russia_senior_singles.
+          arguments:
+            combination_of_columns:
+              - tie_id
+              - rubber_number
+      - senior_singles_row_retention:
+          name: assert_int_russia_senior_singles_row_retention
+          description: >
+            Verify 100% of Finished 2-player same-gender singles matches from
+            stg_russia__rubbers are retained in int_russia_senior_singles.
+          arguments:
+            staging_rubbers_model: stg_russia__rubbers
+            tie_id_column: tie_id
+            rubber_ordinal_column: rubber_number
+            require_assigned_players: true
+            exclude_cross_gender: true
+      - senior_singles_result_consistency:
+          name: assert_int_russia_senior_singles_result_consistency
+          description: >
+            Assert result, score, and rating-eligibility consistency in
+            int_russia_senior_singles across PLNT and FNTR matches.
+          arguments:
+            require_defaulting_side_without_winner: false
+      - senior_singles_suspected_defaults:
+          name: warn_int_russia_senior_singles_suspected_defaults
+          description: >
+            Surface played Russian singles matches with two consecutive bagel
+            games (11-0/0-11, including 11-0+7-0 PLNT deciders) for walkover/
+            retirement review in staging_corrections.russia_match_score_overrides.
+          config:
+            severity: warn
+            meta:
+              review_ui:
+                tab: scores
+                check_name: senior_singles_suspected_defaults
+                source_system: russia
+                key_columns: ["rubber_id"]
+          arguments:
+            source_system: russia
+            games_model: int_russia_senior_singles_games
+            staging_rubbers_model: stg_russia__rubbers
+            tie_id_column: tie_id
+            extra_staging_columns:
+              - results_game_scores_raw
+    columns:
+      - name: rubber_id
+        description: Canonical Russia match/rubber identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent team tie_id or rubber_id for standalone FNTR singles.
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Natural event identifier (plnt-premier-YYYY-YYYY, plnt-super-YYYY-YYYY, or fntr-<id>).
+        data_tests:
+          - not_null
+      - name: gender_category
+        description: Division label ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: round_code
+        description: Canonical round code.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["LEAGUE", "GROUP", "QUAL", "PLAYOFF", "CONSOLATION", "PLACEMENT", "R128", "R64", "R32", "R16", "QF", "SF", "BRONZE", "F"]
+      - name: match_format
+        description: Canonical match format ('best_of_3', 'best_of_5', or 'best_of_7').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_3", "best_of_5", "best_of_7"]
+      - name: decider_game_rule
+        description: Decider game rule ('first_to_7_sd' for PLNT, 'standard' for FNTR).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard", "first_to_7_sd"]
+      - name: p1_canonical_russia_player_id
+        description: Canonical intra-Russia player ID for player 1.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_russia_players')
+                field: canonical_russia_player_id
+      - name: p1_source_player_sk
+        description: Permanent Russia surrogate key for player 1.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_russia_players')
+                field: russia_player_sk
+      - name: p1_player_sk
+        description: Unified player_sk for player 1.
+        data_tests:
+          - not_null
+      - name: p2_canonical_russia_player_id
+        description: Canonical intra-Russia player ID for player 2.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_russia_players')
+                field: canonical_russia_player_id
+      - name: p2_source_player_sk
+        description: Permanent Russia surrogate key for player 2.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_russia_players')
+                field: russia_player_sk
+      - name: p2_player_sk
+        description: Unified player_sk for player 2.
+        data_tests:
+          - not_null
+      - name: result_code
+        description: Resolved result code referencing seeds.result_types.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('result_types')
+                field: result_code
+      - name: is_rating_eligible
+        description: True when eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null

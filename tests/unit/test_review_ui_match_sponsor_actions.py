@@ -780,3 +780,181 @@ def test_tier_b_league_rejects_game_scores_override(
     assert ok_payload is not None
     assert ok_payload["overall_scores"] == "3-1"
     assert ok_payload["results_game_scores"] is None
+
+
+def test_russia_mixed_plnt_first_to_7_sd_and_fntr_standard_validation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Russia validates PLNT 10-10 SD + 7-pt Game 5 and FNTR standard 11-pt win-by-2."""
+    russia_cfg = DiscoveredLeagueScoreConfig(
+        league="russia",
+        staging_rubbers_model="stg_russia__rubbers",
+        staging_schema="staging_russia",
+        tie_id_column="tie_id",
+        rubber_ordinal_column="rubber_number",
+        unassigned_player_policy="disallow_all",
+        check_finished=True,
+        exclude_cross_gender=True,
+        expected_winning_games=None,
+        require_defaulting_side_without_winner=False,
+        require_winner_side=False,
+        require_standard_11pt_games=False,
+    )
+    meta = ReviewMetadata(
+        manifest_available=True,
+        warning_tests=(),
+        league_score_configs=(russia_cfg,),
+        discovered_sources=("russia",),
+    )
+    conn = MagicMock()
+    monkeypatch.setattr(
+        msa,
+        "_has_active_suspected_default_dismissal",
+        lambda *_a, **_k: False,
+    )
+
+    plnt_rubber = {
+        "rubber_id": "plnt:29904",
+        "discipline": "singles",
+        "game_state": "Finished",
+        "is_cross_gender": False,
+        "home_player_1_id": "9",
+        "away_player_1_id": "35151",
+        "stg_tie_id": "plnt:5981",
+        "stg_rubber_ordinal": 1,
+        "match_format": "best_of_5",
+        "best_of": 5,
+        "scheduled_games": None,
+        "max_points_per_game": 11,
+        "advantage_per_game": 1,
+        "sudden_death_point": 11,
+        "decider_game_rule": "first_to_7_sd",
+        "upstream_default_result_code": "PLAYED",
+    }
+    monkeypatch.setattr(
+        msa,
+        "_fetch_staging_rubber",
+        lambda *_a, **_k: (plnt_rubber, None),
+    )
+
+    # Valid PLNT 5-set match: Games 1-4 allow 11-10 SD, Game 5 is 7-6 SD.
+    ok_payload, ok_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="russia",
+        match_key="plnt:29904",
+        overall_scores_raw="3-2",
+        results_game_scores_raw="11-10,9-11,11-8,10-11,7-6",
+        result_code_raw="PLAYED",
+        note_raw="Verified PLNT 5-setter",
+    )
+    assert ok_errs == ()
+    assert ok_payload is not None
+
+    # Invalid PLNT Game 5 (11-9 or 8-6) must fail 7-pt sudden-death decider rules.
+    for bad_decider in (
+        "11-9,9-11,11-8,8-11,11-9",
+        "11-9,9-11,11-8,8-11,8-6",
+    ):
+        _, bad_errs, _ = _validate_league_score_payload(
+            conn,
+            metadata=meta,
+            source_system="russia",
+            match_key="plnt:29904",
+            overall_scores_raw="3-2",
+            results_game_scores_raw=bad_decider,
+            result_code_raw="PLAYED",
+            note_raw="Bad PLNT decider",
+        )
+        assert any("7-point sudden-death decider" in e for e in bad_errs), bad_decider
+
+    # Invalid PLNT Game 1 (12-10 deuce) must fail 11-point sudden-death validation.
+    _, deuce_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="russia",
+        match_key="plnt:29904",
+        overall_scores_raw="3-0",
+        results_game_scores_raw="12-10,11-8,11-7",
+        result_code_raw="PLAYED",
+        note_raw="Invalid deuce in PLNT",
+    )
+    assert any("11-point sudden-death" in e for e in deuce_errs)
+
+    # FNTR standard 11-pt win-by-2 (sudden_death_point=None, decider='standard'):
+    # accepts 12-10 deuce and rejects 11-10 sudden death.
+    fntr_rubber = {
+        **plnt_rubber,
+        "rubber_id": "fntr-ko:207984",
+        "stg_tie_id": "fntr-ko:207984",
+        "advantage_per_game": 2,
+        "sudden_death_point": None,
+        "decider_game_rule": "standard",
+    }
+    monkeypatch.setattr(
+        msa,
+        "_fetch_staging_rubber",
+        lambda *_a, **_k: (fntr_rubber, None),
+    )
+
+    fntr_ok, fntr_ok_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="russia",
+        match_key="fntr-ko:207984",
+        overall_scores_raw="3-1",
+        results_game_scores_raw="12-10,9-11,14-12,11-7",
+        result_code_raw="PLAYED",
+        note_raw="Verified FNTR deuce set",
+    )
+    assert fntr_ok_errs == ()
+    assert fntr_ok is not None
+
+    _, fntr_bad_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="russia",
+        match_key="fntr-ko:207984",
+        overall_scores_raw="3-0",
+        results_game_scores_raw="11-10,11-8,11-7",
+        result_code_raw="PLAYED",
+        note_raw="Invalid FNTR 11-10",
+    )
+    assert any("standard 11-point win-by-2" in e for e in fntr_bad_errs)
+
+    # First-to-6 sudden-death decider (e.g. Polish Superliga / ETTU) also validates.
+    six_pt_rubber = {
+        **fntr_rubber,
+        "rubber_id": "pl:100:1",
+        "stg_tie_id": "pl:100",
+        "decider_game_rule": "first_to_6_sd",
+    }
+    monkeypatch.setattr(
+        msa,
+        "_fetch_staging_rubber",
+        lambda *_a, **_k: (six_pt_rubber, None),
+    )
+    ok_6, errs_6, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="russia",
+        match_key="pl:100:1",
+        overall_scores_raw="3-2",
+        results_game_scores_raw="11-9,9-11,11-8,8-11,6-5",
+        result_code_raw="PLAYED",
+        note_raw="Valid 6-pt decider",
+    )
+    assert errs_6 == ()
+    assert ok_6 is not None
+
+    _, bad_6_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="russia",
+        match_key="pl:100:1",
+        overall_scores_raw="3-2",
+        results_game_scores_raw="11-9,9-11,11-8,8-11,7-5",
+        result_code_raw="PLAYED",
+        note_raw="Invalid 6-pt decider",
+    )
+    assert any("6-point sudden-death decider" in e for e in bad_6_errs)

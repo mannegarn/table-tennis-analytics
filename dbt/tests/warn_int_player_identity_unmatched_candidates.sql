@@ -3,7 +3,8 @@
 -- Surface WTT/ITTF candidate matches for any non-WTT, non-WTT-blocked domestic
 -- league cluster whose members match a same-gender player in
 -- marts_wtt.dim_players on folded sorted-token name, (gender, dob, country),
--- or same-country fuzzy/subset name (1-char typo, letter transposition, or
+-- warn-only (gender, dob) when source_country_code_ioc IS NULL, or
+-- same-country fuzzy/subset name (1-char typo, letter transposition, or
 -- double-surname/middle-name subset).
 -- Checks all members of each cluster (so a linked secondary league's DOB or
 -- romanization still surfaces candidates for a no-DOB anchor), backfills
@@ -157,6 +158,15 @@ wtt_dob_country as materialized (
         and organization_code is not null
 ),
 
+wtt_dob_only as materialized (
+    select distinct
+        gender,
+        dob,
+        ittf_id
+    from wtt_players
+    where dob is not null
+),
+
 wtt_countries as materialized (
     select
         ittf_id,
@@ -213,6 +223,21 @@ dob_country_matches as (
         and m.source_country_code_ioc is not null
 ),
 
+dob_only_matches as (
+    select distinct
+        m.anchor_source_system,
+        m.anchor_source_player_id,
+        w.ittf_id
+    from unmatched_members as m
+    inner join wtt_dob_only as w
+        on
+            m.gender = w.gender
+            and m.source_dob = w.dob
+    where
+        m.source_dob is not null
+        and m.source_country_code_ioc is null
+),
+
 fuzzy_name_candidates as (
     select
         m.anchor_source_system,
@@ -249,6 +274,7 @@ raw_matches as (
         ittf_id,
         true as is_token_match,
         false as is_dob_country_match,
+        false as is_dob_only_match,
         false as is_name_subset,
         false as is_fuzzy_name
     from token_matches
@@ -261,6 +287,7 @@ raw_matches as (
         ittf_id,
         false as is_token_match,
         true as is_dob_country_match,
+        false as is_dob_only_match,
         false as is_name_subset,
         false as is_fuzzy_name
     from dob_country_matches
@@ -273,6 +300,20 @@ raw_matches as (
         ittf_id,
         false as is_token_match,
         false as is_dob_country_match,
+        true as is_dob_only_match,
+        false as is_name_subset,
+        false as is_fuzzy_name
+    from dob_only_matches
+
+    union all
+
+    select
+        anchor_source_system,
+        anchor_source_player_id,
+        ittf_id,
+        false as is_token_match,
+        false as is_dob_country_match,
+        false as is_dob_only_match,
         fuzzy_reason = 'name_subset' as is_name_subset,
         fuzzy_reason = 'fuzzy_name' as is_fuzzy_name
     from fuzzy_name_matches
@@ -285,6 +326,7 @@ candidate_pairs as (
         ittf_id,
         bool_or(is_token_match) as matched_by_name,
         bool_or(is_dob_country_match) as matched_by_dob_country,
+        bool_or(is_dob_only_match) as matched_by_dob_only,
         bool_or(is_name_subset) as matched_by_name_subset,
         bool_or(is_fuzzy_name) as matched_by_fuzzy_name
     from raw_matches
@@ -308,15 +350,20 @@ select
     w.dob as candidate_wtt_dob,
     w.country_code as candidate_wtt_country,
     w.organization_code as candidate_wtt_org,
-    coalesce(
-        a.cluster_country_code_ioc is not null
-        and a.cluster_country_code_ioc in (w.country_code, w.organization_code),
-        false
-    ) as same_country,
+    case
+        when a.cluster_country_code_ioc is null then null::boolean
+        when w.country_code is null and w.organization_code is null then null::boolean
+        else coalesce(
+            a.cluster_country_code_ioc in (w.country_code, w.organization_code),
+            false
+        )
+    end as same_country,
     case
         when cp.matched_by_name and cp.matched_by_dob_country then 'name_and_dob_country'
+        when cp.matched_by_name and cp.matched_by_dob_only then 'name_and_dob'
         when cp.matched_by_name then 'name_tokens'
         when cp.matched_by_dob_country then 'dob_country'
+        when cp.matched_by_dob_only then 'dob'
         when cp.matched_by_name_subset then 'name_subset'
         else 'fuzzy_name'
     end as match_reason

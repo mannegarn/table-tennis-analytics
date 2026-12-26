@@ -2,8 +2,8 @@
 -- TTBL Damen, Japan T.League, ETTU, Polish Superliga/Ekstraklasa, MLTT,
 -- JTTA All-Japan Championships, UK British League Premier, China domestic events,
 -- Swedish competitions (Pingisligan & Bordtennis-SM), ITTF-hosted events
--- (results.ittf.com), India Ultimate Table Tennis (UTT), and Ukrainian senior
--- competitions (ua-tabletennis.com).
+-- (results.ittf.com), India Ultimate Table Tennis (UTT), Ukrainian senior
+-- competitions (ua-tabletennis.com), and Russian competitions (PLNT & FNTR).
 -- Reconciled players strictly preserve WTT canonical names and metadata
 -- (required by WTT commentary attribution) while letting league profiles
 -- backfill NULL dob/hand/grip/style/head_shot and attach physical, sponsor,
@@ -37,6 +37,8 @@ with all_keys as (
     select player_sk from {{ ref('utt__dim_players') }}
     union
     select player_sk from {{ ref('ukraine__dim_players') }}
+    union
+    select player_sk from {{ ref('russia__dim_players') }}
 ),
 
 country_lookup as (
@@ -78,7 +80,8 @@ merged as (
             se.ittf_id,
             ri.ittf_id,
             ut.ittf_id,
-            ua.ittf_id
+            ua.ittf_id,
+            ru.ittf_id
         ) as ittf_id,
         coalesce(
             w.player_name,
@@ -94,7 +97,8 @@ merged as (
             se.player_name,
             ri.player_name,
             ut.player_name,
-            ua.player_name
+            ua.player_name,
+            ru.player_name
         ) as player_name,
         coalesce(
             w.player_given_name,
@@ -110,7 +114,8 @@ merged as (
             se.player_given_name,
             ri.player_given_name,
             ut.player_given_name,
-            ua.player_given_name
+            ua.player_given_name,
+            ru.player_given_name
         ) as player_given_name,
         coalesce(
             w.player_family_name,
@@ -126,7 +131,8 @@ merged as (
             se.player_family_name,
             ri.player_family_name,
             ut.player_family_name,
-            ua.player_family_name
+            ua.player_family_name,
+            ru.player_family_name
         ) as player_family_name,
         coalesce(
             w.country_code,
@@ -142,7 +148,8 @@ merged as (
             se.country_code,
             ri.country_code,
             ut.country_code,
-            ua.country_code
+            ua.country_code,
+            ru.country_code
         ) as country_code,
         coalesce(
             w.country_name,
@@ -158,7 +165,8 @@ merged as (
             se.country_name,
             ri.country_name,
             ut.country_name,
-            ua.country_name
+            ua.country_name,
+            ru.country_name
         ) as raw_country_name,
         coalesce(
             w.organization_code,
@@ -174,7 +182,8 @@ merged as (
             se.organization_code,
             ri.organization_code,
             ut.organization_code,
-            ua.organization_code
+            ua.organization_code,
+            ru.organization_code
         ) as organization_code,
         coalesce(
             w.organization_name,
@@ -190,7 +199,8 @@ merged as (
             se.organization_name,
             ri.organization_name,
             ut.organization_name,
-            ua.organization_name
+            ua.organization_name,
+            ru.organization_name
         ) as raw_organization_name,
         coalesce(
             w.dob,
@@ -206,7 +216,8 @@ merged as (
             se.dob,
             ri.dob,
             ut.dob,
-            ua.dob
+            ua.dob,
+            ru.dob
         ) as dob,
         coalesce(
             w.gender,
@@ -222,7 +233,8 @@ merged as (
             se.gender,
             ri.gender,
             ut.gender,
-            ua.gender
+            ua.gender,
+            ru.gender
         ) as gender,
         coalesce(
             w.hand,
@@ -238,7 +250,8 @@ merged as (
             se.hand,
             ri.hand,
             ut.hand,
-            ua.hand
+            ua.hand,
+            ru.hand
         ) as hand,
         coalesce(
             w.grip,
@@ -254,7 +267,8 @@ merged as (
             se.grip,
             ri.grip,
             ut.grip,
-            ua.grip
+            ua.grip,
+            ru.grip
         ) as grip,
         coalesce(
             w.style,
@@ -270,7 +284,8 @@ merged as (
             se.style,
             ri.style,
             ut.style,
-            ua.style
+            ua.style,
+            ru.style
         ) as style,
         coalesce(
             w.head_shot,
@@ -286,7 +301,8 @@ merged as (
             se.head_shot,
             ri.head_shot,
             ut.head_shot,
-            ua.head_shot
+            ua.head_shot,
+            ru.head_shot
         ) as head_shot,
         coalesce(w.has_wtt_profile, false) as has_wtt_profile,
         coalesce(t.height_cm, tl.height_cm, ch.height_cm) as height_cm,
@@ -323,6 +339,8 @@ merged as (
         on k.player_sk = ut.player_sk
     left join {{ ref('ukraine__dim_players') }} as ua
         on k.player_sk = ua.player_sk
+    left join {{ ref('russia__dim_players') }} as ru
+        on k.player_sk = ru.player_sk
 )
 
 select

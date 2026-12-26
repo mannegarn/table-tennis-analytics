@@ -31,6 +31,7 @@ _MACRO_FILES = (
     "normalize_player_name.sql",
     "player_identity.sql",
     "jsonb_field.sql",
+    "transliterate_cyrillic.sql",
 )
 _MACRO_BLOCK_RE = re.compile(r"\{%-?\s*macro\b.*?\{%-?\s*endmacro\s*-?%\}", re.DOTALL)
 
@@ -217,6 +218,19 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             ittf_id text,
             latest_team_name text
         );
+        create temp table pg_temp.int_russia_players (
+            canonical_russia_player_id text,
+            russia_player_sk bigint,
+            full_name text,
+            given_name text,
+            family_name text,
+            name_ru text,
+            gender text,
+            country_code text,
+            dob date,
+            birth_year smallint,
+            latest_team_name text
+        );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
         );
@@ -290,6 +304,10 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             gender text
         );
         create temp table pg_temp.stg_ukraine__players (
+            player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_russia__players (
             player_id text,
             gender text
         );
@@ -6003,6 +6021,1311 @@ def test_ukraine_staging_intermediate_and_priority_13_identity(
             """
             insert into pg_temp.player_identity_overrides values
                 ('utt', 'p_utt_bridge', null, 'ukraine', 'UA-P2', 'bad direction')
+            """
+        )
+        violations = conn.execute(
+            _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+        ).fetchall()
+        assert len(violations) >= 1
+
+
+def test_russia_staging_intermediate_marts_and_identity_sql(
+    test_settings: Settings,
+) -> None:
+    """Exercise full Russia dbt SQL (PLNT + FNTR KO/Group + priority 14 identity)."""
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+        conn.execute(
+            """
+            create temp table pg_temp.result_types (
+                result_code text,
+                result_type text,
+                is_default_result boolean,
+                is_rating_eligible boolean
+            );
+            insert into pg_temp.result_types values
+                ('PLAYED', 'played', false, true),
+                ('DRAW', 'draw', false, true),
+                ('WO', 'walkover', true, false),
+                ('RET', 'retired', true, false),
+                ('INJ', 'injury', true, false),
+                ('DSQ', 'disqualified', true, false),
+                ('DNS', 'did_not_start', true, false),
+                ('NO_SCORE', 'no_score', false, false);
+            create temp table pg_temp.review_dismissals (
+                check_name text,
+                source_system text,
+                item_key text,
+                status text
+            );
+            create temp table pg_temp.player_profile_overrides (
+                ittf_id text,
+                source_system text,
+                source_player_id text,
+                dob date,
+                hand text,
+                grip text,
+                style text
+            );
+            create temp table pg_temp.russia_match_score_overrides (
+                rubber_id text,
+                tie_id text,
+                rubber_number integer,
+                overall_scores text,
+                results_game_scores text,
+                result_code text,
+                notes text
+            );
+            create temp table pg_temp.src_russia__plnt_targets (
+                season_id integer,
+                league_id integer,
+                sex_id integer,
+                season_name text,
+                season_start_year integer,
+                season_end_year integer,
+                league_name text,
+                sex_name text,
+                is_current_season boolean,
+                is_active boolean,
+                exclusion_reason text,
+                discovered_at timestamptz,
+                updated_at timestamptz,
+                raw_filter_meta jsonb
+            );
+            create temp table pg_temp.src_russia__plnt_results_raw (
+                season_id integer,
+                league_id integer,
+                sex_id integer,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_russia__fntr_championships_raw (
+                snapshot_key text,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_russia__fntr_event_targets (
+                championship_id integer,
+                title text,
+                short_title text,
+                event_family text,
+                arrival_date date,
+                start_date date,
+                finish_date date,
+                city text,
+                region text,
+                is_active boolean,
+                exclusion_reason text,
+                discovered_at timestamptz,
+                updated_at timestamptz,
+                raw_catalog_item jsonb
+            );
+            create temp table pg_temp.src_russia__fntr_championship_details_raw (
+                championship_id integer,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_russia__fntr_discipline_targets (
+                championship_id integer,
+                discipline_id integer,
+                discipline_name text,
+                discipline_kind text,
+                has_group_stage boolean,
+                final_stages jsonb,
+                is_active boolean,
+                exclusion_reason text,
+                discovered_at timestamptz,
+                updated_at timestamptz
+            );
+            create temp table pg_temp.src_russia__fntr_participants_raw (
+                championship_id integer,
+                discipline_id integer,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_russia__fntr_schedules_raw (
+                championship_id integer,
+                discipline_id integer,
+                stage_type text,
+                stage_id integer,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_russia__fntr_game_pages_raw (
+                game_id integer,
+                championship_id integer,
+                discipline_id integer,
+                stage_id integer,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_russia__fntr_player_meetings_raw (
+                player_id integer,
+                year integer,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_russia__fntr_players_raw (
+                player_id integer,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            """
+        )
+
+        # WTT players:
+        #  - 118001 Vladimir Sidorenko (RUS, exact DOB) -> auto-matches Russia #9!
+        #  - 121002 An Jaehyun (KOR, exact DOB) -> surfaced via warn-only 'dob'
+        #    with same_country IS NULL for Russia #35151 ("Ан Чжэхён", region=NULL)!
+        conn.execute(
+            """
+            insert into pg_temp.wtt__dim_players values
+                ('118001', 'Vladimir SIDORENKO', 'Vladimir', 'SIDORENKO', 'M',
+                 date '2002-04-07', 'RUS', 'RUS'),
+                ('121002', 'AN Jaehyun', 'Jaehyun', 'AN', 'M',
+                 date '1999-12-25', 'KOR', 'KOR');
+            insert into pg_temp.int_ttbl_players values
+                ('TTBL-KOR', 1001, 'Jae-Hyun An', 'M', date '1999-12-25', 'KOR', null);
+            insert into pg_temp.stg_ttbl__players values ('TTBL-KOR');
+            insert into pg_temp.int_ukraine_players values (
+                'UA-BRIDGE', 130001, 'Bridge Player', 'M', 1995,
+                null, null, null, null
+            );
+            insert into pg_temp.stg_ukraine__players values ('UA-BRIDGE', 'M');
+            """
+        )
+
+        # PLNT targets: 2025-2026 Premier Men (active) + empty array season (active)
+        conn.execute(
+            """
+            insert into pg_temp.src_russia__plnt_targets values
+                (34, 1, 1, '2025-2026', 2025, 2026, 'Премьер-лига', 'Мужской',
+                 true, true, null, now(), now(), '{}'::jsonb),
+                (35, 1, 1, '2026-2027', 2026, 2027, 'Премьер-лига', 'Мужской',
+                 true, true, null, now(), now(), '{}'::jsonb);
+            """
+        )
+
+        plnt_s34 = {
+            "results": {
+                "2 октября": [
+                    {
+                        "id": 5001,
+                        "count_wins_a": "3",
+                        "count_wins_b": "1",
+                        "tour": "1 тур",
+                        "team_a": {"id": 10, "name": "Факел-Газпром"},
+                        "team_b": {"id": 20, "name": "УГМК"},
+                        "games": [
+                            # Played 5-setter with 11-10 SD and 7-6 Game 5!
+                            {
+                                "id": 90001,
+                                "number": 1,
+                                "player_a_status_id": 1,
+                                "player_b_status_id": 1,
+                                "count_wins_a": "3",
+                                "count_wins_b": "2",
+                                "winner_id": 9,
+                                "player_a": {
+                                    "id": 9,
+                                    "name": "Сидоренко Владимир",
+                                    "birth_date": "2002-04-07",
+                                },
+                                "player_b": {
+                                    "id": 35151,
+                                    "name": "Ан Чжэхён",
+                                    "birth_date": "1999-12-25",
+                                },
+                                "sets": [
+                                    {"number": 1, "points_a": 11, "points_b": 10},
+                                    {"number": 2, "points_a": 9, "points_b": 11},
+                                    {"number": 3, "points_a": 11, "points_b": 8},
+                                    {"number": 4, "points_a": 10, "points_b": 11},
+                                    {"number": 5, "points_a": 7, "points_b": 6},
+                                ],
+                            },
+                            # Retirement (status_id = 2) -> RET, defaulting_side = 1
+                            {
+                                "id": 90002,
+                                "number": 2,
+                                "player_a_status_id": 2,
+                                "player_b_status_id": 1,
+                                "count_wins_a": "0",
+                                "count_wins_b": "3",
+                                "winner_id": 15,
+                                "player_a": {
+                                    "id": 35151,
+                                    "name": "Ан Чжэхён",
+                                    "birth_date": "1999-12-25",
+                                },
+                                "player_b": {
+                                    "id": 15,
+                                    "name": "Щербаков Саъди",
+                                    "birth_date": "1998-05-05",
+                                },
+                                "sets": [
+                                    {"number": 1, "points_a": 8, "points_b": 11},
+                                    {"number": 2, "points_a": 0, "points_b": 11},
+                                    {"number": 3, "points_a": 0, "points_b": 11},
+                                ],
+                            },
+                            # Null-player forfeit (status_id = 4) -> quarantined,
+                            # and forfeit-only player 99901 must not enter players
+                            {
+                                "id": 90003,
+                                "number": 3,
+                                "player_a_status_id": 1,
+                                "player_b_status_id": 4,
+                                "count_wins_a": "\u0412",
+                                "count_wins_b": "\u041f",
+                                "winner_id": 99901,
+                                "player_a": {
+                                    "id": 99901,
+                                    "name": "Форфейт Тест",
+                                    "birth_date": "2000-01-01",
+                                },
+                                "player_b": None,
+                                "sets": [],
+                            },
+                            # Malformed null set point (11-null) -> anomaly
+                            {
+                                "id": 90004,
+                                "number": 4,
+                                "player_a_status_id": 1,
+                                "player_b_status_id": 1,
+                                "count_wins_a": "3",
+                                "count_wins_b": "0",
+                                "winner_id": 9,
+                                "player_a": {
+                                    "id": 9,
+                                    "name": "Сидоренко Владимир",
+                                    "birth_date": "2002-04-07",
+                                },
+                                "player_b": {
+                                    "id": 15,
+                                    "name": "Щербаков Саъди",
+                                    "birth_date": "1998-05-05",
+                                },
+                                "sets": [
+                                    {"number": 1, "points_a": 11, "points_b": 8},
+                                    {"number": 2, "points_a": 11, "points_b": None},
+                                    {"number": 3, "points_a": 11, "points_b": 7},
+                                ],
+                            },
+                            # Unplayed rubber -> excluded completely
+                            {
+                                "id": 90005,
+                                "number": 5,
+                                "player_a_status_id": 1,
+                                "player_b_status_id": 1,
+                                "count_wins_a": "0",
+                                "count_wins_b": "0",
+                                "winner_id": None,
+                                "player_a": {
+                                    "id": 9,
+                                    "name": "Сидоренко Владимир",
+                                    "birth_date": "2002-04-07",
+                                },
+                                "player_b": {
+                                    "id": 35151,
+                                    "name": "Ан Чжэхён",
+                                    "birth_date": "1999-12-25",
+                                },
+                                "sets": None,
+                            },
+                        ],
+                    }
+                ],
+                "17 февраля": [
+                    # Whole-team double-walkover tie (games=[], wo/wo)
+                    {
+                        "id": 7251,
+                        "count_wins_a": "wo",
+                        "count_wins_b": "wo",
+                        "tour": "3 тур",
+                        "team_a": {"id": 10, "name": "Факел-Газпром"},
+                        "team_b": {"id": 20, "name": "УГМК"},
+                        "games": [],
+                    }
+                ],
+            }
+        }
+        conn.execute(
+            """
+            insert into pg_temp.src_russia__plnt_results_raw values
+                (34, 1, 1, %s::jsonb, repeat('a', 64), 2, now()),
+                (35, 1, 1, '{"results": []}'::jsonb, repeat('b', 64), 0, now());
+            """,
+            (json.dumps(plnt_s34),),
+        )
+        conn.execute(
+            """
+            insert into pg_temp.src_russia__fntr_championships_raw values
+                (
+                    'catalog',
+                    %s::jsonb,
+                    repeat('c', 64),
+                    1,
+                    now()
+                );
+            """,
+            (
+                json.dumps(
+                    [
+                        {
+                            "id": 628,
+                            "is_kc_champ": True,
+                            "title": "Премьер-лига 1 тур 2025-2026 Мужской",
+                            "start_date": "2025-10-01",
+                            "finish_date": "2025-10-04",
+                        }
+                    ]
+                ),
+            ),
+        )
+
+        # FNTR Flagship: 2025 Russian Championships (id=738)
+        # Includes Mens Singles (group + main KO + bronze with [] padding + consolation)
+        # AND Mens Team (group + final) to test KO anti-join and roster lookup.
+        conn.execute(
+            """
+            insert into pg_temp.src_russia__fntr_event_targets values
+                (738, 'Чемпионат России 2025', 'Чемпионат России',
+                 'russian_championships', date '2025-03-17', date '2025-03-17',
+                 date '2025-03-23', 'Казань', 'Республика Татарстан',
+                 true, null, now(), now(), '{}'::jsonb),
+                (1847, 'Международный кубок Захарова 2027', 'Кубок Захарова',
+                 'zakharov_cup', date '2027-11-08', date '2027-11-08',
+                 date '2027-11-12', 'Москва', 'Москва',
+                 true, null, now(), now(), '{}'::jsonb);
+            insert into pg_temp.src_russia__fntr_championship_details_raw values (
+                738,
+                '{"id": 738, "title": "Чемпионат России 2025", '
+                '"city": "Казань", "utc_diff": 3}'::jsonb,
+                repeat('d', 64), 1, now()
+            );
+            insert into pg_temp.src_russia__fntr_discipline_targets values
+                (738, 1064, 'Мужчины Одиночный', 'mens_singles', true,
+                 '[{"stage_id": 1902}, {"stage_id": 1908}]'::jsonb,
+                 true, null, now(), now()),
+                (738, 1062, 'Мужчины Командный', 'mens_team', true,
+                 '[{"stage_id": 1888}]'::jsonb,
+                 true, null, now(), now());
+            """
+        )
+
+        # Participants (singles + teams with Ё/ё name check)
+        conn.execute(
+            """
+            insert into pg_temp.src_russia__fntr_participants_raw values
+                (738, 1064, %s::jsonb, repeat('e', 64), 3, now()),
+                (738, 1062, %s::jsonb, repeat('f', 64), 2, now());
+            """,
+            (
+                json.dumps(
+                    [
+                        {
+                            "id": 9,
+                            "first_name": "Владимир",
+                            "last_name": "Сидоренко",
+                            "city": "СПб",
+                            "score": "1800",
+                        },
+                        {
+                            "id": 15,
+                            "first_name": "Саъди",
+                            "last_name": "Щербаков",
+                            "city": "Москва",
+                            "score": "1700",
+                        },
+                        {
+                            "id": 22,
+                            "first_name": "Пётр",
+                            "last_name": "Ковалёв",
+                            "city": "Казань",
+                            "score": "1650",
+                        },
+                    ]
+                ),
+                json.dumps(
+                    [
+                        {
+                            "id": 1755,
+                            "name": "Санкт-Петербург",
+                            "competitors": [
+                                {
+                                    "id": 9,
+                                    "first_name": "Владимир",
+                                    "last_name": "Сидоренко",
+                                },
+                            ],
+                        },
+                        {
+                            "id": 1757,
+                            "name": "Москва",
+                            "competitors": [
+                                {
+                                    "id": 22,
+                                    "first_name": "Пётр",
+                                    "last_name": "Ковалёв",
+                                },
+                            ],
+                        },
+                    ]
+                ),
+            ),
+        )
+
+        # Schedules: final main+bronze (1902), consolation (1908), group singles (0),
+        # final team (1888), group team (0).
+        sched_1902 = [
+            {
+                "id": 1902,
+                "name": "Финальный этап",
+                "place_from": 1,
+                "place_to": 32,
+                "table": {
+                    "sections": [
+                        {
+                            "rounds": [
+                                {
+                                    "games": [
+                                        # Rematch of group match (18001 vs 18002)!
+                                        {
+                                            "id": 207984,
+                                            "player_a_id": 18001,
+                                            "player_b_id": 18002,
+                                            "score_a": 4,
+                                            "score_b": 1,
+                                            "winner_id": 18001,
+                                            "tour_skipped": False,
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            # Multi-round repechage section 2 -> PLACEMENT (not BRONZE)
+                            "rounds": [
+                                [],
+                                {
+                                    "games": [
+                                        {
+                                            "id": 207986,
+                                            "player_a_id": 18002,
+                                            "player_b_id": 18003,
+                                            "score_a": 4,
+                                            "score_b": 1,
+                                            "winner_id": 18002,
+                                            "tour_skipped": False,
+                                        }
+                                    ]
+                                },
+                                {
+                                    "games": [],
+                                },
+                            ]
+                        },
+                        {
+                            # Section 3 explicit Bronze match -> BRONZE (not PLACEMENT)
+                            "rounds": [
+                                [],
+                                {
+                                    "games": [
+                                        {
+                                            "id": 207985,
+                                            "player_a_id": 18002,
+                                            "player_b_id": 18003,
+                                            "score_a": 4,
+                                            "score_b": 2,
+                                            "winner_id": 18002,
+                                            "tour_skipped": False,
+                                        }
+                                    ]
+                                },
+                            ]
+                        },
+                    ]
+                },
+            }
+        ]
+        sched_1908 = [
+            {
+                "id": 1908,
+                "name": "Утешительный финал",
+                "place_from": 33,
+                "place_to": 48,
+                "table": {
+                    "sections": [
+                        {
+                            "rounds": [
+                                {
+                                    "games": [
+                                        {
+                                            "id": 207990,
+                                            "player_a_id": 18002,
+                                            "player_b_id": 18003,
+                                            "score_a": 3,
+                                            "score_b": 0,
+                                            "winner_id": 18002,
+                                            "tour_skipped": False,
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+            }
+        ]
+        sched_grp_singles = [
+            {
+                "id": 1,
+                "groups": [
+                    {
+                        "order": 1,
+                        "table": [
+                            {
+                                "id": 18001,
+                                "name": "Владимир",
+                                "surname": "Сидоренко",
+                                "city": "СПб",
+                                "ratio": "1800",
+                                "games": [
+                                    {
+                                        "id": 57996,
+                                        "date": "2025-03-18",
+                                        "table": "Table 1",
+                                        "player_a": 18001,
+                                        "player_b": 18002,
+                                        "first_points": 3,
+                                        "second_points": 1,
+                                        "game_has_absence": False,
+                                        "competitor_absence": None,
+                                    },
+                                    {
+                                        # Cyrillic WO with game_has_absence=False
+                                        "id": 57997,
+                                        "date": "2025-03-18",
+                                        "table": "Table 2",
+                                        "player_a": 18001,
+                                        "player_b": 18003,
+                                        "first_points": "\u0412",
+                                        "second_points": "\u041f",
+                                        "game_has_absence": False,
+                                        "competitor_absence": False,
+                                    },
+                                ],
+                            },
+                            {
+                                "id": 18002,
+                                "name": "Саъди",
+                                "surname": "Щербаков",
+                                "city": "Москва",
+                                "ratio": "1700",
+                                "games": [
+                                    {
+                                        "id": 57996,
+                                        "date": "2025-03-18",
+                                        "table": "Table 1",
+                                        "player_a": 18001,
+                                        "player_b": 18002,
+                                        "first_points": 1,
+                                        "second_points": 3,
+                                        "game_has_absence": False,
+                                        "competitor_absence": None,
+                                    }
+                                ],
+                            },
+                            {
+                                "id": 18003,
+                                "name": "Пётр",
+                                "surname": "Ковалёв",
+                                "city": "Казань",
+                                "ratio": "1650",
+                                "games": [
+                                    {
+                                        "id": 57997,
+                                        "date": "2025-03-18",
+                                        "table": "Table 2",
+                                        "player_a": 18001,
+                                        "player_b": 18003,
+                                        "first_points": "\u041f",
+                                        "second_points": "\u0412",
+                                        "game_has_absence": False,
+                                        "competitor_absence": False,
+                                    }
+                                ],
+                            },
+                        ],
+                    }
+                ],
+            }
+        ]
+        sched_grp_team = [
+            {
+                "id": 1,
+                "groups": [
+                    {
+                        "order": 1,
+                        "table": [
+                            {
+                                "id": 1755,
+                                "series": [
+                                    {
+                                        "id": 8801,
+                                        "date": "2025-03-17",
+                                        "team_a": 1755,
+                                        "team_b": 1757,
+                                        "first_points": 3,
+                                        "second_points": 0,
+                                        "games": [
+                                            {
+                                                "id": 134829,
+                                                "points_a": "3    ",
+                                                "points_b": "1    ",
+                                            },
+                                            {
+                                                "id": 134830,
+                                                "points_a": "\u0412    ",
+                                                "points_b": "\u041f    ",
+                                            },
+                                        ],
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            }
+        ]
+        sched_1888 = [
+            {
+                "id": 1888,
+                "name": "Финальный этап",
+                "place_from": 1,
+                "place_to": 8,
+                "table": {
+                    "sections": [
+                        {
+                            "rounds": [
+                                {
+                                    "series": [
+                                        {
+                                            # Whole-team WO tie -> keep in ties,
+                                            # skip synthetic rubber in final_games
+                                            "id": 9910,
+                                            "team_a_id": 1755,
+                                            "team_b_id": 1757,
+                                            "score_a": "\u041f",
+                                            "score_b": "\u0412",
+                                            "tour_skipped": False,
+                                            "games": [
+                                                {
+                                                    "id": 209999,
+                                                    "score_a": "\u041f",
+                                                    "score_b": "\u0412",
+                                                }
+                                            ],
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+            }
+        ]
+        conn.execute(
+            """
+            insert into pg_temp.src_russia__fntr_schedules_raw values
+                (738, 1064, 'final', 1902, %s::jsonb, repeat('1', 64), 2, now()),
+                (738, 1064, 'final', 1908, %s::jsonb, repeat('2', 64), 1, now()),
+                (738, 1064, 'group', 0, %s::jsonb, repeat('3', 64), 1, now()),
+                (738, 1062, 'group', 0, %s::jsonb, repeat('4', 64), 1, now()),
+                (738, 1062, 'final', 1888, %s::jsonb, repeat('0', 64), 1, now());
+            """,
+            (
+                json.dumps(sched_1902),
+                json.dumps(sched_1908),
+                json.dumps(sched_grp_singles),
+                json.dumps(sched_grp_team),
+                json.dumps(sched_1888),
+            ),
+        )
+
+        # v2/game-page payloads for KO matches (final set finished=False + trailing 0-0)
+        gp_207984 = {
+            "meta": {
+                "game_id": 207984,
+                "stage_name": "Финал",
+                "table_name": "Table 1",
+                "date_time": "2025-03-23 15:00:00",
+                "online_status": "finished",
+                "is_live": False,
+            },
+            "players": {
+                "side_a": [{"id": 9, "name": "Владимир", "surname": "Сидоренко"}],
+                "side_b": [{"id": 15, "name": "Саъди", "surname": "Щербаков"}],
+            },
+            "score": {
+                "score_a": "4",
+                "score_b": "1",
+                "sets": [
+                    {"number": 1, "score_a": "12", "score_b": "10", "finished": True},
+                    {"number": 2, "score_a": "9", "score_b": "11", "finished": True},
+                    {"number": 3, "score_a": "11", "score_b": "7", "finished": True},
+                    {"number": 4, "score_a": "11", "score_b": "8", "finished": True},
+                    {"number": 5, "score_a": "11", "score_b": "6", "finished": False},
+                    {"number": 6, "score_a": "0", "score_b": "0", "finished": False},
+                ],
+            },
+        }
+        gp_207986 = {
+            "meta": {
+                "game_id": 207986,
+                "stage_name": "Плейофф 3-8 место",
+                "table_name": "Table 3",
+                "date_time": "2025-03-23 11:00:00",
+                "online_status": "finished",
+                "is_live": False,
+            },
+            "players": {
+                "side_a": [{"id": 15, "name": "Саъди", "surname": "Щербаков"}],
+                "side_b": [{"id": 22, "name": "Пётр", "surname": "Ковалёв"}],
+            },
+            "score": {
+                "score_a": "4",
+                "score_b": "1",
+                "sets": [
+                    {"number": 1, "score_a": "11", "score_b": "9", "finished": True},
+                    {"number": 2, "score_a": "8", "score_b": "11", "finished": True},
+                    {"number": 3, "score_a": "11", "score_b": "7", "finished": True},
+                    {"number": 4, "score_a": "11", "score_b": "6", "finished": True},
+                    {"number": 5, "score_a": "11", "score_b": "8", "finished": True},
+                ],
+            },
+        }
+        gp_207985 = {
+            "meta": {
+                "game_id": 207985,
+                "stage_name": "Плейофф за 3 место",
+                "table_name": "Table 2",
+                "date_time": "2025-03-23 13:00:00",
+                "online_status": "finished",
+                "is_live": False,
+            },
+            "players": {
+                "side_a": [{"id": 15, "name": "Саъди", "surname": "Щербаков"}],
+                "side_b": [{"id": 22, "name": "Пётр", "surname": "Ковалёв"}],
+            },
+            "score": {
+                "score_a": "4",
+                "score_b": "2",
+                "sets": [
+                    {"number": 1, "score_a": "11", "score_b": "9", "finished": True},
+                    {"number": 2, "score_a": "8", "score_b": "11", "finished": True},
+                    {"number": 3, "score_a": "11", "score_b": "7", "finished": True},
+                    {"number": 4, "score_a": "9", "score_b": "11", "finished": True},
+                    {"number": 5, "score_a": "11", "score_b": "6", "finished": True},
+                    {"number": 6, "score_a": "11", "score_b": "8", "finished": True},
+                ],
+            },
+        }
+        gp_207990 = {
+            "meta": {
+                "game_id": 207990,
+                "stage_name": "Финал",
+                "table_name": "Table 4",
+                "date_time": "2025-03-22 14:00:00",
+                "online_status": "finished",
+                "is_live": False,
+            },
+            "players": {
+                "side_a": [{"id": 15, "name": "Саъди", "surname": "Щербаков"}],
+                "side_b": [{"id": 22, "name": "Пётр", "surname": "Ковалёв"}],
+            },
+            "score": {
+                "score_a": "3",
+                "score_b": "0",
+                "sets": [
+                    {"number": 1, "score_a": "11", "score_b": "7", "finished": True},
+                    {"number": 2, "score_a": "11", "score_b": "8", "finished": True},
+                    {"number": 3, "score_a": "11", "score_b": "5", "finished": True},
+                ],
+            },
+        }
+        gp_209999 = {
+            "meta": {
+                "game_id": 209999,
+                "stage_name": "Финал",
+                "online_status": "finished",
+                "is_live": False,
+            },
+            "players": {"side_a": [], "side_b": []},
+            "score": {
+                "score_a": "\u041f",
+                "score_b": "\u0412",
+                "sets": [
+                    {"number": 1, "score_a": "0", "score_b": "11", "finished": True},
+                    {"number": 2, "score_a": "0", "score_b": "11", "finished": True},
+                    {"number": 3, "score_a": "0", "score_b": "11", "finished": True},
+                ],
+            },
+        }
+        conn.execute(
+            """
+            insert into pg_temp.src_russia__fntr_game_pages_raw values
+                (207984, 738, 1064, 1902, %s::jsonb, repeat('5', 64), 1, now()),
+                (207986, 738, 1064, 1902, %s::jsonb, repeat('9', 64), 1, now()),
+                (207985, 738, 1064, 1902, %s::jsonb, repeat('6', 64), 1, now()),
+                (207990, 738, 1064, 1908, %s::jsonb, repeat('7', 64), 1, now()),
+                (209999, 738, 1062, 1888, %s::jsonb, repeat('f', 64), 3, now());
+            """,
+            (
+                json.dumps(gp_207984),
+                json.dumps(gp_207986),
+                json.dumps(gp_207985),
+                json.dumps(gp_207990),
+                json.dumps(gp_209999),
+            ),
+        )
+
+        # Player meetings for #9 (contains BOTH group game AND KO rematch -> anti-join
+        # must keep ONLY group game in stg_russia__fntr_group_singles; plus group team
+        # series with "Петр Ковалев" without Ё matching roster "Пётр Ковалёв"!).
+        meetings_9 = {
+            "data": [
+                {
+                    "name": "Чемпионат России 2025",
+                    "year": 2025,
+                    "season": None,
+                    "city": "Казань",
+                    "arrival_day": "2025-03-17",
+                    "date_end": "2025-03-23",
+                    "single": [
+                        {
+                            "games": [
+                                {
+                                    "date": "2025-03-18T11:00:00",
+                                    "table_name": "Table 1",
+                                    "player_a_id": 18001,
+                                    "player_b_id": 18002,
+                                    "winner_id": 18001,
+                                    "player_a_name": "Владимир",
+                                    "player_a_surname": "Сидоренко",
+                                    "player_b_name": "Саъди",
+                                    "player_b_surname": "Щербаков",
+                                    "sets": [
+                                        {"points_a": 11, "points_b": 6},
+                                        {"points_a": 9, "points_b": 11},
+                                        {"points_a": 11, "points_b": 7},
+                                        {"points_a": 11, "points_b": 5},
+                                    ],
+                                },
+                                # KO Final rematch (must be anti-joined out of group!)
+                                {
+                                    "date": "2025-03-23T15:00:00",
+                                    "table_name": "Table 1",
+                                    "player_a_id": 18001,
+                                    "player_b_id": 18002,
+                                    "winner_id": 18001,
+                                    "player_a_name": "Владимир",
+                                    "player_a_surname": "Сидоренко",
+                                    "player_b_name": "Саъди",
+                                    "player_b_surname": "Щербаков",
+                                    "sets": [
+                                        {"points_a": 12, "points_b": 10},
+                                        {"points_a": 9, "points_b": 11},
+                                        {"points_a": 11, "points_b": 7},
+                                        {"points_a": 11, "points_b": 8},
+                                        {"points_a": 11, "points_b": 6},
+                                    ],
+                                },
+                            ]
+                        }
+                    ],
+                    "team": [
+                        {
+                            "series": [
+                                {
+                                    "date": "2025-03-17T10:00:00",
+                                    "table_name": "Table 3",
+                                    "team_a_id": 1755,
+                                    "team_b_id": 1757,
+                                    "team_a_name": "Санкт-Петербург",
+                                    "team_b_name": "Москва",
+                                    "count_wins_a": "3    ",
+                                    "count_wins_b": "0    ",
+                                    "games": [
+                                        {
+                                            "player_a_id": 50001,
+                                            "player_b_id": 50002,
+                                            "winner_id": 50001,
+                                            "count_wins_a": "3    ",
+                                            "count_wins_b": "1    ",
+                                            "player_a_name": "Владимир",
+                                            "player_a_surname": "Сидоренко",
+                                            "player_b_name": "Петр",
+                                            "player_b_surname": "Ковалев",
+                                            "sets": [
+                                                {"points_a": 11, "points_b": 8},
+                                                {"points_a": 9, "points_b": 11},
+                                                {"points_a": 11, "points_b": 6},
+                                                {"points_a": 11, "points_b": 9},
+                                            ],
+                                        },
+                                        {
+                                            # Group team WO with synthetic 11-0 sets
+                                            "player_a_id": 50001,
+                                            "player_b_id": 50002,
+                                            "winner_id": None,
+                                            "count_wins_a": "\u0412    ",
+                                            "count_wins_b": "\u041f    ",
+                                            "player_a_name": "Владимир",
+                                            "player_a_surname": "Сидоренко",
+                                            "player_b_name": "Петр",
+                                            "player_b_surname": "Ковалев",
+                                            "sets": [
+                                                {"points_a": 11, "points_b": 0},
+                                                {"points_a": 11, "points_b": 0},
+                                                {"points_a": 11, "points_b": 0},
+                                            ],
+                                        },
+                                    ],
+                                }
+                            ]
+                        }
+                    ],
+                }
+            ]
+        }
+        conn.execute(
+            """
+            insert into pg_temp.src_russia__fntr_player_meetings_raw values
+                (9, 2025, %s::jsonb, repeat('8', 64), 1, now());
+            """,
+            (json.dumps(meetings_9),),
+        )
+
+        # FNTR players_raw: #9 RUS (region + fed_dist), #35151 foreign (both NULL),
+        # #15 RUS, #22 RUS (also checking ICAO clean ъ -> '').
+        player_bios = [
+            (
+                9,
+                {
+                    "first_name": "Владимир",
+                    "last_name": "Сидоренко",
+                    "gender": "male",
+                    "birthday": "2002-04-07T00:00:00.000000Z",
+                    "region": "Санкт-Петербург",
+                    "federal_district": "Северо-Западный",
+                    "city": "Санкт-Петербург",
+                },
+                "a",
+            ),
+            (
+                35151,
+                {
+                    "first_name": "Чжэхён",
+                    "last_name": "Ан",
+                    "gender": "male",
+                    "birthday": "1999-12-25T00:00:00.000000Z",
+                    "region": None,
+                    "federal_district": None,
+                    "city": "Республика Корея",
+                },
+                "b",
+            ),
+            (
+                15,
+                {
+                    "first_name": "Саъди",
+                    "last_name": "Щербаков",
+                    "gender": "male",
+                    "birthday": "1998-05-05T00:00:00.000000Z",
+                    "region": "Москва",
+                    "federal_district": "Центральный",
+                    "city": "Москва",
+                },
+                "c",
+            ),
+            (
+                22,
+                {
+                    "first_name": "Пётр",
+                    "last_name": "Ковалёв",
+                    "gender": "male",
+                    "birthday": "1997-01-01T00:00:00.000000Z",
+                    "region": "Республика Татарстан",
+                    "federal_district": "Приволжский",
+                    "city": "Казань",
+                },
+                "d",
+            ),
+        ]
+        for pid, bio, sha_ch in player_bios:
+            conn.execute(
+                """
+                insert into pg_temp.src_russia__fntr_players_raw values
+                    (%s, %s::jsonb, repeat(%s, 64), 1, now());
+                """,
+                (pid, json.dumps(bio), sha_ch),
+            )
+
+        # Cross-league override: russia (14) -> ukraine (13)
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('russia', '22', null, 'ukraine', 'UA-BRIDGE', 'priority 14->13 test')
+            """
+        )
+
+        # Build staging_russia + int_russia_players
+        for model_name, rel_path in (
+            ("stg_russia__events", "models/staging/russia/stg_russia__events.sql"),
+            (
+                "stg_russia__fntr_final_games",
+                "models/staging/russia/stg_russia__fntr_final_games.sql",
+            ),
+            (
+                "stg_russia__fntr_meetings_events",
+                "models/staging/russia/stg_russia__fntr_meetings_events.sql",
+            ),
+            (
+                "stg_russia__fntr_group_singles",
+                "models/staging/russia/stg_russia__fntr_group_singles.sql",
+            ),
+            (
+                "stg_russia__fntr_group_team_ties",
+                "models/staging/russia/stg_russia__fntr_group_team_ties.sql",
+            ),
+            ("stg_russia__ties", "models/staging/russia/stg_russia__ties.sql"),
+            ("stg_russia__rubbers", "models/staging/russia/stg_russia__rubbers.sql"),
+            ("stg_russia__games", "models/staging/russia/stg_russia__games.sql"),
+            ("stg_russia__players", "models/staging/russia/stg_russia__players.sql"),
+            (
+                "int_russia_player_id_map",
+                "models/intermediate/russia/int_russia_player_id_map.sql",
+            ),
+            (
+                "int_russia_players",
+                "models/intermediate/russia/int_russia_players.sql",
+            ),
+        ):
+            conn.execute(f"drop table if exists pg_temp.{model_name}")
+            conn.execute(
+                f"create temp table pg_temp.{model_name} as {_render_dbt_sql(rel_path)}"
+            )
+
+        events = {
+            r["source_event_id"]: dict(r)
+            for r in conn.execute("select * from pg_temp.stg_russia__events").fetchall()
+        }
+        assert "plnt-premier-2025-2026" in events
+        assert events["plnt-premier-2025-2026"]["city"] is None
+        assert events["fntr-738"]["event_name"] == "Russian National Championships 2025"
+        assert events["fntr-738"]["city"] == "Kazan"
+        # Future empty shell (0 active disciplines) must not publish to events
+        assert "fntr-1847" not in events
+
+        ties = {
+            r["tie_id"]: dict(r)
+            for r in conn.execute("select * from pg_temp.stg_russia__ties").fetchall()
+        }
+        assert ties["plnt:5001"]["match_date_local"] == date(2025, 10, 2)
+        assert ties["plnt:7251"]["match_date_local"] == date(2026, 2, 17)
+        assert ties["plnt:7251"]["tie_state"] == "Walkover"
+        assert ties["plnt:7251"]["winner_side"] is None
+        assert ties["fntr-grp-tie:738:1062:8801"]["winner_side"] == "Home"
+        # Whole-team FNTR KO walkover tie stays in stg_russia__ties as Walkover,
+        # while its synthetic rubber 209999 is excluded from final_games/rubbers.
+        assert ties["fntr-ko-tie:9910"]["tie_state"] == "Walkover"
+        assert ties["fntr-ko-tie:9910"]["winner_side"] == "Away"
+        assert ties["fntr-ko-tie:9910"]["home_team_name"] == "Санкт-Петербург"
+        assert ties["fntr-ko-tie:9910"]["away_team_name"] == "Москва"
+        ko_ids = {
+            r["game_id"]
+            for r in conn.execute(
+                "select game_id from pg_temp.stg_russia__fntr_final_games"
+            ).fetchall()
+        }
+        assert 209999 not in ko_ids
+
+        players = {
+            r["player_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.stg_russia__players"
+            ).fetchall()
+        }
+        assert players["9"]["player_name"] == "Vladimir Sidorenko"
+        assert players["9"]["country_code"] == "RUS"
+        assert players["15"]["player_name"] == "Sadi Shcherbakov"
+        assert players["22"]["player_name"] == "Petr Kovalev"
+        assert players["35151"]["country_code"] is None
+        # Forfeit-only player (paired with null opponent) must not enter players
+        assert "99901" not in players
+
+        identity = _rebuild_identity(conn)
+        assert identity[("russia", "9")]["source_priority"] == 14
+        assert identity[("russia", "9")]["match_method"] == "exact_name_country_dob"
+        assert identity[("russia", "9")]["ittf_id"] == "118001"
+        assert identity[("russia", "22")]["match_method"] == "manual_cross_league"
+        assert identity[("russia", "22")]["anchor_source_system"] == "ukraine"
+        assert identity[("russia", "35151")]["ittf_id"] is None
+
+        # Foreign #35151 (country_code=NULL) surfaces in WTT unmatched candidates via
+        # warn-only 'dob' with same_country=None AND in cross-league vs TTBL via 'dob'!
+        wtt_cands = conn.execute(
+            _render_dbt_sql("tests/warn_int_player_identity_unmatched_candidates.sql")
+        ).fetchall()
+        ru_wtt = [
+            dict(r)
+            for r in wtt_cands
+            if r["source_system"] == "russia"
+            and r["canonical_source_player_id"] == "35151"
+        ]
+        assert len(ru_wtt) == 1
+        assert ru_wtt[0]["candidate_ittf_id"] == "121002"
+        assert ru_wtt[0]["match_reason"] == "dob"
+        assert ru_wtt[0]["same_country"] is None
+
+        cl_cands = conn.execute(
+            _render_dbt_sql(
+                "tests/warn_int_player_identity_cross_league_candidates.sql"
+            )
+        ).fetchall()
+        ru_cl = [
+            dict(r)
+            for r in cl_cands
+            if r["lower_source_system"] == "russia" and r["lower_player_id"] == "35151"
+        ]
+        assert len(ru_cl) == 1
+        assert ru_cl[0]["higher_source_system"] == "ttbl"
+        assert ru_cl[0]["match_reason"] == "dob"
+
+        # Build senior singles games & matches + marts_russia
+        for model_name, rel_path in (
+            (
+                "int_russia_senior_singles_games",
+                "models/intermediate/russia/int_russia_senior_singles_games.sql",
+            ),
+            (
+                "int_russia_senior_singles",
+                "models/intermediate/russia/int_russia_senior_singles.sql",
+            ),
+            ("russia__dim_events", "models/marts/russia/russia__dim_events.sql"),
+            ("russia__dim_players", "models/marts/russia/russia__dim_players.sql"),
+            ("russia__dim_matches", "models/marts/russia/russia__dim_matches.sql"),
+            (
+                "russia__fct_senior_singles_matches",
+                "models/marts/russia/russia__fct_senior_singles_matches.sql",
+            ),
+            (
+                "russia__fct_senior_singles_games",
+                "models/marts/russia/russia__fct_senior_singles_games.sql",
+            ),
+        ):
+            conn.execute(f"drop table if exists pg_temp.{model_name}")
+            conn.execute(
+                f"create temp table pg_temp.{model_name} as {_render_dbt_sql(rel_path)}"
+            )
+
+        singles = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.int_russia_senior_singles"
+            ).fetchall()
+        }
+        # Null-player forfeit plnt:90003 quarantined; unplayed plnt:90005 excluded.
+        assert "plnt:90003" not in singles
+        assert "plnt:90005" not in singles
+        # PLNT 5-setter with 11-10 SD + 7-6 decider is valid and rating-eligible!
+        assert singles["plnt:90001"]["decider_game_rule"] == "first_to_7_sd"
+        assert singles["plnt:90001"]["has_score_anomaly"] is False
+        assert singles["plnt:90001"]["has_invalid_game_score"] is False
+        assert singles["plnt:90001"]["is_rating_eligible"] is True
+        # PLNT RET (status_id=2)
+        assert singles["plnt:90002"]["result_code"] == "RET"
+        assert singles["plnt:90002"]["defaulting_side"] == 1
+        assert singles["plnt:90002"]["is_rating_eligible"] is False
+        # PLNT null set point (11-null) flags has_score_anomaly = True!
+        assert singles["plnt:90004"]["has_score_anomaly"] is True
+        assert singles["plnt:90004"]["is_rating_eligible"] is False
+        # FNTR KO Final (Bo7, finished=False set 5 kept, trailing 0-0 stripped)
+        assert singles["fntr-ko:207984"]["round_code"] == "F"
+        assert singles["fntr-ko:207984"]["best_of"] == 7
+        assert singles["fntr-ko:207984"]["decider_game_rule"] == "standard"
+        assert singles["fntr-ko:207984"]["games_won_p1"] == 4
+        assert singles["fntr-ko:207984"]["games_won_p2"] == 1
+        assert singles["fntr-ko:207984"]["is_rating_eligible"] is True
+        # FNTR multi-round repechage (section 2) -> PLACEMENT,
+        # explicit Bronze (section 3) -> BRONZE, Consolation -> CONSOLATION
+        assert singles["fntr-ko:207986"]["round_code"] == "PLACEMENT"
+        assert singles["fntr-ko:207985"]["round_code"] == "BRONZE"
+        assert singles["fntr-ko:207990"]["round_code"] == "CONSOLATION"
+        # FNTR Group Singles (KO rematch anti-joined; Cyrillic WO preserved!)
+        assert singles["fntr-grp:738:1064:57996"]["round_code"] == "GROUP"
+        assert singles["fntr-grp:738:1064:57996"]["best_of"] == 5
+        assert singles["fntr-grp:738:1064:57996"]["is_rating_eligible"] is True
+        assert singles["fntr-grp:738:1064:57997"]["result_code"] == "WO"
+        assert singles["fntr-grp:738:1064:57997"]["winner_side"] == 1
+        assert singles["fntr-grp:738:1064:57997"]["defaulting_side"] == 2
+        assert singles["fntr-grp:738:1064:57997"]["has_game_scores"] is False
+        assert singles["fntr-grp:738:1064:57997"]["is_rating_eligible"] is False
+        # FNTR Group Team rubbers (played + Cyrillic WO with synthetic 11-0 sets)
+        assert singles["fntr-grp-tie:738:1062:8801:1"]["is_team_rubber"] is True
+        assert singles["fntr-grp-tie:738:1062:8801:1"]["p2_source_player_id"] == "22"
+        assert singles["fntr-grp-tie:738:1062:8801:1"]["is_rating_eligible"] is True
+        assert singles["fntr-grp-tie:738:1062:8801:2"]["result_code"] == "WO"
+        assert singles["fntr-grp-tie:738:1062:8801:2"]["winner_side"] == 1
+        assert singles["fntr-grp-tie:738:1062:8801:2"]["defaulting_side"] == 2
+        assert singles["fntr-grp-tie:738:1062:8801:2"]["has_game_scores"] is False
+        assert singles["fntr-grp-tie:738:1062:8801:2"]["is_rating_eligible"] is False
+
+        # Every Russia assertion and warning test runs cleanly with 0 violations!
+        for test_sql in (
+            "tests/assert_int_russia_player_id_map_full_coverage.sql",
+            "tests/assert_stg_russia_players_no_mixed_gender.sql",
+            "tests/assert_russia_single_singles_final_per_event.sql",
+            "tests/assert_stg_russia_ties_player_team_alignment.sql",
+            "tests/assert_stg_russia_games_reconcile_rubbers.sql",
+            "tests/assert_stg_russia_fntr_group_coverage.sql",
+            "tests/assert_stg_russia_fntr_team_roster_unique_names.sql",
+            "tests/warn_stg_russia_games_non_standard_scores.sql",
+            "tests/warn_russia_dim_matches_live_count.sql",
+            "tests/warn_russia_mixed_round_formats.sql",
+            "tests/warn_stg_russia_players_bio_gender_mismatch.sql",
+            "tests/warn_stg_russia_players_missing_profile.sql",
+            "tests/warn_stg_russia_plnt_date_outside_tour_window.sql",
+            "tests/warn_stg_russia_plnt_unseen_status_id.sql",
+            "tests/warn_stg_russia_plnt_unseen_tour.sql",
+            "tests/assert_int_player_overrides_valid.sql",
+        ):
+            bad = conn.execute(_render_dbt_sql(test_sql)).fetchall()
+            assert bad == [], f"{test_sql} returned unexpected rows: {bad}"
+
+        # Reverse cross-league direction (ukraine 13 -> russia 14) must fail!
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('ukraine', 'UA-BRIDGE', null, 'russia', '22', 'bad direction')
             """
         )
         violations = conn.execute(

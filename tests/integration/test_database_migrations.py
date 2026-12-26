@@ -89,6 +89,7 @@ def test_migrations_create_the_raw_table(
             'ingest_mltt',
             'ingest_pl_superliga',
             'ingest_results_ittf',
+            'ingest_russia',
             'ingest_sweden',
             'ingest_tleague',
             'ingest_ttbl',
@@ -155,6 +156,9 @@ def test_migrations_create_the_raw_table(
         "044_ingest_results_ittf",
         "045_ingest_utt",
         "046_ingest_ukraine",
+        "047_ingest_russia",
+        "048_russia_game_pages_skip_team_wo",
+        "049_russia_meetings_requeue_truncated",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_china",
@@ -164,6 +168,7 @@ def test_migrations_create_the_raw_table(
         "ingest_mltt",
         "ingest_pl_superliga",
         "ingest_results_ittf",
+        "ingest_russia",
         "ingest_sweden",
         "ingest_tleague",
         "ingest_ttbl",
@@ -2271,6 +2276,339 @@ def test_migrations_create_the_ukraine_tables(
     }
     assert set(
         _columns(db_connection, "ingest_run_cooldowns", schema="ingest_ukraine")
+    ) == {
+        "endpoint",
+        "entity_key",
+        "failure_count",
+        "last_failed_at",
+        "retry_after",
+    }
+
+
+def test_migrations_create_the_russia_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 047 creates ``ingest_russia`` tables, FKs, indexes, and views."""
+    plnt_targets = _columns(db_connection, "plnt_targets", schema="ingest_russia")
+    plnt_results = _columns(db_connection, "plnt_results_raw", schema="ingest_russia")
+    championships = _columns(
+        db_connection, "fntr_championships_raw", schema="ingest_russia"
+    )
+    events = _columns(db_connection, "fntr_event_targets", schema="ingest_russia")
+    details = _columns(
+        db_connection, "fntr_championship_details_raw", schema="ingest_russia"
+    )
+    disciplines = _columns(
+        db_connection, "fntr_discipline_targets", schema="ingest_russia"
+    )
+    participants = _columns(
+        db_connection, "fntr_participants_raw", schema="ingest_russia"
+    )
+    schedules = _columns(db_connection, "fntr_schedules_raw", schema="ingest_russia")
+    game_pages = _columns(db_connection, "fntr_game_pages_raw", schema="ingest_russia")
+    meetings = _columns(
+        db_connection, "fntr_player_meetings_raw", schema="ingest_russia"
+    )
+    players = _columns(db_connection, "fntr_players_raw", schema="ingest_russia")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_russia")
+
+    assert set(plnt_targets) == {
+        "season_id",
+        "league_id",
+        "sex_id",
+        "season_name",
+        "season_start_year",
+        "season_end_year",
+        "league_name",
+        "sex_name",
+        "is_current_season",
+        "is_active",
+        "exclusion_reason",
+        "discovered_at",
+        "updated_at",
+        "raw_filter_meta",
+    }
+    assert set(plnt_results) == {
+        "season_id",
+        "league_id",
+        "sex_id",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(championships) == {
+        "snapshot_key",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(events) == {
+        "championship_id",
+        "title",
+        "short_title",
+        "event_family",
+        "arrival_date",
+        "start_date",
+        "finish_date",
+        "city",
+        "region",
+        "is_active",
+        "exclusion_reason",
+        "discovered_at",
+        "updated_at",
+        "raw_catalog_item",
+    }
+    assert set(details) == {
+        "championship_id",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(disciplines) == {
+        "championship_id",
+        "discipline_id",
+        "discipline_name",
+        "discipline_kind",
+        "has_group_stage",
+        "final_stages",
+        "is_active",
+        "exclusion_reason",
+        "discovered_at",
+        "updated_at",
+    }
+    assert set(participants) == {
+        "championship_id",
+        "discipline_id",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(schedules) == {
+        "championship_id",
+        "discipline_id",
+        "stage_type",
+        "stage_id",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(game_pages) == {
+        "game_id",
+        "championship_id",
+        "discipline_id",
+        "stage_id",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(meetings) == {
+        "player_id",
+        "year",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(players) == {
+        "player_id",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(runs) == {
+        "run_id",
+        "endpoint",
+        "entity_key",
+        "status",
+        "started_at",
+        "finished_at",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "error",
+    }
+
+    expected_tables = {
+        "ingest_runs": ["run_id"],
+        "plnt_targets": ["season_id", "league_id", "sex_id"],
+        "plnt_results_raw": ["season_id", "league_id", "sex_id"],
+        "fntr_championships_raw": ["snapshot_key"],
+        "fntr_event_targets": ["championship_id"],
+        "fntr_championship_details_raw": ["championship_id"],
+        "fntr_discipline_targets": ["championship_id", "discipline_id"],
+        "fntr_participants_raw": ["championship_id", "discipline_id"],
+        "fntr_schedules_raw": [
+            "championship_id",
+            "discipline_id",
+            "stage_type",
+            "stage_id",
+        ],
+        "fntr_game_pages_raw": ["game_id"],
+        "fntr_player_meetings_raw": ["player_id", "year"],
+        "fntr_players_raw": ["player_id"],
+    }
+    for tbl, pk in expected_tables.items():
+        assert _primary_key(db_connection, "ingest_russia", tbl) == pk
+
+    fk_rows = db_connection.execute(
+        """
+        SELECT table_name, constraint_name
+        FROM information_schema.table_constraints
+        WHERE table_schema = 'ingest_russia'
+          AND constraint_type = 'FOREIGN KEY'
+        ORDER BY table_name, constraint_name;
+        """
+    ).fetchall()
+    assert [(row["table_name"], row["constraint_name"]) for row in fk_rows] == [
+        ("fntr_championship_details_raw", "fntr_championship_details_raw_event_fk"),
+        ("fntr_discipline_targets", "fntr_discipline_targets_event_fk"),
+        ("fntr_game_pages_raw", "fntr_game_pages_raw_discipline_fk"),
+        ("fntr_participants_raw", "fntr_participants_raw_discipline_fk"),
+        ("fntr_schedules_raw", "fntr_schedules_raw_discipline_fk"),
+        ("plnt_results_raw", "plnt_results_raw_target_fk"),
+    ]
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_russia';
+        """
+    ).fetchall()
+    index_defs = {row["indexname"]: row["indexdef"] for row in indexes}
+    assert {
+        "ingest_runs_entity_idx",
+        "ingest_runs_failures_idx",
+        "plnt_targets_season_year_idx",
+        "fntr_event_targets_family_idx",
+        "fntr_discipline_targets_active_idx",
+        "fntr_schedules_raw_stage_type_idx",
+        "fntr_game_pages_raw_champ_disc_idx",
+        "fntr_player_meetings_raw_year_idx",
+    }.issubset(index_defs)
+    assert "WHERE (status = 'failed'::text)" in index_defs["ingest_runs_failures_idx"]
+    assert (
+        "WHERE is_active" in index_defs["fntr_discipline_targets_active_idx"]
+        or "WHERE (is_active)" in index_defs["fntr_discipline_targets_active_idx"]
+    )
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_russia'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "fntr_championship_details_pending",
+        "fntr_game_pages_pending",
+        "fntr_participants_pending",
+        "fntr_player_meetings_pending",
+        "fntr_players_pending",
+        "fntr_schedules_pending",
+        "ingest_run_cooldowns",
+        "plnt_results_pending",
+    ]
+    assert set(
+        _columns(db_connection, "plnt_results_pending", schema="ingest_russia")
+    ) == {
+        "season_id",
+        "league_id",
+        "sex_id",
+        "season_name",
+        "season_start_year",
+        "season_end_year",
+        "league_name",
+        "sex_name",
+        "is_current_season",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(
+            db_connection, "fntr_championship_details_pending", schema="ingest_russia"
+        )
+    ) == {
+        "championship_id",
+        "title",
+        "event_family",
+        "start_date",
+        "finish_date",
+        "effective_start_date",
+        "effective_end_date",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "fntr_participants_pending", schema="ingest_russia")
+    ) == {
+        "championship_id",
+        "discipline_id",
+        "discipline_name",
+        "discipline_kind",
+        "effective_end_date",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "fntr_schedules_pending", schema="ingest_russia")
+    ) == {
+        "championship_id",
+        "discipline_id",
+        "discipline_kind",
+        "stage_type",
+        "stage_id",
+        "effective_end_date",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "fntr_game_pages_pending", schema="ingest_russia")
+    ) == {
+        "game_id",
+        "championship_id",
+        "discipline_id",
+        "stage_id",
+        "discipline_kind",
+        "effective_end_date",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "fntr_player_meetings_pending", schema="ingest_russia")
+    ) == {
+        "player_id",
+        "year",
+        "max_effective_end_date",
+        "group_event_count",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "fntr_players_pending", schema="ingest_russia")
+    ) == {
+        "player_id",
+        "latest_activity_date",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "ingest_run_cooldowns", schema="ingest_russia")
     ) == {
         "endpoint",
         "entity_key",

@@ -183,6 +183,10 @@ st.markdown(
     "- **Ukrainian Competitions (Super League, National Championships & "
     "Ukrainian Cup, Men's & Women's):** "
     "[ua-tabletennis.com](https://www.ua-tabletennis.com)\n"
+    "- **Russian Competitions (PLNT Premier & Super League and FNTR Senior "
+    "National Events, Men's & Women's):** "
+    "[plnt.ttfr.ru](https://plnt.ttfr.ru) & "
+    "[ttfr.ru](https://ttfr.ru)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 

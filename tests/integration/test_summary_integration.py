@@ -33,6 +33,8 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "## Swedish Competitions Ingestion Coverage" in md
     assert "## ITTF Results Ingestion Coverage" in md
     assert "## Ultimate Table Tennis Ingestion Coverage" in md
+    assert "## Ukrainian Competitions Ingestion Coverage" in md
+    assert "## Russian Competitions Ingestion Coverage" in md
     assert "## Table Inventory" in md
     assert "`ingest_wtt.events_by_year_raw`" in md
     assert "`ingest_ttbl.matches_raw`" in md
@@ -47,6 +49,8 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "`ingest_sweden.ttstat_matches_raw`" in md
     assert "`ingest_results_ittf.day_matches_raw`" in md
     assert "`ingest_utt.matches_raw`" in md
+    assert "`ingest_ukraine.tournaments_raw`" in md
+    assert "`ingest_russia.plnt_results_raw`" in md
 
 
 def test_write_summary_and_cli_with_seeded_rows(
@@ -447,6 +451,32 @@ def test_write_summary_and_cli_with_seeded_rows(
         """,
         (now, now),
     )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_russia.plnt_targets (
+            season_id, league_id, sex_id, season_name,
+            season_start_year, season_end_year, league_name, sex_name,
+            is_current_season, is_active
+        )
+        VALUES (
+            34, 1, 1, '2025-2026', 2025, 2026,
+            'Премьер-лига', 'Мужской', false, true
+        );
+        """
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_russia.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at, http_status,
+            received_count
+        )
+        VALUES (
+            'russia_plnt_results', '34:1:1',
+            'succeeded', %s, %s, 200, 142
+        );
+        """,
+        (now, now),
+    )
 
     out_path = tmp_path / "data-summary.md"
     written = write_summary(out_path)
@@ -481,6 +511,9 @@ def test_write_summary_and_cli_with_seeded_rows(
     assert "## Ukrainian Competitions Ingestion Coverage (`ingest_ukraine`)" in text
     assert "## Ukrainian Competitions Ingestion Run History" in text
     assert "ukraine_tournament" in text
+    assert "## Russian Competitions Ingestion Coverage (`ingest_russia`)" in text
+    assert "## Russian Competitions Ingestion Run History" in text
+    assert "russia_plnt_results" in text
     assert "Season 7 to Season 7" in text
     assert "2025-02-20 to 2025-02-23" in text
     assert "1 not_found sentinels" in text
