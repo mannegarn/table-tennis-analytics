@@ -226,3 +226,20 @@ from {{ ref('stg_results_ittf__ties') }}
 where
     is_team_tie
     and tie_state = 'Finished'
+
+union all
+
+-- Official India Ultimate Table Tennis (UTT) team tie results computed in the
+-- rubber-side frame (15 total games in League; first to 8 games in Playoffs).
+select
+    'utt'::text as source_system,
+    source_event_id::text as source_event_id,
+    tie_id::text as parent_document_code,
+    null::text as team_1_code,
+    null::text as team_2_code,
+    case winner_side
+        when 'Home' then '1'
+        when 'Away' then '2'
+    end as winner_side
+from {{ ref('stg_utt__ties') }}
+where tie_state = 'Finished'

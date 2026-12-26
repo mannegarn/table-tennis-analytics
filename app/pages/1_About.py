@@ -178,6 +178,8 @@ st.markdown(
     "- **Swedish Competitions (Pingisligan Herrar & Damer & Bordtennis-SM):** "
     "[ttstat.se](https://www.ttstat.se) & "
     "[sbtf.se](https://sbtf.se)\n"
+    "- **Ultimate Table Tennis (UTT, India, Men's & Women's):** "
+    "[ultimatetabletennis.in](https://ultimatetabletennis.in)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 

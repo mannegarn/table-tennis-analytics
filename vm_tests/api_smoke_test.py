@@ -1,7 +1,7 @@
-"""Read-only API smoke test for all eleven PingPongStats upstream sources.
+"""Read-only API smoke test for all 13 PingPongStats upstream sources.
 
 Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
-``.env`` file. Makes 3 polite read-only requests per source (33 total):
+``.env`` file. Makes 3 polite read-only requests per source (39 total):
 
 * WTT: calendar (current year), match entries, and TTU Connect player details.
 * TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
@@ -23,6 +23,11 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
   ``tabletennis.media`` player profile page.
 * Sweden (Pingisligan & Bordtennis-SM): ``ttstat.se`` season schedule HTML,
   ``ttstat.se`` player profile HTML, and SBTF Stupa OTT ``get_events``.
+* ITTF Results (Continental & Regional Championships, Cups & Multi-Sport
+  Games): ``results.ittf.com`` year index, ``champ.json``, and day matches
+  JSON.
+* UTT (India Ultimate Table Tennis): ``ultimatetabletennis.in``
+  ``/api/seasons``, ``/api/fixtures``, and ``/api/utt/match-center``.
 
 Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
 and exits non-zero if any check fails.
@@ -84,6 +89,8 @@ from tt_stats.core.clients.uk_api import (
     parse_uk_premier_competition,
 )
 from tt_stats.core.clients.uk_routes import UK_API_BASE_URL
+from tt_stats.core.clients.utt_api import UttClient, parse_utt_season_title
+from tt_stats.core.clients.utt_routes import UTT_SEASONS_URL, validate_utt_slug
 from tt_stats.core.clients.wtt_api import WttClient
 from tt_stats.core.clients.wtt_routes import (
     WTT_CALENDAR_URL,
@@ -120,6 +127,7 @@ _CHINA_TTMEDIA_HOST = urlparse(TTMEDIA_BASE_URL).hostname or "tabletennis.media"
 _SWEDEN_TTSTAT_HOST = urlparse(TTSTAT_BASE_URL).hostname or "www.ttstat.se"
 _SWEDEN_SBTF_HOST = urlparse(SBTF_EVENTS_URL).hostname or "api-eu.stupaevents.com"
 _RESULTS_ITTF_HOST = urlparse(RESULTS_ITTF_BASE_URL).hostname or "results.ittf.com"
+_UTT_HOST = urlparse(UTT_SEASONS_URL).hostname or "ultimatetabletennis.in"
 
 # Verified fallback IDs used only if dynamic extraction from an earlier step
 # fails or yields no usable ID.
@@ -169,6 +177,9 @@ FALLBACK_SWEDEN_TTSTAT_PLAYER_ID = 24790  # Nomin Baasan (verified ttstat bio)
 FALLBACK_RESULTS_ITTF_YEAR = 2026
 FALLBACK_RESULTS_ITTF_CHAMP_CODE = "TTE3471"  # ITTF-ATTU Asian Cup Haikou 2026
 FALLBACK_RESULTS_ITTF_MATCH_DATE = "2026-02-08"  # Finals day
+
+FALLBACK_UTT_SEASON = 7  # UTT Season 7 (July 2026)
+FALLBACK_UTT_TIE_SLUG = "7-dempo-goa-challengers-vs-u-mumba-tt-58d932"  # S7 Final
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -1622,12 +1633,206 @@ def _validate_results_ittf_day_matches(resp: ApiResponse) -> str:
     )
 
 
+def _extract_utt_season(payload: Any, *, min_season: int) -> int | None:
+    """Pick the active (or latest) UTT season number >= ``min_season``."""
+    if not isinstance(payload, dict):
+        return None
+    items = payload.get("data")
+    if not isinstance(items, list):
+        return None
+    active: list[int] = []
+    in_scope: list[int] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        season_num = parse_utt_season_title(item.get("title"))
+        if season_num is None or season_num < min_season:
+            continue
+        in_scope.append(season_num)
+        if item.get("activeSeason") is True:
+            active.append(season_num)
+    if active:
+        return max(active)
+    if in_scope:
+        return max(in_scope)
+    return None
+
+
+def _parse_utt_nonneg_score(value: Any) -> int:
+    """Parse a non-negative integer tie score from JSON int or ASCII string."""
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, int):
+        return value if value >= 0 else 0
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if cleaned and cleaned.isascii() and cleaned.isdigit():
+            return int(cleaned)
+    return 0
+
+
+def _extract_utt_tie_slug(payload: Any) -> str | None:
+    """Pick a played/completed fixture slug from a UTT ``/api/fixtures`` response.
+
+    Prefers the first valid slug with ``showMatchCenter=True`` that is scored or
+    marked ``Completed`` (so a live future season does not pick an unplayed
+    upcoming tie), falling back to the first ``showMatchCenter=True`` tie and
+    finally any valid slug.
+    """
+    if not isinstance(payload, dict):
+        return None
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return None
+    fixtures = data.get("fixturesAndResults")
+    if not isinstance(fixtures, list):
+        return None
+    first_valid: str | None = None
+    first_shown: str | None = None
+    for item in fixtures:
+        if not isinstance(item, dict):
+            continue
+        raw_slug = item.get("slug")
+        if not isinstance(raw_slug, str):
+            continue
+        cleaned = raw_slug.strip()
+        try:
+            slug = validate_utt_slug(cleaned)
+        except ValueError:
+            continue
+        if first_valid is None:
+            first_valid = slug
+        if item.get("showMatchCenter") is True:
+            if first_shown is None:
+                first_shown = slug
+            status = item.get("eventStatus")
+            is_completed = (
+                isinstance(status, str) and status.strip().lower() == "completed"
+            )
+            has_score = (
+                _parse_utt_nonneg_score(item.get("team1Score"))
+                + _parse_utt_nonneg_score(item.get("team2Score"))
+            ) > 0
+            if is_completed or has_score:
+                return slug
+    return first_shown or first_valid
+
+
+async def run_utt_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only checks against UTT (``ultimatetabletennis.in``)."""
+    results: list[CheckResult] = []
+    min_season = settings.utt_start_season
+    async with UttClient(settings=settings, transport=transport) as client:
+        r1, resp1 = await _run_check(
+            source="UTT",
+            check="seasons",
+            host=_UTT_HOST,
+            call=client.fetch_seasons,
+            validate=lambda resp: _validate_utt_seasons(resp, min_season=min_season),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        season_number = (
+            _extract_utt_season(resp1.data, min_season=min_season)
+            if resp1 is not None
+            else None
+        ) or FALLBACK_UTT_SEASON
+
+        r2, resp2 = await _run_check(
+            source="UTT",
+            check="fixtures",
+            host=_UTT_HOST,
+            call=lambda: client.fetch_fixtures(season_number),
+            validate=lambda resp: _validate_utt_fixtures(resp, season_number),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        tie_slug = (
+            _extract_utt_tie_slug(resp2.data) if resp2 is not None else None
+        ) or FALLBACK_UTT_TIE_SLUG
+
+        r3, _ = await _run_check(
+            source="UTT",
+            check="match_center",
+            host=_UTT_HOST,
+            call=lambda: client.fetch_match_center(tie_slug),
+            validate=lambda resp: _validate_utt_match_center(resp, tie_slug),
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_utt_seasons(resp: ApiResponse, *, min_season: int) -> str:
+    payload = resp.data
+    if not isinstance(payload, dict):
+        raise ValueError("UTT seasons response is not a JSON object")
+    items = payload.get("data")
+    if not isinstance(items, list) or not items:
+        raise ValueError("empty UTT seasons list")
+    in_scope = sorted(
+        {
+            season_num
+            for item in items
+            if isinstance(item, dict)
+            and (season_num := parse_utt_season_title(item.get("title"))) is not None
+            and season_num >= min_season
+        }
+    )
+    if not in_scope:
+        raise ValueError(f"no in-scope UTT seasons (>={min_season}) found")
+    return f"seasons={len(items)}, in_scope={len(in_scope)}, latest=S{in_scope[-1]}"
+
+
+def _validate_utt_fixtures(resp: ApiResponse, season_number: int) -> str:
+    payload = resp.data
+    if not isinstance(payload, dict):
+        raise ValueError("UTT fixtures response is not a JSON object")
+    data = payload.get("data")
+    fixtures = data.get("fixturesAndResults") if isinstance(data, dict) else None
+    if not isinstance(fixtures, list) or not fixtures:
+        raise ValueError(f"empty UTT fixtures list for season {season_number}")
+    slug_count = sum(
+        1
+        for item in fixtures
+        if isinstance(item, dict)
+        and isinstance(item.get("slug"), str)
+        and item["slug"].strip()
+    )
+    if slug_count == 0:
+        raise ValueError(f"no fixture slugs found for UTT season {season_number}")
+    return f"season=S{season_number}, fixtures={len(fixtures)}, with_slug={slug_count}"
+
+
+def _validate_utt_match_center(resp: ApiResponse, slug: str) -> str:
+    payload = resp.data
+    if not isinstance(payload, dict):
+        raise ValueError(f"UTT match-center response for {slug} is not a JSON object")
+    data = payload.get("data")
+    matches = data.get("matches") if isinstance(data, dict) else None
+    if not isinstance(matches, list) or not matches:
+        raise ValueError(f"no rubbers found in UTT match-center for {slug}")
+    game_count = sum(
+        len(m["games"])
+        for m in matches
+        if isinstance(m, dict) and isinstance(m.get("games"), list)
+    )
+    return f"slug={slug}, rubbers={len(matches)}, games={game_count}"
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 36 read-only smoke checks sequentially across all 12 sources."""
+    """Run all 39 read-only smoke checks sequentially across all 13 sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
@@ -1642,6 +1847,7 @@ async def run_all_checks(
     results.extend(await run_china_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_sweden_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_results_ittf_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_utt_checks(resolved, pause_seconds=pause_seconds))
     return results
 
 
@@ -1736,7 +1942,7 @@ def save_outputs(
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run read-only API smoke tests across all 9 PingPongStats sources."
+        description="Run read-only API smoke tests across all 13 PingPongStats sources."
     )
     parser.add_argument(
         "--output-dir",

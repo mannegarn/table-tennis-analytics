@@ -94,6 +94,7 @@ def test_migrations_create_the_raw_table(
             'ingest_ttbl',
             'ingest_ttbl_damen',
             'ingest_uk',
+            'ingest_utt',
             'ingest_wtt'
         )
         ORDER BY schema_name;
@@ -151,6 +152,7 @@ def test_migrations_create_the_raw_table(
         "042_ingest_sweden",
         "043_ingest_china_jp_sources",
         "044_ingest_results_ittf",
+        "045_ingest_utt",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_china",
@@ -165,6 +167,7 @@ def test_migrations_create_the_raw_table(
         "ingest_ttbl",
         "ingest_ttbl_damen",
         "ingest_uk",
+        "ingest_utt",
         "ingest_wtt",
     ]
     for glicko_table in (
@@ -1998,3 +2001,145 @@ def test_migrations_create_the_results_ittf_tables(
     assert "previous_received_count" in _columns(
         db_connection, "day_matches_pending", schema="ingest_results_ittf"
     )
+
+
+def test_migrations_create_the_utt_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 045 creates ``ingest_utt`` tables, FKs, indexes, and views."""
+    seasons = _columns(db_connection, "season_targets", schema="ingest_utt")
+    fixtures = _columns(db_connection, "fixtures_raw", schema="ingest_utt")
+    matches = _columns(db_connection, "matches_raw", schema="ingest_utt")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_utt")
+
+    assert set(seasons) == {
+        "season_number",
+        "season_document_id",
+        "season_api_id",
+        "published_at",
+        "is_active_upstream",
+        "is_current_season",
+        "raw_season",
+        "discovered_at",
+        "updated_at",
+    }
+    assert set(fixtures) == {
+        "season_number",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(matches) == {
+        "tie_slug",
+        "season_number",
+        "schedule_team1_score",
+        "schedule_team2_score",
+        "schedule_event_status",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(runs) == {
+        "run_id",
+        "endpoint",
+        "entity_key",
+        "status",
+        "started_at",
+        "finished_at",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "error",
+    }
+
+    assert seasons["season_number"]["data_type"] == "smallint"
+    assert seasons["raw_season"]["data_type"] == "jsonb"
+    assert fixtures["payload"]["data_type"] == "jsonb"
+    assert matches["payload"]["data_type"] == "jsonb"
+    assert matches["schedule_team1_score"]["data_type"] == "smallint"
+    assert matches["schedule_team2_score"]["data_type"] == "smallint"
+
+    expected_tables = {
+        "ingest_runs": ["run_id"],
+        "season_targets": ["season_number"],
+        "fixtures_raw": ["season_number"],
+        "matches_raw": ["tie_slug"],
+    }
+    for tbl, pk in expected_tables.items():
+        assert _primary_key(db_connection, "ingest_utt", tbl) == pk
+
+    fk_rows = db_connection.execute(
+        """
+        SELECT table_name, constraint_name
+        FROM information_schema.table_constraints
+        WHERE table_schema = 'ingest_utt'
+          AND constraint_type = 'FOREIGN KEY'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [(row["table_name"], row["constraint_name"]) for row in fk_rows] == [
+        ("fixtures_raw", "fixtures_raw_season_fk"),
+        ("matches_raw", "matches_raw_season_fk"),
+    ]
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_utt';
+        """
+    ).fetchall()
+    index_defs = {row["indexname"]: row["indexdef"] for row in indexes}
+    assert {
+        "ingest_runs_entity_idx",
+        "ingest_runs_failures_idx",
+        "matches_raw_season_idx",
+    }.issubset(index_defs)
+    assert "WHERE (status = 'failed'::text)" in index_defs["ingest_runs_failures_idx"]
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_utt'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "fixtures_pending",
+        "ingest_run_cooldowns",
+        "matches_pending",
+    ]
+    assert set(_columns(db_connection, "fixtures_pending", schema="ingest_utt")) == {
+        "season_number",
+        "season_document_id",
+        "is_active_upstream",
+        "is_current_season",
+        "max_tie_date",
+        "has_uncompleted_tie",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(_columns(db_connection, "matches_pending", schema="ingest_utt")) == {
+        "tie_slug",
+        "season_number",
+        "tie_date",
+        "schedule_team1_score",
+        "schedule_team2_score",
+        "schedule_event_status",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "ingest_run_cooldowns", schema="ingest_utt")
+    ) == {
+        "endpoint",
+        "entity_key",
+        "failure_count",
+        "last_failed_at",
+        "retry_after",
+    }

@@ -32,6 +32,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "## Chinese Domestic Ingestion Coverage" in md
     assert "## Swedish Competitions Ingestion Coverage" in md
     assert "## ITTF Results Ingestion Coverage" in md
+    assert "## Ultimate Table Tennis Ingestion Coverage" in md
     assert "## Table Inventory" in md
     assert "`ingest_wtt.events_by_year_raw`" in md
     assert "`ingest_ttbl.matches_raw`" in md
@@ -45,6 +46,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "`ingest_china.events_raw`" in md
     assert "`ingest_sweden.ttstat_matches_raw`" in md
     assert "`ingest_results_ittf.day_matches_raw`" in md
+    assert "`ingest_utt.matches_raw`" in md
 
 
 def test_write_summary_and_cli_with_seeded_rows(
@@ -397,6 +399,33 @@ def test_write_summary_and_cli_with_seeded_rows(
         """,
         (now, now),
     )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_utt.season_targets (
+            season_number, season_document_id, season_api_id, published_at,
+            is_active_upstream, is_current_season, raw_season
+        )
+        VALUES (
+            7, 'uttseason7docid000000007', 7, %s,
+            true, true,
+            '{"id": 7, "title": "7", "activeSeason": true}'::jsonb
+        );
+        """,
+        (now,),
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_utt.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at, http_status,
+            received_count
+        )
+        VALUES (
+            'utt_match_center', '7-dempo-goa-challengers-vs-u-mumba-tt-58d932',
+            'succeeded', %s, %s, 200, 5
+        );
+        """,
+        (now, now),
+    )
 
     out_path = tmp_path / "data-summary.md"
     written = write_summary(out_path)
@@ -426,6 +455,9 @@ def test_write_summary_and_cli_with_seeded_rows(
     assert "sweden_ttstat_match" in text
     assert "## ITTF Results Ingestion Run History" in text
     assert "results_ittf_day_matches" in text
+    assert "## Ultimate Table Tennis Ingestion Run History" in text
+    assert "utt_match_center" in text
+    assert "Season 7 to Season 7" in text
     assert "2025-02-20 to 2025-02-23" in text
     assert "1 not_found sentinels" in text
     assert "2025-2026 to 2025-2026" in text

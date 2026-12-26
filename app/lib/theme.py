@@ -982,7 +982,7 @@ def render_sidebar_footer(snapshot_timestamp: str | None) -> None:
             "publicly available WTT, ITTF, TTBL, DTTB, T.League, ETTU, PZTS, "
             "MLTT, JTTA, Table Tennis England (British Clubs League), "
             "Chinese domestic (CTTSL, National Games, All-China Championships), "
-            "and Swedish (Pingisligan, Bordtennis-SM) "
-            "match records. Not affiliated with or endorsed by any of these "
-            "organizations."
+            "Swedish (Pingisligan, Bordtennis-SM), and Indian (Ultimate Table "
+            "Tennis) match records. Not affiliated with or endorsed by any of "
+            "these organizations."
         )

@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: utt
+    schema: ingest_utt
+    description: >
+      Raw India Ultimate Table Tennis (ultimatetabletennis.in REST JSON API)
+      season targets, per-season fixture lists, and per-tie match-center
+      payloads (Seasons 6 onward).
+    tables:
+      - name: season_targets
+        description: Discovered UTT seasons from GET /api/seasons.
+      - name: fixtures_raw
+        description: One canonical JSONB fixture-list payload per season_number.
+      - name: matches_raw
+        description: One canonical JSONB match-center payload per tie_slug.

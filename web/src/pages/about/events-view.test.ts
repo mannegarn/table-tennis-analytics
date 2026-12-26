@@ -213,6 +213,33 @@ const swedish = [
   }),
 ];
 
+const utt = [
+  event({
+    name: "UTT Season 6",
+    league: "utt",
+    competition: "UTT",
+    start: "2025-05-31",
+    end: "2025-06-15",
+    city: "Ahmedabad",
+    country: "India",
+    iso: "in",
+    men: 46,
+    women: 45,
+  }),
+  event({
+    name: "UTT Season 7",
+    league: "utt",
+    competition: "UTT",
+    start: "2026-07-09",
+    end: "2026-07-26",
+    city: "Goa",
+    country: "India",
+    iso: "in",
+    men: 46,
+    women: 44,
+  }),
+];
+
 describe("seasonOf", () => {
   it("puts January in the season that began the summer before", () => {
     expect(seasonOf("2022-01-08")).toBe("2021/22");
@@ -402,6 +429,32 @@ describe("leagueCoverage", () => {
     const search = { query: "pingisligan", type: null, league: null, competition: null, firstToLast: false };
     expect(filterList(listed, search)).toHaveLength(2);
     expect(filterList(listed, { ...search, query: "swedish" })).toHaveLength(3);
+  });
+
+  it("lists Ultimate Table Tennis by calendar year without skipping 2025/26", () => {
+    const [row, ...rest] = leagueCoverage(utt);
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({
+      covers: "2025 to 2026",
+      laterStart: null,
+      seasons: 0,
+      events: 2,
+      men: 92,
+      women: 89,
+      total: 181,
+    });
+    expect(row?.league).toMatchObject({ name: "Ultimate Table Tennis", flag: "in" });
+    expect(row && countText(row)).toBe("2 events");
+    expect(row?.competitions.map((c) => [c.name, countText(c)])).toEqual([["UTT", "2 events"]]);
+    const listed = listEvents(utt);
+    expect(listed.map((l) => [l.type, l.name, l.flag, l.place])).toEqual([
+      ["event", "UTT Season 7", "in", "Goa, India"],
+      ["event", "UTT Season 6", "in", "Ahmedabad, India"],
+    ]);
+    const search = { query: "ultimate table tennis", type: null, league: null, competition: null, firstToLast: false };
+    expect(filterList(listed, search)).toHaveLength(2);
+    expect(filterList(listed, { ...search, query: "ahmedabad" }).map((l) => l.name)).toEqual(["UTT Season 6"]);
+    expect(filterList(listed, { ...search, query: "goa" }).map((l) => l.name)).toEqual(["UTT Season 7"]);
   });
 
   it("loses no match, sorts by size, and still shows a league with no entry in leagues.ts", () => {

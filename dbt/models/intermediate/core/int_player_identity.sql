@@ -20,6 +20,7 @@
 --   9. china
 --   10. sweden
 --   11. results_ittf
+--   12. utt
 --
 -- Resolution order per player:
 --   A. Explicit/direct links from staging_corrections.player_identity_overrides & upstream IDs:
@@ -240,6 +241,23 @@ league_players_raw as (
         p.country_code as source_country_code_ioc,
         p.ittf_id as direct_wtt_id
     from {{ ref('int_results_ittf_players') }} as p
+
+    union all
+
+    select
+        'utt'::text as source_system,
+        p.canonical_utt_player_id as canonical_source_player_id,
+        p.utt_player_sk as source_player_sk,
+        p.full_name as source_full_name,
+        p.full_name as source_match_name,
+        null::text as source_name_ja,
+        p.gender,
+        null::date as source_dob,
+        null::smallint as source_birth_year,
+        null::text as source_nationality_raw,
+        null::text as source_country_code_ioc,
+        null::text as direct_wtt_id
+    from {{ ref('int_utt_players') }} as p
 ),
 
 league_players as materialized (
