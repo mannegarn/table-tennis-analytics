@@ -405,3 +405,26 @@ export const bestSchema = z.strictObject({
   /** Biggest gap between the win rates against left-handers and right-handers first. */
   left_hander_gaps: z.strictObject({ men: z.array(bestRowSchema), women: z.array(bestRowSchema) }),
 });
+
+// ---------- finals.json ----------
+
+/** One singles final. */
+export const finalSchema = z.strictObject({
+  gender: genderSchema,
+  event: z.string(),
+  date: isoDate,
+  /** player_sk of the two. */
+  winner: playerSk,
+  loser: playerSk,
+  /** The winner's sets first. */
+  score: z.string().nullable(),
+});
+
+export const finalsSchema = z.strictObject({
+  /** Day of the first rated match. */
+  from: isoDate,
+  /** Everyone in a final, by player_sk. */
+  players: z.record(playerSk, recentPlayerSchema),
+  /** Newest first. */
+  finals: z.array(finalSchema),
+});

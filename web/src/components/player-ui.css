@@ -101,3 +101,42 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* "Germany · GER · Age 26" (whereLine). */
+.where {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+}
+
+.where-part::before {
+  content: "·";
+  margin-inline: 6px;
+}
+
+.country-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* A thin line says it can be tapped. The space around it is for a finger, and
+   does not move the lines above and below. */
+a.country-link {
+  margin: -8px;
+  padding: 8px;
+}
+
+a.country-link > span {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+a.country-link:hover > span {
+  text-decoration-color: currentColor;
+}

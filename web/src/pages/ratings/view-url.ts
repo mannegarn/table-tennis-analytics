@@ -39,13 +39,17 @@ export function viewToQuery(view: ViewState): string {
   return q.toString().replaceAll("%2C", ",");
 }
 
-/** Read a view from the address bar. Anything unknown or broken is ignored. */
-export function viewFromQuery(search: string): ViewState {
+/**
+ * Read a view from the address bar. Anything unknown or broken is ignored. oneList: there
+ * is no room for both lists. Then "first" says which one to start with (countryUrl in links.ts).
+ */
+export function viewFromQuery(search: string, oneList = false): ViewState {
   const q = new URLSearchParams(search);
   const view: ViewState = { ...DEFAULT_VIEW, filters: noFilters() };
 
   const show = SHOWS.find((s) => s === q.get("show"));
   if (show) view.show = show;
+  else if (oneList && q.get("first") === "women") view.show = "women";
   const top = q.get("top");
   const limit = LIMITS.find((l) => String(l) === top);
   if (limit !== undefined) view.limit = limit;

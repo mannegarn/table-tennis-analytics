@@ -96,11 +96,11 @@ export function playerRow(
       el("div", { className: "meta" }, [
         el("span", { className: "org", text: player.org ?? player.country, attrs: { title: player.country } }),
         player.age === null ? null : el("span", { className: "age", text: `Age ${player.age}` }),
-        el("span", {
-          className: "peak",
-          text: `Peak ${formatWhole(player.peak_rating)}${player.peak_date ? ` (${formatDate(player.peak_date)})` : ""}`,
-          attrs: { title: "Highest rating the player has reached" },
-        }),
+        el("span", { className: "peak", attrs: { title: "Highest rating the player has reached" } }, [
+          document.createTextNode(`Peak ${formatWhole(player.peak_rating)} `),
+          // Its own piece, so on a narrow screen the date wraps as a whole.
+          player.peak_date ? el("span", { className: "peak-date", text: `(${formatDate(player.peak_date)})` }) : null,
+        ]),
       ]),
       el(
         "div",

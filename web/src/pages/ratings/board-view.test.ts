@@ -68,8 +68,8 @@ const names = (shown: { player: Player }[]): string[] => shown.map((s) => s.play
 
 describe("boardView", () => {
   it("keeps rating order by default and drops inactive players", () => {
-    const { poolSize, shown } = boardView(board, view());
-    expect(poolSize).toBe(4);
+    const { pool, shown } = boardView(board, view());
+    expect(pool.length).toBe(4);
     expect(names(shown)).toEqual(["A", "B", "C", "D"]);
     expect(shown.map((s) => s.ratingRank)).toEqual([1, 2, 3, 4]);
   });
@@ -98,8 +98,8 @@ describe("boardView", () => {
   });
 
   it("sorts first, then cuts to Top N", () => {
-    const { poolSize, shown } = boardView(board, view({ limit: 10, sort: "win_pct", dir: "desc" }));
-    expect(poolSize).toBe(4);
+    const { pool, shown } = boardView(board, view({ limit: 10, sort: "win_pct", dir: "desc" }));
+    expect(pool.length).toBe(4);
     expect(names(shown)).toEqual(["B", "A", "C", "D"]);
     const top2 = boardView(board, view({ limit: 10, sort: "trend", dir: "desc" })).shown.slice(0, 2);
     expect(names(top2)).toEqual(["B", "C"]);
@@ -120,15 +120,15 @@ describe("filters", () => {
   });
 
   it("includes low-match players and updates ranks when minMatches is lowered to 1", () => {
-    const { poolSize, shown } = boardView(board, view({ filters: filters({ minMatches: 1 }) }));
-    expect(poolSize).toBe(5);
+    const { pool, shown } = boardView(board, view({ filters: filters({ minMatches: 1 }) }));
+    expect(pool.length).toBe(5);
     expect(names(shown)).toEqual(["A", "New", "B", "C", "D"]);
     expect(shown.map((s) => s.ratingRank)).toEqual([1, 2, 3, 4, 5]);
   });
 
   it("keeps the real rating rank and cuts to Top N after filtering", () => {
-    const { poolSize, shown } = boardView(board, view({ limit: 10, filters: filters({ hands: ["Left"] }) }));
-    expect(poolSize).toBe(2);
+    const { pool, shown } = boardView(board, view({ limit: 10, filters: filters({ hands: ["Left"] }) }));
+    expect(pool.length).toBe(2);
     expect(names(shown)).toEqual(["A", "C"]);
     expect(shown.map((s) => s.ratingRank)).toEqual([1, 3]);
   });

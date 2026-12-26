@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <!-- shared head -->
+    <title>PingPongStats · Finals</title>
+    <meta name="description" content="Table tennis singles finals since 2021: who won the most, the newest finals, and every final of a player." />
+    <!-- Open the connections to the photo and flag servers early, while the page loads. -->
+    <link rel="preconnect" href="https://wttsimfiles.blob.core.windows.net" crossorigin />
+    <link rel="preconnect" href="https://flagcdn.com" crossorigin />
+    <!-- Fetch the data at the same time as the code, not after it. -->
+    <link rel="preload" href="/data/finals.json" as="fetch" crossorigin />
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/pages/finals/main.ts"></script>
+  </body>
+</html>

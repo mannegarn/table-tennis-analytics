@@ -7,7 +7,7 @@ import { keepPlace } from "@/lib/place";
 import { currentTheme, followTheme, onThemeChange, setTheme, type Theme } from "@/lib/theme";
 import { fadeWhileMore } from "./scroll-row";
 
-export type PageId = "ratings" | "h2h" | "players" | "best" | "about" | "recent" | "records" | "guess";
+export type PageId = "ratings" | "h2h" | "players" | "best" | "about" | "recent" | "records" | "guess" | "finals";
 
 interface PageLink {
   id: PageId;
@@ -28,6 +28,9 @@ const PAGES: PageLink[] = [
   { id: "guess", label: "Game", href: `${import.meta.env.BASE_URL}guess` },
 ];
 const ABOUT: PageLink = { id: "about", label: "About", href: `${import.meta.env.BASE_URL}about` };
+
+/** Pages without a link of their own in the top bar, and the one they belong to. */
+const PART_OF: Partial<Record<PageId, PageId>> = { finals: "records" };
 
 const GITHUB_URL = "https://github.com/mannegarn/table-tennis-analytics";
 const STREAMLIT_URL = "https://pingpongstats.streamlit.app/";
@@ -101,7 +104,7 @@ function preparePages(): void {
   const where = {
     and: [
       { href_matches: `${import.meta.env.BASE_URL}*` },
-      { not: { selector_matches: "[target=_blank], [aria-haspopup], [aria-current], .skip-link" } },
+      { not: { selector_matches: "[target=_blank], [aria-haspopup], [aria-current=page], .skip-link" } },
     ],
   };
   const rules = { prerender: [{ where, eagerness: "moderate" }] };
@@ -133,6 +136,7 @@ export function mountShell(active: PageId): HTMLElement {
   const link = (page: PageLink): HTMLElement => {
     const attrs: Record<string, string> = { href: page.href };
     if (page.id === active) attrs["aria-current"] = "page";
+    if (page.id === PART_OF[active]) attrs["aria-current"] = "true";
     if (!page.short) return el("a", { text: page.label, attrs });
     return el("a", { attrs: { ...attrs, "aria-label": page.label } }, [
       el("span", { className: "nav-long", text: page.label }),

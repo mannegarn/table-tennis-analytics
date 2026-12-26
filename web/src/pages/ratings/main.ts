@@ -14,9 +14,10 @@ import { savedPlace } from "@/lib/place";
 import { INACTIVE_DAYS } from "@/stats/players";
 import { createBoard, drawBoard } from "./board";
 import { dropUnknown, type ViewState } from "./board-view";
-import { detailsControl, filterButton, inactiveControl, limitControl, sortControl } from "./controls";
-import { createFilterSheet, filterOptions } from "./filter-sheet";
-import { listToggle } from "./list-toggle";
+import { countryChip, detailsControl, filterButton, inactiveControl, limitControl, sortControl } from "./controls";
+import { createCountrySummary } from "./country-summary";
+import { createFilterSheet, filterOptions, type OrgChoice } from "./filter-sheet";
+import { hasRoomForBoth, listToggle } from "./list-toggle";
 import { createPlayerPopup } from "./player-popup";
 import type { RowContext } from "./player-row";
 import { viewSaver } from "./save-view";
@@ -30,6 +31,12 @@ function backToBoardsTop(boards: HTMLElement, behavior: ScrollBehavior): void {
   const barHeight = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar-h")) || 0;
   const boardsTop = boards.getBoundingClientRect().top + window.scrollY - barHeight - 12;
   if (window.scrollY > boardsTop) window.scrollTo({ top: boardsTop, behavior });
+}
+
+/** The name of the country when exactly one is chosen. A country link opens the page that way. */
+function onlyCountry({ filters }: ViewState, orgs: OrgChoice[]): string | null {
+  if (filters.orgs.length !== 1) return null;
+  return orgs.find((org) => org.value === filters.orgs[0])?.label ?? null;
 }
 
 /** What is on the lists. "Active" is explained here, so the switch can say just "Show inactive". */
@@ -46,13 +53,15 @@ function snapshotText(data: LeaderboardData, { filters, hideInactive }: ViewStat
 
 function show(app: HTMLElement, data: LeaderboardData, bar: HTMLElement): void {
   // The view starts from the address bar, so shared links open as they were.
-  const view = viewFromQuery(location.search);
+  const view = viewFromQuery(location.search, !hasRoomForBoth());
   const saveView = viewSaver(view);
   const men = createBoard("men", data.men);
   const women = createBoard("women", data.women);
   const boardsBox = el("div", { className: "boards" }, [men.section, women.section]);
   const deckBox = el("div", { className: "deck" }, [boardsBox]);
+  const title = el("h1");
   const lead = el("p", { className: "lead" });
+  const summary = createCountrySummary();
 
   // Dragging a slider fires many changes: draw the boards once per frame.
   let redrawQueued = false;
@@ -70,6 +79,12 @@ function show(app: HTMLElement, data: LeaderboardData, bar: HTMLElement): void {
   dropUnknown(view.filters, options);
   const sheet = createFilterSheet(options, view.filters, filtersChanged);
   const filters = filterButton(view, (button) => sheet.toggle(button));
+  const country = countryChip(view, options.orgs, () => {
+    view.filters.orgs = [];
+    sheet.sync(); // It can be open beside the page.
+    filtersChanged();
+    filters.button.focus({ preventScroll: true }); // The chip is gone, so the focus needs a place.
+  });
 
   const popup = createPlayerPopup(data);
   const context: RowContext = {
@@ -89,14 +104,18 @@ function show(app: HTMLElement, data: LeaderboardData, bar: HTMLElement): void {
     // Rows show the number they are sorted by in bold, and keep it even with
     // Details off (ratings.css).
     boardsBox.dataset.sort = view.sort;
+    const only = onlyCountry(view, options.orgs);
+    title.textContent = only ? `Players from ${only}` : "Table tennis player ratings";
     lead.textContent = snapshotText(data, view);
-    const menCount = drawBoard(men, view, context, rowsBefore[0]);
-    const womenCount = drawBoard(women, view, context, rowsBefore[1]);
+    const menShown = drawBoard(men, view, context, rowsBefore[0]);
+    const womenShown = drawBoard(women, view, context, rowsBefore[1]);
     rowsBefore = [];
+    summary.update(only, { men: menShown, women: womenShown });
     filters.update();
+    country.update();
     const people = (n: number, one: string, many: string): string => (n === 0 ? `no ${many}` : countOf(n, one, many));
     sheet.setSummary(
-      capitalise(`${people(menCount, "man", "men")} and ${people(womenCount, "woman", "women")} match.`),
+      capitalise(`${people(menShown.length, "man", "men")} and ${people(womenShown.length, "woman", "women")} match.`),
     );
     saveView.now();
   }
@@ -108,17 +127,18 @@ function show(app: HTMLElement, data: LeaderboardData, bar: HTMLElement): void {
   app.replaceChildren(
     // The table-hero wrapper draws the header as a table (tt-theme.css part 3).
     el("section", { className: "table-hero" }, [
-      el("h1", { text: "Table tennis player ratings" }),
+      title,
       lead,
       el("div", { className: "controls" }, [
         limitControl(view, redraw),
         sortControl(view, redraw),
         el("div", { className: "control-foot" }, [
           el("div", { className: "switches" }, [detailsControl(boardsBox), inactiveControl(view, redraw)]),
-          filters.button,
+          el("div", { className: "filter-tools" }, [filters.button, country.element]),
         ]),
       ]),
     ]),
+    summary.element,
     deckBox,
   );
   redraw();

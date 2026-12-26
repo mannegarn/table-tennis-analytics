@@ -11,8 +11,8 @@
 import { CHART_KEY, lazyChart } from "@/components/lazy-chart";
 import { morphDialog } from "@/components/morph";
 import { showErrorIn } from "@/components/notice";
-import { playerStats, traitsText, whereText } from "@/components/player-facts";
-import { avatar, detailsLink, flag, keepPlaceholdersInTheme, styleBadge } from "@/components/player-ui";
+import { playerStats, traitsText } from "@/components/player-facts";
+import { avatar, detailsLink, keepPlaceholdersInTheme, styleBadge, whereLine } from "@/components/player-ui";
 import { loadHistory, peekHistory } from "@/data/load";
 import type { HistoryPoint, LeaderboardData, PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
@@ -55,14 +55,14 @@ function stats({ player, ratingRank, rankPool }: PopupPlayer, data: LeaderboardD
   );
 }
 
-/** One line per match, newest first. */
-function recentMatches(points: HistoryPoint[]): HTMLElement[] {
+/** One line per match, newest first. Each one opens all matches between the two. */
+function recentMatches(playerSk: string, points: HistoryPoint[]): HTMLElement[] {
   return points
     .slice(-RECENT_MATCHES)
     .reverse()
     .map((p) => {
       const opponent = p.opponent_org ? `${p.opponent} (${p.opponent_org})` : p.opponent;
-      return el("li", { className: "pop-match" }, [
+      const line = el("a", { className: "pop-match", attrs: { href: h2hUrl(playerSk, p.opponent_sk) } }, [
         el("span", { className: `pop-result result-${p.result}`, text: p.result }),
         el("div", { className: "pop-match-main" }, [
           el("span", { className: "pop-match-who", text: `${formatScore(p.score)} vs ${opponent}`.trim() }),
@@ -70,17 +70,20 @@ function recentMatches(points: HistoryPoint[]): HTMLElement[] {
         ]),
         el("span", { className: `pop-delta num ${p.delta >= 0 ? "up" : "down"}`, text: formatSigned(p.delta) }),
       ]);
+      return el("li", {}, [line]);
     });
 }
 
 /** Empty lines that hold the room for matches still on their way, so the window does not grow. */
 function matchPlaceholders(count: number): HTMLElement[] {
   return Array.from({ length: Math.min(count, RECENT_MATCHES) }, () =>
-    el("li", { className: "pop-match", attrs: { "aria-hidden": "true" } }, [
-      el("span"),
-      el("div", { className: "pop-match-main" }, [
-        el("span", { className: "pop-match-who", text: "\u00a0" }),
-        el("span", { className: "pop-match-event", text: "\u00a0" }),
+    el("li", { attrs: { "aria-hidden": "true" } }, [
+      el("div", { className: "pop-match" }, [
+        el("span"),
+        el("div", { className: "pop-match-main" }, [
+          el("span", { className: "pop-match-who", text: "\u00a0" }),
+          el("span", { className: "pop-match-event", text: "\u00a0" }),
+        ]),
       ]),
     ]),
   );
@@ -119,8 +122,8 @@ export function createPlayerPopup(data: LeaderboardData): PlayerPopup {
   const chart = lazyChart(chartCanvas);
   let requestId = 0;
 
-  function showMatches(points: HistoryPoint[]): void {
-    matchList.replaceChildren(...recentMatches(points));
+  function showMatches(playerSk: string, points: HistoryPoint[]): void {
+    matchList.replaceChildren(...recentMatches(playerSk, points));
     matchesBox.hidden = points.length === 0;
   }
 
@@ -146,7 +149,7 @@ export function createPlayerPopup(data: LeaderboardData): PlayerPopup {
       const [history] = await Promise.all([historyRequest, chart.load()]);
       if (id !== requestId) return; // A newer player was opened meanwhile.
       chart.show([{ player, points: history.points }]);
-      showMatches(history.points);
+      showMatches(player.player_sk, history.points);
       status.replaceChildren();
     } catch (error) {
       if (id !== requestId) return;
@@ -169,7 +172,7 @@ export function createPlayerPopup(data: LeaderboardData): PlayerPopup {
           document.createTextNode(player.name),
           styleBadge(player),
         ]),
-        el("div", { className: "pop-meta" }, [flag(player), el("span", { text: whereText(player) })]),
+        el("div", { className: "pop-meta" }, [whereLine(player, data)]),
         traits ? el("div", { className: "pop-traits", text: traits }) : null,
       ]),
       detailsLink(player.name, playerUrl(player.player_sk)),
@@ -185,7 +188,7 @@ export function createPlayerPopup(data: LeaderboardData): PlayerPopup {
     matchList.replaceChildren(...matchPlaceholders(player.matches));
     // Preloaded on hover (src/pages/ratings/preload.ts): the matches can be there from the start.
     const ready = peekHistory(player.player_sk);
-    if (ready) showMatches(ready.points);
+    if (ready) showMatches(player.player_sk, ready.points);
     scroller.scrollTop = 0;
   }
 

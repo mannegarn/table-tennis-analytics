@@ -9,6 +9,7 @@ import type { z } from "zod";
 import {
   aboutSchema,
   bestSchema,
+  finalsSchema,
   guessSchema,
   historySchema,
   leaderboardSchema,
@@ -117,9 +118,21 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
     }
   });
 
+  it("finals.json has the newest final first, and a player for every winner and loser", () => {
+    const { players, finals } = read("finals.json", finalsSchema);
+    expect(finals.length).toBeGreaterThan(0);
+    const dates = finals.map((final) => final.date);
+    expect(dates).toEqual([...dates].sort().reverse());
+    for (const { winner, loser } of finals) {
+      expect(players[winner]?.player_sk).toBe(winner);
+      expect(players[loser]?.player_sk).toBe(loser);
+    }
+  });
+
   it("every listed player has a history file with the right shape", () => {
     const data = read("leaderboard.json", leaderboardSchema);
     const files = new Set(readdirSync(resolve(DATA, "history")));
+    const allFinals = read("finals.json", finalsSchema).finals;
     for (const player of [...data.men.players, ...data.women.players]) {
       const file = `${player.player_sk}.json`;
       expect(files.has(file), `history/${file} for ${player.name}`).toBe(true);
@@ -135,10 +148,14 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
         expect(expected).toBeLessThan(played);
         expect(other_won).toBeLessThanOrEqual(other_played);
       }
-      // The page shows finals twice: under "By round" and under "Clutch".
+      // The player page shows finals twice, under "By round" and under "Clutch". Both open the Finals page.
       const finals = history.points.filter((p) => !p.team && p.round === "F");
       expect(history.clutch?.finals?.played ?? 0, `finals of ${player.name}`).toBe(finals.length);
       expect(history.clutch?.finals?.won ?? 0).toBe(finals.filter((p) => p.result === "W").length);
+      const listed = allFinals.filter((f) => f.winner === player.player_sk || f.loser === player.player_sk);
+      expect(listed.map((f) => [f.date, f.event].join()).sort()).toEqual(
+        finals.map((p) => [p.date, p.event].join()).sort(),
+      );
     }
   }, 60_000);
 });

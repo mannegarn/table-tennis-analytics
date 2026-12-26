@@ -147,13 +147,13 @@ export function sortPlayers<T extends { player: Player }>(items: T[], sort: Sort
 }
 
 /**
- * The players a board shows. poolSize counts the players who pass the
- * filters (before Top N), for the "20 of 120" text.
+ * The players a board shows. pool has everyone who passes the filters (before
+ * Top N), for the "20 of 120" text and the country summary.
  *
  * The rating rank is taken before filtering, so a filtered list still shows
  * each player's real rank: "Top 10 left-handers" shows 4, 12, 15, ...
  */
-export function boardView(board: GenderBoard, view: ViewState): { poolSize: number; shown: RankedPlayer[] } {
+export function boardView(board: GenderBoard, view: ViewState): { pool: Player[]; shown: RankedPlayer[] } {
   // The JSON is in rating order, so the index is the rating rank.
   // Both activity and minMatches define the ranked pool (matching Streamlit),
   // so default ranks start at #1 with no gaps from 1-4 match players.
@@ -163,5 +163,5 @@ export function boardView(board: GenderBoard, view: ViewState): { poolSize: numb
   const pool = ranked.filter((r) => matchesFilters(r.player, view.filters));
   const sorted = sortPlayers(pool, view.sort, view.dir);
   const shown = view.limit === "all" ? sorted : sorted.slice(0, view.limit);
-  return { poolSize: pool.length, shown };
+  return { pool: pool.map((r) => r.player), shown };
 }

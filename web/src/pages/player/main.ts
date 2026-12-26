@@ -28,8 +28,8 @@ const playerInAddress = (): string | null => new URLSearchParams(location.search
 function details(players: Players, player: PlayerEntry, { points, clutch }: HistoryFile): HTMLElement[] {
   const list = opponents(points);
   return [
-    singlesRates(points),
-    clutchPanel(clutch),
+    singlesRates(player.player_sk, points),
+    clutchPanel(player.player_sk, clutch),
     teamRates(points),
     matchups(players, player, points, list),
     opponentLists(players, player, list),

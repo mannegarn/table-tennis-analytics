@@ -78,3 +78,9 @@ describe("view in the address bar", () => {
     expect(filters).toEqual({ ...noFilters(), hands: ["Left"], orgs: ["GER"] });
   });
 });
+
+it("starts with the list a country link asks for, only where one list fits", () => {
+  expect(viewFromQuery("?org=CHN&first=women", true).show).toBe("women");
+  expect(viewFromQuery("?org=CHN&first=women").show).toBe("both");
+  expect(viewFromQuery("?show=men&first=women", true).show).toBe("men");
+});

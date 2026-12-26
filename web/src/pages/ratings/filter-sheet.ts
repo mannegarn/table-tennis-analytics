@@ -22,7 +22,7 @@ interface Choice {
   count: number;
 }
 
-interface OrgChoice extends Choice {
+export interface OrgChoice extends Choice {
   flagUrl: string | null;
 }
 
@@ -80,6 +80,8 @@ export function filterOptions(players: Player[]): FilterOptions {
 export interface FilterSheet {
   /** Open the menu, growing out of origin (the Filters button), or close it if open. */
   toggle: (origin: HTMLElement) => void;
+  /** Show the filters as they are now, after a change outside the menu. */
+  sync: () => void;
   /** Update the "Showing ..." line at the bottom. */
   setSummary: (text: string) => void;
 }
@@ -123,8 +125,11 @@ function group(title: string, ...children: (HTMLElement | null)[]): HTMLElement 
 
 export function createFilterSheet(options: FilterOptions, filters: Filters, onChange: () => void): FilterSheet {
   const syncs: (() => void)[] = [];
-  const changed = (): void => {
+  const syncAll = (): void => {
     for (const sync of syncs) sync();
+  };
+  const changed = (): void => {
+    syncAll();
     onChange();
   };
   const toggleIn = (list: string[], value: string): void => {
@@ -327,12 +332,13 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
         close();
         return;
       }
-      for (const sync of syncs) sync();
+      syncAll();
       button = origin;
       button.setAttribute("aria-expanded", "true");
       doneButton.textContent = phone.matches ? "Show results" : "Close";
       morph.open(origin);
     },
+    sync: syncAll,
     setSummary: (text) => {
       summary.textContent = text;
     },

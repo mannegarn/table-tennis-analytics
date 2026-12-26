@@ -4,9 +4,11 @@ import { infoHint, infoPair, infoPanel } from "@/components/info-panel";
 import type { HistoryPoint } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDates, formatPercent } from "@/lib/format";
-import { byLeague, byRound, byTeam, longestStreak, played, type RateRow } from "./player-record";
+import { finalsLink } from "./finals-link";
+import { byLeague, byRound, byTeam, FINALS_ROW, longestStreak, played, type RateRow } from "./player-record";
 
-function rateList(rows: RateRow[]): HTMLElement {
+/** record: how to show "20 W / 5 L", for a row that opens its matches. */
+function rateList(rows: RateRow[], record = (_row: RateRow, text: string): Node => el("span", { text })): HTMLElement {
   return el(
     "ul",
     { className: "rate-list" },
@@ -19,12 +21,12 @@ function rateList(rows: RateRow[]): HTMLElement {
         el("span", { className: "rate-label", text: row.label }),
         el("span", { className: "rate-pct num", text: total > 0 ? formatPercent(percent) : "–" }),
         el("span", { className: "rate-bar", attrs: { "aria-hidden": "true" } }, [fill]),
-        el("span", {
-          className: "rate-note",
-          text: [`${row.wins} W`, row.draws > 0 ? `${row.draws} D` : null, `${row.losses} L`]
-            .filter(Boolean)
-            .join(" / "),
-        }),
+        el("span", { className: "rate-note" }, [
+          record(
+            row,
+            [`${row.wins} W`, row.draws > 0 ? `${row.draws} D` : null, `${row.losses} L`].filter(Boolean).join(" / "),
+          ),
+        ]),
       ]);
     }),
   );
@@ -43,10 +45,12 @@ function streakLine(points: HistoryPoint[]): HTMLElement | null {
 }
 
 /** Only this player's own singles matches. */
-export function singlesRates(points: HistoryPoint[]): HTMLElement | null {
+export function singlesRates(playerSk: string, points: HistoryPoint[]): HTMLElement | null {
   const leagues = byLeague(points);
   const rounds = byRound(points);
   if (leagues.length === 0) return null;
+  const roundRecord = (row: RateRow, text: string): Node =>
+    row.label === FINALS_ROW ? finalsLink(playerSk, text) : el("span", { text });
   const inTeams = points.some((p) => p.team);
   const lead = "This player's own singles matches.";
   return infoPanel("Singles win rate", [
@@ -54,7 +58,10 @@ export function singlesRates(points: HistoryPoint[]): HTMLElement | null {
     infoPair([
       el("div", {}, [el("h3", { text: "By competition" }), rateList(leagues)]),
       rounds.length > 0
-        ? el("div", {}, [el("h3", { text: inTeams ? "By round, without team events" : "By round" }), rateList(rounds)])
+        ? el("div", {}, [
+            el("h3", { text: inTeams ? "By round, without team events" : "By round" }),
+            rateList(rounds, roundRecord),
+          ])
         : null,
     ]),
     streakLine(points),

@@ -1,8 +1,8 @@
 // The purple header of a player's page: photo, name, facts and the six main numbers.
 
 import { heroTile } from "@/components/info-panel";
-import { playerStats, traitsText, whereText } from "@/components/player-facts";
-import { avatar, flag, styleBadge } from "@/components/player-ui";
+import { playerStats, traitsText } from "@/components/player-facts";
+import { avatar, styleBadge, whereLine } from "@/components/player-ui";
 import type { LeaderboardData, PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
 import { h2hUrl, playerUrl } from "@/lib/links";
@@ -20,7 +20,7 @@ export function playerHeader(player: PlayerEntry, data: LeaderboardData): HTMLEl
       avatar(player, player.gender, 112),
       el("div", { className: "pl-who" }, [
         el("h1", {}, [document.createTextNode(player.name), styleBadge(player)]),
-        el("p", { className: "pl-where" }, [flag(player), el("span", { text: whereText(player) })]),
+        el("p", { className: "pl-where" }, [whereLine(player, data)]),
         traits ? el("p", { className: "pl-traits", text: traits }) : null,
         el("p", { className: "pl-links" }, [
           el("a", { text: "Head to head", attrs: { href: h2hUrl(player.player_sk) } }),

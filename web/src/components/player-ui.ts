@@ -1,9 +1,12 @@
-// How a player looks on every page: photo, flag, playing style and link to their page.
+// How a player looks on every page: photo, flag, country, playing style and link to their page.
 
-import type { Gender, Player } from "@/data/types";
+import type { Gender, LeaderboardData, Player, PlayerEntry } from "@/data/types";
 import { el, svgIcon } from "@/lib/dom";
+import { titleCase } from "@/lib/format";
 import { lazyImage } from "@/lib/lazy";
+import { countryUrl } from "@/lib/links";
 import { currentTheme, onThemeChange, type Theme } from "@/lib/theme";
+import { DEFAULT_MIN_MATCHES, isActive } from "@/stats/players";
 import "./player-ui.css";
 
 // Hosts known to send CORS headers and cached by public/sw.js. Other photo
@@ -77,6 +80,37 @@ export function flag(player: Pick<Player, "flag_url">): HTMLImageElement | null 
 /** Flag and name in one line. Without a player (not on the list) only the name. */
 export function nameWithFlag(name: string, player: Pick<Player, "flag_url"> | undefined): HTMLElement {
   return el("span", { className: "flag-name" }, [player ? flag(player) : null, el("span", { text: name })]);
+}
+
+/**
+ * "Germany · GER · Age 26", with the flag. The country opens everyone from there on the
+ * ratings page, this player included. The code is left out when it is the same as the country.
+ */
+export function whereLine(player: PlayerEntry, data: LeaderboardData): HTMLElement {
+  const { org, gender } = player;
+  const name = titleCase(player.country);
+  const country = [flag(player), el("span", { text: name })];
+  const rest = [org !== player.country ? org : null, player.age === null ? null : `Age ${player.age}`];
+  return el("span", { className: "where" }, [
+    org
+      ? el(
+          "a",
+          {
+            className: "country-link",
+            attrs: {
+              "aria-label": `Players from ${name}`,
+              href: countryUrl(org, {
+                womenFirst: gender === "women",
+                inactive: !isActive(player, data[gender].latest_match_date),
+                fewMatches: player.matches < DEFAULT_MIN_MATCHES,
+              }),
+            },
+          },
+          country,
+        )
+      : el("span", { className: "country-link" }, country),
+    ...rest.filter((part) => part !== null).map((text) => el("span", { className: "where-part", text })),
+  ]);
 }
 
 /** Flag of a country or a league by its flagcdn code, e.g. "de" or "eu". */

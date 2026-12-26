@@ -13,3 +13,27 @@ export function h2hUrl(playerSk: string, compareSk?: string): string {
   if (compareSk) params.set("compare", compareSk);
   return `${import.meta.env.BASE_URL}h2h?${params.toString()}`;
 }
+
+/** Link to the finals of a player, or of everyone. */
+export function finalsUrl(playerSk?: string): string {
+  const query = playerSk ? `?${new URLSearchParams({ player: playerSk }).toString()}` : "";
+  return `${import.meta.env.BASE_URL}finals${query}`;
+}
+
+interface CountryList {
+  /** With room for one list, start with the women. */
+  womenFirst: boolean;
+  /** Also players without a recent match. */
+  inactive: boolean;
+  /** Also players with only a few matches. */
+  fewMatches: boolean;
+}
+
+/** Link to everyone from a country on the ratings page (read by pages/ratings/view-url.ts). */
+export function countryUrl(org: string, { womenFirst, inactive, fewMatches }: CountryList): string {
+  const params = new URLSearchParams({ top: "all", org });
+  if (womenFirst) params.set("first", "women");
+  if (inactive) params.set("inactive", "show");
+  if (fewMatches) params.set("min", "1");
+  return `${import.meta.env.BASE_URL}?${params.toString()}`;
+}
