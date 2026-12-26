@@ -48,6 +48,7 @@ The code is public; the data is not. Raw data, manual corrections and the refere
 - [Database design](docs/database-design.md): how the data fits together, and the match rules.
 - [Web demo](web/README.md): how its code is laid out, the rules, and how to add a page.
 - [Data summary](docs/data-summary.md): row counts per source from the last refresh.
+- [Chinese domestic coverage](docs/china-data-coverage.md): what China data is included, what is missing, source types, and multi-source overlap.
 - [Decision records](docs/adr/README.md): why the big choices were made.
 
 Code is under the [MIT License](LICENSE).
