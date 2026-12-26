@@ -892,6 +892,12 @@ def _validate_league_score_payload(
             "tie_id and rubber_ordinal must either both be set or both blank."
         )
 
+    if not cfg.allow_game_scores and game_scores is not None:
+        errors.append(
+            f"results_game_scores must be blank for Tier B source {cfg.league!r} "
+            "(overall set scores only)."
+        )
+
     if effective_rc in DEFAULT_RESULT_CODES and game_scores is not None:
         errors.append(
             f"results_game_scores must be blank for default result {effective_rc}."

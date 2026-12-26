@@ -389,6 +389,12 @@ def test_competition_name_uses_plain_names() -> None:
     assert name("pl_superliga", "x", "Ekstraklasa Kobiet") == "Ekstraklasa"
     assert name("mltt", "National League", "MLTT") == "MLTT"
     assert name("utt", "National League", "UTT") == "UTT"
+    assert name("ukraine", "National League", "Ukrainian Super League") == (
+        "Ukrainian Super League"
+    )
+    assert name("ukraine", "National Championships", "Ukrainian Championships") == (
+        "Ukrainian Championships"
+    )
 
 
 def test_every_host_country_in_the_snapshot_has_a_flag() -> None:

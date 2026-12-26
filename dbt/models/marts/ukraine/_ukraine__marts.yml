@@ -1,0 +1,240 @@
+version: 2
+
+models:
+  - name: ukraine__dim_events
+    description: >
+      Ukrainian senior competitions events dimension (1 unified event per Super
+      League season, Ukrainian Championships edition, Ukrainian Cup edition,
+      Super Cup, and Super League Qualifiers).
+    columns:
+      - name: event_sk
+        description: Deterministic 60-bit surrogate key hashed from ('ukraine', source_event_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: source_system
+        description: Constant source identifier ('ukraine').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ukraine"]
+      - name: source_event_id
+        description: Unified Ukraine competition event key.
+        data_tests:
+          - unique
+          - not_null
+      - name: event_name
+        description: Display event name.
+        data_tests:
+          - not_null
+      - name: event_type
+        description: Competition category ('National League', 'National Championships', or 'National Cup').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["National League", "National Championships", "National Cup"]
+      - name: event_tier_name
+        description: Competition tier name.
+        data_tests:
+          - not_null
+      - name: start_date
+        description: Event start date in Europe/Kyiv.
+        data_tests:
+          - not_null
+      - name: end_date
+        description: Event end date (or latest match date for ongoing seasons).
+        data_tests:
+          - not_null
+      - name: country
+        description: Constant 'Ukraine'.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Ukraine"]
+      - name: continent_code
+        description: Constant 'europe'.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["europe"]
+
+  - name: ukraine__dim_players
+    description: >
+      Ukrainian senior competitions players dimension (1 row per compiled
+      canonical Ukraine singles player), keyed on unified player_sk from
+      intermediate.int_player_identity with head_shot NULL.
+    columns:
+      - name: player_sk
+        description: Unified deterministic 60-bit player surrogate key (primary key).
+        data_tests:
+          - unique
+          - not_null
+      - name: source_player_sk
+        description: Permanent deterministic Ukraine surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: canonical_ukraine_player_id
+        description: Canonical intra-Ukraine player UUID.
+        data_tests:
+          - unique
+          - not_null
+      - name: ittf_id
+        description: Reconciled ITTF/WTT player ID (nullable).
+        data_tests:
+          - unique:
+              config:
+                where: "ittf_id is not null"
+          - relationships:
+              arguments:
+                to: ref('int_wtt_player_catalog')
+                field: ittf_id
+      - name: player_name
+        description: Canonical display name (WTT name when matched, else anchor or Ukraine name).
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: has_wtt_profile
+        description: True when reconciled to int_wtt_player_catalog.
+        data_tests:
+          - not_null
+      - name: match_method
+        description: Cross-source reconciliation provenance from int_player_identity.
+        data_tests:
+          - not_null
+
+  - name: ukraine__dim_matches
+    description: >
+      Master Ukrainian match catalog dimension covering all non-cloned, non-0-0
+      singles matches and team rubbers.
+    columns:
+      - name: match_sk
+        description: Deterministic 60-bit surrogate key (primary key).
+        data_tests:
+          - unique
+          - not_null
+      - name: event_sk
+        description: Foreign key to marts_ukraine.dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ukraine__dim_events')
+                field: event_sk
+      - name: source_system
+        description: Constant 'ukraine'.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ukraine"]
+      - name: document_code
+        description: Natural match/rubber identifier (rubber_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: discipline
+        description: Constant 'singles'.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles"]
+      - name: gender_category
+        description: Division gender ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: age_category
+        description: Constant 'senior'.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["senior"]
+      - name: start_date_utc
+        description: Match timestamp in UTC.
+        data_tests:
+          - not_null
+      - name: start_date_local
+        description: Match wall-clock timestamp in Europe/Kyiv.
+        data_tests:
+          - not_null
+
+  - name: ukraine__fct_senior_singles_matches
+    description: >
+      Clean Ukrainian senior singles match fact table (1 row per Finished
+      2-player same-gender singles match or team rubber; strictly Tier B with
+      points_won_p1/p2 = NULL).
+    data_tests:
+      - senior_singles_matches_scope:
+          name: assert_ukraine_fct_senior_singles_matches_scope
+          description: >
+            Assert marts_ukraine.fct_senior_singles_matches contains only
+            OFFICIAL senior able-bodied singles matches with
+            source_system = 'ukraine' and never self-play.
+          arguments:
+            dim_matches_model: ukraine__dim_matches
+            expected_source_system: ukraine
+      - senior_singles_matches_result_consistency:
+          name: assert_ukraine_fct_senior_singles_matches_result_consistency
+          description: >
+            Verify winner, loser, defaulting player, and default score
+            invariants on ukraine__fct_senior_singles_matches.
+      - senior_singles_matches_gender_consistency:
+          name: assert_ukraine_fct_senior_singles_matches_gender_consistency
+          description: >
+            Assert every Ukrainian senior singles match gender_category matches
+            both players' profile gender.
+          arguments:
+            dim_players_model: ukraine__dim_players
+    columns:
+      - name: match_sk
+        description: Foreign key to marts_ukraine.dim_matches.match_sk (primary key).
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ukraine__dim_matches')
+                field: match_sk
+      - name: event_sk
+        description: Foreign key to marts_ukraine.dim_events.event_sk.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ukraine__dim_events')
+                field: event_sk
+      - name: p1_player_sk
+        description: Unified player_sk for player 1.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ukraine__dim_players')
+                field: player_sk
+      - name: p2_player_sk
+        description: Unified player_sk for player 2.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ukraine__dim_players')
+                field: player_sk
+      - name: is_rating_eligible
+        description: True when eligible for Match & Sets Glicko-2 ratings.
+        data_tests:
+          - not_null

@@ -180,6 +180,9 @@ st.markdown(
     "[sbtf.se](https://sbtf.se)\n"
     "- **Ultimate Table Tennis (UTT, India, Men's & Women's):** "
     "[ultimatetabletennis.in](https://ultimatetabletennis.in)\n"
+    "- **Ukrainian Competitions (Super League, National Championships & "
+    "Ukrainian Cup, Men's & Women's):** "
+    "[ua-tabletennis.com](https://www.ua-tabletennis.com)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 

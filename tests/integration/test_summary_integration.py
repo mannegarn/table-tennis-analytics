@@ -426,6 +426,27 @@ def test_write_summary_and_cli_with_seeded_rows(
         """,
         (now, now),
     )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_ukraine.tournament_targets (
+            tournament_slug, is_active
+        )
+        VALUES ('men-championship-2026', true);
+        """
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_ukraine.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at, http_status,
+            received_count
+        )
+        VALUES (
+            'ukraine_tournament', 'men-championship-2026',
+            'succeeded', %s, %s, 200, 86
+        );
+        """,
+        (now, now),
+    )
 
     out_path = tmp_path / "data-summary.md"
     written = write_summary(out_path)
@@ -457,6 +478,9 @@ def test_write_summary_and_cli_with_seeded_rows(
     assert "results_ittf_day_matches" in text
     assert "## Ultimate Table Tennis Ingestion Run History" in text
     assert "utt_match_center" in text
+    assert "## Ukrainian Competitions Ingestion Coverage (`ingest_ukraine`)" in text
+    assert "## Ukrainian Competitions Ingestion Run History" in text
+    assert "ukraine_tournament" in text
     assert "Season 7 to Season 7" in text
     assert "2025-02-20 to 2025-02-23" in text
     assert "1 not_found sentinels" in text

@@ -94,6 +94,7 @@ def test_migrations_create_the_raw_table(
             'ingest_ttbl',
             'ingest_ttbl_damen',
             'ingest_uk',
+            'ingest_ukraine',
             'ingest_utt',
             'ingest_wtt'
         )
@@ -153,6 +154,7 @@ def test_migrations_create_the_raw_table(
         "043_ingest_china_jp_sources",
         "044_ingest_results_ittf",
         "045_ingest_utt",
+        "046_ingest_ukraine",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_china",
@@ -167,6 +169,7 @@ def test_migrations_create_the_raw_table(
         "ingest_ttbl",
         "ingest_ttbl_damen",
         "ingest_uk",
+        "ingest_ukraine",
         "ingest_utt",
         "ingest_wtt",
     ]
@@ -2136,6 +2139,138 @@ def test_migrations_create_the_utt_tables(
     }
     assert set(
         _columns(db_connection, "ingest_run_cooldowns", schema="ingest_utt")
+    ) == {
+        "endpoint",
+        "entity_key",
+        "failure_count",
+        "last_failed_at",
+        "retry_after",
+    }
+
+
+def test_migrations_create_the_ukraine_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 046 creates ``ingest_ukraine`` tables, FKs, indexes, and views."""
+    targets = _columns(db_connection, "tournament_targets", schema="ingest_ukraine")
+    tournaments = _columns(db_connection, "tournaments_raw", schema="ingest_ukraine")
+    players = _columns(db_connection, "players_raw", schema="ingest_ukraine")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_ukraine")
+
+    assert set(targets) == {
+        "tournament_slug",
+        "is_active",
+        "exclusion_reason",
+        "discovered_at",
+        "updated_at",
+    }
+    assert set(tournaments) == {
+        "tournament_slug",
+        "tournament_id",
+        "series_slug",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(players) == {
+        "player_id",
+        "player_slug",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(runs) == {
+        "run_id",
+        "endpoint",
+        "entity_key",
+        "status",
+        "started_at",
+        "finished_at",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "error",
+    }
+
+    assert targets["is_active"]["data_type"] == "boolean"
+    assert tournaments["payload"]["data_type"] == "jsonb"
+    assert players["payload"]["data_type"] == "jsonb"
+
+    expected_tables = {
+        "ingest_runs": ["run_id"],
+        "tournament_targets": ["tournament_slug"],
+        "tournaments_raw": ["tournament_slug"],
+        "players_raw": ["player_id"],
+    }
+    for tbl, pk in expected_tables.items():
+        assert _primary_key(db_connection, "ingest_ukraine", tbl) == pk
+
+    fk_rows = db_connection.execute(
+        """
+        SELECT table_name, constraint_name
+        FROM information_schema.table_constraints
+        WHERE table_schema = 'ingest_ukraine'
+          AND constraint_type = 'FOREIGN KEY'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [(row["table_name"], row["constraint_name"]) for row in fk_rows] == [
+        ("tournaments_raw", "tournaments_raw_target_fk"),
+    ]
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_ukraine';
+        """
+    ).fetchall()
+    index_defs = {row["indexname"]: row["indexdef"] for row in indexes}
+    assert {
+        "ingest_runs_entity_idx",
+        "ingest_runs_failures_idx",
+        "tournaments_raw_series_idx",
+        "players_raw_slug_idx",
+    }.issubset(index_defs)
+    assert "WHERE (status = 'failed'::text)" in index_defs["ingest_runs_failures_idx"]
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_ukraine'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "ingest_run_cooldowns",
+        "players_pending",
+        "tournaments_pending",
+    ]
+    assert set(
+        _columns(db_connection, "tournaments_pending", schema="ingest_ukraine")
+    ) == {
+        "tournament_slug",
+        "series_slug",
+        "start_date",
+        "end_date",
+        "effective_end",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(_columns(db_connection, "players_pending", schema="ingest_ukraine")) == {
+        "player_id",
+        "player_slug",
+        "latest_tournament_date",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "ingest_run_cooldowns", schema="ingest_ukraine")
     ) == {
         "endpoint",
         "entity_key",

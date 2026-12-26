@@ -36,6 +36,17 @@ with direct_ids as (
         nullif(btrim(ittf_id), '') as direct_wtt_id
     from {{ ref('int_results_ittf_players') }}
     where nullif(btrim(ittf_id), '') is not null
+
+    union all
+
+    select
+        'ukraine'::text as source_system,
+        canonical_ukraine_player_id as canonical_source_player_id,
+        full_name,
+        gender,
+        nullif(btrim(ittf_id), '') as direct_wtt_id
+    from {{ ref('int_ukraine_players') }}
+    where nullif(btrim(ittf_id), '') is not null
 )
 
 select

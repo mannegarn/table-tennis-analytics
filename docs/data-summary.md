@@ -1,8 +1,8 @@
 # Database Data Summary
 
-- **Generated at**: 2026-12-26 10:53:36 UTC
-- **Database**: `tt_stats` (5192 MB)
-- **Applied migrations**: 45
+- **Generated at**: 2026-12-26 13:27:58 UTC
+- **Database**: `tt_stats` (5215 MB)
+- **Applied migrations**: 46
 
 ## Executive Data Overview
 
@@ -26,7 +26,7 @@
 | Matches -> have unpacked players | 203,057 | 202,972 (100.0%) | 85 (0.0%) | from match_details_players_unpacked |
 | Matches -> commentary fetched | 203,057 | 203,057 (100.0%) | 0 (0.0%) | 0 pending |
 | Matches -> have commentary (>0 rows) | 203,057 | 69,048 (34.0%) | 134,009 (66.0%) | 6,931,730 total rows |
-| Seen players -> WTT details fetched | 13,213 | 13,213 (100.0%) | 0 (0.0%) | 192 pending |
+| Seen players -> WTT details fetched | 13,213 | 13,213 (100.0%) | 0 (0.0%) | 214 pending |
 | Seen players -> WTT profile unpacked | 13,213 | 12,472 (94.4%) | 741 (5.6%) | non-empty GetPlayers response |
 | Seen players -> ITTF profile | 13,213 | 2,931 (22.2%) | 10,282 (77.8%) | 10,282 pending; 2,931 total ITTF rows |
 
@@ -159,6 +159,14 @@
 | Season fixtures (`ingest_utt.fixtures_raw`) | 2 | 47 scheduled ties, 0 pending |
 | Team tie match-centers (`ingest_utt.matches_raw`) | 47 | 234 raw rubbers, 0 pending |
 
+## Ukrainian Competitions Ingestion Coverage (`ingest_ukraine`)
+
+| Entity / Check | Count | Notes |
+| --- | --- | --- |
+| Active tournament targets (`ingest_ukraine.tournament_targets`) | 53 | 2 deactivated |
+| Active tournaments fetched (`ingest_ukraine.tournaments_raw`) | 53 | 5,142 raw rubbers, 4 pending |
+| Player overviews (`ingest_ukraine.players_raw`) | 575 | 0 pending |
+
 ## Ingestion Run History (`ingest_wtt.ingest_runs`)
 
 | Endpoint | Total Runs | Succeeded | Failed | Last Run |
@@ -265,27 +273,34 @@
 | utt_match_center | 47 | 47 (100.0%) | 0 (0.0%) | 2026-12-26 10:36 UTC |
 | utt_fixtures | 2 | 2 (100.0%) | 0 (0.0%) | 2026-12-26 10:35 UTC |
 
+## Ukrainian Competitions Ingestion Run History (`ingest_ukraine.ingest_runs`)
+
+| Endpoint | Total Runs | Succeeded | Failed | Last Run |
+| --- | --- | --- | --- | --- |
+| ukraine_player_overview | 575 | 575 (100.0%) | 0 (0.0%) | 2026-12-26 12:51 UTC |
+| ukraine_tournament | 55 | 55 (100.0%) | 0 (0.0%) | 2026-12-26 12:50 UTC |
+
 ## Unified Marts & Glicko-2 Ratings
 
-- **Unified `marts.dim_events`:** 3,145
-- **Unified `marts.dim_players`:** 15,048
-- **Unified `marts.dim_matches`:** 253,991
-- **Unified `marts.fct_senior_singles_matches`:** 74,454 (WTT: 36,114, TTBL: 2,404, TTBL Damen: 2,409, T.League: 2,385, ETTU: 2,086, PL Superliga: 4,292, MLTT: 856, JTTA: 2,681, UK: 2,186, China: 1,077, Sweden: 4,276, ITTF Results: 13,504, UTT: 184)
+- **Unified `marts.dim_events`:** 3,163
+- **Unified `marts.dim_players`:** 15,450
+- **Unified `marts.dim_matches`:** 259,087
+- **Unified `marts.fct_senior_singles_matches`:** 79,449 (WTT: 36,114, TTBL: 2,404, TTBL Damen: 2,409, T.League: 2,385, ETTU: 2,086, PL Superliga: 4,292, MLTT: 856, JTTA: 2,681, UK: 2,186, China: 1,077, Sweden: 4,276, ITTF Results: 13,504, UTT: 184, Ukraine: 4,995)
 - **Unified `marts.fct_senior_singles_games`:** 280,794
-- **Latest Glicko-2 run (`run_id=43` at 2026-12-26 10:53 UTC):** 72,744 match ratings, 6,008 players rated (mode=`match`, rd_decay=`30.0 days`)
+- **Latest Glicko-2 run (`run_id=45` at 2026-12-26 13:27 UTC):** 77,522 match ratings, 6,459 players rated (mode=`match`, rd_decay=`30.0 days`)
 
 ## Table Inventory (Row Counts & Disk Size)
 
 | Table | Rows | Total Size |
 | --- | --- | --- |
-| `analytics.fct_glicko_set_ratings` | 72,730 | 21 MB |
+| `analytics.fct_glicko_set_ratings` | 77,508 | 23 MB |
+| `analytics.fct_glicko_match_ratings` | 77,522 | 22 MB |
 | `analytics.fct_glicko_point_ratings` | 72,045 | 21 MB |
-| `analytics.fct_glicko_match_ratings` | 72,744 | 21 MB |
 | `analytics.fct_table_type_glicko_match_ratings` | 35,179 | 11 MB |
-| `analytics.glicko_run_metadata` | 43 | 64 kB |
+| `analytics.glicko_run_metadata` | 45 | 64 kB |
 | `analytics.dim_table_brands` | 13 | 32 kB |
-| `corrections.change_log` | 4,001 | 3192 kB |
-| `corrections.player_identity` | 3,469 | 1064 kB |
+| `corrections.change_log` | 4,069 | 3256 kB |
+| `corrections.player_identity` | 3,537 | 1088 kB |
 | `corrections.league_match_score` | 151 | 104 kB |
 | `corrections.event_sponsor` | 251 | 88 kB |
 | `corrections.wtt_match_format` | 24 | 80 kB |
@@ -351,6 +366,10 @@
 | `ingest_uk.division_matches_raw` | 18 | 552 kB |
 | `ingest_uk.division_targets` | 18 | 280 kB |
 | `ingest_uk.ingest_runs` | 394 | 184 kB |
+| `ingest_ukraine.players_raw` | 575 | 1656 kB |
+| `ingest_ukraine.tournaments_raw` | 53 | 1024 kB |
+| `ingest_ukraine.ingest_runs` | 630 | 304 kB |
+| `ingest_ukraine.tournament_targets` | 55 | 32 kB |
 | `ingest_utt.matches_raw` | 47 | 200 kB |
 | `ingest_utt.ingest_runs` | 49 | 88 kB |
 | `ingest_utt.fixtures_raw` | 2 | 48 kB |
@@ -367,8 +386,8 @@
 | `ingest_wtt.events_unpacked` | 2,972 | 840 kB |
 | `ingest_wtt.events_by_year_raw` | 102 | 648 kB |
 | `ingest_wtt.archived_results_fetches` | 456 | 128 kB |
-| `intermediate.int_player_identity` | 5,866 | 1576 kB |
-| `intermediate.int_team_match_results` | 8,552 | 712 kB |
+| `intermediate.int_player_identity` | 6,355 | 1576 kB |
+| `intermediate.int_team_match_results` | 9,610 | 808 kB |
 | `intermediate_china.int_china_senior_singles` | 1,077 | 1032 kB |
 | `intermediate_china.int_china_senior_singles_games` | 1,519 | 376 kB |
 | `intermediate_china.int_china_player_id_map` | 316 | 72 kB |
@@ -393,7 +412,7 @@
 | `intermediate_results_ittf.int_results_ittf_senior_singles` | 13,504 | 6216 kB |
 | `intermediate_results_ittf.int_results_ittf_players` | 2,028 | 224 kB |
 | `intermediate_results_ittf.int_results_ittf_player_id_map` | 2,030 | 160 kB |
-| `intermediate_sweden.int_sweden_senior_singles` | 4,276 | 1936 kB |
+| `intermediate_sweden.int_sweden_senior_singles` | 4,276 | 1928 kB |
 | `intermediate_sweden.int_sweden_senior_singles_games` | 16,243 | 1880 kB |
 | `intermediate_sweden.int_sweden_players` | 302 | 72 kB |
 | `intermediate_sweden.int_sweden_player_id_map` | 378 | 40 kB |
@@ -413,6 +432,9 @@
 | `intermediate_uk.int_uk_senior_singles_games` | 8,233 | 1128 kB |
 | `intermediate_uk.int_uk_player_id_map` | 210 | 40 kB |
 | `intermediate_uk.int_uk_players` | 210 | 40 kB |
+| `intermediate_ukraine.int_ukraine_senior_singles` | 4,995 | 3112 kB |
+| `intermediate_ukraine.int_ukraine_players` | 489 | 136 kB |
+| `intermediate_ukraine.int_ukraine_player_id_map` | 489 | 72 kB |
 | `intermediate_utt.int_utt_senior_singles` | 184 | 136 kB |
 | `intermediate_utt.int_utt_senior_singles_games` | 547 | 136 kB |
 | `intermediate_utt.int_utt_players` | 61 | 24 kB |
@@ -421,7 +443,7 @@
 | `intermediate_wtt.int_wtt_senior_singles` | 36,147 | 11 MB |
 | `intermediate_wtt.int_wtt_player_catalog` | 57,690 | 7208 kB |
 | `intermediate_wtt.int_event_equipment_sponsors` | 425 | 40 kB |
-| `marts.fct_team_rubber_results` | 30,766 | 3296 kB |
+| `marts.fct_team_rubber_results` | 34,580 | 3656 kB |
 | `marts.mart_metadata` | 1 | 8192 bytes |
 | `marts_china.fct_senior_singles_matches` | 1,077 | 1184 kB |
 | `marts_china.dim_matches` | 1,528 | 952 kB |
@@ -459,7 +481,7 @@
 | `marts_sweden.dim_players` | 302 | 72 kB |
 | `marts_sweden.dim_events` | 8 | 16 kB |
 | `marts_tleague.dim_matches` | 3,120 | 1200 kB |
-| `marts_tleague.fct_senior_singles_matches` | 2,385 | 1136 kB |
+| `marts_tleague.fct_senior_singles_matches` | 2,385 | 1144 kB |
 | `marts_tleague.fct_senior_singles_games` | 8,692 | 832 kB |
 | `marts_tleague.fct_player_match_point_stats` | 4,766 | 776 kB |
 | `marts_tleague.dim_players` | 258 | 72 kB |
@@ -481,6 +503,10 @@
 | `marts_uk.fct_senior_singles_games` | 8,233 | 816 kB |
 | `marts_uk.dim_players` | 210 | 72 kB |
 | `marts_uk.dim_events` | 6 | 16 kB |
+| `marts_ukraine.dim_matches` | 5,096 | 3248 kB |
+| `marts_ukraine.fct_senior_singles_matches` | 4,995 | 3216 kB |
+| `marts_ukraine.dim_players` | 489 | 136 kB |
+| `marts_ukraine.dim_events` | 18 | 16 kB |
 | `marts_utt.fct_senior_singles_matches` | 184 | 216 kB |
 | `marts_utt.dim_matches` | 234 | 208 kB |
 | `marts_utt.fct_senior_singles_games` | 547 | 104 kB |
@@ -556,6 +582,11 @@
 | `staging_uk.stg_uk__ties` | 413 | 136 kB |
 | `staging_uk.stg_uk__players` | 210 | 40 kB |
 | `staging_uk.stg_uk__divisions` | 18 | 16 kB |
+| `staging_ukraine.stg_ukraine__rubbers` | 5,096 | 4136 kB |
+| `staging_ukraine.stg_ukraine__ties` | 1,117 | 1032 kB |
+| `staging_ukraine.stg_ukraine__players` | 489 | 136 kB |
+| `staging_ukraine.stg_ukraine__tournaments` | 53 | 24 kB |
+| `staging_ukraine.stg_ukraine__events` | 18 | 16 kB |
 | `staging_utt.stg_utt__games` | 691 | 136 kB |
 | `staging_utt.stg_utt__rubbers` | 234 | 136 kB |
 | `staging_utt.stg_utt__ties` | 47 | 40 kB |
