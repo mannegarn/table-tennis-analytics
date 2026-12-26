@@ -221,6 +221,7 @@ def test_render_health_report_clean_state() -> None:
             "Sweden": 0,
             "ITTF Results": 0,
             "UTT": 0,
+            "Ukraine": 0,
         },
         live_matches=(),
         dbt_summary=DbtRunSummary(state="ok", generated_at="2026-12-05T09:50:00Z"),
@@ -243,12 +244,12 @@ def test_render_health_report_clean_state() -> None:
     assert (
         "Active failed fetches "
         "(WTT / TTBL / TTBL Damen / T.League / ETTU / PL Superliga / "
-        "MLTT / JTTA / UK / China / Sweden / ITTF Results / UTT)" in rendered
+        "MLTT / JTTA / UK / China / Sweden / ITTF Results / UTT / Ukraine)" in rendered
     )
     assert (
         "WTT 0, TTBL 0, TTBL Damen 0, T.League 0, ETTU 0, "
         "PL Superliga 0, MLTT 0, JTTA 0, UK 0, China 0, Sweden 0, "
-        "ITTF Results 0, UTT 0." in rendered
+        "ITTF Results 0, UTT 0, Ukraine 0." in rendered
     )
     assert "All dbt tests passed with zero warnings." in rendered
     assert "0 blank `table_sponsor` rows (out of 10 total)." in rendered
@@ -369,6 +370,16 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
             retry_after=datetime(2026, 12, 5, 11, 59, tzinfo=UTC),
             error="HTTP 503",
         ),
+        FailedFetch(
+            source="Ukraine",
+            endpoint="ukraine_tournament",
+            entity_key="men-cup-2026",
+            http_status=503,
+            failure_count_7d=1,
+            last_failed_at=datetime(2026, 12, 5, 5, 55, tzinfo=UTC),
+            retry_after=datetime(2026, 12, 5, 11, 59, tzinfo=UTC),
+            error="HTTP 503",
+        ),
     )
     live = (
         LiveMatch(
@@ -440,6 +451,7 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
             "Sweden": 2,
             "ITTF Results": 3,
             "UTT": 1,
+            "Ukraine": 2,
         },
         live_matches=live,
         dbt_summary=DbtRunSummary(
@@ -472,7 +484,7 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
     assert "\u2014" not in rendered
     assert r"HTTP 500 Internal \| Error See docs" in rendered
     assert "**Summary by issue:**" in rendered
-    assert "11 (1 / 1 / 0 / 1 / 0 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1)" in rendered
+    assert "12 (1 / 1 / 0 / 1 / 0 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1)" in rendered
     assert "1 x WTT `wtt_getofficialresult`" in rendered
     assert "1 x T.League `tleague_match`" in rendered
     assert "1 x PL Superliga `pl_superliga_match`" in rendered
@@ -483,17 +495,18 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
     assert "1 x Sweden `sweden_ttstat_match`" in rendered
     assert "1 x ITTF Results `results_ittf_day_matches`" in rendered
     assert "1 x UTT `utt_match_center`" in rendered
+    assert "1 x Ukraine `ukraine_tournament`" in rendered
     assert (
         "WTT 208, TTBL 2, TTBL Damen 0, T.League 4, ETTU 1, "
         "PL Superliga 3, MLTT 2, JTTA 1, UK 4, China 1, Sweden 2, "
-        "ITTF Results 3, UTT 1." in rendered
+        "ITTF Results 3, UTT 1, Ukraine 2." in rendered
     )
     assert "### Details: `not_null_id` (fail, 2 rows)" in rendered
     assert "`test.tt_stats.not_null_id.0123456789`" in rendered
     assert "`dbt/target/compiled/tt_stats/not_null_id.sql`" in rendered
     assert "_Showing 1 of 2 matching rows._" in rendered
     assert "1 stuck (not queued)" in rendered
-    assert "_Showing 1 of 11 active failures._" in rendered
+    assert "_Showing 1 of 12 active failures._" in rendered
     assert "_Showing 1 of 2 LIVE matches._" in rendered
     assert "_Showing 1 of 2 dbt warnings/failures._" in rendered
     assert "_Showing 1 of 2 events missing table sponsors._" in rendered

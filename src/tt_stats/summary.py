@@ -34,6 +34,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_sweden",
     "ingest_results_ittf",
     "ingest_utt",
+    "ingest_ukraine",
     "corrections",
     "staging_corrections",
     "staging_wtt",
@@ -50,6 +51,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "staging_sweden",
     "staging_results_ittf",
     "staging_utt",
+    "staging_ukraine",
     "intermediate_wtt",
     "intermediate_ttbl",
     "intermediate_ttbl_damen",
@@ -63,6 +65,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "intermediate_sweden",
     "intermediate_results_ittf",
     "intermediate_utt",
+    "intermediate_ukraine",
     "intermediate",
     "marts_wtt",
     "marts_ittf",
@@ -78,6 +81,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "marts_sweden",
     "marts_results_ittf",
     "marts_utt",
+    "marts_ukraine",
     "marts",
     "analytics",
     "seeds",
@@ -999,6 +1003,59 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    ukraine_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (
+                SELECT COUNT(*)
+                FROM ingest_ukraine.tournament_targets
+                WHERE is_active
+            ) AS active_targets,
+            (
+                SELECT COUNT(*)
+                FROM ingest_ukraine.tournament_targets
+                WHERE NOT is_active
+            ) AS inactive_targets,
+            (
+                SELECT COUNT(*)
+                FROM ingest_ukraine.tournaments_raw AS tr
+                INNER JOIN ingest_ukraine.tournament_targets AS tt
+                    ON tr.tournament_slug = tt.tournament_slug
+                WHERE tt.is_active
+            ) AS tournaments_fetched,
+            (
+                SELECT COALESCE(SUM(tr.received_count), 0)
+                FROM ingest_ukraine.tournaments_raw AS tr
+                INNER JOIN ingest_ukraine.tournament_targets AS tt
+                    ON tr.tournament_slug = tt.tournament_slug
+                WHERE tt.is_active
+            ) AS raw_rubber_records,
+            (SELECT COUNT(*) FROM ingest_ukraine.tournaments_pending)
+                AS tournaments_pending,
+            (SELECT COUNT(*) FROM ingest_ukraine.players_raw)
+                AS players_fetched,
+            (SELECT COUNT(*) FROM ingest_ukraine.players_pending)
+                AS players_pending
+        ;
+        """,
+    )
+
+    ukraine_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_ukraine.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
     marts_summary: dict[str, Any] = {}
     if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
         marts_summary = _fetch_one(
@@ -1075,6 +1132,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'utt'
                 ) AS utt_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'ukraine'
+                ) AS ukraine_singles_matches,
                 (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
                     AS senior_singles_games
             ;
@@ -1923,6 +1985,37 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    ukraine_rows: list[list[str]] = [
+        [
+            "Active tournament targets (`ingest_ukraine.tournament_targets`)",
+            _fmt_int(ukraine_stats.get("active_targets")),
+            f"{_fmt_int(ukraine_stats.get('inactive_targets'))} deactivated",
+        ],
+        [
+            "Active tournaments fetched (`ingest_ukraine.tournaments_raw`)",
+            _fmt_int(ukraine_stats.get("tournaments_fetched")),
+            f"{_fmt_int(ukraine_stats.get('raw_rubber_records'))} raw rubbers, "
+            f"{_fmt_int(ukraine_stats.get('tournaments_pending'))} pending",
+        ],
+        [
+            "Player overviews (`ingest_ukraine.players_raw`)",
+            _fmt_int(ukraine_stats.get("players_fetched")),
+            f"{_fmt_int(ukraine_stats.get('players_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## Ukrainian Competitions Ingestion Coverage (`ingest_ukraine`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    ukraine_rows,
+                ),
+            ]
+        )
+    )
+
     # Ingestion runs
     if ingest_runs:
         sections.append(
@@ -2115,6 +2208,21 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if ukraine_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## Ukrainian Competitions Ingestion Run History "
+                    "(`ingest_ukraine.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(ukraine_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if marts_summary or glicko_meta:
         analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
         if marts_summary:
@@ -2151,7 +2259,9 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"ITTF Results: "
                     f"{_fmt_int(marts_summary.get('results_ittf_singles_matches'))}, "
                     f"UTT: "
-                    f"{_fmt_int(marts_summary.get('utt_singles_matches'))})",
+                    f"{_fmt_int(marts_summary.get('utt_singles_matches'))}, "
+                    f"Ukraine: "
+                    f"{_fmt_int(marts_summary.get('ukraine_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "
                     f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
                 ]

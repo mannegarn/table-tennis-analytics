@@ -136,6 +136,7 @@ _SOURCE_LABELS: dict[str, str] = {
     "sweden": "Sweden",
     "results_ittf": "ITTF Results",
     "utt": "UTT",
+    "ukraine": "Ukraine",
 }
 
 
@@ -424,6 +425,7 @@ class DiscoveredLeagueScoreConfig:
     unassigned_player_policy: str
     check_finished: bool
     exclude_cross_gender: bool = False
+    allow_game_scores: bool = True
     default_result_code_sql: str = "'PLAYED'"
     expected_winning_games: int | None = None
     require_defaulting_side_without_winner: bool = False
@@ -638,6 +640,9 @@ def discover_review_metadata(
                             "exclude_cross_gender": bool(
                                 kw.get("exclude_cross_gender", False)
                             ),
+                            "allow_game_scores": bool(
+                                kw.get("allow_game_scores", True)
+                            ),
                             "default_result_code_sql": default_rc_sql,
                         }
                     )
@@ -673,6 +678,7 @@ def discover_review_metadata(
             unassigned_player_policy=c["unassigned_player_policy"],
             check_finished=c["check_finished"],
             exclude_cross_gender=c["exclude_cross_gender"],
+            allow_game_scores=c["allow_game_scores"],
             default_result_code_sql=c["default_result_code_sql"],
             expected_winning_games=league_expected_games.get(c["league"]),
             require_defaulting_side_without_winner=(
@@ -1177,6 +1183,7 @@ def fetch_build_freshness(
         "sweden",
         "results_ittf",
         "utt",
+        "ukraine",
     )
     source_states: list[SourceFreshness] = []
     any_partial = False
@@ -3664,6 +3671,7 @@ def search_warehouse(
         "sweden",
         "results_ittf",
         "utt",
+        "ukraine",
     )
     selected_source = source if source in available_sources else "all"
     only_unmatched = bool(unmatched_only) and selected_scope == "players"

@@ -8,6 +8,7 @@ and in CI, even before gitignored CSV seed stubs exist).
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable
 from datetime import date
@@ -205,6 +206,17 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             dob date,
             latest_team_name text
         );
+        create temp table pg_temp.int_ukraine_players (
+            canonical_ukraine_player_id text,
+            ukraine_player_sk bigint,
+            full_name text,
+            gender text,
+            birth_year smallint,
+            country_code text,
+            dob date,
+            ittf_id text,
+            latest_team_name text
+        );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
         );
@@ -274,6 +286,10 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             gender text
         );
         create temp table pg_temp.stg_utt__players (
+            player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_ukraine__players (
             player_id text,
             gender text
         );
@@ -5432,3 +5448,564 @@ def test_utt_live_league_malformed_games_and_unmapped_rounds(
             ).fetchall()
         ]
         assert game_nums == [1, 2]
+
+
+def test_ukraine_staging_intermediate_and_priority_13_identity(
+    test_settings: Settings,
+) -> None:
+    """Exercise Ukraine staging, Tier B singles, Cyrillic fallback, and priority 13."""
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+        conn.execute(
+            """
+            create temp table pg_temp.result_types (
+                result_code text,
+                result_type text,
+                is_default_result boolean,
+                is_rating_eligible boolean
+            );
+            insert into pg_temp.result_types values
+                ('PLAYED', 'played', false, true),
+                ('WO', 'walkover', true, false),
+                ('RET', 'retired', true, false),
+                ('INJ', 'injury', true, false),
+                ('DSQ', 'disqualified', true, false);
+            create temp table pg_temp.review_dismissals (
+                check_name text,
+                source_system text,
+                item_key text,
+                status text
+            );
+            create temp table pg_temp.player_profile_overrides (
+                ittf_id text,
+                source_system text,
+                source_player_id text,
+                dob date,
+                hand text,
+                grip text,
+                style text
+            );
+            create temp table pg_temp.round_codes (
+                round_code text,
+                round_stage text,
+                round_order integer
+            );
+            insert into pg_temp.round_codes values
+                ('F', 'Final', 100),
+                ('SF', 'Semifinal', 90);
+            create temp table pg_temp.ukraine_match_score_overrides (
+                rubber_id text,
+                tie_id text,
+                rubber_number integer,
+                overall_scores text,
+                results_game_scores text,
+                result_code text,
+                notes text
+            );
+            create temp table pg_temp.src_ukraine__tournament_targets (
+                tournament_slug text,
+                is_active boolean,
+                exclusion_reason text
+            );
+            create temp table pg_temp.src_ukraine__tournaments_raw (
+                tournament_slug text,
+                tournament_id text,
+                series_slug text,
+                payload jsonb,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_ukraine__players_raw (
+                player_id text,
+                player_slug text,
+                payload jsonb,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            """
+        )
+
+        # WTT player catalog + UTT priority-12 player for cross-league hierarchy test
+        conn.execute(
+            """
+            insert into pg_temp.wtt__dim_players values
+                ('135966', 'Nazar TRETIAK', 'Nazar', 'TRETIAK', 'M',
+                 date '2004-05-01', 'UKR', 'UKR'),
+                ('202032', 'Oleh REHOTUN', 'Oleh', 'REHOTUN', 'M',
+                 date '2006-01-01', 'UKR', 'UKR'),
+                ('299999', 'Wrong Gender', 'Wrong', 'Gender', 'F',
+                 date '2000-01-01', 'UKR', 'UKR');
+            insert into pg_temp.int_utt_players values
+                ('p_utt_bridge', 120001, 'Bridge Man', 'M', 'IND', null, 'Goa');
+            insert into pg_temp.stg_utt__players values ('p_utt_bridge', 'M');
+            """
+        )
+
+        # Paired 2026 Championships tournaments -> 1 unified event.
+        # Exercises Kyiv date shift, Olympic Final detection, cloned skip,
+        # 0-0 drop, -1 walkover (is_rating_eligible=false), Cyrillic slug
+        # Latinization, direct/youth ITTF IDs, and match.time fallback.
+        indiv_payload = {
+            "id": "T-IND-2026",
+            "slug": "men-championship-2026",
+            "name": "Championship 2026",
+            "start": "2026-03-09T22:00:00Z",
+            "end": "2026-03-14T22:00:00Z",
+            "place": {"city": "Lviv", "name": "Lviv Arena"},
+            "series": {
+                "slug": "men-championship",
+                "name": "Men Championship",
+                "isAgeRestricted": False,
+            },
+            "competitors": [
+                {
+                    "id": "C-1",
+                    "position": 1,
+                    "player": {
+                        "id": "UA-P1",
+                        "slug": "tretiak-nazar-2004",
+                        "name": "Tretiak Nazar",
+                        "lastName": "Tretiak",
+                        "year": 2004,
+                        "city": "Rohatyn",
+                    },
+                },
+                {
+                    "id": "C-2",
+                    "position": 2,
+                    "player": {
+                        "id": "UA-P2",
+                        "slug": "cherevko-roman-1990",
+                        "name": "Черевко Роман",
+                        "lastName": "Черевко",
+                        "year": 1990,
+                        "city": "Kyiv",
+                    },
+                },
+                {
+                    "id": "C-3",
+                    "position": 3,
+                    "player": {
+                        "id": "UA-P3",
+                        "slug": "rehotun-oleh-2006",
+                        "name": "Rehotun Oleh",
+                        "lastName": "Rehotun",
+                        "year": 2006,
+                        "city": "Druzhkivka",
+                    },
+                },
+            ],
+            "stages": [
+                {
+                    "id": "S-1",
+                    "name": "Final Stage",
+                    "draws": [
+                        {
+                            "id": "D-1",
+                            "name": "Main Bracket",
+                            "type": "olympic",
+                            "competitorIds": ["C-1", "C-2", "C-3", "C-4"],
+                            "matches": [
+                                # 4-draw: stride=2 -> idx 0,1 = SF; idx 2 = F.
+                                {
+                                    "id": "M-SF1",
+                                    "index": 0,
+                                    "competitorAId": "C-1",
+                                    "competitorXId": "C-3",
+                                    "pointsA": 4,
+                                    "pointsX": 2,
+                                    "time": "2026-03-13T10:00:00Z",
+                                    "isCloned": False,
+                                    "games": [
+                                        {
+                                            "playerAId": "UA-P1",
+                                            "playerXId": "UA-P3",
+                                            "pointsA": 4,
+                                            "pointsX": 2,
+                                        }
+                                    ],
+                                },
+                                # Walkover SF2 -> kept with is_rating_eligible = false
+                                {
+                                    "id": "M-SF2",
+                                    "index": 1,
+                                    "competitorAId": "C-2",
+                                    "competitorXId": "C-3",
+                                    "pointsA": 4,
+                                    "pointsX": -1,
+                                    "time": None,
+                                    "isCloned": False,
+                                    "games": [
+                                        {
+                                            "playerAId": "UA-P2",
+                                            "playerXId": "UA-P3",
+                                            "pointsA": 4,
+                                            "pointsX": -1,
+                                        }
+                                    ],
+                                },
+                                # Olympic Final (index=2 for 4-draw)
+                                {
+                                    "id": "M-FIN",
+                                    "index": 2,
+                                    "competitorAId": "C-1",
+                                    "competitorXId": "C-2",
+                                    "pointsA": 4,
+                                    "pointsX": 1,
+                                    "time": "2026-03-14T14:00:00Z",
+                                    "isCloned": False,
+                                    "games": [
+                                        {
+                                            "playerAId": "UA-P1",
+                                            "playerXId": "UA-P2",
+                                            "pointsA": 4,
+                                            "pointsX": 1,
+                                        }
+                                    ],
+                                },
+                                # Cloned duplicate -> must be dropped
+                                {
+                                    "id": "M-CLONE",
+                                    "index": 3,
+                                    "competitorAId": "C-1",
+                                    "competitorXId": "C-2",
+                                    "pointsA": 4,
+                                    "pointsX": 1,
+                                    "isCloned": True,
+                                    "games": [
+                                        {
+                                            "playerAId": "UA-P1",
+                                            "playerXId": "UA-P2",
+                                            "pointsA": 4,
+                                            "pointsX": 1,
+                                        }
+                                    ],
+                                },
+                                # Unplayed 0-0 -> must be dropped
+                                {
+                                    "id": "M-UNPLAYED",
+                                    "index": 4,
+                                    "competitorAId": "C-2",
+                                    "competitorXId": "C-3",
+                                    "pointsA": 0,
+                                    "pointsX": 0,
+                                    "isCloned": False,
+                                    "games": [
+                                        {
+                                            "playerAId": "UA-P2",
+                                            "playerXId": "UA-P3",
+                                            "pointsA": 0,
+                                            "pointsX": 0,
+                                        }
+                                    ],
+                                },
+                            ],
+                        }
+                    ],
+                }
+            ],
+        }
+
+        team_payload = {
+            "id": "T-TEAM-2026",
+            "slug": "men-teams-championship-2026",
+            "name": "Men Teams Championship 2026",
+            "start": "2026-03-10T22:00:00Z",
+            "end": "2026-03-12T22:00:00Z",
+            "place": {"city": "Lviv", "name": "Lviv Arena"},
+            "series": {
+                "slug": "men-teams-championship",
+                "name": "Men Teams Championship",
+                "isAgeRestricted": False,
+            },
+            "competitors": [
+                {
+                    "id": "TC-1",
+                    "position": 1,
+                    "team": {"id": "TM-1", "name": "Team Lviv"},
+                    "players": [
+                        {
+                            "id": "UA-P1",
+                            "slug": "tretiak-nazar-2004",
+                            "name": "Tretiak Nazar",
+                            "lastName": "Tretiak",
+                            "year": 2004,
+                        }
+                    ],
+                },
+                {
+                    "id": "TC-2",
+                    "position": 2,
+                    "team": {"id": "TM-2", "name": "Team Kyiv"},
+                    "players": [
+                        {
+                            "id": "UA-P2",
+                            "slug": "cherevko-roman-1990",
+                            "name": "Черевко Роман",
+                            "lastName": "Черевко",
+                            "year": 1990,
+                        }
+                    ],
+                },
+            ],
+            "stages": [
+                {
+                    "id": "TS-1",
+                    "name": "Final Stage",
+                    "draws": [
+                        {
+                            "id": "TD-1",
+                            "name": "Team Final",
+                            "type": "olympic",
+                            "competitorIds": ["TC-1", "TC-2"],
+                            "matches": [
+                                {
+                                    "id": "TIE-1",
+                                    "index": 0,
+                                    "competitorAId": "TC-1",
+                                    "competitorXId": "TC-2",
+                                    "pointsA": 3,
+                                    "pointsX": 0,
+                                    "time": "2026-03-11T10:00:00Z",
+                                    "isCloned": False,
+                                    "games": [
+                                        {
+                                            "playerAId": "UA-P1",
+                                            "playerXId": "UA-P2",
+                                            "pointsA": 3,
+                                            "pointsX": 1,
+                                        },
+                                        # Null-player team forfeit -> quarantined
+                                        # in dim_matches with is_self_match=False
+                                        {
+                                            "playerAId": "UA-P1",
+                                            "playerXId": None,
+                                            "pointsA": 3,
+                                            "pointsX": -1,
+                                        },
+                                    ],
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ],
+        }
+
+        conn.execute(
+            """
+            insert into pg_temp.src_ukraine__tournament_targets values
+                ('men-championship-2026', true, null),
+                ('men-teams-championship-2026', true, null);
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.src_ukraine__tournaments_raw values
+                (
+                    'men-championship-2026', 'T-IND-2026', 'men-championship',
+                    %s::jsonb, 3, timestamptz '2026-03-20T00:00:00Z'
+                ),
+                (
+                    'men-teams-championship-2026', 'T-TEAM-2026',
+                    'men-teams-championship',
+                    %s::jsonb, 2, timestamptz '2026-03-20T00:00:00Z'
+                );
+            """,
+            (json.dumps(indiv_payload), json.dumps(team_payload)),
+        )
+        p1_ov = json.dumps(
+            {
+                "name": "Tretiak Nazar",
+                "year": 2004,
+                "ratings": [
+                    {
+                        "type": "ittf",
+                        "key": (
+                            "https://ranking.ittf.com/#/players/profile/135966/stats"
+                        ),
+                    }
+                ],
+            }
+        )
+        p2_ov = json.dumps({"name": "Черевко Роман", "year": 1990, "ratings": []})
+        p3_ov = json.dumps(
+            {
+                "name": "Rehotun Oleh",
+                "year": 2006,
+                "ratings": [
+                    {
+                        "type": "ittf_youth",
+                        "key": (
+                            "https://worldtabletennis.com/"
+                            "playerDescription?playerId=202032"
+                        ),
+                    }
+                ],
+            }
+        )
+        conn.execute(
+            """
+            insert into pg_temp.src_ukraine__players_raw values
+                (
+                    'UA-P1', 'tretiak-nazar-2004', %s::jsonb,
+                    1, timestamptz '2026-03-20T00:00:00Z'
+                ),
+                (
+                    'UA-P2', 'cherevko-roman-1990', %s::jsonb,
+                    1, timestamptz '2026-03-20T00:00:00Z'
+                ),
+                (
+                    'UA-P3', 'rehotun-oleh-2006', %s::jsonb,
+                    1, timestamptz '2026-03-20T00:00:00Z'
+                );
+            """,
+            (p1_ov, p2_ov, p3_ov),
+        )
+
+        # Cross-league override: ukraine (priority 13) -> utt (priority 12)
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('ukraine', 'UA-P2', null, 'utt', 'p_utt_bridge', 'cross-league test')
+            """
+        )
+
+        for model_name, rel_path in (
+            (
+                "stg_ukraine__tournaments",
+                "models/staging/ukraine/stg_ukraine__tournaments.sql",
+            ),
+            ("stg_ukraine__events", "models/staging/ukraine/stg_ukraine__events.sql"),
+            ("stg_ukraine__ties", "models/staging/ukraine/stg_ukraine__ties.sql"),
+            ("stg_ukraine__rubbers", "models/staging/ukraine/stg_ukraine__rubbers.sql"),
+            ("stg_ukraine__players", "models/staging/ukraine/stg_ukraine__players.sql"),
+            (
+                "int_ukraine_player_id_map",
+                "models/intermediate/ukraine/int_ukraine_player_id_map.sql",
+            ),
+            (
+                "int_ukraine_players",
+                "models/intermediate/ukraine/int_ukraine_players.sql",
+            ),
+        ):
+            conn.execute(f"drop table if exists pg_temp.{model_name}")
+            conn.execute(
+                f"create temp table pg_temp.{model_name} as {_render_dbt_sql(rel_path)}"
+            )
+
+        events = conn.execute("select * from pg_temp.stg_ukraine__events").fetchall()
+        assert len(events) == 1
+        assert events[0]["event_name"] == "Ukrainian Championships 2026"
+        assert events[0]["city"] == "Lviv"
+        assert events[0]["start_date"] == date(2026, 3, 10)  # Kyiv midnight shift!
+
+        ties = conn.execute("select * from pg_temp.stg_ukraine__ties").fetchall()
+        assert len(ties) == 1
+        assert ties[0]["tie_id"] == "TIE-1"
+        assert ties[0]["winner_side"] == "Home"
+
+        rubbers = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.stg_ukraine__rubbers"
+            ).fetchall()
+        }
+        assert rubbers["TIE-1:2"]["away_player_1_id"] is None
+        assert rubbers["TIE-1:2"]["is_self_match"] is False
+
+        players = {
+            r["player_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.stg_ukraine__players"
+            ).fetchall()
+        }
+        assert players["UA-P1"]["player_name"] == "Nazar Tretiak"
+        assert players["UA-P1"]["ittf_id"] == "135966"
+        # Cyrillic name falls back to Latin slug in Given Family order!
+        assert players["UA-P2"]["player_name"] == "Roman Cherevko"
+        assert players["UA-P3"]["ittf_id"] == "202032"
+        assert players["UA-P1"]["country_code"] is None
+
+        identity = _rebuild_identity(conn)
+        assert identity[("ukraine", "UA-P1")]["source_priority"] == 13
+        assert identity[("ukraine", "UA-P1")]["match_method"] == "ittf_id"
+        assert identity[("ukraine", "UA-P1")]["ittf_id"] == "135966"
+        assert identity[("ukraine", "UA-P3")]["match_method"] == "ittf_id"
+        assert identity[("ukraine", "UA-P3")]["ittf_id"] == "202032"
+        assert identity[("ukraine", "UA-P2")]["match_method"] == "manual_cross_league"
+        assert identity[("ukraine", "UA-P2")]["anchor_source_system"] == "utt"
+        assert (
+            identity[("ukraine", "UA-P2")]["player_sk"]
+            == identity[("utt", "p_utt_bridge")]["player_sk"]
+        )
+
+        conn.execute(
+            "create temp table pg_temp.int_ukraine_senior_singles as "
+            + _render_dbt_sql(
+                "models/intermediate/ukraine/int_ukraine_senior_singles.sql"
+            )
+        )
+        singles = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.int_ukraine_senior_singles"
+            ).fetchall()
+        }
+        # M-CLONE and M-UNPLAYED dropped; TIE-1:2 (null away player) quarantined
+        # out of singles facts; M-SF1, M-SF2 (WO), M-FIN, TIE-1:1 kept
+        assert set(singles) == {"M-SF1", "M-SF2", "M-FIN", "TIE-1:1"}
+        assert singles["M-FIN"]["round_code"] == "F"
+        assert singles["M-FIN"]["best_of"] == 7
+        assert singles["M-FIN"]["games_won_p1"] == 4
+        assert singles["M-FIN"]["games_won_p2"] == 1
+        assert singles["M-FIN"]["winner_side"] == 1
+        assert singles["M-FIN"]["has_score_anomaly"] is False
+        assert singles["M-FIN"]["is_rating_eligible"] is True
+        assert singles["M-FIN"]["points_won_p1"] is None
+        assert singles["M-FIN"]["points_won_p2"] is None
+        assert singles["TIE-1:1"]["is_team_rubber"] is True
+        assert singles["TIE-1:1"]["best_of"] == 5
+        assert singles["TIE-1:1"]["games_won_p1"] == 3
+        assert singles["TIE-1:1"]["games_won_p2"] == 1
+        assert singles["M-SF2"]["result_type"] == "walkover"
+        assert singles["M-SF2"]["is_rating_eligible"] is False
+        assert singles["M-SF2"]["match_date_local"] == date(2026, 3, 10)
+
+        for mart_name, mart_path in (
+            ("ukraine__dim_events", "models/marts/ukraine/ukraine__dim_events.sql"),
+            ("ukraine__dim_players", "models/marts/ukraine/ukraine__dim_players.sql"),
+            ("ukraine__dim_matches", "models/marts/ukraine/ukraine__dim_matches.sql"),
+            (
+                "ukraine__fct_senior_singles_matches",
+                "models/marts/ukraine/ukraine__fct_senior_singles_matches.sql",
+            ),
+        ):
+            conn.execute(
+                f"create temp table pg_temp.{mart_name} as {_render_dbt_sql(mart_path)}"
+            )
+
+        for test_sql in (
+            "tests/assert_int_ukraine_player_id_map_full_coverage.sql",
+            "tests/assert_stg_ukraine_players_no_mixed_gender.sql",
+            "tests/assert_stg_ukraine_ties_player_team_alignment.sql",
+            "tests/assert_ukraine_single_singles_final_per_event.sql",
+            "tests/warn_stg_ukraine_players_conflicting_ittf_ids.sql",
+            "tests/warn_stg_ukraine_players_missing_overview.sql",
+            "tests/warn_ukraine_mixed_round_formats.sql",
+            "tests/assert_int_player_overrides_valid.sql",
+        ):
+            bad = conn.execute(_render_dbt_sql(test_sql)).fetchall()
+            assert bad == [], f"{test_sql} returned unexpected rows: {bad}"
+
+        # Reverse cross-league direction (utt priority 12 -> ukraine priority 13) fails!
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('utt', 'p_utt_bridge', null, 'ukraine', 'UA-P2', 'bad direction')
+            """
+        )
+        violations = conn.execute(
+            _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+        ).fetchall()
+        assert len(violations) >= 1

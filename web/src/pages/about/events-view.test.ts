@@ -457,6 +457,67 @@ describe("leagueCoverage", () => {
     expect(filterList(listed, { ...search, query: "goa" }).map((l) => l.name)).toEqual(["UTT Season 7"]);
   });
 
+  it("groups Ukrainian Super League as seasons and Championships/Cup as events", () => {
+    const ukraine = [
+      event({
+        name: "Ukrainian Super League 2025-2026",
+        league: "ukraine",
+        competition: "Ukrainian Super League",
+        start: "2025-10-10",
+        end: "2026-05-24",
+        country: "Ukraine",
+        iso: "ua",
+        men: 290,
+        women: 150,
+      }),
+      event({
+        name: "Ukrainian Championships 2026",
+        league: "ukraine",
+        competition: "Ukrainian Championships",
+        start: "2026-03-10",
+        end: "2026-03-15",
+        city: "Lviv",
+        country: "Ukraine",
+        iso: "ua",
+        men: 170,
+        women: 140,
+      }),
+      event({
+        name: "Ukrainian Cup 2026",
+        league: "ukraine",
+        competition: "Ukrainian Cup",
+        start: "2026-12-10",
+        end: "2026-12-14",
+        city: "Uman",
+        country: "Ukraine",
+        iso: "ua",
+        men: 110,
+        women: 90,
+      }),
+    ];
+    const [row] = leagueCoverage(ukraine);
+    expect(row).toMatchObject({
+      seasons: 1,
+      events: 2,
+      men: 570,
+      women: 380,
+      total: 950,
+    });
+    expect(row?.league).toMatchObject({ name: "Ukrainian competitions", flag: "ua" });
+    expect(row && countText(row)).toBe("1 season, 2 events");
+    const listed = listEvents(ukraine);
+    expect(listed.map((l) => [l.type, l.name, l.flag, l.place])).toEqual([
+      ["event", "Ukrainian Cup 2026", "ua", "Uman, Ukraine"],
+      ["event", "Ukrainian Championships 2026", "ua", "Lviv, Ukraine"],
+      ["season", "Ukrainian Super League 2025/26", "ua", "Ukraine"],
+    ]);
+    const search = { query: "ukrainian", type: null, league: null, competition: null, firstToLast: false };
+    expect(filterList(listed, search)).toHaveLength(3);
+    expect(filterList(listed, { ...search, type: "season" }).map((l) => l.name)).toEqual([
+      "Ukrainian Super League 2025/26",
+    ]);
+  });
+
   it("loses no match, sorts by size, and still shows a league with no entry in leagues.ts", () => {
     const rows = leagueCoverage([...german, event({}), event({ league: "new_league", men: 1, women: 0 })]);
     expect(rows.map((r) => r.league.name)).toEqual(["Bundesliga", "WTT + ITTF", "new_league"]);

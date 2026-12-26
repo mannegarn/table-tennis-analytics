@@ -1,9 +1,9 @@
 # dbt project configuration (`level_source` folder and schema layout).
 #
 # Models are organized layer-first, then source-second:
-#   models/staging/corrections, models/staging/wtt, models/staging/ittf, models/staging/ttbl, models/staging/ttbl_damen, models/staging/tleague, models/staging/ettu, models/staging/pl_superliga, models/staging/mltt, models/staging/jtta, models/staging/uk, models/staging/china, models/staging/sweden, models/staging/results_ittf, models/staging/utt
-#   models/intermediate, models/intermediate/core, models/intermediate/ttbl, models/intermediate/ttbl_damen, models/intermediate/tleague, models/intermediate/ettu, models/intermediate/pl_superliga, models/intermediate/mltt, models/intermediate/jtta, models/intermediate/uk, models/intermediate/china, models/intermediate/sweden, models/intermediate/results_ittf, models/intermediate/utt
-#   models/marts/wtt, models/marts/ittf, models/marts/ttbl, models/marts/ttbl_damen, models/marts/tleague, models/marts/ettu, models/marts/pl_superliga, models/marts/mltt, models/marts/jtta, models/marts/uk, models/marts/china, models/marts/sweden, models/marts/results_ittf, models/marts/utt, models/marts/core
+#   models/staging/corrections, models/staging/wtt, models/staging/ittf, models/staging/ttbl, models/staging/ttbl_damen, models/staging/tleague, models/staging/ettu, models/staging/pl_superliga, models/staging/mltt, models/staging/jtta, models/staging/uk, models/staging/china, models/staging/sweden, models/staging/results_ittf, models/staging/utt, models/staging/ukraine
+#   models/intermediate, models/intermediate/core, models/intermediate/ttbl, models/intermediate/ttbl_damen, models/intermediate/tleague, models/intermediate/ettu, models/intermediate/pl_superliga, models/intermediate/mltt, models/intermediate/jtta, models/intermediate/uk, models/intermediate/china, models/intermediate/sweden, models/intermediate/results_ittf, models/intermediate/utt, models/intermediate/ukraine
+#   models/marts/wtt, models/marts/ittf, models/marts/ttbl, models/marts/ttbl_damen, models/marts/tleague, models/marts/ettu, models/marts/pl_superliga, models/marts/mltt, models/marts/jtta, models/marts/uk, models/marts/china, models/marts/sweden, models/marts/results_ittf, models/marts/utt, models/marts/ukraine, models/marts/core
 #
 # Heavy JSONB staging models stay materialized as tables by default;
 # large commentary/scoring/rally logs (stg_match_commentary,
@@ -69,6 +69,9 @@ models:
       utt:
         +schema: staging_utt
         +materialized: table
+      ukraine:
+        +schema: staging_ukraine
+        +materialized: table
       corrections:
         +schema: staging_corrections
         +materialized: view
@@ -114,6 +117,9 @@ models:
       utt:
         +schema: intermediate_utt
         +materialized: table
+      ukraine:
+        +schema: intermediate_ukraine
+        +materialized: table
     marts:
       wtt:
         +schema: marts_wtt
@@ -156,6 +162,9 @@ models:
         +materialized: table
       utt:
         +schema: marts_utt
+        +materialized: table
+      ukraine:
+        +schema: marts_ukraine
         +materialized: table
       core:
         +schema: marts

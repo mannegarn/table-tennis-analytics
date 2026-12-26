@@ -6,7 +6,8 @@
     unassigned_player_policy='disallow_all',
     check_finished=true,
     default_result_code_sql="'PLAYED'",
-    exclude_cross_gender=false
+    exclude_cross_gender=false,
+    allow_game_scores=true
 ) %}
     {{ config(meta={'review_ui_fix': {
         'kind': 'correction',
@@ -37,6 +38,11 @@
     {%- if exclude_cross_gender is not boolean -%}
         {{ exceptions.raise_compiler_error(
             "match_score_overrides_valid exclude_cross_gender must be a boolean."
+        ) }}
+    {%- endif -%}
+    {%- if allow_game_scores is not boolean -%}
+        {{ exceptions.raise_compiler_error(
+            "match_score_overrides_valid allow_game_scores must be a boolean."
         ) }}
     {%- endif -%}
 
@@ -133,6 +139,10 @@ select
             rt.is_default_result
             and j.results_game_scores is not null
             then 'game_scores_on_default_result'
+    {%- if not allow_game_scores %}
+        when j.results_game_scores is not null
+            then 'game_scores_not_supported_for_tier_b_source'
+    {%- endif %}
         when igt.rubber_id is not null then 'invalid_results_game_scores_token'
     end as violation
 from joined as j
@@ -150,7 +160,7 @@ where
     {%- if check_finished %}
     or j.game_state is distinct from 'Finished'
     {%- endif %}
-{%- if unassigned_player_policy == 'disallow_all' %}
+    {%- if unassigned_player_policy == 'disallow_all' %}
     or j.home_player_1_id is null
     or j.away_player_1_id is null
     {%- elif unassigned_player_policy == 'disallow_non_default' %}
@@ -175,5 +185,8 @@ where
         rt.is_default_result
         and j.results_game_scores is not null
     )
+{%- if not allow_game_scores %}
+    or j.results_game_scores is not null
+    {%- endif %}
     or igt.rubber_id is not null
 {% endtest %}

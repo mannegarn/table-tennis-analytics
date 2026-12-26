@@ -113,6 +113,15 @@ const LEAGUES: League[] = [
     gendersApart: false,
     place: [20, 78],
   },
+  {
+    sources: ["ukraine"],
+    name: "Ukrainian competitions",
+    about: "Ukrainian Super League, National Championships and Cup",
+    flag: "ua",
+    seasons: ["Ukrainian Super League"],
+    gendersApart: false,
+    place: [50, 31],
+  },
 ];
 
 export function leagueOf(source: string): League {

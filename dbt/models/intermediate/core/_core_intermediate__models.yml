@@ -7,8 +7,8 @@ models:
       domestic league player (1 row per source_system, canonical_source_player_id)
       to one unified player_sk across WTT and all national leagues. WTT-matched
       players use ittf|<id>; non-WTT players appearing in multiple leagues share
-      their highest-priority anchor league's source_player_sk using fixed order
-      ttbl -> ttbl_damen -> tleague -> ettu -> pl_superliga -> mltt -> jtta -> uk -> china -> sweden -> results_ittf -> utt.
+      highest-priority anchor league's source_player_sk using fixed order
+      ttbl -> ttbl_damen -> tleague -> ettu -> pl_superliga -> mltt -> jtta -> uk -> china -> sweden -> results_ittf -> utt -> ukraine.
     data_tests:
       - unique_combination_of_columns:
           name: assert_int_player_identity_unique_pk
@@ -51,19 +51,19 @@ models:
               - anchor_source_player_id
     columns:
       - name: source_system
-        description: Source system identifier (ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, uk, china, sweden, results_ittf, or utt).
+        description: Source system identifier (ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, uk, china, sweden, results_ittf, utt, or ukraine).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden", "results_ittf", "utt"]
+                values: ["ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden", "results_ittf", "utt", "ukraine"]
       - name: source_priority
-        description: Fixed anchor precedence rank (1 = ttbl, 2 = ttbl_damen, 3 = tleague, 4 = ettu, 5 = pl_superliga, 6 = mltt, 7 = jtta, 8 = uk, 9 = china, 10 = sweden, 11 = results_ittf, 12 = utt).
+        description: Fixed anchor precedence rank (1 = ttbl, 2 = ttbl_damen, 3 = tleague, 4 = ettu, 5 = pl_superliga, 6 = mltt, 7 = jtta, 8 = uk, 9 = china, 10 = sweden, 11 = results_ittf, 12 = utt, 13 = ukraine).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+                values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
                 quote: false
       - name: canonical_source_player_id
         description: Canonical intra-league player identifier from int_<league>_players.
@@ -100,7 +100,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ["ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden", "results_ittf", "utt"]
+                values: ["ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden", "results_ittf", "utt", "ukraine"]
       - name: anchor_source_player_id
         description: Canonical player ID of the cluster's anchor row in anchor_source_system (self when unlinked).
         data_tests:

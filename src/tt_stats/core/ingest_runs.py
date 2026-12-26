@@ -65,6 +65,8 @@ ENDPOINT_SWEDEN_SBTF_EVENT_PARTICIPANTS = "sweden_sbtf_event_participants"
 ENDPOINT_RESULTS_ITTF_DAY_MATCHES = "results_ittf_day_matches"
 ENDPOINT_UTT_FIXTURES = "utt_fixtures"
 ENDPOINT_UTT_MATCH_CENTER = "utt_match_center"
+ENDPOINT_UKRAINE_TOURNAMENT = "ukraine_tournament"
+ENDPOINT_UKRAINE_PLAYER_OVERVIEW = "ukraine_player_overview"
 
 STATUS_SUCCEEDED = "succeeded"
 STATUS_FAILED = "failed"

@@ -1,0 +1,57 @@
+# 0030. Ukrainian senior competitions (`ukraine`) integration
+
+## Status
+
+Accepted (December 2026). Extends ADR 0012, ADR 0013, ADR 0014, ADR 0019, and ADR 0020.
+
+## Context
+
+Ukraine has an active senior table tennis circuit (Super League, National Championships, Ukrainian Cup, Super Cup, and Super League Qualifiers) featuring Ukraine's full international squad (Margaryta Pesotska, Veronika Matiunina, Hanna Haponova, Tetyana Bilenko, Solomiya Brateiko/Yaremchuk, Anastasiia Dymytrenko/Havryliak, Yaroslav Zhmudenko, Anton Limonov, Nazar Tretiak, Mykyta Zavada, Oleksandr Didukh, Viktor Yefimov, Anton Molochko) alongside foreign Super League imports (Croatia's Andrej Gacina, Czechia's Miroslav Horejsi, Uzbekistan's women's national team players, and Moldova's Victoria Mihailov).
+
+Read-only live probing of Ukrainian table tennis sites established:
+
+1. **Upstream source selection (`https://www.ua-tabletennis.com` only, Tier B):**
+   - `ua-tabletennis.com` exposes a permissive `robots.txt` (`Disallow: /admin`), XML sitemaps (`/sitemap/tournaments.xml`, `/sitemap/series.xml`), and clean unauthenticated English REST JSON endpoints (`/en/api/tournaments/{slug}` and `/en/api/players/{slug}/overview`).
+   - Official UTTF backends (`ligas.io` and `uttf.com.ua`) hold per-game point scores on most Super League rubbers, but both domains set `User-agent: * Disallow: /`. Consistent with our `ttm.co.at` (ADR 0021) and `lottosuperliga.pl` (ADR 0022) policy, both are skipped.
+   - `ua-tabletennis.com` publishes match set scores (`3-1`, `4-2`) without per-game point totals, making `ukraine` a strictly **Tier B** source (matching China Tier B in ADR 0026: feeds Match and Sets Glicko-2 while emitting zero rows in `marts.fct_senior_singles_games` and `analytics.fct_glicko_point_ratings`).
+2. **Core Tier scope (`2021` onward, `UKRAINE_START_YEAR=2021`):**
+   - Twelve verified senior `series.slug` values belong in Core Tier: Men's & Women's Super League (`super-league`, `women-super-league`), National Championships Singles & Teams (`men-championship`, `women-championship`, `men-teams-championship`, `women-teams-championship`), Ukrainian Cup Singles & Teams (`men-cup`, `women-cup`, `team-men-cup`, `team-women-cup`), Super Cup (`supercup`), and Super League Qualifiers (`qualification-matches`, filtered strictly to Super League).
+   - Higher League (`top-league` / `women-top-league`, where women play singles rubbers against men), First League, Regional League, 2023/24 Club Preliminary Round, youth/veteran/doubles/mixed tournaments, and all commercial betting circuits (Setka Cup, Win Cup, TT Cup) are excluded.
+   - Starting at Kyiv local `start_date >= 2021-01-01` cleanly excludes `super-league-2021` (`2020-10-11`) and `women-super-league-2021` (`2020-10-08`), avoiding pre-2021 rubbers in the warehouse. War-year cancellations left real gaps after `2022-02-23` (2022 Nationals/Cup and 2022/23 leagues cancelled; resumed March-October 2023).
+3. **Observed upstream quirks:**
+   - Season slug naming varies across seasons (`women-super-league-sezon-2026-2027` vs `women-super-league-season-2024-2025`), `end` is `null` on ongoing seasons, `/en/api/series/{slug}` returns `404`, and `draw.isCompleted` stays `false` even on historical finished events.
+   - Tournament `start`/`end` timestamps are Kyiv local midnight stored in UTC (`21:00Z` in summer, `22:00Z` in winter). Four tournaments (`men-cup-2026`, `women-cup-2026`, `team-men-cup-2026`, `team-women-cup-2025`) omit match-level `time` on some or all rubbers.
+   - `/en/api/` leaves `79/489` (~16%) played players in Cyrillic even though every player's `player_slug` carries their official ASCII Latin transliteration (`family-given-YYYY`), and all Latin `player.name` values arrive in `Family Given` order.
+   - Player overviews provide `birth_year` only (no exact DOB) and no nationality field, but `ratings[]` publishes direct ITTF profile URLs across both `type = 'ittf'` and `type = 'ittf_youth'` in two URL styles (`ranking.ittf.com/#/players/profile/{id}/stats` and `worldtabletennis.com/playerDescription?playerId={id}`).
+   - Bracket draws can contain `isCloned = true` duplicate entries, `0-0` unplayed stubs, `-1` walkover markers (both individual and team-level empty `games[]`), and rare null `playerAId`/`playerXId` (`99` team-tie forfeited rubbers + `2` played rubbers in `women-super-league-season-2024-2025`).
+
+## Decision
+
+1. **Dedicated `ukraine` vertical slice (`level_source`) and raw-only queues:**
+   - Use source name `ukraine` across Postgres schemas (`ingest_ukraine`, `staging_ukraine`, `intermediate_ukraine`, `marts_ukraine`), dbt folders, and `source_system = 'ukraine'`.
+   - Keep concurrency at `UKRAINE_MAX_CONCURRENT_REQUESTS=3` (`follow_redirects=False`, `UKRAINE_START_YEAR=2021`). Migration `046_ingest_ukraine.sql` creates `ingest_ukraine` (`tournament_targets`, `tournaments_raw`, `players_raw`, `ingest_runs`, `ingest_run_cooldowns`, and two stateless raw-only pending views: `tournaments_pending` and `players_pending`).
+   - Three collectors (`tt-ukraine-discover`, `tt-ukraine-tournaments-collect`, `tt-ukraine-players-collect`) run under `make collect-ukraine` and `COLLECT_SOURCES`. Discovery never hardcodes season slugs; `tournaments.py` verifies `series.slug`, `isAgeRestricted`, betting tokens, and Kyiv start date from fetched JSON and deactivates out-of-scope targets (`is_active = FALSE`, preserved across re-discovery) instead of logging false failures. Both landers enforce empty-overwrite protection.
+2. **Paired event grouping, Tier B modeling, and Cyrillic Latinization in dbt:**
+   - **Unified paired events:** `stg_ukraine__tournaments.sql` and `stg_ukraine__events.sql` group paired same-week/same-city men's, women's, singles, and team tournaments into `18` unified events (`Ukrainian Super League {season}`, `Ukrainian Championships {year}`, `Ukrainian Cup {year}`, `Ukrainian Super Cup {year}`, `Ukrainian Super League Qualifiers {season}`).
+   - **Clean rubber extraction & format inference:** `stg_ukraine__rubbers.sql` unpacks `tournaments_raw` in a single pass, skips `isCloned = true`, drops `0-0` unplayed stubs, keeps `-1` walkovers (`is_rating_eligible = false`), falls back null `match.time` to `12:00 Europe/Kyiv` on tournament `start_date`, maps `olympic` bracket indices mathematically to canonical round codes (guarded by `assert_ukraine_single_singles_final_per_event`), infers Bo5 vs Bo7 per draw/round (monitored by `warn_ukraine_mixed_round_formats`), and enforces strict same-gender checks (`assert_marts_dim_matches_no_ukraine_cross_gender`, `assert_stg_ukraine_players_no_mixed_gender`).
+   - **Strictly Tier B contract:** `int_ukraine_senior_singles.sql` and `ukraine__fct_senior_singles_matches.sql` set `points_won_p1 = NULL`, `points_won_p2 = NULL`, standard ITTF rules (`11`, win-by-2, `decider_game_rule = 'standard'`), and emit zero rows in `marts.fct_senior_singles_games`. Added `allow_game_scores: false` to `match_score_overrides_valid` and Review UI (`DiscoveredLeagueScoreConfig` / `match_sponsor_actions.py`) so score overrides on Tier B sources cannot save per-game point scores.
+   - **Null-player quarantine:** The `101` null-player rows (`99` team-tie forfeited rubbers + `2` played rubbers in `women-super-league-season-2024-2025`) stay in `marts_ukraine.dim_matches` only and are excluded from `fct_senior_singles_matches` (matching Sweden `Okänd` and UTT `S7 TIE 4 M1`).
+   - **Latin display names & neutral nationality:** `stg_ukraine__players.sql` derives Latin names from `player_slug` for the `79` players left in Cyrillic by `/en/api/`, formats all names in `Given Family` order to match other European national leagues, extracts 5-6 digit ITTF IDs across `ittf` and `ittf_youth` ratings links (`warn_stg_ukraine_players_conflicting_ittf_ids`), and keeps `country_code = NULL` (never defaulting foreign Super League imports to `'UKR'`).
+3. **Player identity (`priority 13`, direct `ittf_id` + manual triage):**
+   - Append `'ukraine'` at anchor priority `13` in `dbt/macros/player_identity.sql` and wire direct `ittf_id` matching in `intermediate.int_player_identity` plus `warn_int_player_identity_rejected_direct_wtt_ids`. Because `ua-tabletennis.com` provides `birth_year` only (never exact DOB), zero DOB auto-matching runs; non-direct matches go through `corrections.player_identity` (`make review-ui`).
+4. **Team tie results, reporting, and web demo:**
+   - Wire `stg_ukraine__ties.sql` into `intermediate.int_team_match_results` (`1,058` finished team ties out of `1,117` staged), add `"Ukraine": "ua"` to `HOST_ISO2` in `app/export_web_data.py`, `ua: [50, 31]` to `HOSTS` in `web/src/pages/about/globe-map.ts`, `"Ukrainian competitions"` to `web/src/stats/leagues.ts`, and wire `summary.py`, `health_report.py`, `export_app_data.py`, `review_ui`, Streamlit pages (`14-source` pool; excluded from `10_Points_Glicko_Ratings.py`), and `vm_tests/api_smoke_test.py` (`3/3` Ukraine checks).
+
+## Consequences
+
+**Positive**
+
+- Adds **18** unified events (`2021-01-30` to `2026-12-20`: `5` Super League seasons, `5` National Championships, `5` Ukrainian Cups, `2` Super League Qualifiers, `1` Super Cup), **1,058** finished team ties (`1,117` staged), **5,096** catalog matches (`2,885` Men, `2,211` Women), and **4,995** senior singles matches (`2,838` Men, `2,157` Women; **4,778** rating-eligible: `2,710` Men, `2,068` Women; `217` walkovers with `is_rating_eligible = false`; `0` score anomalies; `0` per-game point rows).
+- Compiles **489** canonical players (`288` Men, `201` Women): `94` automatically matched via direct `ittf_id` (`0` rejected direct IDs; auto-resolving married-name changes and non-UKR imports from CRO, RUS, SVK, UZB) plus `68` manually verified `corrections.player_identity` links (`57` exact name + birth year + country matches including `6` newly Latinized Cyrillic players and CZE's Miroslav Horejsi, plus `11` verified Ukrainian/Uzbek/Moldovan transliterations) = **162/489 (33.1%)** WTT-linked (`327` `source_only`), with **31** cross-source bridge players (`16` Men, `15` Women) and **0** isolated Glicko-2 clusters across both Men's (`3,592` players, `42,656` matches) and Women's (`2,867` players, `34,866` matches) rating pools.
+- Unified warehouse totals reach `79,449` senior singles matches (`77,522` rating-eligible; `77,508` Sets Glicko-2 matches; `72,045` Points Glicko-2 matches) and `280,794` games across `14` match sources (`3,163` events, `443` rated web events across `85` host nations, `15,450` unified players, `6,459` rated players from `194` associations).
+
+**Negative & Known Gaps**
+
+- **Tier B granularity:** Because `ligas.io` / `uttf.com.ua` disallow scraping via `robots.txt`, Ukrainian matches have set scores only and cannot feed `10_Points_Glicko_Ratings.py` or `3_Win_Rates.py` point-share plots unless UTTF grants permission later.
+- **War-year gaps & `2` null-player rubbers:** 2022 Nationals/Cup and 2022/23 Super League were cancelled due to the invasion (real historical gap); `2` played rubbers in `women-super-league-season-2024-2025` lack upstream player UUIDs and stay quarantined in `marts_ukraine.dim_matches`.
+- **Three ambiguous identity candidates left for manual review:** `Maksym Nikolenko` (dual WTT IDs `212917` / `215922`), `Mykyta Sevastianov` (`birth_year` `2001` vs WTT `2000`), and `Veronika Piskun` (`birth_year` `2009` vs WTT `2029` / org `LAT`) remain unlinked in `warn_int_player_identity_unmatched_candidates` for explicit review in `make review-ui`.

@@ -691,3 +691,92 @@ def test_parse_score_batch_and_to_fix_scores_save_bar_markup() -> None:
     assert restored.get("s0-item_key") == "2026-03-14:1"
     assert restored.get("s0-action_type") == "WO"
     assert "s0-note" not in restored
+
+
+def test_tier_b_league_rejects_game_scores_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Tier B leagues (allow_game_scores=False, e.g. Ukraine) reject game points."""
+    meta = ReviewMetadata(
+        manifest_available=True,
+        discovered_sources=("wtt", "ukraine"),
+        league_score_configs=(
+            DiscoveredLeagueScoreConfig(
+                league="ukraine",
+                staging_rubbers_model="stg_ukraine__rubbers",
+                staging_schema="staging_ukraine",
+                tie_id_column="tie_id",
+                rubber_ordinal_column="rubber_ordinal",
+                unassigned_player_policy="disallow_non_default",
+                check_finished=True,
+                default_result_code_sql=(
+                    "CASE WHEN is_walkover THEN 'WO' ELSE 'PLAYED' END"
+                ),
+                expected_winning_games=None,
+                require_defaulting_side_without_winner=False,
+                require_winner_side=False,
+                require_standard_11pt_games=False,
+                exclude_cross_gender=True,
+                allow_game_scores=False,
+            ),
+        ),
+    )
+    fake_rubber = {
+        "rubber_id": "M-1",
+        "stg_tie_id": "T-1",
+        "stg_rubber_ordinal": 1,
+        "discipline": "singles",
+        "game_state": "Finished",
+        "home_player_1_id": "P-1",
+        "away_player_1_id": "P-2",
+        "is_cross_gender": False,
+        "upstream_default_result_code": None,
+        "match_format": "best_of_5",
+        "best_of": 5,
+        "scheduled_games": None,
+    }
+    monkeypatch.setattr(
+        msa,
+        "_has_active_suspected_default_dismissal",
+        lambda *_a, **_k: False,
+    )
+    monkeypatch.setattr(
+        msa, "_fetch_staging_rubber", lambda *_a, **_k: (fake_rubber, None)
+    )
+    conn = MagicMock()
+
+    # Providing per-game point scores must be rejected cleanly on Tier B sources.
+    payload, errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="ukraine",
+        match_key="M-1",
+        overall_scores_raw="3-1",
+        results_game_scores_raw="11-8,9-11,11-6,11-7",
+        result_code_raw="PLAYED",
+        note_raw="Fix set score",
+    )
+    assert payload is None
+    assert errs
+    assert any(
+        "set-score" in msg.lower()
+        or "game score" in msg.lower()
+        or "tier b" in msg.lower()
+        for msg in errs
+    )
+
+    # Overall set-score-only override (without game points) passes cleanly.
+    ok_payload, ok_errs, _ = _validate_league_score_payload(
+        conn,
+        metadata=meta,
+        source_system="ukraine",
+        match_key="M-1",
+        overall_scores_raw="3-1",
+        results_game_scores_raw="",
+        result_code_raw="PLAYED",
+        note_raw="Fix set score",
+    )
+    assert ok_errs == ()
+    assert ok_payload is not None
+    assert ok_payload["overall_scores"] == "3-1"
+    assert ok_payload["results_game_scores"] is None

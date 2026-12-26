@@ -43,8 +43,9 @@ st.caption(
     "All-Japan Table Tennis Championships (JTTA), British Clubs League "
     "Premier Division (UK), Chinese domestic (National Games of China, "
     "All-China Championships, and Chinese Super League), Swedish "
-    "(Pingisligan Herrar & Damer and Bordtennis-SM), and Indian "
-    "(Ultimate Table Tennis, UTT) competitions. "
+    "(Pingisligan Herrar & Damer and Bordtennis-SM), Indian "
+    "(Ultimate Table Tennis, UTT), and Ukrainian (Super League, National "
+    "Championships, and Ukrainian Cup) competitions. "
     "Doubles, youth, and para events are not included yet, and additional "
     "domestic leagues are planned."
 )

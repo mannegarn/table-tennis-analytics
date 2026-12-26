@@ -1,0 +1,202 @@
+version: 2
+
+models:
+  - name: int_ukraine_player_id_map
+    description: >
+      Crosswalk mapping every known Ukraine singles player_id UUID to one
+      canonical_ukraine_player_id and deterministic ukraine_player_sk. Never
+      auto-merges by name; intra-source merges come strictly from
+      staging_corrections.player_identity_overrides.
+    columns:
+      - name: player_id
+        description: Raw ua-tabletennis.com player UUID (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: canonical_ukraine_player_id
+        description: Canonical intra-Ukraine player UUID after manual merges.
+        data_tests:
+          - not_null
+      - name: ukraine_player_sk
+        description: Deterministic source_player_sk('ukraine', canonical_ukraine_player_id).
+        data_tests:
+          - not_null
+      - name: resolution_method
+        description: How player_id was mapped ('direct' or 'manual_override').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["direct", "manual_override"]
+
+  - name: int_ukraine_players
+    description: >
+      Compiled intra-Ukraine player table (1 row per canonical_ukraine_player_id,
+      scoped strictly to Finished same-gender singles players). Exposes
+      birth_year for Review UI display and verified direct ITTF IDs; keeps
+      country_code NULL.
+    data_tests:
+      - players_possible_duplicates:
+          name: warn_int_ukraine_players_possible_duplicates
+          description: >
+            Surface distinct same-gender canonical_ukraine_player_ids sharing
+            normalized Latin name tokens for manual review in Review UI.
+          config:
+            severity: warn
+            meta:
+              review_ui:
+                tab: identity
+                check_name: players_possible_duplicates
+                source_system: ukraine
+                key_columns: ["player_1_id", "player_2_id"]
+          arguments:
+            source_system: ukraine
+            id_column: canonical_ukraine_player_id
+            name_column: full_name
+            gender_column: gender
+            dob_column: dob
+            country_column: country_code
+    columns:
+      - name: canonical_ukraine_player_id
+        description: Canonical intra-Ukraine player UUID (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: ukraine_player_sk
+        description: Deterministic source_player_sk.
+        data_tests:
+          - not_null
+          - unique
+      - name: full_name
+        description: Transliterated Latin display name from /en/api/.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: ittf_id
+        description: Direct 5-6 digit ITTF ID parsed from ratings[] (nullable).
+        data_tests:
+          - unique:
+              config:
+                where: "ittf_id is not null"
+      - name: source_id_count
+        description: Count of raw Ukraine UUIDs merged into this canonical player.
+        data_tests:
+          - not_null
+
+  - name: int_ukraine_senior_singles
+    description: >
+      Clean, rating-ready Ukrainian senior singles matches and team rubbers
+      (1 row per Finished 2-player same-gender singles match/rubber). Strictly
+      Tier B (set scores only: points_won_p1/p2 = NULL, derived_games = NULL).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_ukraine_senior_singles_unique_pk
+          description: Ensure strictly 1 row per (tie_id, rubber_number) in int_ukraine_senior_singles.
+          arguments:
+            combination_of_columns:
+              - tie_id
+              - rubber_number
+      - senior_singles_row_retention:
+          name: assert_int_ukraine_senior_singles_row_retention
+          description: >
+            Verify 100% of Finished 2-player same-gender singles matches/rubbers
+            from stg_ukraine__rubbers are retained in int_ukraine_senior_singles.
+          arguments:
+            staging_rubbers_model: stg_ukraine__rubbers
+            tie_id_column: tie_id
+            rubber_ordinal_column: rubber_number
+            require_assigned_players: true
+            exclude_cross_gender: true
+      - senior_singles_result_consistency:
+          name: assert_int_ukraine_senior_singles_result_consistency
+          description: >
+            Assert result, score, and rating-eligibility consistency in
+            int_ukraine_senior_singles across Tier B matches and walkovers.
+          arguments:
+            require_defaulting_side_without_winner: false
+    columns:
+      - name: rubber_id
+        description: Canonical Ukraine match/rubber identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent team tie UUID (or rubber_id for standalone singles matches).
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Unified competition event key.
+        data_tests:
+          - not_null
+      - name: gender_category
+        description: Division label ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: match_format
+        description: Canonical match format ('best_of_5' or 'best_of_7').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5", "best_of_7"]
+      - name: p1_canonical_ukraine_player_id
+        description: Canonical intra-Ukraine player UUID for player 1.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ukraine_players')
+                field: canonical_ukraine_player_id
+      - name: p1_source_player_sk
+        description: Permanent Ukraine surrogate key for player 1.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ukraine_players')
+                field: ukraine_player_sk
+      - name: p1_player_sk
+        description: Unified player_sk for player 1.
+        data_tests:
+          - not_null
+      - name: p2_canonical_ukraine_player_id
+        description: Canonical intra-Ukraine player UUID for player 2.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ukraine_players')
+                field: canonical_ukraine_player_id
+      - name: p2_source_player_sk
+        description: Permanent Ukraine surrogate key for player 2.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_ukraine_players')
+                field: ukraine_player_sk
+      - name: p2_player_sk
+        description: Unified player_sk for player 2.
+        data_tests:
+          - not_null
+      - name: result_code
+        description: Resolved result code referencing seeds.result_types.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('result_types')
+                field: result_code
+      - name: is_rating_eligible
+        description: True when eligible for Match & Sets Glicko-2 ratings.
+        data_tests:
+          - not_null

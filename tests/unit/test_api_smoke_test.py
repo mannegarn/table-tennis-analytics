@@ -1291,10 +1291,110 @@ def test_run_utt_checks_happy_path_failures_and_helpers() -> None:
         smoke._validate_utt_seasons(s5_only, min_season=6)
 
 
-def test_run_all_checks_covers_all_thirteen_sources(
+def test_run_ukraine_checks_happy_path_failures_and_helpers() -> None:
+    """Ukraine smoke checks cover sitemap, tournament, player overview, and errors."""
+    sitemap_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        "<url><loc>https://www.ua-tabletennis.com/tournaments/men-championship-2026</loc></url>"
+        "<url><loc>https://www.ua-tabletennis.com/tournaments/under-15-2026</loc></url>"
+        "<url><loc>https://www.ua-tabletennis.com/tournaments/super-league-2019</loc></url>"
+        "</urlset>"
+    )
+    tournament_json = {
+        "id": "T-1",
+        "slug": "men-championship-2026",
+        "name": "Championship 2026",
+        "start": "2026-03-10T22:00:00Z",
+        "end": "2026-03-15T22:00:00Z",
+        "series": {
+            "slug": "men-championship",
+            "name": "Men Championship",
+            "isAgeRestricted": False,
+        },
+        "competitors": [
+            {
+                "player": {
+                    "id": "P-1",
+                    "slug": "tretiak-nazar-2004",
+                    "name": "Tretiak Nazar",
+                }
+            }
+        ],
+        "stages": [{"id": "S-1", "draws": []}],
+    }
+    player_json = {
+        "slug": "tretiak-nazar-2004",
+        "name": "Tretiak Nazar",
+        "year": 2004,
+        "ratings": [
+            {
+                "type": "ittf",
+                "key": "https://ranking.ittf.com/#/players/profile/135966/stats",
+            }
+        ],
+    }
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/sitemap/tournaments.xml":
+            return httpx.Response(200, text=sitemap_xml)
+        if path == "/en/api/tournaments/men-championship-2026":
+            return httpx.Response(200, json=tournament_json)
+        if path == "/en/api/players/tretiak-nazar-2004/overview":
+            return httpx.Response(200, json=player_json)
+        return httpx.Response(404, text="not found")
+
+    settings = smoke.build_dummy_settings()
+    results = asyncio.run(
+        smoke.run_ukraine_checks(
+            settings,
+            transport=httpx.MockTransport(_handler),
+            pause_seconds=0.0,
+        )
+    )
+    assert len(results) == 3
+    assert all(r.ok for r in results)
+    assert [r.check for r in results] == [
+        "tournaments_sitemap",
+        "tournament",
+        "player_overview",
+    ]
+    assert "candidates=1" in results[0].detail
+    assert "slug=men-championship-2026" in results[1].detail
+    assert "ittf_id=135966" in results[2].detail
+
+    # Validation failure paths
+    empty_sitemap = smoke.ApiResponse(
+        status_code=200,
+        content=b"<urlset/>",
+        data='<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>',
+    )
+    with pytest.raises(ValueError, match="no candidate Ukrainian tournaments"):
+        smoke._validate_ukraine_sitemap(empty_sitemap, start_year=2021)
+
+    out_of_scope = smoke.ApiResponse(
+        status_code=200,
+        content=b"{}",
+        data={
+            **tournament_json,
+            "series": {
+                "slug": "top-league",
+                "name": "Top League",
+                "isAgeRestricted": False,
+            },
+        },
+    )
+    with pytest.raises(ValueError, match="failed scope check"):
+        smoke._validate_ukraine_tournament(
+            out_of_scope, slug="men-championship-2026", start_year=2021
+        )
+
+
+def test_run_all_checks_covers_all_fourteen_sources(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """run_all_checks invokes all 13 source suites (39 checks total)."""
+    """run_all_checks invokes all 14 source suites (42 checks total)."""
     runners = (
         "run_wtt_checks",
         "run_ttbl_checks",
@@ -1309,8 +1409,9 @@ def test_run_all_checks_covers_all_thirteen_sources(
         "run_sweden_checks",
         "run_results_ittf_checks",
         "run_utt_checks",
+        "run_ukraine_checks",
     )
-    assert len(runners) == 13
+    assert len(runners) == 14
     called: list[str] = []
 
     for name in runners:
@@ -1341,4 +1442,4 @@ def test_run_all_checks_covers_all_thirteen_sources(
 
     results = asyncio.run(smoke.run_all_checks(pause_seconds=0.0))
     assert called == list(runners)
-    assert len(results) == 39
+    assert len(results) == 42

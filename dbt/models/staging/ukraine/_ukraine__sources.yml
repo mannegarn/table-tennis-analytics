@@ -1,0 +1,13 @@
+version: 2
+
+sources:
+  - name: ukraine
+    schema: ingest_ukraine
+    description: Raw JSONB payloads and discovered targets collected from ua-tabletennis.com.
+    tables:
+      - name: tournament_targets
+        description: Discovered candidate ua-tabletennis.com tournament slugs and active/excluded state.
+      - name: tournaments_raw
+        description: Raw /en/api/tournaments/{slug} JSON object payloads for active in-scope tournaments.
+      - name: players_raw
+        description: Raw /en/api/players/{slug}/overview JSON object payloads keyed by stable player UUID.

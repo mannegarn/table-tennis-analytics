@@ -80,6 +80,7 @@ def test_all_export_queries_have_deterministic_order_by() -> None:
     assert "ingest_sweden.ingest_runs" in LAST_COLLECTED_SQL.lower()
     assert "ingest_results_ittf.ingest_runs" in LAST_COLLECTED_SQL.lower()
     assert "ingest_utt.ingest_runs" in LAST_COLLECTED_SQL.lower()
+    assert "ingest_ukraine.ingest_runs" in LAST_COLLECTED_SQL.lower()
 
 
 def test_exported_dim_players_parquet_has_no_dob_and_only_senior_players() -> None:

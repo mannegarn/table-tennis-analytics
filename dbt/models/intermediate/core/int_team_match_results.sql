@@ -243,3 +243,21 @@ select
     end as winner_side
 from {{ ref('stg_utt__ties') }}
 where tie_state = 'Finished'
+
+union all
+
+-- Official Ukrainian team tie results (Super League, Nationals Teams, Cup
+-- Teams, Super Cup, and Super League Qualifiers; Bo5 singles-only ties).
+select
+    'ukraine'::text as source_system,
+    source_event_id::text as source_event_id,
+    tie_id::text as parent_document_code,
+    null::text as team_1_code,
+    null::text as team_2_code,
+    case winner_side
+        when 'Home' then '1'
+        when 'Away' then '2'
+        when 'Draw' then 'draw'
+    end as winner_side
+from {{ ref('stg_ukraine__ties') }}
+where tie_state = 'Finished'

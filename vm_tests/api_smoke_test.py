@@ -1,7 +1,7 @@
-"""Read-only API smoke test for all 13 PingPongStats upstream sources.
+"""Read-only API smoke test for all 14 PingPongStats upstream sources.
 
 Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
-``.env`` file. Makes 3 polite read-only requests per source (39 total):
+``.env`` file. Makes 3 polite read-only requests per source (42 total):
 
 * WTT: calendar (current year), match entries, and TTU Connect player details.
 * TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
@@ -28,6 +28,9 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
   JSON.
 * UTT (India Ultimate Table Tennis): ``ultimatetabletennis.in``
   ``/api/seasons``, ``/api/fixtures``, and ``/api/utt/match-center``.
+* Ukraine (Ukrainian Super League, Championships & Cup): ``ua-tabletennis.com``
+  ``/sitemap/tournaments.xml``, ``/en/api/tournaments/{slug}``, and
+  ``/en/api/players/{slug}/overview``.
 
 Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
 and exits non-zero if any check fails.
@@ -89,6 +92,18 @@ from tt_stats.core.clients.uk_api import (
     parse_uk_premier_competition,
 )
 from tt_stats.core.clients.uk_routes import UK_API_BASE_URL
+from tt_stats.core.clients.ukraine_api import (
+    UkraineClient,
+    classify_ukraine_tournament,
+    extract_ukraine_ittf_id,
+    is_candidate_tournament_slug,
+    parse_sitemap_slugs,
+)
+from tt_stats.core.clients.ukraine_routes import (
+    UKRAINE_BASE_URL,
+    get_ukraine_tournaments_sitemap_route,
+    validate_ukraine_slug,
+)
 from tt_stats.core.clients.utt_api import UttClient, parse_utt_season_title
 from tt_stats.core.clients.utt_routes import UTT_SEASONS_URL, validate_utt_slug
 from tt_stats.core.clients.wtt_api import WttClient
@@ -128,6 +143,7 @@ _SWEDEN_TTSTAT_HOST = urlparse(TTSTAT_BASE_URL).hostname or "www.ttstat.se"
 _SWEDEN_SBTF_HOST = urlparse(SBTF_EVENTS_URL).hostname or "api-eu.stupaevents.com"
 _RESULTS_ITTF_HOST = urlparse(RESULTS_ITTF_BASE_URL).hostname or "results.ittf.com"
 _UTT_HOST = urlparse(UTT_SEASONS_URL).hostname or "ultimatetabletennis.in"
+_UKRAINE_HOST = urlparse(UKRAINE_BASE_URL).hostname or "www.ua-tabletennis.com"
 
 # Verified fallback IDs used only if dynamic extraction from an earlier step
 # fails or yields no usable ID.
@@ -180,6 +196,9 @@ FALLBACK_RESULTS_ITTF_MATCH_DATE = "2026-02-08"  # Finals day
 
 FALLBACK_UTT_SEASON = 7  # UTT Season 7 (July 2026)
 FALLBACK_UTT_TIE_SLUG = "7-dempo-goa-challengers-vs-u-mumba-tt-58d932"  # S7 Final
+
+FALLBACK_UKRAINE_TOURNAMENT_SLUG = "men-championship-2026"
+FALLBACK_UKRAINE_PLAYER_SLUG = "tretiak-nazar-2004"
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -1827,12 +1846,186 @@ def _validate_utt_match_center(resp: ApiResponse, slug: str) -> str:
     return f"slug={slug}, rubbers={len(matches)}, games={game_count}"
 
 
+def _extract_ukraine_tournament_slug(
+    xml_data: Any,
+    *,
+    start_year: int,
+) -> str | None:
+    """Pick a recent Core Tier Ukrainian tournament slug from the sitemap XML."""
+    if not isinstance(xml_data, str) or not xml_data.strip():
+        return None
+    try:
+        slugs = parse_sitemap_slugs(xml_data, section="tournaments")
+    except Exception:
+        return None
+    candidates = [
+        slug
+        for slug in slugs
+        if is_candidate_tournament_slug(slug, start_year=start_year)
+    ]
+    if not candidates:
+        return None
+    # Prefer a recent individual championship (compact payload with player slugs).
+    preferred = [slug for slug in candidates if slug.startswith("men-championship-")]
+    if preferred:
+        return sorted(preferred)[-1]
+    return sorted(candidates)[-1]
+
+
+def _extract_ukraine_player_slug(tournament_payload: Any) -> str | None:
+    """Pick one valid player slug from a Ukraine tournament JSON payload."""
+    if not isinstance(tournament_payload, dict):
+        return None
+    competitors = tournament_payload.get("competitors")
+    if not isinstance(competitors, list):
+        return None
+    for comp in competitors:
+        if not isinstance(comp, dict):
+            continue
+        raw_players: list[Any] = []
+        if isinstance(comp.get("player"), dict):
+            raw_players.append(comp["player"])
+        if isinstance(comp.get("players"), list):
+            raw_players.extend(comp["players"])
+        for player in raw_players:
+            if not isinstance(player, dict):
+                continue
+            raw_slug = player.get("slug")
+            if not isinstance(raw_slug, str):
+                continue
+            cleaned = raw_slug.strip()
+            if not cleaned:
+                continue
+            try:
+                return validate_ukraine_slug(cleaned, name="player_slug")
+            except ValueError:
+                continue
+    return None
+
+
+async def run_ukraine_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only checks against Ukraine (``www.ua-tabletennis.com``)."""
+    results: list[CheckResult] = []
+    start_year = settings.ukraine_start_year
+    user_agent = settings.user_agent or settings.ukraine_user_agent
+    sitemap_route = get_ukraine_tournaments_sitemap_route(user_agent=user_agent)
+
+    async with UkraineClient(settings=settings, transport=transport) as client:
+        r1, resp1 = await _run_check(
+            source="Ukraine",
+            check="tournaments_sitemap",
+            host=_UKRAINE_HOST,
+            call=lambda: client.get_text(
+                url=sitemap_route["url"],
+                headers=sitemap_route["headers"],
+            ),
+            validate=lambda resp: _validate_ukraine_sitemap(
+                resp, start_year=start_year
+            ),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        tournament_slug = (
+            _extract_ukraine_tournament_slug(resp1.data, start_year=start_year)
+            if resp1 is not None
+            else None
+        ) or FALLBACK_UKRAINE_TOURNAMENT_SLUG
+
+        r2, resp2 = await _run_check(
+            source="Ukraine",
+            check="tournament",
+            host=_UKRAINE_HOST,
+            call=lambda: client.fetch_tournament(tournament_slug),
+            validate=lambda resp: _validate_ukraine_tournament(
+                resp, slug=tournament_slug, start_year=start_year
+            ),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        player_slug = (
+            _extract_ukraine_player_slug(resp2.data) if resp2 is not None else None
+        ) or FALLBACK_UKRAINE_PLAYER_SLUG
+
+        r3, _ = await _run_check(
+            source="Ukraine",
+            check="player_overview",
+            host=_UKRAINE_HOST,
+            call=lambda: client.fetch_player_overview(player_slug),
+            validate=lambda resp: _validate_ukraine_player_overview(
+                resp, slug=player_slug
+            ),
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_ukraine_sitemap(resp: ApiResponse, *, start_year: int) -> str:
+    slugs = parse_sitemap_slugs(
+        str(resp.data),
+        section="tournaments",
+        status_code=resp.status_code,
+    )
+    candidates = [
+        slug
+        for slug in slugs
+        if is_candidate_tournament_slug(slug, start_year=start_year)
+    ]
+    if not candidates:
+        raise ValueError(
+            f"no candidate Ukrainian tournaments (>={start_year}) found in sitemap"
+        )
+    return f"total_slugs={len(slugs)}, candidates={len(candidates)}"
+
+
+def _validate_ukraine_tournament(
+    resp: ApiResponse,
+    *,
+    slug: str,
+    start_year: int,
+) -> str:
+    payload = resp.data
+    if not isinstance(payload, dict):
+        raise ValueError(f"Ukraine tournament response for {slug} is not a JSON object")
+    in_scope, reason = classify_ukraine_tournament(payload, start_year=start_year)
+    if not in_scope:
+        raise ValueError(f"Ukraine tournament {slug} failed scope check: {reason}")
+    stages = payload.get("stages")
+    stage_count = len(stages) if isinstance(stages, list) else 0
+    competitors = payload.get("competitors")
+    comp_count = len(competitors) if isinstance(competitors, list) else 0
+    if stage_count == 0 or comp_count == 0:
+        raise ValueError(
+            f"Ukraine tournament {slug} has empty stages/competitors "
+            f"({stage_count}/{comp_count})"
+        )
+    return f"slug={slug}, stages={stage_count}, competitors={comp_count}"
+
+
+def _validate_ukraine_player_overview(resp: ApiResponse, *, slug: str) -> str:
+    payload = resp.data
+    if not isinstance(payload, dict):
+        raise ValueError(f"Ukraine player overview for {slug} is not a JSON object")
+    ratings = payload.get("ratings")
+    ratings_count = len(ratings) if isinstance(ratings, list) else 0
+    ittf_id = extract_ukraine_ittf_id(payload)
+    ittf_label = ittf_id or "none"
+    return f"slug={slug}, ratings={ratings_count}, ittf_id={ittf_label}"
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 39 read-only smoke checks sequentially across all 13 sources."""
+    """Run all 42 read-only smoke checks sequentially across all 14 sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
@@ -1848,6 +2041,7 @@ async def run_all_checks(
     results.extend(await run_sweden_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_results_ittf_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_utt_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_ukraine_checks(resolved, pause_seconds=pause_seconds))
     return results
 
 
@@ -1942,7 +2136,7 @@ def save_outputs(
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run read-only API smoke tests across all 13 PingPongStats sources."
+        description="Run read-only API smoke tests across all 14 PingPongStats sources."
     )
     parser.add_argument(
         "--output-dir",

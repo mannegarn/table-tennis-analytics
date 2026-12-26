@@ -1,0 +1,272 @@
+version: 2
+
+models:
+  - name: stg_ukraine__tournaments
+    description: >
+      One row per active landed Ukrainian tournament from ua-tabletennis.com,
+      with Kyiv-local date bounds and unified source_event_id grouping key.
+    columns:
+      - name: tournament_slug
+        description: Unique ua-tabletennis.com tournament slug (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tournament_id
+        description: Upstream tournament UUID.
+        data_tests:
+          - not_null
+          - unique
+      - name: series_slug
+        description: Core Tier series slug (e.g. super-league, men-championship, women-cup).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - super-league
+                  - women-super-league
+                  - men-championship
+                  - women-championship
+                  - men-teams-championship
+                  - women-teams-championship
+                  - men-cup
+                  - women-cup
+                  - team-men-cup
+                  - team-women-cup
+                  - supercup
+                  - qualification-matches
+      - name: source_event_id
+        description: Unified competition event grouping key.
+        data_tests:
+          - not_null
+      - name: gender_category
+        description: Division gender ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: start_date
+        description: Tournament start date in Europe/Kyiv.
+        data_tests:
+          - not_null
+
+  - name: stg_ukraine__events
+    description: >
+      One row per grouped Ukrainian competition event (Super League seasons,
+      Ukrainian Championships editions, Ukrainian Cup editions, Super Cup, and
+      Super League Qualifiers).
+    columns:
+      - name: source_event_id
+        description: Stable event identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: event_name
+        description: Display event name.
+        data_tests:
+          - not_null
+      - name: event_type
+        description: Competition category ('National League', 'National Championships', or 'National Cup').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["National League", "National Championships", "National Cup"]
+      - name: event_tier_name
+        description: Competition tier name for Event Explorer and web demo grouping.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - Ukrainian Super League
+                  - Ukrainian Championships
+                  - Ukrainian Cup
+                  - Ukrainian Super Cup
+                  - Ukrainian Super League Qualifiers
+      - name: start_date
+        description: Earliest tournament start date in Europe/Kyiv.
+        data_tests:
+          - not_null
+      - name: country
+        description: Constant 'Ukraine'.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Ukraine"]
+      - name: continent_code
+        description: Constant 'europe'.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["europe"]
+
+  - name: stg_ukraine__ties
+    description: >
+      One row per non-cloned team tie across Ukrainian team competitions
+      (Super League, Nationals Teams, Cup Teams, Super Cup, and SL Qualifiers).
+    columns:
+      - name: tie_id
+        description: Upstream team tie UUID (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Parent unified event key referencing stg_ukraine__events.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ukraine__events')
+                field: source_event_id
+      - name: gender_category
+        description: Team competition gender ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: round_code
+        description: Canonical round code.
+        data_tests:
+          - not_null
+      - name: tie_state
+        description: Tie status ('Finished', 'Walkover', or 'Unplayed').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Walkover", "Unplayed"]
+      - name: winner_side
+        description: Winning team side ('Home', 'Away', 'Draw', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away", "Draw"]
+              config:
+                where: "winner_side is not null"
+
+  - name: stg_ukraine__rubbers
+    description: >
+      One row per non-cloned, non-0-0 senior singles match or team rubber across
+      all active Ukrainian tournaments (Tier B set scores only). Standalone
+      matches set tie_id = rubber_id and rubber_number = 1 for shared score
+      override compatibility.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_ukraine_rubbers_unique_tie_slot
+          description: Ensure (tie_id, rubber_number) is unique in stg_ukraine__rubbers.
+          arguments:
+            combination_of_columns:
+              - tie_id
+              - rubber_number
+    columns:
+      - name: rubber_id
+        description: Canonical Ukraine match/rubber identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent team tie UUID, or match UUID for standalone singles matches.
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: 1-based rubber slot within a team tie (1..5), or 1 for standalone singles matches.
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Parent unified event key referencing stg_ukraine__events.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ukraine__events')
+                field: source_event_id
+      - name: discipline
+        description: Match discipline ('singles').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles"]
+      - name: gender_category
+        description: Division gender ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: game_state
+        description: Match state ('Finished' or 'Invalid').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Invalid"]
+      - name: match_format
+        description: Inferred match format ('best_of_5' or 'best_of_7').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5", "best_of_7"]
+      - name: decider_game_rule
+        description: Constant 'standard' (standard 11-point win-by-2 ITTF rules).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard"]
+      - name: start_date_utc
+        description: Match timestamp in UTC (Kyiv midday fallback when upstream omits time).
+        data_tests:
+          - not_null
+      - name: start_date_local
+        description: Match wall-clock timestamp in Europe/Kyiv.
+        data_tests:
+          - not_null
+      - name: is_self_match
+        description: True when both singles sides carry the same non-null player UUID.
+        data_tests:
+          - not_null
+      - name: is_cross_gender
+        description: True when either player appears in both Men's and Women's Finished singles.
+        data_tests:
+          - not_null
+
+  - name: stg_ukraine__players
+    description: >
+      One row per unique ua-tabletennis.com player UUID who played at least 1
+      Finished same-gender singles match/rubber in an active Ukrainian
+      tournament. Exposes birth_year for Review UI display and verified direct
+      ITTF IDs from players_raw overviews; country_code stays NULL.
+    columns:
+      - name: player_id
+        description: Stable ua-tabletennis.com player UUID (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: player_name
+        description: Transliterated Latin player display name from /en/api/.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender inferred strictly from played singles divisions ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: ittf_id
+        description: Direct 5-6 digit ITTF ID parsed from ratings[] (ittf preferred over ittf_youth; nullable).
+        data_tests:
+          - unique:
+              config:
+                where: "ittf_id is not null"
+      - name: singles_rubbers_played
+        description: Count of Finished same-gender singles matches/rubbers for this player_id.
+        data_tests:
+          - not_null

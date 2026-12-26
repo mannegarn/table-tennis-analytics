@@ -85,6 +85,9 @@ tt-results-ittf-matches-collect = "tt_stats.results_ittf.matches:main"
 tt-utt-discover = "tt_stats.utt.discover:main"
 tt-utt-schedule-collect = "tt_stats.utt.schedule:main"
 tt-utt-matches-collect = "tt_stats.utt.matches:main"
+tt-ukraine-discover = "tt_stats.ukraine.discover:main"
+tt-ukraine-tournaments-collect = "tt_stats.ukraine.tournaments:main"
+tt-ukraine-players-collect = "tt_stats.ukraine.players:main"
 
 [dependency-groups]
 pipeline = [

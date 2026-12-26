@@ -63,6 +63,7 @@ INGEST_SOURCES: tuple[tuple[str, str], ...] = (
     ("Sweden", "ingest_sweden"),
     ("ITTF Results", "ingest_results_ittf"),
     ("UTT", "ingest_utt"),
+    ("Ukraine", "ingest_ukraine"),
 )
 
 _NODE_PREFIXES: tuple[str, ...] = (
@@ -1486,6 +1487,7 @@ def render_health_report(
         1 for f in data.active_failures if f.source == "ITTF Results"
     )
     utt_active = sum(1 for f in data.active_failures if f.source == "UTT")
+    ukraine_active = sum(1 for f in data.active_failures if f.source == "Ukraine")
     total_live = len(data.live_matches)
     stuck_live = sum(1 for m in data.live_matches if m.in_pending_queue is False)
 
@@ -1537,14 +1539,14 @@ def render_health_report(
         [
             "Active failed fetches "
             "(WTT / TTBL / TTBL Damen / T.League / ETTU / PL Superliga / "
-            "MLTT / JTTA / UK / China / Sweden / ITTF Results / UTT)",
+            "MLTT / JTTA / UK / China / Sweden / ITTF Results / UTT / Ukraine)",
             (
                 f"{_fmt_int(total_active_failures)} "
                 f"({wtt_active} / {ttbl_active} / {damen_active} / "
                 f"{tleague_active} / {ettu_active} / {pl_superliga_active} / "
                 f"{mltt_active} / {jtta_active} / {uk_active} / "
                 f"{china_active} / {sweden_active} / {results_ittf_active} / "
-                f"{utt_active})"
+                f"{utt_active} / {ukraine_active})"
             ),
             "ok" if total_active_failures == 0 else "needs retry or check",
         ],
@@ -1657,6 +1659,7 @@ def render_health_report(
     sweden_hist = data.historical_failure_counts.get("Sweden", 0)
     results_ittf_hist = data.historical_failure_counts.get("ITTF Results", 0)
     utt_hist = data.historical_failure_counts.get("UTT", 0)
+    ukraine_hist = data.historical_failure_counts.get("Ukraine", 0)
     failure_lines = ["## Active Failed Fetches", ""]
     if not data.active_failures:
         failure_lines.append("No active failed fetches (latest attempt succeeded).")
@@ -1720,7 +1723,8 @@ def render_health_report(
         f"UK {_fmt_int(uk_hist)}, China {_fmt_int(china_hist)}, "
         f"Sweden {_fmt_int(sweden_hist)}, "
         f"ITTF Results {_fmt_int(results_ittf_hist)}, "
-        f"UTT {_fmt_int(utt_hist)}."
+        f"UTT {_fmt_int(utt_hist)}, "
+        f"Ukraine {_fmt_int(ukraine_hist)}."
     )
     sections.append("\n".join(failure_lines))
 

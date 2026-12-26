@@ -162,6 +162,7 @@ HOST_ISO2: dict[str, str] = {
     "Tunisia": "tn",
     "Türkiye": "tr",
     "Uganda": "ug",
+    "Ukraine": "ua",
     "United Kingdom": "gb",
     "USA": "us",
     "Uzbekistan": "uz",
