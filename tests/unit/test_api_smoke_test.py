@@ -1391,10 +1391,242 @@ def test_run_ukraine_checks_happy_path_failures_and_helpers() -> None:
         )
 
 
-def test_run_all_checks_covers_all_fourteen_sources(
+def _russia_transport(
+    *,
+    empty_results: bool = False,
+    fail_player: bool = False,
+) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        path = request.url.path
+        if host == "plnt.ttfr.ru" and path == "/api/v2/calendar/filters":
+            return httpx.Response(
+                200,
+                json={
+                    "season_filter": {
+                        "selected_id": 99,
+                        "items": [
+                            {"id": 99, "name": "2099-2100"},
+                            {"id": 34, "name": "2025-2026"},
+                            {"id": 14, "name": "2021-2022"},
+                            {"id": 13, "name": "2020-2021"},
+                        ],
+                    },
+                    "league_filter": {
+                        "selected_id": 1,
+                        "items": [
+                            {"id": 1, "name": "Премьер-лига"},
+                            {"id": 2, "name": "Супер лига"},
+                        ],
+                    },
+                    "gender_filter": {
+                        "selected_id": 1,
+                        "items": [
+                            {"id": 1, "name": "Мужской"},
+                            {"id": 2, "name": "Женский"},
+                        ],
+                    },
+                    "tour_filter": {"selected_id": None, "items": []},
+                    "team_filter": {"selected_id": None, "items": []},
+                },
+            )
+        if host == "plnt.ttfr.ru" and path == "/api/results/get":
+            assert request.url.params.get("seasonId") == "34"
+            assert request.url.params.get("leagueId") == "1"
+            assert request.url.params.get("sexId") == "1"
+            if empty_results:
+                # Laravel/PHP returns [] instead of {} when a slice is empty.
+                return httpx.Response(200, json={"results": [], "filter": {}})
+            return httpx.Response(
+                200,
+                json={
+                    "results": {
+                        "2 октября": [
+                            {
+                                "id": 1001,
+                                "count_wins_a": "3",
+                                "count_wins_b": "1",
+                                "tour": "1 тур",
+                                "team_a": {
+                                    "id": 10,
+                                    "name": "Факел-Газпром",
+                                    "logo": None,
+                                    "city": "Оренбург",
+                                },
+                                "team_b": {
+                                    "id": 11,
+                                    "name": "УГМК",
+                                    "logo": None,
+                                    "city": "Верхняя Пышма",
+                                },
+                                "games": [
+                                    {
+                                        "id": 5001,
+                                        "number": 1,
+                                        "time": None,
+                                        "player_a_status_id": 1,
+                                        "player_b_status_id": 1,
+                                        "count_wins_a": "3",
+                                        "count_wins_b": "2",
+                                        "winner_id": 9,
+                                        "player_a": {
+                                            "id": 9,
+                                            "name": "Сидоренко Владимир",
+                                            "birth_date": "2002-04-07",
+                                            "avatar": None,
+                                        },
+                                        "player_b": {
+                                            "id": 12,
+                                            "name": "Скачков Кирилл",
+                                            "birth_date": "1987-08-06",
+                                            "avatar": None,
+                                        },
+                                        "sets": [
+                                            {
+                                                "id": 1,
+                                                "number": 1,
+                                                "points_a": 11,
+                                                "points_b": 10,
+                                            },
+                                            {
+                                                "id": 2,
+                                                "number": 2,
+                                                "points_a": 9,
+                                                "points_b": 11,
+                                            },
+                                            {
+                                                "id": 3,
+                                                "number": 3,
+                                                "points_a": 11,
+                                                "points_b": 8,
+                                            },
+                                            {
+                                                "id": 4,
+                                                "number": 4,
+                                                "points_a": 10,
+                                                "points_b": 11,
+                                            },
+                                            {
+                                                "id": 5,
+                                                "number": 5,
+                                                "points_a": 7,
+                                                "points_b": 6,
+                                            },
+                                        ],
+                                    }
+                                ],
+                            }
+                        ]
+                    },
+                    "filter": {"season": [], "league": [], "sex": []},
+                },
+            )
+        if host == "ttfr.ru" and path == "/api/fntr/player/9":
+            if fail_player:
+                return httpx.Response(503, text="Service Unavailable")
+            return httpx.Response(
+                200,
+                json={
+                    "id": 9,
+                    "age_group_id": 1,
+                    "first_name": "Владимир",
+                    "last_name": "Сидоренко",
+                    "is_rating_payed": True,
+                    "gender": "male",
+                    "city": "Санкт-Петербург",
+                    "img_src": None,
+                    "place": 1,
+                    "place_by_age_group": 1,
+                    "score": 1850,
+                    "sport_title": "МСМК",  # noqa: RUF001
+                    "playing_hand": None,
+                    "birthday": "2002-04-07T00:00:00.000000Z",
+                    "region": "Санкт-Петербург",
+                    "federal_district": "Северо-Западный",
+                    "trainer": [],
+                    "racket": None,
+                },
+            )
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+def test_run_russia_checks_happy_path_redacts_dob_and_handles_failures() -> None:
+    """run_russia_checks tests PLNT + FNTR endpoints and never logs raw DOBs."""
+    settings = smoke.build_dummy_settings()
+    ok_results = asyncio.run(
+        smoke.run_russia_checks(
+            settings,
+            transport=_russia_transport(),
+            pause_seconds=0.0,
+        )
+    )
+    assert len(ok_results) == 3
+    assert all(r.ok and r.status_code == 200 for r in ok_results)
+    assert [r.source for r in ok_results] == ["Russia", "Russia", "Russia"]
+    assert [r.check for r in ok_results] == [
+        "plnt_filters",
+        "plnt_results",
+        "fntr_player",
+    ]
+    assert {r.host for r in ok_results} == {"plnt.ttfr.ru", "ttfr.ru"}
+    assert "seasons=4, in_scope=3, leagues=2" in ok_results[0].detail
+    assert "season=34, dates=1, ties=1, rubbers=1" in ok_results[1].detail
+    assert (
+        "player_id=9, gender=male, has_dob=True, domestic=True" in ok_results[2].detail
+    )
+    for result in ok_results:
+        assert "2002-04-07" not in result.detail
+        assert "1987-08-06" not in result.detail
+
+    empty_results = asyncio.run(
+        smoke.run_russia_checks(
+            settings,
+            transport=_russia_transport(empty_results=True),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in empty_results] == [True, False, True]
+    assert "empty PLNT results" in empty_results[1].detail
+
+    fail_player = asyncio.run(
+        smoke.run_russia_checks(
+            settings,
+            transport=_russia_transport(fail_player=True),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in fail_player] == [True, True, False]
+    assert fail_player[2].status_code == 503
+
+    # Validation edge cases
+    old_only = smoke.ApiResponse(
+        status_code=200,
+        content=b"{}",
+        data={
+            "season_filter": {"items": [{"id": 13, "name": "2020-2021"}]},
+            "league_filter": {"items": [{"id": 1, "name": "Премьер-лига"}]},
+            "gender_filter": {"items": [{"id": 1, "name": "Мужской"}]},
+        },
+    )
+    with pytest.raises(ValueError, match="no in-scope PLNT seasons"):
+        smoke._validate_russia_plnt_filters(old_only, start_year=2021)
+
+    no_name_player = smoke.ApiResponse(
+        status_code=200,
+        content=b"{}",
+        data={"id": 9, "first_name": "", "last_name": "", "birthday": "2002-04-07"},
+    )
+    with pytest.raises(ValueError, match="missing first_name or last_name") as exc_info:
+        smoke._validate_russia_fntr_player(no_name_player, player_id=9)
+    assert "2002-04-07" not in str(exc_info.value)
+
+
+def test_run_all_checks_covers_all_fifteen_sources(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """run_all_checks invokes all 14 source suites (42 checks total)."""
+    """run_all_checks invokes all 15 source suites (45 checks total)."""
     runners = (
         "run_wtt_checks",
         "run_ttbl_checks",
@@ -1410,8 +1642,9 @@ def test_run_all_checks_covers_all_fourteen_sources(
         "run_results_ittf_checks",
         "run_utt_checks",
         "run_ukraine_checks",
+        "run_russia_checks",
     )
-    assert len(runners) == 14
+    assert len(runners) == 15
     called: list[str] = []
 
     for name in runners:
@@ -1442,4 +1675,4 @@ def test_run_all_checks_covers_all_fourteen_sources(
 
     results = asyncio.run(smoke.run_all_checks(pause_seconds=0.0))
     assert called == list(runners)
-    assert len(results) == 42
+    assert len(results) == 45

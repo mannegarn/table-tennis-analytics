@@ -261,3 +261,21 @@ select
     end as winner_side
 from {{ ref('stg_ukraine__ties') }}
 where tie_state = 'Finished'
+
+union all
+
+-- Official Russian team tie results (PLNT Premier & Super League plus FNTR
+-- Russian Cup and Nationals M/F team events).
+select
+    'russia'::text as source_system,
+    source_event_id::text as source_event_id,
+    tie_id::text as parent_document_code,
+    null::text as team_1_code,
+    null::text as team_2_code,
+    case winner_side
+        when 'Home' then '1'
+        when 'Away' then '2'
+        when 'Draw' then 'draw'
+    end as winner_side
+from {{ ref('stg_russia__ties') }}
+where tie_state = 'Finished'

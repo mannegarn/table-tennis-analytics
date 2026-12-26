@@ -1,5 +1,6 @@
 {{ config(
     materialized='table',
+    pre_hook=["set local jit = off", "set local enable_memoize = off"],
     post_hook="analyze {{ this }}",
 ) }}
 
@@ -9,11 +10,14 @@
 -- team-tie rubber (<champ_code>:<key>:<rubber_number>), excluding dead/unplayed
 -- team rubber slots and BYE placeholders. Preserves per-game Split summaries,
 -- default result codes (WO/INJ/RET/DSQ/DNS), and Bornan serve/receive Stats.
-with day_items as (
+-- Materialize day_items so each TOAST-compressed day_matches_raw.payload
+-- (410 rows) is decompressed once rather than per tie (~11.6k times).
+with day_items as materialized (
     select
         dm.champ_code,
         dm.match_date,
         item.ord::integer as item_ord,
+        nullif(btrim(item.value ->> 'Key'), '') as match_key,
         item.value as match_json
     from {{ source('results_ittf', 'day_matches_raw') }} as dm
     cross join
@@ -65,7 +69,7 @@ tie_payloads as (
             t.champ_code = di.champ_code
             and t.source_match_date = di.match_date
             and t.source_item_ord = di.item_ord
-    where nullif(btrim(di.match_json ->> 'Key'), '') = t.match_key
+            and t.match_key = di.match_key
 ),
 
 direct_rows as (
@@ -200,12 +204,26 @@ combined as (
     select * from submatch_rows
 ),
 
-split_slots as (
+-- Materialize narrow integer split tuples before aggregating so Sort stays in
+-- RAM (~5 MB) instead of carrying full Home/Away JSONB objects to disk.
+split_parsed as materialized (
     select
         c.rubber_id,
         gs.ord::smallint as split_ord,
-        nullif(btrim((c.home_obj -> 'Splits' -> (gs.ord - 1)) ->> 'Res'), '') as home_split_res,
-        nullif(btrim((c.away_obj -> 'Splits' -> (gs.ord - 1)) ->> 'Res'), '') as away_split_res
+        case
+            when
+                btrim(coalesce((c.home_obj -> 'Splits' -> (gs.ord - 1)) ->> 'Res', ''))
+                ~ '^[0-9]{1,4}$'
+                then
+                    btrim((c.home_obj -> 'Splits' -> (gs.ord - 1)) ->> 'Res')::smallint
+        end as home_pts,
+        case
+            when
+                btrim(coalesce((c.away_obj -> 'Splits' -> (gs.ord - 1)) ->> 'Res', ''))
+                ~ '^[0-9]{1,4}$'
+                then
+                    btrim((c.away_obj -> 'Splits' -> (gs.ord - 1)) ->> 'Res')::smallint
+        end as away_pts
     from combined as c
     cross join lateral generate_series(
         1,
@@ -222,21 +240,6 @@ split_slots as (
             end
         )
     ) as gs (ord)
-),
-
-split_parsed as (
-    select
-        rubber_id,
-        split_ord,
-        case
-            when home_split_res ~ '^[0-9]{1,4}$'
-                then home_split_res::smallint
-        end as home_pts,
-        case
-            when away_split_res ~ '^[0-9]{1,4}$'
-                then away_split_res::smallint
-        end as away_pts
-    from split_slots
 ),
 
 split_agg as (
@@ -524,45 +527,49 @@ resolved as (
     from classified as c
 ),
 
-round_formats as (
+-- Compute round-level and SF-level Bo7 flags with window functions instead of
+-- self-joining resolved (which previously triggered an O(N*M) Nested Loop).
+resolved_with_formats as (
     select
-        source_event_id,
-        gender_category,
-        round_code,
+        r.*,
         bool_or(
-            game_state = 'Finished'
-            and not is_default_upstream
-            and (splits_total_slots >= 7 or splits_total_slots = 0)
+            not r.is_team_rubber
+            and r.discipline = 'singles'
+            and not r.is_bye_row
+            and not r.is_dead_rubber
+            and r.game_state = 'Finished'
+            and not r.is_default_upstream
+            and (r.splits_total_slots >= 7 or r.splits_total_slots = 0)
             and (
                 greatest(
-                    coalesce(home_res_num, derived_home_games_won, 0),
-                    coalesce(away_res_num, derived_away_games_won, 0)
+                    coalesce(r.home_res_num, r.derived_home_games_won, 0),
+                    coalesce(r.away_res_num, r.derived_away_games_won, 0)
                 ) = 4
-                or splits_played_count >= 6
+                or r.splits_played_count >= 6
             )
-        ) as round_has_bo7
-    from resolved
-    where
-        not is_team_rubber
-        and discipline = 'singles'
-        and not is_bye_row
-        and not is_dead_rubber
-    group by
-        source_event_id,
-        gender_category,
-        round_code
-),
-
-event_sf_formats as (
-    select
-        source_event_id,
-        gender_category,
-        bool_or(round_has_bo7) as sf_has_bo7
-    from round_formats
-    where round_code = 'SF'
-    group by
-        source_event_id,
-        gender_category
+        ) over (
+            partition by r.source_event_id, r.gender_category, r.round_code
+        ) as round_has_bo7,
+        bool_or(
+            r.round_code = 'SF'
+            and not r.is_team_rubber
+            and r.discipline = 'singles'
+            and not r.is_bye_row
+            and not r.is_dead_rubber
+            and r.game_state = 'Finished'
+            and not r.is_default_upstream
+            and (r.splits_total_slots >= 7 or r.splits_total_slots = 0)
+            and (
+                greatest(
+                    coalesce(r.home_res_num, r.derived_home_games_won, 0),
+                    coalesce(r.away_res_num, r.derived_away_games_won, 0)
+                ) = 4
+                or r.splits_played_count >= 6
+            )
+        ) over (
+            partition by r.source_event_id, r.gender_category
+        ) as sf_has_bo7
+    from resolved as r
 ),
 
 finalized as (
@@ -614,10 +621,10 @@ finalized as (
                         r.discipline = 'singles'
                         and r.splits_total_slots >= 7
                         and (
-                            coalesce(rf.round_has_bo7, false)
+                            coalesce(r.round_has_bo7, false)
                             or (
                                 r.round_code in ('F', 'BRONZE')
-                                and coalesce(esf.sf_has_bo7, false)
+                                and coalesce(r.sf_has_bo7, false)
                             )
                         )
                     )
@@ -625,16 +632,7 @@ finalized as (
                 then 7::smallint
             else 5::smallint
         end as best_of
-    from resolved as r
-    left join round_formats as rf
-        on
-            r.source_event_id = rf.source_event_id
-            and r.gender_category = rf.gender_category
-            and r.round_code = rf.round_code
-    left join event_sf_formats as esf
-        on
-            r.source_event_id = esf.source_event_id
-            and r.gender_category = esf.gender_category
+    from resolved_with_formats as r
     where
         r.discipline is not null
         and not r.is_bye_row

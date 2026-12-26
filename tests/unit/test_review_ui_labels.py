@@ -10,6 +10,7 @@ from tt_stats.review_ui import data as review_data
 from tt_stats.review_ui.data import (
     _compute_log_diffs,
     _side_names_sql,
+    describe_identity_fields,
     field_label,
     format_source_label,
 )
@@ -63,10 +64,38 @@ def test_format_source_label_covers_known_sources_and_fallback() -> None:
     assert format_source_label("results_ittf") == "ITTF Results"
     assert format_source_label("utt") == "UTT"
     assert format_source_label("ukraine") == "Ukraine"
+    assert format_source_label("russia") == "Russia"
     assert format_source_label("ettu") == "ETTU"
     assert format_source_label("tleague") == "T.League"
     assert format_source_label("ttbl_damen") == "TTBL Damen"
     assert format_source_label("future_league") == "FUTURE LEAGUE"
+
+
+def test_describe_identity_fields_renders_missing_when_same_country_is_absent() -> None:
+    base = {
+        "review_type": "wtt_match",
+        "match_reason": "dob",
+        "source_name": "An Chzhekhen",
+        "target_name": "AN Jaehyun",
+        "source_dob": "1999-12-25",
+        "target_dob": "1999-12-25",
+        "source_country": "",
+        "target_country": "KOR",
+        "sibling_count": "1",
+    }
+    empty_country = describe_identity_fields({**base, "same_country": ""})
+    none_country = describe_identity_fields({**base, "same_country": None})  # type: ignore[dict-item]
+    false_missing_country = describe_identity_fields({**base, "same_country": "false"})
+    expected = {
+        "name": ("bad", "Differs"),
+        "dob": ("good", "Matches"),
+        "country": ("muted", "Missing"),
+        "gender": None,
+        "conflict": None,
+    }
+    assert empty_country == expected
+    assert none_country == expected
+    assert false_missing_country == expected
 
 
 def test_history_hides_status_on_a_new_row_and_names_it_on_undo() -> None:

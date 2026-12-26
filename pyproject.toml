@@ -88,6 +88,14 @@ tt-utt-matches-collect = "tt_stats.utt.matches:main"
 tt-ukraine-discover = "tt_stats.ukraine.discover:main"
 tt-ukraine-tournaments-collect = "tt_stats.ukraine.tournaments:main"
 tt-ukraine-players-collect = "tt_stats.ukraine.players:main"
+tt-russia-discover = "tt_stats.russia.discover:main"
+tt-russia-plnt-collect = "tt_stats.russia.plnt_results:main"
+tt-russia-fntr-details-collect = "tt_stats.russia.fntr_details:main"
+tt-russia-fntr-participants-collect = "tt_stats.russia.fntr_participants:main"
+tt-russia-fntr-schedules-collect = "tt_stats.russia.fntr_schedules:main"
+tt-russia-fntr-game-pages-collect = "tt_stats.russia.fntr_game_pages:main"
+tt-russia-fntr-meetings-collect = "tt_stats.russia.fntr_meetings:main"
+tt-russia-fntr-players-collect = "tt_stats.russia.fntr_players:main"
 
 [dependency-groups]
 pipeline = [

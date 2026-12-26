@@ -64,6 +64,7 @@ INGEST_SOURCES: tuple[tuple[str, str], ...] = (
     ("ITTF Results", "ingest_results_ittf"),
     ("UTT", "ingest_utt"),
     ("Ukraine", "ingest_ukraine"),
+    ("Russia", "ingest_russia"),
 )
 
 _NODE_PREFIXES: tuple[str, ...] = (
@@ -710,8 +711,11 @@ def _fetch_active_failures(
     suppress_recovered_wtt = schema == "ingest_wtt" and _regclass_exists(
         conn, "ingest_wtt.match_details_raw"
     )
-    recovered_clause = (
-        sql.SQL(
+    suppress_skipped_russia_wo = schema == "ingest_russia" and _regclass_exists(
+        conn, "ingest_russia.fntr_schedules_raw"
+    )
+    if suppress_recovered_wtt:
+        recovered_clause = sql.SQL(
             """
             AND NOT (
                 l.endpoint = 'wtt_matchcentre'
@@ -733,9 +737,83 @@ def _fetch_active_failures(
             )
             """
         )
-        if suppress_recovered_wtt
-        else sql.SQL("")
-    )
+    elif suppress_skipped_russia_wo:
+        # Suppress permanently skipped FNTR whole-team walkover rubbers
+        # excluded by migration 048 from ingest_russia.fntr_game_pages_pending.
+        recovered_clause = sql.SQL(
+            """
+            AND NOT (
+                l.endpoint = 'russia_fntr_game_page'
+                AND l.entity_key ~ '^[1-9][0-9]{0,8}$'
+                AND EXISTS (
+                    SELECT 1
+                    FROM ingest_russia.fntr_schedules_raw AS sr
+                    CROSS JOIN LATERAL jsonb_array_elements(
+                        CASE
+                            WHEN jsonb_typeof(sr.payload) = 'array' THEN sr.payload
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS elem (value)
+                    CROSS JOIN LATERAL jsonb_array_elements(
+                        CASE
+                            WHEN jsonb_typeof(elem.value) = 'object'
+                             AND jsonb_typeof(elem.value -> 'table') = 'object'
+                             AND jsonb_typeof(
+                                     elem.value -> 'table' -> 'sections'
+                                 ) = 'array'
+                                THEN elem.value -> 'table' -> 'sections'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS sec (value)
+                    CROSS JOIN LATERAL jsonb_array_elements(
+                        CASE
+                            WHEN jsonb_typeof(sec.value) = 'object'
+                             AND jsonb_typeof(sec.value -> 'rounds') = 'array'
+                                THEN sec.value -> 'rounds'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS rnd (value)
+                    CROSS JOIN LATERAL jsonb_array_elements(
+                        CASE
+                            WHEN jsonb_typeof(rnd.value) = 'object'
+                             AND jsonb_typeof(rnd.value -> 'series') = 'array'
+                                THEN rnd.value -> 'series'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS ser (value)
+                    CROSS JOIN LATERAL jsonb_array_elements(
+                        CASE
+                            WHEN jsonb_typeof(ser.value) = 'object'
+                             AND (
+                                 translate(
+                                     lower(btrim(COALESCE(
+                                         ser.value ->> 'score_a', ''
+                                     ))),
+                                     'ВПНЯТ',
+                                     'впнят'
+                                 ) IN ('в', 'п', 'wo', 'н/я', 'т.п.')
+                                 OR translate(
+                                     lower(btrim(COALESCE(
+                                         ser.value ->> 'score_b', ''
+                                     ))),
+                                     'ВПНЯТ',
+                                     'впнят'
+                                 ) IN ('в', 'п', 'wo', 'н/я', 'т.п.')
+                             )
+                             AND jsonb_typeof(ser.value -> 'games') = 'array'
+                                THEN ser.value -> 'games'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS g (value)
+                    WHERE sr.stage_type = 'final'
+                      AND jsonb_typeof(g.value) = 'object'
+                      AND btrim(COALESCE(g.value ->> 'id', '')) = l.entity_key
+                )
+            )
+            """
+        )
+    else:
+        recovered_clause = sql.SQL("")
     if has_cooldowns:
         cooldowns_table = sql.Identifier(schema, "ingest_run_cooldowns")
         query = sql.SQL(
@@ -1488,6 +1566,7 @@ def render_health_report(
     )
     utt_active = sum(1 for f in data.active_failures if f.source == "UTT")
     ukraine_active = sum(1 for f in data.active_failures if f.source == "Ukraine")
+    russia_active = sum(1 for f in data.active_failures if f.source == "Russia")
     total_live = len(data.live_matches)
     stuck_live = sum(1 for m in data.live_matches if m.in_pending_queue is False)
 
@@ -1539,14 +1618,15 @@ def render_health_report(
         [
             "Active failed fetches "
             "(WTT / TTBL / TTBL Damen / T.League / ETTU / PL Superliga / "
-            "MLTT / JTTA / UK / China / Sweden / ITTF Results / UTT / Ukraine)",
+            "MLTT / JTTA / UK / China / Sweden / ITTF Results / UTT / "
+            "Ukraine / Russia)",
             (
                 f"{_fmt_int(total_active_failures)} "
                 f"({wtt_active} / {ttbl_active} / {damen_active} / "
                 f"{tleague_active} / {ettu_active} / {pl_superliga_active} / "
                 f"{mltt_active} / {jtta_active} / {uk_active} / "
                 f"{china_active} / {sweden_active} / {results_ittf_active} / "
-                f"{utt_active} / {ukraine_active})"
+                f"{utt_active} / {ukraine_active} / {russia_active})"
             ),
             "ok" if total_active_failures == 0 else "needs retry or check",
         ],
@@ -1660,6 +1740,7 @@ def render_health_report(
     results_ittf_hist = data.historical_failure_counts.get("ITTF Results", 0)
     utt_hist = data.historical_failure_counts.get("UTT", 0)
     ukraine_hist = data.historical_failure_counts.get("Ukraine", 0)
+    russia_hist = data.historical_failure_counts.get("Russia", 0)
     failure_lines = ["## Active Failed Fetches", ""]
     if not data.active_failures:
         failure_lines.append("No active failed fetches (latest attempt succeeded).")
@@ -1724,7 +1805,8 @@ def render_health_report(
         f"Sweden {_fmt_int(sweden_hist)}, "
         f"ITTF Results {_fmt_int(results_ittf_hist)}, "
         f"UTT {_fmt_int(utt_hist)}, "
-        f"Ukraine {_fmt_int(ukraine_hist)}."
+        f"Ukraine {_fmt_int(ukraine_hist)}, "
+        f"Russia {_fmt_int(russia_hist)}."
     )
     sections.append("\n".join(failure_lines))
 

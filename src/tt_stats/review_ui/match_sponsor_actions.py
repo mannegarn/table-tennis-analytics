@@ -202,6 +202,83 @@ def _is_valid_sudden_death_set(
     return hi == sudden_death_point and (hi - lo) == 1
 
 
+def _validate_league_set_score(
+    tok: str,
+    a: int,
+    b: int,
+    *,
+    game_idx: int,
+    cfg: DiscoveredLeagueScoreConfig,
+    rubber_best_of: int | None,
+    rubber_max_pts: int | None,
+    rubber_adv_pts: int,
+    rubber_sd_pt: int | None,
+    rubber_decider_rule: str,
+) -> str | None:
+    """Validate one set token against league and decider-game scoring rules."""
+    is_decider = rubber_best_of is not None and game_idx == rubber_best_of
+    if is_decider and rubber_decider_rule == "first_to_7_sd":
+        if not _is_valid_sudden_death_set(
+            a, b, target=7, sudden_death_point=7, advantage=1
+        ):
+            return (
+                f"Set score {tok!r} violates 7-point sudden-death decider "
+                f"rules required by {cfg.league}."
+            )
+        return None
+    if is_decider and rubber_decider_rule == "first_to_6_sd":
+        if not _is_valid_sudden_death_set(
+            a, b, target=6, sudden_death_point=6, advantage=1
+        ):
+            return (
+                f"Set score {tok!r} violates 6-point sudden-death decider "
+                f"rules required by {cfg.league}."
+            )
+        return None
+    if is_decider and rubber_decider_rule == "start_6_6":
+        if not (_is_standard_11pt_set(a, b) and min(a, b) >= 6):
+            return (
+                f"Set score {tok!r} violates 6-6 start win-by-2 decider "
+                f"rules required by {cfg.league}."
+            )
+        return None
+
+    if cfg.require_standard_11pt_games:
+        if not _is_standard_11pt_set(a, b):
+            return (
+                f"Set score {tok!r} violates standard 11-point win-by-2 "
+                f"rules required by {cfg.league}."
+            )
+        return None
+
+    if rubber_max_pts is not None and rubber_sd_pt is not None and rubber_sd_pt < 99:
+        if not _is_valid_sudden_death_set(
+            a,
+            b,
+            target=rubber_max_pts,
+            sudden_death_point=rubber_sd_pt,
+            advantage=rubber_adv_pts,
+        ):
+            return (
+                f"Set score {tok!r} violates {rubber_max_pts}-point "
+                f"sudden-death ({rubber_sd_pt}) rules required by "
+                f"{cfg.league}."
+            )
+        return None
+
+    if (
+        rubber_max_pts == 11
+        and rubber_adv_pts == 2
+        and (rubber_sd_pt is None or rubber_sd_pt >= 99)
+        and not _is_standard_11pt_set(a, b)
+    ):
+        return (
+            f"Set score {tok!r} violates standard 11-point win-by-2 rules "
+            f"required by {cfg.league}."
+        )
+    return None
+
+
 def _parse_optional_bool(raw: Any) -> tuple[bool | None, str | None]:
     text = _clean(raw).lower()
     if not text or text in {"any", "both", "null"}:
@@ -398,6 +475,11 @@ def _fetch_staging_rubber(
                 if "sudden_death_point" in avail
                 else sql.SQL("NULL::integer")
             )
+            decider_rule_expr = (
+                sql.SQL("r.decider_game_rule::text")
+                if "decider_game_rule" in avail
+                else sql.SQL("NULL::text")
+            )
             query = sql.SQL(
                 """
                 SELECT
@@ -415,6 +497,7 @@ def _fetch_staging_rubber(
                     {max_pts_expr} AS max_points_per_game,
                     {adv_pts_expr} AS advantage_per_game,
                     {sd_pt_expr} AS sudden_death_point,
+                    {decider_rule_expr} AS decider_game_rule,
                     UPPER(({default_rc_expr})::text) AS upstream_default_result_code
                 FROM {tbl} AS r
                 WHERE r.rubber_id::text = %s
@@ -430,6 +513,7 @@ def _fetch_staging_rubber(
                 max_pts_expr=max_pts_expr,
                 adv_pts_expr=adv_pts_expr,
                 sd_pt_expr=sd_pt_expr,
+                decider_rule_expr=decider_rule_expr,
                 default_rc_expr=sql.SQL(default_rc_sql),
                 tbl=sql.Identifier(cfg.staging_schema, cfg.staging_rubbers_model),
             )
@@ -933,6 +1017,9 @@ def _validate_league_score_payload(
     rubber_sd_pt = (
         int(raw_sd_pt) if raw_sd_pt is not None and int(raw_sd_pt) > 0 else None
     )
+    rubber_decider_rule = (
+        _clean(rubber.get("decider_game_rule")).lower() if rubber is not None else ""
+    )
     if effective_rc == "PLAYED":
         if overall_pair is not None:
             p1_ov, p2_ov = overall_pair
@@ -973,7 +1060,7 @@ def _validate_league_score_payload(
                 )
             g1 = 0
             g2 = 0
-            for tok in tokens:
+            for game_idx, tok in enumerate(tokens, start=1):
                 a_str, b_str = tok.split("-", 1)
                 a, b = int(a_str), int(b_str)
                 if a == b:
@@ -984,28 +1071,20 @@ def _validate_league_score_payload(
                     g1 += 1
                 else:
                     g2 += 1
-                if cfg.require_standard_11pt_games and not _is_standard_11pt_set(a, b):
-                    errors.append(
-                        f"Set score {tok!r} violates standard 11-point win-by-2 rules "
-                        f"required by {cfg.league}."
-                    )
-                elif (
-                    not cfg.require_standard_11pt_games
-                    and rubber_max_pts is not None
-                    and rubber_sd_pt is not None
-                    and not _is_valid_sudden_death_set(
-                        a,
-                        b,
-                        target=rubber_max_pts,
-                        sudden_death_point=rubber_sd_pt,
-                        advantage=rubber_adv_pts,
-                    )
-                ):
-                    errors.append(
-                        f"Set score {tok!r} violates {rubber_max_pts}-point "
-                        f"sudden-death ({rubber_sd_pt}) rules required by "
-                        f"{cfg.league}."
-                    )
+                set_err = _validate_league_set_score(
+                    tok,
+                    a,
+                    b,
+                    game_idx=game_idx,
+                    cfg=cfg,
+                    rubber_best_of=rubber_best_of,
+                    rubber_max_pts=rubber_max_pts,
+                    rubber_adv_pts=rubber_adv_pts,
+                    rubber_sd_pt=rubber_sd_pt,
+                    rubber_decider_rule=rubber_decider_rule,
+                )
+                if set_err:
+                    errors.append(set_err)
             if overall_pair is not None and (g1, g2) != overall_pair:
                 errors.append(
                     f"PLAYED overall_scores ({overall}) does not match derived game "
@@ -1070,7 +1149,7 @@ def _validate_league_score_payload(
                     )
                 g1 = 0
                 g2 = 0
-                for tok in tokens:
+                for game_idx, tok in enumerate(tokens, start=1):
                     a_str, b_str = tok.split("-", 1)
                     a, b = int(a_str), int(b_str)
                     if a == b:
@@ -1081,30 +1160,20 @@ def _validate_league_score_payload(
                         g1 += 1
                     else:
                         g2 += 1
-                    if cfg.require_standard_11pt_games and not _is_standard_11pt_set(
-                        a, b
-                    ):
-                        errors.append(
-                            f"Set score {tok!r} violates standard 11-point win-by-2 "
-                            f"rules required by {cfg.league}."
-                        )
-                    elif (
-                        not cfg.require_standard_11pt_games
-                        and rubber_max_pts is not None
-                        and rubber_sd_pt is not None
-                        and not _is_valid_sudden_death_set(
-                            a,
-                            b,
-                            target=rubber_max_pts,
-                            sudden_death_point=rubber_sd_pt,
-                            advantage=rubber_adv_pts,
-                        )
-                    ):
-                        errors.append(
-                            f"Set score {tok!r} violates {rubber_max_pts}-point "
-                            f"sudden-death ({rubber_sd_pt}) rules required by "
-                            f"{cfg.league}."
-                        )
+                    set_err = _validate_league_set_score(
+                        tok,
+                        a,
+                        b,
+                        game_idx=game_idx,
+                        cfg=cfg,
+                        rubber_best_of=rubber_best_of,
+                        rubber_max_pts=rubber_max_pts,
+                        rubber_adv_pts=rubber_adv_pts,
+                        rubber_sd_pt=rubber_sd_pt,
+                        rubber_decider_rule=rubber_decider_rule,
+                    )
+                    if set_err:
+                        errors.append(set_err)
                 if overall_pair is not None and (g1, g2) != overall_pair:
                     errors.append(
                         f"DRAW overall_scores ({overall}) does not match derived game "

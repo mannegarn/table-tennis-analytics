@@ -395,6 +395,16 @@ def test_competition_name_uses_plain_names() -> None:
     assert name("ukraine", "National Championships", "Ukrainian Championships") == (
         "Ukrainian Championships"
     )
+    assert name("russia", "National League", "PLNT Premier League") == (
+        "PLNT Premier League"
+    )
+    assert name("russia", "National League", "PLNT Super League") == (
+        "PLNT Super League"
+    )
+    assert name("russia", "National Championships", "Russian Championships") == (
+        "Russian Championships"
+    )
+    assert _export_module().HOST_ISO2["Russia"] == "ru"
 
 
 def test_every_host_country_in_the_snapshot_has_a_flag() -> None:

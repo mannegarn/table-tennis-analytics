@@ -983,7 +983,8 @@ def render_sidebar_footer(snapshot_timestamp: str | None) -> None:
             "MLTT, JTTA, Table Tennis England (British Clubs League), "
             "Chinese domestic (CTTSL, National Games, All-China Championships), "
             "Swedish (Pingisligan, Bordtennis-SM), Indian (Ultimate Table "
-            "Tennis), and Ukrainian (Super League, National Championships, "
-            "Ukrainian Cup) match records. Not affiliated with or endorsed by "
-            "any of these organizations."
+            "Tennis), Ukrainian (Super League, National Championships, "
+            "Ukrainian Cup), and Russian (PLNT Premier & Super League, FNTR "
+            "senior national events) match records. Not affiliated with or "
+            "endorsed by any of these organizations."
         )

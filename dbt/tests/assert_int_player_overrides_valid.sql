@@ -206,6 +206,14 @@ known_raw_ids as (
         player_id as raw_player_id,
         gender
     from {{ ref('stg_ukraine__players') }}
+
+    union all
+
+    select
+        'russia'::text as source_system,
+        player_id as raw_player_id,
+        gender
+    from {{ ref('stg_russia__players') }}
 ),
 
 known_canonical_ids as (
@@ -310,6 +318,14 @@ known_canonical_ids as (
         canonical_ukraine_player_id as canonical_player_id,
         gender
     from {{ ref('int_ukraine_players') }}
+
+    union all
+
+    select
+        'russia'::text as source_system,
+        canonical_russia_player_id as canonical_player_id,
+        gender
+    from {{ ref('int_russia_players') }}
 ),
 
 known_wtt_ids as (

@@ -35,6 +35,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_results_ittf",
     "ingest_utt",
     "ingest_ukraine",
+    "ingest_russia",
     "corrections",
     "staging_corrections",
     "staging_wtt",
@@ -52,6 +53,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "staging_results_ittf",
     "staging_utt",
     "staging_ukraine",
+    "staging_russia",
     "intermediate_wtt",
     "intermediate_ttbl",
     "intermediate_ttbl_damen",
@@ -66,6 +68,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "intermediate_results_ittf",
     "intermediate_utt",
     "intermediate_ukraine",
+    "intermediate_russia",
     "intermediate",
     "marts_wtt",
     "marts_ittf",
@@ -82,6 +85,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "marts_results_ittf",
     "marts_utt",
     "marts_ukraine",
+    "marts_russia",
     "marts",
     "analytics",
     "seeds",
@@ -1056,6 +1060,159 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    russia_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (
+                SELECT COUNT(*)
+                FROM ingest_russia.plnt_targets
+                WHERE is_active
+            ) AS plnt_targets_active,
+            (
+                SELECT MIN(season_name)
+                FROM ingest_russia.plnt_targets
+                WHERE is_active
+            ) AS plnt_min_season,
+            (
+                SELECT MAX(season_name)
+                FROM ingest_russia.plnt_targets
+                WHERE is_active
+            ) AS plnt_max_season,
+            (
+                SELECT COUNT(*)
+                FROM ingest_russia.plnt_results_raw AS pr
+                INNER JOIN ingest_russia.plnt_targets AS pt
+                    ON pr.season_id = pt.season_id
+                   AND pr.league_id = pt.league_id
+                   AND pr.sex_id = pt.sex_id
+                WHERE pt.is_active
+            ) AS plnt_results_fetched,
+            (
+                SELECT COALESCE(SUM(pr.received_count), 0)
+                FROM ingest_russia.plnt_results_raw AS pr
+                INNER JOIN ingest_russia.plnt_targets AS pt
+                    ON pr.season_id = pt.season_id
+                   AND pr.league_id = pt.league_id
+                   AND pr.sex_id = pt.sex_id
+                WHERE pt.is_active
+            ) AS plnt_raw_records,
+            (SELECT COUNT(*) FROM ingest_russia.plnt_results_pending)
+                AS plnt_results_pending,
+            (
+                SELECT COUNT(*)
+                FROM ingest_russia.fntr_event_targets
+                WHERE is_active
+            ) AS fntr_events_active,
+            (
+                SELECT COUNT(*)
+                FROM ingest_russia.fntr_event_targets
+                WHERE NOT is_active
+            ) AS fntr_events_inactive,
+            (
+                SELECT MIN(COALESCE(start_date, arrival_date, finish_date))
+                FROM ingest_russia.fntr_event_targets
+                WHERE is_active
+            ) AS fntr_min_date,
+            (
+                SELECT MAX(COALESCE(finish_date, start_date, arrival_date))
+                FROM ingest_russia.fntr_event_targets
+                WHERE is_active
+            ) AS fntr_max_date,
+            (
+                SELECT COUNT(*)
+                FROM ingest_russia.fntr_championship_details_raw AS dr
+                INNER JOIN ingest_russia.fntr_event_targets AS et
+                    ON dr.championship_id = et.championship_id
+                WHERE et.is_active
+            ) AS fntr_details_fetched,
+            (SELECT COUNT(*) FROM ingest_russia.fntr_championship_details_pending)
+                AS fntr_details_pending,
+            (
+                SELECT COUNT(*)
+                FROM ingest_russia.fntr_discipline_targets AS dt
+                INNER JOIN ingest_russia.fntr_event_targets AS et
+                    ON dt.championship_id = et.championship_id
+                WHERE dt.is_active
+                  AND et.is_active
+            ) AS fntr_disciplines_active,
+            (
+                SELECT COUNT(*)
+                FROM ingest_russia.fntr_participants_raw AS p
+                INNER JOIN ingest_russia.fntr_discipline_targets AS dt
+                    ON p.championship_id = dt.championship_id
+                   AND p.discipline_id = dt.discipline_id
+                INNER JOIN ingest_russia.fntr_event_targets AS et
+                    ON dt.championship_id = et.championship_id
+                WHERE dt.is_active
+                  AND et.is_active
+            ) AS fntr_participants_fetched,
+            (
+                SELECT COALESCE(SUM(p.received_count), 0)
+                FROM ingest_russia.fntr_participants_raw AS p
+                INNER JOIN ingest_russia.fntr_discipline_targets AS dt
+                    ON p.championship_id = dt.championship_id
+                   AND p.discipline_id = dt.discipline_id
+                INNER JOIN ingest_russia.fntr_event_targets AS et
+                    ON dt.championship_id = et.championship_id
+                WHERE dt.is_active
+                  AND et.is_active
+            ) AS fntr_participant_rows,
+            (SELECT COUNT(*) FROM ingest_russia.fntr_participants_pending)
+                AS fntr_participants_pending,
+            (
+                SELECT COUNT(*)
+                FROM ingest_russia.fntr_schedules_raw AS s
+                INNER JOIN ingest_russia.fntr_discipline_targets AS dt
+                    ON s.championship_id = dt.championship_id
+                   AND s.discipline_id = dt.discipline_id
+                INNER JOIN ingest_russia.fntr_event_targets AS et
+                    ON dt.championship_id = et.championship_id
+                WHERE dt.is_active
+                  AND et.is_active
+            ) AS fntr_schedules_fetched,
+            (SELECT COUNT(*) FROM ingest_russia.fntr_schedules_pending)
+                AS fntr_schedules_pending,
+            (
+                SELECT COUNT(*)
+                FROM ingest_russia.fntr_game_pages_raw AS g
+                INNER JOIN ingest_russia.fntr_discipline_targets AS dt
+                    ON g.championship_id = dt.championship_id
+                   AND g.discipline_id = dt.discipline_id
+                INNER JOIN ingest_russia.fntr_event_targets AS et
+                    ON dt.championship_id = et.championship_id
+                WHERE dt.is_active
+                  AND et.is_active
+            ) AS fntr_game_pages_fetched,
+            (SELECT COUNT(*) FROM ingest_russia.fntr_game_pages_pending)
+                AS fntr_game_pages_pending,
+            (SELECT COUNT(*) FROM ingest_russia.fntr_player_meetings_raw)
+                AS fntr_meetings_fetched,
+            (SELECT COUNT(*) FROM ingest_russia.fntr_player_meetings_pending)
+                AS fntr_meetings_pending,
+            (SELECT COUNT(*) FROM ingest_russia.fntr_players_raw)
+                AS fntr_players_fetched,
+            (SELECT COUNT(*) FROM ingest_russia.fntr_players_pending)
+                AS fntr_players_pending
+        ;
+        """,
+    )
+
+    russia_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_russia.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
     marts_summary: dict[str, Any] = {}
     if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
         marts_summary = _fetch_one(
@@ -1137,6 +1294,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'ukraine'
                 ) AS ukraine_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'russia'
+                ) AS russia_singles_matches,
                 (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
                     AS senior_singles_games
             ;
@@ -2016,6 +2178,86 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    russia_plnt_min = russia_stats.get("plnt_min_season")
+    russia_plnt_max = russia_stats.get("plnt_max_season")
+    russia_plnt_span = (
+        f"{russia_plnt_min} to {russia_plnt_max}"
+        if russia_plnt_min is not None and russia_plnt_max is not None
+        else "-"
+    )
+    russia_fntr_min = russia_stats.get("fntr_min_date")
+    russia_fntr_max = russia_stats.get("fntr_max_date")
+    russia_fntr_span = (
+        f"{russia_fntr_min} to {russia_fntr_max}"
+        if russia_fntr_min is not None and russia_fntr_max is not None
+        else "-"
+    )
+    russia_rows: list[list[str]] = [
+        [
+            "Active PLNT targets (`ingest_russia.plnt_targets`)",
+            _fmt_int(russia_stats.get("plnt_targets_active")),
+            f"Seasons {russia_plnt_span}",
+        ],
+        [
+            "PLNT results fetched (`ingest_russia.plnt_results_raw`)",
+            _fmt_int(russia_stats.get("plnt_results_fetched")),
+            f"{_fmt_int(russia_stats.get('plnt_raw_records'))} raw records, "
+            f"{_fmt_int(russia_stats.get('plnt_results_pending'))} pending",
+        ],
+        [
+            "Active FNTR flagship events (`ingest_russia.fntr_event_targets`)",
+            _fmt_int(russia_stats.get("fntr_events_active")),
+            f"Dates {russia_fntr_span}, "
+            f"{_fmt_int(russia_stats.get('fntr_events_inactive'))} deactivated",
+        ],
+        [
+            "FNTR event details (`ingest_russia.fntr_championship_details_raw`)",
+            _fmt_int(russia_stats.get("fntr_details_fetched")),
+            f"{_fmt_int(russia_stats.get('fntr_disciplines_active'))} "
+            "active disciplines, "
+            f"{_fmt_int(russia_stats.get('fntr_details_pending'))} pending",
+        ],
+        [
+            "FNTR rosters (`ingest_russia.fntr_participants_raw`)",
+            _fmt_int(russia_stats.get("fntr_participants_fetched")),
+            f"{_fmt_int(russia_stats.get('fntr_participant_rows'))} "
+            "participant entries, "
+            f"{_fmt_int(russia_stats.get('fntr_participants_pending'))} pending",
+        ],
+        [
+            "FNTR schedules (`ingest_russia.fntr_schedules_raw`)",
+            _fmt_int(russia_stats.get("fntr_schedules_fetched")),
+            f"{_fmt_int(russia_stats.get('fntr_schedules_pending'))} pending",
+        ],
+        [
+            "FNTR knockout game pages (`ingest_russia.fntr_game_pages_raw`)",
+            _fmt_int(russia_stats.get("fntr_game_pages_fetched")),
+            f"{_fmt_int(russia_stats.get('fntr_game_pages_pending'))} pending",
+        ],
+        [
+            "FNTR player meetings (`ingest_russia.fntr_player_meetings_raw`)",
+            _fmt_int(russia_stats.get("fntr_meetings_fetched")),
+            f"{_fmt_int(russia_stats.get('fntr_meetings_pending'))} pending",
+        ],
+        [
+            "FNTR player profiles (`ingest_russia.fntr_players_raw`)",
+            _fmt_int(russia_stats.get("fntr_players_fetched")),
+            f"{_fmt_int(russia_stats.get('fntr_players_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## Russian Competitions Ingestion Coverage (`ingest_russia`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    russia_rows,
+                ),
+            ]
+        )
+    )
+
     # Ingestion runs
     if ingest_runs:
         sections.append(
@@ -2223,6 +2465,21 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if russia_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## Russian Competitions Ingestion Run History "
+                    "(`ingest_russia.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(russia_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if marts_summary or glicko_meta:
         analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
         if marts_summary:
@@ -2261,7 +2518,9 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"UTT: "
                     f"{_fmt_int(marts_summary.get('utt_singles_matches'))}, "
                     f"Ukraine: "
-                    f"{_fmt_int(marts_summary.get('ukraine_singles_matches'))})",
+                    f"{_fmt_int(marts_summary.get('ukraine_singles_matches'))}, "
+                    f"Russia: "
+                    f"{_fmt_int(marts_summary.get('russia_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "
                     f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
                 ]

@@ -122,6 +122,15 @@ const LEAGUES: League[] = [
     gendersApart: false,
     place: [50, 31],
   },
+  {
+    sources: ["russia"],
+    name: "Russian competitions",
+    about: "PLNT Premier League, PLNT Super League and FNTR national events",
+    flag: "ru",
+    seasons: ["PLNT Premier League", "PLNT Super League"],
+    gendersApart: false,
+    place: [56, 38],
+  },
 ];
 
 export function leagueOf(source: string): League {
