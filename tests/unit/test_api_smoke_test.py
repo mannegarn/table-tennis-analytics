@@ -891,3 +891,62 @@ def test_run_sweden_checks_happy_path_and_redacts_dob() -> None:
     )
     assert [r.ok for r in fail_results] == [True, True, False]
     assert fail_results[2].status_code == 503
+
+
+def _results_ittf_transport(*, fail_matches: bool = False) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/champs_d2026.json"):
+            return httpx.Response(
+                200,
+                json=[{"Champ": "TTE3471", "Desc": "ITTF-ATTU Asian Cup Haikou 2026"}],
+            )
+        if path.endswith("/TTE3471/champ.json"):
+            return httpx.Response(
+                200,
+                json={
+                    "champ": "TTE3471",
+                    "dates": [{"raw": "2026-02-08"}],
+                    "events": [{"Key": "M.SINGLES-----------"}],
+                },
+            )
+        if path.endswith("/TTE3471/match/d2026-02-08.json"):
+            if fail_matches:
+                return httpx.Response(503, text="Service Unavailable")
+            return httpx.Response(
+                200,
+                json=[{"Key": "M.SINGLES-----------.FNL-.000100--", "Status": 1}],
+            )
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+def test_run_results_ittf_checks_happy_path_and_failure() -> None:
+    """run_results_ittf_checks validates index, champ metadata, and day matches."""
+    settings = smoke.build_dummy_settings()
+    ok_results = asyncio.run(
+        smoke.run_results_ittf_checks(
+            settings,
+            transport=_results_ittf_transport(),
+            pause_seconds=0.0,
+        )
+    )
+    assert len(ok_results) == 3
+    assert all(r.ok and r.status_code == 200 for r in ok_results)
+    assert [r.check for r in ok_results] == [
+        "year_index",
+        "champ_meta",
+        "day_matches",
+    ]
+    assert {r.host for r in ok_results} == {"results.ittf.com"}
+
+    fail_results = asyncio.run(
+        smoke.run_results_ittf_checks(
+            settings,
+            transport=_results_ittf_transport(fail_matches=True),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in fail_results] == [True, True, False]
+    assert fail_results[2].status_code == 503

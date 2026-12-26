@@ -1,0 +1,229 @@
+version: 2
+
+models:
+  - name: stg_results_ittf__events
+    description: >
+      Staged ITTF-hosted senior able-bodied events from
+      ingest_results_ittf.event_targets and champs_raw (1 row per active
+      champ_code).
+    columns:
+      - name: champ_code
+        description: Bornan folder code (e.g. TTE3471, TTE02924), primary key.
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Canonical source event identifier (equals champ_code).
+        data_tests:
+          - not_null
+          - unique
+      - name: upstream_source
+        description: Upstream feed adapter ('results_ittf' or 'bornan_v2').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["results_ittf", "bornan_v2"]
+      - name: event_year
+        description: Event start calendar year.
+        data_tests:
+          - not_null
+      - name: event_name
+        description: Normalized event display name.
+        data_tests:
+          - not_null
+      - name: competition_family
+        description: Classified senior competition family slug.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - continental_championships
+                  - continental_cup
+                  - regional_championships
+                  - olympic_qualification
+                  - wttc_qualification
+                  - multi_sport_games
+                  - international_open
+      - name: continent_code
+        description: Host continent slug derived from logo IOC code, country, or event title.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["africa", "americas", "asia", "europe", "oceania"]
+              config:
+                where: "continent_code is not null"
+      - name: start_date
+        description: First tournament date from champ.json.
+        data_tests:
+          - not_null
+      - name: end_date
+        description: Last tournament date from champ.json.
+        data_tests:
+          - not_null
+
+  - name: stg_results_ittf__ties
+    description: >
+      Deduplicated top-level senior able-bodied matches and team ties from
+      ingest_results_ittf.day_matches_raw (1 row per champ_code, match_key),
+      excluding embedded Para, Youth, and Veteran ODF keys.
+    columns:
+      - name: tie_id
+        description: Canonical match or team-tie identifier (<champ_code>:<match_key>), primary key.
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Parent event champ_code.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_results_ittf__events')
+                field: source_event_id
+      - name: is_team_tie
+        description: True for team ties carrying nested SubMatches rubbers.
+        data_tests:
+          - not_null
+      - name: gender_category
+        description: Competition gender category ('men', 'women', or 'mixed').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women", "mixed"]
+      - name: tie_state
+        description: Match/tie completion status ('Finished', 'Live', or 'Scheduled').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Live", "Scheduled"]
+      - name: winner_side
+        description: Winning side for decided ties (1 = Home, 2 = Away, NULL otherwise).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+              config:
+                where: "winner_side is not null"
+
+  - name: stg_results_ittf__rubbers
+    description: >
+      Staged senior able-bodied matches and active team-tie rubbers from
+      results.ittf.com (1 row per rubber_id: <champ_code>:<key> for standalone
+      matches or <champ_code>:<key>:<rubber_number> for team rubbers). Excludes
+      unplayed dead team rubbers and BYE rows.
+    columns:
+      - name: rubber_id
+        description: Canonical match/rubber identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent tie_id (equals rubber_id for standalone matches).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_results_ittf__ties')
+                field: tie_id
+      - name: rubber_number
+        description: 1-based rubber slot within a team tie (1..5), or 1 for standalone matches.
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Parent event champ_code.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_results_ittf__events')
+                field: source_event_id
+      - name: discipline
+        description: Match discipline ('singles', 'doubles', or 'mixed_doubles').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles", "mixed_doubles"]
+      - name: gender_category
+        description: Competition gender category ('men', 'women', or 'mixed').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women", "mixed"]
+      - name: game_state
+        description: Match completion status ('Finished', 'Live', or 'Scheduled').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Live", "Scheduled"]
+      - name: match_format
+        description: Inferred match format ('best_of_5', 'best_of_7', or 'fixed_3_games').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5", "best_of_7", "fixed_3_games"]
+
+  - name: stg_results_ittf__games
+    description: >
+      Staged per-game scores unpacked from Bornan Splits for Finished,
+      non-default, non-NO_SCORE results.ittf.com matches and team rubbers
+      (1 row per rubber_id, game_number).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_results_ittf_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number).
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent stg_results_ittf__rubbers.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_results_ittf__rubbers')
+                field: rubber_id
+      - name: game_number
+        description: 1-based game number within the match/rubber.
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Side 1 points scored in this game.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Side 2 points scored in this game.
+        data_tests:
+          - not_null
+
+  - name: stg_results_ittf__players
+    description: >
+      Staged distinct senior players observed across results.ittf.com men's and
+      women's matches and team rubbers (1 row per Bornan Reg player_id).
+    columns:
+      - name: player_id
+        description: Upstream Bornan Reg player identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: player_name
+        description: Latest observed Latin display name.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]

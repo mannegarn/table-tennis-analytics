@@ -63,6 +63,8 @@ from tt_stats.core.clients.mltt_api import MlttClient, parse_mltt_season_number
 from tt_stats.core.clients.mltt_routes import MLTT_SEASONS_URL, validate_mltt_uuid
 from tt_stats.core.clients.pl_superliga_api import PlSuperligaClient
 from tt_stats.core.clients.pl_superliga_routes import PL_SUPERLIGA_INDEX_URL
+from tt_stats.core.clients.results_ittf_api import ResultsIttfClient
+from tt_stats.core.clients.results_ittf_routes import RESULTS_ITTF_BASE_URL
 from tt_stats.core.clients.sweden_api import (
     SwedenClient,
     classify_sbtf_sm_event,
@@ -117,6 +119,7 @@ _CHINA_ZHWIKI_HOST = urlparse(ZHWIKI_API_URL).hostname or "zh.wikipedia.org"
 _CHINA_TTMEDIA_HOST = urlparse(TTMEDIA_BASE_URL).hostname or "tabletennis.media"
 _SWEDEN_TTSTAT_HOST = urlparse(TTSTAT_BASE_URL).hostname or "www.ttstat.se"
 _SWEDEN_SBTF_HOST = urlparse(SBTF_EVENTS_URL).hostname or "api-eu.stupaevents.com"
+_RESULTS_ITTF_HOST = urlparse(RESULTS_ITTF_BASE_URL).hostname or "results.ittf.com"
 
 # Verified fallback IDs used only if dynamic extraction from an earlier step
 # fails or yields no usable ID.
@@ -162,6 +165,10 @@ FALLBACK_CHINA_TTMEDIA_PLAYER_SLUG = "fan-zhendong"
 
 FALLBACK_SWEDEN_TTSTAT_SEASON_ID = 773  # 2026-2027 Pingisligan Herrar Grundserien
 FALLBACK_SWEDEN_TTSTAT_PLAYER_ID = 24790  # Nomin Baasan (verified ttstat bio)
+
+FALLBACK_RESULTS_ITTF_YEAR = 2026
+FALLBACK_RESULTS_ITTF_CHAMP_CODE = "TTE3471"  # ITTF-ATTU Asian Cup Haikou 2026
+FALLBACK_RESULTS_ITTF_MATCH_DATE = "2026-02-08"  # Finals day
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -1540,12 +1547,87 @@ def _validate_sweden_sbtf_events(resp: ApiResponse) -> str:
     return f"events={len(events)}, sm_events={len(sm_events)}"
 
 
+async def run_results_ittf_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Check ``results.ittf.com`` year index, champ metadata, and day matches."""
+    results: list[CheckResult] = []
+    async with ResultsIttfClient(settings=settings, transport=transport) as client:
+        r1, _ = await _run_check(
+            source="ITTF Results",
+            check="year_index",
+            host=_RESULTS_ITTF_HOST,
+            call=lambda: client.fetch_year_index(FALLBACK_RESULTS_ITTF_YEAR),
+            validate=_validate_results_ittf_year_index,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        r2, _ = await _run_check(
+            source="ITTF Results",
+            check="champ_meta",
+            host=_RESULTS_ITTF_HOST,
+            call=lambda: client.fetch_champ(FALLBACK_RESULTS_ITTF_CHAMP_CODE),
+            validate=_validate_results_ittf_champ,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        r3, _ = await _run_check(
+            source="ITTF Results",
+            check="day_matches",
+            host=_RESULTS_ITTF_HOST,
+            call=lambda: client.fetch_day_matches(
+                FALLBACK_RESULTS_ITTF_CHAMP_CODE,
+                FALLBACK_RESULTS_ITTF_MATCH_DATE,
+            ),
+            validate=_validate_results_ittf_day_matches,
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_results_ittf_year_index(resp: ApiResponse) -> str:
+    items = resp.data
+    if not isinstance(items, list) or not items:
+        raise ValueError("empty results.ittf.com year index")
+    return f"year={FALLBACK_RESULTS_ITTF_YEAR}, champs={len(items)}"
+
+
+def _validate_results_ittf_champ(resp: ApiResponse) -> str:
+    payload = resp.data
+    if not isinstance(payload, dict):
+        raise ValueError("results.ittf.com champ.json is not a dict")
+    dates = payload.get("dates")
+    events = payload.get("events")
+    if not isinstance(dates, list) or not dates or not isinstance(events, list):
+        raise ValueError("results.ittf.com champ.json missing dates/events")
+    return (
+        f"champ={FALLBACK_RESULTS_ITTF_CHAMP_CODE}, "
+        f"dates={len(dates)}, events={len(events)}"
+    )
+
+
+def _validate_results_ittf_day_matches(resp: ApiResponse) -> str:
+    rows = resp.data
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("empty results.ittf.com day matches array")
+    return (
+        f"champ={FALLBACK_RESULTS_ITTF_CHAMP_CODE}, "
+        f"date={FALLBACK_RESULTS_ITTF_MATCH_DATE}, matches={len(rows)}"
+    )
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 33 read-only smoke checks sequentially across all 11 sources."""
+    """Run all 36 read-only smoke checks sequentially across all 12 sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
@@ -1559,6 +1641,7 @@ async def run_all_checks(
     results.extend(await run_uk_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_china_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_sweden_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_results_ittf_checks(resolved, pause_seconds=pause_seconds))
     return results
 
 

@@ -29,6 +29,7 @@ _MACRO_FILES = (
     "player_sk.sql",
     "normalize_player_name.sql",
     "player_identity.sql",
+    "jsonb_field.sql",
 )
 _MACRO_BLOCK_RE = re.compile(r"\{%-?\s*macro\b.*?\{%-?\s*endmacro\s*-?%\}", re.DOTALL)
 
@@ -62,6 +63,7 @@ def _render_dbt_sql(relative_path: str) -> str:
     env.globals["return"] = _dbt_return
     env.globals["config"] = lambda **kwargs: ""
     env.globals["ref"] = lambda name: f"pg_temp.{name}"
+    env.globals["source"] = lambda schema, table: f"pg_temp.src_{schema}__{table}"
 
     for macro_file in _MACRO_FILES:
         macro_text = (_DBT_DIR / "macros" / macro_file).read_text(encoding="utf-8")
@@ -186,6 +188,14 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             country_code text,
             dob date
         );
+        create temp table pg_temp.int_results_ittf_players (
+            canonical_results_ittf_player_id text,
+            results_ittf_player_sk bigint,
+            full_name text,
+            gender text,
+            ittf_id text,
+            country_code text
+        );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
         );
@@ -248,6 +258,10 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
         );
         create temp table pg_temp.stg_sweden__players (
             source_player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_results_ittf__players (
+            player_id text,
             gender text
         );
         """
@@ -3307,3 +3321,703 @@ def test_sweden_identity_and_singles_sql_paths(test_settings: Settings) -> None:
             ).fetchall()
             == []
         )
+
+
+def test_results_ittf_staging_identity_and_singles_sql_paths(
+    test_settings: Settings,
+) -> None:
+    """Verify Bornan staging, priority-11 ITTF ID linking, defaults, and filters."""
+    import json
+
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+        conn.execute(
+            """
+            create temp table pg_temp.result_types (
+                result_code text,
+                result_type text,
+                is_default_result boolean,
+                is_rating_eligible boolean
+            );
+            insert into pg_temp.result_types values
+                ('PLAYED', 'played', false, true),
+                ('WO', 'walkover', true, false),
+                ('INJ', 'injury', true, false),
+                ('RET', 'retired', true, false),
+                ('DSQ', 'disqualified', true, false),
+                ('DNS', 'did_not_start', true, false),
+                ('NO_SCORE', 'no_score', false, false);
+            create temp table pg_temp.round_codes (
+                raw_round_token text,
+                round_code text,
+                round_name text,
+                round_stage text,
+                round_order smallint
+            );
+            insert into pg_temp.round_codes values
+                ('FNL-', 'F', 'Final', 'knockout', 90),
+                ('SFNL', 'SF', 'Semifinal', 'knockout', 80),
+                ('QFNL', 'QF', 'Quarterfinal', 'knockout', 70),
+                ('GP##', 'GROUP', 'Group Stage', 'group', 20);
+            create temp table pg_temp.results_ittf_match_score_overrides (
+                rubber_id text,
+                tie_id text,
+                rubber_number smallint,
+                overall_scores text,
+                results_game_scores text,
+                result_code text,
+                notes text
+            );
+            create temp table pg_temp.src_results_ittf__event_targets (
+                champ_code text,
+                upstream_source text,
+                wtt_event_id bigint,
+                event_year integer,
+                event_name text,
+                competition_family text,
+                location text,
+                logo_country_code text,
+                start_date date,
+                end_date date,
+                champ_dates jsonb,
+                event_keys jsonb,
+                is_active boolean,
+                first_seen_at timestamptz,
+                last_seen_at timestamptz
+            );
+            create temp table pg_temp.src_results_ittf__champs_raw (
+                champ_code text,
+                payload jsonb,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_results_ittf__day_matches_raw (
+                champ_code text,
+                match_date date,
+                payload jsonb,
+                fetched_at timestamptz
+            );
+            """
+        )
+
+        # WTT catalog: 105649 (M), 121558 (M), 133899 (M), and 204451 with
+        # deliberate WTT gender mismatch ('F' vs Bornan 'M').
+        conn.execute(
+            """
+            insert into pg_temp.wtt__dim_players values
+                (
+                    '105649', 'MA Long', 'Long', 'Ma',
+                    'M', '1988-10-20', 'CHN', 'CHN'
+                ),
+                (
+                    '121558', 'HARIMOTO Tomokazu', 'Tomokazu', 'Harimoto',
+                    'M', '2003-06-27', 'JPN', 'JPN'
+                ),
+                (
+                    '133899', 'LIN Shidong', 'Shidong', 'Lin',
+                    'M', '2005-04-18', 'CHN', 'CHN'
+                ),
+                (
+                    '204451', 'LUWOOZA Imran', 'Imran', 'Luwooza',
+                    'F', '2000-01-01', 'UGA', 'UGA'
+                )
+            """
+        )
+
+        conn.execute(
+            """
+            insert into pg_temp.src_results_ittf__event_targets values
+                (
+                    'TTE2994', 'results_ittf', 2994, 2024,
+                    '27th ITTF-Asian Table Tennis Championships 2024',
+                    'continental_championships', 'Astana, Kazakhstan', 'KAZ',
+                    '2024-10-07', '2024-10-13',
+                    '["2024-10-12", "2024-10-13"]'::jsonb,
+                    '["M.SINGLES-----------", "M.TEAM--------------"]'::jsonb,
+                    true, now(), now()
+                )
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.src_results_ittf__champs_raw values
+                ('TTE2994', '{}'::jsonb, now())
+            """
+        )
+
+        day1_payload = [
+            # Rescheduled match: scheduled Day 1, finished Day 2 (dedup keeps Day 2).
+            {
+                "Key": "M.SINGLES-----------.FNL-.000100--",
+                "Desc": "Men's Singles Final",
+                "RTime": "18:00",
+                "Status": 4,
+                "IsTeam": False,
+                "Home": {
+                    "Reg": "121558",
+                    "Org": "JPN",
+                    "Desc": "HARIMOTO Tomokazu",
+                    "Res": "",
+                    "Win": False,
+                    "Splits": [],
+                },
+                "Away": {
+                    "Reg": "133899",
+                    "Org": "CHN",
+                    "Desc": "LIN Shidong",
+                    "Res": "",
+                    "Win": False,
+                    "Splits": [],
+                },
+            },
+            # Embedded Para event inside multi-sport event: must be excluded completely.
+            {
+                "Key": "M.SINGLES----MS1-5--.FNL-.000100--",
+                "Desc": "Para MS1-5",
+                "RTime": "10:00",
+                "Status": 1,
+                "IsTeam": False,
+                "Home": {
+                    "Reg": "24",
+                    "Org": "FIJ",
+                    "Desc": "PARA ONE",
+                    "Res": "3",
+                    "Win": True,
+                    "Splits": [{"Res": "11"}, {"Res": "11"}, {"Res": "11"}],
+                },
+                "Away": {
+                    "Reg": "25",
+                    "Org": "PNG",
+                    "Desc": "PARA TWO",
+                    "Res": "0",
+                    "Win": False,
+                    "Splits": [{"Res": "5"}, {"Res": "6"}, {"Res": "4"}],
+                },
+            },
+            # BYE row: must be excluded completely.
+            {
+                "Key": "M.SINGLES-----------.1732.000100--",
+                "Desc": "Placement 17-32",
+                "RTime": "11:00",
+                "Status": 1,
+                "IsTeam": False,
+                "Home": {
+                    "Reg": "105649",
+                    "Org": "CHN",
+                    "Desc": "MA Long",
+                    "Res": "3",
+                    "Win": True,
+                    "Splits": [],
+                },
+                "Away": {
+                    "Reg": "",
+                    "Org": "",
+                    "Desc": "BYE",
+                    "Res": "",
+                    "Win": False,
+                    "Splits": [],
+                },
+            },
+        ]
+        day2_payload = [
+            # Direct Bo7 Final with Splits + serve/receive Stats.
+            {
+                "Key": "M.SINGLES-----------.FNL-.000100--",
+                "Desc": "Men's Singles Final",
+                "RTime": "19:30",
+                "Loc": "T1",
+                "LocDesc": "Table 1",
+                "Venue": "Beeline Arena",
+                "Status": 1,
+                "IsTeam": False,
+                "HasStats": True,
+                "Home": {
+                    "Reg": "121558",
+                    "Org": "JPN",
+                    "Desc": "HARIMOTO Tomokazu",
+                    "Res": "4",
+                    "Win": True,
+                    "Splits": [
+                        {"Res": "11"},
+                        {"Res": "11"},
+                        {"Res": "9"},
+                        {"Res": "11"},
+                        {"Res": "12"},
+                        {"Res": ""},
+                        {"Res": ""},
+                    ],
+                    "Stats": {
+                        "ST_PWOS": 26,
+                        "ST_PLOS": 14,
+                        "ST_PWOPS": 28,
+                        "ST_PLOPS": 20,
+                    },
+                },
+                "Away": {
+                    "Reg": "133899",
+                    "Org": "CHN",
+                    "Desc": "LIN Shidong",
+                    "Res": "1",
+                    "Win": False,
+                    "Splits": [
+                        {"Res": "9"},
+                        {"Res": "6"},
+                        {"Res": "11"},
+                        {"Res": "8"},
+                        {"Res": "10"},
+                        {"Res": ""},
+                        {"Res": ""},
+                    ],
+                    "Stats": {
+                        "ST_PWOS": 20,
+                        "ST_PLOS": 28,
+                        "ST_PWOPS": 14,
+                        "ST_PLOPS": 26,
+                    },
+                },
+            },
+            # Direct singles walkover (4-WO) involving gender-mismatched ITTF ID 204451.
+            {
+                "Key": "M.SINGLES-----------.1732.000200--",
+                "Desc": "Placement 17-32",
+                "RTime": "12:00",
+                "Status": 1,
+                "IsTeam": False,
+                "Home": {
+                    "Reg": "105649",
+                    "Org": "CHN",
+                    "Desc": "MA Long",
+                    "Res": "4",
+                    "Win": True,
+                    "Splits": [
+                        {"Res": "0"},
+                        {"Res": "0"},
+                        {"Res": "0"},
+                        {"Res": "0"},
+                        {"Res": ""},
+                        {"Res": ""},
+                        {"Res": ""},
+                    ],
+                },
+                "Away": {
+                    "Reg": "204451",
+                    "Org": "UGA",
+                    "Desc": "LUWOOZA Imran",
+                    "Res": "WO",
+                    "Win": False,
+                    "Splits": [
+                        {"Res": "0"},
+                        {"Res": "0"},
+                        {"Res": "0"},
+                        {"Res": "0"},
+                        {"Res": ""},
+                        {"Res": ""},
+                        {"Res": ""},
+                    ],
+                },
+            },
+            # Team tie: 1 singles, 1 doubles, 1 INJ rubber, and 2 dead rubbers.
+            {
+                "Key": "M.TEAM--------------.QFNL.00010000",
+                "Desc": "Men's Team QF",
+                "RTime": "15:00",
+                "Status": 1,
+                "IsTeam": True,
+                "Home": {
+                    "Reg": "TMCHN",
+                    "Org": "CHN",
+                    "OrgDesc": "China",
+                    "Res": "3",
+                    "Win": True,
+                },
+                "Away": {
+                    "Reg": "TMJPN",
+                    "Org": "JPN",
+                    "OrgDesc": "Japan",
+                    "Res": "0",
+                    "Win": False,
+                },
+                "SubMatches": [
+                    {
+                        "Desc": "Match 1",
+                        "Home": {
+                            "Reg": "105649",
+                            "Org": "CHN",
+                            "Desc": "MA Long",
+                            "Res": "3",
+                            "Win": True,
+                            "Splits": [
+                                {"Res": "11"},
+                                {"Res": "11"},
+                                {"Res": "11"},
+                                {"Res": ""},
+                                {"Res": ""},
+                            ],
+                        },
+                        "Away": {
+                            "Reg": "121558",
+                            "Org": "JPN",
+                            "Desc": "HARIMOTO Tomokazu",
+                            "Res": "0",
+                            "Win": False,
+                            "Splits": [
+                                {"Res": "8"},
+                                {"Res": "9"},
+                                {"Res": "7"},
+                                {"Res": ""},
+                                {"Res": ""},
+                            ],
+                        },
+                    },
+                    {
+                        "Desc": "Match 2 Doubles",
+                        "Home": {
+                            "Reg": "D100",
+                            "Org": "CHN",
+                            "Desc": "MA / LIN",
+                            "Res": "3",
+                            "Win": True,
+                            "Members": [
+                                {"Reg": "105649", "Desc": "MA Long"},
+                                {"Reg": "133899", "Desc": "LIN Shidong"},
+                            ],
+                            "Splits": [
+                                {"Res": "11"},
+                                {"Res": "11"},
+                                {"Res": "11"},
+                                {"Res": ""},
+                                {"Res": ""},
+                            ],
+                        },
+                        "Away": {
+                            "Reg": "D200",
+                            "Org": "JPN",
+                            "Desc": "HARIMOTO / X",
+                            "Res": "0",
+                            "Win": False,
+                            "Members": [
+                                {"Reg": "121558", "Desc": "HARIMOTO Tomokazu"},
+                                {"Reg": "204451", "Desc": "LUWOOZA Imran"},
+                            ],
+                            "Splits": [
+                                {"Res": "5"},
+                                {"Res": "6"},
+                                {"Res": "7"},
+                                {"Res": ""},
+                                {"Res": ""},
+                            ],
+                        },
+                    },
+                    {
+                        "Desc": "Match 3",
+                        "Home": {
+                            "Reg": "133899",
+                            "Org": "CHN",
+                            "Desc": "LIN Shidong",
+                            "Res": "3",
+                            "Win": True,
+                            "Splits": [{"Res": "11"}, {"Res": "5"}],
+                        },
+                        "Away": {
+                            "Reg": "121558",
+                            "Org": "JPN",
+                            "Desc": "HARIMOTO Tomokazu",
+                            "Res": "INJ",
+                            "Win": False,
+                            "Splits": [{"Res": "7"}, {"Res": "2"}],
+                        },
+                    },
+                    # Dead rubber 4 (named lineup, unplayed).
+                    {
+                        "Desc": "Match 4",
+                        "Home": {
+                            "Reg": "105649",
+                            "Org": "CHN",
+                            "Desc": "MA Long",
+                            "Res": "",
+                            "Win": False,
+                            "Splits": [],
+                        },
+                        "Away": {
+                            "Reg": "121558",
+                            "Org": "JPN",
+                            "Desc": "HARIMOTO Tomokazu",
+                            "Res": "",
+                            "Win": False,
+                            "Splits": [],
+                        },
+                    },
+                    # Dead rubber 5 (empty).
+                    {
+                        "Desc": "Match 5",
+                        "Home": {
+                            "Reg": "",
+                            "Org": "",
+                            "Desc": "",
+                            "Res": "",
+                            "Win": False,
+                            "Splits": [],
+                        },
+                        "Away": {
+                            "Reg": "",
+                            "Org": "",
+                            "Desc": "",
+                            "Res": "",
+                            "Win": False,
+                            "Splits": [],
+                        },
+                    },
+                ],
+            },
+            # First-to-8-games (fixed_3_games) team tie (3 Split slots per rubber).
+            {
+                "Key": "M.TEAM--------------.SFNL.00010000",
+                "Desc": "Men's Team SF",
+                "RTime": "18:00",
+                "Status": 1,
+                "IsTeam": True,
+                "Home": {
+                    "Reg": "TMCHN",
+                    "Org": "CHN",
+                    "OrgDesc": "China",
+                    "Res": "4",
+                    "Win": True,
+                },
+                "Away": {
+                    "Reg": "TMJPN",
+                    "Org": "JPN",
+                    "OrgDesc": "Japan",
+                    "Res": "0",
+                    "Win": False,
+                },
+                "SubMatches": [
+                    {
+                        "Desc": "Match 1",
+                        "Home": {
+                            "Reg": "105649",
+                            "Org": "CHN",
+                            "Desc": "MA Long",
+                            "Res": "2",
+                            "Win": False,
+                            "Splits": [
+                                {"Res": "11"},
+                                {"Res": "9"},
+                                {"Res": "11"},
+                            ],
+                        },
+                        "Away": {
+                            "Reg": "121558",
+                            "Org": "JPN",
+                            "Desc": "HARIMOTO Tomokazu",
+                            "Res": "1",
+                            "Win": False,
+                            "Splits": [
+                                {"Res": "6"},
+                                {"Res": "11"},
+                                {"Res": "8"},
+                            ],
+                        },
+                    },
+                    {
+                        "Desc": "Match 2",
+                        "Home": {
+                            "Reg": "133899",
+                            "Org": "CHN",
+                            "Desc": "LIN Shidong",
+                            "Res": "1",
+                            "Win": False,
+                            "Splits": [
+                                {"Res": "11"},
+                                {"Res": ""},
+                                {"Res": ""},
+                            ],
+                        },
+                        "Away": {
+                            "Reg": "121558",
+                            "Org": "JPN",
+                            "Desc": "HARIMOTO Tomokazu",
+                            "Res": "0",
+                            "Win": False,
+                            "Splits": [
+                                {"Res": "7"},
+                                {"Res": ""},
+                                {"Res": ""},
+                            ],
+                        },
+                    },
+                ],
+            },
+        ]
+
+        conn.execute(
+            """
+            insert into pg_temp.src_results_ittf__day_matches_raw values
+                ('TTE2994', '2024-10-12', %s::jsonb, now() - interval '1 day'),
+                ('TTE2994', '2024-10-13', %s::jsonb, now())
+            """,
+            (json.dumps(day1_payload), json.dumps(day2_payload)),
+        )
+
+        # Render and materialize full staging + intermediate pipeline in pg_temp.
+        for model_name, rel_path in [
+            (
+                "stg_results_ittf__events",
+                "models/staging/results_ittf/stg_results_ittf__events.sql",
+            ),
+            (
+                "stg_results_ittf__ties",
+                "models/staging/results_ittf/stg_results_ittf__ties.sql",
+            ),
+            (
+                "stg_results_ittf__rubbers",
+                "models/staging/results_ittf/stg_results_ittf__rubbers.sql",
+            ),
+            (
+                "stg_results_ittf__games",
+                "models/staging/results_ittf/stg_results_ittf__games.sql",
+            ),
+            (
+                "stg_results_ittf__players",
+                "models/staging/results_ittf/stg_results_ittf__players.sql",
+            ),
+            (
+                "int_results_ittf_player_id_map",
+                "models/intermediate/results_ittf/int_results_ittf_player_id_map.sql",
+            ),
+            (
+                "int_results_ittf_players",
+                "models/intermediate/results_ittf/int_results_ittf_players.sql",
+            ),
+        ]:
+            conn.execute(f"drop table if exists pg_temp.{model_name}")
+            sql = _render_dbt_sql(rel_path)
+            conn.execute(f"create temp table pg_temp.{model_name} as {sql}")
+
+        # Event location/continent parsing.
+        ev = conn.execute("select * from pg_temp.stg_results_ittf__events").fetchone()
+        assert ev is not None
+        assert (ev["city"], ev["country"], ev["continent_code"]) == (
+            "Astana",
+            "Kazakhstan",
+            "asia",
+        )
+
+        # Para and BYE excluded; extra round token 1732 mapped to PLACEMENT.
+        rubbers = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.stg_results_ittf__rubbers"
+            ).fetchall()
+        }
+        assert (
+            len(rubbers) == 7
+        )  # Final, 1732 WO, Team QF R1-R3, Team SF fixed_3_games R1-R2
+        assert "TTE2994:M.SINGLES----MS1-5--.FNL-.000100--" not in rubbers
+        assert "TTE2994:M.SINGLES-----------.1732.000100--" not in rubbers
+        assert "TTE2994:M.TEAM--------------.QFNL.00010000:4" not in rubbers
+        assert "TTE2994:M.TEAM--------------.QFNL.00010000:5" not in rubbers
+        assert (
+            rubbers["TTE2994:M.SINGLES-----------.1732.000200--"]["round_code"]
+            == "PLACEMENT"
+        )
+        assert (
+            rubbers["TTE2994:M.SINGLES-----------.FNL-.000100--"]["has_point_stats"]
+            is True
+        )
+        assert (
+            rubbers["TTE2994:M.TEAM--------------.QFNL.00010000:2"]["discipline"]
+            == "doubles"
+        )
+
+        # Identity: priority 11, direct ITTF IDs match; 204451 gender mismatch rejected.
+        identity = _rebuild_identity(conn)
+        assert identity[("results_ittf", "121558")]["source_priority"] == 11
+        assert identity[("results_ittf", "121558")]["match_method"] == "ittf_id"
+        assert identity[("results_ittf", "121558")]["ittf_id"] == "121558"
+        assert identity[("results_ittf", "204451")]["ittf_id"] is None
+        assert identity[("results_ittf", "204451")]["match_method"] == "source_only"
+
+        # Rejected direct ITTF ID warning catches 204451 with wtt_gender_mismatch.
+        rejected = conn.execute(
+            _render_dbt_sql(
+                "tests/warn_int_player_identity_rejected_direct_wtt_ids.sql"
+            )
+        ).fetchall()
+        assert len(rejected) == 1
+        assert rejected[0]["source_system"] == "results_ittf"
+        assert rejected[0]["direct_wtt_id"] == "204451"
+        assert rejected[0]["rejection_reason"] == "wtt_gender_mismatch"
+
+        # Intermediate games & senior singles.
+        games_sql = _render_dbt_sql(
+            "models/intermediate/results_ittf/int_results_ittf_senior_singles_games.sql"
+        )
+        singles_sql = _render_dbt_sql(
+            "models/intermediate/results_ittf/int_results_ittf_senior_singles.sql"
+        )
+        conn.execute(
+            "create temp table pg_temp.int_results_ittf_senior_singles_games as "
+            + games_sql
+        )
+        conn.execute(
+            "create temp table pg_temp.int_results_ittf_senior_singles as "
+            + singles_sql
+        )
+
+        singles = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.int_results_ittf_senior_singles"
+            ).fetchall()
+        }
+        assert len(singles) == 6  # excludes doubles R2
+
+        final = singles["TTE2994:M.SINGLES-----------.FNL-.000100--"]
+        assert final["match_format"] == "best_of_7"
+        assert (final["games_won_p1"], final["games_won_p2"]) == (4, 1)
+        assert (final["points_won_p1"], final["points_won_p2"]) == (54, 44)
+        assert final["is_rating_eligible"] is True
+
+        wo = singles["TTE2994:M.SINGLES-----------.1732.000200--"]
+        assert wo["result_code"] == "WO"
+        assert wo["best_of"] == 7
+        assert (wo["winner_side"], wo["defaulting_side"]) == (1, 2)
+        assert wo["games_won_p1"] is None
+        assert wo["is_rating_eligible"] is False
+
+        team_r1 = singles["TTE2994:M.TEAM--------------.QFNL.00010000:1"]
+        assert team_r1["is_team_rubber"] is True
+        assert team_r1["match_format"] == "best_of_5"
+        assert (team_r1["games_won_p1"], team_r1["games_won_p2"]) == (3, 0)
+        assert team_r1["is_rating_eligible"] is True
+
+        team_r3 = singles["TTE2994:M.TEAM--------------.QFNL.00010000:3"]
+        assert team_r3["result_code"] == "INJ"
+        assert (team_r3["winner_side"], team_r3["defaulting_side"]) == (1, 2)
+        assert team_r3["games_won_p1"] is None
+        assert team_r3["is_rating_eligible"] is False
+
+        fixed3_full = singles["TTE2994:M.TEAM--------------.SFNL.00010000:1"]
+        assert fixed3_full["match_format"] == "fixed_3_games"
+        assert (fixed3_full["best_of"], fixed3_full["scheduled_games"]) == (None, 3)
+        assert (fixed3_full["games_won_p1"], fixed3_full["games_won_p2"]) == (2, 1)
+        assert fixed3_full["is_single_game_fixed_3_match"] is False
+        assert fixed3_full["is_rating_eligible"] is True
+
+        fixed3_trunc = singles["TTE2994:M.TEAM--------------.SFNL.00010000:2"]
+        assert fixed3_trunc["match_format"] == "fixed_3_games"
+        assert (fixed3_trunc["games_won_p1"], fixed3_trunc["games_won_p2"]) == (1, 0)
+        assert fixed3_trunc["is_single_game_fixed_3_match"] is True
+        assert fixed3_trunc["is_rating_eligible"] is False
+
+        # All dbt singular assertions pass cleanly.
+        for test_path in [
+            "tests/assert_int_player_overrides_valid.sql",
+            "tests/assert_int_player_identity_conflicts.sql",
+            "tests/assert_int_results_ittf_player_id_map_full_coverage.sql",
+            "tests/assert_stg_results_ittf_games_reconcile_rubbers.sql",
+            "tests/warn_stg_results_ittf_events_inverted_dates.sql",
+            "tests/warn_stg_results_ittf_events_unmapped_continent.sql",
+            "tests/warn_stg_results_ittf_ties_unmapped_round_token.sql",
+            "tests/warn_stg_results_ittf_players_mixed_gender.sql",
+        ]:
+            assert conn.execute(_render_dbt_sql(test_path)).fetchall() == [], test_path

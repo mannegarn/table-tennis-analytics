@@ -1,0 +1,273 @@
+version: 2
+
+models:
+  - name: int_results_ittf_player_id_map
+    description: >
+      Crosswalk mapping every known results.ittf.com Bornan Reg player_id to
+      one canonical_results_ittf_player_id and deterministic
+      results_ittf_player_sk. Never auto-merges by name alone; intra-source
+      merges come strictly from staging_corrections.player_identity_overrides.
+    columns:
+      - name: player_id
+        description: Raw results.ittf.com Bornan Reg player_id (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: canonical_results_ittf_player_id
+        description: Canonical intra-results_ittf player identifier after manual overrides.
+        data_tests:
+          - not_null
+      - name: results_ittf_player_sk
+        description: Deterministic source_player_sk('results_ittf', canonical_results_ittf_player_id).
+        data_tests:
+          - not_null
+      - name: resolution_method
+        description: How player_id was mapped ('direct' or 'manual_override').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["direct", "manual_override"]
+
+  - name: int_results_ittf_players
+    description: >
+      Compiled intra-results_ittf player table (1 row per
+      canonical_results_ittf_player_id). Preserves verified numeric ITTF IDs
+      (>= 90000) so int_player_identity links directly to int_wtt_player_catalog.
+    data_tests:
+      - players_possible_duplicates:
+          name: warn_int_results_ittf_players_possible_duplicates
+          description: >
+            Surface distinct same-gender canonical_results_ittf_player_ids
+            sharing normalized names for manual review in Review UI.
+          config:
+            severity: warn
+            meta:
+              review_ui:
+                tab: identity
+                check_name: players_possible_duplicates
+                source_system: results_ittf
+                key_columns: ["player_1_id", "player_2_id"]
+          arguments:
+            source_system: results_ittf
+            id_column: canonical_results_ittf_player_id
+            name_column: full_name
+            gender_column: gender
+            country_column: country_code
+    columns:
+      - name: canonical_results_ittf_player_id
+        description: Canonical intra-results_ittf player identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: results_ittf_player_sk
+        description: Deterministic source_player_sk.
+        data_tests:
+          - not_null
+          - unique
+      - name: full_name
+        description: Canonical results.ittf.com display name.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender ('M' or 'F', matching marts.dim_players).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: source_id_count
+        description: Count of raw results_ittf player_ids merged into this canonical player.
+        data_tests:
+          - not_null
+
+  - name: int_results_ittf_senior_singles_games
+    description: >
+      Per-game scores for Finished 2-player results.ittf.com senior singles
+      matches and team rubbers.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_results_ittf_senior_singles_games_unique_pk
+          description: Assert (rubber_id, game_number) is unique in int_results_ittf_senior_singles_games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent match/rubber key.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_results_ittf_senior_singles')
+                field: rubber_id
+      - name: game_number
+        description: 1-based game number within the match.
+        data_tests:
+          - not_null
+      - name: p1_points
+        description: Official points won by player 1.
+        data_tests:
+          - not_null
+      - name: p2_points
+        description: Official points won by player 2.
+        data_tests:
+          - not_null
+      - name: p1_points_played
+        description: Actual points won by player 1 (equals p1_points under standard 0-0 start).
+        data_tests:
+          - not_null
+      - name: p2_points_played
+        description: Actual points won by player 2 (equals p2_points under standard 0-0 start).
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Game winning side (1 or 2; NULL on tied scores).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+              config:
+                where: "winner_side is not null"
+      - name: is_valid_game_score
+        description: True for valid standard 11-point win-by-2 game within best_of.
+        data_tests:
+          - not_null
+
+  - name: int_results_ittf_senior_singles
+    description: >
+      Clean, rating-ready results.ittf.com senior singles matches and team
+      rubbers (1 row per Finished 2-player senior able-bodied singles match or
+      team rubber).
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_int_results_ittf_senior_singles_unique_pk
+          description: Ensure strictly 1 row per (tie_id, rubber_number) in int_results_ittf_senior_singles.
+          arguments:
+            combination_of_columns:
+              - tie_id
+              - rubber_number
+      - senior_singles_row_retention:
+          name: assert_int_results_ittf_senior_singles_row_retention
+          description: >
+            Verify 100% of Finished 2-player same-gender singles matches from
+            stg_results_ittf__rubbers are retained in
+            int_results_ittf_senior_singles.
+          arguments:
+            staging_rubbers_model: stg_results_ittf__rubbers
+            tie_id_column: tie_id
+            rubber_ordinal_column: rubber_number
+            require_assigned_players: true
+            exclude_cross_gender: true
+      - senior_singles_result_consistency:
+          name: assert_int_results_ittf_senior_singles_result_consistency
+          description: >
+            Assert result, score, and rating-eligibility consistency in
+            int_results_ittf_senior_singles.
+          arguments:
+            ineligible_flag_columns:
+              - is_single_game_fixed_3_match
+            require_defaulting_side_without_winner: false
+      - senior_singles_suspected_defaults:
+          name: warn_int_results_ittf_senior_singles_suspected_defaults
+          description: >
+            Surface played results.ittf.com singles matches with two consecutive
+            11-0 or 0-11 games for review in
+            staging_corrections.results_ittf_match_score_overrides.
+          config:
+            severity: warn
+            meta:
+              review_ui:
+                tab: scores
+                check_name: senior_singles_suspected_defaults
+                source_system: results_ittf
+                key_columns: ["rubber_id"]
+          arguments:
+            source_system: results_ittf
+            games_model: int_results_ittf_senior_singles_games
+            staging_rubbers_model: stg_results_ittf__rubbers
+            tie_id_column: tie_id
+            extra_staging_columns:
+              - results_game_scores_raw
+    columns:
+      - name: rubber_id
+        description: Canonical results.ittf.com match/rubber identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent team tie_id or rubber_id for standalone matches.
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Parent Bornan event champ_code.
+        data_tests:
+          - not_null
+      - name: gender_category
+        description: Division label ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: match_format
+        description: Canonical match format ('best_of_5', 'best_of_7', or 'fixed_3_games').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5", "best_of_7", "fixed_3_games"]
+      - name: p1_canonical_results_ittf_player_id
+        description: Canonical intra-results_ittf player ID for player 1.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_results_ittf_players')
+                field: canonical_results_ittf_player_id
+      - name: p1_source_player_sk
+        description: Permanent results_ittf surrogate key for player 1.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_results_ittf_players')
+                field: results_ittf_player_sk
+      - name: p1_player_sk
+        description: Unified player_sk for player 1.
+        data_tests:
+          - not_null
+      - name: p2_canonical_results_ittf_player_id
+        description: Canonical intra-results_ittf player ID for player 2.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_results_ittf_players')
+                field: canonical_results_ittf_player_id
+      - name: p2_source_player_sk
+        description: Permanent results_ittf surrogate key for player 2.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_results_ittf_players')
+                field: results_ittf_player_sk
+      - name: p2_player_sk
+        description: Unified player_sk for player 2.
+        data_tests:
+          - not_null
+      - name: result_code
+        description: Resolved result code referencing seeds.result_types.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('result_types')
+                field: result_code
+      - name: is_rating_eligible
+        description: True when eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null

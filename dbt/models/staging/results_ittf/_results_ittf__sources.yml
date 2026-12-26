@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: results_ittf
+    description: >
+      Raw ITTF-hosted tournament results ingestion tables backed by
+      results.ittf.com Bornan static JSON (and optional Bornan v2 multi-sport
+      adapters).
+    schema: ingest_results_ittf
+    tables:
+      - name: event_targets
+        description: Discovered in-scope senior able-bodied ITTF-hosted events from champs_d{year}.json + champ.json.
+      - name: champs_raw
+        description: Raw Bornan {champ_code}/champ.json metadata payloads (dates, events, phases).
+      - name: day_matches_raw
+        description: Raw Bornan {champ_code}/match/d{YYYY-MM-DD}.json arrays (matches, nested SubMatches, Splits, Stats).

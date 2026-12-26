@@ -31,6 +31,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "## British Clubs League Premier Ingestion Coverage" in md
     assert "## Chinese Domestic Ingestion Coverage" in md
     assert "## Swedish Competitions Ingestion Coverage" in md
+    assert "## ITTF Results Ingestion Coverage" in md
     assert "## Table Inventory" in md
     assert "`ingest_wtt.events_by_year_raw`" in md
     assert "`ingest_ttbl.matches_raw`" in md
@@ -43,6 +44,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "`ingest_uk.matches_raw`" in md
     assert "`ingest_china.events_raw`" in md
     assert "`ingest_sweden.ttstat_matches_raw`" in md
+    assert "`ingest_results_ittf.day_matches_raw`" in md
 
 
 def test_write_summary_and_cli_with_seeded_rows(
@@ -365,6 +367,36 @@ def test_write_summary_and_cli_with_seeded_rows(
         """,
         (now, now),
     )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_results_ittf.event_targets (
+            champ_code, upstream_source, wtt_event_id, event_year, event_name,
+            competition_family, location, logo_country_code, start_date,
+            end_date, champ_dates, event_keys, is_active
+        )
+        VALUES (
+            'TTE2994', 'results_ittf', 2994, 2024,
+            '27th ITTF-Asian Table Tennis Championships 2024',
+            'continental_championships', 'Astana, Kazakhstan', 'KAZ',
+            %s, %s, '["2024-10-13"]'::jsonb,
+            '["M.SINGLES-----------"]'::jsonb, true
+        );
+        """,
+        (date(2024, 10, 7), date(2024, 10, 13)),
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_results_ittf.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at, http_status,
+            received_count
+        )
+        VALUES (
+            'results_ittf_day_matches', 'TTE2994:2024-10-13', 'succeeded',
+            %s, %s, 200, 24
+        );
+        """,
+        (now, now),
+    )
 
     out_path = tmp_path / "data-summary.md"
     written = write_summary(out_path)
@@ -392,6 +424,8 @@ def test_write_summary_and_cli_with_seeded_rows(
     assert "china_zhwiki_page" in text
     assert "## Swedish Competitions Ingestion Run History" in text
     assert "sweden_ttstat_match" in text
+    assert "## ITTF Results Ingestion Run History" in text
+    assert "results_ittf_day_matches" in text
     assert "2025-02-20 to 2025-02-23" in text
     assert "1 not_found sentinels" in text
     assert "2025-2026 to 2025-2026" in text

@@ -251,9 +251,14 @@ describe("leagueCoverage", () => {
     ]);
   });
 
-  it("counts every world tour event, and uses plain years", () => {
-    const [row] = leagueCoverage([event({}), event({}), event({ start: "2024-05-01", competition: "Grand Smash" })]);
+  it("counts every world tour and ITTF event in WTT + ITTF, and uses plain years", () => {
+    const [row] = leagueCoverage([
+      event({}),
+      event({ league: "results_ittf", competition: "Continental Championships", start: "2024-10-07" }),
+      event({ start: "2024-05-01", competition: "Grand Smash" }),
+    ]);
     expect(row).toMatchObject({ covers: "2023 to 2024", laterStart: null, seasons: 0, events: 3 });
+    expect(row?.league).toMatchObject({ name: "WTT + ITTF", flag: null });
     expect(row && countText(row)).toBe("3 events");
   });
 
@@ -401,7 +406,7 @@ describe("leagueCoverage", () => {
 
   it("loses no match, sorts by size, and still shows a league with no entry in leagues.ts", () => {
     const rows = leagueCoverage([...german, event({}), event({ league: "new_league", men: 1, women: 0 })]);
-    expect(rows.map((r) => r.league.name)).toEqual(["Bundesliga", "World Table Tennis", "new_league"]);
+    expect(rows.map((r) => r.league.name)).toEqual(["Bundesliga", "WTT + ITTF", "new_league"]);
     expect(rows.reduce((sum, r) => sum + r.total, 0)).toBe(1495 + 20 + 1);
     expect(rows[2] && countText(rows[2])).toBe("1 event");
   });

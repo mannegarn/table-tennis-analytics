@@ -2,7 +2,7 @@ version: 2
 
 models:
   - name: dim_events
-    description: Unified events dimension view combining wtt__dim_events, ttbl__dim_events, ttbl_damen__dim_events, tleague__dim_events, ettu__dim_events, pl_superliga__dim_events, mltt__dim_events, jtta__dim_events, and china__dim_events.
+    description: Unified events dimension view combining wtt__dim_events, ttbl__dim_events, ttbl_damen__dim_events, tleague__dim_events, ettu__dim_events, pl_superliga__dim_events, mltt__dim_events, jtta__dim_events, uk__dim_events, china__dim_events, sweden__dim_events, and results_ittf__dim_events.
     columns:
       - name: event_sk
         description: Deterministic 60-bit surrogate key unique across all source systems.
@@ -10,12 +10,12 @@ models:
           - unique
           - not_null
       - name: source_system
-        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, or china).
+        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, uk, china, sweden, or results_ittf).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden", "results_ittf"]
       - name: source_event_id
         description: Natural event identifier cast to text across sources.
         data_tests:
@@ -41,7 +41,9 @@ models:
     description: >
       Unified players dimension view deduplicated on player_sk across WTT,
       TTBL, TTBL Damen, Japan T.League, ETTU, Polish Superliga/Ekstraklasa,
-      MLTT, JTTA All-Japan Championships, and China domestic events.
+      MLTT, JTTA All-Japan Championships, Table Tennis England Senior British
+      League, China domestic events, Swedish Pingisligan/Bordtennis-SM, and
+      ITTF tournament results (results.ittf.com).
       Reconciled players retain WTT canonical names/metadata while backfilling
       NULL dob/hand/grip/style/head_shot and attaching league physical, sponsor,
       club, and QTTR attributes; league-only players appear with their
@@ -102,7 +104,7 @@ models:
         description: Latest non-null German QTTR rating for players with TTBL or 1. Bundesliga Damen history.
 
   - name: dim_matches
-    description: Unified match catalog dimension view combining wtt__dim_matches, ttbl__dim_matches, ttbl_damen__dim_matches, tleague__dim_matches, ettu__dim_matches, pl_superliga__dim_matches, same-gender mltt__dim_matches, jtta__dim_matches, and china__dim_matches.
+    description: Unified match catalog dimension view combining wtt__dim_matches, ttbl__dim_matches, ttbl_damen__dim_matches, tleague__dim_matches, ettu__dim_matches, pl_superliga__dim_matches, same-gender mltt__dim_matches, jtta__dim_matches, same-gender uk__dim_matches, china__dim_matches, sweden__dim_matches, and same-gender results_ittf__dim_matches.
     columns:
       - name: match_sk
         description: Deterministic 60-bit match surrogate key unique across all source systems.
@@ -118,12 +120,12 @@ models:
                 to: ref('dim_events')
                 field: event_sk
       - name: source_system
-        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, or china).
+        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, uk, china, sweden, or results_ittf).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden", "results_ittf"]
       - name: document_code
         description: Natural match document code within the event.
         data_tests:
@@ -138,8 +140,11 @@ models:
       ettu__fct_senior_singles_matches,
       pl_superliga__fct_senior_singles_matches,
       mltt__fct_senior_singles_matches,
-      jtta__fct_senior_singles_matches, and
-      china__fct_senior_singles_matches.
+      jtta__fct_senior_singles_matches,
+      uk__fct_senior_singles_matches,
+      china__fct_senior_singles_matches,
+      sweden__fct_senior_singles_matches, and
+      results_ittf__fct_senior_singles_matches.
     columns:
       - name: match_sk
         description: Foreign key referencing marts.dim_matches.match_sk (primary key).
@@ -159,12 +164,12 @@ models:
                 to: ref('dim_events')
                 field: event_sk
       - name: source_system
-        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, or china).
+        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, uk, china, sweden, or results_ittf).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden", "results_ittf"]
       - name: p1_player_sk
         description: Unified surrogate key for player 1 referencing marts.dim_players.player_sk.
         data_tests:
@@ -246,8 +251,11 @@ models:
       ettu__fct_senior_singles_games,
       pl_superliga__fct_senior_singles_games,
       mltt__fct_senior_singles_games,
-      jtta__fct_senior_singles_games, and
-      china__fct_senior_singles_games. Retains official scoreboard scores
+      jtta__fct_senior_singles_games,
+      uk__fct_senior_singles_games,
+      china__fct_senior_singles_games,
+      sweden__fct_senior_singles_games, and
+      results_ittf__fct_senior_singles_games. Retains official scoreboard scores
       in p1_points/p2_points alongside starting_points and actual points played
       (p1_points_played/p2_points_played) so game sums match
       fct_senior_singles_matches.points_won_p1/p2. Filter on
