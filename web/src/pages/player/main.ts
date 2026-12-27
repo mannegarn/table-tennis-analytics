@@ -27,13 +27,14 @@ const playerInAddress = (): string | null => new URLSearchParams(location.search
 /** Everything under the chart. */
 function details(players: Players, player: PlayerEntry, { points, clutch }: HistoryFile): HTMLElement[] {
   const list = opponents(points);
+  const matches = allMatches(players, player, points);
   return [
-    singlesRates(player.player_sk, points),
+    singlesRates(player.player_sk, points, matches.open),
     clutchPanel(player.player_sk, clutch),
     teamRates(points),
     matchups(players, player, points, list),
     opponentLists(players, player, list),
-    allMatches(players, player, points),
+    matches.element,
   ].filter((part) => part !== null);
 }
 
@@ -49,8 +50,9 @@ function showPlayer(app: HTMLElement, data: LeaderboardData, players: Players, p
       const chartReady = chart.load();
       chartReady.catch(() => undefined); // Handled below, once the matches are in.
       const history = await loadHistory(player.player_sk);
-      // The lists do not wait for the chart code, which is the largest download.
-      rest.replaceChildren(...details(players, player, history));
+      // The lists do not wait for the chart code, which is the largest download. After "Try again"
+      // they can be here already.
+      if (!rest.hasChildNodes()) rest.replaceChildren(...details(players, player, history));
       await chartReady;
       chart.show([{ player, points: history.points }]);
       status.replaceChildren();

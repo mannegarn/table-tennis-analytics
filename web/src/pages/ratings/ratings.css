@@ -750,6 +750,19 @@
   display: none;
 }
 
+/* So does the ± when the list is filtered by it. */
+.boards.compact[data-rd] .score .sub {
+  display: flex;
+}
+
+.boards.compact[data-rd] .score .rd {
+  display: inline;
+}
+
+.boards.compact[data-rd]:not([data-sort="trend"]) .trend {
+  display: none;
+}
+
 /* Two boards on a small laptop or tablet: tighter rows, so names fit. */
 @media (min-width: 1020px) and (max-width: 1279px) {
   .boards[data-show="both"] .row {
@@ -893,6 +906,14 @@
   .boards.compact .score {
     grid-area: 2 / 4 / span 2;
     align-self: center;
+  }
+
+  /* "±72 2,137" in one line, or the row would be higher. */
+  .boards.compact[data-rd]:not([data-sort="trend"]) .score {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: baseline;
+    gap: 8px;
   }
 
   .boards.compact .row .avatar {

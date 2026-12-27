@@ -617,6 +617,15 @@
   font-size: 16px;
 }
 
+/* Small text, so more space around it for a finger. */
+.gender-links .thin-link {
+  padding-block: 12px;
+}
+
+.gender-links .thin-link + .thin-link {
+  margin-left: 24px;
+}
+
 /* A season is filled, an event is an outline. The words say it too. */
 .tag {
   display: inline-block;

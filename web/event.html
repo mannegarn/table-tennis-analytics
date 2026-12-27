@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <!-- shared head -->
+    <title>PingPongStats · Event</title>
+    <meta name="description" content="One table tennis event or league season: the winners, the final rounds, the biggest upsets and every rated match." />
+    <!-- Open the connections to the photo and flag servers early, while the page loads. -->
+    <link rel="preconnect" href="https://wttsimfiles.blob.core.windows.net" crossorigin />
+    <link rel="preconnect" href="https://flagcdn.com" crossorigin />
+    <!-- No early download of the data here: which file it is, is in the address. -->
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/pages/event/main.ts"></script>
+  </body>
+</html>

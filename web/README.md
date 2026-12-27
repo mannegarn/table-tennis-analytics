@@ -59,7 +59,7 @@ Never copy a style from another page. Move it to a component, or to `src/styles/
 1. Copy `recent.html` to `<name>.html`. Change the title, the description, the data file to fetch early and the script.
 2. Add `src/pages/<name>/main.ts`. Call `startPage()`, which does the top bar, the footer, "Loading" and errors. `src/pages/recent/main.ts` is the shortest example.
 3. Add the page to `PageId` and `PAGES` in `src/components/shell.ts`. A page that is not in the top bar goes in `PART_OF` there, with the page it belongs to.
-4. Add it to `PAGES` in `browser-tests/site.ts`. It is then tested at computer and phone size, in light and dark.
+4. Add it to `PAGES` in `browser-tests/site.ts`. It is then tested at computer and phone size, in light and dark. A page that needs an ID in the address, such as `event`, also has a `query` there.
 
 The build finds the HTML file by itself.
 

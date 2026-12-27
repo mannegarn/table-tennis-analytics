@@ -14,6 +14,7 @@ function point(changes: Partial<HistoryPoint>): HistoryPoint {
     opponent_org: null,
     opponent_sk: "x",
     event: "Event",
+    event_sk: "1",
     league: "wtt",
     team: false,
     round: "R32",
@@ -78,6 +79,24 @@ describe("byLeague", () => {
       ["Bundesliga", 1, 1],
       ["WTT + ITTF", 1, 0],
     ]);
+  });
+});
+
+describe("a draw", () => {
+  it("shows on its line, but is not in the player's win %", () => {
+    const [row] = byLeague([point({}), point({}), point({ result: "L" }), point({ result: "D" })]);
+    expect(row).toMatchObject({ wins: 2, losses: 1, draws: 1 });
+    expect(row?.percent).toBeCloseTo(66.67);
+    expect(byLeague([point({ result: "D" })])[0]).toMatchObject({ draws: 1, percent: null });
+  });
+
+  it("does count for the team, which played and did not win", () => {
+    const team = { team: true, round: "LEAGUE", league: "ttbl_damen" };
+    const { team: rows } = byTeam([
+      point({ ...team, team_match: 1, team_result: "W" }),
+      point({ ...team, team_match: 2, team_result: "D" }),
+    ]);
+    expect(rows[0]).toMatchObject({ wins: 1, draws: 1, percent: 50 });
   });
 });
 

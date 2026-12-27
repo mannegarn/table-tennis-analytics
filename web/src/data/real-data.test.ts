@@ -9,10 +9,12 @@ import type { z } from "zod";
 import {
   aboutSchema,
   bestSchema,
+  eventSchema,
   finalsSchema,
   guessSchema,
   historySchema,
   leaderboardSchema,
+  monthSchema,
   recentSchema,
   recordsSchema,
   surprisesSchema,
@@ -129,10 +131,127 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
     }
   });
 
+  it("every event in about.json has a file, and it says the same", () => {
+    const { events, latest_match_date } = read("about.json", aboutSchema);
+    const { finals } = read("finals.json", finalsSchema);
+    const files = readdirSync(resolve(DATA, "events"));
+    expect(files.sort()).toEqual(events.map((e) => `${e.event_sk}.json`).sort());
+    /** The finals of all event files, written as in finals.json. */
+    const found: string[] = [];
+    for (const { men, women, ...facts } of events) {
+      const event = read(`events/${facts.event_sk}.json`, eventSchema);
+      expect(event, facts.name).toMatchObject(facts);
+      expect([event.men.length, event.women.length], facts.name).toEqual([men, women]);
+      expect(event.in_progress, facts.name).toBe(facts.end > (latest_match_date ?? ""));
+      const { players, titles } = event;
+      const used = new Set<number>();
+      for (const gender of ["men", "women"] as const) {
+        for (const [date, round, team, winner, loser, , score] of event[gender]) {
+          used.add(winner).add(loser);
+          if (round !== "F" || team) continue;
+          found.push([facts.event_sk, date, players[winner]?.player_sk, players[loser]?.player_sk, score].join());
+          // One final gives one winner: the same as in the title.
+          if (titles[gender]) expect(titles[gender], facts.name).toMatchObject({ winner, loser });
+        }
+        if (titles[gender]) used.add(titles[gender].winner).add(titles[gender].loser);
+      }
+      // Everyone in the list is in a match or a title, and the other way round.
+      expect(
+        [...used].sort((a, b) => a - b),
+        facts.name,
+      ).toEqual(players.map((_, i) => i));
+    }
+    const names = new Map(events.map((e) => [e.event_sk, e.name]));
+    const withoutEvent = found.map((line) => {
+      const [sk = "", ...rest] = line.split(",");
+      return [names.get(sk), ...rest].join();
+    });
+    expect(withoutEvent.sort()).toEqual(finals.map((f) => [f.event, f.date, f.winner, f.loser, f.score].join()).sort());
+  }, 60_000);
+
+  it("every event that a page links to has a file", () => {
+    const events = new Map(read("about.json", aboutSchema).events.map((e) => [e.event_sk, e.name]));
+    const records = read("records.json", recordsSchema);
+    const linked = [
+      ...read("recent.json", recentSchema).titles,
+      ...[records.men, records.women].flatMap(({ titles, streaks }) => [
+        ...titles,
+        ...streaks.flatMap((s) => s.matches),
+      ]),
+    ];
+    for (const { event, event_sk } of linked) expect(events.get(event_sk), event).toBe(event);
+  });
+
+  it("every past month has a file, with players of the list of today by rating", () => {
+    const board = read("leaderboard.json", leaderboardSchema);
+    const { months } = board;
+    expect(months.length).toBeGreaterThan(0);
+    expect(months).toEqual([...new Set(months)].sort());
+    expect(readdirSync(resolve(DATA, "months")).sort()).toEqual(months.map((month) => `${month}.json`));
+    const latest = [board.men.latest_match_date ?? "", board.women.latest_match_date ?? ""].sort().at(-1) ?? "";
+    const today = {
+      men: new Set(board.men.players.map((p) => p.player_sk)),
+      women: new Set(board.women.players.map((p) => p.player_sk)),
+    };
+    for (const month of months) {
+      const data = read(`months/${month}.json`, monthSchema);
+      expect(data.month).toBe(month);
+      // The last day of that month, and the month is over.
+      expect(data.end).toBe(
+        new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).toISOString().slice(0, 10),
+      );
+      expect(data.end < latest).toBe(true);
+      for (const gender of ["men", "women"] as const) {
+        const { player_sk, rating, last_match_date, peak_rating, matches, wins, losses } = data[gender];
+        expect(player_sk.length).toBeGreaterThan(0);
+        for (const list of Object.values(data[gender])) expect(list.length).toBe(player_sk.length);
+        expect(player_sk.every((sk) => today[gender].has(sk))).toBe(true);
+        expect(rating.every((value, i) => i === 0 || value <= (rating[i - 1] ?? 0))).toBe(true);
+        expect(rating.every((value, i) => value <= (peak_rating[i] ?? 0))).toBe(true);
+        expect(matches.every((played, i) => (wins[i] ?? 0) + (losses[i] ?? 0) <= played)).toBe(true);
+        expect(last_match_date.every((date) => date <= data.end)).toBe(true);
+      }
+    }
+  }, 60_000);
+
+  it("the number one of every past month is the number one on Records", () => {
+    const records = read("records.json", recordsSchema);
+    const { months } = read("leaderboard.json", leaderboardSchema);
+    for (const month of months) {
+      const data = read(`months/${month}.json`, monthSchema);
+      for (const gender of ["men", "women"] as const) {
+        const { player_sk, matches, last_match_date } = data[gender];
+        // The default list, as in stats/players.ts: 5 or more matches, the last one within 365 days.
+        const yearBefore = new Date(Date.parse(data.end) - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const first = player_sk.find((_, i) => (matches[i] ?? 0) >= 5 && (last_match_date[i] ?? "") >= yearBefore);
+        const spell = records[gender].number_ones.find(({ from, to }) => from <= data.end && data.end <= to);
+        expect(first, `number one of the ${gender} in ${month}`).toBe(spell?.player.player_sk);
+      }
+    }
+  }, 60_000);
+
+  it("a past month says the same as the matches in the histories up to then", () => {
+    const { months } = read("leaderboard.json", leaderboardSchema);
+    for (const month of [months[0], months[Math.floor(months.length / 2)], months.at(-1)]) {
+      const data = read(`months/${month}.json`, monthSchema);
+      for (const { player_sk, rating, peak_rating, matches, wins, last_match_date } of [data.men, data.women]) {
+        player_sk.slice(0, 100).forEach((sk, i) => {
+          const points = read(`history/${sk}.json`, historySchema).points.filter((p) => p.date && p.date <= data.end);
+          expect(points.length, `matches of ${sk} up to ${month}`).toBe(matches[i]);
+          expect(points.filter((p) => p.result === "W").length).toBe(wins[i]);
+          expect(points.at(-1)?.rating).toBe(rating[i]);
+          expect(points.at(-1)?.date).toBe(last_match_date[i]);
+          expect(Math.max(...points.map((p) => p.rating))).toBe(peak_rating[i]);
+        });
+      }
+    }
+  }, 60_000);
+
   it("every listed player has a history file with the right shape", () => {
     const data = read("leaderboard.json", leaderboardSchema);
     const files = new Set(readdirSync(resolve(DATA, "history")));
     const allFinals = read("finals.json", finalsSchema).finals;
+    const events = new Map(read("about.json", aboutSchema).events.map((e) => [e.event_sk, e.name]));
     for (const player of [...data.men.players, ...data.women.players]) {
       const file = `${player.player_sk}.json`;
       expect(files.has(file), `history/${file} for ${player.name}`).toBe(true);
@@ -140,6 +259,8 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
       expect(history.player_sk).toBe(player.player_sk);
       // Drawn matches count as played, so this is the same sum as on the page.
       expect(history.points.length).toBe(player.matches);
+      const wrongEvent = history.points.find((p) => events.get(p.event_sk) !== p.event);
+      expect(wrongEvent, `event of a match of ${player.name}`).toBeUndefined();
       // Draws are left out of Win %, here and under "Singles win rate".
       const decided = player.wins + player.losses;
       expect(player.win_pct, `win % of ${player.name}`).toBeCloseTo(decided > 0 ? (100 * player.wins) / decided : 0, 0);

@@ -25,11 +25,13 @@ describe("view in the address bar", () => {
         ageMin: 18,
         ageMax: null,
         minMatches: 20,
+        maxRd: 80,
       },
+      month: "2024-05",
     };
     const query = viewToQuery(view);
     expect(query).toBe(
-      "show=women&top=all&inactive=show&sort=age&dir=desc&style=Defender&hand=Left&cont=Asia&org=JPN,CHN&age=18-&min=20",
+      "show=women&top=all&inactive=show&sort=age&dir=desc&style=Defender&hand=Left&cont=Asia&org=JPN,CHN&age=18-&min=20&rd=80&month=2024-05",
     );
     expect(viewFromQuery(`?${query}`)).toEqual(view);
   });
@@ -63,6 +65,10 @@ describe("view in the address bar", () => {
     const view = viewFromQuery("?show=kids&top=7&sort=height&age=old&min=-3&hand=,,");
     expect(view).toEqual(DEFAULT_VIEW);
     expect(viewFromQuery("?age=40-20")).toEqual(DEFAULT_VIEW);
+    for (const rd of ["0", "-80", "80.5", "low", ""]) expect(viewFromQuery(`?rd=${rd}`)).toEqual(DEFAULT_VIEW);
+    for (const month of ["2024", "2024-13", "2024-5", "May", "2024-05-31", ""]) {
+      expect(viewFromQuery(`?month=${month}`)).toEqual(DEFAULT_VIEW);
+    }
   });
 
   it("drops filter values that no player has", () => {

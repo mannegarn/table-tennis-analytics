@@ -98,9 +98,23 @@ export function formatLongDates(start: string, end: string): string {
 
 const monthFormat = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
 
-/** "2022-10-31" -> "Oct 2022". */
+/** "2022-10-31" or "2022-10" -> "Oct 2022". */
 export function formatMonth(iso: string): string {
   return monthFormat.format(new Date(iso));
+}
+
+const monthNameFormat = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" });
+
+/** "2022-10" -> "Oct". Only where the year stands above it. */
+export function formatMonthName(iso: string): string {
+  return monthNameFormat.format(new Date(iso));
+}
+
+const longMonthFormat = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** "2022-10" or "2022-10-31" -> "October 2022". */
+export function formatLongMonth(iso: string): string {
+  return longMonthFormat.format(new Date(iso));
 }
 
 /** "Oct 2022 – Apr 2023", or "Oct 2022" for one month. */
@@ -132,6 +146,12 @@ export function titleCase(name: string): string {
     .toLowerCase()
     .replace(/(^|[\s\-(/])(\p{L})/gu, (_, before: string, letter: string) => before + letter.toUpperCase())
     .replace(/[^\s\-(/),]+/g, (word) => COUNTRY_WORDS[word] ?? word);
+}
+
+/** "Beijing, China". The city is left out if the country says it too: "Singapore", "Macao, China". */
+export function formatPlace(city: string | null, country: string | null): string {
+  const saysBoth = city !== null && country !== null && `${country},`.startsWith(`${city},`);
+  return [saysBoth ? null : city, country].filter(Boolean).join(", ");
 }
 
 /** Letters that are not a plain letter with an accent, so normalize() leaves them as they are. */

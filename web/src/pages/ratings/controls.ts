@@ -7,7 +7,7 @@ import { fadeWhileMore } from "@/components/scroll-row";
 import { slidingPill } from "@/components/sliding-pill";
 import { el, svgIcon } from "@/lib/dom";
 import { capitalise } from "@/lib/format";
-import { activeFilterCount, LIMITS, SORT_KEYS, SORTS, type ViewState } from "./board-view";
+import { activeFilterCount, LIMITS, SORT_KEYS, SORTS, shownView, type ViewState } from "./board-view";
 import type { OrgChoice } from "./filter-sheet";
 
 /** A small label in front of a control group, e.g. "Sort". */
@@ -30,41 +30,47 @@ export function limitControl(view: ViewState, onChange: () => void): HTMLElement
 
 /**
  * Sort buttons. Tapping the chosen sort again flips its order; an arrow on
- * the chosen button shows which way it runs.
+ * the chosen button shows which way it runs. Call update() when the month has changed:
+ * a past month has no ages, so no order by age.
  */
-export function sortControl(view: ViewState, onChange: () => void): HTMLElement {
+export function sortControl(view: ViewState, onChange: () => void): { element: HTMLElement; update: () => void } {
   const arrow = el("span", { className: "sort-dir", attrs: { "aria-hidden": "true" } });
   const entries = SORT_KEYS.map((key) => {
     const { label } = SORTS[key];
     const button = el("button", { text: label, attrs: { type: "button" } });
     button.addEventListener("click", () => {
-      if (view.sort === key) {
-        view.dir = view.dir === "asc" ? "desc" : "asc";
+      const { sort, dir } = shownView(view);
+      if (sort === key) {
+        view.sort = key;
+        view.dir = dir === "asc" ? "desc" : "asc";
       } else {
         view.sort = key;
         view.dir = SORTS[key].first;
       }
-      show();
+      update();
       onChange();
     });
     return { key, label, button };
   });
 
-  const show = (): void => {
+  const update = (): void => {
+    const { sort, dir } = shownView(view);
     for (const { key, label, button } of entries) {
-      const chosen = key === view.sort;
-      const order = SORTS[key][chosen ? view.dir : SORTS[key].first];
+      // Only unseen: the buttons keep their room, or the whole scoreboard would get narrower.
+      if (key === "age") button.classList.toggle("is-off", view.month !== null);
+      const chosen = key === sort;
+      const order = SORTS[key][chosen ? dir : SORTS[key].first];
       button.setAttribute("aria-pressed", String(chosen));
       button.setAttribute("aria-label", `Sort by ${label}, ${order}`);
       button.title = chosen ? `${capitalise(order)}. Tap again to flip.` : `Sort ${order}`;
       if (chosen) {
         // ↓ = high to low, ↑ = low to high.
-        arrow.textContent = view.dir === "desc" ? "↓" : "↑";
+        arrow.textContent = dir === "desc" ? "↓" : "↑";
         button.append(arrow);
       }
     }
   };
-  show();
+  update();
 
   const group = el(
     "div",
@@ -72,7 +78,7 @@ export function sortControl(view: ViewState, onChange: () => void): HTMLElement 
     entries.map((e) => e.button),
   );
   slidingPill(group);
-  return labelled("Sort", group);
+  return { element: labelled("Sort", group), update };
 }
 
 // ---------- Filters ----------
@@ -97,7 +103,7 @@ export function filterButton(
   );
   button.addEventListener("click", () => onOpen(button));
   const update = (): void => {
-    const count = activeFilterCount(view.filters);
+    const count = activeFilterCount(shownView(view).filters);
     badge.textContent = count > 0 ? String(count) : "";
     badge.hidden = count === 0;
     button.setAttribute("aria-label", count > 0 ? `Filters, ${count} on` : "Filters");

@@ -20,6 +20,16 @@ export function finalsUrl(playerSk?: string): string {
   return `${import.meta.env.BASE_URL}finals${query}`;
 }
 
+/** Link to the page of one event or league season. */
+export function eventUrl(eventSk: string): string {
+  return `${import.meta.env.BASE_URL}event?${new URLSearchParams({ id: eventSk }).toString()}`;
+}
+
+/** Link to the list of all events and league seasons, on the About page. */
+export function eventsUrl(): string {
+  return `${import.meta.env.BASE_URL}about#events`;
+}
+
 interface CountryList {
   /** With room for one list, start with the women. */
   womenFirst: boolean;
@@ -27,13 +37,16 @@ interface CountryList {
   inactive: boolean;
   /** Also players with only a few matches. */
   fewMatches: boolean;
+  /** The list as it stood at the end of this month, e.g. "2024-05". Without it: today. */
+  month?: string | undefined;
 }
 
 /** Link to everyone from a country on the ratings page (read by pages/ratings/view-url.ts). */
-export function countryUrl(org: string, { womenFirst, inactive, fewMatches }: CountryList): string {
+export function countryUrl(org: string, { womenFirst, inactive, fewMatches, month }: CountryList): string {
   const params = new URLSearchParams({ top: "all", org });
   if (womenFirst) params.set("first", "women");
   if (inactive) params.set("inactive", "show");
   if (fewMatches) params.set("min", "1");
+  if (month) params.set("month", month);
   return `${import.meta.env.BASE_URL}?${params.toString()}`;
 }

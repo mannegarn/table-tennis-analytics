@@ -147,6 +147,7 @@ def test_build_histories_gives_each_player_their_matches() -> None:
     assert winner_point["opponent"] == "Cara SATO"
     assert winner_point["opponent_sk"] == "2"
     assert winner_point["event"] == "WTT Star Contender"
+    assert winner_point["event_sk"] == "10"
     assert (winner_point["league"], winner_point["team"]) == ("wtt", False)
     (loser_point,) = histories["2"]
     assert loser_point["result"] == "L"
@@ -221,6 +222,44 @@ def test_build_payload_uses_min_matches() -> None:
     assert payload["men"]["players"] == []
     assert payload["min_matches"] == export.MIN_MATCHES
     assert payload["snapshot"] == {"exported_at_utc": "x"}
+    # The only match is on 10 January 2025, so that month is not over.
+    assert (payload["months"][0], payload["months"][-1]) == ("2022-03", "2024-12")
+
+
+def test_write_months_gives_every_past_month_a_file(tmp_path: Path) -> None:
+    export = _export_module()
+    stale = tmp_path / "months" / "2019-01.json"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("{}", encoding="utf-8")
+    later = _ratings().with_columns(
+        rating_date=pl.lit(date(2025, 3, 1)), rating_seq=pl.lit(2)
+    )
+    ratings = pl.concat([_ratings(), later], how="vertical_relaxed")
+
+    export.write_months(ratings, _players(), output_dir=tmp_path)
+
+    payload = export.build_payload(ratings, _players(), {})
+    files = sorted(path.stem for path in stale.parent.glob("*.json"))
+    assert files == payload["months"]
+    assert not stale.exists()
+    text = (stale.parent / "2025-01.json").read_text(encoding="utf-8")
+    january = json.loads(text)
+    assert (january["month"], january["end"]) == ("2025-01", "2025-01-31")
+    assert january["women"] == {
+        "player_sk": [str(BIG_SK), "2"],
+        "rating": [1662.3, 1337.7],
+        # 290.32 after the match, and 290.45 after three weeks without one.
+        "rd": [290.5, 290.5],
+        "trend": [162.3, -162.3],
+        "peak_rating": [1662.3, 1337.7],
+        "win_pct": [100.0, 0.0],
+        "matches": [1, 1],
+        "wins": [1, 0],
+        "losses": [0, 1],
+        "peak_date": ["2025-01-10", "2025-01-10"],
+        "last_match_date": ["2025-01-10", "2025-01-10"],
+    }
+    assert january["men"]["player_sk"] == []
 
 
 def test_write_histories_prunes_stale_files(tmp_path: Path) -> None:
@@ -328,10 +367,88 @@ def test_build_about_counts_men_and_women_per_event() -> None:
     # Newest first, and the event with no matches is left out.
     assert [e["competition"] for e in about["events"]] == ["Champions League", "Feeder"]
     club, feeder = about["events"]
+    # Text, because the real IDs are too long for a number in the browser.
+    assert (club["event_sk"], feeder["event_sk"]) == ("11", "10")
     assert (club["men"], club["women"], club["iso"]) == (0, 1, None)
     assert (feeder["men"], feeder["women"], feeder["iso"]) == (2, 1, "si")
     assert feeder["name"] == "WTT Feeder Otocec 2025"
     assert (feeder["start"], feeder["end"]) == ("2025-01-08", "2025-01-12")
+
+
+def _event_matches(round_code: str = "F") -> pl.DataFrame:
+    return pl.DataFrame(
+        {
+            "match_sk": [101],
+            "event_sk": [10],
+            "gender_category": ["women"],
+            "round_code": [round_code],
+            "is_team_rubber": [False],
+            "is_rating_eligible": [True],
+            "match_date": [date(2025, 1, 10)],
+            "p1_player_sk": [BIG_SK],
+            "p2_player_sk": [2],
+            "winner_player_sk": [BIG_SK],
+            "winner_side": [1],
+            "games_won_p1": [4],
+            "games_won_p2": [2],
+        }
+    )
+
+
+def test_build_events_has_a_file_for_each_event_with_a_rated_match() -> None:
+    module = _export_module()
+
+    events = module.build_events(
+        _ratings(), _players(), _about_events(), _event_matches(), []
+    )
+
+    json.dumps(events)
+    assert list(events) == ["10"]
+    event = events["10"]
+    assert (event["name"], event["iso"]) == ("WTT Feeder Otocec 2025", "si")
+    # It ends on 12 January, and the newest match is of the 10th.
+    assert event["in_progress"] is True
+    assert event["men"] == []
+    (match,) = event["women"]
+    # The order is the one of eventMatchSchema in web/src/data/schema.ts.
+    assert match == ["2025-01-10", "F", 0, 0, 1, 0, "4-2", 0.5, 162.3, -162.3, 0]
+    assert [p["player_sk"] for p in event["players"]] == [str(BIG_SK), "2"]
+    # Both were new, so their gain here says nothing yet.
+    assert [p["sure"] for p in event["players"]] == [False, False]
+    assert event["titles"] == {
+        "men": None,
+        "women": {"winner": 0, "loser": 1, "score": "4-2"},
+    }
+
+
+def test_event_files_have_no_age_or_birth_date() -> None:
+    module = _export_module()
+    events = module.build_events(
+        _ratings(), _players(), _about_events(), _event_matches(), []
+    )
+    fields = {"player_sk", "name", "flag_url", "photo_url", "sure"}
+    assert all(set(p) == fields for p in events["10"]["players"])
+
+
+def test_build_events_has_no_winner_without_a_final() -> None:
+    module = _export_module()
+    events = module.build_events(
+        _ratings(), _players(), _about_events(), _event_matches("SF"), []
+    )
+    assert events["10"]["titles"] == {"men": None, "women": None}
+
+
+def test_write_events_prunes_stale_files(tmp_path: Path) -> None:
+    module = _export_module()
+    stale = tmp_path / "events" / "999.json"
+    stale.parent.mkdir()
+    stale.write_text("{}", encoding="utf-8")
+
+    module.write_events({"10": {"name": "Düsseldorf"}}, output_dir=tmp_path)
+
+    (written,) = (tmp_path / "events").glob("*.json")
+    assert written.name == "10.json"
+    assert json.loads(written.read_text(encoding="utf-8")) == {"name": "Düsseldorf"}
 
 
 def test_build_accuracy_follows_the_favourite() -> None:

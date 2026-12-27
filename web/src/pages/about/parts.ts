@@ -1,8 +1,11 @@
 // Small parts used in more than one section of the About page.
 
 import { countryFlag } from "@/components/player-ui";
+import { thinLink } from "@/components/thin-link";
 import { el, svgIcon } from "@/lib/dom";
 import { formatWhole } from "@/lib/format";
+import { eventUrl } from "@/lib/links";
+import type { Listing } from "./events-view";
 
 const GLOBE_SVG =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/>' +
@@ -18,15 +21,36 @@ export function point(title: string, text: string): HTMLElement {
   return el("li", {}, [el("h3", { text: title }), el("p", { text })]);
 }
 
-/** Flag, name and small text of a league or an event. flag: a flagcdn code, null for a globe, "" for nothing. */
-export function nameCell(flag: string | null, name: string, about: string): HTMLElement {
+/**
+ * Flag, name and small text of a league or an event. flag: a flagcdn code, null for a globe,
+ * "" for nothing. name and about can be links.
+ */
+export function nameCell(flag: string | null, name: string | Node, about: string | Node): HTMLElement {
   const picture = flag === null ? svgIcon("flag-globe", GLOBE_SVG) : flag === "" ? el("span") : countryFlag(flag, 32);
+  const [title, small] = [el("b"), el("small")];
+  title.append(name);
+  small.append(about);
   return el("th", { attrs: { scope: "row" } }, [
     el("span", { className: "league-name" }, [
       picture,
-      el("span", { className: "league-text" }, [el("b", { text: name }), about ? el("small", { text: about }) : null]),
+      el("span", { className: "league-text" }, [title, about ? small : null]),
     ]),
   ]);
+}
+
+/** The name of an event or season, as a link to its page. With two events behind it, only the name. */
+export function eventName({ name, events: [event, ...more] }: Listing): string | Node {
+  return event && more.length === 0 ? thinLink(name, eventUrl(event.event_sk)) : name;
+}
+
+/** Links to both events of a line that has two: the men's and the women's. Else nothing. */
+export function genderLinks({ name, events }: Listing): string | Node {
+  if (events.length < 2) return "";
+  return el(
+    "span",
+    { className: "gender-links" },
+    events.map(({ event_sk, label }) => thinLink(label, eventUrl(event_sk), `${name}, ${label}`)),
+  );
 }
 
 /** Three cells with the number of matches. On a phone the label shows in the cell. */

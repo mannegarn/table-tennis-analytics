@@ -5,10 +5,11 @@
 import { beat, factRow, genderLists, upsetRow } from "@/components/fact-rows";
 import { infoHint, infoPanel } from "@/components/info-panel";
 import { countryFlag } from "@/components/player-ui";
+import { thinLink } from "@/components/thin-link";
 import type { Gender, RecentData, RecentRise, RecentTitle } from "@/data/types";
 import { el } from "@/lib/dom";
 import { capitalise, formatChance, formatDates, formatLongDates, formatWhole } from "@/lib/format";
-import { playerUrl } from "@/lib/links";
+import { eventUrl, playerUrl } from "@/lib/links";
 import { GENDER_LABEL, GENDERS } from "@/stats/players";
 
 /** From the two rounded ratings shown beside it, so the sum always adds up. */
@@ -48,7 +49,7 @@ function titleRow(title: RecentTitle): HTMLElement {
   return el("li", {}, [
     el("div", { className: "title-event" }, [
       title.iso ? countryFlag(title.iso, 36) : null,
-      el("b", { text: title.event }),
+      el("b", {}, [thinLink(title.event, eventUrl(title.event_sk))]),
       el("small", { text: formatDates(title.start, title.end) }),
     ]),
     ...GENDERS.map(winner),

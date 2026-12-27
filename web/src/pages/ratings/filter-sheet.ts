@@ -11,10 +11,12 @@
 
 import { morphDialog } from "@/components/morph";
 import { styleIcon } from "@/components/player-ui";
-import type { Player } from "@/data/types";
+import type { LeaderboardData, Player } from "@/data/types";
 import { el } from "@/lib/dom";
 import { plainText, titleCase } from "@/lib/format";
+import { DEFAULT_MIN_MATCHES, isActive } from "@/stats/players";
 import { type Filters, noFilters } from "./board-view";
+import type { Snapshot } from "./snapshot";
 
 interface Choice {
   value: string;
@@ -36,10 +38,17 @@ export interface FilterOptions {
   ageLow: number;
   ageHigh: number;
   matchesHigh: number;
+  /** The ends of the ± slider. The high one means "any". */
+  rdLow: number;
+  rdHigh: number;
 }
 
 // The same width as the phone breakpoint in filters.css.
 const phone = matchMedia("(max-width: 600px)");
+
+/** Steps of the ± slider. */
+const RD_STEP = 5;
+const roundUp = (rd: number): number => Math.ceil(rd / RD_STEP) * RD_STEP;
 
 const HAND_LABELS: Record<string, string> = { Right: "Right-handed", Left: "Left-handed" };
 
@@ -55,7 +64,15 @@ function choicesFor(players: Player[], field: "style" | "hand" | "grip" | "conti
     .map(([value, count]) => ({ value, label: field === "hand" ? (HAND_LABELS[value] ?? value) : value, count }));
 }
 
-export function filterOptions(players: Player[]): FilterOptions {
+export function filterOptions({ men, women }: LeaderboardData): FilterOptions {
+  const players = [...men.players, ...women.players];
+  // Only of who is on the usual lists: someone with a few matches long ago has ±350, and the
+  // slider would be mostly empty.
+  const rds = [men, women].flatMap((board) =>
+    board.players
+      .filter((p) => p.matches >= DEFAULT_MIN_MATCHES && isActive(p, board.latest_match_date))
+      .map((p) => p.rd),
+  );
   const orgs = new Map<string, OrgChoice>();
   for (const p of players) {
     if (!p.org) continue;
@@ -74,6 +91,8 @@ export function filterOptions(players: Player[]): FilterOptions {
     ageHigh: Math.max(...ages),
     // A slider up to the busiest player would make the useful low end tiny.
     matchesHigh: 150,
+    rdLow: roundUp(Math.min(...rds)),
+    rdHigh: roundUp(Math.max(...rds)),
   };
 }
 
@@ -82,6 +101,8 @@ export interface FilterSheet {
   toggle: (origin: HTMLElement) => void;
   /** Show the filters as they are now, after a change outside the menu. */
   sync: () => void;
+  /** Another month, or today: other players per country, and only today has ages. */
+  setSnapshot: (now: Snapshot) => void;
   /** Update the "Showing ..." line at the bottom. */
   setSummary: (text: string) => void;
 }
@@ -205,34 +226,66 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
     ]),
   );
 
-  // ---------- Matches played: one slider ----------
-  const matchesInput = el("input", {
-    attrs: {
-      type: "range",
-      min: "1",
-      max: String(options.matchesHigh),
-      step: "1",
-      "aria-label": "Fewest matches played",
-    },
-  });
-  const matchesFill = el("div", { className: "range-fill" });
-  const matchesValue = el("span", { className: "f-value" });
-  matchesInput.addEventListener("input", () => {
-    filters.minMatches = Number(matchesInput.value);
-    changed();
-  });
-  syncs.push(() => {
-    const clamped = Math.min(Math.max(filters.minMatches, 1), options.matchesHigh);
-    matchesInput.value = String(clamped);
-    const pct = ((clamped - 1) / (options.matchesHigh - 1 || 1)) * 100;
-    matchesFill.style.left = "0%";
-    matchesFill.style.right = `${100 - pct}%`;
-    matchesValue.textContent = filters.minMatches <= 1 ? "Any (1+)" : `At least ${filters.minMatches}`;
-  });
-  const matchesSection = group(
+  // ---------- Sliders with one handle ----------
+  const sliderSection = (
+    title: string,
+    label: string,
+    { min, max, step }: { min: number; max: number; step: number },
+    /** Where the handle is, and what is chosen in words. */
+    now: () => { value: number; text: string },
+    pick: (value: number) => void,
+    help?: string,
+  ): HTMLElement => {
+    const input = el("input", {
+      attrs: { type: "range", min: String(min), max: String(max), step: String(step), "aria-label": label },
+    });
+    const fill = el("div", { className: "range-fill" });
+    const words = el("span", { className: "f-value" });
+    input.addEventListener("input", () => {
+      pick(Number(input.value));
+      changed();
+    });
+    syncs.push(() => {
+      const { value, text } = now();
+      const clamped = Math.min(Math.max(value, min), max);
+      input.value = String(clamped);
+      input.setAttribute("aria-valuetext", text);
+      fill.style.left = "0%";
+      fill.style.right = `${100 - ((clamped - min) / (max - min || 1)) * 100}%`;
+      words.textContent = text;
+    });
+    return group(
+      title,
+      words,
+      el("div", { className: "single-range" }, [el("div", { className: "range-track" }, [fill]), input]),
+      help ? el("p", { className: "f-help", text: help }) : null,
+    );
+  };
+  const matchesSection = sliderSection(
     "Matches played",
-    matchesValue,
-    el("div", { className: "single-range" }, [el("div", { className: "range-track" }, [matchesFill]), matchesInput]),
+    "Fewest matches played",
+    { min: 1, max: options.matchesHigh, step: 1 },
+    () => ({
+      value: filters.minMatches,
+      text: filters.minMatches <= 1 ? "Any (1+)" : `At least ${filters.minMatches}`,
+    }),
+    (value) => {
+      filters.minMatches = value;
+    },
+  );
+  const rdSection = sliderSection(
+    "How sure the rating is",
+    "Highest ± of the rating",
+    { min: options.rdLow, max: options.rdHigh, step: RD_STEP },
+    () => ({
+      value: filters.maxRd ?? options.rdHigh,
+      text: filters.maxRd === null ? "Any" : `± ${filters.maxRd} or less`,
+    }),
+    (value) => {
+      // At the far end it is off: someone who just started can have a higher ± than that.
+      filters.maxRd = value >= options.rdHigh ? null : value;
+    },
+    "A lower ± means a surer rating.",
   );
 
   // ---------- Country: search and tick ----------
@@ -250,14 +303,15 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
           attrs: { src: org.flagUrl, alt: "", width: "20", height: "15", loading: "lazy", crossorigin: "anonymous" },
         })
       : null;
+    const count = el("span", { className: "org-count", text: String(org.count) });
     const row = el("label", { className: "org-row" }, [
       box,
       flagImg,
       el("span", { className: "org-name", text: org.label }),
-      el("span", { className: "org-count", text: String(org.count) }),
+      count,
     ]);
     const haystack = plainText(`${org.label} ${org.value}`);
-    return { row, box, org, haystack };
+    return { row, box, count, org, haystack };
   });
   const orgList = el(
     "div",
@@ -296,6 +350,7 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
       chipSection("Grip", options.grips, "grips"),
       ageSection,
       matchesSection,
+      rdSection,
       chipSection("Continent", options.continents, "continents"),
       orgSection,
     ]),
@@ -339,6 +394,14 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
       morph.open(origin);
     },
     sync: syncAll,
+    setSnapshot: ({ data, past }) => {
+      ageSection.hidden = past !== null;
+      const counts = new Map<string, number>();
+      for (const { org } of [...data.men.players, ...data.women.players]) {
+        if (org) counts.set(org, (counts.get(org) ?? 0) + 1);
+      }
+      for (const { org, count } of orgRows) count.textContent = String(counts.get(org.value) ?? 0);
+    },
     setSummary: (text) => {
       summary.textContent = text;
     },

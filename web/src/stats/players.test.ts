@@ -30,6 +30,7 @@ describe("allPlayers", () => {
       snapshot: {},
       min_matches: 1,
       trend_days: 90,
+      months: [],
       men: {
         latest_match_date: "2026-12-01",
         players: [

@@ -5,19 +5,27 @@ import { genderLists } from "@/components/fact-rows";
 import { infoHint, infoPanel } from "@/components/info-panel";
 import { detailsLink } from "@/components/player-ui";
 import { scrollBox } from "@/components/scroll-table";
+import { thinLink } from "@/components/thin-link";
 import type { Gender, RecordStreak, RecordsData, StreakMatch } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatDates, formatDay } from "@/lib/format";
-import { playerUrl } from "@/lib/links";
+import { eventUrl, playerUrl } from "@/lib/links";
 import { matchLines, openLine } from "./open-line";
 
+interface EventGroup<T> {
+  event: string;
+  event_sk: string;
+  matches: T[];
+}
+
 /** Matches after each other at the same event go together. An event can come back later. */
-export function byEvent<T extends Pick<StreakMatch, "event">>(matches: T[]): { event: string; matches: T[] }[] {
-  const groups: { event: string; matches: T[] }[] = [];
+export function byEvent<T extends Pick<StreakMatch, "event" | "event_sk">>(matches: T[]): EventGroup<T>[] {
+  const groups: EventGroup<T>[] = [];
   for (const match of matches) {
+    const { event, event_sk } = match;
     const last = groups.at(-1);
-    if (last?.event === match.event) last.matches.push(match);
-    else groups.push({ event: match.event, matches: [match] });
+    if (last?.event_sk === event_sk) last.matches.push(match);
+    else groups.push({ event, event_sk, matches: [match] });
   }
   return groups;
 }
@@ -27,7 +35,7 @@ function streakLine({ player, wins, from, to, matches, ended_by }: RecordStreak,
   // The first win first, as the titles on this page run to the final: it reads as a story.
   const events = byEvent<StreakMatch>(ended_by ? [...matches, ended_by] : matches).map((group) =>
     el("section", {}, [
-      el("h4", { text: group.event }),
+      el("h4", {}, [thinLink(group.event, eventUrl(group.event_sk))]),
       matchLines(
         group.matches.map((match) => ({
           player_sk: player.player_sk,

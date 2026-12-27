@@ -58,14 +58,15 @@ export function upsetRow(upset: RecentUpset, gender: Gender, chance: string): HT
   );
 }
 
-/** Men and women side by side, one line per item. */
+/** Men and women side by side, one line per item. With genders, only those. */
 export function genderLists<T>(
   pick: (gender: Gender) => T[],
   row: (item: T, gender: Gender) => HTMLElement,
   empty: string,
+  genders: readonly Gender[] = GENDERS,
 ): HTMLElement {
   return infoPair(
-    GENDERS.map((gender) => {
+    genders.map((gender) => {
       const items = pick(gender);
       return el("div", {}, [
         el("h3", { text: GENDER_LABEL[gender] }),

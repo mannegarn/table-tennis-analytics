@@ -2,29 +2,58 @@
 // one list, as two pages that slide.
 //
 // The view (what is sorted, filtered and shown) is one object. The controls change it,
-// then the lists are drawn again from it. board-view.ts says what is in it.
+// then the lists are drawn again from it. board-view.ts says what is in it. The players on
+// the lists come from a snapshot: today, or the end of a past month (snapshot.ts).
 
 import "@/styles/index.css";
 import { startPage } from "@/components/page";
-import { loadLeaderboard } from "@/data/load";
+import { loadLeaderboard, loadMonth } from "@/data/load";
 import type { LeaderboardData } from "@/data/types";
 import { el } from "@/lib/dom";
-import { capitalise, countOf, formatLongDate } from "@/lib/format";
+import { capitalise, countOf } from "@/lib/format";
 import { savedPlace } from "@/lib/place";
-import { INACTIVE_DAYS } from "@/stats/players";
-import { createBoard, drawBoard } from "./board";
-import { dropUnknown, type ViewState } from "./board-view";
+import { createBoard, drawBoard, showMonth } from "./board";
+import { dropUnknown, shownView, type ViewState } from "./board-view";
 import { countryChip, detailsControl, filterButton, inactiveControl, limitControl, sortControl } from "./controls";
 import { createCountrySummary } from "./country-summary";
 import { createFilterSheet, filterOptions, type OrgChoice } from "./filter-sheet";
+import { createHeading } from "./heading";
 import { hasRoomForBoth, listToggle } from "./list-toggle";
+import { createMonthControls } from "./month-bar";
+import { monthSwitch } from "./month-switch";
 import { createPlayerPopup } from "./player-popup";
 import type { RowContext } from "./player-row";
+import { savingData } from "./preload";
+import { rowMotion } from "./row-motion";
 import { viewSaver } from "./save-view";
+import { neighbours, pastSnapshot, type Snapshot } from "./snapshot";
 import { viewFromQuery } from "./view-url";
 import "./ratings.css";
 import "./filters.css";
 import "./popup.css";
+import "./months.css";
+
+interface Start {
+  today: LeaderboardData;
+  /** What the lists show first. */
+  now: Snapshot;
+  /** The month in the address did not come, so the lists show today. */
+  failed?: { month: string; error: unknown };
+}
+
+/** The ratings, and the month in the address if there is one: the page then starts in that month. */
+async function loadStart(): Promise<Start> {
+  const today = await loadLeaderboard();
+  const now: Snapshot = { data: today, past: null };
+  const { month } = viewFromQuery(location.search);
+  // A month without a file is ignored, like every other wrong value in the address.
+  if (month === null || !today.months.includes(month)) return { today, now };
+  try {
+    return { today, now: pastSnapshot(today, await loadMonth(month)) };
+  } catch (error) {
+    return { today, now, failed: { month, error } };
+  }
+}
 
 /** Scrolled down into a list: go back to the top of the boards. */
 function backToBoardsTop(boards: HTMLElement, behavior: ScrollBehavior): void {
@@ -39,28 +68,20 @@ function onlyCountry({ filters }: ViewState, orgs: OrgChoice[]): string | null {
   return orgs.find((org) => org.value === filters.orgs[0])?.label ?? null;
 }
 
-/** What is on the lists. "Active" is explained here, so the switch can say just "Show inactive". */
-function snapshotText(data: LeaderboardData, { filters, hideInactive }: ViewState): string {
-  const latest = [data.men.latest_match_date, data.women.latest_match_date]
-    .filter((d) => d !== null)
-    .sort()
-    .at(-1);
-  const who = filters.minMatches <= 1 ? "All rated players" : `Players with ${filters.minMatches} or more matches`;
-  const active = hideInactive ? `, the last one within ${INACTIVE_DAYS} days` : "";
-  const upTo = latest ? ` up to ${formatLongDate(latest)}` : "";
-  return `Glicko-2 ratings from singles matches${upTo}. ${who}${active}.`;
-}
-
-function show(app: HTMLElement, data: LeaderboardData, bar: HTMLElement): void {
+function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLElement): void {
+  let now = start;
   // The view starts from the address bar, so shared links open as they were.
   const view = viewFromQuery(location.search, !hasRoomForBoth());
+  view.month = now.past?.month ?? null;
+  /** The month in the address that did not come. It stays there, so Reload tries it again. */
+  let missing = failed?.month ?? null;
   const saveView = viewSaver(view);
-  const men = createBoard("men", data.men);
-  const women = createBoard("women", data.women);
+  const men = createBoard("men", now.data.men);
+  const women = createBoard("women", now.data.women);
+  const lists = [men.list, women.list];
   const boardsBox = el("div", { className: "boards" }, [men.section, women.section]);
   const deckBox = el("div", { className: "deck" }, [boardsBox]);
-  const title = el("h1");
-  const lead = el("p", { className: "lead" });
+  const heading = createHeading(today);
   const summary = createCountrySummary();
 
   // Dragging a slider fires many changes: draw the boards once per frame.
@@ -75,7 +96,7 @@ function show(app: HTMLElement, data: LeaderboardData, bar: HTMLElement): void {
       backToBoardsTop(boardsBox, "instant");
     });
   };
-  const options = filterOptions([...data.men.players, ...data.women.players]);
+  const options = filterOptions(today);
   dropUnknown(view.filters, options);
   const sheet = createFilterSheet(options, view.filters, filtersChanged);
   const filters = filterButton(view, (button) => sheet.toggle(button));
@@ -85,40 +106,90 @@ function show(app: HTMLElement, data: LeaderboardData, bar: HTMLElement): void {
     filtersChanged();
     filters.button.focus({ preventScroll: true }); // The chip is gone, so the focus needs a place.
   });
+  const sort = sortControl(view, () => redraw());
 
-  const popup = createPlayerPopup(data);
+  const popup = createPlayerPopup();
   const context: RowContext = {
-    trendDays: data.trend_days,
+    trendDays: today.trend_days,
     openPlayer: (entry, origin) => {
       saveView.waiting(); // The pop-up adds its own step to the history.
-      popup.open(entry, origin);
+      popup.open(entry, origin, now);
     },
   };
   // Capture: before place.ts saves the scroll under this address.
   window.addEventListener("pagehide", saveView.waiting, { capture: true });
 
-  // Back on this page: as many rows as before, so the old place is there again.
-  let rowsBefore = savedPlace()?.rows ?? [];
-
-  function redraw(): void {
+  /** rows: how many to draw at once, for a list that adds them while you scroll. */
+  function redraw(rows: number[] = [], save = true): void {
+    const shown = shownView(view);
     // Rows show the number they are sorted by in bold, and keep it even with
-    // Details off (ratings.css).
-    boardsBox.dataset.sort = view.sort;
-    const only = onlyCountry(view, options.orgs);
-    title.textContent = only ? `Players from ${only}` : "Table tennis player ratings";
-    lead.textContent = snapshotText(data, view);
-    const menShown = drawBoard(men, view, context, rowsBefore[0]);
-    const womenShown = drawBoard(women, view, context, rowsBefore[1]);
-    rowsBefore = [];
-    summary.update(only, { men: menShown, women: womenShown });
+    // Details off (ratings.css). The same goes for the ± they are filtered by.
+    boardsBox.dataset.sort = shown.sort;
+    boardsBox.toggleAttribute("data-rd", shown.filters.maxRd !== null);
+    const only = onlyCountry(shown, options.orgs);
+    heading.update(shown, only, now);
+    const menShown = drawBoard(men, shown, context, rows[0]);
+    const womenShown = drawBoard(women, shown, context, rows[1]);
+    summary.update(only, { men: menShown, women: womenShown }, now.past);
     filters.update();
     country.update();
     const people = (n: number, one: string, many: string): string => (n === 0 ? `no ${many}` : countOf(n, one, many));
     sheet.setSummary(
       capitalise(`${people(menShown.length, "man", "men")} and ${people(womenShown.length, "woman", "women")} match.`),
     );
-    saveView.now();
+    if (save) saveView.now();
   }
+
+  // ---------- Months ----------
+
+  /** Put the page in the month of now, or back in today. The lists are not drawn yet. */
+  function enterMonth(): void {
+    view.month = now.past?.month ?? null;
+    document.documentElement.classList.toggle("is-past", now.past !== null); // The green table (months.css).
+    showMonth(men, now.data.men, view.month);
+    showMonth(women, now.data.women, view.month);
+    sort.update();
+    sheet.setSnapshot(now);
+    if (view.month === null || savingData()) return;
+    // The months next to this one, for the arrows. An error shows when you go there.
+    const { before, after } = neighbours(today.months, view.month);
+    for (const month of [before, after]) if (month) loadMonth(month).catch(() => undefined);
+  }
+  const waiting = (on: boolean): void => {
+    deckBox.classList.toggle("is-waiting", on);
+    deckBox.setAttribute("aria-busy", String(on));
+  };
+  const goTo = monthSwitch(view.month, loadMonth, {
+    onAsk: (month) => {
+      months.choose(month);
+      waiting(true);
+    },
+    onShow: (file) => {
+      waiting(false);
+      missing = null;
+      now = file ? pastSnapshot(today, file) : { data: today, past: null };
+      const move = rowMotion(lists);
+      enterMonth();
+      // As many rows as before, so the place on the page stays.
+      redraw(lists.map((list) => list.children.length));
+      move();
+      months.announce(view.month);
+    },
+    onFail: (error, month, shown) => {
+      waiting(false);
+      months.choose(shown);
+      months.fail(error, () => void goTo(month));
+    },
+  });
+  const months = createMonthControls(today.months, (month) => void goTo(month));
+  months.choose(view.month);
+  if (failed) months.fail(failed.error, () => void goTo(failed.month));
+  // A month can arrive while the pop-up is open, which has a step of its own in the history.
+  // After the step back the address is the one from before that month.
+  window.addEventListener("popstate", () => {
+    const { month } = viewFromQuery(location.search);
+    if (month !== view.month && month !== missing) saveView.now();
+  });
 
   // Both / Men / Women goes in the top bar, just before the theme switch.
   const toggle = listToggle(view, { deckBox, boardsBox, men, women }, saveView.afterSlide);
@@ -127,21 +198,24 @@ function show(app: HTMLElement, data: LeaderboardData, bar: HTMLElement): void {
   app.replaceChildren(
     // The table-hero wrapper draws the header as a table (tt-theme.css part 3).
     el("section", { className: "table-hero" }, [
-      title,
-      lead,
+      heading.title,
+      heading.lead,
       el("div", { className: "controls" }, [
-        limitControl(view, redraw),
-        sortControl(view, redraw),
+        limitControl(view, () => redraw()),
+        sort.element,
         el("div", { className: "control-foot" }, [
-          el("div", { className: "switches" }, [detailsControl(boardsBox), inactiveControl(view, redraw)]),
-          el("div", { className: "filter-tools" }, [filters.button, country.element]),
+          el("div", { className: "switches" }, [detailsControl(boardsBox), inactiveControl(view, () => redraw())]),
+          el("div", { className: "filter-tools" }, [filters.button, months.button, country.element]),
         ]),
       ]),
     ]),
+    months.dock,
     summary.element,
     deckBox,
   );
-  redraw();
+  enterMonth();
+  // Back on this page: as many rows as before, so the old place is there again.
+  redraw(savedPlace()?.rows, missing === null);
 }
 
-startPage({ id: "ratings", loading: "Loading ratings…", load: loadLeaderboard, show });
+startPage({ id: "ratings", loading: "Loading ratings…", load: loadStart, show });

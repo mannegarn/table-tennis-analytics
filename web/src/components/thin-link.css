@@ -1,0 +1,22 @@
+/* ---------- A link inside text (thin-link.ts) ---------- */
+
+/* The class twice, so it also wins inside a list or table that gives every link in it
+   another look. The space above and below is for a finger. It moves nothing, because
+   the link stays part of its line. */
+.thin-link.thin-link {
+  display: inline;
+  margin: 0;
+  padding: 11px 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.thin-link.thin-link:hover {
+  background: none;
+  text-decoration-color: currentColor;
+}

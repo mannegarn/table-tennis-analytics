@@ -14,12 +14,13 @@ import { showErrorIn } from "@/components/notice";
 import { playerStats, traitsText } from "@/components/player-facts";
 import { avatar, detailsLink, keepPlaceholdersInTheme, styleBadge, whereLine } from "@/components/player-ui";
 import { loadHistory, peekHistory } from "@/data/load";
-import type { HistoryPoint, LeaderboardData, PlayerEntry } from "@/data/types";
+import type { HistoryPoint, PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatDate, formatScore, formatSigned } from "@/lib/format";
+import { formatDate, formatLongDate, formatScore, formatSigned } from "@/lib/format";
 import { h2hUrl, playerUrl } from "@/lib/links";
 import { GENDER_LABEL } from "@/stats/players";
 import { eventWithRound } from "@/stats/rounds";
+import { type PastMonth, pointsUntil, type Snapshot } from "./snapshot";
 
 const RECENT_MATCHES = 5;
 const HISTORY_STATE = "pps-player-popup";
@@ -36,11 +37,11 @@ export interface PopupPlayer {
 }
 
 export interface PlayerPopup {
-  /** Open for a player, growing out of origin (their photo on the row). */
-  open: (entry: PopupPlayer, origin: Element | null) => void;
+  /** Open for a player as they are now, or were in a past month. It grows out of origin (their photo on the row). */
+  open: (entry: PopupPlayer, origin: Element | null, now: Snapshot) => void;
 }
 
-function stats({ player, ratingRank, rankPool }: PopupPlayer, data: LeaderboardData): HTMLElement {
+function stats({ player, ratingRank, rankPool }: PopupPlayer, { data }: Snapshot): HTMLElement {
   const rank = { value: `#${ratingRank}`, note: `${GENDER_LABEL[player.gender]}, ${rankPool}` };
   return el(
     "div",
@@ -89,13 +90,14 @@ function matchPlaceholders(count: number): HTMLElement[] {
   );
 }
 
-export function createPlayerPopup(data: LeaderboardData): PlayerPopup {
+export function createPlayerPopup(): PlayerPopup {
   const closeButton = el("button", {
     className: "sheet-close pop-close",
     text: "×",
     attrs: { type: "button", "aria-label": "Close" },
   });
   const head = el("header", { className: "pop-head" });
+  const pastNote = el("p", { className: "pop-past" });
   const statsBox = el("div");
   const chartCanvas = el("div", { className: "pop-chart" });
   const status = el("div", { className: "pop-status", attrs: { "aria-live": "polite" } });
@@ -104,6 +106,7 @@ export function createPlayerPopup(data: LeaderboardData): PlayerPopup {
   const compareLink = el("a", { className: "pop-link", text: "Head to head with another player →" });
   const scroller = el("div", { className: "pop-scroll" }, [
     head,
+    pastNote,
     statsBox,
     el("section", { className: "pop-section" }, [
       el("h3", { text: "Rating over time" }),
@@ -122,12 +125,16 @@ export function createPlayerPopup(data: LeaderboardData): PlayerPopup {
   const chart = lazyChart(chartCanvas);
   let requestId = 0;
 
+  /** The matches up to the month on the lists, or all of them. */
+  const upTo = (points: HistoryPoint[], past: PastMonth | null): HistoryPoint[] =>
+    past ? pointsUntil(points, past.end) : points;
+
   function showMatches(playerSk: string, points: HistoryPoint[]): void {
     matchList.replaceChildren(...recentMatches(playerSk, points));
     matchesBox.hidden = points.length === 0;
   }
 
-  async function showHistory(player: PlayerEntry): Promise<void> {
+  async function showHistory(player: PlayerEntry, past: PastMonth | null): Promise<void> {
     const id = ++requestId;
     const sayLoading = (): void => status.replaceChildren(el("span", { text: "Loading rating history…" }));
     let patience: number | undefined;
@@ -148,22 +155,24 @@ export function createPlayerPopup(data: LeaderboardData): PlayerPopup {
       if (!(await morph.settled()) || id !== requestId) return;
       const [history] = await Promise.all([historyRequest, chart.load()]);
       if (id !== requestId) return; // A newer player was opened meanwhile.
-      chart.show([{ player, points: history.points }]);
-      showMatches(player.player_sk, history.points);
+      const points = upTo(history.points, past);
+      chart.show([{ player, points }], past?.end);
+      showMatches(player.player_sk, points);
       status.replaceChildren();
     } catch (error) {
       if (id !== requestId) return;
       chart.clear();
       matchesBox.hidden = true;
-      showErrorIn(status, error, () => void showHistory(player));
+      showErrorIn(status, error, () => void showHistory(player, past));
     } finally {
       window.clearTimeout(patience); // Also when closed early or replaced.
       if (id === requestId) chartCanvas.classList.remove("is-loading");
     }
   }
 
-  function fill(entry: PopupPlayer): void {
+  function fill(entry: PopupPlayer, now: Snapshot): void {
     const { player } = entry;
+    const { data, past } = now;
     const traits = traitsText(player);
     head.replaceChildren(
       avatar(player, player.gender, 88),
@@ -172,12 +181,15 @@ export function createPlayerPopup(data: LeaderboardData): PlayerPopup {
           document.createTextNode(player.name),
           styleBadge(player),
         ]),
-        el("div", { className: "pop-meta" }, [whereLine(player, data)]),
+        el("div", { className: "pop-meta" }, [whereLine(player, data, past?.month)]),
         traits ? el("div", { className: "pop-traits", text: traits }) : null,
       ]),
       detailsLink(player.name, playerUrl(player.player_sk)),
     );
-    statsBox.replaceChildren(stats(entry, data));
+    pastNote.hidden = past === null;
+    if (past)
+      pastNote.textContent = `As it was on ${formatLongDate(past.end)}. Player details opens the page of today.`;
+    statsBox.replaceChildren(stats(entry, now));
     compareLink.href = h2hUrl(player.player_sk);
     // Loading state for the chart and matches (showHistory fills them).
     // Clear any previous player's chart immediately so it cannot linger behind
@@ -188,7 +200,7 @@ export function createPlayerPopup(data: LeaderboardData): PlayerPopup {
     matchList.replaceChildren(...matchPlaceholders(player.matches));
     // Preloaded on hover (src/pages/ratings/preload.ts): the matches can be there from the start.
     const ready = peekHistory(player.player_sk);
-    if (ready) showMatches(player.player_sk, ready.points);
+    if (ready) showMatches(player.player_sk, upTo(ready.points, past));
     scroller.scrollTop = 0;
   }
 
@@ -228,12 +240,12 @@ export function createPlayerPopup(data: LeaderboardData): PlayerPopup {
   if (onPopupEntry()) history.back();
 
   return {
-    open: (entry, origin) => {
-      fill(entry);
+    open: (entry, origin, now) => {
+      fill(entry, now);
       const alreadyOpen = dialog.open;
       // Start the pop-out first, so showHistory waits for this opening.
       if (!alreadyOpen) morph.open(origin);
-      void showHistory(entry.player);
+      void showHistory(entry.player, now.past);
       if (alreadyOpen) return;
       void (goingBack ?? Promise.resolve()).then(() => {
         if (dialog.open) history.pushState({ popup: HISTORY_STATE }, "", location.href);

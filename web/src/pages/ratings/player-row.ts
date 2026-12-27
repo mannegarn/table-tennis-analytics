@@ -128,6 +128,7 @@ export function playerRow(
       ]),
     ]),
   ]);
+  row.dataset.player = player.player_sk; // To find the row of a player again (row-motion.ts).
   preloadOnHover(row, player.player_sk);
   openOnTap(row, { player: { ...player, gender }, ratingRank, rankPool: poolText }, openPlayer);
   return row;

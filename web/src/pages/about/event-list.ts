@@ -16,7 +16,7 @@ import {
   viewFromQuery,
   viewToQuery,
 } from "./events-view";
-import { matchCells, nameCell, section } from "./parts";
+import { eventName, genderLinks, matchCells, nameCell, section } from "./parts";
 
 const EVENT_CHUNK_SIZE = 40;
 const EVENT_ROOT_MARGIN = "600px 0px";
@@ -26,7 +26,7 @@ function listRow(item: Listing, latestMatch: string | null): HTMLElement {
   const competition = item.name.includes(item.competition) ? "" : item.competition;
   const about = [competition, item.place].filter(Boolean).join(" · ");
   return el("tr", {}, [
-    nameCell(item.flag, item.name, about),
+    nameCell(item.flag, eventName(item), genderLinks(item) || about),
     el("td", { className: "covers" }, [
       el("span", { text: formatDates(item.start, item.end) }),
       latestMatch !== null && item.end > latestMatch ? el("small", { text: "In progress" }) : null,

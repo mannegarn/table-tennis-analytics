@@ -7,7 +7,7 @@ import { formatDate, formatDates } from "@/lib/format";
 import { leagueOf } from "@/stats/leagues";
 import { type Coverage, countText, firstAndLatest, type LeagueCoverage, type Listing } from "./events-view";
 import { createGlobe } from "./globe";
-import { matchCells, nameCell } from "./parts";
+import { eventName, matchCells, nameCell } from "./parts";
 
 const ARROW_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 
@@ -70,11 +70,14 @@ function leagueGroup(row: LeagueCoverage): HTMLElement {
 function eventRange(list: Listing[], latestMatch: string | null): HTMLElement | null {
   const range = firstAndLatest(list, latestMatch);
   if (!range) return null;
-  const part = (label: string, event: Listing): HTMLElement =>
-    el("div", {}, [
+  const part = (label: string, event: Listing): HTMLElement => {
+    const name = el("b");
+    name.append(eventName(event));
+    return el("div", {}, [
       el("dt", { text: label }),
-      el("dd", {}, [el("b", { text: event.name }), el("small", { text: formatDates(event.start, event.end) })]),
+      el("dd", {}, [name, el("small", { text: formatDates(event.start, event.end) })]),
     ]);
+  };
   return el("dl", { className: "panel event-range" }, [part("First event", range[0]), part("Latest event", range[1])]);
 }
 

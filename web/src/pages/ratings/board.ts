@@ -2,7 +2,7 @@
 
 import type { Gender, GenderBoard, Player } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatWhole } from "@/lib/format";
+import { formatMonth, formatWhole } from "@/lib/format";
 import { forgetImagesIn, renderInChunks } from "@/lib/lazy";
 import { GENDER_LABEL } from "@/stats/players";
 import { activeFilterCount, boardView, isRatingOrder, SORTS, type ViewState } from "./board-view";
@@ -12,8 +12,11 @@ export interface Board {
   /** The panel with the title and the list. */
   section: HTMLElement;
   gender: Gender;
+  /** The players, of today or of a past month (showMonth). */
   data: GenderBoard;
   list: HTMLOListElement;
+  /** The month beside the title. Empty for today. */
+  month: HTMLElement;
   count: HTMLElement;
   stopScrolling: () => void;
   /** Slides to the other list. Only seen when one list shows at a time. */
@@ -24,22 +27,31 @@ export function createBoard(gender: Gender, data: GenderBoard): Board {
   const list = el("ol", { className: "rows" });
   const count = el("span", { className: "count", attrs: { "aria-live": "polite" } });
   const title = GENDER_LABEL[gender];
+  const month = el("span", { className: "month-tag" });
   const swap = el("button", {
     className: "board-swap",
     text: gender === "men" ? "Women ›" : "‹ Men",
     attrs: { type: "button", "aria-label": gender === "men" ? "Show women" : "Show men" },
   });
   const section = el("section", { className: `board panel board-${gender}`, attrs: { "aria-label": title } }, [
-    el("header", { className: "board-head" }, [el("h2", { text: title }), count, swap]),
+    el("header", { className: "board-head" }, [el("h2", {}, [el("span", { text: title }), month]), count, swap]),
     list,
   ]);
-  return { section, gender, data, list, count, swap, stopScrolling: () => {} };
+  return { section, gender, data, list, month, count, swap, stopScrolling: () => {} };
+}
+
+/** Give a board the players of a month, or of today (null). drawBoard() then draws them. */
+export function showMonth(board: Board, data: GenderBoard, month: string | null): void {
+  board.data = data;
+  // The heading sticks to the top, so far down the list it still says which month this is.
+  board.month.textContent = month ? formatMonth(month) : "";
 }
 
 /** Draw one board, with at least firstChunk rows; returns the players who pass the filters. */
 export function drawBoard(board: Board, view: ViewState, context: RowContext, firstChunk = 0): Player[] {
   board.stopScrolling();
   forgetImagesIn(board.list);
+  board.list.classList.remove("is-stepping");
   board.list.replaceChildren();
 
   const { pool: players, shown } = boardView(board.data, view);
