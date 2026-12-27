@@ -373,3 +373,57 @@ async def test_sweden_client_sbtf_rejects_bad_envelope_and_truncation() -> None:
     ) as client:
         with pytest.raises(ApiPayloadError, match="exceeded max_pages"):
             await client.fetch_all_sbtf_event_participants(181, limit=1, max_pages=1)
+
+
+@pytest.mark.asyncio
+async def test_sweden_client_sbtf_events_respects_total_and_rejects_stalls() -> None:
+    calls = 0
+
+    def full_page_with_total(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json={"code": 200, "total": 2, "data": [{"id": 150}, {"id": 181}]},
+        )
+
+    async with SwedenClient(
+        settings=_settings(),
+        transport=httpx.MockTransport(full_page_with_total),
+    ) as client:
+        events = await client.fetch_all_sbtf_events(limit=2, max_pages=3)
+    assert [e["id"] for e in events] == [150, 181]
+    assert calls == 1
+
+    def stalled_with_total(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"code": 200, "total": 3, "data": [{"id": 150}, {"id": 181}]},
+        )
+
+    async with SwedenClient(
+        settings=_settings(),
+        transport=httpx.MockTransport(stalled_with_total),
+    ) as client:
+        with pytest.raises(ApiPayloadError, match="2/3 events after page 2"):
+            await client.fetch_all_sbtf_events(limit=2, max_pages=3)
+
+    def bad_total(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"code": 200, "total": "2", "data": []})
+
+    async with SwedenClient(
+        settings=_settings(),
+        transport=httpx.MockTransport(bad_total),
+    ) as client:
+        with pytest.raises(ApiPayloadError, match="Invalid total"):
+            await client.fetch_all_sbtf_events(limit=2, max_pages=3)
+
+    def empty_when_total_nonzero(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"code": 200, "total": 2, "data": []})
+
+    async with SwedenClient(
+        settings=_settings(),
+        transport=httpx.MockTransport(empty_when_total_nonzero),
+    ) as client:
+        with pytest.raises(ApiPayloadError, match="0/2 events after page 1"):
+            await client.fetch_all_sbtf_events(limit=2, max_pages=3)

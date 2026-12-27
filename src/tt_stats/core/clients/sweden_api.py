@@ -399,6 +399,7 @@ class SwedenClient(RetryingHttpClient):
 
         events: list[dict[str, Any]] = []
         seen_keys: set[str] = set()
+        expected_total: int | None = None
         for page in range(1, max_pages + 1):
             route = get_sbtf_events_route(
                 page=page, limit=limit, user_agent=self._user_agent
@@ -411,8 +412,21 @@ class SwedenClient(RetryingHttpClient):
                     f"got {type(data).__name__}",
                     status_code=response.status_code,
                 )
-            if not data:
-                return events
+            raw_total = response.data.get("total")
+            page_total: int | None = None
+            if raw_total is not None:
+                if (
+                    isinstance(raw_total, bool)
+                    or not isinstance(raw_total, int)
+                    or raw_total < 0
+                ):
+                    raise ApiPayloadError(
+                        f"Invalid total in Stupa SBTF get_events: {raw_total!r}",
+                        status_code=response.status_code,
+                    )
+                page_total = raw_total
+                if page == 1:
+                    expected_total = page_total
 
             added = 0
             for idx, item in enumerate(data):
@@ -432,13 +446,24 @@ class SwedenClient(RetryingHttpClient):
                     events.append(item)
                     added += 1
 
-            if len(data) < limit:
-                return events
-            if added == 0:
-                raise ApiPayloadError(
-                    f"Stalled pagination in Stupa SBTF get_events on page {page}",
-                    status_code=response.status_code,
-                )
+            target_total = page_total if page_total is not None else expected_total
+            if target_total is not None:
+                if len(events) >= target_total:
+                    return events
+                if not data or added == 0:
+                    raise ApiPayloadError(
+                        "Stalled pagination in Stupa SBTF get_events with "
+                        f"{len(events)}/{target_total} events after page {page}",
+                        status_code=response.status_code,
+                    )
+            else:
+                if not data or len(data) < limit:
+                    return events
+                if added == 0:
+                    raise ApiPayloadError(
+                        f"Stalled pagination in Stupa SBTF get_events on page {page}",
+                        status_code=response.status_code,
+                    )
 
         raise ApiPayloadError(
             f"Stupa SBTF get_events exceeded max_pages={max_pages}",
