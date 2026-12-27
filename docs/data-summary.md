@@ -1,8 +1,8 @@
 # Database Data Summary
 
-- **Generated at**: 2026-12-27 03:50:50 UTC
-- **Database**: `tt_stats` (5413 MB)
-- **Applied migrations**: 52
+- **Generated at**: 2026-12-27 11:09:36 UTC
+- **Database**: `tt_stats` (5429 MB)
+- **Applied migrations**: 54
 
 ## Executive Data Overview
 
@@ -26,7 +26,7 @@
 | Matches -> have unpacked players | 203,057 | 202,972 (100.0%) | 85 (0.0%) | from match_details_players_unpacked |
 | Matches -> commentary fetched | 203,057 | 203,057 (100.0%) | 0 (0.0%) | 0 pending |
 | Matches -> have commentary (>0 rows) | 203,057 | 69,048 (34.0%) | 134,009 (66.0%) | 6,931,730 total rows |
-| Seen players -> WTT details fetched | 13,213 | 13,213 (100.0%) | 0 (0.0%) | 497 pending |
+| Seen players -> WTT details fetched | 13,213 | 13,213 (100.0%) | 0 (0.0%) | 627 pending |
 | Seen players -> WTT profile unpacked | 13,213 | 12,472 (94.4%) | 741 (5.6%) | non-empty GetPlayers response |
 | Seen players -> ITTF profile | 13,213 | 2,931 (22.2%) | 10,282 (77.8%) | 10,282 pending; 2,931 total ITTF rows |
 
@@ -186,10 +186,10 @@
 | Entity / Check | Count | Notes |
 | --- | --- | --- |
 | Active KSOC events (`ingest_korea.ksoc_event_targets`) | 35 | Dates 2021-01-29 to 2026-12-29, 61 excluded |
-| Active KSOC divisions (`ingest_korea.ksoc_division_targets`) | 72 | 0 events pending |
-| KSOC schedules fetched (`ingest_korea.ksoc_schedules_raw`) | 72 | 3,992 schedule rows, 0 pending |
-| KSOC matches fetched (`ingest_korea.ksoc_matches_raw`) | 3,808 | 0 pending |
-| KSOC rosters fetched (`ingest_korea.ksoc_rosters_raw`) | 35 | 14,439 athletes, 0 pending |
+| Active KSOC divisions (`ingest_korea.ksoc_division_targets`) | 72 | 2 events pending |
+| KSOC schedules fetched (`ingest_korea.ksoc_schedules_raw`) | 72 | 3,992 schedule rows, 4 pending |
+| KSOC matches fetched (`ingest_korea.ksoc_matches_raw`) | 3,808 | 235 pending |
+| KSOC rosters fetched (`ingest_korea.ksoc_rosters_raw`) | 35 | 14,439 athletes, 2 pending |
 | Active KTTP competitions (`ingest_korea.kttp_competition_targets`) | 10 | Years 2025 to 2026, 2 excluded |
 | KTTP results fetched (`ingest_korea.kttp_results_raw`) | 10 | 500 result cards, 5 pending |
 | KTTP team rosters (`ingest_korea.kttp_team_rosters_raw`) | 10 | 68 roster entries |
@@ -206,6 +206,13 @@
 | Rankings fetched (`ingest_spain.rankings_raw`) | 2 | 190 player rows, 0 pending |
 | Weekly fixture lists (`ingest_spain.listapar_weeks_raw`) | 31 | 31 target weeks, 243 ties, 0 pending |
 | Player histories fetched (`ingest_spain.player_histories_raw`) | 190 | 2,969 rubber rows, 0 pending |
+
+## Multi-Sport & Euro Majors Ingestion Coverage (`ingest_multisport`)
+
+| Entity / Check | Count | Notes |
+| --- | --- | --- |
+| Active target pages (`ingest_multisport.event_targets`) | 27 | 12 events (2021-06-22 to 2026-09-28), 23 en / 4 de |
+| Wikipedia pages fetched (`ingest_multisport.pages_raw`) | 27 | 2,326 raw match rows, 0 pending |
 
 ## Ingestion Run History (`ingest_wtt.ingest_runs`)
 
@@ -227,6 +234,7 @@
 | ttbl_gameday | 704 | 704 (100.0%) | 0 (0.0%) | 2026-12-23 11:23 UTC |
 | ttbl_player | 694 | 694 (100.0%) | 0 (0.0%) | 2026-12-19 01:24 UTC |
 | ttbl_match | 653 | 653 (100.0%) | 0 (0.0%) | 2026-12-21 17:59 UTC |
+| ttbl_clicktt_match | 6 | 6 (100.0%) | 0 (0.0%) | 2026-12-27 10:03 UTC |
 
 ## TTBL Damen Ingestion Run History (`ingest_ttbl_damen.ingest_runs`)
 
@@ -357,30 +365,36 @@
 | spain_discover | 2 | 2 (100.0%) | 0 (0.0%) | 2026-12-27 02:59 UTC |
 | spain_rankings | 2 | 2 (100.0%) | 0 (0.0%) | 2026-12-27 02:58 UTC |
 
+## Multi-Sport & Euro Majors Ingestion Run History (`ingest_multisport.ingest_runs`)
+
+| Endpoint | Total Runs | Succeeded | Failed | Last Run |
+| --- | --- | --- | --- | --- |
+| multisport_wiki_page | 27 | 27 (100.0%) | 0 (0.0%) | 2026-12-27 10:37 UTC |
+
 ## Unified Marts & Glicko-2 Ratings
 
-- **Unified `marts.dim_events`:** 3,247
-- **Unified `marts.dim_players`:** 16,679
-- **Unified `marts.dim_matches`:** 291,392
-- **Unified `marts.fct_senior_singles_matches`:** 111,321 (WTT: 36,114, TTBL: 2,404, TTBL Damen: 2,409, T.League: 2,385, ETTU: 2,086, PL Superliga: 4,292, MLTT: 856, JTTA: 2,681, UK: 2,186, China: 1,077, Sweden: 4,276, ITTF Results: 13,504, UTT: 184, Ukraine: 4,995, Russia: 21,545, Korea: 4,215, Spain: 6,112)
-- **Unified `marts.fct_senior_singles_games`:** 401,606
-- **Latest Glicko-2 run (`run_id=49` at 2026-12-27 03:50 UTC):** 108,947 match ratings, 7,887 players rated (mode=`match`, rd_decay=`30.0 days`)
+- **Unified `marts.dim_events`:** 3,259
+- **Unified `marts.dim_players`:** 16,787
+- **Unified `marts.dim_matches`:** 293,748
+- **Unified `marts.fct_senior_singles_matches`:** 113,580 (WTT: 36,114, TTBL: 2,425, TTBL Damen: 2,409, T.League: 2,385, ETTU: 2,086, PL Superliga: 4,292, MLTT: 856, JTTA: 2,681, UK: 2,186, China: 1,077, Sweden: 4,276, ITTF Results: 13,504, UTT: 184, Ukraine: 4,995, Russia: 21,545, Korea: 4,215, Spain: 6,112, Multi-Sport: 2,238)
+- **Unified `marts.fct_senior_singles_games`:** 407,360
+- **Latest Glicko-2 run (`run_id=50` at 2026-12-27 11:09 UTC):** 111,192 match ratings, 8,027 players rated (mode=`match`, rd_decay=`30.0 days`)
 
 ## Table Inventory (Row Counts & Disk Size)
 
 | Table | Rows | Total Size |
 | --- | --- | --- |
-| `analytics.fct_glicko_set_ratings` | 108,933 | 31 MB |
-| `analytics.fct_glicko_match_ratings` | 108,947 | 30 MB |
-| `analytics.fct_glicko_point_ratings` | 103,440 | 30 MB |
+| `analytics.fct_glicko_set_ratings` | 111,178 | 32 MB |
+| `analytics.fct_glicko_match_ratings` | 111,192 | 31 MB |
+| `analytics.fct_glicko_point_ratings` | 104,797 | 31 MB |
 | `analytics.fct_table_type_glicko_match_ratings` | 35,179 | 11 MB |
-| `analytics.glicko_run_metadata` | 49 | 72 kB |
+| `analytics.glicko_run_metadata` | 50 | 72 kB |
 | `analytics.dim_table_brands` | 13 | 32 kB |
-| `corrections.change_log` | 5,308 | 4232 kB |
-| `corrections.player_identity` | 4,576 | 1384 kB |
-| `corrections.league_match_score` | 304 | 176 kB |
+| `corrections.change_log` | 6,360 | 5072 kB |
+| `corrections.player_identity` | 5,617 | 1680 kB |
+| `corrections.league_match_score` | 314 | 184 kB |
 | `corrections.event_sponsor` | 251 | 88 kB |
-| `corrections.dismissal` | 58 | 80 kB |
+| `corrections.dismissal` | 59 | 80 kB |
 | `corrections.wtt_match_format` | 24 | 80 kB |
 | `corrections.wtt_match_score` | 45 | 80 kB |
 | `corrections.player_profile` | 12 | 64 kB |
@@ -416,6 +430,9 @@
 | `ingest_mltt.schedule_matches_raw` | 44 | 152 kB |
 | `ingest_mltt.schedule_targets` | 44 | 128 kB |
 | `ingest_mltt.season_targets` | 3 | 64 kB |
+| `ingest_multisport.pages_raw` | 27 | 1352 kB |
+| `ingest_multisport.event_targets` | 27 | 80 kB |
+| `ingest_multisport.ingest_runs` | 27 | 56 kB |
 | `ingest_pl_superliga.matches_raw` | 1,131 | 1936 kB |
 | `ingest_pl_superliga.players_raw` | 1,236 | 952 kB |
 | `ingest_pl_superliga.ingest_runs` | 2,533 | 816 kB |
@@ -465,7 +482,8 @@
 | `ingest_ttbl.players_raw` | 694 | 45 MB |
 | `ingest_ttbl.matches_raw` | 653 | 18 MB |
 | `ingest_ttbl.gamedays_raw` | 140 | 9632 kB |
-| `ingest_ttbl.ingest_runs` | 2,051 | 728 kB |
+| `ingest_ttbl.ingest_runs` | 2,057 | 728 kB |
+| `ingest_ttbl.clicktt_matches_raw` | 6 | 128 kB |
 | `ingest_ttbl.gameday_targets` | 140 | 112 kB |
 | `ingest_ttbl_damen.matches_raw` | 399 | 2328 kB |
 | `ingest_ttbl_damen.groups_raw` | 41 | 344 kB |
@@ -495,8 +513,8 @@
 | `ingest_wtt.events_unpacked` | 2,972 | 840 kB |
 | `ingest_wtt.events_by_year_raw` | 102 | 648 kB |
 | `ingest_wtt.archived_results_fetches` | 456 | 128 kB |
-| `intermediate.int_player_identity` | 8,381 | 2088 kB |
-| `intermediate.int_team_match_results` | 15,661 | 1280 kB |
+| `intermediate.int_player_identity` | 9,257 | 2088 kB |
+| `intermediate.int_team_match_results` | 15,888 | 1304 kB |
 | `intermediate_china.int_china_senior_singles` | 1,077 | 1032 kB |
 | `intermediate_china.int_china_senior_singles_games` | 1,519 | 376 kB |
 | `intermediate_china.int_china_player_id_map` | 316 | 72 kB |
@@ -517,12 +535,16 @@
 | `intermediate_mltt.int_mltt_senior_singles_games` | 2,568 | 776 kB |
 | `intermediate_mltt.int_mltt_players` | 123 | 40 kB |
 | `intermediate_mltt.int_mltt_player_id_map` | 123 | 24 kB |
+| `intermediate_multisport.int_multisport_senior_singles` | 2,238 | 1208 kB |
+| `intermediate_multisport.int_multisport_senior_singles_games` | 5,669 | 1080 kB |
+| `intermediate_multisport.int_multisport_player_id_map` | 1,057 | 136 kB |
+| `intermediate_multisport.int_multisport_players` | 876 | 136 kB |
 | `intermediate_pl_superliga.int_pl_superliga_senior_singles` | 4,292 | 2720 kB |
 | `intermediate_pl_superliga.int_pl_superliga_senior_singles_games` | 15,854 | 2160 kB |
 | `intermediate_pl_superliga.int_pl_superliga_player_id_map` | 1,236 | 136 kB |
 | `intermediate_pl_superliga.int_pl_superliga_players` | 595 | 136 kB |
 | `intermediate_results_ittf.int_results_ittf_senior_singles_games` | 49,971 | 8744 kB |
-| `intermediate_results_ittf.int_results_ittf_senior_singles` | 13,504 | 6208 kB |
+| `intermediate_results_ittf.int_results_ittf_senior_singles` | 13,504 | 6216 kB |
 | `intermediate_results_ittf.int_results_ittf_players` | 2,028 | 224 kB |
 | `intermediate_results_ittf.int_results_ittf_player_id_map` | 2,030 | 160 kB |
 | `intermediate_russia.int_russia_senior_singles_games` | 83,220 | 10 MB |
@@ -541,8 +563,8 @@
 | `intermediate_tleague.int_tleague_senior_singles_games` | 8,692 | 968 kB |
 | `intermediate_tleague.int_tleague_players` | 258 | 136 kB |
 | `intermediate_tleague.int_tleague_player_id_map` | 259 | 24 kB |
-| `intermediate_ttbl.int_ttbl_senior_singles` | 2,404 | 1600 kB |
-| `intermediate_ttbl.int_ttbl_senior_singles_games` | 9,319 | 1480 kB |
+| `intermediate_ttbl.int_ttbl_senior_singles` | 2,425 | 1616 kB |
+| `intermediate_ttbl.int_ttbl_senior_singles_games` | 9,404 | 1576 kB |
 | `intermediate_ttbl.int_ttbl_player_id_map` | 694 | 264 kB |
 | `intermediate_ttbl.int_ttbl_players` | 195 | 136 kB |
 | `intermediate_ttbl_damen.int_ttbl_damen_senior_singles_games` | 9,169 | 1248 kB |
@@ -564,7 +586,7 @@
 | `intermediate_wtt.int_wtt_senior_singles` | 36,147 | 11 MB |
 | `intermediate_wtt.int_wtt_player_catalog` | 57,690 | 7208 kB |
 | `intermediate_wtt.int_event_equipment_sponsors` | 425 | 40 kB |
-| `marts.fct_team_rubber_results` | 59,163 | 5968 kB |
+| `marts.fct_team_rubber_results` | 59,873 | 6056 kB |
 | `marts.mart_metadata` | 1 | 8192 bytes |
 | `marts_china.fct_senior_singles_matches` | 1,077 | 1184 kB |
 | `marts_china.dim_matches` | 1,528 | 952 kB |
@@ -591,6 +613,11 @@
 | `marts_mltt.fct_senior_singles_games` | 2,568 | 280 kB |
 | `marts_mltt.dim_players` | 123 | 72 kB |
 | `marts_mltt.dim_events` | 3 | 16 kB |
+| `marts_multisport.fct_senior_singles_matches` | 2,238 | 1328 kB |
+| `marts_multisport.dim_matches` | 2,326 | 1176 kB |
+| `marts_multisport.fct_senior_singles_games` | 5,669 | 560 kB |
+| `marts_multisport.dim_players` | 876 | 264 kB |
+| `marts_multisport.dim_events` | 12 | 16 kB |
 | `marts_pl_superliga.fct_senior_singles_matches` | 4,292 | 3168 kB |
 | `marts_pl_superliga.dim_matches` | 4,399 | 3120 kB |
 | `marts_pl_superliga.fct_senior_singles_games` | 15,854 | 1472 kB |
@@ -607,7 +634,7 @@
 | `marts_russia.dim_players` | 810 | 264 kB |
 | `marts_russia.dim_events` | 34 | 16 kB |
 | `marts_spain.dim_matches` | 6,332 | 5480 kB |
-| `marts_spain.fct_senior_singles_matches` | 6,112 | 5240 kB |
+| `marts_spain.fct_senior_singles_matches` | 6,112 | 5248 kB |
 | `marts_spain.fct_senior_singles_games` | 22,505 | 2072 kB |
 | `marts_spain.dim_players` | 553 | 136 kB |
 | `marts_spain.dim_events` | 12 | 16 kB |
@@ -623,9 +650,9 @@
 | `marts_tleague.dim_players` | 258 | 72 kB |
 | `marts_tleague.dim_events` | 6 | 16 kB |
 | `marts_ttbl.fct_scoring_updates` | 178,526 | 66 MB |
-| `marts_ttbl.dim_matches` | 3,082 | 1520 kB |
-| `marts_ttbl.fct_senior_singles_matches` | 2,404 | 1368 kB |
-| `marts_ttbl.fct_senior_singles_games` | 9,319 | 888 kB |
+| `marts_ttbl.dim_matches` | 3,112 | 1536 kB |
+| `marts_ttbl.fct_senior_singles_matches` | 2,425 | 1384 kB |
+| `marts_ttbl.fct_senior_singles_games` | 9,404 | 904 kB |
 | `marts_ttbl.fct_player_match_point_stats` | 3,708 | 592 kB |
 | `marts_ttbl.dim_players` | 195 | 136 kB |
 | `marts_ttbl.dim_events` | 10 | 16 kB |
@@ -686,6 +713,11 @@
 | `staging_mltt.stg_mltt__players` | 123 | 40 kB |
 | `staging_mltt.stg_mltt__schedules` | 44 | 24 kB |
 | `staging_mltt.stg_mltt__seasons` | 3 | 16 kB |
+| `staging_multisport.stg_multisport__rubbers` | 2,326 | 1264 kB |
+| `staging_multisport.stg_multisport__games` | 6,005 | 1232 kB |
+| `staging_multisport.stg_multisport__players` | 1,057 | 136 kB |
+| `staging_multisport.stg_multisport__ties` | 227 | 104 kB |
+| `staging_multisport.stg_multisport__events` | 12 | 16 kB |
 | `staging_pl_superliga.stg_pl_superliga__rubbers` | 4,399 | 2624 kB |
 | `staging_pl_superliga.stg_pl_superliga__games` | 16,243 | 2288 kB |
 | `staging_pl_superliga.stg_pl_superliga__ties` | 1,159 | 1032 kB |
@@ -723,8 +755,8 @@
 | `staging_tleague.stg_tleague__ties` | 784 | 264 kB |
 | `staging_tleague.stg_tleague__players` | 250 | 136 kB |
 | `staging_tleague.stg_tleague__teams` | 12 | 16 kB |
-| `staging_ttbl.stg_ttbl__sets` | 10,129 | 1696 kB |
-| `staging_ttbl.stg_ttbl__rubbers` | 3,082 | 1376 kB |
+| `staging_ttbl.stg_ttbl__sets` | 10,219 | 1712 kB |
+| `staging_ttbl.stg_ttbl__rubbers` | 3,112 | 1424 kB |
 | `staging_ttbl.stg_ttbl__ties` | 721 | 1032 kB |
 | `staging_ttbl.stg_ttbl__players` | 694 | 520 kB |
 | `staging_ttbl.stg_ttbl__teams` | 194 | 136 kB |

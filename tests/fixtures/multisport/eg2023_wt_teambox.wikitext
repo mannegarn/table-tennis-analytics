@@ -1,0 +1,30 @@
+==Results==
+===Round of 16===
+{{EuropeanGamesTeambox
+|date = 28 June 2023
+|time = 16:00<br>[https://results.european-games.org/pdf/EG2023/TTE/EG2023_TTE_C73B_TTEWTEAM--------------8FNL00060000.pdf {{small|Report}}]
+|team1 = {{FlagIOC2-rt|AUT|2023 European Games}}
+|score1 = 1
+|score2 = 3
+|team2 = {{FlagIOC2|POL|2023 European Games}}
+|score1-1 = 1
+|score2-1 = 3
+|score1-2 = 0
+|score2-2 = 3
+|score1-3 = 3
+|score2-3 = 1
+|score1-4 = 0
+|score2-4 = 3
+|player1-1 = [[Anastasia Sterner]] / [[Liu Jia]]
+|player2-1 = '''[[Anna Węgrzyn]] / [[Katarzyna Węgrzyn]]'''
+|player1-2 = [[Sofia Polcanova]]
+|player2-2 = '''[[Natalia Bajor]]'''
+|player1-3 = '''[[Liu Jia]]'''
+|player2-3 = [[Katarzyna Węgrzyn]]
+|player1-4 = [[Sofia Polcanova]]
+|player2-4 = '''[[Anna Węgrzyn]]'''
+|detail1 = '''11'''–8, 7–'''11''', 10–'''12''', 7–'''11'''
+|detail2 = 4–'''11''', 6–'''11''', 6–'''11'''
+|detail3 = '''11'''–4, 10–'''12''', '''11'''–9, '''11'''–5
+|detail4 = w/o
+}}

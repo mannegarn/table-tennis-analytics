@@ -1,0 +1,187 @@
+==Groups stage==
+===Group 1===
+{| class="wikitable" style="text-align:center"
+!Rank
+!width=260|Athlete
+!width=30|{{Tooltip|W|Matches won}}
+!width=30|{{Tooltip|L|Matches lost}}
+!width=30|{{Tooltip|GW|Games won}}
+!width=30|{{Tooltip|GL|Games lost}}
+!width=30|{{Tooltip|PW|Points won}}
+!width=30|{{Tooltip|PL|Points lost}}
+!rowspan=4| !!width=30|FRA!!width=30|BEL!!width=30|NED
+|-bgcolor=#ccffcc
+|1||align=left|{{flagIOC2athlete|[[Bastien Rembert]]|FRA|2025 Summer World University Games}}||2||0||6||1||76||42||X||3–1||3–0
+|-bgcolor=#ddffdd
+|2||align=left|{{flagIOC2athlete|[[Louis Laffineur]]|BEL|2025 Summer World University Games}}||1||1||4||3||60||61||1–3||X||3–0
+|-
+|3||align=left|{{flagIOC2athlete|[[Daan Sanders]]|NED|2025 Summer World University Games}}||0||2||0||6||33||66||0–3||0–3||X
+|}
+
+===Group 38===
+{| class="wikitable" style="text-align:center"
+!Rank
+!width=260|Athlete
+!width=30|{{Tooltip|W|Matches won}}
+!width=30|{{Tooltip|L|Matches lost}}
+!width=30|{{Tooltip|GW|Games won}}
+!width=30|{{Tooltip|GL|Games lost}}
+!width=30|{{Tooltip|PW|Points won}}
+!width=30|{{Tooltip|PL|Points lost}}
+!rowspan=4| !!width=30|BEL!!width=30|POL!!width=30|IRL
+|-bgcolor=#ccffcc
+|1||align=left|{{flagIOC2athlete|[[David Comeliau]]|BEL|2025 Summer World University Games}}||2||0||6||3||93||79||X||3–1||3–2
+|-bgcolor=#ddffdd
+|2||align=left|{{flagIOC2athlete|[[Jan Zandecki]]|POL|2025 Summer World University Games}}||1||1||4||3||34||40||1–3||X||W/O
+|-
+|3||align=left|{{flagIOC2athlete|[[Adam Faulkner (table tennis)|Adam Faulkner]]|IRL|2025 Summer World University Games}}||0||2||2||6||45||53||2–3||W/O||X
+|}
+
+==Knockout stage==
+====Section 3====
+{{16TeamBracket
+| byes=1
+| compact=y
+| sets=7
+| seeds=no
+| nowrap=yes
+| boldwinner=high
+| RD1=Round of 128
+| RD2=Round of 64
+| RD3=Round of 32
+| RD4=Round of 16
+
+| RD1-team3={{flagIOC2athlete|[[Ao Hualei|Ao Hl]]|CHN|2025 Summer World University Games}}
+| RD1-score3-1=11
+| RD1-score3-2=11
+| RD1-score3-3=11
+| RD1-score3-4=11
+| RD1-team4={{flagIOC2athlete|[[Floris Zur Muhlen|F Zur Muhlen]]|NED|2025 Summer World University Games}}
+| RD1-score4-1=5
+| RD1-score4-2=5
+| RD1-score4-3=5
+| RD1-score4-4=4
+
+| RD1-team5={{flagIOC2athlete|[[Chang Ping-Cheng|Chang Pc]]|TPE|2025 Summer World University Games}}
+| RD1-score5-1=11
+| RD1-score5-2=11
+| RD1-score5-3=11
+| RD1-score5-4=11
+| RD1-team6={{flagIOC2athlete|[[Sidney Win|S Win]]|AUS|2025 Summer World University Games}}
+| RD1-score6-1=6
+| RD1-score6-2=9
+| RD1-score6-3=4
+| RD1-score6-4=2
+
+| RD1-team11={{flagIOC2athlete|[[Tilek Moldaliev|T Moldaliev]]|KGZ|2025 Summer World University Games}}
+| RD1-team12='''{{flagIOC2athlete|[[Uğurcan Dursun|U Dursun]]|TUR|2025 Summer World University Games}}'''
+| RD1-score12-1=w/o
+
+| RD1-team13={{flagIOC2athlete|[[Yuma Tanigaki|Y Tanigaki]]|JPN|2025 Summer World University Games}}
+| RD1-score13-1=11
+| RD1-score13-2=11
+| RD1-score13-3=11
+| RD1-score13-4=11
+| RD1-team14={{flagIOC2athlete|[[Salem Al-Suwailem|S Al-Suwailem]]|KSA|2025 Summer World University Games}}
+| RD1-score14-1=3
+| RD1-score14-2=7
+| RD1-score14-3=6
+| RD1-score14-4=1
+
+| RD2-team1={{flagIOC2athlete|[[Sid Naresh|S Naresh]]|USA|2025 Summer World University Games}}
+| RD2-score1-1=11
+| RD2-score1-2=11
+| RD2-score1-3=10
+| RD2-score1-4=11
+| RD2-score1-5=11
+| RD2-score1-6=10
+| RD2-score1-7=11
+| RD2-team2={{flagIOC2athlete|[[Ao Hualei|Ao Hl]]|CHN|2025 Summer World University Games}}
+| RD2-score2-1=2
+| RD2-score2-2=6
+| RD2-score2-3=12
+| RD2-score2-4=5
+| RD2-score2-5=13
+| RD2-score2-6=12
+| RD2-score2-7=9
+
+| RD2-team3={{flagIOC2athlete|[[Chang Ping-Cheng|Chang Pc]]|TPE|2025 Summer World University Games}}
+| RD2-score3-1=5
+| RD2-score3-2=11
+| RD2-score3-3=9
+| RD2-score3-4=11
+| RD2-score3-5=11
+| RD2-score3-6=8
+| RD2-score3-7=9
+| RD2-team4={{flagIOC2athlete|[[Martin Andersen (table tennis)|M Andersen]]|DEN|2025 Summer World University Games}}
+| RD2-score4-1=11
+| RD2-score4-2=5
+| RD2-score4-3=11
+| RD2-score4-4=9
+| RD2-score4-5=5
+| RD2-score4-6=11
+| RD2-score4-7=11
+
+| RD2-team5={{flagIOC2athlete|[[Loïc Stoll|L Stoll]]|SUI|2025 Summer World University Games}}
+| RD2-score5-1=11
+| RD2-score5-2=7
+| RD2-score5-3=11
+| RD2-score5-4=9
+| RD2-score5-5=11
+| RD2-score5-6=11
+| RD2-team6={{flagIOC2athlete|[[Uğurcan Dursun|U Dursun]]|TUR|2025 Summer World University Games}}
+| RD2-score6-1=7
+| RD2-score6-2=11
+| RD2-score6-3=7
+| RD2-score6-4=11
+| RD2-score6-5=5
+| RD2-score6-6=6
+
+| RD2-team7={{flagIOC2athlete|[[Yuma Tanigaki|Y Tanigaki]]|JPN|2025 Summer World University Games}}
+| RD2-score7-1=11
+| RD2-score7-2=11
+| RD2-score7-3=11
+| RD2-score7-4=11
+| RD2-team8={{flagIOC2athlete|[[Yiu Kwan To|Yiu KT]]|HKG|2025 Summer World University Games}}
+| RD2-score8-1=8
+| RD2-score8-2=3
+| RD2-score8-3=7
+| RD2-score8-4=7
+
+| RD3-team1={{flagIOC2athlete|[[Sid Naresh|S Naresh]]|USA|2025 Summer World University Games}}
+| RD3-score1-1=11
+| RD3-score1-2=11
+| RD3-score1-3=6
+| RD3-score1-4=11
+| RD3-score1-5=11
+| RD3-team2={{flagIOC2athlete|[[Martin Andersen (table tennis)|M Andersen]]|DEN|2025 Summer World University Games}}
+| RD3-score2-1=6
+| RD3-score2-2=9
+| RD3-score2-3=11
+| RD3-score2-4=9
+| RD3-score2-5=7
+
+| RD3-team3={{flagIOC2athlete|[[Loïc Stoll|L Stoll]]|SUI|2025 Summer World University Games}}
+| RD3-score3-1=7
+| RD3-score3-2=4
+| RD3-score3-3=6
+| RD3-score3-4=8
+| RD3-team4={{flagIOC2athlete|[[Yuma Tanigaki|Y Tanigaki]]|JPN|2025 Summer World University Games}}
+| RD3-score4-1=11
+| RD3-score4-2=11
+| RD3-score4-3=11
+| RD3-score4-4=11
+
+| RD4-team1={{flagIOC2athlete|[[Sid Naresh|S Naresh]]|USA|2025 Summer World University Games}}
+| RD4-score1-1=11
+| RD4-score1-2=11
+| RD4-score1-3=11
+| RD4-score1-4=7
+| RD4-score1-5=11
+| RD4-team2={{flagIOC2athlete|[[Yuma Tanigaki|Y Tanigaki]]|JPN|2025 Summer World University Games}}
+| RD4-score2-1=8
+| RD4-score2-2=8
+| RD4-score2-3=8
+| RD4-score2-4=11
+| RD4-score2-5=7
+}}

@@ -1,0 +1,485 @@
+== Group Play Stage ==
+=== Group 1 ===
+{{#invoke:Sports table|main|style=WL
+|source=[https://results.mun.mev.atos.net/ECM2022/resECM2022/pdf/ECM2022/TTE/ECM2022_TTE_C76G_TTEMSINGLES-----------GP----------.pdf Munich 2022]
+|update=complete
+|hide_played=yes
+|show_matches=yes
+|for_against_style=sets
+|winpoints=2
+|losspoints=1
+
+|result1=Q
+|result2=PR
+|col_Q=green1 |text_Q=Qualification for Main Draw
+|col_PR=blue1 |text_PR=Qualification for preliminary rounds
+
+|team1=POL |team2=HAU |team3=MOU
+
+|win_POL=1 |loss_POL=1 |gf_POL=5 |ga_POL=3
+|win_HAU=1 |loss_HAU=1 |gf_HAU=4 |ga_HAU=5
+|win_MOU=1 |loss_MOU=1 |gf_MOU=3 |ga_MOU=4
+
+|name_POL={{flagathlete|[[Tomáš Polanský]]|CZE}}
+|name_HAU={{flagathlete|[[Borgar Haug]]|NOR}}
+|name_MOU={{flagathlete|[[Barish Moullet]]|SUI}}
+
+|match_POL_MOU=3–0
+|match_MOU_POL=0–3
+|match_POL_HAU=2–3
+|match_HAU_POL=3–2
+|match_HAU_MOU=1–3
+|match_MOU_HAU=3–1
+}}
+
+== Preliminary round ==
+{{32TeamBracket
+| team-width = 200px
+| score-width = 35px
+| maxround = 2
+| byes = 1
+| compact = yes
+| seeds = no
+| boldwinner = high
+| RD1 = Preliminary round 1
+| RD2 = Preliminary round 2
+
+| RD1-team3    = {{flagathlete|[[Georgios Stamatouros|G Stamatouros]]|GRE}}
+| RD1-score3   = 0
+| RD1-team4    = {{flagathlete|[[Zsolt Peto|Z Peto]]|SRB}}
+| RD1-score4   = 3
+
+| RD1-team7    = {{flagathlete|[[Andrei Puţuntică|A Puţuntică]]|MDA}}
+| RD1-score7   = 3
+| RD1-team8    = {{flagathlete|[[Tilen Cvetko|T Cvetko]]|SLO}}
+| RD1-score8   = 1
+
+| RD1-team11   = {{flagathlete|[[İbrahim Gündüz|İ Gündüz]]|TUR}}
+| RD1-score11  = 3
+| RD1-team12   = {{flagathlete|[[Giorgos Konstantinopoulos|G Konstantinopoulos]]|GRE}}
+| RD1-score12  = 0
+
+| RD1-team15   = {{flagathlete|[[Loïc Stoll|L Stoll]]|SUI}}
+| RD1-score15  = 1
+| RD1-team16   = {{flagathlete|[[Jakub Zelinka|J Zelinka]]|SVK}}
+| RD1-score16  = 3
+
+| RD1-team19   = {{flagathlete|[[Marko Jevtović (table tennis)|M Jevtović]]|SRB}}
+| RD1-score19  = 3
+| RD1-team20   = {{flagathlete|[[Darius Movileanu|D Movileanu]]|ROU}}
+| RD1-score20  = 1
+
+| RD1-team23   = {{flagathlete|[[Tobias Rasmussen|T Rasmussen]]|DEN}}
+| RD1-score23  = 0
+| RD1-team24   = {{flagathlete|[[Mihai Bobocica|M Bobocica]]|ITA}}
+| RD1-score24  = 3
+
+| RD1-team27   = {{flagathlete|[[Aleksandar Karakašević|A Karakašević]]|SRB}}
+| RD1-score27  = 1
+| RD1-team28   = {{flagathlete|[[Martin Andersen (table tennis)|M Andersen]]|DEN}}
+| RD1-score28  = 3
+
+| RD1-team31   = {{flagathlete|[[Borgar Haug|B Haug]]|NOR}}
+| RD1-score31  = 3
+| RD1-team32   = {{flagathlete|[[Marios Yiangou|M Yiangou]]|CYP}}
+| RD1-score32  = 2
+
+| RD2-team1    = {{flagathlete|[[Tamás Lakatos|T Lakatos]]|HUN}}
+| RD2-score1   = 3
+| RD2-team2    = {{flagathlete|[[Zsolt Peto|Z Peto]]|SRB}}
+| RD2-score2   = 0
+
+| RD2-team3    = {{flagathlete|[[Frane Tomislav Kojić|FT Kojić]]|CRO}}
+| RD2-score3   = 3
+| RD2-team4    = {{flagathlete|[[Andrei Puţuntică|A Puţuntică]]|MDA}}
+| RD2-score4   = 0
+
+| RD2-team5    = {{flagathlete|[[Eduard Ionescu|E Ionescu]]|ROU}}
+| RD2-score5   = 1
+| RD2-team6    = {{flagathlete|[[İbrahim Gündüz|İ Gündüz]]|TUR}}
+| RD2-score6   = 3
+
+| RD2-team7    = {{flagathlete|[[Pavel Širuček|P Širuček]]|CZE}}
+| RD2-score7   = 3
+| RD2-team8    = {{flagathlete|[[Jakub Zelinka|J Zelinka]]|SVK}}
+| RD2-score8   = 0
+
+| RD2-team9    = {{flagathlete|[[Alexander Chen|A Chen]]|AUT}}
+| RD2-score9   = 0
+| RD2-team10   = {{flagathlete|[[Marko Jevtović (table tennis)|M Jevtović]]|SRB}}
+| RD2-score10  = 3
+
+| RD2-team11   = {{flagathlete|[[Ádám Szudi|Á Szudi]]|HUN}}
+| RD2-score11  = 3
+| RD2-team12   = {{flagathlete|[[Mihai Bobocica|M Bobocica]]|ITA}}
+| RD2-score12  = 0
+
+| RD2-team13   = {{flagathlete|[[Teodor Alexandrov|T Alexandrov]]|BUL}}
+| RD2-score13  = 1
+| RD2-team14   = {{flagathlete|[[Martin Andersen (table tennis)|M Andersen]]|DEN}}
+| RD2-score14  = 3
+
+| RD2-team15   = {{flagathlete|[[Samuel Kulczycki|S Kulczycki]]|POL}}
+| RD2-score15  = 3
+| RD2-team16   = {{flagathlete|[[Borgar Haug|B Haug]]|NOR}}
+| RD2-score16  = 2
+}}
+
+== Main Draw ==
+=== Section 1 ===
+{{16TeamBracket|compact=y|sets=7
+|nowrap=y
+| RD1=First round
+| RD2=Second round
+| RD3=Third round
+| RD4=Fourth round
+| team-width=
+| score-width=20
+| seeds=yes
+| byes=1
+
+| RD1-seed1=1
+| RD1-team1='''{{flagicon|SWE}} [[Truls Möregårdh]]'''
+| RD1-score1-1=7
+| RD1-score1-2=8
+| RD1-score1-3='''11'''
+| RD1-score1-4='''11'''
+| RD1-score1-5='''11'''
+| RD1-score1-6='''11'''
+| RD1-score1-7=
+| RD1-seed2=
+| RD1-team2={{flagicon|HUN}} [[Lakatos Tamás]]
+| RD1-score2-1='''11'''
+| RD1-score2-2='''11'''
+| RD1-score2-3=9
+| RD1-score2-4=4
+| RD1-score2-5=7
+| RD1-score2-6=7
+| RD1-score2-7=
+
+| RD1-seed3=
+| RD1-team3={{flagicon|CZE}} [[Jiří Martinko]]
+| RD1-score3-1=9
+| RD1-score3-2='''11'''
+| RD1-score3-3='''11'''
+| RD1-score3-4=7
+| RD1-score3-5=9
+| RD1-score3-6=8
+| RD1-score3-7=
+| RD1-seed4=17
+| RD1-team4='''{{flagicon|POR}} [[João Geraldo]]'''
+| RD1-score4-1='''11'''
+| RD1-score4-2=9
+| RD1-score4-3=6
+| RD1-score4-4='''11'''
+| RD1-score4-5='''11'''
+| RD1-score4-6='''11'''
+| RD1-score4-7=
+
+| RD1-seed5=25
+| RD1-team5={{flagicon|ROU}} [[Ovidiu Ionescu]]
+| RD1-score5-1=9
+| RD1-score5-2='''11'''
+| RD1-score5-3='''12'''
+| RD1-score5-4=7
+| RD1-score5-5='''11'''
+| RD1-score5-6=7
+| RD1-score5-7=7
+| RD1-seed6=
+| RD1-team6='''{{flagicon|UKR}} [[Yaroslav Zhmudenko]]'''
+| RD1-score6-1='''11'''
+| RD1-score6-2=9
+| RD1-score6-3=10
+| RD1-score6-4='''11'''
+| RD1-score6-5=5
+| RD1-score6-6='''11'''
+| RD1-score6-7='''11'''
+
+| RD1-seed7=
+| RD1-team7={{flagicon|ENG}} [[Sam Walker (table tennis)|Sam Walker]]
+| RD1-score7-1='''11'''
+| RD1-score7-2=4
+| RD1-score7-3=8
+| RD1-score7-4='''11'''
+| RD1-score7-5=10
+| RD1-score7-6=7
+| RD1-score7-7=
+| RD1-seed8=16
+| RD1-team8='''{{flagicon|SWE}} [[Jon Persson (table tennis)|Jon Persson]]'''
+| RD1-score8-1=6
+| RD1-score8-2='''11'''
+| RD1-score8-3='''11'''
+| RD1-score8-4=7
+| RD1-score8-5='''12'''
+| RD1-score8-6='''11'''
+| RD1-score8-7=
+
+| RD1-seed9=6
+| RD1-team9='''{{flagicon|SWE}} [[Mattias Falck]]'''
+| RD1-score9-1=6
+| RD1-score9-2=10
+| RD1-score9-3='''11'''
+| RD1-score9-4='''12'''
+| RD1-score9-5='''11'''
+| RD1-score9-6='''11'''
+| RD1-score9-7=
+| RD1-seed10=
+| RD1-team10={{flagicon|AUT}} [[Andreas Levenko]]
+| RD1-score10-1='''11'''
+| RD1-score10-2='''12'''
+| RD1-score10-3=6
+| RD1-score10-4=10
+| RD1-score10-5=1
+| RD1-score10-6=9
+| RD1-score10-7=
+
+| RD1-seed11=
+| RD1-team11='''{{flagicon|POL}} [[Miłosz Redzimski]]'''
+| RD1-score11-1=10
+| RD1-score11-2='''11'''
+| RD1-score11-3='''11'''
+| RD1-score11-4='''11'''
+| RD1-score11-5=7
+| RD1-score11-6=10
+| RD1-score11-7='''11'''
+| RD1-seed12=24
+| RD1-team12={{flagicon|FIN}} [[Benedek Olah]]
+| RD1-score12-1='''12'''
+| RD1-score12-2=6
+| RD1-score12-3=9
+| RD1-score12-4=8
+| RD1-score12-5='''11'''
+| RD1-score12-6='''12'''
+| RD1-score12-7=7
+
+| RD1-seed13=31
+| RD1-team13={{flagicon|POR}} [[João Monteiro (table tennis)|João Monteiro]]
+| RD1-score13-1=10
+| RD1-score13-2='''11'''
+| RD1-score13-3=17
+| RD1-score13-4=10
+| RD1-score13-5='''11'''
+| RD1-score13-6='''11'''
+| RD1-score13-7=9
+| RD1-seed14=
+| RD1-team14='''{{flagicon|HUN}} [[Bence Majoros]]'''
+| RD1-score14-1='''12'''
+| RD1-score14-2=9
+| RD1-score14-3='''19'''
+| RD1-score14-4='''12'''
+| RD1-score14-5=8
+| RD1-score14-6=6
+| RD1-score14-7='''11'''
+
+| RD1-seed15=
+| RD1-team15={{flagicon|HUN}} [[Ádám Szudi]]
+| RD1-score15-1=4
+| RD1-score15-2=9
+| RD1-score15-3=10
+| RD1-score15-4=12
+| RD1-score15-5=
+| RD1-score15-6=
+| RD1-score15-7=
+| RD1-seed16=7
+| RD1-team16='''{{flagicon|SWE}} [[Anton Källberg]]'''
+| RD1-score16-1='''11'''
+| RD1-score16-2='''11'''
+| RD1-score16-3='''12'''
+| RD1-score16-4='''14'''
+| RD1-score16-5=
+| RD1-score16-6=
+| RD1-score16-7=
+
+| RD2-seed1=1
+| RD2-team1='''{{flagicon|SWE}} [[Truls Möregårdh]]'''
+| RD2-score1-1='''11'''
+| RD2-score1-2='''11'''
+| RD2-score1-3='''11'''
+| RD2-score1-4='''11'''
+| RD2-score1-5=
+| RD2-score1-6=
+| RD2-score1-7=
+| RD2-seed2=17
+| RD2-team2={{flagicon|POR}} [[João Geraldo]]
+| RD2-score2-1=7
+| RD2-score2-2=8
+| RD2-score2-3=7
+| RD2-score2-4=3
+| RD2-score2-5=
+| RD2-score2-6=
+| RD2-score2-7=
+
+| RD2-seed3=
+| RD2-team3={{flagicon|UKR}} [[Yaroslav Zhmudenko]]
+| RD2-score3-1=2
+| RD2-score3-2='''14'''
+| RD2-score3-3=9
+| RD2-score3-4=8
+| RD2-score3-5=6
+| RD2-score3-6=
+| RD2-score3-7=
+| RD2-seed4=16
+| RD2-team4='''{{flagicon|SWE}} [[Jon Persson (table tennis)|Jon Persson]]'''
+| RD2-score4-1='''11'''
+| RD2-score4-2=12
+| RD2-score4-3='''11'''
+| RD2-score4-4='''11'''
+| RD2-score4-5='''11'''
+| RD2-score4-6=
+| RD2-score4-7=
+
+| RD2-seed5=6
+| RD2-team5='''{{flagicon|SWE}} [[Mattias Falck]]'''
+| RD2-score5-1='''11'''
+| RD2-score5-2=7
+| RD2-score5-3='''11'''
+| RD2-score5-4='''11'''
+| RD2-score5-5=10
+| RD2-score5-6='''11'''
+| RD2-score5-7=
+| RD2-seed6=
+| RD2-team6={{flagicon|POL}} [[Miłosz Redzimski]]
+| RD2-score6-1=6
+| RD2-score6-2='''11'''
+| RD2-score6-3=4
+| RD2-score6-4=8
+| RD2-score6-5='''12'''
+| RD2-score6-6=7
+| RD2-score6-7=
+
+| RD2-seed7=
+| RD2-team7={{flagicon|HUN}} [[Bence Majoros]]
+| RD2-score7-1=8
+| RD2-score7-2=8
+| RD2-score7-3=13
+| RD2-score7-4='''11'''
+| RD2-score7-5=9
+| RD2-score7-6=
+| RD2-score7-7=
+| RD2-seed8=7
+| RD2-team8='''{{flagicon|SWE}} [[Anton Källberg]]'''
+| RD2-score8-1='''11'''
+| RD2-score8-2='''11'''
+| RD2-score8-3='''15'''
+| RD2-score8-4=7
+| RD2-score8-5='''11'''
+| RD2-score8-6=
+| RD2-score8-7=
+
+| RD3-seed1=1
+| RD3-team1='''{{flagicon|SWE}} [[Truls Möregårdh]]'''
+| RD3-score1-1=10
+| RD3-score1-2='''11'''
+| RD3-score1-3='''11'''
+| RD3-score1-4='''11'''
+| RD3-score1-5='''12'''
+| RD3-score1-6=
+| RD3-score1-7=
+| RD3-seed2=16
+| RD3-team2={{flagicon|SWE}} [[Jon Persson (table tennis)|Jon Persson]]
+| RD3-score2-1='''12'''
+| RD3-score2-2=8
+| RD3-score2-3=4
+| RD3-score2-4=6
+| RD3-score2-5=10
+| RD3-score2-6=
+| RD3-score2-7=
+
+| RD3-seed3=6
+| RD3-team3='''{{flagicon|SWE}} [[Mattias Falck]]'''
+| RD3-score3-1=9
+| RD3-score3-2='''11'''
+| RD3-score3-3='''11'''
+| RD3-score3-4='''14'''
+| RD3-score3-5='''11'''
+| RD3-score3-6=
+| RD3-score3-7=
+| RD3-seed4=7
+| RD3-team4={{flagicon|SWE}} [[Anton Källberg]]
+| RD3-score4-1='''11'''
+| RD3-score4-2=7
+| RD3-score4-3=8
+| RD3-score4-4=12
+| RD3-score4-5=6
+| RD3-score4-6=
+| RD3-score4-7=
+
+| RD4-seed1=1
+| RD4-team1={{flagicon|SWE}} [[Truls Möregårdh]]
+| RD4-score1-1='''13'''
+| RD4-score1-2='''11'''
+| RD4-score1-3=8
+| RD4-score1-4=7
+| RD4-score1-5=9
+| RD4-score1-6=5
+| RD4-score1-7=
+| RD4-seed2=6
+| RD4-team2='''{{flagicon|SWE}} [[Mattias Falck]]'''
+| RD4-score2-1=11
+| RD4-score2-2=4
+| RD4-score2-3='''11'''
+| RD4-score2-4='''11'''
+| RD4-score2-5='''11'''
+| RD4-score2-6='''11'''
+| RD4-score2-7=
+}}
+
+=== Finals ===
+{{8TeamBracket
+| team-width = 200px
+| score-width = 35px
+| compact = yes
+| boldwinner = high
+| RD1 = Quarterfinals
+| RD2 = Semifinals
+| RD3 = Final
+
+| RD1-team1    = {{flagathlete|[[Truls Möregårdh|T Möregårdh]]|SWE}}
+| RD1-seed1    = 1
+| RD1-score1   = 2
+| RD1-team2    = {{flagathlete|[[Mattias Falck|M Falck]]|SWE}}
+| RD1-seed2    = 15
+| RD1-score2   = 4
+
+| RD1-team3    = {{flagathlete|[[Timo Boll|T Boll]]|GER}}
+| RD1-seed3    = 5
+| RD1-score3   = 0
+| RD1-team4    = {{flagathlete|[[Dang Qiu|D Qiu]]|GER}}
+| RD1-seed4    = 4
+| RD1-score4   = 4
+
+| RD1-team5    = {{flagathlete|[[Dimitrij Ovtcharov|D Ovtcharov]]|GER}}
+| RD1-seed5    = 3
+| RD1-score5   = 2
+| RD1-team6    = {{flagathlete|[[Kristian Karlsson|K Karlsson]]|SWE}}
+| RD1-seed6    = 8
+| RD1-score6   = 4
+
+| RD1-team7    = {{flagathlete|[[Tiago Apolónia|T Apolónia]]|POR}}
+| RD1-seed7    = 27
+| RD1-score7   = 3
+| RD1-team8    = {{flagathlete|[[Darko Jorgić|D Jorgić]]|SLO}}
+| RD1-seed8    = 2
+| RD1-score8   = 4
+
+| RD2-team1    = {{flagathlete|[[Mattias Falck|M Falck]]|SWE}}
+| RD2-seed1    = 15
+| RD2-score1   = 1
+| RD2-team2    = {{flagathlete|[[Dang Qiu|D Qiu]]|GER}}
+| RD2-seed2    = 4
+| RD2-score2   = 4
+
+| RD2-team3    = {{flagathlete|[[Kristian Karlsson|K Karlsson]]|SWE}}
+| RD2-seed3    = 8
+| RD2-score3   = 2
+| RD2-team4    = {{flagathlete|[[Darko Jorgić|D Jorgić]]|SLO}}
+| RD2-seed4    = 2
+| RD2-score4   = 4
+
+| RD3-team1    = {{flagathlete|[[Dang Qiu|D Qiu]]|GER}}
+| RD3-seed1    = 4
+| RD3-score1   = 4
+| RD3-team2    = {{flagathlete|[[Darko Jorgić|D Jorgić]]|SLO}}
+| RD3-seed2    = 2
+| RD3-score2   = 1
+}}

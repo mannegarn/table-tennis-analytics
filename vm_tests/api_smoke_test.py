@@ -1,7 +1,7 @@
-"""Read-only API smoke test for all 17 PingPongStats upstream sources.
+"""Read-only API smoke test for all 18 PingPongStats upstream sources.
 
 Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
-``.env`` file. Makes 3 polite read-only checks per source (51 total):
+``.env`` file. Makes 3 polite read-only checks per source (54 total):
 
 * WTT: calendar (current year), match entries, and TTU Connect player details.
 * TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
@@ -41,6 +41,9 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
 * Spain (RFETM Superdivisión Masculina & Femenina): ``resultados.rfetm.es``
   root ``/`` current-season redirect, ``/{season}/`` landing page, and
   ``view.php`` Superdivisión jornada match sheet.
+* Multi-Sport & Euro Majors (Wikipedia MediaWiki API): ``en.wikipedia.org``
+  ``action=parse``, ``de.wikipedia.org`` ``action=parse``, and
+  ``en.wikipedia.org`` ``action=query`` title/redirect resolution.
 
 Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
 and exits non-zero if any check fails.
@@ -80,6 +83,8 @@ from tt_stats.core.clients.jtta_api import JttaClient
 from tt_stats.core.clients.jtta_routes import JTTA_ARCHIVE_INDEX_URL
 from tt_stats.core.clients.mltt_api import MlttClient, parse_mltt_season_number
 from tt_stats.core.clients.mltt_routes import MLTT_SEASONS_URL, validate_mltt_uuid
+from tt_stats.core.clients.multisport_api import MultisportClient
+from tt_stats.core.clients.multisport_routes import MULTISPORT_HOSTS
 from tt_stats.core.clients.pl_superliga_api import PlSuperligaClient
 from tt_stats.core.clients.pl_superliga_routes import PL_SUPERLIGA_INDEX_URL
 from tt_stats.core.clients.results_ittf_api import ResultsIttfClient
@@ -178,6 +183,8 @@ _KOREA_KTTP_BASE_URL = "https://www.kttp.kr/bbs"
 _KOREA_KSOC_HOST = urlparse(_KOREA_KSOC_BASE_URL).hostname or "result.sports.or.kr"
 _KOREA_KTTP_HOST = urlparse(_KOREA_KTTP_BASE_URL).hostname or "www.kttp.kr"
 _SPAIN_HOST = SPAIN_HOST
+_MULTISPORT_EN_HOST = MULTISPORT_HOSTS["en"]
+_MULTISPORT_DE_HOST = MULTISPORT_HOSTS["de"]
 _KOREA_SMOKE_USER_AGENT = (
     "PingPongStats/1.0 (+https://github.com/mdannegarn/table-tennis-analytics)"
 )
@@ -254,6 +261,15 @@ FALLBACK_SPAIN_SEASON = "2026-2027"
 FALLBACK_SPAIN_JORNADA_SEASON = "2024-2025"  # Completed jornada-mode Superdivision
 FALLBACK_SPAIN_LIGA_CODE = "MQ=="
 FALLBACK_SPAIN_JORNADA = 1
+
+FALLBACK_MULTISPORT_EN_TITLE = (
+    "Table tennis at the 2022 Asian Games \u2013 Men's singles"
+)
+FALLBACK_MULTISPORT_DE_TITLE = "Europe Top 16 Cup 2024 (Tischtennis)"
+FALLBACK_MULTISPORT_QUERY_TITLES: tuple[str, ...] = (
+    "Wang Chuqin",
+    "Fan Zhendong",
+)
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -2707,12 +2723,138 @@ def _validate_spain_jornada(resp: ApiResponse, *, season: str, jornada: int) -> 
     return f"season={season}, jornada={jornada}, ties={len(ties)}, rubbers={rubbers}"
 
 
+async def _fetch_multisport_parse_response(
+    client: MultisportClient,
+    *,
+    lang: str,
+    page_title: str,
+) -> ApiResponse:
+    page = await client.fetch_page_wikitext(lang, page_title)
+    return ApiResponse(
+        status_code=page.http_status,
+        content=page.content,
+        data={
+            "lang": page.lang,
+            "page_id": page.page_id,
+            "revid": page.revid,
+            "canonical_title": page.canonical_title,
+            "wikitext_len": len(page.wikitext),
+        },
+    )
+
+
+async def _fetch_multisport_query_response(
+    client: MultisportClient,
+    *,
+    lang: str,
+    titles: Sequence[str],
+) -> ApiResponse:
+    resolutions = await client.resolve_titles(lang, titles)
+    payload = resolutions.to_dict()
+    encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    return ApiResponse(
+        status_code=200,
+        content=encoded,
+        data=payload,
+    )
+
+
+async def run_multisport_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only MediaWiki API checks for Multi-Sport & Euro Majors."""
+    results: list[CheckResult] = []
+    async with MultisportClient(
+        settings=settings,
+        transport=transport,
+        min_request_interval_seconds=0.0,
+    ) as client:
+        r1, _ = await _run_check(
+            source="Multi-Sport",
+            check="en_wiki_parse",
+            host=_MULTISPORT_EN_HOST,
+            call=lambda: _fetch_multisport_parse_response(
+                client,
+                lang="en",
+                page_title=FALLBACK_MULTISPORT_EN_TITLE,
+            ),
+            validate=lambda resp: _validate_multisport_parse(resp, lang="en"),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        r2, _ = await _run_check(
+            source="Multi-Sport",
+            check="de_wiki_parse",
+            host=_MULTISPORT_DE_HOST,
+            call=lambda: _fetch_multisport_parse_response(
+                client,
+                lang="de",
+                page_title=FALLBACK_MULTISPORT_DE_TITLE,
+            ),
+            validate=lambda resp: _validate_multisport_parse(resp, lang="de"),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        r3, _ = await _run_check(
+            source="Multi-Sport",
+            check="en_wiki_query",
+            host=_MULTISPORT_EN_HOST,
+            call=lambda: _fetch_multisport_query_response(
+                client,
+                lang="en",
+                titles=FALLBACK_MULTISPORT_QUERY_TITLES,
+            ),
+            validate=_validate_multisport_query,
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_multisport_parse(resp: ApiResponse, *, lang: str) -> str:
+    payload = resp.data
+    if not isinstance(payload, dict):
+        raise ValueError(f"unexpected {lang}.wikipedia parse payload")
+    page_id = payload.get("page_id")
+    revid = payload.get("revid")
+    wikitext_len = payload.get("wikitext_len")
+    if (
+        not isinstance(page_id, int)
+        or page_id <= 0
+        or not isinstance(revid, int)
+        or revid <= 0
+        or not isinstance(wikitext_len, int)
+        or wikitext_len <= 0
+    ):
+        raise ValueError(f"incomplete {lang}.wikipedia parse metadata")
+    return f"lang={lang}, page_id={page_id}, revid={revid}, chars={wikitext_len}"
+
+
+def _validate_multisport_query(resp: ApiResponse) -> str:
+    payload = resp.data
+    if not isinstance(payload, dict):
+        raise ValueError("unexpected en.wikipedia query payload")
+    redirects = payload.get("redirect_map")
+    disambig = payload.get("disambiguation_titles")
+    if not isinstance(redirects, dict) or not isinstance(disambig, list):
+        raise ValueError("missing redirect_map/disambiguation_titles in query payload")
+    return (
+        f"titles={len(FALLBACK_MULTISPORT_QUERY_TITLES)}, "
+        f"redirects={len(redirects)}, disambig={len(disambig)}"
+    )
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 51 read-only smoke checks sequentially across all 17 sources."""
+    """Run all 54 read-only smoke checks sequentially across all 18 sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
@@ -2732,6 +2874,7 @@ async def run_all_checks(
     results.extend(await run_russia_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_korea_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_spain_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_multisport_checks(resolved, pause_seconds=pause_seconds))
     return results
 
 
@@ -2826,7 +2969,7 @@ def save_outputs(
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run read-only API smoke tests across all 17 PingPongStats sources."
+        description="Run read-only API smoke tests across all 18 PingPongStats sources."
     )
     parser.add_argument(
         "--output-dir",

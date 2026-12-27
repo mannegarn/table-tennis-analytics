@@ -1,0 +1,33 @@
+==Group stage==
+===Group 1===
+{{Tabletennisbox
+| width=90%
+| bg=
+| date=30 July 2022
+| time=9:30
+| report=[https://results.birmingham2022.com/#/h2h-matchteam/TTE/W/TEAM--------------/GP02/00050000 report]
+| team1='''{{flagCGF|IND|2022}}'''
+| score1='''3'''
+| team2={{flagCGF|GUY|2022}}
+| score2=0
+| location=[[National Exhibition Centre]], [[Birmingham]]
+
+| state=collapsed
+| player1-1='''[[Sreeja Akula]] / [[Reeth Tennison]]'''
+| score1-1='''3'''
+| player2-1=[[Natalie Cummings]] / [[Chealsea Edghill]]
+| score2-1=0
+| detail1=11―5, 11―7, 11―7
+
+| player1-2='''[[Manika Batra]]'''
+| score1-2='''3'''
+| player2-2=[[Thuraia Thomas]]
+| score2-2=0
+| detail2=11―1, 11―3, 11―3
+
+| player1-3='''[[Reeth Tennison]]'''
+| score1-3='''3'''
+| player2-3=[[Chealsea Edghill]]
+| score2-3=0
+| detail3=11―7, 14―12, 13―11
+}}

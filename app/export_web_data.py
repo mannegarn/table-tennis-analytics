@@ -123,6 +123,7 @@ HOST_ISO2: dict[str, str] = {
     "France": "fr",
     "Germany": "de",
     "Ghana": "gh",
+    "Greece": "gr",
     "Guatemala": "gt",
     "Guinea": "gn",
     "Guyana": "gy",
@@ -523,7 +524,7 @@ def competition_name(source: str, event_type: str, tier: str | None) -> str:
     The leagues list men and women as two competitions. They share one name
     here, because the page counts men and women side by side anyway.
     """
-    if source in ("wtt", "results_ittf"):
+    if source in ("wtt", "results_ittf", "multisport"):
         return WTT_COMPETITIONS.get(event_type, event_type.removeprefix("WTT "))
     name = (tier or event_type).removeprefix("ETTU ")
     for gender in (

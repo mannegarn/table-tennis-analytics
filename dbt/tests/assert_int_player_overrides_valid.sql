@@ -230,6 +230,14 @@ known_raw_ids as (
         player_id as raw_player_id,
         gender
     from {{ ref('stg_spain__players') }}
+
+    union all
+
+    select
+        'multisport'::text as source_system,
+        player_id as raw_player_id,
+        gender
+    from {{ ref('stg_multisport__players') }}
 ),
 
 known_canonical_ids as (
@@ -358,6 +366,14 @@ known_canonical_ids as (
         canonical_spain_player_id as canonical_player_id,
         gender
     from {{ ref('int_spain_players') }}
+
+    union all
+
+    select
+        'multisport'::text as source_system,
+        canonical_multisport_player_id as canonical_player_id,
+        gender
+    from {{ ref('int_multisport_players') }}
 ),
 
 known_wtt_ids as (

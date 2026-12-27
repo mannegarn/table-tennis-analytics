@@ -88,6 +88,7 @@ def test_migrations_create_the_raw_table(
             'ingest_jtta',
             'ingest_korea',
             'ingest_mltt',
+            'ingest_multisport',
             'ingest_pl_superliga',
             'ingest_results_ittf',
             'ingest_russia',
@@ -165,6 +166,7 @@ def test_migrations_create_the_raw_table(
         "051_korea_alphanumeric_to_cd",
         "052_ingest_spain",
         "053_ingest_ttbl_clicktt_fallback",
+        "054_ingest_multisport",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_china",
@@ -173,6 +175,7 @@ def test_migrations_create_the_raw_table(
         "ingest_jtta",
         "ingest_korea",
         "ingest_mltt",
+        "ingest_multisport",
         "ingest_pl_superliga",
         "ingest_results_ittf",
         "ingest_russia",
@@ -3259,6 +3262,177 @@ def test_migrations_create_the_spain_tables(
     }
     assert set(
         _columns(db_connection, "ingest_run_cooldowns", schema="ingest_spain")
+    ) == {
+        "endpoint",
+        "entity_key",
+        "failure_count",
+        "last_failed_at",
+        "retry_after",
+    }
+
+
+def test_migrations_create_the_multisport_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 054 creates ``ingest_multisport`` tables, constraints, and views."""
+    targets = _columns(db_connection, "event_targets", schema="ingest_multisport")
+    pages = _columns(db_connection, "pages_raw", schema="ingest_multisport")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_multisport")
+
+    assert set(targets) == {
+        "page_key",
+        "event_key",
+        "event_name",
+        "event_type",
+        "lang",
+        "page_title",
+        "page_role",
+        "city",
+        "country",
+        "continent_code",
+        "timezone",
+        "event_start_date",
+        "event_end_date",
+        "round_dates",
+        "is_active",
+        "superseded_by",
+        "first_seen_at",
+        "last_seen_at",
+    }
+    assert set(pages) == {
+        "page_key",
+        "event_key",
+        "lang",
+        "page_id",
+        "revid",
+        "canonical_title",
+        "raw_wikitext",
+        "title_resolutions",
+        "parsed_payload",
+        "diagnostics",
+        "parser_version",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(runs) == {
+        "run_id",
+        "endpoint",
+        "entity_key",
+        "status",
+        "started_at",
+        "finished_at",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "error",
+    }
+
+    assert targets["round_dates"]["data_type"] == "jsonb"
+    assert targets["is_active"]["data_type"] == "boolean"
+    assert targets["superseded_by"]["is_nullable"] == "YES"
+    assert pages["page_id"]["data_type"] == "bigint"
+    assert pages["revid"]["data_type"] == "bigint"
+    assert pages["title_resolutions"]["data_type"] == "jsonb"
+    assert pages["parsed_payload"]["data_type"] == "jsonb"
+    assert pages["diagnostics"]["data_type"] == "jsonb"
+
+    assert _primary_key(db_connection, "ingest_multisport", "event_targets") == [
+        "page_key"
+    ]
+    assert _primary_key(db_connection, "ingest_multisport", "pages_raw") == ["page_key"]
+    assert _primary_key(db_connection, "ingest_multisport", "ingest_runs") == ["run_id"]
+
+    unique_rows = db_connection.execute(
+        """
+        SELECT table_name, constraint_name
+        FROM information_schema.table_constraints
+        WHERE table_schema = 'ingest_multisport'
+          AND constraint_type = 'UNIQUE'
+        ORDER BY table_name, constraint_name;
+        """
+    ).fetchall()
+    assert [(row["table_name"], row["constraint_name"]) for row in unique_rows] == [
+        ("event_targets", "event_targets_lang_title_key"),
+        ("pages_raw", "pages_raw_lang_page_id_key"),
+    ]
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_multisport';
+        """
+    ).fetchall()
+    index_defs = {row["indexname"]: row["indexdef"] for row in indexes}
+    assert {
+        "ingest_runs_entity_idx",
+        "ingest_runs_failures_idx",
+        "pages_raw_event_key_idx",
+    }.issubset(index_defs)
+    assert "WHERE (status = 'failed'::text)" in index_defs["ingest_runs_failures_idx"]
+
+    # DB-level CHECK rejects unsupported lang.
+    with pytest.raises(psycopg.errors.CheckViolation):
+        db_connection.execute(
+            """
+            INSERT INTO ingest_multisport.event_targets (
+                page_key, event_key, event_name, event_type, lang, page_title,
+                page_role, city, country, continent_code, timezone,
+                event_start_date, event_end_date, round_dates
+            )
+            VALUES (
+                'bad_lang', 'evt_1', 'Event', 'olympics', 'fr', 'Title',
+                'ms', 'Paris', 'FRA', 'EUR', 'Europe/Paris',
+                DATE '2024-07-27', DATE '2024-08-10', '{}'::jsonb
+            );
+            """
+        )
+
+    # DB-level CHECK rejects inverted date range.
+    with pytest.raises(psycopg.errors.CheckViolation):
+        db_connection.execute(
+            """
+            INSERT INTO ingest_multisport.event_targets (
+                page_key, event_key, event_name, event_type, lang, page_title,
+                page_role, city, country, continent_code, timezone,
+                event_start_date, event_end_date, round_dates
+            )
+            VALUES (
+                'bad_dates', 'evt_1', 'Event', 'olympics', 'en', 'Title',
+                'ms', 'Paris', 'FRA', 'EUR', 'Europe/Paris',
+                DATE '2024-08-10', DATE '2024-07-27', '{}'::jsonb
+            );
+            """
+        )
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_multisport'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "ingest_run_cooldowns",
+        "pages_pending",
+    ]
+    assert set(
+        _columns(db_connection, "pages_pending", schema="ingest_multisport")
+    ) == {
+        "page_key",
+        "event_key",
+        "lang",
+        "page_title",
+        "page_role",
+        "reason",
+        "fetched_at",
+    }
+    assert set(
+        _columns(db_connection, "ingest_run_cooldowns", schema="ingest_multisport")
     ) == {
         "endpoint",
         "entity_key",

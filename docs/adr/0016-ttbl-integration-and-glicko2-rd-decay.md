@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (December 2026). Supersedes ADR 0015 §2 (zero RD decay default) and extends ADR 0014 & ADR 0015. Extended by ADR 0017 and ADR 0018; per-league `int_ttbl_player_identity` superseded by ADR 0019 (`intermediate.int_player_identity`).
+Accepted (December 2026). Supersedes ADR 0015 §2 (zero RD decay default) and extends ADR 0014 & ADR 0015. Extended by ADR 0017 and ADR 0018; per-league `int_ttbl_player_identity` superseded by ADR 0019 (`intermediate.int_player_identity`). Addendum (2026-12-27): migration `053` adds a click-TT fallback for empty `TTBL 2023-2024` playoff stubs on `ttbl.de`.
 
 ## Context
 
@@ -39,3 +39,12 @@ Three major changes evolved the warehouse and analytics pipeline beyond the Nove
 
 - Players active only in unscraped domestic leagues (e.g. Pro A, Superliga, MLTT) still experience RD growth between WTT appearances until those leagues are ingested.
 - Snapshot payload size in Git grew from ~1.9 MB to ~7.9 MB to bundle three Glicko-2 rating tables and serve/receive aggregates.
+
+## Addendum (2026-12-27): `TTBL 2023-2024` Play-offs click-TT Fallback (Migration `053`)
+
+Upstream `ttbl.de` serves empty stub payloads (`games=[]`, `homeGames=0`, `awayGames=0`, null players) for all 6 `TTBL 2023-2024` playoff ties (`5` SF + `1` F) already landed in `ingest_ttbl.matches_raw`.
+
+- Migration `053_ingest_ttbl_clicktt_fallback.sql` adds `ingest_ttbl.clicktt_matches_raw` and raw-only `clicktt_matches_pending`, populated by `tt-ttbl-clicktt-fallback-collect` (reusing `TtblDamenClient` on official DTTB click-TT group `DTTB/23--24/ligen/TTBL_Play-offs/gruppe/444482`).
+- `stg_ttbl__rubbers` unions click-TT rows only when `matches_raw` has `0` rubbers, forcing singles to positions `1..4` and doubles to position `5`, mapping players via an explicit verified 15-row `clicktt_person_id -> league_player_id` map (no dynamic name matching), and tagging `rubber_source` (`'ttbl_api'` or `'clicktt'`).
+- `TTBL 2023-2024` grows from `403` `LEAGUE` singles (max `2024-04-28`) to `424` rated senior singles (`403` `LEAGUE` + `17` `SF` + `4` `F`, max `2024-06-30`, including Dusseldorf 3-1 Saarbrucken Final) plus `1` SF doubles rubber in `dim_matches` (`22` played rubbers + `8` Inactive = `30` rubbers across 6 ties, `90` standard 11-pt sets, `0` `scoringUpdates`).
+- Bonus finding for later: `DTTB-Pokal Herren 2022-2023` is missing R16 on `ttbl.de` (available on click-TT `DTTB/P_22--23/pokalspiele/Achtelfinale/gruppe/413280` if wanted later).

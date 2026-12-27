@@ -1,0 +1,67 @@
+=== Preliminary ===
+====Group A====
+{{AsianGamesTeambox
+|date = 20 September
+|team1 = {{flagIOC2-rt|CHN|2026 Asian Games}}
+|score1 = 3
+|score2 = 0
+|team2 = {{flagIOC2|MAC|2026 Asian Games}}
+|score1-1 = 3
+|score2-1 = 0
+|score1-2 = 3
+|score2-2 = 0
+|score1-3 = 3
+|score2-3 = 0
+|score1-4 =
+|score2-4 =
+|score1-5 =
+|score2-5 =
+|player1-1 = '''[[Lin Shidong]]'''
+|player2-1 = [[Chan Chi In]]
+|player1-2 = '''[[Wen Ruibo]]'''
+|player2-2 = [[Mak Tin Ian]]
+|player1-3 = '''[[Huang Youzheng]]'''
+|player2-3 = [[Zheng Hong Wai]]
+|player1-4 = [[Lin Shidong]]
+|player2-4 = [[Mak Tin Ian]]
+|player1-5 = [[Wen Ruibo]]
+|player2-5 = [[Chan Chi In]]
+|detail1 = '''11'''–4, '''11'''–7, '''11'''–8
+|detail2 = '''11'''–6, '''11'''–3, '''11'''–6
+|detail3 = '''11'''–9, '''11'''–8, '''11'''–3
+|detail4 = not played
+|detail5 = not played
+}}
+
+{{AsianGamesTeambox
+|date = 21 September
+|team1 = {{flagIOC2-rt|MAC|2026 Asian Games}}
+|score1 = 2
+|score2 = 3
+|team2 = {{flagIOC2|QAT|2026 Asian Games}}
+|score1-1 = 3
+|score2-1 = 0
+|score1-2 = 1
+|score2-2 = 3
+|score1-3 = 1
+|score2-3 = 3
+|score1-4 = 3
+|score2-4 = 0
+|score1-5 = 1
+|score2-5 = 3
+|player1-1 = '''[[Mak Tin Ian]]'''
+|player2-1 = [[Abdullah Abdulhussein]]
+|player1-2 = [[Chan Chi In]]
+|player2-2 = '''[[Mohammed Ahussein]]'''
+|player1-3 = [[Zheng Hong Wai]]
+|player2-3 = '''[[Ahmed Korani]]'''
+|player1-4 = '''[[Mak Tin Ian]]'''
+|player2-4 = [[Mohammed Ahussein]]
+|player1-5 = [[Chan Chi In]]
+|player2-5 = '''[[Mohammed Ahussein]]'''
+|detail1 = '''11'''–4, '''11'''–8, '''11'''–8
+|detail2 = 7–'''11''', 9–'''11''', '''12'''–10, 10–'''12'''
+|detail3 = '''11'''–7, 7–'''11''', 12–'''14''', 8–'''11'''
+|detail4 = '''11'''–9, '''12'''–10, '''11'''–6
+|detail5 = '''12'''–10, 9–'''11''', 9–'''11''', 11–'''13'''
+}}

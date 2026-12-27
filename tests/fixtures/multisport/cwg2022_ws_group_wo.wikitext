@@ -1,0 +1,35 @@
+==Preliminary stage==
+===Group 6===
+{| class="wikitable" style="text-align: center; font-size:90% "
+!width="60"|Date
+!width="60"|Time
+!align="right" width="200"| Player 1
+!width="60"|Score
+!align="left" width="200"| Player 2
+!width="50"|Set 1
+!width="50"|Set 2
+!width="50"|Set 3
+!width="50"|Set 4
+!width="50"|Set 5
+!width="50"|Set 6
+!width="50"|Set 7
+|-
+|rowspan=3|3 August
+|9:24
+|align=left|'''{{flagCGFathlete|[[Katherine Morin]]|CAN|2022}}'''
+|align=center|'''4'''–0
+|align=left|{{flagCGFathlete|[[Connie Sifi]]|SOL|2022}}
+| 11–2 || 11–4 || 11–1 || 11–6 ||  ||  ||
+|-
+|11:16
+|align=left|'''{{flagCGFathlete|[[Sonam Sultana]]|BAN|2022}}'''
+|align=center|'''4'''–0
+|align=left|{{flagCGFathlete|[[Connie Sifi]]|SOL|2022}}
+| 11–1 || 11–6 || 11–2 || 11–9 ||  ||  ||
+|-
+|13:00
+|align=left|'''{{flagCGFathlete|[[Katherine Morin]]|CAN|2022}}'''
+|align=center|'''4'''–0
+|align=left|{{flagCGFathlete|[[Sonam Sultana]]|BAN|2022}}
+| w/o ||  ||  ||  ||  ||  ||
+|}

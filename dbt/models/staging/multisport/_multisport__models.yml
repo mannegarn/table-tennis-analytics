@@ -1,0 +1,358 @@
+version: 2
+
+models:
+  - name: stg_multisport__events
+    description: >
+      One row per active non-superseded Multi-Sport Games or European
+      continental event from ingest_multisport.event_targets joined to
+      ingest_multisport.pages_raw.
+    columns:
+      - name: event_key
+        description: Stable multisport event key (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Alias of event_key matching standard source_event_id conventions.
+        data_tests:
+          - not_null
+          - unique
+      - name: event_name
+        description: Canonical display name of the event.
+        data_tests:
+          - not_null
+      - name: event_type
+        description: Competition category ('Multi-Sport Games', 'Continental Championships', or 'Continental Cups').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Multi-Sport Games", "Continental Championships", "Continental Cups"]
+      - name: city
+        description: Host city name.
+        data_tests:
+          - not_null
+      - name: country
+        description: Host country name.
+        data_tests:
+          - not_null
+      - name: continent_code
+        description: Normalized lowercase continent slug ('asia', 'europe', 'americas', 'africa', 'oceania').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["asia", "europe", "americas", "africa", "oceania"]
+      - name: timezone
+        description: IANA timezone identifier for host venue.
+        data_tests:
+          - not_null
+      - name: event_start_date
+        description: Event start date in host local calendar.
+        data_tests:
+          - not_null
+      - name: event_end_date
+        description: Event end date in host local calendar.
+        data_tests:
+          - not_null
+      - name: event_year
+        description: Calendar year extracted from event_start_date.
+        data_tests:
+          - not_null
+      - name: page_count
+        description: Count of fetched Wikipedia result pages in pages_raw for this event.
+        data_tests:
+          - not_null
+
+  - name: stg_multisport__ties
+    description: >
+      One row per Multi-Sport Games team tie unpacked from active
+      non-superseded pages_raw.parsed_payload -> 'ties'.
+    columns:
+      - name: tie_id
+        description: Canonical team tie identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: event_key
+        description: Parent multisport event_key.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_multisport__events')
+                field: event_key
+      - name: gender
+        description: Team division gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: gender_category
+        description: Normalized gender category ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: round_code
+        description: Canonical round code for the team tie.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["GROUP", "QUAL", "R16", "QF", "SF", "BRONZE", "F"]
+      - name: match_date_local
+        description: Host local calendar date of the tie.
+        data_tests:
+          - not_null
+      - name: start_date_local
+        description: Host local wall-clock timestamp (midday anchored when time is NULL).
+        data_tests:
+          - not_null
+      - name: start_date_utc
+        description: Tie timestamp in UTC converted via host timezone.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Official tie winner ('Home', 'Away', 'Draw', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away", "Draw"]
+      - name: tie_state
+        description: Tie lifecycle state (constant 'Finished').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished"]
+
+  - name: stg_multisport__rubbers
+    description: >
+      One row per Multi-Sport Games or European majors match or team rubber
+      (includes both singles and team doubles) unpacked from active
+      non-superseded pages_raw.parsed_payload -> 'matches'.
+    columns:
+      - name: rubber_id
+        description: Canonical match or team-rubber identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent team tie_id for team rubbers, or rubber_id for standalone matches.
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: 1-based rubber slot within a team tie (1..5), or 1 for standalone matches.
+        data_tests:
+          - not_null
+      - name: event_key
+        description: Parent multisport event_key.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_multisport__events')
+                field: event_key
+      - name: is_team_rubber
+        description: True for team-tie rubbers; false for standalone singles matches.
+        data_tests:
+          - not_null
+      - name: discipline
+        description: Match discipline ('singles' or 'doubles').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles"]
+      - name: gender
+        description: Division gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: gender_category
+        description: Normalized division gender ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: round_code
+        description: Canonical round code.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["QUAL", "GROUP", "R128", "R64", "R32", "R16", "QF", "SF", "BRONZE", "F"]
+      - name: game_state
+        description: Normalized match state (constant 'Finished').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished"]
+      - name: match_date_local
+        description: Host local calendar date of the match.
+        data_tests:
+          - not_null
+      - name: start_date_local
+        description: Host local wall-clock timestamp (midday anchored when time is NULL).
+        data_tests:
+          - not_null
+      - name: start_date_utc
+        description: Match timestamp in UTC converted via host timezone.
+        data_tests:
+          - not_null
+      - name: data_tier
+        description: Score granularity tier ('A' with per-game points, 'B' set score only).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["A", "B"]
+      - name: best_of
+        description: Match format best-of game count (5 or 7).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [5, 7]
+                quote: false
+      - name: match_format
+        description: Canonical match format ('best_of_5' or 'best_of_7').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5", "best_of_7"]
+      - name: max_points_per_game
+        description: Standard ITTF target points per game (constant 11).
+        data_tests:
+          - not_null
+      - name: advantage_per_game
+        description: Required win-by margin (constant 2).
+        data_tests:
+          - not_null
+      - name: decider_game_rule
+        description: Decider game rule (constant 'standard').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard"]
+      - name: result_status
+        description: Upstream result status normalized to seeds.result_types codes.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["PLAYED", "WO", "RET", "DSQ", "INJ", "DNS", "NO_SCORE"]
+      - name: home_player_1_id
+        description: Player 1 natural multisport player_id.
+        data_tests:
+          - not_null
+      - name: away_player_1_id
+        description: Player 2 natural multisport player_id.
+        data_tests:
+          - not_null
+      - name: games_played_count
+        description: Number of unpacked valid game-score pairs (0 for Tier B / WO).
+        data_tests:
+          - not_null
+      - name: has_invalid_game_score
+        description: True when any unpacked game violates standard 11-point win-by-2 rules.
+        data_tests:
+          - not_null
+      - name: has_score_mismatch
+        description: True when parser or SQL detected an overall/game score inconsistency.
+        data_tests:
+          - not_null
+
+  - name: stg_multisport__games
+    description: >
+      One row per played game inside a Tier A PLAYED or RET multisport match
+      or team rubber, unpacked strictly from
+      stg_multisport__rubbers.results_game_scores_raw.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_multisport_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number) in stg_multisport__games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent rubber_id referencing stg_multisport__rubbers.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_multisport__rubbers')
+                field: rubber_id
+      - name: game_number
+        description: 1-based game number within the match/rubber.
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Points scored by side 1.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Points scored by side 2.
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Unsigned point margin abs(home_points - away_points).
+        data_tests:
+          - not_null
+      - name: is_standard_11pt_score
+        description: True when game_number <= best_of and score satisfies standard 11-point win-by-2 rules.
+        data_tests:
+          - not_null
+
+  - name: stg_multisport__players
+    description: >
+      One row per singles player_id unpacked from active non-superseded
+      pages_raw.parsed_payload -> 'players' with deterministic country-code
+      normalization (explicit CASE map, never iso3_to_ioc_country_codes).
+    columns:
+      - name: player_id
+        description: Canonical Wikipedia-derived singles player identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: full_name
+        description: Cleaned player display name (parenthetical disambiguators stripped).
+        data_tests:
+          - not_null
+      - name: lang
+        description: Source Wikipedia language edition ('en' or 'de').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["en", "de"]
+      - name: gender
+        description: Player gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: is_wikilinked
+        description: True when the player_id came from a Wikipedia article link.
+        data_tests:
+          - not_null
+      - name: is_disambiguation_fallback
+        description: True when the wikilink resolved to a disambiguation page and fell back to event-scoped ID.
+        data_tests:
+          - not_null
+      - name: page_count
+        description: Count of distinct Wikipedia result pages where this player_id appeared.
+        data_tests:
+          - not_null

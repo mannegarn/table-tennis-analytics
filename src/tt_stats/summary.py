@@ -38,6 +38,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_russia",
     "ingest_korea",
     "ingest_spain",
+    "ingest_multisport",
     "corrections",
     "staging_corrections",
     "staging_wtt",
@@ -58,6 +59,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "staging_russia",
     "staging_korea",
     "staging_spain",
+    "staging_multisport",
     "intermediate_wtt",
     "intermediate_ttbl",
     "intermediate_ttbl_damen",
@@ -75,6 +77,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "intermediate_russia",
     "intermediate_korea",
     "intermediate_spain",
+    "intermediate_multisport",
     "intermediate",
     "marts_wtt",
     "marts_ittf",
@@ -94,6 +97,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "marts_russia",
     "marts_korea",
     "marts_spain",
+    "marts_multisport",
     "marts",
     "analytics",
     "seeds",
@@ -1561,6 +1565,65 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    multisport_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (
+                SELECT COUNT(DISTINCT event_key)
+                FROM ingest_multisport.event_targets
+                WHERE is_active AND superseded_by IS NULL
+            ) AS events_active,
+            (
+                SELECT COUNT(*)
+                FROM ingest_multisport.event_targets
+                WHERE is_active AND superseded_by IS NULL
+            ) AS pages_active,
+            (
+                SELECT COUNT(*)
+                FROM ingest_multisport.event_targets
+                WHERE is_active AND superseded_by IS NULL AND lang = 'en'
+            ) AS pages_en,
+            (
+                SELECT COUNT(*)
+                FROM ingest_multisport.event_targets
+                WHERE is_active AND superseded_by IS NULL AND lang = 'de'
+            ) AS pages_de,
+            (
+                SELECT MIN(event_start_date)
+                FROM ingest_multisport.event_targets
+                WHERE is_active AND superseded_by IS NULL
+            ) AS min_start_date,
+            (
+                SELECT MAX(event_end_date)
+                FROM ingest_multisport.event_targets
+                WHERE is_active AND superseded_by IS NULL
+            ) AS max_end_date,
+            (SELECT COUNT(*) FROM ingest_multisport.pages_raw) AS pages_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_multisport.pages_raw
+            ) AS raw_match_records,
+            (SELECT COUNT(*) FROM ingest_multisport.pages_pending) AS pages_pending
+        ;
+        """,
+    )
+
+    multisport_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_multisport.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
     marts_summary: dict[str, Any] = {}
     if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
         marts_summary = _fetch_one(
@@ -1657,6 +1720,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'spain'
                 ) AS spain_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'multisport'
+                ) AS multisport_singles_matches,
                 (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
                     AS senior_singles_games
             ;
@@ -2764,6 +2832,43 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    ms_min_date = multisport_stats.get("min_start_date")
+    ms_max_date = multisport_stats.get("max_end_date")
+    ms_date_span = (
+        f"{ms_min_date} to {ms_max_date}"
+        if ms_min_date is not None and ms_max_date is not None
+        else "-"
+    )
+    multisport_rows: list[list[str]] = [
+        [
+            "Active target pages (`ingest_multisport.event_targets`)",
+            _fmt_int(multisport_stats.get("pages_active")),
+            f"{_fmt_int(multisport_stats.get('events_active'))} events "
+            f"({ms_date_span}), "
+            f"{_fmt_int(multisport_stats.get('pages_en'))} en / "
+            f"{_fmt_int(multisport_stats.get('pages_de'))} de",
+        ],
+        [
+            "Wikipedia pages fetched (`ingest_multisport.pages_raw`)",
+            _fmt_int(multisport_stats.get("pages_fetched")),
+            f"{_fmt_int(multisport_stats.get('raw_match_records'))} "
+            f"raw match rows, "
+            f"{_fmt_int(multisport_stats.get('pages_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## Multi-Sport & Euro Majors Ingestion Coverage (`ingest_multisport`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    multisport_rows,
+                ),
+            ]
+        )
+    )
+
     # Ingestion runs
     if ingest_runs:
         sections.append(
@@ -3016,6 +3121,21 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if multisport_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## Multi-Sport & Euro Majors Ingestion Run History "
+                    "(`ingest_multisport.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(multisport_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if marts_summary or glicko_meta:
         analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
         if marts_summary:
@@ -3060,7 +3180,9 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"Korea: "
                     f"{_fmt_int(marts_summary.get('korea_singles_matches'))}, "
                     f"Spain: "
-                    f"{_fmt_int(marts_summary.get('spain_singles_matches'))})",
+                    f"{_fmt_int(marts_summary.get('spain_singles_matches'))}, "
+                    f"Multi-Sport: "
+                    f"{_fmt_int(marts_summary.get('multisport_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "
                     f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
                 ]
