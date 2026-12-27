@@ -17,6 +17,9 @@
 --     finals/knockout/T matches anchor to stage end date at 14:00 KST
 --     (05:00 UTC), guaranteeing (start_date_utc AT TIME ZONE 'UTC')::date =
 --     match_date_local AND monotonic prelim -> knockout ordering in glicko2.py.
+--   - No finished match in the future: while an event is still being played, an
+--     estimated date is capped so the match does not start after fetched_at
+--     (never before the event start). See the capped CTE.
 --   - KSOC Nationals 본선 (is_finals_split = true) maps 예선 1..16 to 'R32'
 --     (Top-32 first round, never 'QUAL').
 --   - KTTP game_state = 'Finished' is inferred strictly from scores (>= 3 sets
@@ -325,7 +328,14 @@ ksoc_timed as (
             when k.gubun = 'L' or k.round_code in ('QUAL', 'GROUP')
                 then k.event_start_date
             else k.event_end_date
-        end as match_date_local,
+        end as planned_match_date,
+        -- False only where the CASE above picks the portal's own exact date.
+        (
+            k.has_finals_split
+            or k.match_date_raw is null
+            or k.match_date_raw not between k.event_start_date - interval '1 day'
+            and k.event_end_date + interval '1 day'
+        ) as is_estimated_date,
         case
             when k.has_finals_split and not k.is_finals_split
                 then
@@ -474,12 +484,10 @@ ksoc_branch as (
         case when not k.is_default_upstream then k.raw_results_game_scores end
             as results_game_scores,
         case when k.game_state = 'Finished' then k.winner_side end as winner_side,
-        k.match_date_local,
-        (k.match_date_local::timestamp + k.local_time_offset) as start_date_local,
-        (
-            (k.match_date_local::timestamp + k.local_time_offset)
-            at time zone 'Asia/Seoul'
-        ) as start_date_utc,
+        k.event_start_date,
+        k.planned_match_date,
+        k.is_estimated_date,
+        k.local_time_offset,
         k.fetched_at
     from ksoc_timed as k
 ),
@@ -493,6 +501,7 @@ kttp_event_lookup as (
         competition_family,
         season,
         event_year,
+        start_date as event_start_date,
         prelim_start_date,
         main_start_date,
         main_end_date,
@@ -601,6 +610,7 @@ kttp_cards_unpacked as materialized (
         ev.competition_family,
         ev.season,
         ev.event_year,
+        ev.event_start_date,
         ev.prelim_start_date,
         ev.main_start_date,
         ev.main_end_date,
@@ -914,7 +924,7 @@ kttp_timed as (
             when c.competition_type = 'L' then c.prelim_start_date
             when c.round_code in ('QUAL', 'GROUP') then c.main_start_date
             else c.main_end_date
-        end as match_date_local,
+        end as planned_match_date,
         case
             when c.competition_type = 'L' or c.round_code in ('QUAL', 'GROUP')
                 then interval '10 hours'
@@ -1056,20 +1066,57 @@ kttp_branch as (
         case when not c.is_default_upstream then c.raw_results_game_scores end
             as results_game_scores,
         case when c.game_state = 'Finished' then c.winner_side end as winner_side,
-        c.match_date_local,
-        (c.match_date_local::timestamp + c.local_time_offset) as start_date_local,
-        (
-            (c.match_date_local::timestamp + c.local_time_offset)
-            at time zone 'Asia/Seoul'
-        ) as start_date_utc,
+        c.event_start_date,
+        c.planned_match_date,
+        -- KTTP publishes no match dates, so every date is estimated.
+        true as is_estimated_date,
+        c.local_time_offset,
         c.fetched_at
     from kttp_timed as c
 ),
 
-combined as (
+unioned as (
     select * from ksoc_branch
     union all
     select * from kttp_branch
+),
+
+-- Late rounds are planned on the event's last day. When we collect before that
+-- day, a finished match would get a date in the future. Move it back to the last
+-- day on which its start time is not after fetched_at (Seoul time), but never
+-- before the event start. Collected after the event, the planned date stands.
+-- Exact portal dates are kept: their start time is only our guess.
+capped as (
+    select
+        u.*,
+        case
+            when
+                u.game_state = 'Finished'
+                and u.is_estimated_date
+                and u.planned_match_date::timestamp + u.local_time_offset
+                > u.fetched_at at time zone 'Asia/Seoul'
+                then
+                    greatest(
+                        u.event_start_date,
+                        (
+                            (u.fetched_at at time zone 'Asia/Seoul')
+                            - u.local_time_offset
+                        )::date
+                    )
+            else u.planned_match_date
+        end as match_date_local
+    from unioned as u
+),
+
+combined as (
+    select
+        c.*,
+        (c.match_date_local::timestamp + c.local_time_offset) as start_date_local,
+        (
+            (c.match_date_local::timestamp + c.local_time_offset)
+            at time zone 'Asia/Seoul'
+        ) as start_date_utc
+    from capped as c
 ),
 
 -- Majority-mode best_of per (source_event_id, upstream_source, gender_category,
