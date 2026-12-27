@@ -50,3 +50,6 @@ export type BestData = z.infer<typeof schema.bestSchema>;
 
 export type Final = z.infer<typeof schema.finalSchema>;
 export type FinalsData = z.infer<typeof schema.finalsSchema>;
+
+/** One event with its matches. AboutEvent is one line of the list of all events. */
+export type EventData = z.infer<typeof schema.eventSchema>;

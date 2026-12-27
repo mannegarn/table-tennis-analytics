@@ -41,6 +41,7 @@ test.describe("with many matches on one date", () => {
     opponent_org: "SWE",
     opponent_sk: String(number),
     event,
+    event_sk: "1",
     league: "wtt",
     team: false,
     round: number % 2 ? "R16" : "QF",

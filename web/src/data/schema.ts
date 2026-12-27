@@ -24,6 +24,9 @@ const playerSk = z.string().regex(/^\d+$/);
 /** flagcdn code of a country, e.g. "de" or "gb-eng". */
 const countryCode = z.string().regex(/^[a-z]{2}(-[a-z]+)?$/);
 
+/** Text, as playerSk is. */
+const eventSk = z.string().regex(/^\d+$/);
+
 export const genderSchema = z.enum(["men", "women"]);
 
 // ---------- leaderboard.json ----------
@@ -89,6 +92,8 @@ export const historyPointSchema = z.strictObject({
   opponent_org: z.string().nullable(),
   opponent_sk: playerSk,
   event: z.string(),
+  /** The event has a file and a page of its own (events/<event_sk>.json). */
+  event_sk: eventSk,
   /** Source ID, e.g. "wtt". Names are in src/stats/leagues.ts. */
   league: z.string(),
   /** A singles match inside a team match, e.g. in the Bundesliga. */
@@ -163,6 +168,7 @@ export const surprisesSchema = z.strictObject({
 
 /** One event with senior singles matches. */
 export const aboutEventSchema = z.strictObject({
+  event_sk: eventSk,
   name: z.string(),
   /** Source ID, e.g. "wtt" or "ttbl". Names and flags are in src/stats/leagues.ts. */
   league: z.string(),
@@ -241,6 +247,7 @@ const recentFinalSchema = z.strictObject({
 
 export const recentTitleSchema = z.strictObject({
   event: z.string(),
+  event_sk: eventSk,
   start: isoDate,
   end: isoDate,
   city: z.string().nullable(),
@@ -279,6 +286,7 @@ export const numberOneSchema = z.strictObject({
 export const recordTitleSchema = z.strictObject({
   player: recentPlayerSchema,
   event: z.string(),
+  event_sk: eventSk,
   /** Day of the final. */
   date: isoDate,
   /** The chances of all wins below times each other. */
@@ -292,6 +300,7 @@ export const streakMatchSchema = z.strictObject({
   opponent: playerSchema.pick({ player_sk: true, name: true }),
   date: isoDate,
   event: z.string(),
+  event_sk: eventSk,
   /** This player's sets first, e.g. "3-1". */
   score: z.string().nullable(),
   /** This player's chance before the match. */
@@ -427,4 +436,59 @@ export const finalsSchema = z.strictObject({
   players: z.record(playerSk, recentPlayerSchema),
   /** Newest first. */
   finals: z.array(finalSchema),
+});
+
+// ---------- events/<event_sk>.json ----------
+
+/** 1 for yes, 0 for no. Short, as a league season has thousands of them. */
+const yesOrNo = z.literal([0, 1]);
+/** The place of a player in the player list of the same file. The first one is 0. */
+const playerPlace = count;
+
+/**
+ * One rated match as a short list, because a league season has over 2,000 of them.
+ * pages/event/event-matches.ts gives each part its name.
+ */
+export const eventMatchSchema = z.tuple([
+  /** Date. */
+  isoDate,
+  /** Round, a code as in the histories. */
+  z.string().nullable(),
+  /** 1: a singles match inside a team match. */
+  yesOrNo,
+  /** Winner and loser. After a draw the two in no special order. */
+  playerPlace,
+  playerPlace,
+  /** 1: a draw, so nobody won. */
+  yesOrNo,
+  /** The winner's sets first, e.g. "3-1". */
+  z.string().nullable(),
+  /** The winner's chance before the match. */
+  chance,
+  /** Rating change of the winner, then of the loser. */
+  z.number(),
+  z.number(),
+  /** 1: both ratings had a ± of max_rd or less before the match. */
+  yesOrNo,
+]);
+
+const eventTitleSchema = z.strictObject({
+  winner: playerPlace,
+  loser: playerPlace,
+  /** null if the final was not played or not finished. It is then not in the matches. */
+  score: z.string().nullable(),
+});
+
+export const eventSchema = aboutEventSchema.omit({ men: true, women: true }).extend({
+  /** It ends after the newest match in the data, so more matches can come. */
+  in_progress: z.boolean(),
+  /** Highest ± of a rating that counts as sure. */
+  max_rd: z.number(),
+  /** Everyone in the matches and titles, once. sure: a ± of max_rd or less before their first match here. */
+  players: z.array(recentPlayerSchema.extend({ sure: z.boolean() })),
+  /** Winners of the singles. null without a final, or with more than one: then nobody is the winner. */
+  titles: z.strictObject({ men: eventTitleSchema.nullable(), women: eventTitleSchema.nullable() }),
+  /** Every rated match, the first one first. */
+  men: z.array(eventMatchSchema),
+  women: z.array(eventMatchSchema),
 });

@@ -5,6 +5,7 @@
 import type {
   AboutData,
   BestData,
+  EventData,
   FinalsData,
   GuessData,
   HistoryFile,
@@ -41,12 +42,18 @@ export function setDataVersion(version: string | null): void {
   }
 }
 
-async function fetchJson<T>(url: string, errorMessage: string): Promise<T> {
+/** ifMissing is the answer when the server has no such file. Without it, that is an error too. */
+async function fetchJson<T>(url: string, errorMessage: string, ifMissing?: T): Promise<T> {
   let response: Response;
   try {
     response = await fetch(url);
   } catch {
     throw new Error(errorMessage);
+  }
+  if (ifMissing !== undefined) {
+    // GitHub Pages says 404 for a file it does not have. The servers of Vite send the start page.
+    const isPage = response.headers.get("content-type")?.startsWith("text/html");
+    if (response.status === 404 || isPage) return ifMissing;
   }
   if (!response.ok) {
     throw new Error(errorMessage);
@@ -99,6 +106,16 @@ export function loadBest(): Promise<BestData> {
 /** Every singles final. */
 export function loadFinals(): Promise<FinalsData> {
   return fetchJson<FinalsData>(dataUrl("finals.json"), "Could not load the finals right now. Please try again.");
+}
+
+/** One event with its matches, or null if there is no event with this ID. */
+export async function loadEvent(eventSk: string): Promise<EventData | null> {
+  if (!/^\d+$/.test(eventSk)) return null;
+  return fetchJson<EventData | null>(
+    dataUrl(`events/${eventSk}.json`),
+    "Could not load this event right now. Please try again.",
+    null,
+  );
 }
 
 const historyKey = (playerSk: string, version: string | null): string => `${version ?? ""}:${playerSk}`;

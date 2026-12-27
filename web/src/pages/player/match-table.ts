@@ -2,10 +2,11 @@
 
 import { nameWithFlag } from "@/components/player-ui";
 import { columnHeading, orderButton, scrollBox } from "@/components/scroll-table";
+import { thinLink } from "@/components/thin-link";
 import type { HistoryPoint, PlayerEntry, Players } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDate, formatScore } from "@/lib/format";
-import { playerUrl } from "@/lib/links";
+import { eventUrl, playerUrl } from "@/lib/links";
 import { roundName } from "@/stats/rounds";
 
 function matchRow(players: Players, player: PlayerEntry, point: HistoryPoint): HTMLElement {
@@ -30,7 +31,10 @@ function matchRow(players: Players, player: PlayerEntry, point: HistoryPoint): H
     el("td", { className: "m-loser" }, [loser]),
     // The winner's sets come first. The history has the player's own first.
     el("td", { className: "m-sets num", text: formatScore(point.score, point.result === "L") }),
-    el("td", { className: "m-event" }, [el("span", { text: point.event }), note ? el("small", { text: note }) : null]),
+    el("td", { className: "m-event" }, [
+      thinLink(point.event, eventUrl(point.event_sk)),
+      note ? el("small", { text: note }) : null,
+    ]),
   ]);
 }
 

@@ -2,15 +2,16 @@
 
 import { expect, PAGES, test } from "./site";
 
-for (const { path, nav, heading, data, partOf } of PAGES) {
-  const name = partOf ? heading : nav;
+for (const { path, query = "", label, nav, heading, data, partOf } of PAGES) {
+  const name = label ?? (partOf ? heading : nav);
   for (const theme of ["dark", "light"]) {
     test(`${name} opens in ${theme} mode`, async ({ page }) => {
       await page.addInitScript((saved) => localStorage.setItem("pps-theme", saved), theme);
-      await page.goto(path);
+      await page.goto(path + query);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-      await expect(page).toHaveTitle(/^PingPongStats · /);
+      // A page about one thing has its name in the title.
+      await expect(page).toHaveTitle(query ? `${heading} · PingPongStats` : /^PingPongStats · /);
       await expect(page.getByRole("link", { name: nav, exact: true })).toHaveAttribute(
         "aria-current",
         partOf ? "true" : "page",
@@ -30,7 +31,7 @@ for (const { path, nav, heading, data, partOf } of PAGES) {
 
     test(`${name} says so, and "Try again" works`, async ({ page }) => {
       await page.route(`**/data/${data}`, (route) => route.abort());
-      await page.goto(path);
+      await page.goto(path + query);
       await expect(page.getByRole("alert")).toContainText("Could not load");
       await page.unroute(`**/data/${data}`);
       await page.getByRole("button", { name: "Try again" }).click();

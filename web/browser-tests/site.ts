@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test as base, expect, type Page } from "@playwright/test";
-import type { LeaderboardData, Player } from "@/data/types";
+import type { AboutData, AboutEvent, LeaderboardData, Player } from "@/data/types";
 import { isActive } from "@/stats/players";
 
 export { expect };
@@ -37,11 +37,34 @@ export const test = base.extend<{ allowErrors: boolean }>({
   },
 });
 
+export const readData = <T>(file: string): T =>
+  JSON.parse(readFileSync(resolve(import.meta.dirname, "../public/data", file), "utf8")) as T;
+
+export const events = readData<AboutData>("about.json").events;
+/** The newest finished Grand Smash: singles of men and women, so no test names an event. */
+export const smash = events.find((e) => e.competition === "Grand Smash" && e.men > 100 && e.women > 100) as AboutEvent;
+
+const oneEvent = {
+  query: `?id=${smash.event_sk}`,
+  label: "Event",
+  heading: smash.name,
+  data: `events/${smash.event_sk}.json`,
+};
+
 /**
  * The pages, with the file each one cannot do without. nav is the link in the top bar. A page
- * with partOf has no link of its own there: nav is the page it belongs to.
+ * with partOf has no link of its own there: nav is the page it belongs to. A page that shows
+ * nothing without an ID in the address has it in query, and a name for its tests in label.
  */
-export const PAGES: { path: string; nav: string; heading: string; data: string; partOf?: true }[] = [
+export const PAGES: {
+  path: string;
+  query?: string;
+  label?: string;
+  nav: string;
+  heading: string;
+  data: string;
+  partOf?: true;
+}[] = [
   { path: "", nav: "Ratings", heading: "Table tennis player ratings", data: "leaderboard.json" },
   { path: "h2h", nav: "Head to head", heading: "Head to head", data: "leaderboard.json" },
   { path: "player", nav: "Players", heading: "Players", data: "leaderboard.json" },
@@ -51,11 +74,10 @@ export const PAGES: { path: string; nav: string; heading: string; data: string; 
   { path: "finals", nav: "Records", heading: "Finals", data: "finals.json", partOf: true },
   { path: "guess", nav: "Game", heading: "Guess the winner", data: "guess.json" },
   { path: "about", nav: "About", heading: "About PingPongStats", data: "about.json" },
+  { path: "event", nav: "About", partOf: true, ...oneEvent },
 ];
 
-export const leaderboard = JSON.parse(
-  readFileSync(resolve(import.meta.dirname, "../public/data/leaderboard.json"), "utf8"),
-) as LeaderboardData;
+export const leaderboard = readData<LeaderboardData>("leaderboard.json");
 
 /** The two highest rated active men with many matches, so no test names a player who may drop out. */
 export const [first, second] = leaderboard.men.players.filter(

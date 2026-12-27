@@ -7,7 +7,8 @@ import { keepPlace } from "@/lib/place";
 import { currentTheme, followTheme, onThemeChange, setTheme, type Theme } from "@/lib/theme";
 import { fadeWhileMore } from "./scroll-row";
 
-export type PageId = "ratings" | "h2h" | "players" | "best" | "about" | "recent" | "records" | "guess" | "finals";
+export type PageId =
+  "ratings" | "h2h" | "players" | "best" | "about" | "recent" | "records" | "guess" | "finals" | "event";
 
 interface PageLink {
   id: PageId;
@@ -30,7 +31,7 @@ const PAGES: PageLink[] = [
 const ABOUT: PageLink = { id: "about", label: "About", href: `${import.meta.env.BASE_URL}about` };
 
 /** Pages without a link of their own in the top bar, and the one they belong to. */
-const PART_OF: Partial<Record<PageId, PageId>> = { finals: "records" };
+const PART_OF: Partial<Record<PageId, PageId>> = { finals: "records", event: "about" };
 
 const GITHUB_URL = "https://github.com/mannegarn/table-tennis-analytics";
 const STREAMLIT_URL = "https://pingpongstats.streamlit.app/";

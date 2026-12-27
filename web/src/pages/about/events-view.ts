@@ -94,6 +94,8 @@ export type ListingType = "event" | "season";
 
 /** One line of the list. Men's and women's Bundesliga of one year are one line. */
 export interface Listing {
+  /** The event behind this line, or the men's and the women's one. */
+  events: { event_sk: string; label: string }[];
   type: ListingType;
   name: string;
   league: string;
@@ -148,6 +150,10 @@ export function listEvents(events: readonly AboutEvent[]): Listing[] {
       const words = [name, ...group.map((g) => g.name), e.competition, league.name, about, place];
       return [
         {
+          // Men first, as everywhere.
+          events: [...group]
+            .sort((a, b) => b.men - a.men)
+            .map((g) => ({ event_sk: g.event_sk, label: g.men > 0 ? "Men" : "Women" })),
           type,
           name,
           league: league.name,
