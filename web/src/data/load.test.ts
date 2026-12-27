@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadHistory, loadLeaderboard, loadSurprises, peekHistory, setDataVersion, versionedDataUrl } from "./load";
+import {
+  loadEvent,
+  loadHistory,
+  loadLeaderboard,
+  loadSurprises,
+  peekHistory,
+  setDataVersion,
+  versionedDataUrl,
+} from "./load";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -77,6 +85,24 @@ describe("data loaders and cache-busting", () => {
     await expect(loadHistory("retried")).rejects.toThrow("Could not load the rating history");
     await expect(loadHistory("retried")).resolves.toEqual({ player_sk: "retried", points: [] });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("says there is no such event, and does not call that a failed download", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("Not found", { status: 404 }))
+      .mockResolvedValueOnce(new Response("<!doctype html>", { headers: { "content-type": "text/html" } }))
+      .mockResolvedValueOnce(new Response("Down", { status: 503 }))
+      .mockResolvedValueOnce(jsonResponse({ event_sk: "12" }));
+
+    expect(await loadEvent("")).toBeNull();
+    expect(await loadEvent("../leaderboard")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await loadEvent("12")).toBeNull();
+    expect(await loadEvent("12")).toBeNull();
+    await expect(loadEvent("12")).rejects.toThrow("Could not load this event right now");
+    expect(await loadEvent("12")).toEqual({ event_sk: "12" });
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/data/events/12.json");
   });
 
   it("shows plain visitor-facing errors without developer CLI instructions", async () => {

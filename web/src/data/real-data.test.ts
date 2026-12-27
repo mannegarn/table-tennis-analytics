@@ -9,6 +9,7 @@ import type { z } from "zod";
 import {
   aboutSchema,
   bestSchema,
+  eventSchema,
   finalsSchema,
   guessSchema,
   historySchema,
@@ -129,10 +130,62 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
     }
   });
 
+  it("every event in about.json has a file, and it says the same", () => {
+    const { events, latest_match_date } = read("about.json", aboutSchema);
+    const { finals } = read("finals.json", finalsSchema);
+    const files = readdirSync(resolve(DATA, "events"));
+    expect(files.sort()).toEqual(events.map((e) => `${e.event_sk}.json`).sort());
+    /** The finals of all event files, written as in finals.json. */
+    const found: string[] = [];
+    for (const { men, women, ...facts } of events) {
+      const event = read(`events/${facts.event_sk}.json`, eventSchema);
+      expect(event, facts.name).toMatchObject(facts);
+      expect([event.men.length, event.women.length], facts.name).toEqual([men, women]);
+      expect(event.in_progress, facts.name).toBe(facts.end > (latest_match_date ?? ""));
+      const { players, titles } = event;
+      const used = new Set<number>();
+      for (const gender of ["men", "women"] as const) {
+        for (const [date, round, team, winner, loser, , score] of event[gender]) {
+          used.add(winner).add(loser);
+          if (round !== "F" || team) continue;
+          found.push([facts.event_sk, date, players[winner]?.player_sk, players[loser]?.player_sk, score].join());
+          // One final gives one winner: the same as in the title.
+          if (titles[gender]) expect(titles[gender], facts.name).toMatchObject({ winner, loser });
+        }
+        if (titles[gender]) used.add(titles[gender].winner).add(titles[gender].loser);
+      }
+      // Everyone in the list is in a match or a title, and the other way round.
+      expect(
+        [...used].sort((a, b) => a - b),
+        facts.name,
+      ).toEqual(players.map((_, i) => i));
+    }
+    const names = new Map(events.map((e) => [e.event_sk, e.name]));
+    const withoutEvent = found.map((line) => {
+      const [sk = "", ...rest] = line.split(",");
+      return [names.get(sk), ...rest].join();
+    });
+    expect(withoutEvent.sort()).toEqual(finals.map((f) => [f.event, f.date, f.winner, f.loser, f.score].join()).sort());
+  }, 60_000);
+
+  it("every event that a page links to has a file", () => {
+    const events = new Map(read("about.json", aboutSchema).events.map((e) => [e.event_sk, e.name]));
+    const records = read("records.json", recordsSchema);
+    const linked = [
+      ...read("recent.json", recentSchema).titles,
+      ...[records.men, records.women].flatMap(({ titles, streaks }) => [
+        ...titles,
+        ...streaks.flatMap((s) => s.matches),
+      ]),
+    ];
+    for (const { event, event_sk } of linked) expect(events.get(event_sk), event).toBe(event);
+  });
+
   it("every listed player has a history file with the right shape", () => {
     const data = read("leaderboard.json", leaderboardSchema);
     const files = new Set(readdirSync(resolve(DATA, "history")));
     const allFinals = read("finals.json", finalsSchema).finals;
+    const events = new Map(read("about.json", aboutSchema).events.map((e) => [e.event_sk, e.name]));
     for (const player of [...data.men.players, ...data.women.players]) {
       const file = `${player.player_sk}.json`;
       expect(files.has(file), `history/${file} for ${player.name}`).toBe(true);
@@ -140,6 +193,8 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
       expect(history.player_sk).toBe(player.player_sk);
       // Drawn matches count as played, so this is the same sum as on the page.
       expect(history.points.length).toBe(player.matches);
+      const wrongEvent = history.points.find((p) => events.get(p.event_sk) !== p.event);
+      expect(wrongEvent, `event of a match of ${player.name}`).toBeUndefined();
       // Draws are left out of Win %, here and under "Singles win rate".
       const decided = player.wins + player.losses;
       expect(player.win_pct, `win % of ${player.name}`).toBeCloseTo(decided > 0 ? (100 * player.wins) / decided : 0, 0);

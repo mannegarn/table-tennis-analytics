@@ -24,6 +24,9 @@ web/public/data/:
   Chinese players, and in finals, deciding sets and at deuce
   (app/lib/best_against.py).
 - finals.json: every singles final (app/lib/finals.py).
+- events/<event_sk>.json: one file per event in about.json with its players,
+  singles winners and every rated match (app/lib/events.py). A page downloads a
+  file only when you open that event.
 
 Run it with ``make web-data``.
 """
@@ -41,6 +44,7 @@ from typing import Any, Literal
 import polars as pl
 from lib.best_against import MINIMUMS, TOP_PLAYERS, biggest_gaps, qualified_players
 from lib.clutch import clutch_expected, clutch_records
+from lib.events import all_singles_titles, event_matches, sure_players
 from lib.finals import singles_finals
 from lib.glicko import build_glicko_leaderboard, build_player_rating_history
 from lib.guess import guess_matches
@@ -339,6 +343,7 @@ def build_histories(
             "opponent_org": row["opponent_org"] or None,
             "opponent_sk": str(row["opponent_player_sk"]),
             "event": _event_label(row["event_name"]),
+            "event_sk": str(row["event_sk"]),
             "league": row["source_system"],
             "team": row["is_team_rubber"],
             "round": row["round_code"],
@@ -485,6 +490,27 @@ def build_accuracy(ratings: pl.DataFrame) -> dict[str, Any]:
     }
 
 
+def _event_facts(row: dict[str, Any]) -> dict[str, Any]:
+    """What about.json and the file of an event both say about it, from dim_events."""
+    country = row["country"]
+    iso = HOST_ISO2.get(country) if country else None
+    if country and iso is None:
+        logger.warning("No flag for host country %r: add it to HOST_ISO2", country)
+    return {
+        "event_sk": str(row["event_sk"]),
+        "name": _event_label(row["event_name"]),
+        "league": row["source_system"],
+        "competition": competition_name(
+            row["source_system"], row["event_type"], row["event_tier_name"]
+        ),
+        "start": _iso(row["start_date"]),
+        "end": _iso(row["end_date"]),
+        "city": row["city"],
+        "country": country,
+        "iso": iso,
+    }
+
+
 def build_about(
     matches: pl.DataFrame, events: pl.DataFrame, ratings: pl.DataFrame
 ) -> dict[str, Any]:
@@ -505,28 +531,10 @@ def build_about(
     played = events.join(counts, on="event_sk", how="inner").sort(
         ["start_date", "event_name"], descending=[True, False]
     )
-    rows: list[dict[str, Any]] = []
-    for row in played.iter_rows(named=True):
-        country = row["country"]
-        iso = HOST_ISO2.get(country) if country else None
-        if country and iso is None:
-            logger.warning("No flag for host country %r: add it to HOST_ISO2", country)
-        rows.append(
-            {
-                "name": _event_label(row["event_name"]),
-                "league": row["source_system"],
-                "competition": competition_name(
-                    row["source_system"], row["event_type"], row["event_tier_name"]
-                ),
-                "start": _iso(row["start_date"]),
-                "end": _iso(row["end_date"]),
-                "city": row["city"],
-                "country": country,
-                "iso": iso,
-                "men": row["men"],
-                "women": row["women"],
-            }
-        )
+    rows = [
+        {**_event_facts(row), "men": row["men"], "women": row["women"]}
+        for row in played.iter_rows(named=True)
+    ]
     rated = pl.concat([ratings["p1_player_sk"], ratings["p2_player_sk"]])
     latest = ratings["rating_date"].max()
     return {
@@ -651,6 +659,7 @@ def build_recent(
             row["event_sk"],
             {
                 "event": event_names[row["event_sk"]],
+                "event_sk": str(row["event_sk"]),
                 "start": _iso(row["start_date"]),
                 "end": _iso(row["end_date"]),
                 "city": row["city"],
@@ -687,6 +696,7 @@ def _streak_rows(
             "opponent": {key: opponent[key] for key in ("player_sk", "name")},
             "date": _iso(row["rating_date"]),
             "event": event_names[row["event_sk"]],
+            "event_sk": str(row["event_sk"]),
             "score": None if None in sets else f"{sets[0]}-{sets[1]}",
             # As in the histories, so the page of the player shows the same.
             "chance": _round(row["chance"], 3),
@@ -749,6 +759,7 @@ def build_records(
                 {
                     "player": person(row["winner_player_sk"]),
                     "event": event_names[row["event_sk"]],
+                    "event_sk": str(row["event_sk"]),
                     "date": _iso(row["final_date"]),
                     "chance": _round(row["title_chance"], 5),
                     "wins": [],
@@ -910,6 +921,101 @@ def build_finals(
             for row in found.iter_rows(named=True)
         ],
     }
+
+
+def build_events(
+    ratings: pl.DataFrame,
+    players: pl.DataFrame,
+    events: pl.DataFrame,
+    matches: pl.DataFrame,
+    listed: list[dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Every event with a rated match, keyed by event_sk text.
+
+    ``listed`` are the leaderboard rows. A league season has over 2,000 matches, so
+    each match is a short list (the order is in web/src/data/schema.ts), and it
+    names its two players by their place in the player list of the file.
+    """
+    person = _person_lookup(players, listed)
+    sure = set(sure_players(ratings).iter_rows())
+    payload: dict[int, dict[str, Any]] = {}
+    places: dict[int, dict[int, int]] = {}
+
+    def place(event_sk: int, player_sk: int) -> int:
+        """The place of a player in the list of that event, added if new there."""
+        found = places[event_sk]
+        if player_sk not in found:
+            found[player_sk] = len(found)
+            payload[event_sk]["players"].append(
+                {**person(player_sk), "sure": (event_sk, player_sk) in sure}
+            )
+        return found[player_sk]
+
+    latest = ratings["rating_date"].max()
+    rated = events.join(ratings.select("event_sk").unique(), on="event_sk", how="semi")
+    for row in rated.iter_rows(named=True):
+        places[row["event_sk"]] = {}
+        payload[row["event_sk"]] = {
+            **_event_facts(row),
+            # As in the list of events: it ends after the newest match we have.
+            "in_progress": row["end_date"] is not None and row["end_date"] > latest,
+            "max_rd": MAX_RD,
+            "players": [],
+            "titles": dict.fromkeys(GENDERS),
+            **{gender: [] for gender in GENDERS},
+        }
+    for row in event_matches(matches, ratings).iter_rows(named=True):
+        event_sk = row["event_sk"]
+        payload[event_sk][row["gender_category"]].append(
+            [
+                _iso(row["rating_date"]),
+                row["round_code"],
+                int(row["is_team_rubber"]),
+                place(event_sk, row["first_sk"]),
+                place(event_sk, row["second_sk"]),
+                int(row["is_draw"]),
+                _sets(row),
+                _round(row["chance"], 4),
+                _round(row["first_change"]),
+                _round(row["second_change"]),
+                int(row["is_sure"]),
+            ]
+        )
+    for row in all_singles_titles(matches, events).iter_rows(named=True):
+        event_sk = row["event_sk"]
+        if event_sk in payload:
+            payload[event_sk]["titles"][row["gender_category"]] = {
+                "winner": place(event_sk, row["winner_sk"]),
+                "loser": place(event_sk, row["loser_sk"]),
+                "score": _sets(row),
+            }
+    return {str(event_sk): event for event_sk, event in payload.items()}
+
+
+def write_events(
+    events: dict[str, dict[str, Any]], *, output_dir: Path | None = None
+) -> None:
+    """Write one events/<event_sk>.json file per event and prune stale files."""
+    event_dir = (output_dir or OUTPUT_DIR) / "events"
+    event_dir.mkdir(parents=True, exist_ok=True)
+    stale = [path for path in event_dir.glob("*.json") if path.stem not in events]
+    for path in stale:
+        path.unlink()
+    sizes: list[int] = []
+    for event_sk, event in events.items():
+        text = json.dumps(event, ensure_ascii=False, separators=(",", ":"))
+        path = event_dir / f"{event_sk}.json"
+        path.write_text(text, encoding="utf-8")
+        sizes.append(path.stat().st_size)
+    logger.info(
+        "Wrote %d event files to %s (%.1f MB in total, largest %.0f KB, "
+        "removed %d stale)",
+        len(events),
+        event_dir,
+        sum(sizes) / 1024 / 1024,
+        max(sizes, default=0) / 1024,
+        len(stale),
+    )
 
 
 def write_histories(
@@ -1084,6 +1190,8 @@ def main() -> None:
         len(finals["finals"]),
         finals_path.stat().st_size / 1024,
     )
+
+    write_events(build_events(ratings, players, events, matches, listed))
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ const point = (changes: Partial<HistoryPoint>): HistoryPoint => ({
   opponent_org: null,
   opponent_sk: "x",
   event: "Event",
+  event_sk: "1",
   league: "wtt",
   team: false,
   round: "R32",

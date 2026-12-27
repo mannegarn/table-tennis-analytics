@@ -20,6 +20,16 @@ export function finalsUrl(playerSk?: string): string {
   return `${import.meta.env.BASE_URL}finals${query}`;
 }
 
+/** Link to the page of one event or league season. */
+export function eventUrl(eventSk: string): string {
+  return `${import.meta.env.BASE_URL}event?${new URLSearchParams({ id: eventSk }).toString()}`;
+}
+
+/** Link to the list of all events and league seasons, on the About page. */
+export function eventsUrl(): string {
+  return `${import.meta.env.BASE_URL}about#events`;
+}
+
 interface CountryList {
   /** With room for one list, start with the women. */
   womenFirst: boolean;

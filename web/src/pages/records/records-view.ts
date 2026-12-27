@@ -3,10 +3,11 @@
 
 import { genderLists, upsetRow } from "@/components/fact-rows";
 import { heroTile, infoHint, infoPanel } from "@/components/info-panel";
+import { thinLink } from "@/components/thin-link";
 import type { Gender, RecordsData, RecordTitle } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatDate, formatDates, formatDecimal, formatWhole } from "@/lib/format";
-import { finalsUrl } from "@/lib/links";
+import { eventUrl, finalsUrl } from "@/lib/links";
 import { GENDER_OWN, GENDERS } from "@/stats/players";
 import { roundName } from "@/stats/rounds";
 import { numberOnes } from "./number-one";
@@ -36,7 +37,7 @@ function hero(data: RecordsData): HTMLElement {
 }
 
 /** One title: a line that opens to show every win on the way. */
-function titleRow({ player, event, date, chance, wins }: RecordTitle, gender: Gender): HTMLElement {
+function titleRow({ player, event, event_sk, date, chance, wins }: RecordTitle, gender: Gender): HTMLElement {
   return openLine(
     {
       player,
@@ -56,6 +57,8 @@ function titleRow({ player, event, date, chance, wins }: RecordTitle, gender: Ge
           chance: win.chance,
         })),
       ),
+      // Not in the line itself: a tap there opens and closes it.
+      el("p", { className: "title-link" }, [thinLink(`All matches of ${event}`, eventUrl(event_sk))]),
     ],
   );
 }

@@ -13,6 +13,7 @@ import {
 
 function event(over: Partial<AboutEvent>): AboutEvent {
   return {
+    event_sk: "1",
     name: "Event",
     league: "wtt",
     competition: "Feeder",
@@ -664,6 +665,19 @@ describe("the list", () => {
       ["Bundesliga 2022/23", "season", 502, 452],
       ["German Cup 2021/22", "event", 0, 41],
       ["Bundesliga 2021/22", "season", 0, 431],
+    ]);
+  });
+
+  it("knows the event behind a line, and both where men and women share one", () => {
+    const women = event({ event_sk: "8", league: "ttbl_damen", competition: "Bundesliga", men: 0, women: 9 });
+    const men = event({ event_sk: "9", league: "ttbl", competition: "Bundesliga", men: 7, women: 0 });
+    const events = listEvents([women, men, event({ event_sk: "5", start: "2020-01-01" })]).map((l) => l.events);
+    expect(events).toEqual([
+      [
+        { event_sk: "9", label: "Men" },
+        { event_sk: "8", label: "Women" },
+      ],
+      [{ event_sk: "5", label: "Men" }],
     ]);
   });
 

@@ -5,10 +5,11 @@ import { choiceGroup } from "@/components/choice-group";
 import { nameWithFlag } from "@/components/player-ui";
 import { fadeWhileMore } from "@/components/scroll-row";
 import { columnHeading, orderButton, scrollBox } from "@/components/scroll-table";
+import { thinLink } from "@/components/thin-link";
 import type { HistoryPoint, PlayerEntry, Players } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatChance, formatDate, formatPercent, formatScore, formatSigned, formatWhole } from "@/lib/format";
-import { h2hUrl, playerUrl } from "@/lib/links";
+import { eventUrl, h2hUrl, playerUrl } from "@/lib/links";
 import { lessMotion } from "@/lib/motion";
 import { roundName } from "@/stats/rounds";
 import {
@@ -44,7 +45,10 @@ function matchRow(players: Players, player: PlayerEntry, point: HistoryPoint): H
     el("td", { className: "m-loser" }, [loser]),
     // The winner's sets come first. The history has the player's own first.
     el("td", { className: "m-sets num", text: formatScore(point.score, point.result === "L") }),
-    el("td", { className: "m-event" }, [el("span", { text: point.event }), note ? el("small", { text: note }) : null]),
+    el("td", { className: "m-event" }, [
+      thinLink(point.event, eventUrl(point.event_sk)),
+      note ? el("small", { text: note }) : null,
+    ]),
   ]);
 }
 
