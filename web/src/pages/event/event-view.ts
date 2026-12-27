@@ -15,6 +15,7 @@ import {
   formatDate,
   formatDates,
   formatPercent,
+  formatPlace,
   formatScore,
   formatWhole,
 } from "@/lib/format";
@@ -52,8 +53,8 @@ function hero(event: EventData, sides: Side[]): HTMLElement {
   const league = leagueOf(event.league);
   // Most names already say the competition, such as "WTT Feeder Gdansk 2026".
   const competition = event.name.includes(event.competition) ? null : event.competition;
-  // Not "Singapore, Singapore". Some league seasons have no place at all.
-  const place = [...new Set([event.city, event.country])].filter(Boolean).join(", ") || league.name;
+  // Some league seasons have no place at all.
+  const place = formatPlace(event.city, event.country) || league.name;
   const flag = event.iso ?? league.flag;
   return el("section", { className: "table-hero" }, [
     el("h1", { text: event.name }),

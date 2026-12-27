@@ -9,6 +9,7 @@ import {
   formatDecimal,
   formatExpected,
   formatPercent,
+  formatPlace,
   formatScore,
   formatSigned,
   formatWhole,
@@ -86,6 +87,19 @@ describe("words", () => {
     expect(titleCase("KOREA DPR")).toBe("Korea DPR");
     expect(titleCase("COTE D'IVOIRE")).toBe("Cote d'Ivoire");
     expect(titleCase("TRINIDAD AND TOBAGO")).toBe("Trinidad and Tobago");
+  });
+
+  it("says a place once", () => {
+    expect(formatPlace("Beijing", "China")).toBe("Beijing, China");
+    expect(formatPlace("Singapore", "Singapore")).toBe("Singapore");
+    expect(formatPlace("Macao", "Macao, China")).toBe("Macao, China");
+    // Another name for a part of it is not the same place.
+    expect(formatPlace("Tunis", "Tunisia")).toBe("Tunis, Tunisia");
+    expect([formatPlace(null, "Germany"), formatPlace("Lima", null), formatPlace(null, null)]).toEqual([
+      "Germany",
+      "Lima",
+      "",
+    ]);
   });
 
   it("drops accents for searching", () => {

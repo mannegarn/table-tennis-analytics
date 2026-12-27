@@ -134,6 +134,12 @@ export function titleCase(name: string): string {
     .replace(/[^\s\-(/),]+/g, (word) => COUNTRY_WORDS[word] ?? word);
 }
 
+/** "Beijing, China". The city is left out if the country says it too: "Singapore", "Macao, China". */
+export function formatPlace(city: string | null, country: string | null): string {
+  const saysBoth = city !== null && country !== null && `${country},`.startsWith(`${city},`);
+  return [saysBoth ? null : city, country].filter(Boolean).join(", ");
+}
+
 /** Letters that are not a plain letter with an accent, so normalize() leaves them as they are. */
 const PLAIN_LETTERS: Record<string, string> = { ł: "l", ø: "o", đ: "d", ı: "i", æ: "ae", œ: "oe", ß: "ss" };
 

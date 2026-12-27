@@ -2,7 +2,7 @@
 // Pure functions with no page code, so they can be tested (events-view.test.ts).
 
 import type { AboutEvent } from "@/data/types";
-import { countOf, plainText } from "@/lib/format";
+import { countOf, formatPlace, plainText } from "@/lib/format";
 import { type League, leagueOf } from "@/stats/leagues";
 
 /** One line of the table: a league, or one competition inside it. */
@@ -143,7 +143,7 @@ export function listEvents(events: readonly AboutEvent[]): Listing[] {
           .map((g) => g.end)
           .sort()
           .at(-1) ?? e.end;
-      const place = [e.city, e.country].filter(Boolean).join(", ");
+      const place = formatPlace(e.city, e.country);
       // A text that names several competitions would make a search for one find them all.
       const multiComp = (competitionsByLeague.get(league.name)?.size ?? 0) > 1 || league.seasons.length > 1;
       const about = multiComp ? "" : league.about;
