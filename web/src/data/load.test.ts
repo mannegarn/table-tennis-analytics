@@ -3,6 +3,7 @@ import {
   loadEvent,
   loadHistory,
   loadLeaderboard,
+  loadMonth,
   loadSurprises,
   peekHistory,
   setDataVersion,
@@ -38,6 +39,7 @@ describe("data loaders and cache-busting", () => {
             snapshot: { exported_at_utc: "2026-12-07 19:00 UTC" },
             min_matches: 5,
             trend_days: 90,
+            months: [],
             men: { latest_match_date: null, players: [] },
             women: { latest_match_date: null, players: [] },
           }),
@@ -103,6 +105,23 @@ describe("data loaders and cache-busting", () => {
     await expect(loadEvent("12")).rejects.toThrow("Could not load this event right now");
     expect(await loadEvent("12")).toEqual({ event_sk: "12" });
     expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/data/events/12.json");
+  });
+
+  it("downloads a past month once, and again after a failed try or a new snapshot", async () => {
+    const may = { month: "2024-05" };
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("Down", { status: 503 }))
+      .mockImplementation(() => Promise.resolve(jsonResponse(may)));
+
+    await expect(loadMonth("2024-05")).rejects.toThrow("Could not load the ratings of May 2024 right now.");
+    await expect(loadMonth("2024-05")).resolves.toEqual(may);
+    await loadMonth("2024-05");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    setDataVersion("2026-12-08 08:00 UTC");
+    await loadMonth("2024-05");
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toBe("/data/months/2024-05.json?v=2026-12-08%2008%3A00%20UTC");
   });
 
   it("shows plain visitor-facing errors without developer CLI instructions", async () => {

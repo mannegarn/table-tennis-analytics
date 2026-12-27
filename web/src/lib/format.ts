@@ -98,9 +98,23 @@ export function formatLongDates(start: string, end: string): string {
 
 const monthFormat = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
 
-/** "2022-10-31" -> "Oct 2022". */
+/** "2022-10-31" or "2022-10" -> "Oct 2022". */
 export function formatMonth(iso: string): string {
   return monthFormat.format(new Date(iso));
+}
+
+const monthNameFormat = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" });
+
+/** "2022-10" -> "Oct". Only where the year stands above it. */
+export function formatMonthName(iso: string): string {
+  return monthNameFormat.format(new Date(iso));
+}
+
+const longMonthFormat = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** "2022-10" or "2022-10-31" -> "October 2022". */
+export function formatLongMonth(iso: string): string {
+  return longMonthFormat.format(new Date(iso));
 }
 
 /** "Oct 2022 – Apr 2023", or "Oct 2022" for one month. */

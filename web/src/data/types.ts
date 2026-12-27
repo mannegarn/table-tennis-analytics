@@ -9,6 +9,9 @@ export type Player = z.infer<typeof schema.playerSchema>;
 export type GenderBoard = z.infer<typeof schema.genderBoardSchema>;
 export type LeaderboardData = z.infer<typeof schema.leaderboardSchema>;
 
+export type MonthBoard = z.infer<typeof schema.monthBoardSchema>;
+export type MonthData = z.infer<typeof schema.monthSchema>;
+
 /** A listed player plus which list they are on. Made in the browser (stats/players.ts), not in the JSON. */
 export interface PlayerEntry extends Player {
   gender: Gender;

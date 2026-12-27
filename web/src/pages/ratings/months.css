@@ -1,0 +1,434 @@
+/* The ratings of a past month (month-bar.ts, month-panel.ts). <html> has the class "is-past"
+   then, and the purple table turns into an old green one. */
+
+/* ---------- The green table ---------- */
+
+.is-past {
+  --table-top: var(--table-past);
+  --glow-1: var(--glow-past);
+  --glow-3: var(--glow-past);
+}
+
+.table-hero,
+.table-hero .controls {
+  transition: background-color 0.35s var(--ease-out);
+}
+
+.is-past .table-hero .controls {
+  background-color: var(--scoreboard-past);
+}
+
+/* ---------- Title and text: the room of the longest month ---------- */
+
+/* heading.ts puts the longest texts in data-room. They lie unseen under the real one, so
+   the lists do not move when "May 2023" becomes "September 2023". */
+.table-hero :is(h1, .lead) {
+  display: grid;
+}
+
+.country-summary .info-hint {
+  display: grid;
+}
+
+.country-summary .info-hint::before,
+.table-hero :is(h1, .lead)::before,
+.table-hero .lead::after {
+  content: attr(data-room);
+  visibility: hidden;
+}
+
+.table-hero .lead::after {
+  content: attr(data-room-past);
+}
+
+.country-summary .info-hint::before,
+.country-summary .info-hint > span,
+.table-hero :is(h1, .lead)::before,
+.table-hero .lead::after,
+.table-hero :is(h1, .lead) > span {
+  grid-area: 1 / 1;
+}
+
+/* Spare room is above the title and below the text, so the two stay together. */
+.table-hero h1 > span {
+  align-self: end;
+  text-wrap: balance; /* "Players from China / in May 2023", with no year on its own. */
+}
+
+/* The smallest phones: "5,648 W / 2,451 L" takes two lines there, "929 W / 421 L" one. */
+@media (width < 350px) {
+  .country-table tbody tr:nth-child(2) small {
+    min-height: 2lh;
+  }
+}
+
+/* Not offered in a past month, but it keeps its room: "Age" in the row of sort buttons
+   (moved to the end, where the gap does not show) and in the numbers of a country. */
+.is-off {
+  visibility: hidden;
+}
+
+.seg .is-off {
+  order: 1;
+}
+
+/* ---------- The calendar button on the scoreboard ---------- */
+
+/* Always as wide as "Sept 2023", so nothing beside it moves. */
+.month-text {
+  min-width: 4.9em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* ---------- The month in a heading: of a list and of the numbers of a country ---------- */
+
+/* On a narrow phone the tag goes under a long name. */
+.country-summary h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+}
+
+/* The country keeps the room of the tag today, so its name wraps the same in both. */
+.country-summary h2:not(:has(.month-tag))::after {
+  content: "Sept 2022";
+  visibility: hidden;
+}
+
+.month-tag,
+.country-summary h2::after {
+  display: inline-block;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--past);
+  color: #fff;
+  font-size: 13px;
+  line-height: 22px;
+  letter-spacing: var(--track);
+  white-space: nowrap;
+  vertical-align: 3px;
+}
+
+.month-tag:empty {
+  display: none;
+}
+
+.board-head .month-tag {
+  margin-left: 10px;
+}
+
+/* The narrowest phones: beside "Women" and the button to the other list. */
+@media (width < 390px) {
+  .board-head .month-tag {
+    margin-left: 6px;
+    padding: 0 7px;
+  }
+}
+
+/* Two lists on a small laptop: beside the month, "100 of 991 active players, highest win %
+   first" takes two lines. Close together, so the heading is as high as with one. */
+@media (1020px <= width < 1280px) {
+  .is-past .deck:not(.is-deck) .board-head {
+    align-items: center;
+  }
+
+  .is-past .deck:not(.is-deck) .board-head h2 {
+    flex: none;
+  }
+
+  .is-past .deck:not(.is-deck) .count {
+    margin-block: -4px;
+    line-height: 17px;
+    text-align: right;
+  }
+}
+
+/* ---------- While a month is on its way ---------- */
+
+/* Only when it takes a moment: a month that is already here comes without a blink. */
+.deck {
+  transition: opacity 0.2s;
+}
+
+.deck.is-waiting {
+  opacity: 0.55;
+  transition-delay: 0.12s;
+}
+
+/* From month to month the rows slide to their new place (row-motion.ts), without the ripple. */
+.is-stepping .row {
+  animation: none;
+}
+
+/* ---------- The bar at the bottom of the screen ---------- */
+
+.month-dock {
+  position: fixed;
+  right: 0;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 0;
+  z-index: 4; /* Over the headings of the lists, under the filter panel. */
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding-inline: 8px;
+  pointer-events: none; /* Beside the bar the page takes the clicks. */
+}
+
+.month-dock > * {
+  pointer-events: auto;
+}
+
+.month-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: var(--table-past);
+  color: #fff;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+  animation: rise-in 0.25s var(--ease-out);
+}
+
+.month-bar button {
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font-size: 15px;
+  font-weight: var(--strong);
+  white-space: nowrap;
+}
+
+.month-bar button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.month-bar .month-step {
+  width: 40px;
+  padding: 0 0 3px;
+  font-size: 26px;
+  line-height: 1;
+}
+
+.month-bar .month-step[aria-disabled="true"] {
+  background: none;
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* The arrows stay under the finger, whatever the month is called. */
+.month-bar .month-now {
+  width: 96px;
+  padding: 0;
+}
+
+.month-bar .month-back {
+  margin-left: 4px;
+  padding: 0 16px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #0a3626;
+}
+
+.month-bar .month-back:hover {
+  background: #fff;
+}
+
+/* The smallest phones. */
+@media (width < 350px) {
+  .month-bar button {
+    font-size: 14px;
+  }
+
+  .month-bar .month-step {
+    width: 34px;
+  }
+
+  .month-bar .month-now {
+    width: 78px;
+  }
+
+  .month-bar .month-back {
+    padding-inline: 11px;
+  }
+}
+
+.month-bar :focus-visible,
+.month-btn:focus-visible {
+  outline-color: #fff;
+}
+
+.month-error .note {
+  display: flex;
+  max-width: 560px;
+  box-shadow: var(--shadow);
+}
+
+.month-error p {
+  flex: 1 1 200px;
+}
+
+.month-dismiss {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.month-dismiss:hover {
+  background: color-mix(in srgb, var(--warn-ink) 14%, transparent);
+}
+
+/* The last row and the footer can be scrolled clear of the bar. */
+.is-past .site-footer {
+  padding-bottom: 72px;
+}
+
+/* ---------- The panel ---------- */
+
+.month-sheet {
+  /* Next to the button that opened it: month-panel.ts sets the place. */
+  --width: 324px;
+  position: fixed;
+  inset: var(--top, auto) auto var(--bottom, auto)
+    clamp(16px, calc(var(--middle, 50vw) - var(--width) / 2), calc(100vw - var(--width) - 32px));
+  z-index: 6; /* Over the filter panel. */
+  width: var(--width);
+  max-height: calc(100dvh - 32px);
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  overflow: auto;
+  color: var(--ink);
+  background: linear-gradient(var(--head-glass), var(--head-glass)), var(--bg);
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    0 18px 50px rgba(0, 0, 0, 0.4);
+}
+
+.month-sheet::backdrop {
+  background: rgba(8, 6, 12, 0.45);
+}
+
+html:has(.month-sheet:modal) {
+  overflow: hidden;
+}
+
+.month-inner {
+  --pad: 16px;
+}
+
+.month-sheet .sheet-head {
+  padding-bottom: 2px;
+}
+
+.month-sheet .sheet-head h2 {
+  font-size: 20px;
+  font-weight: var(--strong);
+}
+
+.month-body {
+  display: grid;
+  gap: 12px;
+  padding: 0 var(--pad) var(--pad);
+}
+
+.month-help {
+  margin: 0;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.month-body .seg {
+  display: flex;
+}
+
+.month-body .seg button {
+  flex: 1;
+  padding-inline: 4px;
+}
+
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.month-choice,
+.month-today {
+  height: 40px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-m);
+  background: none;
+  font-size: 15px;
+}
+
+:is(.month-choice, .month-today):not(:disabled):hover {
+  border-color: var(--past);
+  background: color-mix(in srgb, var(--past) 14%, transparent);
+}
+
+.month-choice:disabled {
+  border-color: var(--row-line);
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
+}
+
+.month-choice[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--past);
+  color: #fff;
+  font-weight: var(--strong);
+}
+
+.month-today[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  font-weight: var(--strong);
+}
+
+/* ---------- The player window ---------- */
+
+.pop-past {
+  margin: 16px 0 0;
+  padding: 8px 14px;
+  border-radius: var(--radius-m);
+  background: var(--table-past);
+  color: #fff;
+  font-size: 14px;
+}
+
+.pop-past + div > .pop-stats {
+  margin-top: 12px;
+}
+
+/* ---------- Phones: the panel is a sheet at the bottom ---------- */
+
+@media (max-width: 600px) {
+  .month-sheet {
+    inset: auto 0 0 0;
+    width: 100vw;
+    max-width: none;
+    max-height: 88dvh;
+    border-width: 1px 0 0;
+    border-radius: var(--radius-l) var(--radius-l) 0 0;
+  }
+
+  .month-body {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+
+  .month-choice,
+  .month-today {
+    height: 46px;
+  }
+}

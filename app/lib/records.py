@@ -70,7 +70,7 @@ def _sides(ratings: pl.DataFrame) -> pl.DataFrame:
     ).sort("rating_seq")
 
 
-def _month_ends(start: date, latest: date) -> Iterator[date]:
+def month_ends(start: date, latest: date) -> Iterator[date]:
     """Every month end from ``start``, and ``latest`` for the month that is not over."""
     year, month = start.year, start.month
     while (year, month) <= (latest.year, latest.month):
@@ -91,7 +91,7 @@ def number_ones(
     if not isinstance(latest, date):
         raise ValueError("ratings has no dated matches")
     months = []
-    for end in _month_ends(since, latest):
+    for end in month_ends(since, latest):
         months.append(
             sides.filter(pl.col("rating_date") <= end)
             .group_by("gender_category", "player_sk", maintain_order=True)

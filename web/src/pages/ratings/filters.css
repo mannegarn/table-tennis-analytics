@@ -11,6 +11,7 @@
 }
 
 .filter-btn {
+  position: relative; /* For the badge. */
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -44,10 +45,32 @@
   min-width: 0;
 }
 
-/* The smallest phones: under the Filters button, where its name fits. */
-@media (width < 350px) {
+/* Beside the two switches, in one line. */
+@media (width >= 900px) {
+  .filter-btn {
+    gap: 6px;
+    padding: 7px 13px 7px 10px;
+    font-size: 13px;
+  }
+}
+
+/* Phones: the country goes under the two buttons, where its name fits. */
+@media (max-width: 600px) {
   .filter-tools {
     flex-wrap: wrap;
+  }
+}
+
+/* The smallest phones: the two buttons stay beside each other. */
+@media (width < 350px) {
+  .filter-tools {
+    gap: 6px;
+  }
+
+  .filter-tools > .filter-btn {
+    gap: 5px;
+    padding-inline: 9px 11px;
+    font-size: 13px;
   }
 }
 
@@ -78,7 +101,11 @@
   stroke-linecap: round;
 }
 
+/* On the corner, so the button is not wider with it and nothing beside it moves. */
 .filter-badge {
+  position: absolute;
+  top: -8px;
+  right: -4px;
   display: inline-grid;
   place-items: center;
   min-width: 20px;
@@ -196,6 +223,13 @@ html:has(.filter-sheet:modal) {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--soft); /* Not muted: the page shows through the panel. */
+}
+
+/* What a slider means, under it. */
+.f-help {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--soft);
 }
 
 /* Current value next to the group title, e.g. "18 to 25 years". */

@@ -11,7 +11,8 @@ import { loadHistory } from "@/data/load";
 // Sweeping the mouse down the list crosses many rows. Only a short rest counts.
 const REST_MS = 70;
 
-function savingData(): boolean {
+/** The browser asks for fewer downloads, as on a small data plan. */
+export function savingData(): boolean {
   return (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
 }
 

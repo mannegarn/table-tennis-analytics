@@ -17,16 +17,18 @@ export function preloadChart(): void {
 export interface LazyChart {
   /** Load the chart code. Wait for it before show(). */
   load: () => Promise<void>;
-  show: (lines: ChartLine[]) => void;
+  /** until: the last day of a chart that stops in the past, e.g. "2023-05-31". */
+  show: (lines: ChartLine[], until?: string) => void;
   /** Empty the chart, so an old one never stays behind a loading or error message. */
   clear: () => void;
 }
 
 /** For screen readers: a chart is a picture without words. */
-function chartLabel(lines: ChartLine[]): string {
+function chartLabel(lines: ChartLine[], until?: string): string {
+  const when = until ? `on ${formatDate(until)}` : "now";
   const parts = lines.map(({ player }) => {
     const peak = player.peak_date ? ` on ${formatDate(player.peak_date)}` : "";
-    return `${player.name} now ${formatDecimal(player.rating)}, highest ${formatDecimal(player.peak_rating)}${peak}`;
+    return `${player.name} ${when} ${formatDecimal(player.rating)}, highest ${formatDecimal(player.peak_rating)}${peak}`;
   });
   return `Chart of the rating over time: ${parts.join("; ")}.`;
 }
@@ -39,7 +41,7 @@ export function lazyChart(container: HTMLElement): LazyChart {
     async load() {
       code = await import("./chart");
     },
-    show(lines) {
+    show(lines, until) {
       if (!code) throw new Error("Wait for load() before show().");
       if (!chart) {
         chart = new code.RatingChart(container);
@@ -47,7 +49,7 @@ export function lazyChart(container: HTMLElement): LazyChart {
       }
       chart.show(lines);
       container.setAttribute("role", "img");
-      container.setAttribute("aria-label", chartLabel(lines));
+      container.setAttribute("aria-label", chartLabel(lines, until));
     },
     clear() {
       container.removeAttribute("role");

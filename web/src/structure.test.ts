@@ -61,6 +61,7 @@ describe("values written in two places", () => {
   it.each([
     ["pages/ratings/list-toggle.ts", "(min-width: 1020px)", "pages/ratings/ratings.css", "@media (width >= 1020px)"],
     ["pages/ratings/filter-sheet.ts", "(max-width: 600px)", "pages/ratings/filters.css", "@media (max-width: 600px)"],
+    ["pages/ratings/month-panel.ts", "(max-width: 600px)", "pages/ratings/months.css", "@media (max-width: 600px)"],
   ])("%s and its CSS change the layout at the same width", (script, inScript, css, inCss) => {
     expect(read(script)).toContain(`"${inScript}"`);
     expect(read(css)).toContain(inCss);

@@ -73,6 +73,7 @@
   --glow-1: rgba(124, 58, 237, 0.2);
   --glow-2: rgba(214, 40, 57, 0.1);
   --glow-3: rgba(109, 40, 217, 0.14);
+  --glow-past: rgba(16, 122, 84, 0.24);
   /* Chart line colours: player 1, player 2. */
   --series-1: #6d28d9;
   --series-2: #d62839;
@@ -116,6 +117,7 @@
   --glow-1: rgba(124, 58, 237, 0.3);
   --glow-2: rgba(214, 40, 57, 0.16);
   --glow-3: rgba(109, 40, 217, 0.2);
+  --glow-past: rgba(20, 140, 96, 0.26);
   --series-1: #a78bfa;
   --series-2: #f0444f;
 }
@@ -124,6 +126,10 @@
 :root {
   --table-top: #2e1760;
   --table-line: rgba(255, 255, 255, 0.92);
+  /* A past month: old tables were green (pages/ratings/months.css). White text on all three. */
+  --table-past: #0c4a35;
+  --scoreboard-past: #06231a;
+  --past: #146a4b;
   --rubber-red: #c8102e;
   --rubber-black: #141016;
   --wood: #c99a62;

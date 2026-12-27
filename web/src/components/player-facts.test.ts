@@ -3,7 +3,7 @@ import type { LeaderboardData, PlayerEntry } from "@/data/types";
 import { playerStats } from "./player-facts";
 
 const board = { latest_match_date: "2026-12-20", players: [] };
-const data: LeaderboardData = { snapshot: {}, min_matches: 1, trend_days: 90, men: board, women: board };
+const data: LeaderboardData = { snapshot: {}, min_matches: 1, trend_days: 90, months: [], men: board, women: board };
 
 function form(last_match_date: string, trend: number): (string | undefined)[] {
   const player = {
