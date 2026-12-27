@@ -1,0 +1,103 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type { HistoryFile } from "@/data/types";
+import { formatPercent } from "@/lib/format";
+import { leagueOf } from "@/stats/leagues";
+import { expect, leaderboard, test } from "./site";
+
+const historyOf = (sk: string): HistoryFile =>
+  JSON.parse(readFileSync(resolve(import.meta.dirname, `../public/data/history/${sk}.json`), "utf8")) as HistoryFile;
+
+/** The best player with matches in three or more competitions, and a semi-final. */
+const { player, points } = (() => {
+  for (const candidate of leaderboard.men.players) {
+    const { points } = historyOf(candidate.player_sk);
+    const leagues = new Set(points.map((p) => leagueOf(p.league).name));
+    if (leagues.size >= 3 && points.some((p) => !p.team && p.round === "SF")) return { player: candidate, points };
+  }
+  throw new Error("Nobody played in three competitions.");
+})();
+const leagueNames = points.map((p) => leagueOf(p.league).name);
+/** Not the first line, so a test cannot pass by accident. */
+const league = [...new Set(leagueNames)].find((name) => name !== leagueNames[0]) as string;
+const inLeague = points.filter((p) => leagueOf(p.league).name === league);
+
+const rows = ".pl-matches tbody tr";
+const address = `player?player=${player.player_sk}`;
+
+test("a competition opens its matches, and Back returns to the same spot", async ({ page }) => {
+  await page.goto(address);
+  await expect(page.locator(rows)).toHaveCount(points.length);
+  const line = page.locator(".rate-list li").filter({ hasText: league }).first();
+  await line.scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => window.scrollY);
+  // On the name, not on the underlined record: the whole line can be tapped.
+  await line.locator(".rate-label").click({ force: true });
+
+  await expect(page.locator(rows)).toHaveCount(inLeague.length);
+  const heading = page.getByRole("heading", { name: `${inLeague.length} of ${points.length} rated matches` });
+  await expect(heading).toBeInViewport();
+  const wins = inLeague.filter((p) => p.result === "W").length;
+  const losses = inLeague.filter((p) => p.result === "L").length;
+  const facts = page.locator(".m-facts");
+  await expect(facts).toContainText(`Won${formatPercent((100 * wins) / (wins + losses))}${wins} W / ${losses} L`);
+  await expect(facts).toContainText("Rating change");
+  await expect(page).toHaveURL(/league=/);
+
+  await page.goBack();
+  await expect(page.locator(rows)).toHaveCount(points.length);
+  await expect(facts).toBeEmpty();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(before, -1);
+  await page.goForward();
+  await expect(page.locator(rows)).toHaveCount(inLeague.length);
+});
+
+test("a year narrows the list, a reload keeps it, and × shows everything again", async ({ page }) => {
+  await page.goto(`${address}&league=${encodeURIComponent(league)}`);
+  await expect(page.locator(rows)).toHaveCount(inLeague.length);
+  await page.getByRole("button", { name: `Remove ${league}` }).click();
+  await expect(page.locator(rows)).toHaveCount(points.length);
+
+  const year = points.at(-1)?.date?.slice(0, 4) as string;
+  const inYear = points.filter((p) => p.date?.startsWith(year));
+  await page.getByRole("group", { name: "Year" }).getByRole("button", { name: year }).click();
+  await expect(page.locator(rows)).toHaveCount(inYear.length);
+  await page.reload();
+  await expect(page.locator(rows)).toHaveCount(inYear.length);
+  await page.getByRole("button", { name: "All years" }).click();
+  await expect(page.locator(rows)).toHaveCount(points.length);
+  await expect(page).toHaveURL(new RegExp(`player=${player.player_sk}$`));
+});
+
+test("a round opens its matches, and finals open their own page", async ({ page }) => {
+  await page.goto(address);
+  const semis = points.filter((p) => !p.team && p.round === "SF");
+  await page.getByRole("button", { name: /^Semi-finals: / }).click();
+  await expect(page.locator(rows)).toHaveCount(semis.length);
+  // First to last works on what is shown.
+  await page.getByRole("button", { name: "First to last" }).click();
+  await expect(page.locator(rows)).toHaveCount(semis.length);
+  await expect(page.locator(rows).first()).toContainText(semis[0]?.event ?? "no event");
+});
+
+test("a competition the player never played in shows every match", async ({ page }) => {
+  await page.goto(`${address}&league=Nowhere`);
+  await expect(page.getByRole("heading", { name: `All ${points.length} rated matches` })).toBeVisible();
+});
+
+test("nothing is cut or too wide, from the smallest phone to a computer", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Sets its own widths.");
+  await page.goto(`${address}&league=${encodeURIComponent(league)}`);
+  for (const width of [320, 360, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(page.locator(".m-facts")).toBeVisible();
+    const wrong = await page.evaluate(() => {
+      const cut = [...document.querySelectorAll(".m-fact, .m-chips .order-btn, .rate-list li")]
+        .filter((part) => part.scrollWidth > part.clientWidth + 9) // A line's touch area is 8px wider.
+        .map((part) => part.textContent);
+      const wide = document.documentElement.scrollWidth > document.documentElement.clientWidth;
+      return { cut, wide };
+    });
+    expect(wrong, `at ${width}px`).toEqual({ cut: [], wide: false });
+  }
+});

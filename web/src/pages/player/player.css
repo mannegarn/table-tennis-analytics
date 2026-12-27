@@ -144,6 +144,46 @@
   white-space: nowrap;
 }
 
+/* A line that opens its matches. The link is the record, but the whole line can be tapped. */
+.rate-list li {
+  position: relative;
+}
+
+.rate-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+/* The whole line is for the finger, so the link needs no space of its own. */
+.rate-list .finals-link {
+  margin: 0;
+  padding: 0;
+}
+
+/* Other buttons shrink while pressed. That would shrink the tap area to the record too, and
+   a tap beside the record would miss. */
+.rate-list .rate-link:active {
+  transform: none;
+}
+
+.rate-list :is(.rate-link, .finals-link)::after {
+  position: absolute;
+  inset: 0 -8px;
+  border-radius: var(--radius-s);
+  content: "";
+}
+
+.rate-list :is(.rate-link, .finals-link):hover::after {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
 /* Room for "120 W / 12 D / 40 L". */
 .team-rates {
   --rate-note: 122px;
@@ -399,6 +439,116 @@
 
 .pl-matches-head h2 {
   margin: 0;
+}
+
+/* Opened from a win rate: the heading goes under the top bar, not behind it. */
+.pl-matches {
+  scroll-margin-top: calc(var(--bar-h, 0px) + 12px);
+}
+
+/* The focus comes here after a tap, only to say what the list shows now. */
+.pl-matches-head h2:focus {
+  outline: none;
+}
+
+/* The chosen competition or round: beside the heading, and on a phone beside the order button. */
+.m-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.m-chips:empty {
+  display: none;
+}
+
+.pl-matches-head > .order-btn {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .pl-matches-head {
+    justify-content: start;
+    gap: 8px;
+  }
+
+  .pl-matches-head h2 {
+    flex-basis: 100%;
+  }
+
+  .pl-matches-head > .order-btn {
+    margin-left: 0;
+  }
+}
+
+.m-years {
+  margin-bottom: 10px;
+}
+
+.m-years:empty {
+  display: none;
+}
+
+.m-years .seg {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.m-years .seg button {
+  flex: none;
+  min-height: 32px;
+}
+
+.m-chip-x {
+  font-size: 18px;
+  line-height: 1;
+}
+
+/* The sums of the chosen matches. */
+.m-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 40px;
+  margin: 4px 0 14px;
+}
+
+.m-facts:empty {
+  display: none;
+}
+
+.m-fact {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.m-fact-label,
+.m-fact small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.m-fact strong {
+  font-size: 20px;
+  font-weight: var(--strong);
+  overflow-wrap: anywhere;
+}
+
+.m-fact strong.up {
+  color: var(--good);
+}
+
+.m-fact strong.down {
+  color: var(--red-ink);
+}
+
+.m-fact a {
+  color: inherit;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 
 /* Out to the panel's edges, so the scroll bar sits at the side. */

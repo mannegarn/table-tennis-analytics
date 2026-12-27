@@ -27,13 +27,14 @@ const playerInAddress = (): string | null => new URLSearchParams(location.search
 /** Everything under the chart. */
 function details(players: Players, player: PlayerEntry, { points, clutch }: HistoryFile): HTMLElement[] {
   const list = opponents(points);
+  const matches = allMatches(players, player, points);
   return [
-    singlesRates(player.player_sk, points),
+    singlesRates(player.player_sk, points, matches.open),
     clutchPanel(player.player_sk, clutch),
     teamRates(points),
     matchups(players, player, points, list),
     opponentLists(players, player, list),
-    allMatches(players, player, points),
+    matches.element,
   ].filter((part) => part !== null);
 }
 
