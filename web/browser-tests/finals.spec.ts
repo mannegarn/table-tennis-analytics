@@ -57,7 +57,11 @@ test("Show more adds finals, until all are there", async ({ page }) => {
   await expect(rows).toHaveCount(20);
   await more.click();
   await expect(rows).toHaveCount(60);
-  while (await more.isVisible()) await more.click();
+  // The other taps in one go: one by one, each with a snapshot for the trace, a busy computer needs 30 seconds.
+  await more.evaluate((button: HTMLButtonElement) => {
+    for (let taps = 0; !button.hidden && taps < 500; taps++) button.click();
+  });
+  await expect(more).toBeHidden();
   await expect(rows).toHaveCount(data.finals.length);
 });
 
