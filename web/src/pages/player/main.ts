@@ -71,13 +71,13 @@ startPage({
     if (playerInAddress()) preloadChart();
     return loadLeaderboard();
   },
-  show: (app, data) => {
+  show: (app, data, bar) => {
     const entries = allPlayers(data);
     const players: Players = new Map(entries.map((p) => [p.player_sk, p]));
     const sk = playerInAddress();
     const player = sk ? players.get(sk) : undefined;
     app.classList.toggle("player-page", player !== undefined);
     if (player) showPlayer(app, data, players, player);
-    else app.replaceChildren(...searchPage(entries, sk !== null));
+    else app.replaceChildren(...searchPage(entries, sk !== null, bar));
   },
 });

@@ -11,6 +11,7 @@ import type {
   GuessData,
   HistoryFile,
   LeaderboardData,
+  LeaguesData,
   MonthData,
   RecentData,
   RecordsData,
@@ -100,6 +101,11 @@ export function loadSurprises(version: string | null = dataVersion): Promise<Sur
 /** Match counts per event (About page). */
 export function loadAbout(): Promise<AboutData> {
   return fetchJson<AboutData>(dataUrl("about.json"), "Could not load the league list right now. Please try again.");
+}
+
+/** How strong each competition is (Leagues page). */
+export function loadLeagues(): Promise<LeaguesData> {
+  return fetchJson<LeaguesData>(dataUrl("leagues.json"), "Could not load the leagues right now. Please try again.");
 }
 
 /** Titles, rises and upsets of the last 30 days. */

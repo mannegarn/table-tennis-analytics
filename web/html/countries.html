@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <!-- shared head -->
+    <title>PingPongStats · Countries</title>
+    <meta name="description" content="Table tennis countries by the ratings of their best five men and women." />
+    <!-- Open the connection to the flag server early, while the page loads. -->
+    <link rel="preconnect" href="https://flagcdn.com" crossorigin />
+    <!-- Fetch the data at the same time as the code, not after it. -->
+    <link rel="preload" href="/data/leaderboard.json" as="fetch" crossorigin />
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/pages/countries/main.ts"></script>
+  </body>
+</html>

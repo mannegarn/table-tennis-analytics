@@ -68,6 +68,8 @@ export const PAGES: {
   { path: "", nav: "Ratings", heading: "Table tennis player ratings", data: "leaderboard.json" },
   { path: "h2h", nav: "Head to head", heading: "Head to head", data: "leaderboard.json" },
   { path: "player", nav: "Players", heading: "Players", data: "leaderboard.json" },
+  { path: "countries", nav: "Countries", heading: "Countries by strength", data: "leaderboard.json" },
+  { path: "leagues", nav: "Leagues", heading: "Leagues by strength", data: "leagues.json" },
   { path: "best", nav: "Best against", heading: "Best against left-handers", data: "best.json" },
   { path: "recent", nav: "Last 30 days", heading: "Last 30 days", data: "recent.json" },
   { path: "records", nav: "Records", heading: "Records", data: "records.json" },

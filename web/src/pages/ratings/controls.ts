@@ -2,22 +2,13 @@
 // Each one changes the view it is given and then calls onChange().
 
 import { choiceGroup } from "@/components/choice-group";
+import { controlRow } from "@/components/control-row";
 import { flag } from "@/components/player-ui";
-import { fadeWhileMore } from "@/components/scroll-row";
 import { slidingPill } from "@/components/sliding-pill";
 import { el, svgIcon } from "@/lib/dom";
 import { capitalise } from "@/lib/format";
 import type { OrgChoice } from "./filter-sheet";
 import { activeFilterCount, LIMITS, SORT_KEYS, SORTS, shownView, type ViewState } from "./view/board-view";
-
-/** A small label in front of a control group, e.g. "Sort". */
-function labelled(text: string, control: HTMLElement): HTMLElement {
-  fadeWhileMore(control);
-  return el("div", { className: "control-row" }, [
-    el("span", { className: "control-label", text, attrs: { "aria-hidden": "true" } }),
-    control,
-  ]);
-}
 
 export function limitControl(view: ViewState, onChange: () => void): HTMLElement {
   const choices = LIMITS.map((value) => ({ value, label: value === "all" ? "All" : String(value) }));
@@ -25,7 +16,7 @@ export function limitControl(view: ViewState, onChange: () => void): HTMLElement
     view.limit = limit;
     onChange();
   });
-  return labelled("Top", group.element);
+  return controlRow("Top", group.element);
 }
 
 /**
@@ -78,7 +69,7 @@ export function sortControl(view: ViewState, onChange: () => void): { element: H
     entries.map((e) => e.button),
   );
   slidingPill(group);
-  return { element: labelled("Sort", group), update };
+  return { element: controlRow("Sort", group), update };
 }
 
 // ---------- Filters ----------

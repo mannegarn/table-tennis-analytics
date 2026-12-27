@@ -121,16 +121,12 @@
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
 }
 
-.nav-short {
-  display: none;
-}
-
 .topnav a {
   position: relative;
   flex: none;
   color: var(--on-bar-soft);
   text-decoration: none;
-  padding: 5px 12px;
+  padding: 5px 10px;
   border-radius: 999px;
   font-size: 15px;
   white-space: nowrap;
@@ -285,15 +281,15 @@
 /* ---------- Smaller screens ---------- */
 
 /* All links in view on a 1280px laptop, also beside the men and women switch. */
-@media (640px < width < 1400px) {
+@media (860px <= width < 1400px) {
   .topnav a {
-    padding-inline: 7px;
+    padding-inline: 6px;
   }
 }
 
 /* Room for the links: the name goes, the orange ball stays. The footer has the
    GitHub link too. */
-@media (640px < width < 1020px) {
+@media (860px <= width < 1020px) {
   .brand span,
   .brand-link {
     display: none;
@@ -306,9 +302,9 @@
   }
 }
 
-/* Phones: the name and the light switch on one row, the links on the next.
+/* Phones and upright tablets: the name and the light switch on one row, the links on the next.
    The first row scrolls away, so the bar takes no more room than before. */
-@media (max-width: 640px) {
+@media (width < 860px) {
   .topbar {
     --name-row: 48px;
     top: calc(-1 * var(--name-row));
@@ -357,13 +353,10 @@
   }
 }
 
-@media (width < 860px) {
-  .nav-long {
-    display: none;
-  }
-
-  .nav-short {
-    display: inline;
+/* Upright tablets have room for every link, but not much more. */
+@media (640px < width < 860px) {
+  .topnav a {
+    padding-inline: 7px;
   }
 }
 

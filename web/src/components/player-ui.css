@@ -140,3 +140,20 @@ a.country-link > span {
 a.country-link:hover > span {
   text-decoration-color: currentColor;
 }
+
+/* A league of no one country has a globe where others have a flag. */
+.flag-globe {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+}
+
+.flag-globe svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}

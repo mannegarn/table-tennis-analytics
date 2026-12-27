@@ -4,8 +4,11 @@
 import type { Gender, GenderBoard, LeaderboardData, Player, PlayerEntry } from "@/data/types";
 import { countOf } from "@/lib/format";
 
-export const GENDERS: readonly Gender[] = ["men", "women"];
+export const GENDERS = ["men", "women"] as const satisfies readonly Gender[];
 export const GENDER_LABEL: Record<Gender, string> = { men: "Men", women: "Women" };
+/** Which lists are on screen: both side by side, or just one. */
+export const SHOWS = ["both", ...GENDERS] as const;
+export type Show = (typeof SHOWS)[number];
 /** As in "the men's list". */
 export const GENDER_OWN: Record<Gender, string> = { men: "men's", women: "women's" };
 

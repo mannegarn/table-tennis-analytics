@@ -80,8 +80,11 @@ export function eventListSection(data: AboutData, rows: LeagueCoverage[], list: 
       ]);
     }),
   ]);
-  const picked = choices.findIndex((c) => c.league === view.league && c.competition === view.competition);
-  menu.value = String(Math.max(picked, 0));
+  // A league with one competition has one line in the menu, for both.
+  const inLeague = (competition: string | null): number =>
+    choices.findIndex((c) => c.league === view.league && c.competition === competition);
+  const picked = inLeague(view.competition);
+  menu.value = String(Math.max(picked >= 0 ? picked : inLeague(null), 0));
 
   const summary = el("p", { className: "fine event-summary", attrs: { "aria-live": "polite" } });
   const body = el("tbody");

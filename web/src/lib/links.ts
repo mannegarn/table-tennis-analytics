@@ -25,9 +25,13 @@ export function eventUrl(eventSk: string): string {
   return `${import.meta.env.BASE_URL}event?${new URLSearchParams({ id: eventSk }).toString()}`;
 }
 
-/** Link to the list of all events and league seasons, on the About page. */
-export function eventsUrl(): string {
-  return `${import.meta.env.BASE_URL}about#events`;
+/** Link to the list of all events and league seasons on the About page, or to those of one competition. */
+export function eventsUrl(league?: string, competition?: string): string {
+  const params = new URLSearchParams();
+  if (league) params.set("league", league);
+  if (league && competition) params.set("in", competition);
+  const query = params.toString();
+  return `${import.meta.env.BASE_URL}about${query ? `?${query}` : ""}#events`;
 }
 
 interface CountryList {

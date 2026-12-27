@@ -6,17 +6,13 @@
 // sort, then cut to Top N.
 
 import type { GenderBoard, Player } from "@/data/types";
-import { DEFAULT_MIN_MATCHES, isActive } from "@/stats/players";
+import { DEFAULT_MIN_MATCHES, isActive, type Show } from "@/stats/players";
 
 // The choices on the page. The buttons and the address bar both read these lists,
 // so a new choice is added here and nowhere else.
 
 export const LIMITS = [10, 20, 50, 100, "all"] as const;
 export type Limit = (typeof LIMITS)[number];
-
-/** Which boards are on screen: both side by side, or just one. */
-export const SHOWS = ["both", "men", "women"] as const;
-export type BoardShow = (typeof SHOWS)[number];
 
 export type SortDir = "asc" | "desc";
 
@@ -61,7 +57,7 @@ export interface Filters {
 }
 
 export interface ViewState {
-  show: BoardShow;
+  show: Show;
   limit: Limit;
   hideInactive: boolean;
   sort: SortKey;

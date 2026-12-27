@@ -1,10 +1,10 @@
 // One list, men or women: its title, the line that counts it, and its rows.
 
+import { genderPanel } from "@/components/gender-columns";
 import type { Gender, GenderBoard, Player } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatMonth, formatWhole } from "@/lib/format";
 import { forgetImagesIn, renderInChunks } from "@/lib/lazy";
-import { GENDER_LABEL } from "@/stats/players";
 import { CHUNK_SIZE, playerRow, type RowContext } from "./player-row";
 import { activeFilterCount, boardView, isRatingOrder, SORTS, type ViewState } from "./view/board-view";
 
@@ -25,18 +25,9 @@ export interface Board {
 
 export function createBoard(gender: Gender, data: GenderBoard): Board {
   const list = el("ol", { className: "rows" });
-  const count = el("span", { className: "count", attrs: { "aria-live": "polite" } });
-  const title = GENDER_LABEL[gender];
+  const { section, heading, count, swap } = genderPanel(gender, list);
   const month = el("span", { className: "month-tag" });
-  const swap = el("button", {
-    className: "board-swap",
-    text: gender === "men" ? "Women ›" : "‹ Men",
-    attrs: { type: "button", "aria-label": gender === "men" ? "Show women" : "Show men" },
-  });
-  const section = el("section", { className: `board panel board-${gender}`, attrs: { "aria-label": title } }, [
-    el("header", { className: "board-head" }, [el("h2", {}, [el("span", { text: title }), month]), count, swap]),
-    list,
-  ]);
+  heading.append(month);
   return { section, gender, data, list, month, count, swap, stopScrolling: () => {} };
 }
 
@@ -67,7 +58,7 @@ export function drawBoard(board: Board, view: ViewState, context: RowContext, fi
   else if (isRatingOrder(view)) text = `Top ${shown.length} of ${pool} ${label}`;
   else text = `${shown.length} of ${pool} ${label}`;
   // The order is its own piece: with one list at a time it is always the second line
-  // (ratings.css). The usual order is only said there, so the heading keeps its height.
+  // (gender-columns.css). The usual order is only said there, so the heading keeps its height.
   const usual = isRatingOrder(view) ? " is-usual" : "";
   board.count.replaceChildren(
     el("span", { text }),

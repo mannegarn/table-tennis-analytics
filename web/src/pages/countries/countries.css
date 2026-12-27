@@ -1,0 +1,9 @@
+/* Countries page (main.ts). The lists are in components/ranked-lists.css. */
+
+/* All three sort buttons fit on a small phone. */
+@media (max-width: 400px) {
+  .countries-page .control-row .seg button {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+}

@@ -130,6 +130,16 @@ export function countryFlag(code: string, width: number): HTMLImageElement {
   });
 }
 
+const GLOBE_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/>' +
+  '<path d="M3 12h18M12 3c3 2.6 4.2 5.6 4.2 9s-1.2 6.4-4.2 9c-3-2.6-4.2-5.6-4.2-9s1.2-6.4 4.2-9z"/></svg>';
+
+/** Flag of a league: a flagcdn code, null for a globe (no one country), "" for nothing. */
+export function leagueFlag(code: string | null, width: number): HTMLElement | null {
+  if (code === null) return svgIcon("flag-globe", GLOBE_SVG);
+  return code === "" ? null : countryFlag(code, width);
+}
+
 const SWORD_SVG =
   '<svg viewBox="0 0 24 24" aria-hidden="true">' +
   '<path d="M20 4v3L9.6 17.4l-3-3L17 4z"/>' + // Blade.

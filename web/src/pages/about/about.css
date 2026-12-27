@@ -458,14 +458,6 @@
   object-fit: cover;
 }
 
-.flag-globe {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-}
-
-.flag-globe svg,
 .arrow svg {
   display: block;
   width: 26px;

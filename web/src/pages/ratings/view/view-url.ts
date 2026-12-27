@@ -4,8 +4,8 @@
 //
 // Example: ?show=women&top=10&sort=age&hand=Left&org=JPN,CHN&age=18-25&min=20&rd=80&month=2024-05
 
-import { DEFAULT_MIN_MATCHES } from "@/stats/players";
-import { LIMITS, noFilters, SHOWS, SORT_KEYS, SORTS, type ViewState } from "./board-view";
+import { DEFAULT_MIN_MATCHES, SHOWS } from "@/stats/players";
+import { LIMITS, noFilters, SORT_KEYS, SORTS, type ViewState } from "./board-view";
 
 export const DEFAULT_VIEW: ViewState = {
   show: "both",

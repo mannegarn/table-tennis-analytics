@@ -1,15 +1,11 @@
 // Small parts used in more than one section of the About page.
 
-import { countryFlag } from "@/components/player-ui";
+import { leagueFlag } from "@/components/player-ui";
 import { thinLink } from "@/components/thin-link";
-import { el, svgIcon } from "@/lib/dom";
+import { el } from "@/lib/dom";
 import { formatWhole } from "@/lib/format";
 import { eventUrl } from "@/lib/links";
 import type { Listing } from "./events-view";
-
-const GLOBE_SVG =
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/>' +
-  '<path d="M3 12h18M12 3c3 2.6 4.2 5.6 4.2 9s-1.2 6.4-4.2 9c-3-2.6-4.2-5.6-4.2-9s1.2-6.4 4.2-9z"/></svg>';
 
 /** A section with a title. A link can jump to it (#id). */
 export function section(id: string, title: string, children: (Node | null)[]): HTMLElement {
@@ -26,7 +22,7 @@ export function point(title: string, text: string): HTMLElement {
  * "" for nothing. name and about can be links.
  */
 export function nameCell(flag: string | null, name: string | Node, about: string | Node): HTMLElement {
-  const picture = flag === null ? svgIcon("flag-globe", GLOBE_SVG) : flag === "" ? el("span") : countryFlag(flag, 32);
+  const picture = leagueFlag(flag, 32) ?? el("span");
   const [title, small] = [el("b"), el("small")];
   title.append(name);
   small.append(about);

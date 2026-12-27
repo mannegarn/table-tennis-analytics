@@ -8,12 +8,23 @@ import { currentTheme, followTheme, onThemeChange, setTheme, type Theme } from "
 import { fadeWhileMore } from "./scroll-row";
 
 export type PageId =
-  "ratings" | "h2h" | "players" | "best" | "about" | "recent" | "records" | "guess" | "finals" | "event";
+  | "ratings"
+  | "h2h"
+  | "players"
+  | "countries"
+  | "leagues"
+  | "best"
+  | "about"
+  | "recent"
+  | "records"
+  | "guess"
+  | "finals"
+  | "event";
 
 interface PageLink {
   id: PageId;
   label: string;
-  /** Used on phones, where the full label does not fit. */
+  /** Shown in the bar, where nine full names do not fit. The full one is for screen readers and on hover. */
   short?: string;
   href: string;
 }
@@ -23,6 +34,8 @@ const PAGES: PageLink[] = [
   { id: "ratings", label: "Ratings", href: `${import.meta.env.BASE_URL}` },
   { id: "h2h", label: "Head to head", short: "H2H", href: `${import.meta.env.BASE_URL}h2h` },
   { id: "players", label: "Players", href: `${import.meta.env.BASE_URL}player` },
+  { id: "countries", label: "Countries", href: `${import.meta.env.BASE_URL}countries` },
+  { id: "leagues", label: "Leagues", href: `${import.meta.env.BASE_URL}leagues` },
   { id: "best", label: "Best against", short: "Best", href: `${import.meta.env.BASE_URL}best` },
   { id: "recent", label: "Last 30 days", short: "30 days", href: `${import.meta.env.BASE_URL}recent` },
   { id: "records", label: "Records", href: `${import.meta.env.BASE_URL}records` },
@@ -139,10 +152,7 @@ export function mountShell(active: PageId): HTMLElement {
     if (page.id === active) attrs["aria-current"] = "page";
     if (page.id === PART_OF[active]) attrs["aria-current"] = "true";
     if (!page.short) return el("a", { text: page.label, attrs });
-    return el("a", { attrs: { ...attrs, "aria-label": page.label } }, [
-      el("span", { className: "nav-long", text: page.label }),
-      el("span", { className: "nav-short", text: page.short }),
-    ]);
+    return el("a", { text: page.short, attrs: { ...attrs, "aria-label": page.label, title: page.label } });
   };
   const links = el("div", { className: "topnav" }, PAGES.map(link));
   fadeWhileMore(links);

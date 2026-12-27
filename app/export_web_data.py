@@ -28,6 +28,8 @@ web/public/data/:
   Chinese players, and in finals, deciding sets and at deuce
   (app/lib/best_against.py).
 - finals.json: every singles final (app/lib/finals.py).
+- leagues.json: how strong each competition was in the last 365 days
+  (app/lib/strength.py).
 - events/<event_sk>.json: one file per event in about.json with its players,
   singles winners and every rated match (app/lib/events.py). A page downloads a
   file only when you open that event.
@@ -71,6 +73,11 @@ from lib.records import (
     streak_matches,
     unlikely_titles,
     winning_streaks,
+)
+from lib.strength import (
+    MIN_STRENGTH_MATCHES,
+    competition_strength,
+    strength_period,
 )
 from lib.surprises import MIN_MEETINGS, pair_surprises
 
@@ -518,13 +525,17 @@ def build_surprises(ratings: pl.DataFrame, players: pl.DataFrame) -> dict[str, A
     return payload
 
 
+# These count as one league: the same competition can come from two of them.
+WTT_SOURCES = ("wtt", "results_ittf", "multisport")
+
+
 def competition_name(source: str, event_type: str, tier: str | None) -> str:
     """Short name for the kind of event, e.g. "Grand Smash" or "Champions League".
 
     The leagues list men and women as two competitions. They share one name
     here, because the page counts men and women side by side anyway.
     """
-    if source in ("wtt", "results_ittf", "multisport"):
+    if source in WTT_SOURCES:
         return WTT_COMPETITIONS.get(event_type, event_type.removeprefix("WTT "))
     name = (tier or event_type).removeprefix("ETTU ")
     for gender in (
@@ -632,6 +643,52 @@ def build_about(
         "rated_players": rated.n_unique(),
         "accuracy": build_accuracy(ratings),
         "events": rows,
+    }
+
+
+def build_leagues(ratings: pl.DataFrame, events: pl.DataFrame) -> dict[str, Any]:
+    """Build leagues.json: the strength of each competition, strongest first."""
+    competitions = pl.DataFrame(
+        [
+            {
+                "event_sk": row["event_sk"],
+                "league": "wtt"
+                if row["source_system"] in WTT_SOURCES
+                else row["source_system"],
+                "competition": competition_name(
+                    row["source_system"], row["event_type"], row["event_tier_name"]
+                ),
+            }
+            for row in events.iter_rows(named=True)
+        ],
+        schema={"event_sk": pl.Int64, "league": pl.String, "competition": pl.String},
+    )
+    start, end = strength_period(ratings)
+    strength = competition_strength(ratings, competitions)
+    return {
+        "from": _iso(start),
+        "to": _iso(end),
+        "max_rd": MAX_RD,
+        "min_matches": MIN_STRENGTH_MATCHES,
+        **{
+            gender: [
+                {
+                    "league": row["league"],
+                    "competition": row["competition"],
+                    "matches": row["matches"],
+                    "played": row["played"],
+                    "players": row["players"],
+                    "match_average": _round(row["match_average"]),
+                    "average": _round(row["average"]),
+                    "lowest": _round(row["lowest"]),
+                    "highest": _round(row["highest"]),
+                }
+                for row in strength.filter(
+                    pl.col("gender_category") == gender
+                ).iter_rows(named=True)
+            ]
+            for gender in GENDERS
+        },
     }
 
 
@@ -1215,6 +1272,20 @@ def main() -> None:
         about_path.relative_to(APP_DIR.parent),
         len(about["events"]),
         about_path.stat().st_size / 1024,
+    )
+
+    leagues = build_leagues(ratings, events)
+    leagues_path = OUTPUT_DIR / "leagues.json"
+    leagues_path.write_text(
+        json.dumps(leagues, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    logger.info(
+        "Wrote %s (%d men's and %d women's competitions, %.0f KB)",
+        leagues_path.relative_to(APP_DIR.parent),
+        len(leagues["men"]),
+        len(leagues["women"]),
+        leagues_path.stat().st_size / 1024,
     )
 
     listed = [row for gender in GENDERS for row in payload[gender]["players"]]

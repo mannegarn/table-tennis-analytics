@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <!-- shared head -->
+    <title>PingPongStats · Leagues</title>
+    <meta name="description" content="How strong table tennis leagues and events are: average match strength, and the lowest, average and highest rated player." />
+    <!-- Open the connection to the flag server early. No crossorigin: countryFlag() does not use it. -->
+    <link rel="preconnect" href="https://flagcdn.com" />
+    <!-- Fetch the data at the same time as the code, not after it. -->
+    <link rel="preload" href="/data/leagues.json" as="fetch" crossorigin />
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/pages/leagues/main.ts"></script>
+  </body>
+</html>

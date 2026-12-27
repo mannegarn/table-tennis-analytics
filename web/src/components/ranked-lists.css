@@ -1,0 +1,129 @@
+/* Lines of the lists of players, leagues and countries (ranked-lists.ts). The panels, the
+   dividers and the balls of the top 3 are in gender-columns.css. */
+
+.ranked .row {
+  position: relative; /* The link of the name covers the whole line. */
+  grid-template-columns: 2.4rem 44px minmax(0, 1fr) auto;
+}
+
+.ranked-picture {
+  display: grid;
+  place-items: center;
+}
+
+.ranked-picture .avatar {
+  width: 44px;
+  height: 44px;
+}
+
+.ranked-picture .flag {
+  width: 32px;
+  height: 24px;
+  object-fit: cover;
+}
+
+.ranked-who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ranked-name {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: var(--strong);
+  letter-spacing: var(--track-strong);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.ranked-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.ranked .row:hover .ranked-name {
+  color: var(--focus);
+}
+
+.ranked-line,
+.ranked-who small {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.ranked-who small {
+  font-size: 13px;
+}
+
+.ranked-value {
+  font-size: 24px;
+  font-weight: var(--strong);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lowest, a line to the highest with a mark at the average, highest. */
+.rating-range {
+  display: grid;
+  grid-template-columns: 2.8rem minmax(0, 1fr) 2.8rem;
+  align-items: center;
+  gap: 8px;
+  max-width: 340px;
+  margin-top: 4px;
+  color: var(--soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.range-bar {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--sunken);
+}
+
+.range-bar i {
+  position: absolute;
+  inset-block: 0;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.range-bar b {
+  position: absolute;
+  top: -4px;
+  width: 4px;
+  height: 14px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+@media (max-width: 520px) {
+  .ranked .row {
+    grid-template-columns: 30px 40px minmax(0, 1fr) auto;
+  }
+
+  .ranked .row:not(.podium) .rank {
+    font-size: 15px;
+  }
+
+  .ranked-picture .avatar {
+    width: 40px;
+    height: 40px;
+  }
+
+  .ranked-name {
+    font-size: 15px;
+  }
+
+  .ranked-line {
+    font-size: 13px;
+  }
+
+  .ranked-value {
+    font-size: 19px;
+  }
+}

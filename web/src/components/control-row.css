@@ -1,0 +1,56 @@
+/* A button group on the scoreboard with a label in front of it (control-row.ts). */
+
+.control-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.control-label {
+  min-width: 2.6rem;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.table-hero .control-label {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* Phones: the buttons stay on one line that scrolls sideways, like chip rows in
+   phone apps. Everything is close together, so the first players are on the screen. */
+@media (max-width: 520px) {
+  .table-hero .controls {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .control-row {
+    gap: 8px;
+  }
+
+  .control-label {
+    min-width: 2.3rem;
+    font-size: 11px;
+  }
+
+  .control-row .seg {
+    flex: 1;
+    min-width: 0;
+    flex-wrap: nowrap;
+    gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .control-row .seg::-webkit-scrollbar {
+    display: none;
+  }
+
+  .control-row .seg button {
+    flex: 1 0 auto;
+    padding: 6px 10px;
+  }
+}

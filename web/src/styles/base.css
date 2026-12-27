@@ -223,7 +223,7 @@ main:has(> .loading) {
     height 0.24s var(--ease-out);
 }
 
-/* The finger moves it (src/pages/ratings/deck.ts), so it must not lag behind. */
+/* The finger moves it (src/components/deck.ts), so it must not lag behind. */
 .seg.is-dragged::before {
   transition: none;
 }

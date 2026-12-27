@@ -23,7 +23,7 @@ Once per computer, first run `npm install` in `web/`. For the browser tests, als
 | `html/`             | One small file per page. Its name is the page's address               |                                       |
 | `src/pages/<page>/` | Everything only that page needs. `main.ts` starts the page            | All folders below, never another page |
 | `src/components/`   | Page parts that more than one page uses, each with its own CSS        | `stats`, `data`, `lib`                |
-| `src/stats/`        | Table tennis rules and sums: win chance, ranks, rounds, leagues       | `data`, `lib`                         |
+| `src/stats/`        | Table tennis rules and sums: win chance, ranks, countries, leagues    | `data`, `lib`                         |
 | `src/data/`         | Downloads the JSON (`load.ts`) and describes it (`schema.ts`)         | `lib`                                 |
 | `src/lib/`          | Small helpers: building page parts, formats, links, theme             | `lib` only                            |
 | `src/styles/`       | The look of the whole site: colours, base rules, table tennis touches |                                       |
@@ -33,6 +33,8 @@ Once per computer, first run `npm install` in `web/`. For the browser tests, als
 | `design/`           | Source of the link preview picture. Not part of the site              |                                       |
 
 `html/h2h.html` is the address `h2h`, and `html/index.html` is the start page. The other files at the top of `web/` are settings for the tools.
+
+A page with many files can have folders of its own, such as `src/pages/ratings/months/`. The files in there use only each other and the shared folders, never `../`.
 
 Each file says at its top what it does. `@/` means `src/`, so `@/lib/dom` is `src/lib/dom.ts`.
 
@@ -66,6 +68,8 @@ Never copy a style from another page. Move it to a component, or to `src/styles/
 4. Add it to `PAGES` in `browser-tests/site.ts`. It is then tested at computer and phone size, in light and dark. A page that needs an ID in the address, such as `event`, also has a `query` there.
 
 The build finds the HTML file by itself.
+
+A page with a list for the men and one for the women uses `rankedLists()` from `src/components/ranked-lists.ts`. It brings the sliding lists and Both / Men / Women in the top bar. `src/pages/leagues/main.ts` is an example.
 
 ## Add or change data
 

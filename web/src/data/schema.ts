@@ -250,6 +250,40 @@ export const aboutSchema = z.strictObject({
   events: z.array(aboutEventSchema),
 });
 
+// ---------- leagues.json ----------
+
+const rating = z.number().positive();
+
+/** One competition of the last 365 days. Only matches with two sure ratings count. */
+export const leagueStrengthSchema = z.strictObject({
+  /** Source ID, e.g. "wtt" or "ttbl". Names and flags are in src/stats/leagues.ts. */
+  league: z.string(),
+  /** As in about.json. */
+  competition: z.string(),
+  /** Matches that count, out of all rated ones that were played. */
+  matches: count,
+  played: count,
+  players: count,
+  /** Average rating of the two players before a match, over all matches. */
+  match_average: rating,
+  /** Each player once, with their average rating there. */
+  average: rating,
+  lowest: rating,
+  highest: rating,
+});
+
+export const leaguesSchema = z.strictObject({
+  from: isoDate,
+  to: isoDate,
+  /** Highest ± of a rating that counts as sure. */
+  max_rd: z.number(),
+  /** Fewest matches for a place on the list. */
+  min_matches: count,
+  /** Strongest matches first. */
+  men: z.array(leagueStrengthSchema),
+  women: z.array(leagueStrengthSchema),
+});
+
 // ---------- recent.json ----------
 
 /** Just enough of a player for a name, flag and photo. */

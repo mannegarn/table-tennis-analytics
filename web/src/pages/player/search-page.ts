@@ -1,40 +1,35 @@
-// The Players tab with no player chosen: a search box and the top rated players.
+// The Players tab with no player chosen: a search box and the top rated men and women.
 
-import { infoPair, infoPanel } from "@/components/info-panel";
 import { avatar, nameWithFlag } from "@/components/player-ui";
+import { type RankedList, rankedLists } from "@/components/ranked-lists";
 import { createPlayerSearch } from "@/components/search";
 import type { Gender, PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatWhole } from "@/lib/format";
+import { countOf, formatPercent, formatWhole } from "@/lib/format";
 import { playerUrl } from "@/lib/links";
-import { GENDERS } from "@/stats/players";
 
 /** Players per list. */
 const TOP_PLAYERS = 10;
 
-function topPlayers(entries: PlayerEntry[], gender: Gender): HTMLElement {
-  const top = entries.filter((p) => p.gender === gender && p.defaultRank != null).slice(0, TOP_PLAYERS);
-  return el("div", {}, [
-    el("h3", { text: `Top ${gender}` }),
-    el(
-      "ol",
-      { className: "link-list" },
-      top.map((p) =>
-        el("li", {}, [
-          el("a", { className: "top-player", attrs: { href: playerUrl(p.player_sk) } }, [
-            el("span", { className: "num", text: String(p.defaultRank) }),
-            avatar(p, p.gender, 36),
-            nameWithFlag(p.name, p),
-            el("strong", { className: "num", text: formatWhole(p.rating) }),
-          ]),
-        ]),
-      ),
-    ),
-  ]);
+function topPlayers(entries: PlayerEntry[], gender: Gender): RankedList {
+  // entries is in rating order, so these are number 1, 2, 3 and so on.
+  const ranked = entries.filter((p) => p.gender === gender && p.defaultRank != null);
+  const top = ranked.slice(0, TOP_PLAYERS);
+  return {
+    count: `Top ${top.length} of ${formatWhole(ranked.length)} active players`,
+    order: "highest rated first",
+    items: top.map((p) => ({
+      picture: avatar(p, gender, 44),
+      name: nameWithFlag(p.name, p),
+      href: playerUrl(p.player_sk),
+      line: `${formatPercent(p.win_pct)} won, ${countOf(p.matches, "match", "matches")}`,
+      value: formatWhole(p.rating),
+    })),
+  };
 }
 
 /** unknown: the address has a player who is not listed. */
-export function searchPage(entries: PlayerEntry[], unknown: boolean): HTMLElement[] {
+export function searchPage(entries: PlayerEntry[], unknown: boolean, bar: HTMLElement): HTMLElement[] {
   const search = createPlayerSearch(entries, (player) => location.assign(playerUrl(player.player_sk)));
   return [
     el("section", { className: "table-hero" }, [
@@ -47,6 +42,6 @@ export function searchPage(entries: PlayerEntry[], unknown: boolean): HTMLElemen
       }),
       search.element,
     ]),
-    infoPanel("Top rated players", [infoPair(GENDERS.map((gender) => topPlayers(entries, gender)))]),
+    rankedLists(bar, (gender) => topPlayers(entries, gender)).element,
   ];
 }

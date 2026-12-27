@@ -6,6 +6,7 @@
 // the lists come from a snapshot: today, or the end of a past month (stats/snapshot.ts).
 
 import "@/styles/index.css";
+import { addToBar, genderColumns, hasRoomForBoth } from "@/components/gender-columns";
 import { startPage } from "@/components/page";
 import { loadLeaderboard, loadMonth } from "@/data/load";
 import type { LeaderboardData } from "@/data/types";
@@ -18,7 +19,6 @@ import { countryChip, detailsControl, filterButton, inactiveControl, limitContro
 import { createCountrySummary } from "./country-summary";
 import { createFilterSheet, filterOptions, type OrgChoice } from "./filter-sheet";
 import { createHeading } from "./heading";
-import { hasRoomForBoth, listToggle } from "./list-toggle";
 import { createMonthControls } from "./months/month-bar";
 import { monthSwitch } from "./months/month-switch";
 import { createPlayerPopup } from "./player-popup";
@@ -79,8 +79,11 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
   const men = createBoard("men", now.data.men);
   const women = createBoard("women", now.data.women);
   const lists = [men.list, women.list];
-  const boardsBox = el("div", { className: "boards" }, [men.section, women.section]);
-  const deckBox = el("div", { className: "deck" }, [boardsBox]);
+  const { toggle, deckBox, boardsBox } = genderColumns({ men, women }, view.show, (show) => {
+    view.show = show;
+    saveView.afterSlide();
+  });
+  addToBar(bar, toggle);
   const heading = createHeading(today);
   const summary = createCountrySummary();
 
@@ -190,10 +193,6 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
     const { month } = viewFromQuery(location.search);
     if (month !== view.month && month !== missing) saveView.now();
   });
-
-  // Both / Men / Women goes in the top bar, just before the theme switch.
-  const toggle = listToggle(view, { deckBox, boardsBox, men, women }, saveView.afterSlide);
-  bar.insertBefore(toggle, bar.lastElementChild);
 
   app.replaceChildren(
     // The table-hero wrapper draws the header as a table (tt-theme.css part 3).

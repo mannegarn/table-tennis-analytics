@@ -410,22 +410,6 @@
   font-size: 13px;
 }
 
-/* The Players tab with no player chosen: rank, photo, name, rating. */
-.link-list a.top-player {
-  grid-template-columns: 24px 36px minmax(0, 1fr) auto;
-  align-items: center;
-}
-
-.top-player > .num:first-child {
-  color: var(--muted);
-  text-align: right;
-}
-
-.top-player .avatar {
-  width: 36px;
-  height: 36px;
-}
-
 /* ---------- All matches ---------- */
 
 .pl-matches-head {

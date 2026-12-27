@@ -1,0 +1,9 @@
+/* Leagues page (main.ts). The lists are in components/ranked-lists.css. */
+
+/* The sort buttons have long names: on a small phone they are closer together. */
+@media (max-width: 400px) {
+  .leagues-page .control-row .seg button {
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+}

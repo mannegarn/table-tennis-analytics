@@ -1,4 +1,4 @@
-// Two pages side by side that slide: the men's and the women's list (list-toggle.ts).
+// Two pages side by side that slide: the men's and the women's list (gender-columns.ts).
 //
 // The page follows the finger one to one. Let go and a spring takes it the rest
 // of the way, at the speed the finger had. Pulling past the end stretches the
@@ -105,7 +105,7 @@ export function look(index: Side, progress: number, width: number, gap: number):
   // Only the page at that end stretches. The other one makes room for it.
   const isEnd = over !== 0 && index === (over < 0 ? 0 : 1);
   const room = over !== 0 && !isEnd ? -Math.sign(over) * stretched * width : 0;
-  // It stretches from its left edge (ratings.css). Pulled left, the right edge
+  // It stretches from its left edge (gender-columns.css). Pulled left, the right edge
   // should hold, so the page starts further left. (Moving transform-origin
   // instead would take the animation off the graphics card.)
   const hold = isEnd && over > 0 ? -stretched * width : 0;

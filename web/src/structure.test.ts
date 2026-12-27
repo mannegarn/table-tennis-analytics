@@ -59,7 +59,12 @@ describe("values written in two places", () => {
   });
 
   it.each([
-    ["pages/ratings/list-toggle.ts", "(min-width: 1020px)", "pages/ratings/ratings.css", "@media (width >= 1020px)"],
+    [
+      "components/gender-columns.ts",
+      "(min-width: 1020px)",
+      "components/gender-columns.css",
+      "@media (width >= 1020px)",
+    ],
     ["pages/ratings/filter-sheet.ts", "(max-width: 600px)", "pages/ratings/filters.css", "@media (max-width: 600px)"],
     [
       "pages/ratings/months/month-panel.ts",

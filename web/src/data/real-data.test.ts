@@ -14,6 +14,7 @@ import {
   guessSchema,
   historySchema,
   leaderboardSchema,
+  leaguesSchema,
   monthSchema,
   recentSchema,
   recordsSchema,
@@ -45,6 +46,23 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
     expect(read("about.json", aboutSchema).events.length).toBeGreaterThan(0);
     expect(read("recent.json", recentSchema).matches).toBeGreaterThan(0);
     expect(read("surprises.json", surprisesSchema).men.length).toBeGreaterThan(0);
+  });
+
+  it("leagues.json fits together, and has the competitions of about.json", () => {
+    const leagues = read("leagues.json", leaguesSchema);
+    const known = new Set(read("about.json", aboutSchema).events.map((e) => e.competition));
+    for (const gender of ["men", "women"] as const) {
+      expect(leagues[gender].length).toBeGreaterThan(0);
+      const names = leagues[gender].map((row) => `${row.league} ${row.competition}`);
+      expect(new Set(names).size).toBe(names.length);
+      for (const row of leagues[gender]) {
+        expect(known).toContain(row.competition);
+        expect(row.matches).toBeGreaterThanOrEqual(leagues.min_matches);
+        expect(row.matches).toBeLessThanOrEqual(row.played);
+        expect(row.lowest).toBeLessThanOrEqual(row.average);
+        expect(row.average).toBeLessThanOrEqual(row.highest);
+      }
+    }
   });
 
   it("records.json runs to today, and the chances of a title fit its matches", () => {
