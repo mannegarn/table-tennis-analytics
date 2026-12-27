@@ -5,6 +5,8 @@
 /* Rows open the pop-up, so they look tappable. */
 .row {
   cursor: pointer;
+  /* No blue flash on a phone: it lay over the window while that grew. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 html:has(.player-pop[open]) {
@@ -181,6 +183,8 @@ html:has(.player-pop[open]) {
 .pop-chart {
   height: clamp(240px, 38vh, 340px);
   transition: opacity 0.3s var(--ease-out);
+  /* Its own layer from the start, so the window is not drawn again when the chart comes. */
+  will-change: opacity;
 }
 
 /* Hidden until drawn, then it fades in. */
@@ -229,12 +233,19 @@ html:has(.player-pop[open]) {
   grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--row-line);
+  margin: 0 -8px;
+  padding: 10px 8px;
+  border-radius: var(--radius-s);
+  color: inherit;
+  text-decoration: none;
 }
 
-.pop-match:first-child {
-  border-top: 0;
+a.pop-match:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.pop-matches li + li {
+  border-top: 1px solid var(--row-line);
 }
 
 /* W or L in a small round badge. */

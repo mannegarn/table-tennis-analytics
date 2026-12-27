@@ -12,3 +12,16 @@ dialog:not(.is-moving) {
     -webkit-backdrop-filter 0.2s var(--ease-out),
     backdrop-filter 0.2s var(--ease-out);
 }
+
+/* Their own layers for as long as the window is open, not only while it moves.
+   Else the browser draws the window again the moment it lands, and on a phone
+   the page showed through the parts that were not ready yet. */
+.morph[open],
+.morph[open] .morph-content {
+  will-change: transform, opacity;
+}
+
+/* It grows out of the tapped element, so from its own top left corner. */
+.morph.from-origin {
+  transform-origin: top left;
+}

@@ -40,11 +40,9 @@ def _sides(rows: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def _clutch_rows(
-    matches: pl.DataFrame, games: pl.DataFrame
-) -> dict[ClutchKind, pl.DataFrame]:
-    """The matches or games that count for each kind, with ``is_clutch``."""
-    valid = matches.filter(
+def counted_matches(matches: pl.DataFrame) -> pl.DataFrame:
+    """Rated matches that were played to the end and have a winner."""
+    return matches.filter(
         pl.col("is_rating_eligible").fill_null(False)
         & pl.col("has_result").fill_null(False)
         & ~pl.col("is_default_result").fill_null(True)
@@ -53,6 +51,13 @@ def _clutch_rows(
         & pl.col("p1_player_sk").is_not_null()
         & pl.col("p2_player_sk").is_not_null()
     )
+
+
+def _clutch_rows(
+    matches: pl.DataFrame, games: pl.DataFrame
+) -> dict[ClutchKind, pl.DataFrame]:
+    """The matches or games that count for each kind, with ``is_clutch``."""
+    valid = counted_matches(matches)
     most = pl.max_horizontal("games_won_p1", "games_won_p2")
     least = pl.min_horizontal("games_won_p1", "games_won_p2")
     # Fixed-game formats (MLTT and WTT Mixed Team World Cup fixed_3_games,

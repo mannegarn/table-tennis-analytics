@@ -28,6 +28,46 @@
   background: rgba(255, 255, 255, 0.15);
 }
 
+/* The Filters button, and the chosen country beside it. */
+.filter-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.filter-tools > .filter-btn {
+  flex: none;
+}
+
+.country-chip {
+  min-width: 0;
+}
+
+/* The smallest phones: under the Filters button, where its name fits. */
+@media (width < 350px) {
+  .filter-tools {
+    flex-wrap: wrap;
+  }
+}
+
+.country-chip .filter-btn {
+  max-width: 100%;
+  padding-inline: 12px;
+}
+
+.country-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.country-chip-x {
+  font-size: 18px;
+  line-height: 1;
+}
+
 .filter-icon svg {
   display: block;
   width: 17px;

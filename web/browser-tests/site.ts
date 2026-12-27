@@ -37,19 +37,23 @@ export const test = base.extend<{ allowErrors: boolean }>({
   },
 });
 
-/** The pages, with the file each one cannot do without. */
-export const PAGES = [
+/**
+ * The pages, with the file each one cannot do without. nav is the link in the top bar. A page
+ * with partOf has no link of its own there: nav is the page it belongs to.
+ */
+export const PAGES: { path: string; nav: string; heading: string; data: string; partOf?: true }[] = [
   { path: "", nav: "Ratings", heading: "Table tennis player ratings", data: "leaderboard.json" },
   { path: "h2h", nav: "Head to head", heading: "Head to head", data: "leaderboard.json" },
   { path: "player", nav: "Players", heading: "Players", data: "leaderboard.json" },
   { path: "best", nav: "Best against", heading: "Best against left-handers", data: "best.json" },
   { path: "recent", nav: "Last 30 days", heading: "Last 30 days", data: "recent.json" },
   { path: "records", nav: "Records", heading: "Records", data: "records.json" },
+  { path: "finals", nav: "Records", heading: "Finals", data: "finals.json", partOf: true },
   { path: "guess", nav: "Game", heading: "Guess the winner", data: "guess.json" },
   { path: "about", nav: "About", heading: "About PingPongStats", data: "about.json" },
-] as const;
+];
 
-const leaderboard = JSON.parse(
+export const leaderboard = JSON.parse(
   readFileSync(resolve(import.meta.dirname, "../public/data/leaderboard.json"), "utf8"),
 ) as LeaderboardData;
 

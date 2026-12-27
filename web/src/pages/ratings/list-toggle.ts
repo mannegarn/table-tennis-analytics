@@ -11,6 +11,7 @@ const LABELS: Record<BoardShow, string> = { both: "Both", ...GENDER_LABEL };
 
 /** From this width the two lists fit side by side (the same number in ratings.css). */
 const TWO_LISTS = "(min-width: 1020px)";
+export const hasRoomForBoth = (): boolean => matchMedia(TWO_LISTS).matches;
 
 interface ListBoxes {
   /** Cuts off what sticks out while the lists slide. */

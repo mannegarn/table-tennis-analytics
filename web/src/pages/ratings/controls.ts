@@ -2,11 +2,13 @@
 // Each one changes the view it is given and then calls onChange().
 
 import { choiceGroup } from "@/components/choice-group";
+import { flag } from "@/components/player-ui";
 import { fadeWhileMore } from "@/components/scroll-row";
 import { slidingPill } from "@/components/sliding-pill";
 import { el, svgIcon } from "@/lib/dom";
 import { capitalise } from "@/lib/format";
 import { activeFilterCount, LIMITS, SORT_KEYS, SORTS, type ViewState } from "./board-view";
+import type { OrgChoice } from "./filter-sheet";
 
 /** A small label in front of a control group, e.g. "Sort". */
 function labelled(text: string, control: HTMLElement): HTMLElement {
@@ -101,6 +103,35 @@ export function filterButton(
     button.setAttribute("aria-label", count > 0 ? `Filters, ${count} on` : "Filters");
   };
   return { button, update };
+}
+
+/** The chosen country beside the Filters button, "China ×". A tap shows every country again. */
+export function countryChip(
+  view: ViewState,
+  orgs: OrgChoice[],
+  onClear: () => void,
+): { element: HTMLElement; update: () => void } {
+  const element = el("span", { className: "country-chip" });
+  const update = (): void => {
+    const [picked, ...others] = orgs.filter((org) => view.filters.orgs.includes(org.value));
+    if (!picked) {
+      element.replaceChildren();
+      return;
+    }
+    const name = others.length > 0 ? `${others.length + 1} countries` : picked.label;
+    const button = el(
+      "button",
+      { className: "filter-btn", attrs: { type: "button", "aria-label": `Remove ${name}` } },
+      [
+        others.length > 0 ? null : flag({ flag_url: picked.flagUrl }),
+        el("span", { className: "country-chip-name", text: name }),
+        el("span", { className: "country-chip-x", text: "×", attrs: { "aria-hidden": "true" } }),
+      ],
+    );
+    button.addEventListener("click", onClear);
+    element.replaceChildren(button);
+  };
+  return { element, update };
 }
 
 // ---------- Switches ----------

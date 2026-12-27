@@ -4,6 +4,7 @@ import { infoHint, infoPanel } from "@/components/info-panel";
 import type { ClutchCount, HistoryFile } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatPercent } from "@/lib/format";
+import { finalsLink } from "./finals-link";
 import { clutchRate, MIN_CLUTCH, type Verdict } from "./player-record";
 
 type Clutch = NonNullable<HistoryFile["clutch"]>;
@@ -30,14 +31,20 @@ function line(className: string, label: string, percent: number): HTMLElement {
   ]);
 }
 
-function card({ title, about, others }: (typeof KINDS)[number], count: ClutchCount): HTMLElement {
+function card(
+  { kind, title, about, others }: (typeof KINDS)[number],
+  count: ClutchCount,
+  playerSk: string,
+): HTMLElement {
   const { won, played, other_won, other_played } = count;
   const rate = clutchRate(count);
+  /** Finals open the list of them. */
+  const record = (text: string): Node => (kind === "finals" ? finalsLink(playerSk, text) : el("span", { text }));
   const heading = [el("h3", { text: title }), el("p", { className: "clutch-about", text: about })];
   if (!rate) {
     return el("li", {}, [
       ...heading,
-      el("p", { className: "clutch-rate" }, [el("strong", { className: "num", text: `${won} of ${played} won` })]),
+      el("p", { className: "clutch-rate" }, [el("strong", { className: "num" }, [record(`${won} of ${played} won`)])]),
       el("p", { className: "clutch-few", text: "Too few to compare." }),
     ]);
   }
@@ -49,7 +56,7 @@ function card({ title, about, others }: (typeof KINDS)[number], count: ClutchCou
     ...heading,
     el("p", { className: "clutch-rate" }, [
       el("strong", { className: "num", text: formatPercent(rate.percent) }),
-      el("span", { className: "rate-note", text: `${won} W / ${played - won} L` }),
+      el("span", { className: "rate-note" }, [record(`${won} W / ${played - won} L`)]),
     ]),
     el("div", { className: "clutch-bar", attrs: { "aria-hidden": "true" } }, [
       el("span", { className: "rate-bar" }, [fill]),
@@ -62,7 +69,7 @@ function card({ title, about, others }: (typeof KINDS)[number], count: ClutchCou
 }
 
 /** Null for a player with too few of all three: three times "too few" says nothing. */
-export function clutchPanel(clutch: Clutch = {}): HTMLElement | null {
+export function clutchPanel(playerSk: string, clutch: Clutch = {}): HTMLElement | null {
   const cards = KINDS.flatMap((info) => {
     const count = clutch[info.kind];
     return count ? [{ info, count }] : [];
@@ -73,7 +80,7 @@ export function clutchPanel(clutch: Clutch = {}): HTMLElement | null {
     el(
       "ul",
       { className: "clutch-list" },
-      cards.map(({ info, count }) => card(info, count)),
+      cards.map(({ info, count }) => card(info, count, playerSk)),
     ),
     infoHint(
       "Expected (the thin line in the bar) is the average for players with the same win chances before these matches. " +

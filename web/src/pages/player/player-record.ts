@@ -96,13 +96,16 @@ export function byLeague(points: HistoryPoint[]): RateRow[] {
     .sort((a, b) => played(b) - played(a));
 }
 
+/** The row that opens the finals of the player. */
+export const FINALS_ROW = "Finals";
+
 /** Wins and losses per round of singles events. Team matches are in byTeam. */
 export function byRound(points: HistoryPoint[]): RateRow[] {
   const singles = points.filter((p) => !p.team);
   const named = ["F", "SF", "QF"];
   const inRound = (code: string): HistoryPoint[] => singles.filter((p) => p.round === code);
   return [
-    rateRow("Finals", inRound("F")),
+    rateRow(FINALS_ROW, inRound("F")),
     rateRow("Semi-finals", inRound("SF")),
     rateRow("Quarter-finals", inRound("QF")),
     rateRow(

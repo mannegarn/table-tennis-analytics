@@ -23,6 +23,7 @@ web/public/data/:
 - best.json: the best win rates against left-handers, penholders, choppers and
   Chinese players, and in finals, deciding sets and at deuce
   (app/lib/best_against.py).
+- finals.json: every singles final (app/lib/finals.py).
 
 Run it with ``make web-data``.
 """
@@ -40,6 +41,7 @@ from typing import Any, Literal
 import polars as pl
 from lib.best_against import MINIMUMS, TOP_PLAYERS, biggest_gaps, qualified_players
 from lib.clutch import clutch_expected, clutch_records
+from lib.finals import singles_finals
 from lib.glicko import build_glicko_leaderboard, build_player_rating_history
 from lib.guess import guess_matches
 from lib.recent import (
@@ -876,6 +878,40 @@ def build_best(
     }
 
 
+def build_finals(
+    ratings: pl.DataFrame,
+    players: pl.DataFrame,
+    events: pl.DataFrame,
+    matches: pl.DataFrame,
+    listed: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Build the finals.json payload. ``listed`` are the leaderboard rows.
+
+    Many players are in more than one final, so names and photos are in a list of
+    their own.
+    """
+    person = _person_lookup(players, listed)
+    event_names = _event_names(events)
+    found = singles_finals(matches, ratings)
+    player_sks = pl.concat([found["winner_sk"], found["loser_sk"]]).unique().sort()
+    first = ratings["rating_date"].min()
+    return {
+        "from": _iso(first) if isinstance(first, date) else None,
+        "players": {str(sk): person(sk) for sk in player_sks.to_list()},
+        "finals": [
+            {
+                "gender": row["gender_category"],
+                "event": event_names[row["event_sk"]],
+                "date": _iso(row["rating_date"]),
+                "winner": str(row["winner_sk"]),
+                "loser": str(row["loser_sk"]),
+                "score": _sets(row),
+            }
+            for row in found.iter_rows(named=True)
+        ],
+    }
+
+
 def write_histories(
     histories: dict[str, list[dict[str, Any]]],
     clutch: dict[str, dict[str, dict[str, Any]]] | None = None,
@@ -1034,6 +1070,19 @@ def main() -> None:
         best_path.relative_to(APP_DIR.parent),
         len(best["players"]),
         best_path.stat().st_size / 1024,
+    )
+
+    finals = build_finals(ratings, players, events, matches, listed)
+    finals_path = OUTPUT_DIR / "finals.json"
+    finals_path.write_text(
+        json.dumps(finals, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    logger.info(
+        "Wrote %s (%d finals, %.0f KB)",
+        finals_path.relative_to(APP_DIR.parent),
+        len(finals["finals"]),
+        finals_path.stat().st_size / 1024,
     )
 
 

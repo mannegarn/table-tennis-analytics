@@ -341,6 +341,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A record in finals opens them. The thin line is that of a country link, and the space
+   around it is for a finger. */
+.finals-link {
+  margin: -10px;
+  padding: 10px;
+  color: inherit;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.finals-link:hover {
+  text-decoration-color: currentColor;
+}
+
 /* ---------- Opponents ---------- */
 
 .rival-columns {

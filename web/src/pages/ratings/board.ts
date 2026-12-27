@@ -1,6 +1,6 @@
 // One list, men or women: its title, the line that counts it, and its rows.
 
-import type { Gender, GenderBoard } from "@/data/types";
+import type { Gender, GenderBoard, Player } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatWhole } from "@/lib/format";
 import { forgetImagesIn, renderInChunks } from "@/lib/lazy";
@@ -36,13 +36,14 @@ export function createBoard(gender: Gender, data: GenderBoard): Board {
   return { section, gender, data, list, count, swap, stopScrolling: () => {} };
 }
 
-/** Draw one board, with at least firstChunk rows; returns how many players pass the filters. */
-export function drawBoard(board: Board, view: ViewState, context: RowContext, firstChunk = 0): number {
+/** Draw one board, with at least firstChunk rows; returns the players who pass the filters. */
+export function drawBoard(board: Board, view: ViewState, context: RowContext, firstChunk = 0): Player[] {
   board.stopScrolling();
   forgetImagesIn(board.list);
   board.list.replaceChildren();
 
-  const { poolSize, shown } = boardView(board.data, view);
+  const { pool: players, shown } = boardView(board.data, view);
+  const poolSize = players.length;
   const filtered = activeFilterCount(view.filters) > 0;
   const kind = filtered ? "matching " : view.hideInactive ? "active " : "";
   const label = `${kind}${poolSize === 1 ? "player" : "players"}`;
@@ -53,13 +54,18 @@ export function drawBoard(board: Board, view: ViewState, context: RowContext, fi
   else if (shown.length === poolSize) text = `${pool} ${label}`;
   else if (isRatingOrder(view)) text = `Top ${shown.length} of ${pool} ${label}`;
   else text = `${shown.length} of ${pool} ${label}`;
-  if (poolSize > 1 && !isRatingOrder(view)) text += `, ${SORTS[view.sort][view.dir]}`;
-  board.count.textContent = text;
+  // The order is its own piece: with one list at a time it is always the second line
+  // (ratings.css). The usual order is only said there, so the heading keeps its height.
+  const usual = isRatingOrder(view) ? " is-usual" : "";
+  board.count.replaceChildren(
+    el("span", { text }),
+    ...(poolSize > 1 ? [el("span", { className: `count-order${usual}`, text: SORTS[view.sort][view.dir] })] : []),
+  );
 
   if (shown.length === 0) {
     board.list.append(el("li", { className: "no-rows", text: "No players match these filters." }));
     board.stopScrolling = () => {};
-    return poolSize;
+    return players;
   }
   board.stopScrolling = renderInChunks({
     list: board.list,
@@ -68,5 +74,5 @@ export function drawBoard(board: Board, view: ViewState, context: RowContext, fi
     firstChunk,
     renderItem: (item, index) => playerRow(item, index + 1, board.gender, view, context),
   });
-  return poolSize;
+  return players;
 }

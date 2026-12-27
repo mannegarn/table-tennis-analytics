@@ -1,15 +1,8 @@
 // Facts about one player, worded the same in the pop-up and on the player's own page.
 
 import type { LeaderboardData, PlayerEntry } from "@/data/types";
-import { formatDate, formatDecimal, formatPercent, formatWhole, formText, titleCase } from "@/lib/format";
+import { formatDate, formatDecimal, formatPercent, formatWhole, formText } from "@/lib/format";
 import { daysWithoutMatch, recordText } from "@/stats/players";
-
-/** "Germany · GER · Age 26". The code is left out when it is the same as the country. */
-export function whereText(player: PlayerEntry): string {
-  const country = titleCase(player.country);
-  const org = player.org && player.org !== player.country ? player.org : null;
-  return [country, org, player.age === null ? null : `Age ${player.age}`].filter((part) => part !== null).join(" · ");
-}
 
 /** "Right-handed · Shakehand · Attacker", leaving out what is unknown. */
 export function traitsText(player: PlayerEntry): string {

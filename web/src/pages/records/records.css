@@ -121,6 +121,11 @@
   font-size: 13px;
 }
 
+.more-link {
+  margin: 10px 0 0;
+  font-size: 15px;
+}
+
 /* ---------- Streaks: the matches under the name of their event ---------- */
 
 .streak-top {

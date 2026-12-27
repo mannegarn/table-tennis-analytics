@@ -6,6 +6,7 @@ import { heroTile, infoHint, infoPanel } from "@/components/info-panel";
 import type { Gender, RecordsData, RecordTitle } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatDate, formatDates, formatDecimal, formatWhole } from "@/lib/format";
+import { finalsUrl } from "@/lib/links";
 import { GENDER_OWN, GENDERS } from "@/stats/players";
 import { roundName } from "@/stats/rounds";
 import { numberOnes } from "./number-one";
@@ -67,6 +68,9 @@ function titles(data: RecordsData): HTMLElement {
       infoHint(
         "The percentage is the chance of winning every match on the way: the win chances before each match, multiplied. Open a title to see them. It covers the Olympic Games, World Championships, World Cup, Grand Smashes, WTT Finals and Champions events. Titles with a rating on the way that had a ± above 100 are left out. Group matches do not count.",
       ),
+      el("p", { className: "more-link" }, [
+        el("a", { text: "All singles finals, and who won the most", attrs: { href: finalsUrl() } }),
+      ]),
     ],
     { id: "titles" },
   );

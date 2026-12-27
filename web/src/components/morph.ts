@@ -4,12 +4,15 @@
 //
 // How: the dialog is drawn at its final place, then scaled and moved so it
 // starts exactly over the tapped element, and animated to its real size.
-// Its content fades in once it has some size, so the squashed start is
-// never seen. Closing runs the same steps backwards, then closes.
+// It fades in over the first frames and its content a little later, so the
+// squashed start is never seen. Closing runs the same steps backwards, then closes.
 //
-// Speed: while the dialog moves it has the class "is-moving", which turns
-// off the dialog's own blur (morph.css). Redrawing a blur on every frame is
-// what made the old pop-out stutter on phones. It fades in once it lands.
+// Speed: only transform and opacity may change here. The graphics card moves
+// those by itself. One other property (border-radius was one) takes the whole
+// animation off it: the window was then drawn again on every frame, and on a
+// phone parts of it were missing for a moment.
+// While the dialog moves it has the class "is-moving", which turns off the
+// dialog's own blur (morph.css). It fades in once it lands.
 // The dimmed page behind fades in together with the window, blur and all.
 
 import { lessMotion } from "@/lib/motion";
@@ -24,6 +27,8 @@ const CLOSE_MS = 200;
 const OPEN_EASE = "cubic-bezier(0.05, 0.7, 0.1, 1)";
 const CLOSE_EASE = "cubic-bezier(0.3, 0, 1, 1)";
 const MOVING = "is-moving";
+/** The part of the way in which the small window fades in (or out, when closing). */
+const FADE_PART = 0.15;
 
 export interface MorphDialog {
   /** Show the dialog, growing out of origin (or a plain fade-in without one). */
@@ -45,20 +50,10 @@ function onScreen(r: DOMRect): boolean {
 }
 
 /** Keyframe for the dialog sitting over rect `from`, when its real box is `to`. */
-function overOrigin(from: DOMRect, to: DOMRect, fromRadius: number): Keyframe {
-  const sx = from.width / to.width;
-  const sy = from.height / to.height;
-  return {
-    transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${sx}, ${sy})`,
-    // Undo the scale on the corners, so a round photo stays round.
-    borderRadius: `${fromRadius / sx}px / ${fromRadius / sy}px`,
-  };
-}
-
-/** The corner radius of the origin, e.g. half its width for a round photo. */
-function radiusOf(origin: Element, rect: DOMRect): number {
-  const value = Number.parseFloat(getComputedStyle(origin).borderTopLeftRadius);
-  return Number.isFinite(value) ? Math.min(value, rect.width / 2, rect.height / 2) : 12;
+function overOrigin(from: DOMRect, to: DOMRect): Keyframe {
+  const x = from.left - to.left;
+  const y = from.top - to.top;
+  return { transform: `translate(${x}px, ${y}px) scale(${from.width / to.width}, ${from.height / to.height})` };
 }
 
 /**
@@ -81,6 +76,8 @@ export function morphDialog(
     for (const a of running) a.cancel();
     running = [];
   };
+  dialog.classList.add("morph");
+  content.classList.add("morph-content");
   const show = (): void => {
     if (modal()) dialog.showModal();
     else dialog.show();
@@ -88,7 +85,6 @@ export function morphDialog(
   /** Fade the dimming behind the dialog. Only modal dialogs have it. */
   const fadeBackdrop = (frames: Keyframe[], timing: KeyframeAnimationOptions): Animation[] =>
     dialog.matches(":modal") ? [dialog.animate(frames, { ...timing, pseudoElement: "::backdrop" })] : [];
-  const finalRadius = (): string => getComputedStyle(dialog).borderRadius;
 
   function open(from: Element | null): void {
     origin = from;
@@ -107,24 +103,18 @@ export function morphDialog(
     const to = dialog.getBoundingClientRect();
     const start = from?.getBoundingClientRect();
     const timing = { duration: OPEN_MS, easing: OPEN_EASE };
-    const grow =
-      from && start && onScreen(start)
-        ? dialog.animate(
-            [
-              { ...overOrigin(start, to, radiusOf(from, start)), transformOrigin: "top left" },
-              { transform: "none", borderRadius: finalRadius(), transformOrigin: "top left" },
-            ],
-            timing,
-          )
-        : dialog.animate(
-            [
-              { transform: "scale(0.92)", opacity: 0 },
-              { transform: "none", opacity: 1 },
-            ],
-            timing,
-          );
+    const fromOrigin = start !== undefined && onScreen(start);
+    dialog.classList.toggle("from-origin", fromOrigin);
+    const grow = dialog.animate(
+      [fromOrigin ? overOrigin(start, to) : { transform: "scale(0.92)" }, { transform: "none" }],
+      timing,
+    );
     running = [
       grow,
+      dialog.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: fromOrigin ? OPEN_MS * FADE_PART : OPEN_MS,
+        easing: fromOrigin ? "linear" : OPEN_EASE,
+      }),
       content.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], timing),
       ...fadeBackdrop([{ opacity: 0 }, { opacity: 1 }], { duration: OPEN_MS, easing: "ease-out" }),
     ];
@@ -151,24 +141,15 @@ export function morphDialog(
     const to = dialog.getBoundingClientRect();
     const end = origin?.isConnected ? origin.getBoundingClientRect() : null;
     const timing: KeyframeAnimationOptions = { duration: CLOSE_MS, easing: CLOSE_EASE, fill: "forwards" };
-    const shrink =
-      origin && end && onScreen(end)
-        ? dialog.animate(
-            [
-              { transform: "none", borderRadius: finalRadius(), transformOrigin: "top left" },
-              { ...overOrigin(end, to, radiusOf(origin, end)), transformOrigin: "top left" },
-            ],
-            timing,
-          )
-        : dialog.animate(
-            [
-              { transform: "none", opacity: 1 },
-              { transform: "scale(0.92)", opacity: 0 },
-            ],
-            timing,
-          );
+    const toOrigin = end !== null && onScreen(end);
+    dialog.classList.toggle("from-origin", toOrigin);
+    const shrink = dialog.animate(
+      [{ transform: "none" }, toOrigin ? overOrigin(end, to) : { transform: "scale(0.92)" }],
+      timing,
+    );
     running = [
       shrink,
+      dialog.animate([{ opacity: 1 }, { opacity: 1, offset: toOrigin ? 1 - FADE_PART : 0 }, { opacity: 0 }], timing),
       content.animate([{ opacity: 1 }, { opacity: 0, offset: 0.5 }, { opacity: 0 }], timing),
       ...fadeBackdrop([{ opacity: 1 }, { opacity: 0 }], timing),
     ];
