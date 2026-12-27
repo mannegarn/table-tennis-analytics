@@ -1,0 +1,14 @@
+version: 2
+
+sources:
+  - name: multisport
+    schema: ingest_multisport
+    description: >
+      Raw MediaWiki wikitext, title resolutions, curated event targets, and
+      parsed JSONB payloads for Multi-Sport Games and European continental
+      table tennis events sourced from en.wikipedia.org and de.wikipedia.org.
+    tables:
+      - name: event_targets
+        description: Curated Wikipedia page targets with event metadata, timezones, and round dates.
+      - name: pages_raw
+        description: One raw MediaWiki wikitext and parsed JSONB payload per target page_key.

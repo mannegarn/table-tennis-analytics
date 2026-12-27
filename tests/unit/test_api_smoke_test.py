@@ -1922,10 +1922,142 @@ def test_run_spain_checks_happy_path_and_failures() -> None:
     assert fail_res[2].status_code == 503
 
 
-def test_run_all_checks_covers_all_seventeen_sources(
+def _multisport_transport(
+    *,
+    fail_de: bool = False,
+    api_error_query: bool = False,
+) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers.get("accept") == "application/json"
+        ua = request.headers.get("user-agent") or ""
+        assert "PingPongStats/1.0" in ua
+        assert request.url.path == "/w/api.php"
+        action = request.url.params.get("action")
+        host = request.url.host
+
+        if host == "en.wikipedia.org" and action == "parse":
+            return httpx.Response(
+                200,
+                headers={"content-type": "application/json; charset=utf-8"},
+                json={
+                    "parse": {
+                        "title": smoke.FALLBACK_MULTISPORT_EN_TITLE,
+                        "pageid": 74912345,
+                        "revid": 1234567890,
+                        "wikitext": {"*": "{{8TeamBracket|RD1=Quarterfinals}}"},
+                    }
+                },
+            )
+        if host == "de.wikipedia.org" and action == "parse":
+            if fail_de:
+                return httpx.Response(503, text="Service Unavailable")
+            return httpx.Response(
+                200,
+                headers={"content-type": "application/json; charset=utf-8"},
+                json={
+                    "parse": {
+                        "title": smoke.FALLBACK_MULTISPORT_DE_TITLE,
+                        "pageid": 13123456,
+                        "revid": 245678901,
+                        "wikitext": {"*": "== Männer ==\n{{Turnierplan16}}"},
+                    }
+                },
+            )
+        if host == "en.wikipedia.org" and action == "query":
+            if api_error_query:
+                return httpx.Response(
+                    200,
+                    headers={"content-type": "application/json; charset=utf-8"},
+                    json={
+                        "error": {
+                            "code": "badtitle",
+                            "info": "The requested page title is invalid.",
+                        }
+                    },
+                )
+            return httpx.Response(
+                200,
+                headers={"content-type": "application/json; charset=utf-8"},
+                json={
+                    "batchcomplete": "",
+                    "query": {
+                        "redirects": [{"from": "Wang Chuqin", "to": "Wang Chuqin"}],
+                        "pages": {
+                            "101": {
+                                "pageid": 101,
+                                "ns": 0,
+                                "title": "Wang Chuqin",
+                            },
+                            "102": {
+                                "pageid": 102,
+                                "ns": 0,
+                                "title": "Fan Zhendong",
+                            },
+                        },
+                    },
+                },
+            )
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+def test_run_multisport_checks_happy_path_and_failures() -> None:
+    """run_multisport_checks verifies en/de MediaWiki parse and en query endpoints."""
+    settings = smoke.build_dummy_settings()
+    ok_results = asyncio.run(
+        smoke.run_multisport_checks(
+            settings,
+            transport=_multisport_transport(),
+            pause_seconds=0.0,
+        )
+    )
+    assert len(ok_results) == 3
+    assert all(r.ok for r in ok_results)
+    assert [r.source for r in ok_results] == [
+        "Multi-Sport",
+        "Multi-Sport",
+        "Multi-Sport",
+    ]
+    assert [r.check for r in ok_results] == [
+        "en_wiki_parse",
+        "de_wiki_parse",
+        "en_wiki_query",
+    ]
+    assert [r.host for r in ok_results] == [
+        "en.wikipedia.org",
+        "de.wikipedia.org",
+        "en.wikipedia.org",
+    ]
+    assert "lang=en, page_id=74912345, revid=1234567890" in ok_results[0].detail
+    assert "lang=de, page_id=13123456, revid=245678901" in ok_results[1].detail
+    assert "titles=2, redirects=0, disambig=0" in ok_results[2].detail
+
+    fail_de_res = asyncio.run(
+        smoke.run_multisport_checks(
+            settings,
+            transport=_multisport_transport(fail_de=True),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in fail_de_res] == [True, False, True]
+    assert fail_de_res[1].status_code == 503
+
+    api_err_res = asyncio.run(
+        smoke.run_multisport_checks(
+            settings,
+            transport=_multisport_transport(api_error_query=True),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in api_err_res] == [True, True, False]
+    assert "badtitle" in api_err_res[2].detail
+
+
+def test_run_all_checks_covers_all_eighteen_sources(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """run_all_checks invokes all 17 source suites (51 checks total)."""
+    """run_all_checks invokes all 18 source suites (54 checks total)."""
     runners = (
         "run_wtt_checks",
         "run_ttbl_checks",
@@ -1944,8 +2076,9 @@ def test_run_all_checks_covers_all_seventeen_sources(
         "run_russia_checks",
         "run_korea_checks",
         "run_spain_checks",
+        "run_multisport_checks",
     )
-    assert len(runners) == 17
+    assert len(runners) == 18
     called: list[str] = []
 
     for name in runners:
@@ -1976,4 +2109,4 @@ def test_run_all_checks_covers_all_seventeen_sources(
 
     results = asyncio.run(smoke.run_all_checks(pause_seconds=0.0))
     assert called == list(runners)
-    assert len(results) == 51
+    assert len(results) == 54

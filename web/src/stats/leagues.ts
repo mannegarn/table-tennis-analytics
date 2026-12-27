@@ -23,7 +23,7 @@ export interface League {
 
 const LEAGUES: League[] = [
   {
-    sources: ["wtt", "results_ittf"],
+    sources: ["wtt", "results_ittf", "multisport"],
     name: "WTT + ITTF",
     about: "World tour, World Championships, World Cup, Olympics, continental events and multi-sport games",
     flag: null,

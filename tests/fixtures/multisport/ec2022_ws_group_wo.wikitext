@@ -1,0 +1,41 @@
+== Group Play Stage ==
+=== Group 24 ===
+{{#invoke:Sports table|main|style=WL
+|source=[https://results.mun.mev.atos.net/ECM2022/resECM2022/pdf/ECM2022/TTE/ECM2022_TTE_C76G_TTEWSINGLES-----------GP----------.pdf Munich 2022]
+|update=complete
+|hide_played=yes
+|show_matches=yes
+|for_against_style=sets
+|winpoints=2
+|losspoints=1
+
+|result1=Q
+|result2=PR
+|col_Q=green1 |text_Q=Qualification for Main Draw
+|col_PR=blue1 |text_PR=Qualification for preliminary rounds
+
+|team1=TOM |team2=BER |team3=MEŠ |team4=ZEQ
+
+|win_TOM=3 |loss_TOM=0 |gf_TOM=9 |ga_TOM=2
+|win_BER=2 |loss_BER=1 |gf_BER=8 |ga_BER=3
+|win_MEŠ=1 |loss_MEŠ=2 |gf_MEŠ=3 |ga_MEŠ=8
+|win_ZEQ=0 |loss_ZEQ=3 |gf_ZEQ=2 |ga_ZEQ=9
+
+|name_TOM={{flagathlete|[[Kateřina Tomanovská]]|CZE}}
+|name_BER={{flagathlete|[[Filippa Bergand]]|SWE}}
+|name_MEŠ={{flagathlete|[[Harisa Mešetović]]|BIH}}
+|name_ZEQ={{flagathlete|[[Linda Zeqiri]]|KOS}}
+
+|match_TOM_MEŠ=3–0
+|match_MEŠ_TOM=0–3
+|match_BER_ZEQ=3–0
+|match_ZEQ_BER=0–3
+|match_TOM_BER=3–2
+|match_BER_TOM=2–3
+|match_MEŠ_ZEQ=3–2
+|match_ZEQ_MEŠ=2–3
+|match_TOM_ZEQ=W/O
+|match_ZEQ_TOM=W/O
+|match_BER_MEŠ=3–0
+|match_MEŠ_BER=0–3
+}}

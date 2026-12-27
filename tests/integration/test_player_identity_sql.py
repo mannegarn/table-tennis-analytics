@@ -261,6 +261,21 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             latest_team_name text,
             source_id_count integer
         );
+        create temp table pg_temp.int_multisport_players (
+            canonical_multisport_player_id text,
+            source_player_id text,
+            multisport_player_sk bigint,
+            full_name text,
+            gender text,
+            country_code text,
+            wiki_title text,
+            lang text,
+            first_event_year smallint,
+            latest_event_year smallint,
+            singles_matches_played integer,
+            singles_matches_total integer,
+            source_id_count integer
+        );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
         );
@@ -346,6 +361,10 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             gender text
         );
         create temp table pg_temp.stg_spain__players (
+            player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_multisport__players (
             player_id text,
             gender text
         );
@@ -9203,3 +9222,765 @@ def test_spain_models_and_identity_priority_sql(
             _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
         ).fetchall()
         assert len(violations) >= 1
+
+
+def test_multisport_models_and_identity_priority_sql(
+    test_settings: Settings,
+) -> None:
+    """Exercise multisport staging/intermediate/mart SQL and priority 17."""
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+        conn.execute(
+            """
+            create temp table pg_temp.result_types (
+                result_code text,
+                result_type text,
+                is_default_result boolean,
+                is_rating_eligible boolean
+            );
+            insert into pg_temp.result_types values
+                ('PLAYED', 'played', false, true),
+                ('DRAW', 'draw', false, true),
+                ('WO', 'walkover', true, false),
+                ('RET', 'retired', true, false),
+                ('INJ', 'injury', true, false),
+                ('DSQ', 'disqualified', true, false),
+                ('DNS', 'did_not_start', true, false),
+                ('NO_SCORE', 'no_score', false, false);
+            create temp table pg_temp.player_profile_overrides (
+                ittf_id text,
+                source_system text,
+                source_player_id text,
+                dob date,
+                hand text,
+                grip text,
+                style text
+            );
+            create temp table pg_temp.multisport_match_score_overrides (
+                rubber_id text,
+                tie_id text,
+                rubber_number integer,
+                overall_scores text,
+                results_game_scores text,
+                result_code text,
+                notes text
+            );
+            create temp table pg_temp.src_multisport__event_targets (
+                page_key text,
+                event_key text,
+                event_name text,
+                event_type text,
+                lang text,
+                page_title text,
+                page_role text,
+                city text,
+                country text,
+                continent_code text,
+                timezone text,
+                event_start_date date,
+                event_end_date date,
+                round_dates jsonb,
+                is_active boolean,
+                superseded_by text,
+                first_seen_at timestamptz,
+                last_seen_at timestamptz
+            );
+            create temp table pg_temp.src_multisport__pages_raw (
+                page_key text,
+                event_key text,
+                lang text,
+                page_id bigint,
+                revid bigint,
+                canonical_title text,
+                raw_wikitext text,
+                title_resolutions jsonb,
+                parsed_payload jsonb,
+                diagnostics jsonb,
+                parser_version text,
+                http_status integer,
+                received_count integer,
+                payload_sha256 text,
+                fetched_at timestamptz,
+                ingested_at timestamptz
+            );
+            """
+        )
+
+        # WTT player + Spain priority-16 anchor + iso3_to_ioc seed (proving BRN
+        # is never wrongly mapped to Brunei BRU via iso3_to_ioc).
+        conn.execute(
+            """
+            insert into pg_temp.iso3_to_ioc_country_codes values
+                ('BRN', 'BRU', 'Brunei'),
+                ('DEU', 'GER', 'Germany');
+            insert into pg_temp.wtt__dim_players values
+                ('101222', 'BOLL Timo', 'Timo', 'BOLL', 'M',
+                 date '1981-03-08', 'GER', 'GER'),
+                ('109999', 'RASHID Ali', 'Ali', 'RASHID', 'M',
+                 date '1995-05-05', 'BRN', 'BRN');
+            insert into pg_temp.int_spain_players values (
+                'SP-BRIDGE', 160001, 'Alvaro Robles', 'ROBLES, ALVARO',
+                'M', 'ESP', 'ESP', 1, 'PRIEGO TM', 1
+            );
+            insert into pg_temp.stg_spain__players values ('SP-BRIDGE', 'M');
+            """
+        )
+
+        # Active events:
+        #   - asian_games_2022 (Asia/Shanghai UTC+8, date-only midday anchor)
+        #   - euro_games_2023 (Europe/Warsaw UTC+2, en + de pages + team tie)
+        #   - panam_2019 (America/Lima UTC-5, Tier B + OMIT + NO_SCORE)
+        # Plus an inactive/superseded target that must be ignored.
+        conn.execute(
+            """
+            insert into pg_temp.src_multisport__event_targets values
+                ('ag2022_ms_en', 'asian_games_2022', '2022 Asian Games',
+                 'Asian Games', 'en', 'Table_tennis_at_2022_Asian_Games_MS',
+                 'ms', 'Hangzhou', 'China', 'AS', 'Asia/Shanghai',
+                 date '2023-09-22', date '2023-10-02', '{}'::jsonb,
+                 true, null, now(), now()),
+                ('eg2023_ms_en', 'euro_games_2023', '2023 European Games',
+                 'European Games', 'en', 'Table_tennis_at_2023_European_Games_MS',
+                 'ms', 'Krakow', 'Poland', 'EU', 'Europe/Warsaw',
+                 date '2023-06-23', date '2023-07-01', '{}'::jsonb,
+                 true, null, now(), now()),
+                ('eg2023_mt_de', 'euro_games_2023', '2023 European Games',
+                 'European Games', 'de', 'Europaspiele_2023/Tischtennis_MT',
+                 'mt', 'Krakow', 'Poland', 'EU', 'Europe/Warsaw',
+                 date '2023-06-23', date '2023-07-01', '{}'::jsonb,
+                 true, null, now(), now()),
+                ('pa2019_ms_en', 'panam_2019', '2019 Pan American Games',
+                 'Pan American Games', 'en', 'Table_tennis_at_2019_PanAm_MS',
+                 'ms', 'Lima', 'Peru', 'AM', 'America/Lima',
+                 date '2019-08-04', date '2019-08-10', '{}'::jsonb,
+                 true, null, now(), now()),
+                ('pa2019_old_en', 'panam_2019', '2019 Pan American Games',
+                 'Pan American Games', 'en', 'Old_PanAm_MS',
+                 'ms', 'Lima', 'Peru', 'AM', 'America/Lima',
+                 date '2019-08-04', date '2019-08-10', '{}'::jsonb,
+                 true, 'pa2019_ms_en', now(), now());
+            """
+        )
+
+        # Page 1: Asian Games 2022 (Tier A, BRN=Bahrain preserved, BHR->BRN,
+        # IRN->IRI, date-only midday UTC+8 anchor).
+        ag2022_payload = {
+            "players": [
+                {
+                    "player_id": "en:Ali_Rashid",
+                    "full_name": "Ali Rashid",
+                    "wiki_title": "Ali_Rashid",
+                    "gender": "M",
+                    "country_code_raw": "BRN",
+                    "is_wikilinked": True,
+                    "is_disambiguation_fallback": False,
+                },
+                {
+                    "player_id": "en:Nima_Alamian",
+                    "full_name": "Nima Alamian",
+                    "wiki_title": "Nima_Alamian",
+                    "gender": "M",
+                    "country_code_raw": "IRN",
+                    "is_wikilinked": True,
+                    "is_disambiguation_fallback": False,
+                },
+                {
+                    "player_id": "en:Bahrain_Alias",
+                    "full_name": "Rashed Sanad",
+                    "wiki_title": "Rashed_Sanad",
+                    "gender": "M",
+                    "country_code_raw": "BHR",
+                    "is_wikilinked": False,
+                    "is_disambiguation_fallback": False,
+                },
+            ],
+            "ties": [],
+            "matches": [
+                {
+                    "rubber_id": "asian_games_2022:ms:r32:1",
+                    "tie_id": None,
+                    "rubber_number": 1,
+                    "is_team_rubber": False,
+                    "discipline": "singles",
+                    "gender": "M",
+                    "round_code": "R32",
+                    "round_label_raw": "Round of 32",
+                    "group_label": None,
+                    "match_date_local": "2023-09-28",
+                    "match_time_local": None,
+                    "data_tier": "A",
+                    "best_of": 7,
+                    "result_status": "PLAYED",
+                    "winner_side": 2,
+                    "games_won_p1": 1,
+                    "games_won_p2": 4,
+                    "has_score_mismatch": False,
+                    "p1_id": "en:Ali_Rashid",
+                    "p1_name": "Ali Rashid",
+                    "p1_country_raw": "BRN",
+                    "p2_id": "en:Nima_Alamian",
+                    "p2_name": "Nima Alamian",
+                    "p2_country_raw": "IRN",
+                    "games": [[11, 9], [6, 11], [8, 11], [7, 11], [5, 11]],
+                }
+            ],
+        }
+
+        # Page 2: European Games 2023 MS (en) - DEU->GER, ENG vs GBR country
+        # ranking, Alvaro Robles (to link to Spain priority 16).
+        eg2023_ms_payload = {
+            "players": [
+                {
+                    "player_id": "en:Timo_Boll",
+                    "full_name": "Timo Boll",
+                    "wiki_title": "Timo_Boll",
+                    "gender": "M",
+                    "country_code_raw": "DEU",
+                    "is_wikilinked": True,
+                    "is_disambiguation_fallback": False,
+                },
+                {
+                    "player_id": "en:Liam_Pitchford",
+                    "full_name": "Liam Pitchford",
+                    "wiki_title": "Liam_Pitchford",
+                    "gender": "M",
+                    "country_code_raw": "GBR",
+                    "is_wikilinked": True,
+                    "is_disambiguation_fallback": False,
+                },
+                {
+                    "player_id": "en:Alvaro_Robles",
+                    "full_name": "Alvaro Robles",
+                    "wiki_title": "Alvaro_Robles",
+                    "gender": "M",
+                    "country_code_raw": "ESP",
+                    "is_wikilinked": True,
+                    "is_disambiguation_fallback": False,
+                },
+            ],
+            "ties": [],
+            "matches": [
+                {
+                    "rubber_id": "euro_games_2023:ms:qf:1",
+                    "tie_id": None,
+                    "rubber_number": 1,
+                    "is_team_rubber": False,
+                    "discipline": "singles",
+                    "gender": "M",
+                    "round_code": "QF",
+                    "round_label_raw": "Quarterfinals",
+                    "group_label": None,
+                    "match_date_local": "2023-06-26",
+                    "match_time_local": "14:30",
+                    "data_tier": "A",
+                    "best_of": 7,
+                    "result_status": "PLAYED",
+                    "winner_side": 1,
+                    "games_won_p1": 4,
+                    "games_won_p2": 0,
+                    "has_score_mismatch": False,
+                    "p1_id": "en:Timo_Boll",
+                    "p1_name": "Timo Boll",
+                    "p1_country_raw": "DEU",
+                    "p2_id": "en:Alvaro_Robles",
+                    "p2_name": "Alvaro Robles",
+                    "p2_country_raw": "ESP",
+                    "games": [[11, 7], [11, 8], [11, 6], [11, 9]],
+                }
+            ],
+        }
+
+        # Page 3: European Games 2023 MT (de) - intra-multisport merge target
+        # (de:Timo_Boll -> en:Timo_Boll), ENG beating GBR for Liam Pitchford,
+        # plus team tie with 1 singles rubber + 1 doubles rubber (doubles
+        # partners must stay out of int_multisport_player_id_map!).
+        eg2023_mt_payload = {
+            "players": [
+                {
+                    "player_id": "de:Timo_Boll",
+                    "full_name": "Timo Boll",
+                    "wiki_title": "Timo_Boll",
+                    "gender": "M",
+                    "country_code_raw": "GER",
+                    "is_wikilinked": True,
+                    "is_disambiguation_fallback": False,
+                },
+                {
+                    "player_id": "en:Liam_Pitchford",
+                    "full_name": "Liam Pitchford",
+                    "wiki_title": "Liam_Pitchford",
+                    "gender": "M",
+                    "country_code_raw": "ENG",
+                    "is_wikilinked": True,
+                    "is_disambiguation_fallback": False,
+                },
+            ],
+            "ties": [
+                {
+                    "tie_id": "euro_games_2023:mt:sf:ger-gbr",
+                    "gender": "M",
+                    "round_code": "SF",
+                    "round_label_raw": "Semifinal",
+                    "group_label": None,
+                    "match_date_local": "2023-06-30",
+                    "match_time_local": None,
+                    "team_1_code": "DEU",
+                    "team_1_name": "Germany",
+                    "team_2_code": "GBR",
+                    "team_2_name": "Great Britain",
+                    "team_1_score": 2,
+                    "team_2_score": 0,
+                    "tie_state": "Finished",
+                }
+            ],
+            "matches": [
+                {
+                    "rubber_id": "euro_games_2023:mt:sf:ger-gbr:r1",
+                    "tie_id": "euro_games_2023:mt:sf:ger-gbr",
+                    "rubber_number": 1,
+                    "is_team_rubber": True,
+                    "discipline": "doubles",
+                    "gender": "M",
+                    "round_code": "SF",
+                    "round_label_raw": "Semifinal",
+                    "group_label": None,
+                    "match_date_local": "2023-06-30",
+                    "match_time_local": None,
+                    "data_tier": "A",
+                    "best_of": 5,
+                    "result_status": "PLAYED",
+                    "winner_side": 1,
+                    "games_won_p1": 3,
+                    "games_won_p2": 0,
+                    "has_score_mismatch": False,
+                    "p1_id": "de:Doubles_Only_1",
+                    "p1_name": "Doubles Only 1",
+                    "p1_country_raw": "GER",
+                    "p1_partner_id": "de:Doubles_Only_2",
+                    "p1_partner_name": "Doubles Only 2",
+                    "p2_id": "en:Doubles_Only_3",
+                    "p2_name": "Doubles Only 3",
+                    "p2_country_raw": "GBR",
+                    "p2_partner_id": "en:Doubles_Only_4",
+                    "p2_partner_name": "Doubles Only 4",
+                    "games": [[11, 5], [11, 6], [11, 7]],
+                },
+                {
+                    "rubber_id": "euro_games_2023:mt:sf:ger-gbr:r2",
+                    "tie_id": "euro_games_2023:mt:sf:ger-gbr",
+                    "rubber_number": 2,
+                    "is_team_rubber": True,
+                    "discipline": "singles",
+                    "gender": "M",
+                    "round_code": "SF",
+                    "round_label_raw": "Semifinal",
+                    "group_label": None,
+                    "match_date_local": "2023-06-30",
+                    "match_time_local": None,
+                    "data_tier": "A",
+                    "best_of": 5,
+                    "result_status": "PLAYED",
+                    "winner_side": 1,
+                    "games_won_p1": 3,
+                    "games_won_p2": 1,
+                    "has_score_mismatch": False,
+                    "p1_id": "de:Timo_Boll",
+                    "p1_name": "Timo Boll",
+                    "p1_country_raw": "GER",
+                    "p2_id": "en:Liam_Pitchford",
+                    "p2_name": "Liam Pitchford",
+                    "p2_country_raw": "ENG",
+                    "games": [[11, 8], [9, 11], [11, 7], [11, 6]],
+                },
+            ],
+        }
+
+        # Page 4: Pan Am 2019 (America/Lima UTC-5 midday anchor, Tier B match,
+        # OMIT override match, NO_SCORE override match, UNK->NULL country).
+        pa2019_payload = {
+            "players": [
+                {
+                    "player_id": "en:Hugo_Calderano",
+                    "full_name": "Hugo Calderano",
+                    "wiki_title": "Hugo_Calderano",
+                    "gender": "M",
+                    "country_code_raw": "BRA",
+                    "is_wikilinked": True,
+                    "is_disambiguation_fallback": False,
+                },
+                {
+                    "player_id": "en:Kanak_Jha",
+                    "full_name": "Kanak Jha",
+                    "wiki_title": "Kanak_Jha",
+                    "gender": "M",
+                    "country_code_raw": "USA",
+                    "is_wikilinked": True,
+                    "is_disambiguation_fallback": False,
+                },
+                {
+                    "player_id": "en:Unknown_Nat",
+                    "full_name": "Unknown Nat",
+                    "wiki_title": "Unknown_Nat",
+                    "gender": "M",
+                    "country_code_raw": "UNK",
+                    "is_wikilinked": False,
+                    "is_disambiguation_fallback": True,
+                },
+            ],
+            "ties": [],
+            "matches": [
+                {
+                    "rubber_id": "panam_2019:ms:sf:1",
+                    "tie_id": None,
+                    "rubber_number": 1,
+                    "is_team_rubber": False,
+                    "discipline": "singles",
+                    "gender": "M",
+                    "round_code": "SF",
+                    "round_label_raw": "Semifinal",
+                    "group_label": None,
+                    "match_date_local": "2019-08-07",
+                    "match_time_local": None,
+                    "data_tier": "B",
+                    "best_of": 7,
+                    "result_status": "PLAYED",
+                    "winner_side": 1,
+                    "games_won_p1": 4,
+                    "games_won_p2": 2,
+                    "has_score_mismatch": False,
+                    "p1_id": "en:Hugo_Calderano",
+                    "p1_name": "Hugo Calderano",
+                    "p1_country_raw": "BRA",
+                    "p2_id": "en:Kanak_Jha",
+                    "p2_name": "Kanak Jha",
+                    "p2_country_raw": "USA",
+                    "games": [],
+                },
+                {
+                    "rubber_id": "panam_2019:ms:qf:omit",
+                    "tie_id": None,
+                    "rubber_number": 1,
+                    "is_team_rubber": False,
+                    "discipline": "singles",
+                    "gender": "M",
+                    "round_code": "QF",
+                    "round_label_raw": "Quarterfinal",
+                    "group_label": None,
+                    "match_date_local": "2019-08-06",
+                    "match_time_local": None,
+                    "data_tier": "A",
+                    "best_of": 7,
+                    "result_status": "PLAYED",
+                    "winner_side": 1,
+                    "games_won_p1": 4,
+                    "games_won_p2": 0,
+                    "has_score_mismatch": True,
+                    "p1_id": "en:Hugo_Calderano",
+                    "p1_name": "Hugo Calderano",
+                    "p1_country_raw": "BRA",
+                    "p2_id": "en:Unknown_Nat",
+                    "p2_name": "Unknown Nat",
+                    "p2_country_raw": "UNK",
+                    "games": [[11, 5], [11, 5], [11, 5], [99, 0]],
+                },
+                {
+                    "rubber_id": "panam_2019:ms:r16:noscore",
+                    "tie_id": None,
+                    "rubber_number": 1,
+                    "is_team_rubber": False,
+                    "discipline": "singles",
+                    "gender": "M",
+                    "round_code": "R16",
+                    "round_label_raw": "Round of 16",
+                    "group_label": None,
+                    "match_date_local": "2019-08-05",
+                    "match_time_local": None,
+                    "data_tier": "B",
+                    "best_of": 7,
+                    "result_status": "PLAYED",
+                    "winner_side": 1,
+                    "games_won_p1": 4,
+                    "games_won_p2": 1,
+                    "has_score_mismatch": False,
+                    "p1_id": "en:Kanak_Jha",
+                    "p1_name": "Kanak Jha",
+                    "p1_country_raw": "USA",
+                    "p2_id": "en:Unknown_Nat",
+                    "p2_name": "Unknown Nat",
+                    "p2_country_raw": "UNK",
+                    "games": [],
+                },
+            ],
+        }
+
+        for page_key, event_key, lang, page_id, payload in (
+            ("ag2022_ms_en", "asian_games_2022", "en", 101, ag2022_payload),
+            ("eg2023_ms_en", "euro_games_2023", "en", 102, eg2023_ms_payload),
+            ("eg2023_mt_de", "euro_games_2023", "de", 103, eg2023_mt_payload),
+            ("pa2019_ms_en", "panam_2019", "en", 104, pa2019_payload),
+        ):
+            conn.execute(
+                """
+                insert into pg_temp.src_multisport__pages_raw values (
+                    %s, %s, %s, %s, 1, %s, '', '{}'::jsonb, %s::jsonb,
+                    '{}'::jsonb, 'v1', 200, 1, repeat('a', 64),
+                    timestamptz '2026-12-27 10:00:00Z', now()
+                )
+                """,
+                (page_key, event_key, lang, page_id, page_key, json.dumps(payload)),
+            )
+
+        # Score overrides (OMIT + NO_SCORE) + player identity overrides:
+        #   - intra-multisport merge: de:Timo_Boll -> en:Timo_Boll
+        #   - manual WTT link: en:Timo_Boll -> 101222
+        #   - cross-league link: multisport (17) -> spain (16)
+        conn.execute(
+            """
+            insert into pg_temp.multisport_match_score_overrides values
+                ('panam_2019:ms:qf:omit', 'panam_2019:ms:qf:omit', 1,
+                 '4-0', 'OMIT', 'PLAYED', 'corrupt wikipedia game score omitted'),
+                ('panam_2019:ms:r16:noscore', 'panam_2019:ms:r16:noscore', 1,
+                 null, null, 'NO_SCORE', 'unverified score marked NO_SCORE');
+            insert into pg_temp.player_identity_overrides values
+                ('multisport', 'de:Timo_Boll', null, 'multisport', 'en:Timo_Boll',
+                 'de to en merge'),
+                ('multisport', 'en:Timo_Boll', '101222', null, null,
+                 'manual WTT link'),
+                ('multisport', 'en:Alvaro_Robles', null, 'spain', 'SP-BRIDGE',
+                 'priority 17->16 link');
+            """
+        )
+
+        # Build staging_multisport + int_multisport_players
+        for model_name, rel_path in (
+            (
+                "stg_multisport__events",
+                "models/staging/multisport/stg_multisport__events.sql",
+            ),
+            (
+                "stg_multisport__players",
+                "models/staging/multisport/stg_multisport__players.sql",
+            ),
+            (
+                "stg_multisport__ties",
+                "models/staging/multisport/stg_multisport__ties.sql",
+            ),
+            (
+                "stg_multisport__rubbers",
+                "models/staging/multisport/stg_multisport__rubbers.sql",
+            ),
+            (
+                "stg_multisport__games",
+                "models/staging/multisport/stg_multisport__games.sql",
+            ),
+            (
+                "int_multisport_player_id_map",
+                "models/intermediate/multisport/int_multisport_player_id_map.sql",
+            ),
+            (
+                "int_multisport_players",
+                "models/intermediate/multisport/int_multisport_players.sql",
+            ),
+        ):
+            conn.execute(f"drop table if exists pg_temp.{model_name}")
+            conn.execute(
+                f"create temp table pg_temp.{model_name} as {_render_dbt_sql(rel_path)}"
+            )
+
+        # 1. Explicit Wikipedia ISO3->IOC alias map + BRN preserved as Bahrain
+        #    + ENG preferred over GBR + UNK mapped to NULL.
+        stg_players = {
+            r["player_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.stg_multisport__players"
+            ).fetchall()
+        }
+        assert stg_players["en:Ali_Rashid"]["country_code"] == "BRN"
+        assert stg_players["en:Bahrain_Alias"]["country_code"] == "BRN"
+        assert stg_players["en:Nima_Alamian"]["country_code"] == "IRI"
+        assert stg_players["en:Timo_Boll"]["country_code"] == "GER"
+        assert stg_players["en:Liam_Pitchford"]["country_code"] == "ENG"
+        assert stg_players["en:Unknown_Nat"]["country_code"] is None
+
+        # 2. Midday local timezone anchoring preserves UTC calendar day
+        #    for both Asia/Shanghai (UTC+8) and America/Lima (UTC-5).
+        rubbers = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.stg_multisport__rubbers"
+            ).fetchall()
+        }
+        ag_rubber = rubbers["asian_games_2022:ms:r32:1"]
+        assert ag_rubber["match_time_local"] is None
+        assert ag_rubber["start_date_local"].hour == 12
+        assert ag_rubber["start_date_utc"].date() == date(2023, 9, 28)
+        pa_rubber = rubbers["panam_2019:ms:sf:1"]
+        assert pa_rubber["match_time_local"] is None
+        assert pa_rubber["start_date_local"].hour == 12
+        assert pa_rubber["start_date_utc"].date() == date(2019, 8, 7)
+
+        # 3. Intra-multisport merge & doubles-only exclusion
+        id_map = {
+            r["player_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.int_multisport_player_id_map"
+            ).fetchall()
+        }
+        assert (
+            id_map["de:Timo_Boll"]["canonical_multisport_player_id"] == "en:Timo_Boll"
+        )
+        assert id_map["de:Timo_Boll"]["is_merged_player_id"] is True
+        assert id_map["de:Timo_Boll"]["resolution_method"] == "manual_override"
+        assert "de:Doubles_Only_1" not in id_map
+        assert "de:Doubles_Only_2" not in id_map
+
+        int_players = {
+            r["canonical_multisport_player_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.int_multisport_players"
+            ).fetchall()
+        }
+        assert int_players["en:Timo_Boll"]["source_id_count"] == 2
+        assert int_players["en:Timo_Boll"]["singles_matches_played"] == 2
+        assert "de:Timo_Boll" not in int_players
+
+        # 4. Priority 17 manual-only identity resolution in int_player_identity
+        #    (no DOB -> never auto-matches WTT even on same name + country!)
+        identity = _rebuild_identity(conn)
+        assert identity[("multisport", "en:Timo_Boll")]["source_priority"] == 17
+        assert identity[("multisport", "en:Timo_Boll")]["match_method"] == (
+            "manual_override"
+        )
+        assert identity[("multisport", "en:Timo_Boll")]["ittf_id"] == "101222"
+        assert identity[("multisport", "en:Alvaro_Robles")]["match_method"] == (
+            "manual_cross_league"
+        )
+        assert identity[("multisport", "en:Alvaro_Robles")]["anchor_source_system"] == (
+            "spain"
+        )
+        assert (
+            identity[("multisport", "en:Alvaro_Robles")]["anchor_source_player_id"]
+            == "SP-BRIDGE"
+        )
+        # Same name + BRN country as WTT 109999 must stay source_only (no DOB)
+        assert identity[("multisport", "en:Ali_Rashid")]["match_method"] == (
+            "source_only"
+        )
+        assert identity[("multisport", "en:Ali_Rashid")]["ittf_id"] is None
+
+        # 5. Build intermediate singles/games + multisport marts
+        for model_name, rel_path in (
+            (
+                "int_multisport_senior_singles_games",
+                "models/intermediate/multisport/int_multisport_senior_singles_games.sql",
+            ),
+            (
+                "int_multisport_senior_singles",
+                "models/intermediate/multisport/int_multisport_senior_singles.sql",
+            ),
+            (
+                "multisport__dim_events",
+                "models/marts/multisport/multisport__dim_events.sql",
+            ),
+            (
+                "multisport__dim_players",
+                "models/marts/multisport/multisport__dim_players.sql",
+            ),
+            (
+                "multisport__dim_matches",
+                "models/marts/multisport/multisport__dim_matches.sql",
+            ),
+            (
+                "multisport__fct_senior_singles_matches",
+                "models/marts/multisport/multisport__fct_senior_singles_matches.sql",
+            ),
+            (
+                "multisport__fct_senior_singles_games",
+                "models/marts/multisport/multisport__fct_senior_singles_games.sql",
+            ),
+        ):
+            conn.execute(f"drop table if exists pg_temp.{model_name}")
+            conn.execute(
+                f"create temp table pg_temp.{model_name} as {_render_dbt_sql(rel_path)}"
+            )
+
+        singles = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.int_multisport_senior_singles"
+            ).fetchall()
+        }
+        # Tier A singles match
+        assert singles["asian_games_2022:ms:r32:1"]["data_tier"] == "A"
+        assert singles["asian_games_2022:ms:r32:1"]["is_rating_eligible"] is True
+        assert singles["asian_games_2022:ms:r32:1"]["has_game_scores"] is True
+        assert singles["asian_games_2022:ms:r32:1"]["points_won_p1"] == 37
+        assert singles["asian_games_2022:ms:r32:1"]["points_won_p2"] == 53
+        # Tier B singles match (overall set score only, rating-eligible)
+        assert singles["panam_2019:ms:sf:1"]["data_tier"] == "B"
+        assert singles["panam_2019:ms:sf:1"]["is_rating_eligible"] is True
+        assert singles["panam_2019:ms:sf:1"]["has_game_scores"] is False
+        assert singles["panam_2019:ms:sf:1"]["games_won_p1"] == 4
+        assert singles["panam_2019:ms:sf:1"]["games_won_p2"] == 2
+        assert singles["panam_2019:ms:sf:1"]["points_won_p1"] is None
+        assert singles["panam_2019:ms:sf:1"]["points_won_p2"] is None
+        # OMIT score override clears invalid per-game scores, keeps match eligible
+        assert singles["panam_2019:ms:qf:omit"]["is_rating_eligible"] is True
+        assert singles["panam_2019:ms:qf:omit"]["has_game_scores"] is False
+        assert singles["panam_2019:ms:qf:omit"]["has_score_anomaly"] is False
+        assert singles["panam_2019:ms:qf:omit"]["has_invalid_game_score"] is False
+        # NO_SCORE override marks match ineligible with NULL winner_side
+        assert singles["panam_2019:ms:r16:noscore"]["result_code"] == "NO_SCORE"
+        assert singles["panam_2019:ms:r16:noscore"]["result_type"] == "no_score"
+        assert singles["panam_2019:ms:r16:noscore"]["has_result"] is False
+        assert singles["panam_2019:ms:r16:noscore"]["winner_side"] is None
+        assert singles["panam_2019:ms:r16:noscore"]["is_rating_eligible"] is False
+        # Team doubles rubber excluded from singles fact
+        assert "euro_games_2023:mt:sf:ger-gbr:r1" not in singles
+
+        game_counts = {
+            r["rubber_id"]: r["cnt"]
+            for r in conn.execute(
+                """
+                select rubber_id, count(*) as cnt
+                from pg_temp.int_multisport_senior_singles_games
+                group by rubber_id
+                """
+            ).fetchall()
+        }
+        assert game_counts["asian_games_2022:ms:r32:1"] == 5
+        assert game_counts["euro_games_2023:ms:qf:1"] == 4
+        assert game_counts["euro_games_2023:mt:sf:ger-gbr:r2"] == 4
+        assert "panam_2019:ms:sf:1" not in game_counts
+        assert "panam_2019:ms:qf:omit" not in game_counts
+        assert "panam_2019:ms:r16:noscore" not in game_counts
+
+        # 6. All multisport dbt tests + override validation pass with 0 rows!
+        for test_sql in (
+            "tests/assert_int_multisport_player_id_map_full_coverage.sql",
+            "tests/assert_stg_multisport_games_reconcile_rubbers.sql",
+            "tests/assert_stg_multisport_match_dates_within_event_window.sql",
+            "tests/assert_stg_multisport_players_no_mixed_gender.sql",
+            "tests/assert_stg_multisport_ties_reconcile_rubbers.sql",
+            "tests/warn_stg_multisport_players_unmapped_country.sql",
+            "tests/assert_int_player_overrides_valid.sql",
+        ):
+            bad = conn.execute(_render_dbt_sql(test_sql)).fetchall()
+            assert bad == [], f"{test_sql} returned unexpected rows: {bad}"
+
+        # Reverse cross-league direction (spain 16 -> multisport 17) must fail!
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('spain', 'SP-BRIDGE', null, 'multisport', 'en:Alvaro_Robles',
+                 'bad direction')
+            """
+        )
+        violations = conn.execute(
+            _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+        ).fetchall()
+        assert any(
+            v["source_system"] == "spain"
+            and v["violation"] == "invalid_anchor_direction"
+            for v in violations
+        )

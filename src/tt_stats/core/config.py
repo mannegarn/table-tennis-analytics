@@ -12,6 +12,7 @@ from tt_stats.core.clients.ettu_routes import DEFAULT_ETTU_USER_AGENT
 from tt_stats.core.clients.jtta_routes import DEFAULT_JTTA_USER_AGENT
 from tt_stats.core.clients.korea_routes import DEFAULT_KOREA_USER_AGENT
 from tt_stats.core.clients.mltt_routes import DEFAULT_MLTT_USER_AGENT
+from tt_stats.core.clients.multisport_routes import DEFAULT_MULTISPORT_USER_AGENT
 from tt_stats.core.clients.pl_superliga_routes import DEFAULT_PL_SUPERLIGA_USER_AGENT
 from tt_stats.core.clients.results_ittf_routes import DEFAULT_RESULTS_ITTF_USER_AGENT
 from tt_stats.core.clients.russia_routes import DEFAULT_RUSSIA_USER_AGENT
@@ -113,6 +114,8 @@ class Settings(BaseSettings):
     korea_kttp_min_request_interval_seconds: float = 2.0
     spain_max_concurrent_requests: int = 3
     spain_min_request_interval_seconds: float = 0.3
+    multisport_max_concurrent_requests: int = Field(default=1, ge=1, le=2)
+    multisport_min_request_interval_seconds: float = Field(default=0.7, ge=0.5, le=10.0)
     request_timeout_seconds: float = 40.0
     chunk_size: int = 50
     max_retry_attempts: int = 6
@@ -174,6 +177,7 @@ class Settings(BaseSettings):
     russia_user_agent: str = DEFAULT_RUSSIA_USER_AGENT
     korea_user_agent: str = DEFAULT_KOREA_USER_AGENT
     spain_user_agent: str = DEFAULT_SPAIN_USER_AGENT
+    multisport_user_agent: str = DEFAULT_MULTISPORT_USER_AGENT
     user_agent: str | None = None
     verify_ssl: bool = True
 

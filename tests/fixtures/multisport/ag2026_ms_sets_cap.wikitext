@@ -1,0 +1,127 @@
+=== Finals ===
+{{4TeamBracket|sets=7
+| RD1=Semifinals
+| RD2=Final
+
+| seeds=y
+| team-width=180
+| score-width=15
+| hideomittedscores=1
+
+| RD1-seed01=1
+| RD1-team01='''{{flagIOC2athlete|[[Wang Chuqin]]|CHN|2026 Asian Games}}'''| RD1-score01-1='''11''' | RD1-score01-2='''11''' | RD1-score01-3=9 | RD1-score01-4='''11''' | RD1-score01-5='''11''' | RD1-score01-6= | RD1-score01-7=
+| RD1-seed02=
+| RD1-team02={{flagIOC2athlete|[[Noshad Alamiyan]]|IRI|2026 Asian Games}} {{bronze3}}| RD1-score02-1=4 | RD1-score02-2=7 | RD1-score02-3='''11''' | RD1-score02-4=4 | RD1-score02-5=6 | RD1-score02-6= | RD1-score02-7=
+
+| RD1-seed03=4
+| RD1-team03={{flagIOC2athlete|[[Lin Yun-ju]]|TPE|2026 Asian Games}} {{bronze3}}
+| RD1-score03-1='''12''' | RD1-score03-2='''11''' | RD1-score03-3=8 | RD1-score03-4=9 | RD1-score03-5='''11''' | RD1-score03-6=6 | RD1-score03-7=9
+| RD1-seed04=5
+| RD1-team04='''{{flagIOC2athlete|[[Lin Shidong]]|CHN|2026 Asian Games}}'''
+| RD1-score04-1=10 | RD1-score04-2=9 | RD1-score04-3='''11''' | RD1-score04-4='''11''' | RD1-score04-5=9 | RD1-score04-6='''11''' | RD1-score04-7='''11'''
+
+| RD2-seed01=1
+| RD2-team01={{flagIOC2athlete|[[Wang Chuqin]]|CHN|2026 Asian Games}} {{silver2}}
+| RD2-score01-1=5 | RD2-score01-2=8 | RD2-score01-3=11 | RD2-score01-4=5 | RD2-score01-5= | RD2-score01-6= | RD2-score01-7=
+| RD2-seed02=5
+| RD2-team02='''{{flagIOC2athlete|[[Lin Shidong]]|CHN|2026 Asian Games}}''' {{gold1}}
+| RD2-score02-1='''11''' | RD2-score02-2='''11''' | RD2-score02-3='''13''' | RD2-score02-4='''11''' | RD2-score02-5= | RD2-score02-6= | RD2-score02-7=
+}}
+
+==== Section 1 ====
+{{16TeamBracket|compact=y|sets=7/7/7/7
+| RD1=First round
+| RD2=Second round
+| RD3=Third round
+| RD4=Quarterfinals
+
+| seeds=y
+| team-width=205
+| score-width=15
+| byes=1
+| hideomittedscores=1
+
+| RD1-seed03=
+| RD1-team03='''{{flagIOC2athlete|[[Shokhrukh Iskandarov|Iskandarov S.]]|UZB|2026 Asian Games}}'''
+| RD1-score03-1=8 | RD1-score03-2='''11''' | RD1-score03-3='''11''' | RD1-score03-4=6 | RD1-score03-5='''11''' | RD1-score03-6='''13''' | RD1-score03-7=
+| RD1-seed04=
+| RD1-team04={{flagIOC2athlete|[[Temuulen Myandal|Myandal T.]]|MGL|2026 Asian Games}}
+| RD1-score04-1='''11''' | RD1-score04-2=9 | RD1-score04-3=7 | RD1-score04-4='''11''' | RD1-score04-5=5 | RD1-score04-6=11 | RD1-score04-7=
+
+| RD1-seed05=
+| RD1-team05={{flagIOC2athlete|[[Moosa Ahmed|Ahmed M.]]|MDV|2026 Asian Games}}
+| RD1-score05-1=2 | RD1-score05-2=7 | RD1-score05-3=6 | RD1-score05-4=8 | RD1-score05-5= | RD1-score05-6= | RD1-score05-7=
+| RD1-seed06=
+| RD1-team06='''{{flagIOC2athlete|[[Noshad Alamiyan|Alamiyan N.]]|IRI|2026 Asian Games}}'''
+| RD1-score06-1='''11''' | RD1-score06-2='''11''' | RD1-score06-3='''11''' | RD1-score06-4='''11''' | RD1-score06-5= | RD1-score06-6= | RD1-score06-7=
+
+| RD1-seed07=
+| RD1-team07={{flagIOC2athlete|[[Johan Hagberg|Hagberg J.]]|LAO|2026 Asian Games}}
+| RD1-score07-1=6 | RD1-score07-2='''15''' | RD1-score07-3='''11''' | RD1-score07-4=7 | RD1-score07-5=5 | RD1-score07-6='''11''' | RD1-score07-7=4
+| RD1-seed08=16
+| RD1-team08='''{{flagIOC2athlete|[[Koen Pang|Pang K.]]|SGP|2026 Asian Games}}'''
+| RD1-score08-1='''11''' | RD1-score08-2=13 | RD1-score08-3=5 | RD1-score08-4='''11''' | RD1-score08-5='''11''' | RD1-score08-6=9 | RD1-score08-7='''11'''
+
+| RD1-seed11=
+| RD1-team11='''{{flagIOC2athlete|[[Ebrahim Gubran|Gubran E.]]|YEM|2026 Asian Games}}'''
+| RD1-score11-1='''11''' | RD1-score11-2='''11''' | RD1-score11-3=8 | RD1-score11-4='''11''' | RD1-score11-5='''11''' | RD1-score11-6= | RD1-score11-7=
+| RD1-seed12=
+| RD1-team12={{flagIOC2athlete|[[Sanyog Kapali|Kapali S.]]|NEP|2026 Asian Games}}
+| RD1-score12-1=5 | RD1-score12-2=8 | RD1-score12-3='''11''' | RD1-score12-4=7 | RD1-score12-5=6 | RD1-score12-6= | RD1-score12-7=
+
+| RD1-seed13=
+| RD1-team13='''{{flagIOC2athlete|[[Mohammed Ahussein|Ahussein M.]]|QAT|2026 Asian Games}}'''
+| RD1-score13-1='''11''' | RD1-score13-2='''11''' | RD1-score13-3='''11''' | RD1-score13-4='''11''' | RD1-score13-5= | RD1-score13-6= | RD1-score13-7=
+| RD1-seed14=
+| RD1-team14={{flagIOC2athlete|[[Muhammad Junindra|Junindra M.]]|INA|2026 Asian Games}}
+| RD1-score14-1=2 | RD1-score14-2=7 | RD1-score14-3=6 | RD1-score14-4=9 | RD1-score14-5= | RD1-score14-6= | RD1-score14-7=
+
+| RD2-seed01=8
+| RD2-team01='''{{flagIOC2athlete|[[Wong Chun Ting|Wong C.]]|HKG|2026 Asian Games}}'''
+| RD2-score01-1=9 | RD2-score01-2='''11''' | RD2-score01-3='''11''' | RD2-score01-4='''11''' | RD2-score01-5='''11''' | RD2-score01-6= | RD2-score01-7=
+| RD2-seed02=
+| RD2-team02={{flagIOC2athlete|[[Shokhrukh Iskandarov|Iskandarov S.]]|UZB|2026 Asian Games}}
+| RD2-score02-1='''11''' | RD2-score02-2=3 | RD2-score02-3= 7| RD2-score02-4=7 | RD2-score02-5=2 | RD2-score02-6= | RD2-score02-7=
+
+| RD2-seed03=
+| RD2-team03='''{{flagIOC2athlete|[[Noshad Alamiyan|Alamiyan N.]]|IRI|2026 Asian Games}}'''
+| RD2-score03-1= '''11''' | RD2-score03-2='''13''' | RD2-score03-3='''11''' | RD2-score03-4='''11''' | RD2-score03-5= | RD2-score03-6= | RD2-score03-7=
+| RD2-seed04=16
+| RD2-team04={{flagIOC2athlete|[[Koen Pang|Pang K.]]|SGP|2026 Asian Games}}
+| RD2-score04-1=6 | RD2-score04-2=11 | RD2-score04-3=4 | RD2-score04-4=8 | RD2-score04-5= | RD2-score04-6= | RD2-score04-7=
+
+| RD2-seed05=14
+| RD2-team05='''{{flagIOC2athlete|[[Alan Kurmangaliyev|Kurmangaliyev A.]]|KAZ|2026 Asian Games}}'''
+| RD2-score05-1='''11''' | RD2-score05-2='''11''' | RD2-score05-3='''11''' | RD2-score05-4='''11''' | RD2-score05-5= | RD2-score05-6= | RD2-score05-7=
+| RD2-seed06=
+| RD2-team06={{flagIOC2athlete|[[Ebrahim Gubran|Gubran E.]]|YEM|2026 Asian Games}}
+| RD2-score06-1=8 | RD2-score06-2=5 | RD2-score06-3=9 | RD2-score06-4=3 | RD2-score06-5= | RD2-score06-6= | RD2-score06-7=
+
+| RD2-seed07=
+| RD2-team07={{flagIOC2athlete|[[Mohammed Ahussein|Ahussein M.]]|QAT|2026 Asian Games}}
+| RD2-score07-1=7 | RD2-score07-2=6 | RD2-score07-3=4 | RD2-score07-4=5 | RD2-score07-5= | RD2-score07-6= | RD2-score07-7=
+| RD2-seed08=3
+| RD2-team08='''{{flagIOC2athlete|[[Tomokazu Harimoto|Harimoto T.]]|JPN|2026 Asian Games}}'''
+| RD2-score08-1='''11''' | RD2-score08-2='''11''' | RD2-score08-3='''11''' | RD2-score08-4='''11''' | RD2-score08-5= | RD2-score08-6= | RD2-score08-7=
+
+| RD3-seed01=8
+| RD3-team01={{flagIOC2athlete|[[Wong Chun Ting|Wong C.]]|HKG|2026 Asian Games}}
+| RD3-score01-1='''11''' | RD3-score01-2=6 | RD3-score01-3=7 | RD3-score01-4=8 | RD3-score01-5='''12''' | RD3-score01-6=5 | RD3-score01-7=
+| RD3-seed02=
+| RD3-team02='''{{flagIOC2athlete|[[Noshad Alamiyan|Alamiyan N.]]|IRI|2026 Asian Games}}'''
+| RD3-score02-1=3 | RD3-score02-2='''11''' | RD3-score02-3='''11''' | RD3-score02-4='''11''' | RD3-score02-5=10 | RD3-score02-6='''11''' | RD3-score02-7=
+
+| RD3-seed03=14
+| RD3-team03={{flagIOC2athlete|[[Alan Kurmangaliyev|Kurmangaliyev A.]]|KAZ|2026 Asian Games}}
+| RD3-score03-1=3 | RD3-score03-2=7 | RD3-score03-3=9 | RD3-score03-4=2 | RD3-score03-5= | RD3-score03-6= | RD3-score03-7=
+| RD3-seed04=3
+| RD3-team04='''{{flagIOC2athlete|[[Tomokazu Harimoto|Harimoto T.]]|JPN|2026 Asian Games}}'''
+| RD3-score04-1='''11''' | RD3-score04-2='''11''' | RD3-score04-3='''11''' | RD3-score04-4='''11''' | RD3-score04-5= | RD3-score04-6= | RD3-score04-7=
+
+| RD4-seed01=
+| RD4-team01='''{{flagIOC2athlete|[[Noshad Alamiyan|Alamiyan N.]]|IRI|2026 Asian Games}}'''
+| RD4-score01-1='''11'''| RD4-score01-2='''11'''| RD4-score01-3=3 | RD4-score01-4='''11''' | RD4-score01-5=14 | RD4-score01-6= 6| RD4-score01-7='''11'''| RD4-score01-8='''11'''
+| RD4-seed02=3
+| RD4-team02={{flagIOC2athlete|[[Tomokazu Harimoto|Harimoto T.]]|JPN|2026 Asian Games}}
+| RD4-score02-1=9 | RD4-score02-2=7 | RD4-score02-3='''11''' | RD4-score02-4=6 | RD4-score02-5= '''16'''| RD4-score02-6= '''11'''| RD4-score02-7=9| RD4-score02-8=9
+}}

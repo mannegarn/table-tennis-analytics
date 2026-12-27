@@ -195,6 +195,11 @@ st.markdown(
     "- **Spanish Leagues (RFETM Superdivisión Masculina & Superdivisión "
     "Femenina / Liga Iberdrola):** "
     "[resultados.rfetm.es](https://resultados.rfetm.es)\n"
+    "- **Multi-Sport Games & European Majors (Asian Games, Commonwealth "
+    "Games, European Games, Summer Universiade, European "
+    "Championships & Europe Top 16 historical coverage):** "
+    "[en.wikipedia.org](https://en.wikipedia.org) & "
+    "[de.wikipedia.org](https://de.wikipedia.org)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 

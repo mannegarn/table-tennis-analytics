@@ -110,6 +110,9 @@ tt-spain-teams-collect = "tt_stats.spain.teams:main"
 tt-spain-rankings-collect = "tt_stats.spain.rankings:main"
 tt-spain-listapar-collect = "tt_stats.spain.listapar:main"
 tt-spain-player-histories-collect = "tt_stats.spain.player_histories:main"
+tt-multisport-discover = "tt_stats.multisport.discover:main"
+tt-multisport-pages-collect = "tt_stats.multisport.pages:main"
+tt-multisport-reparse = "tt_stats.multisport.reparse:main"
 
 [dependency-groups]
 pipeline = [

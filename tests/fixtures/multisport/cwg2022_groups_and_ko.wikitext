@@ -1,0 +1,332 @@
+===Finals===
+{{4TeamBracket|sets=7
+|nowrap=y
+| RD1=Semifinals
+| RD2=Gold medal match
+| 3rd=Bronze medal match
+
+| team-width=125
+| score-width=15
+
+| RD1-seed1=6
+| RD1-team1={{flagCGFathlete|[[Paul Drinkhall]]|ENG|2022}}
+| RD1-score1-1=8
+| RD1-score1-2=8
+| RD1-score1-3='''11'''
+| RD1-score1-4=7
+| RD1-score1-5='''11'''
+| RD1-score1-6=8
+| RD1-score1-7=
+| RD1-seed2=4
+| RD1-team2='''{{flagCGFathlete|[[Sharath Kamal]]|IND|2022}}'''
+| RD1-score2-1='''11'''
+| RD1-score2-2='''11'''
+| RD1-score2-3=8
+| RD1-score2-4='''11'''
+| RD1-score2-5=9
+| RD1-score2-6='''11'''
+| RD1-score2-7=
+
+| RD1-seed3=3
+| RD1-team3={{flagCGFathlete|[[Sathiyan Gnanasekaran]]|IND|2022}}
+| RD1-score3-1=5
+| RD1-score3-2='''11'''
+| RD1-score3-3=8
+| RD1-score3-4=9
+| RD1-score3-5=9
+| RD1-score3-6=
+| RD1-score3-7=
+| RD1-seed4=2
+| RD1-team4='''{{flagCGFathlete|[[Liam Pitchford]]|ENG|2022}}'''
+| RD1-score4-1='''11'''
+| RD1-score4-2=4
+| RD1-score4-3='''11'''
+| RD1-score4-4='''11'''
+| RD1-score4-5='''11'''
+| RD1-score4-6=
+| RD1-score4-7=
+
+| RD2-seed1=4
+| RD2-team1='''{{flagCGFathlete|[[Sharath Kamal]]|IND|2022}}'''
+| RD2-score1-1=11
+| RD2-score1-2='''11'''
+| RD2-score1-3='''11'''
+| RD2-score1-4='''11'''
+| RD2-score1-5='''11'''
+| RD2-score1-6=
+| RD2-score1-7=
+| RD2-seed2=2
+| RD2-team2={{flagCGFathlete|[[Liam Pitchford]]|ENG|2022}}
+| RD2-score2-1='''13'''
+| RD2-score2-2=7
+| RD2-score2-3=2
+| RD2-score2-4=6
+| RD2-score2-5=8
+| RD2-score2-6=
+| RD2-score2-7=
+
+| 3rd-seed1=6
+| 3rd-team1={{flagCGFathlete|[[Paul Drinkhall]]|ENG|2022}}
+| 3rd-score1-1=9
+| 3rd-score1-2=3
+| 3rd-score1-3=5
+| 3rd-score1-4='''11'''
+| 3rd-score1-5='''11'''
+| 3rd-score1-6='''12'''
+| 3rd-score1-7=9
+| 3rd-seed2=3
+| 3rd-team2='''{{flagCGFathlete|[[Sathiyan Gnanasekaran]]|IND|2022}}'''
+| 3rd-score2-1='''11'''
+| 3rd-score2-2='''11'''
+| 3rd-score2-3='''11'''
+| 3rd-score2-4=8
+| 3rd-score2-5=9
+| 3rd-score2-6=10
+| 3rd-score2-7='''11'''
+}}
+
+====Section 1====
+{{8TeamBracket-Compact-Byes
+| sets=7
+| RD1=Round of 32
+| RD2=Round of 16
+| RD3=Quarterfinals
+
+| team-width=125
+| score-width=15
+
+| RD1-seed3=
+| RD1-team3='''{{flagCGFathlete|[[Gavin Rumgay]]|SCO|2022}}'''
+| RD1-score3-1='''11'''
+| RD1-score3-2='''11'''
+| RD1-score3-3='''11'''
+| RD1-score3-4='''11'''
+| RD1-score3-5=
+| RD1-score3-6=
+| RD1-score3-7=
+| RD1-seed4=13
+| RD1-team4={{flagCGFathlete|[[Brian Chan Yook Fo]]|MRI|2022}}
+| RD1-score4-1=8
+| RD1-score4-2=5
+| RD1-score4-3=3
+| RD1-score4-4=9
+| RD1-score4-5=
+| RD1-score4-6=
+| RD1-score4-7=
+
+| RD1-seed5=12
+| RD1-team5='''{{flagCGFathlete|[[Clarence Chew]]|SGP|2022}}'''
+| RD1-score5-1=9
+| RD1-score5-2='''11'''
+| RD1-score5-3='''11'''
+| RD1-score5-4='''11'''
+| RD1-score5-5=6
+| RD1-score5-6=8
+| RD1-score5-7='''11'''
+| RD1-seed6=
+| RD1-team6={{flagCGFathlete|[[Dillon Chambers]]|AUS|2022}}
+| RD1-score6-1='''11'''
+| RD1-score6-2=6
+| RD1-score6-3=3
+| RD1-score6-4=2
+| RD1-score6-5='''11'''
+| RD1-score6-6='''11'''
+| RD1-score6-7=3
+
+| RD1-seed7=
+| RD1-team7={{flagCGFathlete|[[Fahad Khawaja]]|PAK|2022}}
+| RD1-score7-1=6
+| RD1-score7-2=5
+| RD1-score7-3=3
+| RD1-score7-4=4
+| RD1-score7-5=
+| RD1-score7-6=
+| RD1-score7-7=
+| RD1-seed8=6
+| RD1-team8='''{{flagCGFathlete|[[Paul Drinkhall]]|ENG|2022}}'''
+| RD1-score8-1='''11'''
+| RD1-score8-2='''11'''
+| RD1-score8-3='''11'''
+| RD1-score8-4='''11'''
+| RD1-score8-5=
+| RD1-score8-6=
+| RD1-score8-7=
+
+| RD2-seed1=1
+| RD2-team1='''{{flagCGFathlete|[[Quadri Aruna]]|NGR|2022}}'''
+| RD2-score1-1='''11'''
+| RD2-score1-2='''11'''
+| RD2-score1-3='''11'''
+| RD2-score1-4='''11'''
+| RD2-score1-5=
+| RD2-score1-6=
+| RD2-score1-7=
+| RD2-seed2=
+| RD2-team2={{flagCGFathlete|[[Gavin Rumgay]]|SCO|2022}}
+| RD2-score2-1=2
+| RD2-score2-2=8
+| RD2-score2-3=3
+| RD2-score2-4=9
+| RD2-score2-5=
+| RD2-score2-6=
+| RD2-score2-7=
+
+| RD2-seed3=12
+| RD2-team3={{flagCGFathlete|[[Clarence Chew]]|SGP|2022}}
+| RD2-score3-1=5
+| RD2-score3-2=5
+| RD2-score3-3=3
+| RD2-score3-4=9
+| RD2-score3-5=
+| RD2-score3-6=
+| RD2-score3-7=
+| RD2-seed4=6
+| RD2-team4='''{{flagCGFathlete|[[Paul Drinkhall]]|ENG|2022}}'''
+| RD2-score4-1='''11'''
+| RD2-score4-2='''11'''
+| RD2-score4-3='''11'''
+| RD2-score4-4='''11'''
+| RD2-score4-5=
+| RD2-score4-6=
+| RD2-score4-7=
+
+| RD3-seed1=1
+| RD3-team1={{flagCGFathlete|[[Quadri Aruna]]|NGR|2022}}
+| RD3-score1-1=10
+| RD3-score1-2='''11'''
+| RD3-score1-3=7
+| RD3-score1-4=4
+| RD3-score1-5=6
+| RD3-score1-6=
+| RD3-score1-7=
+| RD3-seed2=6
+| RD3-team2='''{{flagCGFathlete|[[Paul Drinkhall]]|ENG|2022}}'''
+| RD3-score2-1='''12'''
+| RD3-score2-2=8
+| RD3-score2-3='''11'''
+| RD3-score2-4='''11'''
+| RD3-score2-5='''11'''
+| RD3-score2-6=
+| RD3-score2-7=
+}}
+
+==Preliminary stage==
+===Group 9===
+{| class="wikitable" style="text-align: center; font-size:90% "
+!width="60"|Date
+!width="60"|Time
+!align="right" width="200"| Player 1
+!width="60"|Score
+!align="left" width="200"| Player 2
+!width="50"|Set 1
+!width="50"|Set 2
+!width="50"|Set 3
+!width="50"|Set 4
+!width="50"|Set 5
+!width="50"|Set 6
+!width="50"|Set 7
+|-
+|rowspan=3|3 August
+|16:35
+|align=left|'''{{flagCGFathlete|[[Dillon Chambers]]|AUS|2022}}'''
+|align=center|'''4'''–0
+|align=left|{{flagCGFathlete|[[Theo Cogill]]|RSA|2022}}
+| 11–5 || 11–3 || 11–7 || 11–6 ||  ||  ||
+|-
+|18:30
+|align=left|'''{{flagCGFathlete|[[Theo Cogill]]|RSA|2022}}'''
+|align=center|'''4'''–0'
+|align=left|{{flagCGFathlete|[[Javier Sotomayor (table tennis)|Javier Sotomayor]]|FLK|2022}}
+| 11–5 || 11–3 || 11–5 || 11–9 ||  ||  ||
+|-
+|20:40
+|align=left|'''{{flagCGFathlete|[[Dillon Chambers]]|AUS|2022}}'''
+|align=center|'''4'''–0
+|align=left|{{flagCGFathlete|[[Javier Sotomayor (table tennis)|Javier Sotomayor]]|FLK|2022}}
+| 11–4 || 11–2 || 11–3 || 11–0 ||  ||  ||
+|}
+
+===Group 14===
+{| class="wikitable" style="text-align: center; font-size:90% "
+!width="60"|Date
+!width="60"|Time
+!align="right" width="200"| Player 1
+!width="60"|Score
+!align="left" width="200"| Player 2
+!width="50"|Set 1
+!width="50"|Set 2
+!width="50"|Set 3
+!width="50"|Set 4
+!width="50"|Set 5
+!width="50"|Set 6
+!width="50"|Set 7
+|-
+|rowspan=6|3 August
+|rowspan=2|17:10
+|align=left|'''{{flagCGFathlete|[[Colin Dalgleish]]|SCO|2022}}'''
+|align=center|'''4'''–0
+|align=left|{{flagCGFathlete|[[Emmanuel Commey]]|GHA|2022}}
+| 11–4 || 11–9 || 11–8 || 11–8 ||  ||  ||
+|-
+|align=left|'''{{flagCGFathlete|[[Vicky Wu]]|FIJ|2022}}'''
+|align=center|'''4'''–0
+|align=left|{{flagCGFathlete|[[Gary Nuopula]]|SOL|2022}}
+| 11–7 || 11–9 || 11–7 || 11–6 ||  ||  ||
+|-
+|rowspan=2|18:55
+|align=left|'''{{flagCGFathlete|[[Emmanuel Commey]]|GHA|2022}}'''
+|align=center|'''4'''–0
+|align=left|{{flagCGFathlete|[[Gary Nuopula]]|SOL|2022}}
+| 11–5 || 11–4 || 11–4 || 11–6  ||  ||  ||
+|-
+|align=left|'''{{flagCGFathlete|[[Colin Dalgleish]]|SCO|2022}}'''
+|align=center|'''4'''–0
+|align=left|{{flagCGFathlete|[[Vicky Wu]]|FIJ|2022}}
+| 11–6 || 11–7 || 11–1 || 11–3  ||  ||  ||
+|-
+|rowspan=2|21:15
+|align=left|'''{{flagCGFathlete|[[Emmanuel Commey]]|GHA|2022}}'''
+|align=center|'''4'''–0
+|align=left|{{flagCGFathlete|[[Vicky Wu]]|FIJ|2022}}
+| 11–4 || 11–5 || 11–4 || 11–2  ||  ||  ||
+|-
+|align=left|'''{{flagCGFathlete|[[Colin Dalgleish]]|SCO|2022}}'''
+|align=center|'''4'''–0
+|align=left|{{flagCGFathlete|[[Gary Nuopula]]|SOL|2022}}
+| 11–4  || 11–2  || 11–5  || 11–4  ||  ||  ||
+|}
+
+===Group 3===
+{| class="wikitable" style="text-align: center; font-size:90% "
+!width="60"|Date
+!width="60"|Time
+!align="right" width="230"| Player 1
+!width="60"|Score
+!align="left" width="230"| Player 2
+!width="50"|Set 1
+!width="50"|Set 2
+!width="50"|Set 3
+!width="50"|Set 4
+!width="50"|Set 5
+!width="50"|Set 6
+!width="50"|Set 7
+|-
+|rowspan=3|3 August
+|10:05
+|align=left|'''{{flagCGFathlete|[[Akhilen Yogarajah]]|MRI|2022}}'''
+|align=center|'''4'''–0
+|align=left|{{flagCGFathlete|[[Ramon Maxwell]]|BAR|2022}}
+| 11–2 || 11–3 || 11–2 || 11–3 ||  ||  ||
+|-
+|11:50
+|align=left|'''{{flagCGFathlete|[[Akhilen Yogarajah]]|MRI|2022}}'''
+|align=center|'''4'''–2
+|align=left|{{flagCGFathlete|[[Brian Mutua]]|KEN|2022}}
+| 9–22 || 11–8 || 11–7 || 9–11 || 11–2 || 15–13 ||
+|-
+|13:35
+|align=left|'''{{flagCGFathlete|[[Brian Mutua]]|KEN|2022}}'''
+|align=center|'''4'''–1
+|align=left|{{flagCGFathlete|[[Ramon Maxwell]]|BAR|2022}}
+| 11–9 || 11–7  || 11–8 || 8–11  || 11–6 ||  ||
+|}

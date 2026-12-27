@@ -90,6 +90,7 @@ ENDPOINT_SPAIN_TEAM = "spain_team"
 ENDPOINT_SPAIN_RANKINGS = "spain_rankings"
 ENDPOINT_SPAIN_LISTAPAR = "spain_listapar"
 ENDPOINT_SPAIN_PLAYER_HISTORY = "spain_player_history"
+ENDPOINT_MULTISPORT_WIKI_PAGE = "multisport_wiki_page"
 
 STATUS_SUCCEEDED = "succeeded"
 STATUS_FAILED = "failed"

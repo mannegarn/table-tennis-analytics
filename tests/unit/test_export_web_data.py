@@ -536,6 +536,22 @@ def test_competition_name_uses_plain_names() -> None:
         "Superdivisión"
     )
     assert _export_module().HOST_ISO2["Spain"] == "es"
+    assert name("multisport", "Multi-Sport Games", None) == "Multi-Sport Games"
+    assert (
+        name("multisport", "Continental Championships", None)
+        == "Continental Championships"
+    )
+    assert name("multisport", "Continental Cups", None) == "Continental Cups"
+    assert name("multisport", "Multi-Sport Games", None) == name(
+        "results_ittf", "Multi-Sport Games", None
+    )
+    assert name("multisport", "Continental Championships", None) == name(
+        "results_ittf", "Continental Championships", None
+    )
+    assert name("multisport", "Continental Cups", None) == name(
+        "results_ittf", "Continental Cups", None
+    )
+    assert _export_module().HOST_ISO2["Greece"] == "gr"
 
 
 def test_every_host_country_in_the_snapshot_has_a_flag() -> None:

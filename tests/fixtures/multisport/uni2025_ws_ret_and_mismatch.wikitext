@@ -1,0 +1,233 @@
+==Knockout stage==
+====Section 1====
+{{16TeamBracket
+| byes=1
+| compact=y
+| sets=7
+| seeds=no
+| nowrap=yes
+| boldwinner=high
+| RD1=Round of 128
+| RD2=Round of 64
+| RD3=Round of 32
+| RD4=Round of 16
+
+| RD1-team3={{flagIOC2athlete|[[Natália Grigelová|N Grigelová]]|SVK|2025 Summer World University Games}}
+| RD1-score3-1=5
+| RD1-score3-2=6
+| RD1-score3-3=12
+| RD1-score3-4=11
+| RD1-score3-5=11
+| RD1-score3-6=11
+| RD1-team4={{flagIOC2athlete|[[Alexandra Chiriacova|A Chiriacova]]|MDA|2025 Summer World University Games}}
+| RD1-score4-1=11
+| RD1-score4-2=11
+| RD1-score4-3=10
+| RD1-score4-4=7
+| RD1-score4-5=6
+| RD1-score4-6=1
+
+| RD1-team13={{flagIOC2athlete|[[Elizabet Abraamian|E Abraamian]]|AIN|2025 Summer World University Games}}
+| RD1-score13-1=11
+| RD1-score13-2=11
+| RD1-score13-3=11
+| RD1-score13-4=11
+| RD1-team14={{flagIOC2athlete|[[Khadija Abilzade|K Abilzade]]|AZE|2025 Summer World University Games}}
+| RD1-score14-1=2
+| RD1-score14-2=6
+| RD1-score14-3=5
+| RD1-score14-4=6
+
+| RD2-team1={{flagIOC2athlete|[[Wang Xiaotong (table tennis)|Wang Xt]]|CHN|2025 Summer World University Games}}
+| RD2-score1-1=4
+| RD2-score1-2=11
+| RD2-score1-3=11
+| RD2-score1-4=9
+| RD2-score1-5=11
+| RD2-score1-6=11
+| RD2-team2={{flagIOC2athlete|[[Natália Grigelová|N Grigelová]]|SVK|2025 Summer World University Games}}
+| RD2-score2-1=11
+| RD2-score2-2=1
+| RD2-score2-3=4
+| RD2-score2-4=11
+| RD2-score2-5=4
+| RD2-score2-6=3
+
+| RD2-team3={{flagIOC2athlete|[[Seak Hui Li|Seak HL]]|MAC|2025 Summer World University Games}}
+| RD2-score3-1=5
+| RD2-score3-2=6
+| RD2-score3-3=2
+| RD2-score3-4=5
+| RD2-team4={{flagIOC2athlete|[[Claire Picard|C Picard]]|FRA|2025 Summer World University Games}}
+| RD2-score4-1=11
+| RD2-score4-2=11
+| RD2-score4-3=11
+| RD2-score4-4=11
+
+| RD2-team5={{flagIOC2athlete|[[Lee Hoi Man|Lee HM]]|HKG|2025 Summer World University Games}}
+| RD2-score5-1=11
+| RD2-score5-2=11
+| RD2-score5-3=11
+| RD2-score5-4=11
+| RD2-team6={{flagIOC2athlete|[[Anna Fejős|A Fejős]]|HUN|2025 Summer World University Games}}
+| RD2-score6-1=5
+| RD2-score6-2=2
+| RD2-score6-3=2
+| RD2-score6-4=4
+
+| RD2-team7={{flagIOC2athlete|[[Elizabet Abraamian|E Abraamian]]|AIN|2025 Summer World University Games}}
+| RD2-score7-1=11
+| RD2-score7-2=11
+| RD2-score7-3=11
+| RD2-score7-4=RET
+| RD2-team8={{flagIOC2athlete|[[Ece Haraç|E Haraç]]|TUR|2025 Summer World University Games}}
+| RD2-score8-1=8
+| RD2-score8-2=1
+| RD2-score8-3=4
+| RD2-score8-4=
+
+| RD3-team1={{flagIOC2athlete|[[Wang Xiaotong (table tennis)|Wang Xt]]|CHN|2025 Summer World University Games}}
+| RD3-score1-1=11
+| RD3-score1-2=11
+| RD3-score1-3=11
+| RD3-score1-4=11
+| RD3-team2={{flagIOC2athlete|[[Claire Picard|C Picard]]|FRA|2025 Summer World University Games}}
+| RD3-score2-1=5
+| RD3-score2-2=3
+| RD3-score2-3=5
+| RD3-score2-4=9
+
+| RD3-team3={{flagIOC2athlete|[[Lee Hoi Man|Lee HM]]|HKG|2025 Summer World University Games}}
+| RD3-score3-1=11
+| RD3-score3-2=11
+| RD3-score3-3=4
+| RD3-score3-4=8
+| RD3-score3-5=7
+| RD3-score3-6=4
+| RD3-team4={{flagIOC2athlete|[[Elizabet Abraamian|E Abraamian]]|AIN|2025 Summer World University Games}}
+| RD3-score4-1=9
+| RD3-score4-2=9
+| RD3-score4-3=11
+| RD3-score4-4=11
+| RD3-score4-5=11
+| RD3-score4-6=11
+
+| RD4-team1={{flagIOC2athlete|[[Wang Xiaotong (table tennis)|Wang Xt]]|CHN|2025 Summer World University Games}}
+| RD4-score1-1=11
+| RD4-score1-2=13
+| RD4-score1-3=11
+| RD4-score1-4=11
+| RD4-team2={{flagIOC2athlete|[[Elizabet Abraamian|E Abraamian]]|AIN|2025 Summer World University Games}}
+| RD4-score2-1=6
+| RD4-score2-2=11
+| RD4-score2-3=6
+| RD4-score2-4=5
+}}
+
+===Finals===
+{{8TeamBracket
+| sets=7
+| seeds=no
+| nowrap=yes
+| boldwinner=high
+| RD1=Quarterfinals
+| RD2=Semifinals
+| RD3=Final
+
+| RD1-team1={{flagIOC2athlete|[[Wang Xiaotong (table tennis)|Wang Xt]]|CHN|2025 Summer World University Games}}
+| RD1-score1-1=5
+| RD1-score1-2=11
+| RD1-score1-3=12
+| RD1-score1-4=10
+| RD1-score1-5=11
+| RD1-score1-6=11
+| RD1-team2={{flagIOC2athlete|[[Kyoka Idesawa|K Idesawa]]|JPN|2025 Summer World University Games}}
+| RD1-score2-1=11
+| RD1-score2-2=6
+| RD1-score2-3=10
+| RD1-score2-4=12
+| RD1-score2-5=7
+| RD1-score2-6=9
+
+| RD1-team3={{flagIOC2athlete|[[Zhao Shang|Zhao S]]|CHN|2025 Summer World University Games}}
+| RD1-score3-1=11
+| RD1-score3-2=11
+| RD1-score3-3=11
+| RD1-score3-4=11
+| RD1-team4={{flagIOC2athlete|[[Chien Tung-chuan|Chien Tc]]|TPE|2025 Summer World University Games}}
+| RD1-score4-1=3
+| RD1-score4-2=7
+| RD1-score4-3=6
+| RD1-score4-4=5
+
+| RD1-team5={{flagIOC2athlete|[[Kotomi Omoda|K Omoda]]|JPN|2025 Summer World University Games}}
+| RD1-score5-1=13
+| RD1-score5-2=8
+| RD1-score5-3=7
+| RD1-score5-4=10
+| RD1-score5-5=9
+| RD1-team6={{flagIOC2athlete|[[Ng Wing Lam|Ng WL]]|HKG|2025 Summer World University Games}}
+| RD1-score6-1=15
+| RD1-score6-2=11
+| RD1-score6-3=11
+| RD1-score6-4=12
+| RD1-score6-5=11
+
+| RD1-team7={{flagIOC2athlete|[[Huang Yu-jie|Huang Yj]]|TPE|2025 Summer World University Games}}
+| RD1-score7-1=7
+| RD1-score7-2=11
+| RD1-score7-3=11
+| RD1-score7-4=11
+| RD1-score7-5=6
+| RD1-score7-6=6
+| RD1-score7-7=11
+| RD1-team8={{flagIOC2athlete|[[Mana Asada|M Asada]]|JPN|2025 Summer World University Games}}
+| RD1-score8-1=11
+| RD1-score8-2=9
+| RD1-score8-3=4
+| RD1-score8-4=8
+| RD1-score8-5=11
+| RD1-score8-6=11
+| RD1-score8-7=9
+
+| RD2-team1={{flagIOC2athlete|[[Wang Xiaotong (table tennis)|Wang Xt]]|CHN|2025 Summer World University Games}}
+| RD2-score1-1=8
+| RD2-score1-2=11
+| RD2-score1-3=11
+| RD2-score1-4=12
+| RD2-score1-5=8
+| RD2-score1-6=7
+| RD2-score1-7=8
+| RD2-team2={{flagIOC2athlete|[[Zhao Shang|Zhao S]]|CHN|2025 Summer World University Games}}
+| RD2-score2-1=11
+| RD2-score2-2=6
+| RD2-score2-3=3
+| RD2-score2-4=10
+| RD2-score2-5=11
+| RD2-score2-6=11
+| RD2-score2-7=11
+
+| RD2-team3={{flagIOC2athlete|[[Ng Wing Lam|Ng WL]]|HKG|2025 Summer World University Games}}
+| RD2-score3-1=8
+| RD2-score3-2=11
+| RD2-score3-3=5
+| RD2-score3-4=9
+| RD2-score3-5=3
+| RD2-team4={{flagIOC2athlete|[[Huang Yu-jie|Huang Yj]]|TPE|2025 Summer World University Games}}
+| RD2-score4-1=11
+| RD2-score4-2=8
+| RD2-score4-3=11
+| RD2-score4-4=11
+| RD2-score4-5=11
+
+| RD3-team1={{flagIOC2athlete|[[Zhao Shang|Zhao S]]|CHN|2025 Summer World University Games}}
+| RD3-score1-1=11
+| RD3-score1-2=11
+| RD3-score1-3=13
+| RD3-score1-4=11
+| RD3-team2={{flagIOC2athlete|[[Huang Yu-jie|Huang Yj]]|TPE|2025 Summer World University Games}}
+| RD3-score2-1=8
+| RD3-score2-2=9
+| RD3-score2-3=11
+| RD3-score2-4=5
+}}

@@ -283,11 +283,12 @@ describe("leagueCoverage", () => {
     const [row] = leagueCoverage([
       event({}),
       event({ league: "results_ittf", competition: "Continental Championships", start: "2024-10-07" }),
+      event({ league: "multisport", competition: "Multi-Sport Games", start: "2023-09-22" }),
       event({ start: "2024-05-01", competition: "Grand Smash" }),
     ]);
-    expect(row).toMatchObject({ covers: "2023 to 2024", laterStart: null, seasons: 0, events: 3 });
+    expect(row).toMatchObject({ covers: "2023 to 2024", laterStart: null, seasons: 0, events: 4 });
     expect(row?.league).toMatchObject({ name: "WTT + ITTF", flag: null });
-    expect(row && countText(row)).toBe("3 events");
+    expect(row && countText(row)).toBe("4 events");
   });
 
   it("counts MLTT as one co-ed league with US seasons", () => {

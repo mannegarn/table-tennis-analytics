@@ -67,6 +67,7 @@ def test_format_source_label_covers_known_sources_and_fallback() -> None:
     assert format_source_label("russia") == "Russia"
     assert format_source_label("korea") == "Korea"
     assert format_source_label("spain") == "Spain"
+    assert format_source_label("multisport") == "Multi-Sport & Euro Majors"
     assert format_source_label("ettu") == "ETTU"
     assert format_source_label("tleague") == "T.League"
     assert format_source_label("ttbl_damen") == "TTBL Damen"
