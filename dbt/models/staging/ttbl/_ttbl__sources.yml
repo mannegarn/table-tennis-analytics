@@ -13,3 +13,8 @@ sources:
         description: One raw TTBL /api/internal/match JSONB payload per finished team tie.
       - name: players_raw
         description: One raw TTBL _next/data player profile JSONB payload per league_player_id.
+      - name: clicktt_matches_raw
+        description: >
+          One raw DTTB click-TT (mytischtennis.de) match report JSONB payload per meeting_id,
+          linked to its TTBL tie by ttbl_match_id. Fallback rubber source for ties whose
+          matches_raw payload has no games (the 2023-2024 Play-offs).

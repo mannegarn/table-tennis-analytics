@@ -204,6 +204,12 @@ models:
       duplicate rubber entries, derives winner_side from home_sets vs away_sets first
       (fixing 2 upstream winnerSide contradictions and 642 null Finished winnerSide rows),
       and attributes cards across active, doubles-pair, and tie-bench players.
+      Ties with no usable games in matches_raw (the 2023-2024 Play-offs) fall back to
+      official DTTB click-TT reports in ingest_ttbl.clicktt_matches_raw. Those rubbers
+      map click-TT person_id to league_player_id through a verified hard-coded table,
+      use rubber_id = match_uuid (or 'clicktt:<meeting_id>:<ord>'), and have NULL
+      point stats and double IDs. Their card counts are 0 because click-TT has no card
+      data, so 0 there means unknown, not zero cards.
     data_tests:
       - unique_combination_of_columns:
           name: assert_stg_ttbl_rubbers_unique_pk
@@ -214,7 +220,7 @@ models:
               - rubber_index
     columns:
       - name: rubber_id
-        description: Upstream rubber UUID (game.id, primary key).
+        description: Upstream rubber UUID (game.id, or click-TT match_uuid on fallback rows; primary key).
         data_tests:
           - not_null
           - unique
@@ -400,9 +406,18 @@ models:
         data_tests:
           - not_null
       - name: scoring_updates_count
-        description: Number of scoringUpdates objects stored on the rubber.
+        description: Number of scoringUpdates objects stored on the rubber (0 on click-TT rows).
         data_tests:
           - not_null
+      - name: rubber_source
+        description: >
+          Where the rubber came from: ttbl_api (matches_raw.games) or clicktt (fallback
+          from clicktt_matches_raw, where card and point stats are unavailable).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ttbl_api", "clicktt"]
 
   - name: stg_ttbl__ties
     description: >
@@ -455,7 +470,9 @@ models:
         data_tests:
           - not_null
       - name: has_rubbers
-        description: True when at least one rubber is present (false for 2023-2024 playoffs).
+        description: >
+          True when at least one rubber is present (2023-2024 Play-off rubbers come from the
+          click-TT fallback in stg_ttbl__rubbers).
         data_tests:
           - not_null
       - name: is_flagged_as_broken
