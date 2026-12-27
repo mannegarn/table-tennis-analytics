@@ -444,7 +444,8 @@ def _render_page() -> None:
             "(Super League, National Championships & Ukrainian Cup) + "
             "Russian competitions (PLNT Premier & Super League & FNTR "
             "senior national events) + Korean competitions (KSOC national "
-            "events & KTTP Pro Table Tennis League) pool, and do "
+            "events & KTTP Pro Table Tennis League) + Spanish leagues "
+            "(Superdivisión Masculina & Femenina) pool, and do "
             "not adjust separately for Best-of-5 vs. Best-of-7 length."
         )
 

@@ -1,7 +1,7 @@
-"""Read-only API smoke test for all 16 PingPongStats upstream sources.
+"""Read-only API smoke test for all 17 PingPongStats upstream sources.
 
 Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
-``.env`` file. Makes 3 polite read-only checks per source (48 total):
+``.env`` file. Makes 3 polite read-only checks per source (51 total):
 
 * WTT: calendar (current year), match entries, and TTU Connect player details.
 * TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
@@ -38,6 +38,9 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
   ``result.sports.or.kr`` ``/TT/INF201.do``, ``/TT/INF302.do`` (with session
   cookies), and ``www.kttp.kr`` ``/bbs/get_competition.php`` plus athlete
   profile DOB-presence check.
+* Spain (RFETM Superdivisión Masculina & Femenina): ``resultados.rfetm.es``
+  root ``/`` current-season redirect, ``/{season}/`` landing page, and
+  ``view.php`` Superdivisión jornada match sheet.
 
 Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
 and exits non-zero if any check fails.
@@ -90,6 +93,8 @@ from tt_stats.core.clients.russia_routes import (
     PLNT_BASE_URL,
     validate_russia_positive_id,
 )
+from tt_stats.core.clients.spain_api import SpainClient
+from tt_stats.core.clients.spain_routes import SPAIN_HOST
 from tt_stats.core.clients.sweden_api import (
     SwedenClient,
     classify_sbtf_sm_event,
@@ -140,6 +145,11 @@ from tt_stats.pl_superliga.parse import (
     parse_league_page,
     parse_match_page,
 )
+from tt_stats.spain.parse import (
+    parse_jornada_page,
+    parse_season_dropdown,
+    parse_season_landing_divisions,
+)
 from tt_stats.sweden.parse_ttstat import (
     parse_ttstat_player_html,
     parse_ttstat_season_page_html,
@@ -167,6 +177,7 @@ _KOREA_KSOC_BASE_URL = "https://result.sports.or.kr/TT"
 _KOREA_KTTP_BASE_URL = "https://www.kttp.kr/bbs"
 _KOREA_KSOC_HOST = urlparse(_KOREA_KSOC_BASE_URL).hostname or "result.sports.or.kr"
 _KOREA_KTTP_HOST = urlparse(_KOREA_KTTP_BASE_URL).hostname or "www.kttp.kr"
+_SPAIN_HOST = SPAIN_HOST
 _KOREA_SMOKE_USER_AGENT = (
     "PingPongStats/1.0 (+https://github.com/mdannegarn/table-tennis-analytics)"
 )
@@ -238,6 +249,11 @@ FALLBACK_KOREA_KSOC_TO_CD = "202514178"  # 79th Korean National Championships
 FALLBACK_KOREA_KTTP_YEAR = 2026
 FALLBACK_KOREA_KTTP_TEAM_ID = 163  # SeAH (Men)
 FALLBACK_KOREA_KTTP_PLAYER_WR_ID = 643  # Verified KTTP athlete profile
+
+FALLBACK_SPAIN_SEASON = "2026-2027"
+FALLBACK_SPAIN_JORNADA_SEASON = "2024-2025"  # Completed jornada-mode Superdivision
+FALLBACK_SPAIN_LIGA_CODE = "MQ=="
+FALLBACK_SPAIN_JORNADA = 1
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -2592,12 +2608,111 @@ def _validate_korea_kttp_competitions_and_player(
     )
 
 
+async def run_spain_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only checks against Spain RFETM (``resultados.rfetm.es``)."""
+    results: list[CheckResult] = []
+    async with SpainClient(
+        settings=settings,
+        transport=transport,
+        min_request_interval_seconds=0.0,
+    ) as client:
+        r1, resp1 = await _run_check(
+            source="Spain",
+            check="root_redirect",
+            host=_SPAIN_HOST,
+            call=client.fetch_current_season,
+            validate=_validate_spain_root_redirect,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        season = (
+            str(resp1.data)
+            if resp1 is not None and isinstance(resp1.data, str) and resp1.data
+            else FALLBACK_SPAIN_SEASON
+        )
+
+        r2, _ = await _run_check(
+            source="Spain",
+            check="season_landing",
+            host=_SPAIN_HOST,
+            call=lambda: client.fetch_season_landing(season),
+            validate=lambda resp: _validate_spain_season_landing(resp, season=season),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        r3, _ = await _run_check(
+            source="Spain",
+            check="jornada_match_sheet",
+            host=_SPAIN_HOST,
+            call=lambda: client.fetch_division_jornada(
+                season=FALLBACK_SPAIN_JORNADA_SEASON,
+                liga_code=FALLBACK_SPAIN_LIGA_CODE,
+                grupo=0,
+                subgrupo="S",
+                jornada=FALLBACK_SPAIN_JORNADA,
+                sexo="M",
+            ),
+            validate=lambda resp: _validate_spain_jornada(
+                resp,
+                season=FALLBACK_SPAIN_JORNADA_SEASON,
+                jornada=FALLBACK_SPAIN_JORNADA,
+            ),
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_spain_root_redirect(resp: ApiResponse) -> str:
+    season = resp.data
+    if not isinstance(season, str) or not season:
+        raise ValueError("missing current season from Spain root redirect")
+    return f"current_season={season}"
+
+
+def _validate_spain_season_landing(resp: ApiResponse, *, season: str) -> str:
+    if not isinstance(resp.data, str) or not resp.data:
+        raise ValueError(f"empty Spain landing HTML for {season}")
+    seasons = parse_season_dropdown(resp.data, current_season=season, start_season=2021)
+    divisions = parse_season_landing_divisions(resp.data, season=season)
+    if not divisions:
+        raise ValueError(f"no Superdivision divisions parsed on {season} landing page")
+    return f"season={season}, dropdown={len(seasons)}, divisions={len(divisions)}"
+
+
+def _validate_spain_jornada(resp: ApiResponse, *, season: str, jornada: int) -> str:
+    if not isinstance(resp.data, str) or not resp.data:
+        raise ValueError(f"empty Spain jornada HTML for {season} J{jornada}")
+    parsed = parse_jornada_page(
+        resp.data,
+        season=season,
+        liga_id=1,
+        liga_code=FALLBACK_SPAIN_LIGA_CODE,
+        grupo=0,
+        subgrupo="S",
+        sexo="M",
+        jornada=jornada,
+    )
+    ties = parsed.get("ties") or []
+    rubbers = sum(len(tie.get("rubbers") or []) for tie in ties)
+    if not ties or rubbers == 0:
+        raise ValueError(f"no played ties/rubbers parsed on Spain {season} J{jornada}")
+    return f"season={season}, jornada={jornada}, ties={len(ties)}, rubbers={rubbers}"
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 48 read-only smoke checks sequentially across all 16 sources."""
+    """Run all 51 read-only smoke checks sequentially across all 17 sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
@@ -2616,6 +2731,7 @@ async def run_all_checks(
     results.extend(await run_ukraine_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_russia_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_korea_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_spain_checks(resolved, pause_seconds=pause_seconds))
     return results
 
 
@@ -2710,7 +2826,7 @@ def save_outputs(
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run read-only API smoke tests across all 16 PingPongStats sources."
+        description="Run read-only API smoke tests across all 17 PingPongStats sources."
     )
     parser.add_argument(
         "--output-dir",

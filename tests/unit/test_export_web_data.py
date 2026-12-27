@@ -529,6 +529,13 @@ def test_competition_name_uses_plain_names() -> None:
         "KTTP Pro Table Tennis League"
     )
     assert _export_module().HOST_ISO2["Korea Republic"] == "kr"
+    assert name("spain", "National League", "Superdivisión Masculina") == (
+        "Superdivisión"
+    )
+    assert name("spain", "National League", "Superdivisión Femenina") == (
+        "Superdivisión"
+    )
+    assert _export_module().HOST_ISO2["Spain"] == "es"
 
 
 def test_every_host_country_in_the_snapshot_has_a_flag() -> None:

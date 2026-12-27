@@ -1,8 +1,8 @@
 # Database Data Summary
 
-- **Generated at**: 2026-12-26 23:06:11 UTC
-- **Database**: `tt_stats` (5373 MB)
-- **Applied migrations**: 51
+- **Generated at**: 2026-12-27 03:50:50 UTC
+- **Database**: `tt_stats` (5413 MB)
+- **Applied migrations**: 52
 
 ## Executive Data Overview
 
@@ -26,7 +26,7 @@
 | Matches -> have unpacked players | 203,057 | 202,972 (100.0%) | 85 (0.0%) | from match_details_players_unpacked |
 | Matches -> commentary fetched | 203,057 | 203,057 (100.0%) | 0 (0.0%) | 0 pending |
 | Matches -> have commentary (>0 rows) | 203,057 | 69,048 (34.0%) | 134,009 (66.0%) | 6,931,730 total rows |
-| Seen players -> WTT details fetched | 13,213 | 13,213 (100.0%) | 0 (0.0%) | 402 pending |
+| Seen players -> WTT details fetched | 13,213 | 13,213 (100.0%) | 0 (0.0%) | 497 pending |
 | Seen players -> WTT profile unpacked | 13,213 | 12,472 (94.4%) | 741 (5.6%) | non-empty GetPlayers response |
 | Seen players -> ITTF profile | 13,213 | 2,931 (22.2%) | 10,282 (77.8%) | 10,282 pending; 2,931 total ITTF rows |
 
@@ -172,7 +172,7 @@
 | Entity / Check | Count | Notes |
 | --- | --- | --- |
 | Active PLNT targets (`ingest_russia.plnt_targets`) | 24 | Seasons 2021-2022 to 2026-2027 |
-| PLNT results fetched (`ingest_russia.plnt_results_raw`) | 24 | 16,639 raw records, 0 pending |
+| PLNT results fetched (`ingest_russia.plnt_results_raw`) | 24 | 16,639 raw records, 4 pending |
 | Active FNTR flagship events (`ingest_russia.fntr_event_targets`) | 23 | Dates 2021-04-13 to 2027-11-11, 2 deactivated |
 | FNTR event details (`ingest_russia.fntr_championship_details_raw`) | 22 | 56 active disciplines, 0 pending |
 | FNTR rosters (`ingest_russia.fntr_participants_raw`) | 56 | 1,845 participant entries, 0 pending |
@@ -191,9 +191,21 @@
 | KSOC matches fetched (`ingest_korea.ksoc_matches_raw`) | 3,808 | 0 pending |
 | KSOC rosters fetched (`ingest_korea.ksoc_rosters_raw`) | 35 | 14,439 athletes, 0 pending |
 | Active KTTP competitions (`ingest_korea.kttp_competition_targets`) | 10 | Years 2025 to 2026, 2 excluded |
-| KTTP results fetched (`ingest_korea.kttp_results_raw`) | 10 | 500 result cards, 0 pending |
+| KTTP results fetched (`ingest_korea.kttp_results_raw`) | 10 | 500 result cards, 5 pending |
 | KTTP team rosters (`ingest_korea.kttp_team_rosters_raw`) | 10 | 68 roster entries |
 | KTTP player profiles (`ingest_korea.kttp_players_raw`) | 68 | 0 pending |
+
+## Spanish Leagues Ingestion Coverage (`ingest_spain`)
+
+| Entity / Check | Count | Notes |
+| --- | --- | --- |
+| Active Superdivisión divisions (`ingest_spain.division_targets`) | 18 | Seasons 2021-2022 to 2026-2027, 16 jornada / 2 player_reconstruct, 0 excluded |
+| Standings fetched (`ingest_spain.standings_raw`) | 18 | 137 team rows |
+| Jornadas fetched (`ingest_spain.jornadas_raw`) | 224 | 1,088 ties, 5,113 played rubbers, 0 pending |
+| Active team targets (`ingest_spain.team_targets`) | 137 | 137 fetched, 3,196 active licenses, 0 pending |
+| Rankings fetched (`ingest_spain.rankings_raw`) | 2 | 190 player rows, 0 pending |
+| Weekly fixture lists (`ingest_spain.listapar_weeks_raw`) | 31 | 31 target weeks, 243 ties, 0 pending |
+| Player histories fetched (`ingest_spain.player_histories_raw`) | 190 | 2,969 rubber rows, 0 pending |
 
 ## Ingestion Run History (`ingest_wtt.ingest_runs`)
 
@@ -334,28 +346,39 @@
 | korea_kttp_competitions | 2 | 2 (100.0%) | 0 (0.0%) | 2026-12-26 21:06 UTC |
 | korea_kttp_teams | 1 | 1 (100.0%) | 0 (0.0%) | 2026-12-26 21:06 UTC |
 
+## Spanish Leagues Ingestion Run History (`ingest_spain.ingest_runs`)
+
+| Endpoint | Total Runs | Succeeded | Failed | Last Run |
+| --- | --- | --- | --- | --- |
+| spain_jornada | 224 | 224 (100.0%) | 0 (0.0%) | 2026-12-27 03:06 UTC |
+| spain_player_history | 190 | 190 (100.0%) | 0 (0.0%) | 2026-12-27 03:08 UTC |
+| spain_team | 137 | 137 (100.0%) | 0 (0.0%) | 2026-12-27 03:07 UTC |
+| spain_listapar | 31 | 31 (100.0%) | 0 (0.0%) | 2026-12-27 03:07 UTC |
+| spain_discover | 2 | 2 (100.0%) | 0 (0.0%) | 2026-12-27 02:59 UTC |
+| spain_rankings | 2 | 2 (100.0%) | 0 (0.0%) | 2026-12-27 02:58 UTC |
+
 ## Unified Marts & Glicko-2 Ratings
 
-- **Unified `marts.dim_events`:** 3,235
-- **Unified `marts.dim_players`:** 16,496
-- **Unified `marts.dim_matches`:** 285,060
-- **Unified `marts.fct_senior_singles_matches`:** 105,209 (WTT: 36,114, TTBL: 2,404, TTBL Damen: 2,409, T.League: 2,385, ETTU: 2,086, PL Superliga: 4,292, MLTT: 856, JTTA: 2,681, UK: 2,186, China: 1,077, Sweden: 4,276, ITTF Results: 13,504, UTT: 184, Ukraine: 4,995, Russia: 21,545, Korea: 4,215)
-- **Unified `marts.fct_senior_singles_games`:** 379,101
-- **Latest Glicko-2 run (`run_id=48` at 2026-12-26 22:25 UTC):** 102,925 match ratings, 7,669 players rated (mode=`match`, rd_decay=`30.0 days`)
+- **Unified `marts.dim_events`:** 3,247
+- **Unified `marts.dim_players`:** 16,679
+- **Unified `marts.dim_matches`:** 291,392
+- **Unified `marts.fct_senior_singles_matches`:** 111,321 (WTT: 36,114, TTBL: 2,404, TTBL Damen: 2,409, T.League: 2,385, ETTU: 2,086, PL Superliga: 4,292, MLTT: 856, JTTA: 2,681, UK: 2,186, China: 1,077, Sweden: 4,276, ITTF Results: 13,504, UTT: 184, Ukraine: 4,995, Russia: 21,545, Korea: 4,215, Spain: 6,112)
+- **Unified `marts.fct_senior_singles_games`:** 401,606
+- **Latest Glicko-2 run (`run_id=49` at 2026-12-27 03:50 UTC):** 108,947 match ratings, 7,887 players rated (mode=`match`, rd_decay=`30.0 days`)
 
 ## Table Inventory (Row Counts & Disk Size)
 
 | Table | Rows | Total Size |
 | --- | --- | --- |
-| `analytics.fct_glicko_set_ratings` | 102,911 | 30 MB |
-| `analytics.fct_glicko_match_ratings` | 102,925 | 29 MB |
-| `analytics.fct_glicko_point_ratings` | 97,418 | 28 MB |
+| `analytics.fct_glicko_set_ratings` | 108,933 | 31 MB |
+| `analytics.fct_glicko_match_ratings` | 108,947 | 30 MB |
+| `analytics.fct_glicko_point_ratings` | 103,440 | 30 MB |
 | `analytics.fct_table_type_glicko_match_ratings` | 35,179 | 11 MB |
-| `analytics.glicko_run_metadata` | 48 | 72 kB |
+| `analytics.glicko_run_metadata` | 49 | 72 kB |
 | `analytics.dim_table_brands` | 13 | 32 kB |
-| `corrections.change_log` | 4,759 | 3760 kB |
-| `corrections.player_identity` | 4,117 | 1256 kB |
-| `corrections.league_match_score` | 214 | 144 kB |
+| `corrections.change_log` | 5,308 | 4232 kB |
+| `corrections.player_identity` | 4,576 | 1384 kB |
+| `corrections.league_match_score` | 304 | 176 kB |
 | `corrections.event_sponsor` | 251 | 88 kB |
 | `corrections.dismissal` | 58 | 80 kB |
 | `corrections.wtt_match_format` | 24 | 80 kB |
@@ -415,6 +438,16 @@
 | `ingest_russia.fntr_event_targets` | 25 | 128 kB |
 | `ingest_russia.fntr_discipline_targets` | 88 | 104 kB |
 | `ingest_russia.plnt_targets` | 24 | 88 kB |
+| `ingest_spain.jornadas_raw` | 224 | 1032 kB |
+| `ingest_spain.player_histories_raw` | 190 | 432 kB |
+| `ingest_spain.teams_raw` | 137 | 336 kB |
+| `ingest_spain.ingest_runs` | 586 | 264 kB |
+| `ingest_spain.team_targets` | 137 | 104 kB |
+| `ingest_spain.listapar_weeks_raw` | 31 | 88 kB |
+| `ingest_spain.rankings_raw` | 2 | 80 kB |
+| `ingest_spain.standings_raw` | 18 | 80 kB |
+| `ingest_spain.division_targets` | 18 | 48 kB |
+| `ingest_spain.listapar_week_targets` | 31 | 32 kB |
 | `ingest_sweden.ttstat_matches_raw` | 636 | 1088 kB |
 | `ingest_sweden.sbtf_category_matches_raw` | 4 | 688 kB |
 | `ingest_sweden.sbtf_event_participants_raw` | 2 | 432 kB |
@@ -462,8 +495,8 @@
 | `ingest_wtt.events_unpacked` | 2,972 | 840 kB |
 | `ingest_wtt.events_by_year_raw` | 102 | 648 kB |
 | `ingest_wtt.archived_results_fetches` | 456 | 128 kB |
-| `intermediate.int_player_identity` | 7,828 | 2088 kB |
-| `intermediate.int_team_match_results` | 14,441 | 1160 kB |
+| `intermediate.int_player_identity` | 8,381 | 2088 kB |
+| `intermediate.int_team_match_results` | 15,661 | 1280 kB |
 | `intermediate_china.int_china_senior_singles` | 1,077 | 1032 kB |
 | `intermediate_china.int_china_senior_singles_games` | 1,519 | 376 kB |
 | `intermediate_china.int_china_player_id_map` | 316 | 72 kB |
@@ -484,18 +517,22 @@
 | `intermediate_mltt.int_mltt_senior_singles_games` | 2,568 | 776 kB |
 | `intermediate_mltt.int_mltt_players` | 123 | 40 kB |
 | `intermediate_mltt.int_mltt_player_id_map` | 123 | 24 kB |
-| `intermediate_pl_superliga.int_pl_superliga_senior_singles` | 4,292 | 2704 kB |
+| `intermediate_pl_superliga.int_pl_superliga_senior_singles` | 4,292 | 2720 kB |
 | `intermediate_pl_superliga.int_pl_superliga_senior_singles_games` | 15,854 | 2160 kB |
 | `intermediate_pl_superliga.int_pl_superliga_player_id_map` | 1,236 | 136 kB |
 | `intermediate_pl_superliga.int_pl_superliga_players` | 595 | 136 kB |
 | `intermediate_results_ittf.int_results_ittf_senior_singles_games` | 49,971 | 8744 kB |
-| `intermediate_results_ittf.int_results_ittf_senior_singles` | 13,504 | 6216 kB |
+| `intermediate_results_ittf.int_results_ittf_senior_singles` | 13,504 | 6208 kB |
 | `intermediate_results_ittf.int_results_ittf_players` | 2,028 | 224 kB |
 | `intermediate_results_ittf.int_results_ittf_player_id_map` | 2,030 | 160 kB |
 | `intermediate_russia.int_russia_senior_singles_games` | 83,220 | 10 MB |
 | `intermediate_russia.int_russia_senior_singles` | 21,545 | 9256 kB |
 | `intermediate_russia.int_russia_players` | 810 | 264 kB |
 | `intermediate_russia.int_russia_player_id_map` | 812 | 72 kB |
+| `intermediate_spain.int_spain_senior_singles` | 6,112 | 4648 kB |
+| `intermediate_spain.int_spain_senior_singles_games` | 22,505 | 3848 kB |
+| `intermediate_spain.int_spain_players` | 553 | 136 kB |
+| `intermediate_spain.int_spain_player_id_map` | 558 | 72 kB |
 | `intermediate_sweden.int_sweden_senior_singles` | 4,276 | 1936 kB |
 | `intermediate_sweden.int_sweden_senior_singles_games` | 16,243 | 1880 kB |
 | `intermediate_sweden.int_sweden_players` | 302 | 72 kB |
@@ -527,7 +564,7 @@
 | `intermediate_wtt.int_wtt_senior_singles` | 36,147 | 11 MB |
 | `intermediate_wtt.int_wtt_player_catalog` | 57,690 | 7208 kB |
 | `intermediate_wtt.int_event_equipment_sponsors` | 425 | 40 kB |
-| `marts.fct_team_rubber_results` | 53,051 | 5312 kB |
+| `marts.fct_team_rubber_results` | 59,163 | 5968 kB |
 | `marts.mart_metadata` | 1 | 8192 bytes |
 | `marts_china.fct_senior_singles_matches` | 1,077 | 1184 kB |
 | `marts_china.dim_matches` | 1,528 | 952 kB |
@@ -554,7 +591,7 @@
 | `marts_mltt.fct_senior_singles_games` | 2,568 | 280 kB |
 | `marts_mltt.dim_players` | 123 | 72 kB |
 | `marts_mltt.dim_events` | 3 | 16 kB |
-| `marts_pl_superliga.fct_senior_singles_matches` | 4,292 | 3192 kB |
+| `marts_pl_superliga.fct_senior_singles_matches` | 4,292 | 3168 kB |
 | `marts_pl_superliga.dim_matches` | 4,399 | 3120 kB |
 | `marts_pl_superliga.fct_senior_singles_games` | 15,854 | 1472 kB |
 | `marts_pl_superliga.dim_players` | 595 | 136 kB |
@@ -569,6 +606,11 @@
 | `marts_russia.fct_senior_singles_games` | 83,220 | 7736 kB |
 | `marts_russia.dim_players` | 810 | 264 kB |
 | `marts_russia.dim_events` | 34 | 16 kB |
+| `marts_spain.dim_matches` | 6,332 | 5480 kB |
+| `marts_spain.fct_senior_singles_matches` | 6,112 | 5240 kB |
+| `marts_spain.fct_senior_singles_games` | 22,505 | 2072 kB |
+| `marts_spain.dim_players` | 553 | 136 kB |
+| `marts_spain.dim_events` | 12 | 16 kB |
 | `marts_sweden.fct_senior_singles_matches` | 4,276 | 2416 kB |
 | `marts_sweden.dim_matches` | 4,522 | 2056 kB |
 | `marts_sweden.fct_senior_singles_games` | 16,243 | 1512 kB |
@@ -584,7 +626,7 @@
 | `marts_ttbl.dim_matches` | 3,082 | 1520 kB |
 | `marts_ttbl.fct_senior_singles_matches` | 2,404 | 1368 kB |
 | `marts_ttbl.fct_senior_singles_games` | 9,319 | 888 kB |
-| `marts_ttbl.fct_player_match_point_stats` | 3,708 | 704 kB |
+| `marts_ttbl.fct_player_match_point_stats` | 3,708 | 592 kB |
 | `marts_ttbl.dim_players` | 195 | 136 kB |
 | `marts_ttbl.dim_events` | 10 | 16 kB |
 | `marts_ttbl_damen.dim_matches` | 3,635 | 1696 kB |
@@ -664,6 +706,13 @@
 | `staging_russia.stg_russia__fntr_group_team_ties` | 171 | 264 kB |
 | `staging_russia.stg_russia__players` | 811 | 264 kB |
 | `staging_russia.stg_russia__events` | 34 | 16 kB |
+| `staging_spain.stg_spain__rubbers` | 6,332 | 4992 kB |
+| `staging_spain.stg_spain__games` | 23,614 | 4136 kB |
+| `staging_spain.stg_spain__ties` | 1,330 | 864 kB |
+| `staging_spain.stg_spain__players` | 558 | 136 kB |
+| `staging_spain.stg_spain__teams` | 137 | 72 kB |
+| `staging_spain.stg_spain__divisions` | 18 | 16 kB |
+| `staging_spain.stg_spain__events` | 12 | 16 kB |
 | `staging_sweden.stg_sweden__rubbers` | 4,522 | 1712 kB |
 | `staging_sweden.stg_sweden__games` | 17,128 | 1600 kB |
 | `staging_sweden.stg_sweden__ties` | 660 | 136 kB |

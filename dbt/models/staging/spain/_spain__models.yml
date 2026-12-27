@@ -1,0 +1,478 @@
+version: 2
+
+models:
+  - name: stg_spain__divisions
+    description: >
+      Discovered active Spanish Superdivisión divisions (regular season
+      liga_id=1 across 2021-2022 onward plus 2021-2022 Title Play-off
+      liga_id=11 and Relegation Play-off liga_id=12) enriched with standings
+      totals.
+    columns:
+      - name: division_key
+        description: Unique composite key per active Superdivisión division target.
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Parent logical event ID (superdivision-men-{season} or superdivision-women-{season}).
+        data_tests:
+          - not_null
+      - name: season
+        description: Normalized season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: season_start_year
+        description: First calendar year of the season (2021+).
+        data_tests:
+          - not_null
+      - name: liga_id
+        description: Decoded integer RFETM liga_id (1, 11, or 12).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 11, 12]
+                quote: false
+      - name: sexo
+        description: Division gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: gender_category
+        description: Normalized division gender ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: round_code
+        description: Canonical round code ('LEAGUE', 'PLAYOFF', or 'PLACEMENT').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["LEAGUE", "PLAYOFF", "PLACEMENT"]
+      - name: collection_mode
+        description: Collection branch ('jornada' or 'player_reconstruct').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["jornada", "player_reconstruct"]
+      - name: is_current_season
+        description: True for divisions belonging to the current RFETM season.
+        data_tests:
+          - not_null
+
+  - name: stg_spain__teams
+    description: >
+      One row per Spanish Superdivisión club per season (season, team_id),
+      combining eqdat= equipment and venue metadata from teams_raw with
+      team_targets and standings_raw.
+    columns:
+      - name: team_key
+        description: Composite primary key (season || ':' || team_id).
+        data_tests:
+          - not_null
+          - unique
+      - name: season
+        description: Season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: season_start_year
+        description: First calendar year of the season.
+        data_tests:
+          - not_null
+      - name: team_id
+        description: Numeric RFETM eqdat/equipo team identifier.
+        data_tests:
+          - not_null
+      - name: team_name
+        description: Spanish club team display name for the season.
+        data_tests:
+          - not_null
+      - name: roster_count
+        description: Number of active licenses listed on the eqdat= team page.
+        data_tests:
+          - not_null
+      - name: is_withdrawn
+        description: True when standings marked the club as withdrawn (** Retirado).
+        data_tests:
+          - not_null
+
+  - name: stg_spain__ties
+    description: >
+      One row per Spanish Superdivisión team tie combining jornada match-sheet
+      ties and deduplicated player_reconstruct listapar weekly ties, enriched
+      with home-club equipment and venue metadata from stg_spain__teams.
+    columns:
+      - name: tie_id
+        description: Deterministic tie key using decoded integer liga_id (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Parent logical event ID.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_spain__events')
+                field: source_event_id
+      - name: season
+        description: Season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: season_start_year
+        description: First calendar year of the season.
+        data_tests:
+          - not_null
+      - name: liga_id
+        description: Decoded integer RFETM liga_id (1, 11, or 12).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 11, 12]
+                quote: false
+      - name: sexo
+        description: Tie division gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: gender_category
+        description: Normalized division gender ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: collection_mode
+        description: Collection branch ('jornada' or 'player_reconstruct').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["jornada", "player_reconstruct"]
+      - name: round_code
+        description: Canonical round code ('LEAGUE', 'PLAYOFF', or 'PLACEMENT').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["LEAGUE", "PLAYOFF", "PLACEMENT"]
+      - name: home_team_id
+        description: Home club RFETM team_id.
+        data_tests:
+          - not_null
+      - name: away_team_id
+        description: Away club RFETM team_id.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Official tie winner ('Home', 'Away', 'Draw' on 3-3, or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away", "Draw"]
+      - name: tie_state
+        description: Normalized tie lifecycle state ('Finished', 'Walkover', 'Cancelled', or 'Scheduled').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Walkover", "Cancelled", "Scheduled"]
+      - name: is_admin_override
+        description: True when Juez Único / Comité administratively overturned the official tie score.
+        data_tests:
+          - not_null
+
+  - name: stg_spain__rubbers
+    description: >
+      One row per individual rubber (singles or doubles) inside a Spanish
+      Superdivisión team tie, oriented strictly (home, away) across both
+      jornada and player_reconstruct collection branches.
+    columns:
+      - name: rubber_id
+        description: Canonical rubber key (tie_id || ':r' || rubber_number, primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Parent Spanish tie_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_spain__ties')
+                field: tie_id
+      - name: source_event_id
+        description: Parent logical event ID.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_spain__events')
+                field: source_event_id
+      - name: season
+        description: Season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: season_start_year
+        description: First calendar year of the season.
+        data_tests:
+          - not_null
+      - name: sexo
+        description: Division gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: gender_category
+        description: Normalized division gender ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: rubber_number
+        description: 1-based rubber slot within the tie (1..6, or 1..7 for 2021-2023 Women).
+        data_tests:
+          - not_null
+      - name: discipline
+        description: Rubber discipline ('singles' or 'doubles').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles", "doubles"]
+      - name: match_format
+        description: Canonical match format (constant 'best_of_5').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5"]
+      - name: best_of
+        description: Maximum games in the rubber (constant 5).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [5]
+                quote: false
+      - name: max_points_per_game
+        description: Standard ITTF game target (constant 11).
+        data_tests:
+          - not_null
+      - name: advantage_per_game
+        description: Required win-by point margin (constant 2).
+        data_tests:
+          - not_null
+      - name: sudden_death_point
+        description: Sudden-death cap (constant 99 for uncapped standard win-by-2).
+        data_tests:
+          - not_null
+      - name: decider_game_rule
+        description: Decider game rule (constant 'standard').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard"]
+      - name: game_state
+        description: Normalized rubber state ('Finished' or 'Inactive').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Inactive"]
+      - name: winner_side
+        description: Winning side for Finished rubbers ('Home', 'Away', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: games_count
+        description: Number of unpacked valid game-score pairs.
+        data_tests:
+          - not_null
+      - name: derived_home_games_won
+        description: Games won by Home derived from game pairs.
+        data_tests:
+          - not_null
+      - name: derived_away_games_won
+        description: Games won by Away derived from game pairs.
+        data_tests:
+          - not_null
+      - name: tied_games_count
+        description: Number of tied game pairs (home_points = away_points).
+        data_tests:
+          - not_null
+      - name: has_malformed_game_score
+        description: True if any element in raw games[] could not be parsed cleanly.
+        data_tests:
+          - not_null
+
+  - name: stg_spain__games
+    description: >
+      One row per played game inside a Finished Spanish Superdivisión rubber,
+      unpacked strictly from stg_spain__rubbers.results_game_scores.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_spain_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number) in stg_spain__games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent rubber_id referencing stg_spain__rubbers.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_spain__rubbers')
+                field: rubber_id
+      - name: tie_id
+        description: Parent tie_id.
+        data_tests:
+          - not_null
+      - name: game_number
+        description: 1-based game number within the rubber.
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Points scored by the Home player/pair.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Points scored by the Away player/pair.
+        data_tests:
+          - not_null
+      - name: point_margin
+        description: Unsigned point margin abs(home_points - away_points).
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Game winner ('Home', 'Away', or NULL on a tie).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Home", "Away"]
+      - name: is_standard_spain_score
+        description: True when game_number <= 5 and score satisfies standard 11-point win-by-2 rules.
+        data_tests:
+          - not_null
+
+  - name: stg_spain__players
+    description: >
+      One row per Spanish Superdivisión singles player license ID (lic),
+      strictly scoped to Finished singles rubbers and enriched with eqdat=
+      roster nationality (mapped to IOC codes) and CATEGORIA gender check.
+    columns:
+      - name: player_id
+        description: RFETM license identifier (lic cast to text, primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: player_name
+        description: Cleaned smart-title-cased display name in Given Surname order.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Player gender derived from division ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: bio_gender
+        description: Gender parsed from eqdat= CATEGORIA suffix ('M', 'F', or NULL).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: is_generic_foreign_nationality
+        description: True when NACIONALIDAD is a catch-all bucket (OTRO PAIS ETTU, OTRO PAIS EXT., EXTRANJERA, COMUNITARIA).
+        data_tests:
+          - not_null
+      - name: singles_rubbers_played
+        description: Count of Finished singles rubbers played by this license ID.
+        data_tests:
+          - not_null
+
+  - name: stg_spain__events
+    description: >
+      One logical event per Spanish Superdivisión (season, gender):
+      superdivision-men-{season} and superdivision-women-{season}.
+    columns:
+      - name: source_event_id
+        description: Logical event key (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: event_name
+        description: Official Spanish Superdivisión event name with season.
+        data_tests:
+          - not_null
+      - name: event_type
+        description: Competition category (constant 'National League').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["National League"]
+      - name: event_tier_name
+        description: Competition tier name ('Superdivisión Masculina' or 'Superdivisión Femenina').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Superdivisión Masculina", "Superdivisión Femenina"]
+      - name: season
+        description: Season slug (YYYY-YYYY).
+        data_tests:
+          - not_null
+      - name: season_start_year
+        description: First calendar year of the season.
+        data_tests:
+          - not_null
+      - name: sexo
+        description: Division gender ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: gender_category
+        description: Normalized division gender ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: country
+        description: Host country (constant 'Spain').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Spain"]
+      - name: continent_code
+        description: Host continent slug (constant 'europe').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["europe"]
+      - name: is_current_season
+        description: True for the current RFETM season.
+        data_tests:
+          - not_null

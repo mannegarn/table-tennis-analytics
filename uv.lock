@@ -3515,6 +3515,7 @@ dev = [
     { name = "types-tqdm" },
 ]
 pipeline = [
+    { name = "beautifulsoup4" },
     { name = "google-genai" },
     { name = "httpx" },
     { name = "imageio-ffmpeg" },
@@ -3557,6 +3558,7 @@ dev = [
     { name = "types-tqdm", specifier = ">=4.70.0.20260906" },
 ]
 pipeline = [
+    { name = "beautifulsoup4", specifier = ">=4.12" },
     { name = "google-genai", specifier = ">=1.0" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "imageio-ffmpeg", specifier = ">=0.6.0" },

@@ -279,3 +279,21 @@ select
     end as winner_side
 from {{ ref('stg_russia__ties') }}
 where tie_state = 'Finished'
+
+union all
+
+-- Official Spanish Superdivisión team tie results (6-rubber ties can draw 3-3;
+-- 2021-2023 Women's 7-rubber ties and playoffs are first to 4).
+select
+    'spain'::text as source_system,
+    source_event_id::text as source_event_id,
+    tie_id::text as parent_document_code,
+    null::text as team_1_code,
+    null::text as team_2_code,
+    case winner_side
+        when 'Home' then '1'
+        when 'Away' then '2'
+        when 'Draw' then 'draw'
+    end as winner_side
+from {{ ref('stg_spain__ties') }}
+where tie_state = 'Finished'

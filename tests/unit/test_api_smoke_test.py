@@ -1782,10 +1782,150 @@ def test_run_korea_checks_cookies_dob_redaction_and_failures() -> None:
     assert "1995-09-10" not in str(exc_info.value)
 
 
-def test_run_all_checks_covers_all_sixteen_sources(
+def _spain_transport(
+    *,
+    fail_jornada: bool = False,
+    empty_jornada: bool = False,
+) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "resultados.rfetm.es"
+        path = request.url.path
+        if path == "/":
+            return httpx.Response(
+                302,
+                headers={"Location": "https://resultados.rfetm.es/2026-2027/"},
+            )
+        if path == "/2026-2027/":
+            html = (
+                "<html><body>"
+                '<nav class="navbar">'
+                '<a class="dropdown-item" href="../2025-2026">2025-2026</a>'
+                '<a class="dropdown-item" href="../2024-2025">2024-2025</a>'
+                '<a class="dropdown-item" href="../2020-2021">2020-2021</a>'
+                "</nav>"
+                '<div class="col-12 col-md-9"><div class="container principal">'
+                '<a href="view.php?liga=MQ==&amp;grupo=0&amp;subgrupo=S'
+                '&amp;jornada=0&amp;sexo=M">'
+                "SUPERDIVISIÓN MASCULINA</a>"
+                '<a href="view.php?liga=MQ==&amp;grupo=0&amp;subgrupo=S'
+                '&amp;jornada=0&amp;sexo=F">'
+                "SUPERDIVISIÓN FEMENINA</a>"
+                '<a href="view.php?liga=Mg==&amp;grupo=1&amp;subgrupo=S'
+                '&amp;jornada=0&amp;sexo=M">'
+                "DIVISIÓN DE HONOR</a>"
+                "</div></div>"
+                '<div class="col-12 col-md-3">'
+                '<a href="https://rfetm.es/resultados/2026-2027/view.php?liga=MQ==&amp;sexo=M">Trap</a>'
+                "</div>"
+                "</body></html>"
+            )
+            return httpx.Response(
+                200,
+                text=html,
+                headers={"Content-Type": "text/html; charset=utf-8"},
+            )
+        if path == "/2024-2025/view.php":
+            if fail_jornada:
+                return httpx.Response(503, text="Service Unavailable")
+            if empty_jornada:
+                empty_html = (
+                    '<html><body><div class="col-12 col-md-9">'
+                    "<h3>SUPERDIVISIÓN MASCULINA - Temporada 2024-2025</h3>"
+                    "</div></body></html>"
+                )
+                return httpx.Response(
+                    200,
+                    text=empty_html,
+                    headers={"Content-Type": "text/html; charset=utf-8"},
+                )
+            html = (
+                '<html><body><div class="col-12 col-md-9">'
+                '<table class="table table-sm">'
+                "<tr>"
+                '<td colspan="2">27/09/2024<br/>18:00</td>'
+                '<td><b><a href="?liga=MQ==&amp;equipo=1348&amp;sexo=M">'
+                "LES BORGES</a></b></td>"
+                "<td><b>4</b></td><td><b>0</b></td>"
+                '<td><b><a href="?liga=MQ==&amp;equipo=24&amp;sexo=M">'
+                "PRIEGO</a></b></td>"
+                "</tr>"
+                '<tr><td colspan="7"><table class="table table-borderer">'
+                '<tr><td></td><td class="tdacta">LES BORGES</td>'
+                '<td></td><td class="tdacta">PRIEGO</td>'
+                "<td>J1</td><td>J2</td><td>J3</td><td>J4</td><td>J5</td>"
+                "<td></td><td></td></tr>"
+                "<tr><td><b>A</b></td>"
+                '<td class="tdacta"><b>Lic:</b> 2856<br/>'
+                '<a href="view.php?jugador=2856&amp;tempo=MTA=">'
+                "<b>DURAN, MARC</b></a></td>"
+                "<td><b>Y</b></td>"
+                '<td class="tdacta"><b>Lic:</b> 2054<br/>'
+                '<a href="view.php?jugador=2054&amp;tempo=MTA=">'
+                "<b>MACHADO, CARLOS</b></a></td>"
+                "<td>11-7</td><td>11-8</td><td>11-6</td><td></td><td></td>"
+                "<td><b>3 - 0</b></td><td><b>1 - 0</b></td></tr>"
+                "</table></td></tr>"
+                "</table></div></body></html>"
+            )
+            return httpx.Response(
+                200,
+                text=html,
+                headers={"Content-Type": "text/html; charset=utf-8"},
+            )
+        return httpx.Response(404, text="Not Found")
+
+    return httpx.MockTransport(handler)
+
+
+def test_run_spain_checks_happy_path_and_failures() -> None:
+    """run_spain_checks verifies RFETM redirect, landing page, and jornada sheet."""
+    settings = smoke.build_dummy_settings()
+    ok_results = asyncio.run(
+        smoke.run_spain_checks(
+            settings,
+            transport=_spain_transport(),
+            pause_seconds=0.0,
+        )
+    )
+    assert len(ok_results) == 3
+    assert all(r.ok for r in ok_results)
+    assert [r.source for r in ok_results] == ["Spain", "Spain", "Spain"]
+    assert [r.check for r in ok_results] == [
+        "root_redirect",
+        "season_landing",
+        "jornada_match_sheet",
+    ]
+    assert {r.host for r in ok_results} == {"resultados.rfetm.es"}
+    assert ok_results[0].status_code == 302
+    assert "current_season=2026-2027" in ok_results[0].detail
+    assert "season=2026-2027, dropdown=3, divisions=2" in ok_results[1].detail
+    assert "season=2024-2025, jornada=1, ties=1, rubbers=1" in ok_results[2].detail
+
+    empty_res = asyncio.run(
+        smoke.run_spain_checks(
+            settings,
+            transport=_spain_transport(empty_jornada=True),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in empty_res] == [True, True, False]
+    assert "no played ties/rubbers" in empty_res[2].detail
+
+    fail_res = asyncio.run(
+        smoke.run_spain_checks(
+            settings,
+            transport=_spain_transport(fail_jornada=True),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in fail_res] == [True, True, False]
+    assert fail_res[2].status_code == 503
+
+
+def test_run_all_checks_covers_all_seventeen_sources(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """run_all_checks invokes all 16 source suites (48 checks total)."""
+    """run_all_checks invokes all 17 source suites (51 checks total)."""
     runners = (
         "run_wtt_checks",
         "run_ttbl_checks",
@@ -1803,8 +1943,9 @@ def test_run_all_checks_covers_all_sixteen_sources(
         "run_ukraine_checks",
         "run_russia_checks",
         "run_korea_checks",
+        "run_spain_checks",
     )
-    assert len(runners) == 16
+    assert len(runners) == 17
     called: list[str] = []
 
     for name in runners:
@@ -1835,4 +1976,4 @@ def test_run_all_checks_covers_all_sixteen_sources(
 
     results = asyncio.run(smoke.run_all_checks(pause_seconds=0.0))
     assert called == list(runners)
-    assert len(results) == 48
+    assert len(results) == 51

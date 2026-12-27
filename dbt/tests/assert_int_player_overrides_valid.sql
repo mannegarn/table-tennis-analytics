@@ -222,6 +222,14 @@ known_raw_ids as (
         player_id as raw_player_id,
         gender
     from {{ ref('stg_korea__players') }}
+
+    union all
+
+    select
+        'spain'::text as source_system,
+        player_id as raw_player_id,
+        gender
+    from {{ ref('stg_spain__players') }}
 ),
 
 known_canonical_ids as (
@@ -342,6 +350,14 @@ known_canonical_ids as (
         canonical_korea_player_id as canonical_player_id,
         gender
     from {{ ref('int_korea_players') }}
+
+    union all
+
+    select
+        'spain'::text as source_system,
+        canonical_spain_player_id as canonical_player_id,
+        gender
+    from {{ ref('int_spain_players') }}
 ),
 
 known_wtt_ids as (

@@ -167,6 +167,7 @@ HOST_ISO2: dict[str, str] = {
     "Slovenia": "si",
     "Solomon Islands": "sb",
     "South Africa": "za",
+    "Spain": "es",
     "Sweden": "se",
     "Switzerland": "ch",
     "Thailand": "th",
@@ -525,7 +526,15 @@ def competition_name(source: str, event_type: str, tier: str | None) -> str:
     if source in ("wtt", "results_ittf"):
         return WTT_COMPETITIONS.get(event_type, event_type.removeprefix("WTT "))
     name = (tier or event_type).removeprefix("ETTU ")
-    for gender in (" Women", " Men", " Damen", " Herren", " Kobiet"):
+    for gender in (
+        " Women",
+        " Men",
+        " Damen",
+        " Herren",
+        " Kobiet",
+        " Masculina",
+        " Femenina",
+    ):
         name = name.removesuffix(gender)
     return LEAGUE_COMPETITIONS.get(name, name)
 
