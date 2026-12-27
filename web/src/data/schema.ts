@@ -15,6 +15,8 @@ import { z } from "zod";
 /** ISO date, e.g. "2026-11-05". */
 const isoDate = z.iso.date();
 const count = z.number().int().nonnegative();
+/** A month, e.g. "2024-05". */
+const yearMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 /** 0 to 1. */
 const chance = z.number().min(0).max(1);
 /** 0 to 100. */
@@ -69,8 +71,42 @@ export const leaderboardSchema = z.strictObject({
   }),
   min_matches: count,
   trend_days: count,
+  /** Every past month with a file in months/, the oldest first. */
+  months: z.array(yearMonth),
   men: genderBoardSchema,
   women: genderBoardSchema,
+});
+
+// ---------- months/<YYYY-MM>.json ----------
+
+/**
+ * One list per field: the first item of every list is the first player, highest rating
+ * first. That is less than half the size of one object per player. Names, photos and
+ * countries are in leaderboard.json. No ages: the age at many month ends would give
+ * away the month of birth.
+ */
+export const monthBoardSchema = z.strictObject({
+  player_sk: z.array(playerSk),
+  rating: z.array(z.number()),
+  rd: z.array(z.number()),
+  trend: z.array(z.number()),
+  /** The highest rating up to then. */
+  peak_rating: z.array(z.number()),
+  peak_date: z.array(isoDate),
+  matches: z.array(count),
+  wins: z.array(count),
+  losses: z.array(count),
+  win_pct: z.array(percent),
+  last_match_date: z.array(isoDate),
+});
+
+/** The ratings as they stood at the end of a month. */
+export const monthSchema = z.strictObject({
+  month: yearMonth,
+  /** The last day of the month. */
+  end: isoDate,
+  men: monthBoardSchema,
+  women: monthBoardSchema,
 });
 
 // ---------- history/<player_sk>.json ----------

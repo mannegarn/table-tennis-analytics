@@ -2,7 +2,7 @@
 // view can be shared or bookmarked. Only settings that differ from the
 // defaults are written, so the plain page keeps a plain address.
 //
-// Example: ?show=women&top=10&sort=age&hand=Left&org=JPN,CHN&age=18-25&min=20
+// Example: ?show=women&top=10&sort=age&hand=Left&org=JPN,CHN&age=18-25&min=20&rd=80&month=2024-05
 
 import { DEFAULT_MIN_MATCHES } from "@/stats/players";
 import { LIMITS, noFilters, SHOWS, SORT_KEYS, SORTS, type ViewState } from "./board-view";
@@ -14,6 +14,7 @@ export const DEFAULT_VIEW: ViewState = {
   sort: "rating",
   dir: "desc",
   filters: noFilters(),
+  month: null,
 };
 
 /** Address bar query (without "?") for a view. Empty for the default view. */
@@ -35,6 +36,8 @@ export function viewToQuery(view: ViewState): string {
   for (const [key, values] of lists) if (values.length > 0) q.set(key, values.join(","));
   if (f.ageMin !== null || f.ageMax !== null) q.set("age", `${f.ageMin ?? ""}-${f.ageMax ?? ""}`);
   if (f.minMatches !== DEFAULT_MIN_MATCHES) q.set("min", String(f.minMatches));
+  if (f.maxRd !== null) q.set("rd", String(f.maxRd));
+  if (view.month !== null) q.set("month", view.month);
   // Keep commas readable in the address bar.
   return q.toString().replaceAll("%2C", ",");
 }
@@ -79,5 +82,10 @@ export function viewFromQuery(search: string, oneList = false): ViewState {
   }
   const min = Number(q.get("min"));
   if (Number.isInteger(min) && min >= 1) f.minMatches = min;
+  const rd = Number(q.get("rd"));
+  if (Number.isInteger(rd) && rd >= 1) f.maxRd = rd;
+  // Whether there is a list for this month, main.ts checks: that depends on the data.
+  const month = q.get("month");
+  if (month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)) view.month = month;
   return view;
 }

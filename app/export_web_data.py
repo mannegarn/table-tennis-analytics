@@ -7,6 +7,10 @@ web/public/data/:
 - leaderboard.json: the men's and women's Glicko-2 leaderboards, built with
   ``build_glicko_leaderboard`` for all rated players (1+ matches) so the web
   page's Matches played slider can filter down to 1 (defaulting to 5 in UI).
+  ``months`` lists the past months that have a file of their own.
+- months/<YYYY-MM>.json: the same lists as they stood at the end of a past
+  month, with only what changes: ratings and match counts, no names and no ages
+  (app/lib/months.py). A page downloads a month only when you pick it.
 - history/<player_sk>.json: one file per listed player with their rating
   after every match, built with ``build_player_rating_history``, and their record
   in finals, deciding games and games at deuce (app/lib/clutch.py). A page
@@ -44,6 +48,7 @@ from lib.clutch import clutch_expected, clutch_records
 from lib.finals import singles_finals
 from lib.glicko import build_glicko_leaderboard, build_player_rating_history
 from lib.guess import guess_matches
+from lib.months import month_leaderboards, past_months
 from lib.recent import (
     MAX_RD,
     MIN_RISE_MATCHES,
@@ -214,6 +219,11 @@ def _iso(value: date | None) -> str | None:
     return None if value is None else value.isoformat()
 
 
+def _month(value: date) -> str:
+    """The month as in the file name and in the address of the page: "2024-05"."""
+    return f"{value:%Y-%m}"
+
+
 def leaderboard_rows(leaderboard: pl.DataFrame) -> list[dict[str, Any]]:
     """Turn a leaderboard frame into small JSON-ready rows.
 
@@ -263,6 +273,7 @@ def build_payload(
         "snapshot": snapshot,
         "min_matches": MIN_MATCHES,
         "trend_days": TREND_DAYS,
+        "months": [_month(end) for end in past_months(ratings)],
     }
     for gender in GENDERS:
         leaderboard = build_glicko_leaderboard(
@@ -279,6 +290,75 @@ def build_payload(
             "players": leaderboard_rows(leaderboard),
         }
     return payload
+
+
+def month_lists(board: pl.DataFrame) -> dict[str, list[Any]]:
+    """One list per field, all in rating order, from ``month_leaderboards``.
+
+    The first item of every list is the first player, and so on. That makes a file
+    less than half as big as one object per player. The rounding is the same as in
+    ``leaderboard_rows``, so a number never differs between the two.
+    """
+    return {
+        "player_sk": [str(sk) for sk in board["player_sk"].to_list()],
+        **{
+            name: [_round(value) for value in board[column].to_list()]
+            for name, column in (
+                ("rating", "rating"),
+                ("rd", "rd"),
+                ("trend", "trend_delta"),
+                ("peak_rating", "peak_rating"),
+                ("win_pct", "win_pct"),
+            )
+        },
+        **{name: board[name].to_list() for name in ("matches", "wins", "losses")},
+        **{
+            name: [_iso(value) for value in board[name].to_list()]
+            for name in ("peak_date", "last_match_date")
+        },
+    }
+
+
+def write_months(
+    ratings: pl.DataFrame, players: pl.DataFrame, *, output_dir: Path | None = None
+) -> None:
+    """Write one months/<YYYY-MM>.json per past month and prune stale files."""
+    month_dir = (output_dir or OUTPUT_DIR) / "months"
+    month_dir.mkdir(parents=True, exist_ok=True)
+    ends = past_months(ratings)
+    men, women = (
+        month_leaderboards(
+            ratings,
+            players,
+            ends,
+            gender=gender,
+            min_matches=MIN_MATCHES,
+            trend_days=TREND_DAYS,
+        )
+        for gender in GENDERS
+    )
+    total_bytes = 0
+    for (end, men_board), (_, women_board) in zip(men, women, strict=True):
+        path = month_dir / f"{_month(end)}.json"
+        payload = {
+            "month": _month(end),
+            "end": _iso(end),
+            "men": month_lists(men_board),
+            "women": month_lists(women_board),
+        }
+        path.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+        total_bytes += path.stat().st_size
+    expected_names = {f"{_month(end)}.json" for end in ends}
+    stale = [f for f in month_dir.glob("*.json") if f.name not in expected_names]
+    for file in stale:
+        file.unlink()
+    logger.info(
+        "Wrote %d month files to %s (%.1f MB in total, removed %d stale)",
+        len(ends),
+        month_dir,
+        total_bytes / 1024 / 1024,
+        len(stale),
+    )
 
 
 def build_histories(
@@ -977,6 +1057,9 @@ def main() -> None:
         build_histories(ratings, players, events, matches, team_results, listed_sks),
         build_clutch(matches, games, ratings),
     )
+
+    # Before leaderboard.json, which says which months there are.
+    write_months(ratings, players)
 
     out_path = OUTPUT_DIR / "leaderboard.json"
     out_path.write_text(

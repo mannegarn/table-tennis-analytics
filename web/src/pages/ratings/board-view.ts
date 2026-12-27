@@ -56,6 +56,8 @@ export interface Filters {
   ageMax: number | null;
   /** Fewest rated matches required to appear on the board (default 5). */
   minMatches: number;
+  /** The highest ± allowed, as shown on the row, or null for any. */
+  maxRd: number | null;
 }
 
 export interface ViewState {
@@ -65,6 +67,8 @@ export interface ViewState {
   sort: SortKey;
   dir: SortDir;
   filters: Filters;
+  /** The list as it stood at the end of this month, e.g. "2024-05". Null is today. */
+  month: string | null;
 }
 
 /** The filters that are a list of picked values. */
@@ -90,7 +94,19 @@ export function noFilters(): Filters {
     ageMin: null,
     ageMax: null,
     minMatches: DEFAULT_MIN_MATCHES,
+    maxRd: null,
   };
+}
+
+/**
+ * The view as the lists can show it. A past month has no ages, so there an age filter and the
+ * order by age wait: they stay in the view (and in the address) and are back with today.
+ */
+export function shownView(view: ViewState): ViewState {
+  if (view.month === null) return view;
+  const filters = { ...view.filters, ageMin: null, ageMax: null };
+  if (view.sort !== "age") return { ...view, filters };
+  return { ...view, filters, sort: "rating", dir: SORTS.rating.first };
 }
 
 /** True for the normal order: rating, highest first. */
@@ -102,7 +118,7 @@ export function isRatingOrder(view: ViewState): boolean {
 export function activeFilterCount(f: Filters): number {
   const lists = [f.styles, f.hands, f.grips, f.continents, f.orgs].filter((l) => l.length > 0).length;
   const age = f.ageMin !== null || f.ageMax !== null ? 1 : 0;
-  return lists + age + (f.minMatches !== DEFAULT_MIN_MATCHES ? 1 : 0);
+  return lists + age + (f.minMatches !== DEFAULT_MIN_MATCHES ? 1 : 0) + (f.maxRd !== null ? 1 : 0);
 }
 
 /** True when the player passes every filter that is on. */
@@ -119,6 +135,8 @@ export function matchesFilters(p: Player, f: Filters): boolean {
     if (f.ageMin !== null && p.age < f.ageMin) return false;
     if (f.ageMax !== null && p.age > f.ageMax) return false;
   }
+  // As the row shows it: a player with ±80 on their row passes "± 80 or less".
+  if (f.maxRd !== null && Math.round(p.rd) > f.maxRd) return false;
   return p.matches >= f.minMatches;
 }
 

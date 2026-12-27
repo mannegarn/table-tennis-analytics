@@ -8,6 +8,8 @@ import {
   formatDay,
   formatDecimal,
   formatExpected,
+  formatLongMonth,
+  formatMonth,
   formatPercent,
   formatScore,
   formatSigned,
@@ -71,6 +73,9 @@ describe("dates", () => {
     expect(formatDate("2026-03-12")).toBe("12 Mar 2026");
     expect(formatDate(null)).toBe("Unknown date");
     expect(formatDay("2026-03-12")).toBe("12 Mar");
+    // A month without a day is what the address and the files use.
+    expect([formatMonth("2022-10"), formatLongMonth("2022-10")]).toEqual(["Oct 2022", "October 2022"]);
+    expect(formatLongMonth("2022-10-31")).toBe("October 2022");
     // Newer browsers put thin spaces around the dash.
     expect(formatDates("2024-05-13", "2024-05-17")).toMatch(/^13\s?–\s?17 May 2024$/);
   });

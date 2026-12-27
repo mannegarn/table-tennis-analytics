@@ -2,6 +2,7 @@
 // move to an API or another server only changes this file (and the preload
 // lines in the HTML pages). Shapes: types.ts.
 
+import { formatLongMonth } from "@/lib/format";
 import type {
   AboutData,
   BestData,
@@ -9,6 +10,7 @@ import type {
   GuessData,
   HistoryFile,
   LeaderboardData,
+  MonthData,
   RecentData,
   RecordsData,
   SurprisesData,
@@ -18,6 +20,7 @@ let dataVersion: string | null = null;
 const historyCache = new Map<string, Promise<HistoryFile>>();
 // Histories that have arrived, for code that cannot wait (peekHistory).
 const historyReady = new Map<string, HistoryFile>();
+const monthCache = new Map<string, Promise<MonthData>>();
 
 /** URL of a file in web/public/data/, which `make web-data` writes. */
 export function dataUrl(file: string): string {
@@ -31,13 +34,14 @@ export function versionedDataUrl(file: string, version: string | null = dataVers
   return `${base}?v=${encodeURIComponent(version)}`;
 }
 
-/** Update the active snapshot version; clears cached histories if the snapshot changed. */
+/** Update the active snapshot version; clears cached histories and months if the snapshot changed. */
 export function setDataVersion(version: string | null): void {
   const next = version && version.trim() !== "" ? version.trim() : null;
   if (next !== dataVersion) {
     dataVersion = next;
     historyCache.clear();
     historyReady.clear();
+    monthCache.clear();
   }
 }
 
@@ -61,6 +65,21 @@ export async function loadLeaderboard(): Promise<LeaderboardData> {
   );
   setDataVersion(data.snapshot?.exported_at_utc ?? null);
   return data;
+}
+
+/** The ratings at the end of a past month, e.g. "2024-05". Each month is downloaded once per snapshot version. */
+export function loadMonth(month: string): Promise<MonthData> {
+  let request = monthCache.get(month);
+  if (!request) {
+    request = fetchJson<MonthData>(
+      versionedDataUrl(`months/${encodeURIComponent(month)}.json`),
+      `Could not load the ratings of ${formatLongMonth(month)} right now.`,
+    );
+    // Forget a failed download, so a later try can succeed.
+    request.catch(() => monthCache.delete(month));
+    monthCache.set(month, request);
+  }
+  return request;
 }
 
 /** The most surprising head-to-head records (head to head page). */

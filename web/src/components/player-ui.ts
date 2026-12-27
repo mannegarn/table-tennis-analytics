@@ -85,8 +85,9 @@ export function nameWithFlag(name: string, player: Pick<Player, "flag_url"> | un
 /**
  * "Germany · GER · Age 26", with the flag. The country opens everyone from there on the
  * ratings page, this player included. The code is left out when it is the same as the country.
+ * With a month the link opens that month, and data has to be from then too.
  */
-export function whereLine(player: PlayerEntry, data: LeaderboardData): HTMLElement {
+export function whereLine(player: PlayerEntry, data: LeaderboardData, month?: string): HTMLElement {
   const { org, gender } = player;
   const name = titleCase(player.country);
   const country = [flag(player), el("span", { text: name })];
@@ -103,6 +104,7 @@ export function whereLine(player: PlayerEntry, data: LeaderboardData): HTMLEleme
                 womenFirst: gender === "women",
                 inactive: !isActive(player, data[gender].latest_match_date),
                 fewMatches: player.matches < DEFAULT_MIN_MATCHES,
+                month,
               }),
             },
           },

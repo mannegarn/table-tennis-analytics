@@ -6,6 +6,7 @@ import {
   type Filters,
   matchesFilters,
   noFilters,
+  shownView,
   sortPlayers,
   type ViewState,
 } from "./board-view";
@@ -59,6 +60,7 @@ const view = (over: Partial<ViewState> = {}): ViewState => ({
   sort: "rating",
   dir: "desc",
   filters: noFilters(),
+  month: null,
   ...over,
 });
 
@@ -145,12 +147,40 @@ describe("filters", () => {
     expect(matchesFilters(player("x", { age: null }), filters({ ageMax: 40 }))).toBe(false);
   });
 
+  it("filters by the highest ±, as the row shows it, and keeps the real rating rank", () => {
+    const rds = [80.4, 60, 80.6, 60, 79, 250];
+    const sure = { ...board, players: board.players.map((p, i) => ({ ...p, rd: rds[i] ?? 0 })) };
+    const { pool, shown } = boardView(sure, view({ filters: filters({ maxRd: 80 }) }));
+    // A is ±80 on the list. B is ±81.
+    expect(names(shown)).toEqual(["A", "C"]);
+    expect(shown.map((s) => s.ratingRank)).toEqual([1, 3]);
+    expect(pool.length).toBe(2);
+    expect(activeFilterCount(filters({ maxRd: 80 }))).toBe(1);
+  });
+
   it("combines filters with AND, and values in one list with OR", () => {
     const f = filters({ orgs: ["GER", "JPN"], hands: ["Left"] });
     expect(matchesFilters(player("x", { org: "JPN", hand: "Left" }), f)).toBe(true);
     expect(matchesFilters(player("x", { org: "JPN", hand: "Right" }), f)).toBe(false);
     expect(matchesFilters(player("x", { org: "CHN", hand: "Left" }), f)).toBe(false);
     expect(activeFilterCount(f)).toBe(2);
+  });
+});
+
+describe("shownView", () => {
+  const aged = { sort: "age", dir: "desc", filters: filters({ ageMin: 18, hands: ["Left"] }) } as const;
+
+  it("leaves the view of today as it is", () => {
+    const today = view(aged);
+    expect(shownView(today)).toBe(today);
+  });
+
+  it("drops the age filter and the order by age in a past month, and nothing else", () => {
+    const past = view({ ...aged, month: "2024-05" });
+    expect(shownView(past)).toEqual(view({ month: "2024-05", filters: filters({ hands: ["Left"] }) }));
+    // They wait in the view for the way back to today.
+    expect(past.filters.ageMin).toBe(18);
+    expect(shownView(view({ sort: "trend", dir: "asc", month: "2024-05" })).sort).toBe("trend");
   });
 });
 

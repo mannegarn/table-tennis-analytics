@@ -221,6 +221,44 @@ def test_build_payload_uses_min_matches() -> None:
     assert payload["men"]["players"] == []
     assert payload["min_matches"] == export.MIN_MATCHES
     assert payload["snapshot"] == {"exported_at_utc": "x"}
+    # The only match is on 10 January 2025, so that month is not over.
+    assert (payload["months"][0], payload["months"][-1]) == ("2022-03", "2024-12")
+
+
+def test_write_months_gives_every_past_month_a_file(tmp_path: Path) -> None:
+    export = _export_module()
+    stale = tmp_path / "months" / "2019-01.json"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("{}", encoding="utf-8")
+    later = _ratings().with_columns(
+        rating_date=pl.lit(date(2025, 3, 1)), rating_seq=pl.lit(2)
+    )
+    ratings = pl.concat([_ratings(), later], how="vertical_relaxed")
+
+    export.write_months(ratings, _players(), output_dir=tmp_path)
+
+    payload = export.build_payload(ratings, _players(), {})
+    files = sorted(path.stem for path in stale.parent.glob("*.json"))
+    assert files == payload["months"]
+    assert not stale.exists()
+    text = (stale.parent / "2025-01.json").read_text(encoding="utf-8")
+    january = json.loads(text)
+    assert (january["month"], january["end"]) == ("2025-01", "2025-01-31")
+    assert january["women"] == {
+        "player_sk": [str(BIG_SK), "2"],
+        "rating": [1662.3, 1337.7],
+        # 290.32 after the match, and 290.45 after three weeks without one.
+        "rd": [290.5, 290.5],
+        "trend": [162.3, -162.3],
+        "peak_rating": [1662.3, 1337.7],
+        "win_pct": [100.0, 0.0],
+        "matches": [1, 1],
+        "wins": [1, 0],
+        "losses": [0, 1],
+        "peak_date": ["2025-01-10", "2025-01-10"],
+        "last_match_date": ["2025-01-10", "2025-01-10"],
+    }
+    assert january["men"]["player_sk"] == []
 
 
 def test_write_histories_prunes_stale_files(tmp_path: Path) -> None:
