@@ -24,6 +24,7 @@
 --   13. ukraine
 --   14. russia
 --   15. korea
+--   16. spain
 --
 -- Resolution order per player:
 --   A. Explicit/direct links from staging_corrections.player_identity_overrides & upstream IDs:
@@ -312,6 +313,23 @@ league_players_raw as (
         p.country_code as source_country_code_ioc,
         null::text as direct_wtt_id
     from {{ ref('int_korea_players') }} as p
+
+    union all
+
+    select
+        'spain'::text as source_system,
+        p.canonical_spain_player_id as canonical_source_player_id,
+        p.spain_player_sk as source_player_sk,
+        p.full_name as source_full_name,
+        p.full_name as source_match_name,
+        null::text as source_name_ja,
+        p.gender,
+        null::date as source_dob,
+        null::smallint as source_birth_year,
+        p.country_code as source_nationality_raw,
+        p.country_code as source_country_code_ioc,
+        null::text as direct_wtt_id
+    from {{ ref('int_spain_players') }} as p
 ),
 
 league_players as materialized (

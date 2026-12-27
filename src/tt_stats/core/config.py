@@ -15,6 +15,7 @@ from tt_stats.core.clients.mltt_routes import DEFAULT_MLTT_USER_AGENT
 from tt_stats.core.clients.pl_superliga_routes import DEFAULT_PL_SUPERLIGA_USER_AGENT
 from tt_stats.core.clients.results_ittf_routes import DEFAULT_RESULTS_ITTF_USER_AGENT
 from tt_stats.core.clients.russia_routes import DEFAULT_RUSSIA_USER_AGENT
+from tt_stats.core.clients.spain_routes import DEFAULT_SPAIN_USER_AGENT
 from tt_stats.core.clients.sweden_routes import DEFAULT_SWEDEN_USER_AGENT
 from tt_stats.core.clients.tleague_routes import DEFAULT_TLEAGUE_USER_AGENT
 from tt_stats.core.clients.ttbl_damen_routes import DEFAULT_TTBL_DAMEN_USER_AGENT
@@ -76,10 +77,11 @@ class Settings(BaseSettings):
     # Ingestion knobs shared by the collectors. WTT and TTBL default to 20
     # concurrent requests, ETTU and results.ittf.com default to 5, TTBL Damen /
     # T.League / Polish Superliga / MLTT / China / UTT / Ukraine / Russia /
-    # Korea KSOC default to 3 (Russia paces at 0.7s across plnt.ttfr.ru and
-    # ttfr.ru; KSOC paces at 0.25s), JTTA / UK default to 2, and Sweden /
-    # Korea KTTP default to 1 (ttstat.se stalls on concurrent requests; kttp.kr
-    # paces at 2.0s), each bounded via the client's asyncio semaphore.
+    # Korea KSOC / Spain default to 3 (Russia paces at 0.7s across plnt.ttfr.ru
+    # and ttfr.ru; KSOC paces at 0.25s; Spain paces at 0.3s), JTTA / UK default
+    # to 2, and Sweden / Korea KTTP default to 1 (ttstat.se stalls on concurrent
+    # requests; kttp.kr paces at 2.0s), each bounded via the client's asyncio
+    # semaphore.
     #
     # ``chunk_size`` is how many units of work (years, events, or matches) are
     # fetched in one batch. It controls commit granularity and progress
@@ -109,6 +111,8 @@ class Settings(BaseSettings):
     korea_ksoc_min_request_interval_seconds: float = 0.25
     korea_kttp_max_concurrent_requests: int = 1
     korea_kttp_min_request_interval_seconds: float = 2.0
+    spain_max_concurrent_requests: int = 3
+    spain_min_request_interval_seconds: float = 0.3
     request_timeout_seconds: float = 40.0
     chunk_size: int = 50
     max_retry_attempts: int = 6
@@ -146,6 +150,8 @@ class Settings(BaseSettings):
     korea_start_year: int = 2021
     # Whether to include KTTP (www.kttp.kr) alongside KSOC during discovery/collection.
     korea_include_kttp: bool = True
+    # First season start year for Spanish RFETM Superdivision (2021-2022 onward).
+    spain_start_season: int = 2021
 
     # Upstream HTTP client defaults. ``user_agent`` overrides all sources when
     # explicitly set; otherwise each client uses its own upstream default.
@@ -167,6 +173,7 @@ class Settings(BaseSettings):
     ukraine_user_agent: str = DEFAULT_UKRAINE_USER_AGENT
     russia_user_agent: str = DEFAULT_RUSSIA_USER_AGENT
     korea_user_agent: str = DEFAULT_KOREA_USER_AGENT
+    spain_user_agent: str = DEFAULT_SPAIN_USER_AGENT
     user_agent: str | None = None
     verify_ssl: bool = True
 

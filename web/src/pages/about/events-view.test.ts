@@ -641,6 +641,66 @@ describe("leagueCoverage", () => {
     ]);
   });
 
+  it("collapses Men and Women Superdivisión into one season with both event links", () => {
+    const spain = [
+      event({
+        event_sk: "701",
+        name: "Superdivisión Masculina 2024-2025",
+        league: "spain",
+        competition: "Superdivisión",
+        start: "2024-09-28",
+        end: "2025-05-10",
+        country: "Spain",
+        iso: "es",
+        men: 620,
+        women: 0,
+      }),
+      event({
+        event_sk: "702",
+        name: "Superdivisión Femenina 2024-2025",
+        league: "spain",
+        competition: "Superdivisión",
+        start: "2024-09-27",
+        end: "2025-05-11",
+        country: "Spain",
+        iso: "es",
+        men: 0,
+        women: 590,
+      }),
+    ];
+    const [row] = leagueCoverage(spain);
+    expect(row).toMatchObject({
+      seasons: 1,
+      events: 0,
+      men: 620,
+      women: 590,
+      total: 1210,
+    });
+    expect(row?.league).toMatchObject({ name: "Spanish leagues", flag: "es" });
+    expect(row && countText(row)).toBe("1 season");
+    const listed = listEvents(spain);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({
+      type: "season",
+      name: "Superdivisión 2024/25",
+      flag: "es",
+      place: "Spain",
+      men: 620,
+      women: 590,
+      events: [
+        { event_sk: "701", label: "Men" },
+        { event_sk: "702", label: "Women" },
+      ],
+    });
+    const search = { query: "", type: null, league: null, competition: null, firstToLast: false };
+    expect(filterList(listed, { ...search, query: "Liga Iberdrola" }).map((l) => l.name)).toEqual([
+      "Superdivisión 2024/25",
+    ]);
+    expect(filterList(listed, { ...search, query: "Superdivision" }).map((l) => l.name)).toEqual([
+      "Superdivisión 2024/25",
+    ]);
+  });
+
   it("loses no match, sorts by size, and still shows a league with no entry in leagues.ts", () => {
     const rows = leagueCoverage([...german, event({}), event({ league: "new_league", men: 1, women: 0 })]);
     expect(rows.map((r) => r.league.name)).toEqual(["Bundesliga", "WTT + ITTF", "new_league"]);

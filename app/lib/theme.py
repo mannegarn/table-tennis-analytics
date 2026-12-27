@@ -985,7 +985,8 @@ def render_sidebar_footer(snapshot_timestamp: str | None) -> None:
             "Swedish (Pingisligan, Bordtennis-SM), Indian (Ultimate Table "
             "Tennis), Ukrainian (Super League, National Championships, "
             "Ukrainian Cup), Russian (PLNT Premier & Super League, FNTR "
-            "senior national events), and Korean (KSOC national events, "
-            "KTTP Pro Table Tennis League) match records. Not affiliated "
-            "with or endorsed by any of these organizations."
+            "senior national events), Korean (KSOC national events, "
+            "KTTP Pro Table Tennis League), and Spanish (RFETM Superdivisión "
+            "Masculina & Femenina / Liga Iberdrola) match records. Not "
+            "affiliated with or endorsed by any of these organizations."
         )

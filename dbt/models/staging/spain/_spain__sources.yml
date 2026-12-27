@@ -1,0 +1,30 @@
+version: 2
+
+sources:
+  - name: spain
+    schema: ingest_spain
+    description: >
+      Raw Spanish Superdivisión Masculina and Superdivisión Femenina (Liga
+      Iberdrola) division targets, standings, jornada match-sheet payloads,
+      club roster/equipment payloads, and player-reconstruct (rankings,
+      listapar weekly ties, and per-player rubber histories) payloads from
+      resultados.rfetm.es.
+    tables:
+      - name: division_targets
+        description: Discovered Superdivisión regular-season and 2021-2022 playoff divisions.
+      - name: standings_raw
+        description: One canonical JSONB standings payload per active Superdivisión division.
+      - name: jornadas_raw
+        description: One canonical JSONB match-sheet payload per (division, jornada) in jornada mode.
+      - name: team_targets
+        description: Discovered Superdivisión clubs per season (season, team_id).
+      - name: teams_raw
+        description: One canonical JSONB club equipment, venue, and active-license roster payload per (season, team_id).
+      - name: rankings_raw
+        description: One canonical JSONB op=rk player-to-team ranking payload per player_reconstruct division.
+      - name: listapar_week_targets
+        description: Discovered Monday week dates for listapar=par fixture collection.
+      - name: listapar_weeks_raw
+        description: One canonical JSONB weekly tie-fixture payload per (season, lunes_semana).
+      - name: player_histories_raw
+        description: One canonical JSONB per-player singles rubber history payload per (season, lic).

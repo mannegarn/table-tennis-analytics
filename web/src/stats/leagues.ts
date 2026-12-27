@@ -140,6 +140,15 @@ const LEAGUES: League[] = [
     gendersApart: false,
     place: [38, 127],
   },
+  {
+    sources: ["spain"],
+    name: "Spanish leagues",
+    about: "Superdivisión Masculina and Superdivisión Femenina (Liga Iberdrola)",
+    flag: "es",
+    seasons: ["Superdivisión"],
+    gendersApart: true,
+    place: [40, -4],
+  },
 ];
 
 export function leagueOf(source: string): League {

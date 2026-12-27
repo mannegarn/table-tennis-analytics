@@ -436,6 +436,10 @@ FROM (
     SELECT finished_at
     FROM ingest_korea.ingest_runs
     WHERE status = 'succeeded'
+    UNION ALL
+    SELECT finished_at
+    FROM ingest_spain.ingest_runs
+    WHERE status = 'succeeded'
 ) AS runs
 """
 

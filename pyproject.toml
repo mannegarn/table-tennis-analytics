@@ -103,9 +103,16 @@ tt-korea-ksoc-matches-collect = "tt_stats.korea.ksoc_matches:main"
 tt-korea-ksoc-rosters-collect = "tt_stats.korea.ksoc_rosters:main"
 tt-korea-kttp-results-collect = "tt_stats.korea.kttp_results:main"
 tt-korea-kttp-players-collect = "tt_stats.korea.kttp_players:main"
+tt-spain-discover = "tt_stats.spain.discover:main"
+tt-spain-jornadas-collect = "tt_stats.spain.jornadas:main"
+tt-spain-teams-collect = "tt_stats.spain.teams:main"
+tt-spain-rankings-collect = "tt_stats.spain.rankings:main"
+tt-spain-listapar-collect = "tt_stats.spain.listapar:main"
+tt-spain-player-histories-collect = "tt_stats.spain.player_histories:main"
 
 [dependency-groups]
 pipeline = [
+    "beautifulsoup4>=4.12",
     "google-genai>=1.0",
     "httpx>=0.27",
     "imageio-ffmpeg>=0.6.0",

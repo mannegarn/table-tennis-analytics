@@ -37,6 +37,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_ukraine",
     "ingest_russia",
     "ingest_korea",
+    "ingest_spain",
     "corrections",
     "staging_corrections",
     "staging_wtt",
@@ -56,6 +57,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "staging_ukraine",
     "staging_russia",
     "staging_korea",
+    "staging_spain",
     "intermediate_wtt",
     "intermediate_ttbl",
     "intermediate_ttbl_damen",
@@ -72,6 +74,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "intermediate_ukraine",
     "intermediate_russia",
     "intermediate_korea",
+    "intermediate_spain",
     "intermediate",
     "marts_wtt",
     "marts_ittf",
@@ -90,6 +93,7 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "marts_ukraine",
     "marts_russia",
     "marts_korea",
+    "marts_spain",
     "marts",
     "analytics",
     "seeds",
@@ -1367,6 +1371,196 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    spain_stats = _fetch_one(
+        conn,
+        """
+        SELECT
+            (
+                SELECT COUNT(*)
+                FROM ingest_spain.division_targets
+                WHERE is_active
+            ) AS divisions_active,
+            (
+                SELECT COUNT(*)
+                FROM ingest_spain.division_targets
+                WHERE NOT is_active
+            ) AS divisions_inactive,
+            (
+                SELECT COUNT(*)
+                FROM ingest_spain.division_targets
+                WHERE is_active
+                  AND collection_mode = 'jornada'
+            ) AS divisions_jornada_mode,
+            (
+                SELECT COUNT(*)
+                FROM ingest_spain.division_targets
+                WHERE is_active
+                  AND collection_mode = 'player_reconstruct'
+            ) AS divisions_reconstruct_mode,
+            (
+                SELECT MIN(season)
+                FROM ingest_spain.division_targets
+                WHERE is_active
+            ) AS min_season,
+            (
+                SELECT MAX(season)
+                FROM ingest_spain.division_targets
+                WHERE is_active
+            ) AS max_season,
+            (
+                SELECT COUNT(*)
+                FROM ingest_spain.standings_raw AS s
+                INNER JOIN ingest_spain.division_targets AS dt
+                    ON s.season = dt.season
+                   AND s.liga_id = dt.liga_id
+                   AND s.grupo = dt.grupo
+                   AND s.subgrupo = dt.subgrupo
+                   AND s.sexo = dt.sexo
+                WHERE dt.is_active
+            ) AS standings_fetched,
+            (
+                SELECT COALESCE(SUM(s.received_count), 0)
+                FROM ingest_spain.standings_raw AS s
+                INNER JOIN ingest_spain.division_targets AS dt
+                    ON s.season = dt.season
+                   AND s.liga_id = dt.liga_id
+                   AND s.grupo = dt.grupo
+                   AND s.subgrupo = dt.subgrupo
+                   AND s.sexo = dt.sexo
+                WHERE dt.is_active
+            ) AS standings_teams,
+            (
+                SELECT COUNT(*)
+                FROM ingest_spain.jornadas_raw AS j
+                INNER JOIN ingest_spain.division_targets AS dt
+                    ON j.season = dt.season
+                   AND j.liga_id = dt.liga_id
+                   AND j.grupo = dt.grupo
+                   AND j.subgrupo = dt.subgrupo
+                   AND j.sexo = dt.sexo
+                WHERE dt.is_active
+            ) AS jornadas_fetched,
+            (
+                SELECT COALESCE(SUM(j.received_count), 0)
+                FROM ingest_spain.jornadas_raw AS j
+                INNER JOIN ingest_spain.division_targets AS dt
+                    ON j.season = dt.season
+                   AND j.liga_id = dt.liga_id
+                   AND j.grupo = dt.grupo
+                   AND j.subgrupo = dt.subgrupo
+                   AND j.sexo = dt.sexo
+                WHERE dt.is_active
+            ) AS jornada_ties,
+            (
+                SELECT COALESCE(SUM(j.played_rubbers_count), 0)
+                FROM ingest_spain.jornadas_raw AS j
+                INNER JOIN ingest_spain.division_targets AS dt
+                    ON j.season = dt.season
+                   AND j.liga_id = dt.liga_id
+                   AND j.grupo = dt.grupo
+                   AND j.subgrupo = dt.subgrupo
+                   AND j.sexo = dt.sexo
+                WHERE dt.is_active
+            ) AS jornada_rubbers,
+            (SELECT COUNT(*) FROM ingest_spain.jornadas_pending)
+                AS jornadas_pending,
+            (
+                SELECT COUNT(*)
+                FROM ingest_spain.team_targets
+                WHERE is_active
+            ) AS teams_active,
+            (
+                SELECT COUNT(*)
+                FROM ingest_spain.teams_raw AS t
+                INNER JOIN ingest_spain.team_targets AS tt
+                    ON t.season = tt.season
+                   AND t.team_id = tt.team_id
+                WHERE tt.is_active
+            ) AS teams_fetched,
+            (
+                SELECT COALESCE(SUM(t.received_count), 0)
+                FROM ingest_spain.teams_raw AS t
+                INNER JOIN ingest_spain.team_targets AS tt
+                    ON t.season = tt.season
+                   AND t.team_id = tt.team_id
+                WHERE tt.is_active
+            ) AS team_licenses,
+            (SELECT COUNT(*) FROM ingest_spain.teams_pending)
+                AS teams_pending,
+            (
+                SELECT COUNT(*)
+                FROM ingest_spain.rankings_raw AS r
+                INNER JOIN ingest_spain.division_targets AS dt
+                    ON r.season = dt.season
+                   AND r.liga_id = dt.liga_id
+                   AND r.grupo = dt.grupo
+                   AND r.subgrupo = dt.subgrupo
+                   AND r.sexo = dt.sexo
+                WHERE dt.is_active
+            ) AS rankings_fetched,
+            (
+                SELECT COALESCE(SUM(r.received_count), 0)
+                FROM ingest_spain.rankings_raw AS r
+                INNER JOIN ingest_spain.division_targets AS dt
+                    ON r.season = dt.season
+                   AND r.liga_id = dt.liga_id
+                   AND r.grupo = dt.grupo
+                   AND r.subgrupo = dt.subgrupo
+                   AND r.sexo = dt.sexo
+                WHERE dt.is_active
+            ) AS ranking_players,
+            (SELECT COUNT(*) FROM ingest_spain.rankings_pending)
+                AS rankings_pending,
+            (
+                SELECT COUNT(*)
+                FROM ingest_spain.listapar_week_targets
+                WHERE is_active
+            ) AS listapar_weeks_active,
+            (
+                SELECT COUNT(*)
+                FROM ingest_spain.listapar_weeks_raw AS lw
+                INNER JOIN ingest_spain.listapar_week_targets AS lwt
+                    ON lw.season = lwt.season
+                   AND lw.lunes_semana = lwt.lunes_semana
+                WHERE lwt.is_active
+            ) AS listapar_weeks_fetched,
+            (
+                SELECT COALESCE(SUM(lw.received_count), 0)
+                FROM ingest_spain.listapar_weeks_raw AS lw
+                INNER JOIN ingest_spain.listapar_week_targets AS lwt
+                    ON lw.season = lwt.season
+                   AND lw.lunes_semana = lwt.lunes_semana
+                WHERE lwt.is_active
+            ) AS listapar_ties,
+            (SELECT COUNT(*) FROM ingest_spain.listapar_weeks_pending)
+                AS listapar_weeks_pending,
+            (SELECT COUNT(*) FROM ingest_spain.player_histories_raw)
+                AS player_histories_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_spain.player_histories_raw
+            ) AS player_history_rubbers,
+            (SELECT COUNT(*) FROM ingest_spain.player_histories_pending)
+                AS player_histories_pending
+        ;
+        """,
+    )
+
+    spain_ingest_runs = _fetch_all(
+        conn,
+        """
+        SELECT
+            endpoint,
+            COUNT(*) AS total_runs,
+            COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+            MAX(finished_at) AS last_finished_at
+        FROM ingest_spain.ingest_runs
+        GROUP BY endpoint
+        ORDER BY total_runs DESC, endpoint;
+        """,
+    )
+
     marts_summary: dict[str, Any] = {}
     if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
         marts_summary = _fetch_one(
@@ -1458,6 +1652,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'korea'
                 ) AS korea_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'spain'
+                ) AS spain_singles_matches,
                 (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
                     AS senior_singles_games
             ;
@@ -2496,6 +2695,75 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    spain_min_season = spain_stats.get("min_season")
+    spain_max_season = spain_stats.get("max_season")
+    spain_season_span = (
+        f"{spain_min_season} to {spain_max_season}"
+        if spain_min_season is not None and spain_max_season is not None
+        else "-"
+    )
+    spain_rows: list[list[str]] = [
+        [
+            "Active Superdivisión divisions (`ingest_spain.division_targets`)",
+            _fmt_int(spain_stats.get("divisions_active")),
+            f"Seasons {spain_season_span}, "
+            f"{_fmt_int(spain_stats.get('divisions_jornada_mode'))} jornada / "
+            f"{_fmt_int(spain_stats.get('divisions_reconstruct_mode'))} "
+            f"player_reconstruct, "
+            f"{_fmt_int(spain_stats.get('divisions_inactive'))} excluded",
+        ],
+        [
+            "Standings fetched (`ingest_spain.standings_raw`)",
+            _fmt_int(spain_stats.get("standings_fetched")),
+            f"{_fmt_int(spain_stats.get('standings_teams'))} team rows",
+        ],
+        [
+            "Jornadas fetched (`ingest_spain.jornadas_raw`)",
+            _fmt_int(spain_stats.get("jornadas_fetched")),
+            f"{_fmt_int(spain_stats.get('jornada_ties'))} ties, "
+            f"{_fmt_int(spain_stats.get('jornada_rubbers'))} played rubbers, "
+            f"{_fmt_int(spain_stats.get('jornadas_pending'))} pending",
+        ],
+        [
+            "Active team targets (`ingest_spain.team_targets`)",
+            _fmt_int(spain_stats.get("teams_active")),
+            f"{_fmt_int(spain_stats.get('teams_fetched'))} fetched, "
+            f"{_fmt_int(spain_stats.get('team_licenses'))} active licenses, "
+            f"{_fmt_int(spain_stats.get('teams_pending'))} pending",
+        ],
+        [
+            "Rankings fetched (`ingest_spain.rankings_raw`)",
+            _fmt_int(spain_stats.get("rankings_fetched")),
+            f"{_fmt_int(spain_stats.get('ranking_players'))} player rows, "
+            f"{_fmt_int(spain_stats.get('rankings_pending'))} pending",
+        ],
+        [
+            "Weekly fixture lists (`ingest_spain.listapar_weeks_raw`)",
+            _fmt_int(spain_stats.get("listapar_weeks_fetched")),
+            f"{_fmt_int(spain_stats.get('listapar_weeks_active'))} target weeks, "
+            f"{_fmt_int(spain_stats.get('listapar_ties'))} ties, "
+            f"{_fmt_int(spain_stats.get('listapar_weeks_pending'))} pending",
+        ],
+        [
+            "Player histories fetched (`ingest_spain.player_histories_raw`)",
+            _fmt_int(spain_stats.get("player_histories_fetched")),
+            f"{_fmt_int(spain_stats.get('player_history_rubbers'))} rubber rows, "
+            f"{_fmt_int(spain_stats.get('player_histories_pending'))} pending",
+        ],
+    ]
+    sections.append(
+        "\n".join(
+            [
+                "## Spanish Leagues Ingestion Coverage (`ingest_spain`)",
+                "",
+                _md_table(
+                    ["Entity / Check", "Count", "Notes"],
+                    spain_rows,
+                ),
+            ]
+        )
+    )
+
     # Ingestion runs
     if ingest_runs:
         sections.append(
@@ -2733,6 +3001,21 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if spain_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## Spanish Leagues Ingestion Run History "
+                    "(`ingest_spain.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(spain_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if marts_summary or glicko_meta:
         analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
         if marts_summary:
@@ -2775,7 +3058,9 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"Russia: "
                     f"{_fmt_int(marts_summary.get('russia_singles_matches'))}, "
                     f"Korea: "
-                    f"{_fmt_int(marts_summary.get('korea_singles_matches'))})",
+                    f"{_fmt_int(marts_summary.get('korea_singles_matches'))}, "
+                    f"Spain: "
+                    f"{_fmt_int(marts_summary.get('spain_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "
                     f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
                 ]

@@ -249,6 +249,18 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             style text,
             latest_team_name text
         );
+        create temp table pg_temp.int_spain_players (
+            canonical_spain_player_id text,
+            spain_player_sk bigint,
+            full_name text,
+            raw_name text,
+            gender text,
+            country_code text,
+            nacionalidad_raw text,
+            latest_team_id integer,
+            latest_team_name text,
+            source_id_count integer
+        );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
         );
@@ -330,6 +342,10 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             gender text
         );
         create temp table pg_temp.stg_korea__players (
+            player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_spain__players (
             player_id text,
             gender text
         );
@@ -8105,6 +8121,1082 @@ def test_korea_models_and_identity_priority_sql(
             insert into pg_temp.player_identity_overrides values
                 ('russia', 'RU-BRIDGE', null, 'korea', 'ksoc:201405001234',
                  'bad direction')
+            """
+        )
+        violations = conn.execute(
+            _render_dbt_sql("tests/assert_int_player_overrides_valid.sql")
+        ).fetchall()
+        assert len(violations) >= 1
+
+
+def test_spain_models_and_identity_priority_sql(
+    test_settings: Settings,
+) -> None:
+    """Exercise Spain jornada + player_reconstruct dbt models and priority 16."""
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+        conn.execute(
+            """
+            create temp table pg_temp.result_types (
+                result_code text,
+                result_type text,
+                is_default_result boolean,
+                is_rating_eligible boolean
+            );
+            insert into pg_temp.result_types values
+                ('PLAYED', 'played', false, true),
+                ('DRAW', 'draw', false, true),
+                ('WO', 'walkover', true, false),
+                ('RET', 'retired', true, false),
+                ('INJ', 'injury', true, false),
+                ('DSQ', 'disqualified', true, false),
+                ('DNS', 'did_not_start', true, false),
+                ('NO_SCORE', 'no_score', false, false);
+            create temp table pg_temp.review_dismissals (
+                check_name text,
+                source_system text,
+                item_key text,
+                status text
+            );
+            create temp table pg_temp.player_profile_overrides (
+                ittf_id text,
+                source_system text,
+                source_player_id text,
+                dob date,
+                hand text,
+                grip text,
+                style text
+            );
+            create temp table pg_temp.spain_match_score_overrides (
+                rubber_id text,
+                tie_id text,
+                rubber_number integer,
+                overall_scores text,
+                results_game_scores text,
+                result_code text,
+                notes text
+            );
+            create temp table pg_temp.src_spain__division_targets (
+                season text,
+                liga_id smallint,
+                grupo smallint,
+                subgrupo text,
+                sexo text,
+                liga_code text,
+                season_start_year smallint,
+                tempo_b64 text,
+                division_name text,
+                collection_mode text,
+                jornada_numbers smallint[],
+                is_current_season boolean,
+                is_active boolean,
+                discovered_at timestamptz,
+                updated_at timestamptz
+            );
+            create temp table pg_temp.src_spain__standings_raw (
+                season text,
+                liga_id smallint,
+                grupo smallint,
+                subgrupo text,
+                sexo text,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_spain__jornadas_raw (
+                season text,
+                liga_id smallint,
+                grupo smallint,
+                subgrupo text,
+                sexo text,
+                jornada smallint,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                played_rubbers_count integer,
+                unplayed_ties_count integer,
+                min_unplayed_tie_date date,
+                max_tie_date date,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_spain__team_targets (
+                season text,
+                team_id integer,
+                season_start_year smallint,
+                tempo_b64 text,
+                team_name text,
+                is_current_season boolean,
+                is_active boolean,
+                discovered_at timestamptz,
+                updated_at timestamptz
+            );
+            create temp table pg_temp.src_spain__teams_raw (
+                season text,
+                team_id integer,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_spain__rankings_raw (
+                season text,
+                liga_id smallint,
+                grupo smallint,
+                subgrupo text,
+                sexo text,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_spain__listapar_week_targets (
+                season text,
+                lunes_semana date,
+                season_start_year smallint,
+                is_current_season boolean,
+                is_active boolean,
+                discovered_at timestamptz,
+                updated_at timestamptz
+            );
+            create temp table pg_temp.src_spain__listapar_weeks_raw (
+                season text,
+                lunes_semana date,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            create temp table pg_temp.src_spain__player_histories_raw (
+                season text,
+                lic text,
+                season_start_year smallint,
+                tempo_b64 text,
+                payload jsonb,
+                payload_sha256 text,
+                received_count integer,
+                fetched_at timestamptz
+            );
+            """
+        )
+
+        # WTT (ARG sports nationality vs RFETM ESP civil passport) + Korea priority-15
+        conn.execute(
+            """
+            insert into pg_temp.wtt__dim_players values
+                ('140001', 'CIFUENTES Horacio', 'Horacio', 'CIFUENTES', 'M',
+                 date '1998-03-16', 'ARG', 'ARG');
+            insert into pg_temp.int_korea_players values (
+                'KO-BRIDGE', 150001, 'Korea Bridge', 'Bridge', 'Korea',
+                null, 'M', 'KOR', null, null, null, null, null, null, null
+            );
+            insert into pg_temp.stg_korea__players values ('KO-BRIDGE', 'M');
+            """
+        )
+
+        # Divisions:
+        #   - 2021-2022 M MTE= (liga_id=11 playoff, jornada)
+        #   - 2021-2022 F MQ== (liga_id=1 regular with doubles #4, jornada)
+        #   - 2025-2026 M & F MQ== (player_reconstruct)
+        #   - 2026-2027 M MQ== (current season, jornada)
+        conn.execute(
+            """
+            insert into pg_temp.src_spain__division_targets values
+                ('2021-2022', 11, 0, 'S', 'M', 'MTE=', 2021, 'Nw==',
+                 'PLAY-OFF TITULO SUPERDIVISION', 'jornada',
+                 array[11, 12, 13]::smallint[],
+                 false, true, now(), now()),
+                ('2021-2022', 1, 1, 'S', 'F', 'MQ==', 2021, 'Nw==',
+                 'SUPERDIVISION FEMENINA', 'jornada', array[1]::smallint[],
+                 false, true, now(), now()),
+                ('2025-2026', 1, 0, 'S', 'M', 'MQ==', 2025, 'MTE=',
+                 'SUPERDIVISION MASCULINA', 'player_reconstruct', array[1]::smallint[],
+                 false, true, now(), now()),
+                ('2025-2026', 1, 0, 'S', 'F', 'MQ==', 2025, 'MTE=',
+                 'SUPERDIVISION FEMENINA', 'player_reconstruct', array[1]::smallint[],
+                 false, true, now(), now()),
+                ('2026-2027', 1, 0, 'S', 'M', 'MQ==', 2026, 'MTI=',
+                 'SUPERDIVISION MASCULINA', 'jornada', array[1]::smallint[],
+                 true, true, now(), now());
+            """
+        )
+
+        # Standings + teams
+        standings_2526_m = {
+            "season": "2025-2026",
+            "liga_id": 1,
+            "liga_code": "MQ==",
+            "grupo": 0,
+            "subgrupo": "S",
+            "sexo": "M",
+            "tempo_b64": "MTE=",
+            "teams": [
+                {
+                    "rank": 1,
+                    "team_id": 24,
+                    "team_name": "PRIEGO TM",
+                    "played_ties": 1,
+                    "points_for": 1,
+                    "points_against": 1,
+                    "is_withdrawn": False,
+                },
+                {
+                    "rank": 2,
+                    "team_id": 56,
+                    "team_name": "OLOT TM",
+                    "played_ties": 1,
+                    "points_for": 1,
+                    "points_against": 1,
+                    "is_withdrawn": False,
+                },
+            ],
+        }
+        standings_2526_f = {
+            "season": "2025-2026",
+            "liga_id": 1,
+            "liga_code": "MQ==",
+            "grupo": 0,
+            "subgrupo": "S",
+            "sexo": "F",
+            "tempo_b64": "MTE=",
+            "teams": [
+                {
+                    "rank": 1,
+                    "team_id": 9,
+                    "team_name": "UCAM CARTAGENA",
+                    "played_ties": 1,
+                    "points_for": 4,
+                    "points_against": 0,
+                    "is_withdrawn": False,
+                },
+                {
+                    "rank": 2,
+                    "team_id": 14054,
+                    "team_name": "MIRO GANXETS",
+                    "played_ties": 1,
+                    "points_for": 0,
+                    "points_against": 4,
+                    "is_withdrawn": False,
+                },
+            ],
+        }
+        conn.execute(
+            """
+            insert into pg_temp.src_spain__standings_raw values
+                ('2025-2026', 1, 0, 'S', 'M', %s::jsonb, repeat('1', 64), 2, now()),
+                ('2025-2026', 1, 0, 'S', 'F', %s::jsonb, repeat('2', 64), 2, now())
+            """,
+            (json.dumps(standings_2526_m), json.dumps(standings_2526_f)),
+        )
+
+        conn.execute(
+            """
+            insert into pg_temp.src_spain__team_targets values
+                ('2021-2022', 24, 2021, 'Nw==', 'PRIEGO 2021',
+                 false, true, now(), now()),
+                ('2021-2022', 99, 2021, 'Nw==', 'SANSE 2021',
+                 false, true, now(), now()),
+                ('2021-2022', 9, 2021, 'Nw==', 'CARTAGENA 2021',
+                 false, true, now(), now()),
+                ('2021-2022', 10, 2021, 'Nw==', 'GIRBAU VIC 2021',
+                 false, true, now(), now()),
+                ('2025-2026', 24, 2025, 'MTE=', 'PRIEGO TM',
+                 false, true, now(), now()),
+                ('2025-2026', 56, 2025, 'MTE=', 'OLOT TM',
+                 false, true, now(), now()),
+                ('2026-2027', 24, 2026, 'MTI=', 'PRIEGO 2026',
+                 true, true, now(), now()),
+                ('2026-2027', 56, 2026, 'MTI=', 'OLOT 2026',
+                 true, true, now(), now());
+            """
+        )
+
+        team_24_2021 = {
+            "season": "2021-2022",
+            "team_id": 24,
+            "team_name": "PRIEGO 2021",
+            "ball_model": "Nittaku 3*",
+            "table_model": "Butterfly Centrefold",
+            "venue_name": "CETD Priego",
+            "roster": [
+                {
+                    "lic": "1001",
+                    "raw_name": "ALEKSANDAR KARAKASEVIC .",
+                    "tipo": "A.2",
+                    "categoria": "V40-M",
+                    "nacionalidad_raw": "SERBIA",
+                },
+                {
+                    "lic": "41900",
+                    "raw_name": "CARL FRIIS",
+                    "tipo": "A.2",
+                    "categoria": "SEN-M",
+                    "nacionalidad_raw": "OTRO PAIS ETTU",
+                },
+            ],
+        }
+        team_9_2021 = {
+            "season": "2021-2022",
+            "team_id": 9,
+            "team_name": "CARTAGENA 2021",
+            "roster": [
+                {
+                    "lic": "2001",
+                    "raw_name": "TAGUCHI XXX, EMIKO",
+                    "tipo": "A.2",
+                    "categoria": "SEN-F",
+                    "nacionalidad_raw": "JAPONESA",
+                },
+                {
+                    "lic": "2002",
+                    "raw_name": "HO , TIN-TIN",
+                    "tipo": "A.2",
+                    "categoria": "SEN-F",
+                    "nacionalidad_raw": "INGLESA",
+                },
+            ],
+        }
+        team_24_2025 = {
+            "season": "2025-2026",
+            "team_id": 24,
+            "team_name": "PRIEGO TM",
+            "roster": [
+                {
+                    "lic": "47236",
+                    "raw_name": "CIFUENTES , HORACIO",
+                    "tipo": "A.2",
+                    "categoria": "SEN-M",
+                    "nacionalidad_raw": "ESPAÑOLA",
+                },
+                {
+                    "lic": "17121",
+                    "raw_name": "FERREIRA  DE CARVALHO, DIOGO MIGUEL",
+                    "tipo": "A.2",
+                    "categoria": "SEN-M",
+                    "nacionalidad_raw": "PORTUGUESA",
+                },
+            ],
+        }
+        team_56_2025 = {
+            "season": "2025-2026",
+            "team_id": 56,
+            "team_name": "OLOT TM",
+            "roster": [
+                {
+                    "lic": "3001",
+                    "raw_name": "LANDRIEU , ANDREA,VINCENT,CLEME",
+                    "tipo": "A.2",
+                    "categoria": "SEN-M",
+                    "nacionalidad_raw": "MEJICANA",
+                },
+                {
+                    "lic": "3002",
+                    "raw_name": "ECSEKI , NÁNDOR ISTVÁN",
+                    "tipo": "A.2",
+                    "categoria": "SEN-M",
+                    "nacionalidad_raw": "LETONIA",
+                },
+            ],
+        }
+        team_24_2026 = {
+            "season": "2026-2027",
+            "team_id": 24,
+            "team_name": "PRIEGO 2026",
+            "roster": [
+                {
+                    "lic": "46473",
+                    "raw_name": "FRIIS , CARL",
+                    "tipo": "A.2",
+                    "categoria": "SEN-M",
+                    "nacionalidad_raw": "OTRO PAIS EXT.",
+                },
+                {
+                    "lic": "47236",
+                    "raw_name": "CIFUENTES , HORACIO",
+                    "tipo": "A.2",
+                    "categoria": "SEN-M",
+                    "nacionalidad_raw": "ESPAÑOLA",
+                },
+                {
+                    "lic": "1001",
+                    "raw_name": "KARAKASEVIC , ALEKSANDAR",
+                    "tipo": "A.2",
+                    "categoria": "V40-M",
+                    "nacionalidad_raw": "OTRO PAIS EXT.",
+                },
+            ],
+        }
+        for season, tid, payload, ch in (
+            ("2021-2022", 24, team_24_2021, "3"),
+            ("2021-2022", 9, team_9_2021, "4"),
+            ("2025-2026", 24, team_24_2025, "5"),
+            ("2025-2026", 56, team_56_2025, "6"),
+            ("2026-2027", 24, team_24_2026, "7"),
+        ):
+            conn.execute(
+                """
+                insert into pg_temp.src_spain__teams_raw values
+                    (%s, %s, %s::jsonb, repeat(%s, 64), 2, now())
+                """,
+                (season, tid, json.dumps(payload), ch),
+            )
+
+        # Branch A: jornadas_raw
+        # 1) 2021-2022 MTE= J11: admin override 0-4 (1-0 played) + Cancelled J12
+        jor_2122_m_j11 = {
+            "season": "2021-2022",
+            "liga_id": 11,
+            "liga_code": "MTE=",
+            "grupo": 0,
+            "subgrupo": "S",
+            "sexo": "M",
+            "jornada": 11,
+            "ties": [
+                {
+                    "home_team_id": 99,
+                    "home_team_name": "SANSE 2021",
+                    "away_team_id": 24,
+                    "away_team_name": "PRIEGO 2021",
+                    "home_tie_score": 0,
+                    "away_tie_score": 4,
+                    "tie_state": "Finished",
+                    "is_admin_override": True,
+                    "tie_datetime_raw": "14/05/2022 17:00",
+                    "tie_date_local": "2022-05-14",
+                    "tie_time_local": "17:00",
+                    "notes_raw": "Resultado por resolución de la Juez Único.",
+                    "inner_sides_swapped": False,
+                    "abc_is_home": True,
+                    "rubbers": [
+                        {
+                            "rubber_number": 1,
+                            "discipline": "singles",
+                            "slot_home": "A",
+                            "slot_away": "Y",
+                            "home_player_1_id": "1002",
+                            "home_player_1_raw_name": "ROBLES , ÁLVARO.",
+                            "away_player_1_id": "1001",
+                            "away_player_1_raw_name": "ALEKSANDAR KARAKASEVIC .",
+                            "home_sets_won": 3,
+                            "away_sets_won": 1,
+                            "games": [[11, 8], [9, 11], [11, 6], [11, 7]],
+                        }
+                    ],
+                }
+            ],
+        }
+        jor_2122_m_j12 = {
+            "season": "2021-2022",
+            "liga_id": 11,
+            "liga_code": "MTE=",
+            "grupo": 0,
+            "subgrupo": "S",
+            "sexo": "M",
+            "jornada": 12,
+            "ties": [
+                {
+                    "home_team_id": 24,
+                    "home_team_name": "PRIEGO 2021",
+                    "away_team_id": 99,
+                    "away_team_name": "SANSE 2021",
+                    "home_tie_score": None,
+                    "away_tie_score": None,
+                    "tie_state": "Cancelled",
+                    "is_admin_override": True,
+                    "tie_datetime_raw": "Sin Fecha",
+                    "tie_date_local": None,
+                    "tie_time_local": None,
+                    "notes_raw": "Eliminado por resolución de la Juez Único.",
+                    "rubbers": [],
+                }
+            ],
+        }
+        # 2) 2021-2022 Women MQ== G1 J1: 1 singles + 1 doubles (#4, Lic 9999)
+        jor_2122_f_j1 = {
+            "season": "2021-2022",
+            "liga_id": 1,
+            "liga_code": "MQ==",
+            "grupo": 1,
+            "subgrupo": "S",
+            "sexo": "F",
+            "jornada": 1,
+            "ties": [
+                {
+                    "home_team_id": 9,
+                    "home_team_name": "CARTAGENA 2021",
+                    "away_team_id": 10,
+                    "away_team_name": "GIRBAU VIC 2021",
+                    "home_tie_score": 2,
+                    "away_tie_score": 0,
+                    "tie_state": "Finished",
+                    "is_admin_override": False,
+                    "tie_datetime_raw": "02/10/2021 17:00",
+                    "tie_date_local": "2021-10-02",
+                    "tie_time_local": "17:00",
+                    "inner_sides_swapped": False,
+                    "abc_is_home": True,
+                    "rubbers": [
+                        {
+                            "rubber_number": 1,
+                            "discipline": "singles",
+                            "slot_home": "A",
+                            "slot_away": "Y",
+                            "home_player_1_id": "2001",
+                            "home_player_1_raw_name": "TAGUCHI XXX, EMIKO",
+                            "away_player_1_id": "2002",
+                            "away_player_1_raw_name": "HO , TIN-TIN",
+                            "home_sets_won": 3,
+                            "away_sets_won": 0,
+                            "games": [[11, 7], [11, 8], [11, 9]],
+                        },
+                        {
+                            "rubber_number": 4,
+                            "discipline": "doubles",
+                            "slot_home": "D",
+                            "slot_away": "D",
+                            "home_player_1_id": "2001",
+                            "home_player_1_raw_name": "TAGUCHI XXX, EMIKO",
+                            "home_player_2_id": "9999",
+                            "home_player_2_raw_name": "DOUBLES ONLY, PLAYER",
+                            "away_player_1_id": "2002",
+                            "away_player_1_raw_name": "HO , TIN-TIN",
+                            "away_player_2_id": "9998",
+                            "away_player_2_raw_name": "DOUBLES TWO, PLAYER",
+                            "home_sets_won": 3,
+                            "away_sets_won": 2,
+                            "games": [[11, 9], [9, 11], [11, 5], [10, 12], [11, 8]],
+                        },
+                    ],
+                }
+            ],
+        }
+        # 3) 2026-2027 Men J1: normal rubber + 3x 11-0 WO overridden to WO
+        jor_2627_m_j1 = {
+            "season": "2026-2027",
+            "liga_id": 1,
+            "liga_code": "MQ==",
+            "grupo": 0,
+            "subgrupo": "S",
+            "sexo": "M",
+            "jornada": 1,
+            "ties": [
+                {
+                    "home_team_id": 24,
+                    "home_team_name": "PRIEGO 2026",
+                    "away_team_id": 56,
+                    "away_team_name": "OLOT 2026",
+                    "home_tie_score": 2,
+                    "away_tie_score": 0,
+                    "tie_state": "Finished",
+                    "is_admin_override": False,
+                    "tie_datetime_raw": "26/09/2026 18:00",
+                    "tie_date_local": "2026-09-26",
+                    "tie_time_local": "18:00",
+                    "upstream_partido_id": 32001,
+                    "inner_sides_swapped": False,
+                    "abc_is_home": True,
+                    "rubbers": [
+                        {
+                            "rubber_number": 1,
+                            "discipline": "singles",
+                            "slot_home": "A",
+                            "slot_away": "Y",
+                            "home_player_1_id": "46473",
+                            "home_player_1_raw_name": "FRIIS , CARL",
+                            "away_player_1_id": "1001",
+                            "away_player_1_raw_name": "KARAKASEVIC , ALEKSANDAR",
+                            "home_sets_won": 3,
+                            "away_sets_won": 0,
+                            "games": [[11, 0], [11, 0], [11, 0]],
+                        },
+                        {
+                            "rubber_number": 2,
+                            "discipline": "singles",
+                            "slot_home": "B",
+                            "slot_away": "X",
+                            "home_player_1_id": "47236",
+                            "home_player_1_raw_name": "CIFUENTES , HORACIO",
+                            "away_player_1_id": "3001",
+                            "away_player_1_raw_name": "LANDRIEU , ANDREA,VINCENT,CLEME",
+                            "home_sets_won": 3,
+                            "away_sets_won": 0,
+                            "games": [[11, 6], [11, 7], [11, 8]],
+                        },
+                    ],
+                }
+            ],
+        }
+        conn.execute(
+            """
+            insert into pg_temp.src_spain__jornadas_raw values
+                ('2021-2022', 11, 0, 'S', 'M', 11, %s::jsonb, repeat('8', 64),
+                 1, 1, 0, null, date '2022-05-14', timestamptz '2026-12-26 12:00:00Z'),
+                ('2021-2022', 11, 0, 'S', 'M', 12, %s::jsonb, repeat('9', 64),
+                 1, 0, 0, null, null, timestamptz '2026-12-26 12:00:00Z'),
+                ('2021-2022', 1, 1, 'S', 'F', 1, %s::jsonb, repeat('a', 64),
+                 1, 2, 0, null, date '2021-10-02', timestamptz '2026-12-26 12:00:00Z'),
+                ('2026-2027', 1, 0, 'S', 'M', 1, %s::jsonb, repeat('b', 64),
+                 1, 2, 0, null, date '2026-09-26', timestamptz '2026-12-26 12:00:00Z')
+            """,
+            (
+                json.dumps(jor_2122_m_j11),
+                json.dumps(jor_2122_m_j12),
+                json.dumps(jor_2122_f_j1),
+                json.dumps(jor_2627_m_j1),
+            ),
+        )
+
+        # Also add a 2021-2022 tie for Lic 41900 so intra-Spain merge 46473 -> 41900
+        # verifies latest_team_name picks PRIEGO 2026 over PRIEGO 2021!
+        jor_2122_m_j13 = {
+            "season": "2021-2022",
+            "liga_id": 11,
+            "liga_code": "MTE=",
+            "grupo": 0,
+            "subgrupo": "S",
+            "sexo": "M",
+            "jornada": 13,
+            "ties": [
+                {
+                    "home_team_id": 24,
+                    "home_team_name": "PRIEGO 2021",
+                    "away_team_id": 99,
+                    "away_team_name": "SANSE 2021",
+                    "home_tie_score": 1,
+                    "away_tie_score": 0,
+                    "tie_state": "Finished",
+                    "is_admin_override": False,
+                    "tie_datetime_raw": "21/05/2022 17:00",
+                    "tie_date_local": "2022-05-21",
+                    "tie_time_local": "17:00",
+                    "inner_sides_swapped": False,
+                    "abc_is_home": True,
+                    "rubbers": [
+                        {
+                            "rubber_number": 1,
+                            "discipline": "singles",
+                            "slot_home": "A",
+                            "slot_away": "Y",
+                            "home_player_1_id": "41900",
+                            "home_player_1_raw_name": "CARL FRIIS",
+                            "away_player_1_id": "1002",
+                            "away_player_1_raw_name": "ÁLVARO ROBLES",
+                            "home_sets_won": 3,
+                            "away_sets_won": 2,
+                            "games": [[11, 9], [8, 11], [11, 7], [9, 11], [12, 10]],
+                        }
+                    ],
+                }
+            ],
+        }
+        conn.execute(
+            """
+            insert into pg_temp.src_spain__jornadas_raw values
+                ('2021-2022', 11, 0, 'S', 'M', 13, %s::jsonb, repeat('c', 64),
+                 1, 1, 0, null, date '2022-05-21', timestamptz '2026-12-26 12:00:00Z')
+            """,
+            (json.dumps(jor_2122_m_j13),),
+        )
+
+        # Branch B: 2025-2026 player_reconstruct
+        #   - Rankings has 47236, 3001, 3002; 17121 falls back to teams_raw!
+        #   - Listapar has duplicate tie across 2 weeks (blank then 1-1) +
+        #     blank-score historical Women tie -> Walkover!
+        #   - Player histories have abc_is_home = False (team_abc=56 away,
+        #     team_xyz=24 home) to verify game flipping, plus a liga_id=2
+        #     rubber that must be filtered out!
+        rk_2526_m = {
+            "season": "2025-2026",
+            "liga_id": 1,
+            "liga_code": "MQ==",
+            "grupo": 0,
+            "subgrupo": "S",
+            "sexo": "M",
+            "players": [
+                {
+                    "rank": 1,
+                    "lic": "47236",
+                    "raw_name": "CIFUENTES , HORACIO",
+                    "team_name": "PRIEGO TM",
+                    "pj": 1,
+                    "pg": 1,
+                    "pp": 0,
+                },
+                {
+                    "rank": 2,
+                    "lic": "3001",
+                    "raw_name": "LANDRIEU , ANDREA,VINCENT,CLEME",
+                    "team_name": "OLOT TM",
+                    "pj": 1,
+                    "pg": 0,
+                    "pp": 1,
+                },
+                {
+                    "rank": 3,
+                    "lic": "3002",
+                    "raw_name": "ECSEKI , NÁNDOR ISTVÁN",
+                    "team_name": "OLOT TM",
+                    "pj": 1,
+                    "pg": 1,
+                    "pp": 0,
+                },
+            ],
+        }
+        conn.execute(
+            """
+            insert into pg_temp.src_spain__rankings_raw values
+                ('2025-2026', 1, 0, 'S', 'M', %s::jsonb, repeat('d', 64), 3, now())
+            """,
+            (json.dumps(rk_2526_m),),
+        )
+
+        conn.execute(
+            """
+            insert into pg_temp.src_spain__listapar_week_targets values
+                ('2025-2026', date '2025-09-22', 2025, false, true, now(), now()),
+                ('2025-2026', date '2025-09-29', 2025, false, true, now(), now());
+            """
+        )
+        lp_wk1 = {
+            "season": "2025-2026",
+            "lunes_semana": "2025-09-22",
+            "ties": [
+                {
+                    "cat": "SUM",
+                    "sexo": "M",
+                    "liga_id": 1,
+                    "ffaa": "-AND-",
+                    "jornada": 1,
+                    "tie_datetime_raw": "2025-09-26 18:00:00",
+                    "tie_date_local": "2025-09-26",
+                    "tie_time_local": "18:00:00",
+                    "home_team_id": 24,
+                    "home_team_name": "PRIEGO TM",
+                    "away_team_id": 56,
+                    "away_team_name": "OLOT TM",
+                    "home_tie_score": None,
+                    "away_tie_score": None,
+                },
+                {
+                    "cat": "SUF",
+                    "sexo": "F",
+                    "liga_id": 1,
+                    "ffaa": "-MUR-",
+                    "jornada": 1,
+                    "tie_datetime_raw": "2025-09-27 17:00:00",
+                    "tie_date_local": "2025-09-27",
+                    "tie_time_local": "17:00:00",
+                    "home_team_id": 9,
+                    "home_team_name": "UCAM CARTAGENA",
+                    "away_team_id": 14054,
+                    "away_team_name": "MIRO GANXETS",
+                    "home_tie_score": None,
+                    "away_tie_score": None,
+                },
+            ],
+        }
+        lp_wk2 = {
+            "season": "2025-2026",
+            "lunes_semana": "2025-09-29",
+            "ties": [
+                {
+                    "cat": "SUM",
+                    "sexo": "M",
+                    "liga_id": 1,
+                    "ffaa": "-AND-",
+                    "jornada": 1,
+                    "tie_datetime_raw": "2025-10-03 00:00:00",
+                    "tie_date_local": "2025-10-03",
+                    "tie_time_local": "00:00:00",
+                    "home_team_id": 24,
+                    "home_team_name": "PRIEGO TM",
+                    "away_team_id": 56,
+                    "away_team_name": "OLOT TM",
+                    "home_tie_score": 1,
+                    "away_tie_score": 1,
+                }
+            ],
+        }
+        conn.execute(
+            """
+            insert into pg_temp.src_spain__listapar_weeks_raw values
+                ('2025-2026', date '2025-09-22', %s::jsonb, repeat('e', 64), 2,
+                 timestamptz '2026-12-26 12:00:00Z'),
+                ('2025-2026', date '2025-09-29', %s::jsonb, repeat('f', 64), 1,
+                 timestamptz '2026-12-26 12:00:00Z')
+            """,
+            (json.dumps(lp_wk1), json.dumps(lp_wk2)),
+        )
+
+        # In tie 24 (home) vs 56 (away), OLOT (56) won ABC toss -> abc_is_home = False!
+        # Rubber 1 (A-Y): 3001 (OLOT, A) lost 1-3 to 47236 (PRIEGO, Y) -> Home wins 3-1!
+        # Rubber 2 (B-X): 3002 (OLOT, B) beat 17121 (PRIEGO, X) 3-0 -> Away wins 0-3!
+        r1_hist = {
+            "liga_id": 1,
+            "liga_code": "MQ==",
+            "grupo": 0,
+            "subgrupo": "S",
+            "sexo": "M",
+            "jornada": 1,
+            "match_date_local": "2025-10-03",
+            "slot_abc": "A",
+            "slot_xyz": "Y",
+            "abc_lic": "3001",
+            "abc_raw_name": "LANDRIEU , ANDREA,VINCENT,CLEME",
+            "xyz_lic": "47236",
+            "xyz_raw_name": "CIFUENTES , HORACIO",
+            "abc_sets_won": 1,
+            "xyz_sets_won": 3,
+            "games": [[11, 9], [8, 11], [6, 11], [7, 11]],
+        }
+        r2_hist = {
+            "liga_id": 1,
+            "liga_code": "MQ==",
+            "grupo": 0,
+            "subgrupo": "S",
+            "sexo": "M",
+            "jornada": 1,
+            "match_date_local": "2025-10-03",
+            "slot_abc": "B",
+            "slot_xyz": "X",
+            "abc_lic": "3002",
+            "abc_raw_name": "ECSEKI , NÁNDOR ISTVÁN",
+            "xyz_lic": "17121",
+            "xyz_raw_name": "FERREIRA  DE CARVALHO, DIOGO MIGUEL",
+            "abc_sets_won": 3,
+            "xyz_sets_won": 0,
+            "games": [[11, 5], [11, 6], [11, 7]],
+        }
+        lower_div_hist = {
+            "liga_id": 2,
+            "liga_code": "Mg==",
+            "grupo": 1,
+            "subgrupo": "S",
+            "sexo": "M",
+            "jornada": 1,
+            "match_date_local": "2025-10-03",
+            "slot_abc": "A",
+            "slot_xyz": "Y",
+            "abc_lic": "3001",
+            "abc_raw_name": "LANDRIEU , ANDREA,VINCENT,CLEME",
+            "xyz_lic": "99999",
+            "xyz_raw_name": "LOWER DIV, PLAYER",
+            "abc_sets_won": 3,
+            "xyz_sets_won": 0,
+            "games": [[11, 5], [11, 5], [11, 5]],
+        }
+        for lic, hist_rubbers in (
+            ("47236", [r1_hist]),
+            ("3001", [r1_hist, lower_div_hist]),
+            ("3002", [r2_hist]),
+            ("17121", [r2_hist]),
+        ):
+            payload = {
+                "season": "2025-2026",
+                "lic": lic,
+                "tempo_b64": "MTE=",
+                "rubbers": hist_rubbers,
+            }
+            conn.execute(
+                """
+                insert into pg_temp.src_spain__player_histories_raw values
+                    ('2025-2026', %s, 2025, 'MTE=', %s::jsonb, repeat('0', 64),
+                     %s, timestamptz '2026-12-26 12:00:00Z')
+                """,
+                (lic, json.dumps(payload), len(hist_rubbers)),
+            )
+
+        # Overrides:
+        #   - 2026-2027 3x 11-0 WO -> WO
+        #   - Intra-Spain merge: 46473 (2026-2027) -> 41900 (2021-2022)
+        #   - Manual WTT link: 47236 -> 140001 (ARG overrides RFETM ESP)
+        #   - Cross-league link: spain (16) -> korea (15)
+        conn.execute(
+            """
+            insert into pg_temp.spain_match_score_overrides values (
+                '2026-2027:1:0:M:j1:24-56:r1',
+                '2026-2027:1:0:M:j1:24-56',
+                1,
+                null,
+                null,
+                'WO',
+                '3x 11-0 walkover test'
+            );
+            insert into pg_temp.player_identity_overrides values
+                ('spain', '46473', null, 'spain', '41900',
+                 'returning foreign lic merge'),
+                ('spain', '47236', '140001', null, null,
+                 'WTT Cifuentes override'),
+                ('spain', '1002', null, 'korea', 'KO-BRIDGE',
+                 'priority 16->15 test');
+            """
+        )
+
+        # Build staging_spain + int_spain_players
+        for model_name, rel_path in (
+            ("stg_spain__divisions", "models/staging/spain/stg_spain__divisions.sql"),
+            ("stg_spain__teams", "models/staging/spain/stg_spain__teams.sql"),
+            ("stg_spain__ties", "models/staging/spain/stg_spain__ties.sql"),
+            ("stg_spain__events", "models/staging/spain/stg_spain__events.sql"),
+            ("stg_spain__rubbers", "models/staging/spain/stg_spain__rubbers.sql"),
+            ("stg_spain__games", "models/staging/spain/stg_spain__games.sql"),
+            ("stg_spain__players", "models/staging/spain/stg_spain__players.sql"),
+            (
+                "int_spain_player_id_map",
+                "models/intermediate/spain/int_spain_player_id_map.sql",
+            ),
+            (
+                "int_spain_players",
+                "models/intermediate/spain/int_spain_players.sql",
+            ),
+        ):
+            conn.execute(f"drop table if exists pg_temp.{model_name}")
+            conn.execute(
+                f"create temp table pg_temp.{model_name} as {_render_dbt_sql(rel_path)}"
+            )
+
+        ties = {
+            r["tie_id"]: dict(r)
+            for r in conn.execute("select * from pg_temp.stg_spain__ties").fetchall()
+        }
+        assert ties["2021-2022:11:0:M:j11:99-24"]["round_code"] == "PLAYOFF"
+        assert ties["2021-2022:11:0:M:j12:24-99"]["tie_state"] == "Cancelled"
+        assert ties["2025-2026:1:0:M:j1:24-56"]["tie_state"] == "Finished"
+        assert ties["2025-2026:1:0:M:j1:24-56"]["winner_side"] == "Draw"
+        # Midnight 00:00:00 placeholder falls back to midday Europe/Madrid anchor
+        assert ties["2025-2026:1:0:M:j1:24-56"]["match_time_local"] is None
+        assert ties["2025-2026:1:0:M:j1:24-56"]["match_start_utc"].date() == date(
+            2025, 10, 3
+        )
+        assert ties["2025-2026:1:0:F:j1:9-14054"]["tie_state"] == "Walkover"
+
+        rubbers = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute("select * from pg_temp.stg_spain__rubbers").fetchall()
+        }
+        # abc_is_home = False flipped games & players cleanly!
+        r1 = rubbers["2025-2026:1:0:M:j1:24-56:r1"]
+        assert r1["home_player_1_id"] == "47236"
+        assert r1["away_player_1_id"] == "3001"
+        assert r1["home_games_won"] == 3
+        assert r1["away_games_won"] == 1
+        assert r1["results_game_scores"] == "9-11,11-8,11-6,11-7"
+        r2 = rubbers["2025-2026:1:0:M:j1:24-56:r2"]
+        assert r2["home_player_1_id"] == "17121"
+        assert r2["away_player_1_id"] == "3002"
+        assert r2["home_games_won"] == 0
+        assert r2["away_games_won"] == 3
+        assert r2["results_game_scores"] == "5-11,6-11,7-11"
+
+        players = {
+            r["player_id"]: dict(r)
+            for r in conn.execute("select * from pg_temp.stg_spain__players").fetchall()
+        }
+        # Doubles-only players must be excluded!
+        assert "9999" not in players
+        assert "9998" not in players
+        # Name cleaning & IOC nationality checks
+        assert players["3001"]["player_name"] == "Andrea Vincent Cleme Landrieu"
+        assert players["3001"]["country_code"] == "MEX"
+        assert players["3002"]["player_name"] == "Nándor István Ecseki"
+        assert players["3002"]["country_code"] == "LAT"
+        assert players["2001"]["player_name"] == "Emiko Taguchi"
+        assert players["2001"]["country_code"] == "JPN"
+        assert players["2002"]["player_name"] == "Tin-Tin Ho"
+        assert players["2002"]["country_code"] == "ENG"
+        assert players["1001"]["player_name"] == "Aleksandar Karakasevic"
+        assert players["1001"]["country_code"] == "SRB"
+        assert players["1002"]["player_name"] == "Álvaro Robles"
+        assert players["17121"]["player_name"] == "Diogo Miguel Ferreira de Carvalho"
+        assert players["17121"]["country_code"] == "POR"
+        assert players["41900"]["country_code"] is None
+        assert players["46473"]["country_code"] is None
+
+        int_players = {
+            r["canonical_spain_player_id"]: dict(r)
+            for r in conn.execute("select * from pg_temp.int_spain_players").fetchall()
+        }
+        # Recency wins BEFORE canonical ID tie-breaker on latest_team_name!
+        assert int_players["41900"]["latest_team_name"] == "PRIEGO 2026"
+        assert int_players["41900"]["source_id_count"] == 2
+
+        identity = _rebuild_identity(conn)
+        assert identity[("spain", "47236")]["source_priority"] == 16
+        assert identity[("spain", "47236")]["match_method"] == "manual_override"
+        assert identity[("spain", "47236")]["ittf_id"] == "140001"
+        assert identity[("spain", "1002")]["match_method"] == "manual_cross_league"
+        assert identity[("spain", "1002")]["anchor_source_system"] == "korea"
+
+        for model_name, rel_path in (
+            (
+                "int_spain_senior_singles_games",
+                "models/intermediate/spain/int_spain_senior_singles_games.sql",
+            ),
+            (
+                "int_spain_senior_singles",
+                "models/intermediate/spain/int_spain_senior_singles.sql",
+            ),
+            ("spain__dim_events", "models/marts/spain/spain__dim_events.sql"),
+            ("spain__dim_players", "models/marts/spain/spain__dim_players.sql"),
+            ("spain__dim_matches", "models/marts/spain/spain__dim_matches.sql"),
+            (
+                "spain__fct_senior_singles_matches",
+                "models/marts/spain/spain__fct_senior_singles_matches.sql",
+            ),
+            (
+                "spain__fct_senior_singles_games",
+                "models/marts/spain/spain__fct_senior_singles_games.sql",
+            ),
+        ):
+            conn.execute(f"drop table if exists pg_temp.{model_name}")
+            conn.execute(
+                f"create temp table pg_temp.{model_name} as {_render_dbt_sql(rel_path)}"
+            )
+
+        dim_players = {
+            r["canonical_spain_player_id"]: dict(r)
+            for r in conn.execute("select * from pg_temp.spain__dim_players").fetchall()
+        }
+        # WTT ARG beats RFETM ESP civil passport on BOTH country & organization!
+        assert dim_players["47236"]["country_code"] == "ARG"
+        assert dim_players["47236"]["organization_code"] == "ARG"
+        assert dim_players["47236"]["head_shot"] is None
+
+        singles = {
+            r["rubber_id"]: dict(r)
+            for r in conn.execute(
+                "select * from pg_temp.int_spain_senior_singles"
+            ).fetchall()
+        }
+        assert singles["2026-2027:1:0:M:j1:24-56:r1"]["result_code"] == "WO"
+        assert singles["2026-2027:1:0:M:j1:24-56:r1"]["is_rating_eligible"] is False
+        assert singles["2025-2026:1:0:M:j1:24-56:r1"]["is_rating_eligible"] is True
+
+        # Every Spain assertion and warning test passes cleanly with 0 rows!
+        for test_sql in (
+            "tests/assert_int_spain_player_id_map_full_coverage.sql",
+            "tests/assert_stg_spain_games_reconcile_rubbers.sql",
+            "tests/assert_stg_spain_rubbers_finished_completeness.sql",
+            "tests/assert_stg_spain_ties_reconcile_rubbers.sql",
+            "tests/assert_stg_spain_reconstruct_copies_agree.sql",
+            "tests/assert_stg_spain_reconstruct_all_rubbers_matched.sql",
+            "tests/assert_stg_spain_match_dates_within_event_window.sql",
+            "tests/assert_stg_spain_no_finished_match_after_collection.sql",
+            "tests/assert_stg_spain_players_no_mixed_gender.sql",
+            "tests/warn_stg_spain_players_bio_gender_mismatch.sql",
+            "tests/warn_spain_dim_matches_live_count.sql",
+            "tests/warn_stg_spain_games_non_standard_scores.sql",
+            "tests/warn_stg_spain_players_unmapped_country.sql",
+            "tests/assert_int_player_overrides_valid.sql",
+        ):
+            bad = conn.execute(_render_dbt_sql(test_sql)).fetchall()
+            assert bad == [], f"{test_sql} returned unexpected rows: {bad}"
+
+        # Reverse cross-league direction (korea 15 -> spain 16) must fail!
+        conn.execute(
+            """
+            insert into pg_temp.player_identity_overrides values
+                ('korea', 'KO-BRIDGE', null, 'spain', '1002', 'bad direction')
             """
         )
         violations = conn.execute(

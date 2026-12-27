@@ -6,7 +6,7 @@ Table tennis skill ratings and match analytics.
 
 ## What it shows
 
-- **Glicko-2 ratings** for **7,669** players from **195** associations, built from **105,209** senior singles matches (`102,925` rated, 2021-2026). WTT, ITTF-hosted regional/continental championships, cups, qualifiers and multi-sport games (`results.ittf.com`), the German Bundesliga (men and women, with cups), the Japan T.League, ETTU European competitions (Individual & Team Euros, Europe Top 16, Champions League, Europe Cup), the Polish LOTTO Superliga & Ekstraklasa, USA Major League Table Tennis (MLTT), the All-Japan Table Tennis Championships (JTTA), the British Clubs League Premier Division (UK), Chinese domestic competitions (National Games of China, All-China Championships, and Chinese Super League), Swedish competitions (Pingisligan Herrar & Damer and Bordtennis-SM), India Ultimate Table Tennis (UTT), Ukrainian competitions (Super League, National Championships, and Ukrainian Cup), Russian competitions (PLNT Premier & Super League and FNTR national events), and South Korean competitions (KSOC Nationals/Cups/Sports Festival/Trials/Corporate and KTTP Pro League) are rated together, men and women separately.
+- **Glicko-2 ratings** for **7,887** players from **195** associations, built from **111,321** senior singles matches (`108,947` rated, `401,606` games across **17** match sources, 2021-2026; `527` rated events across `87` host nations in the web demo). WTT, ITTF-hosted regional/continental championships, cups, qualifiers and multi-sport games (`results.ittf.com`), the German Bundesliga (men and women, with cups), the Japan T.League, ETTU European competitions (Individual & Team Euros, Europe Top 16, Champions League, Europe Cup), the Polish LOTTO Superliga & Ekstraklasa, USA Major League Table Tennis (MLTT), the All-Japan Table Tennis Championships (JTTA), the British Clubs League Premier Division (UK), Chinese domestic competitions (National Games of China, All-China Championships, and Chinese Super League), Swedish competitions (Pingisligan Herrar & Damer and Bordtennis-SM), India Ultimate Table Tennis (UTT), Ukrainian competitions (Super League, National Championships, and Ukrainian Cup), Russian competitions (PLNT Premier & Super League and FNTR national events), South Korean competitions (KSOC Nationals/Cups/Sports Festival/Trials/Corporate and KTTP Pro League), and Spanish Superdivisión (Superdivisión Masculina and Superdivisión Femenina / Liga Iberdrola) are rated together, men and women separately.
 - **Table types:** do players win more or less than their rating expects on Asian (grippy) or European (skiddy) tables? Table brands come from YouTube footage and Gemini Vision. Against non-Chinese opponents, Chinese men beat expectations by **+5.3%** on Asian tables but **+0.7%** on European ones (paired test within players, `p = 0.009`).
 - **Upsets, win rates and serve/receive stats**, using **1,261,924** points from **17,816** point-tracked matches (WTT, TTBL, and T.League).
 
@@ -18,10 +18,10 @@ Table tennis skill ratings and match analytics.
 Python collectors -> PostgreSQL -> dbt -> Glicko-2 ratings -> Parquet files -> Streamlit
 ```
 
-- **Collect:** Python (httpx, psycopg 3) downloads 203,057 WTT matches plus ITTF tournament results (`results.ittf.com`), German men's and women's Bundesliga/Cups, Japan T.League, ETTU European competitions, Polish LOTTO Superliga & Ekstraklasa, USA Major League Table Tennis (MLTT), the All-Japan Table Tennis Championships (JTTA), the British Clubs League Premier Division (UK), Chinese domestic competitions (National Games, All-China Championships, Chinese Super League), Swedish competitions (Pingisligan Herrar & Damer and Bordtennis-SM), India Ultimate Table Tennis (UTT), Ukrainian competitions (Super League, National Championships, Ukrainian Cup), Russian competitions (PLNT Premier & Super League and FNTR national events), and South Korean competitions (KSOC national tournaments and KTTP Pro League) into PostgreSQL 16. Every download is logged, and an empty download never replaces real data.
+- **Collect:** Python (httpx, psycopg 3) downloads 203,057 WTT matches plus ITTF tournament results (`results.ittf.com`), German men's and women's Bundesliga/Cups, Japan T.League, ETTU European competitions, Polish LOTTO Superliga & Ekstraklasa, USA Major League Table Tennis (MLTT), the All-Japan Table Tennis Championships (JTTA), the British Clubs League Premier Division (UK), Chinese domestic competitions (National Games, All-China Championships, Chinese Super League), Swedish competitions (Pingisligan Herrar & Damer and Bordtennis-SM), India Ultimate Table Tennis (UTT), Ukrainian competitions (Super League, National Championships, Ukrainian Cup), Russian competitions (PLNT Premier & Super League and FNTR national events), South Korean competitions (KSOC national tournaments and KTTP Pro League), and Spanish Superdivisión (Superdivisión Masculina & Femenina / Liga Iberdrola) into PostgreSQL 16. Every download is logged, and an empty download never replaces real data.
 - **Clean:** dbt turns raw JSON into tested tables and matches the same player across sources. Players are never merged by name alone.
 - **Fix:** manual corrections are saved in a local-only review UI (`make review-ui`) and feed dbt like any other source.
-- **Rate and show:** Glicko-2 (written in Python) replays every match in order. The Streamlit site and a TypeScript web demo (`web/`) read only exported files, never the database.
+- **Rate and show:** Glicko-2 (written in Python) replays every match in order. The Streamlit site and a TypeScript web demo (`web/`, covering ratings with past month-end snapshots, players, head-to-head, event pages, finals, recent results, records, best against, and Guess the winner) read only exported files, never the database.
 - **Quality:** ruff, mypy, sqlfluff, pytest, pre-commit, gitleaks and GitHub Actions.
 
 ## Run it
@@ -29,12 +29,14 @@ Python collectors -> PostgreSQL -> dbt -> Glicko-2 ratings -> Parquet files -> S
 You need **uv** and **Docker** (on Windows, switch on WSL Integration in Docker Desktop).
 
 ```sh
-make setup        # creates .env and installs dependencies
-make db-up        # starts PostgreSQL
-make db-migrate   # creates the schemas and tables
-make refresh-all  # collect, build, rate and export everything
-make app-run      # opens the dashboard
-make web-run      # opens the web demo (needs Node.js and `cd web && npm install` once)
+make setup          # creates .env and installs dependencies
+make db-up          # starts PostgreSQL
+make db-migrate     # creates the schemas and tables
+make refresh-all    # collect, build, rate and export everything
+make collect-spain  # example single-source collector (Spanish Superdivisión)
+make dbt-spain      # example single-source dbt build + shared identity/marts
+make app-run        # opens the dashboard
+make web-run        # opens the web demo (needs Node.js and `cd web && npm install` once)
 ```
 
 `make help` lists every command. Collecting also looks for table sponsors, which needs `ffmpeg` and a `GEMINI_API_KEY` in `.env`.

@@ -91,6 +91,7 @@ def test_migrations_create_the_raw_table(
             'ingest_pl_superliga',
             'ingest_results_ittf',
             'ingest_russia',
+            'ingest_spain',
             'ingest_sweden',
             'ingest_tleague',
             'ingest_ttbl',
@@ -162,6 +163,7 @@ def test_migrations_create_the_raw_table(
         "049_russia_meetings_requeue_truncated",
         "050_ingest_korea",
         "051_korea_alphanumeric_to_cd",
+        "052_ingest_spain",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_china",
@@ -173,6 +175,7 @@ def test_migrations_create_the_raw_table(
         "ingest_pl_superliga",
         "ingest_results_ittf",
         "ingest_russia",
+        "ingest_spain",
         "ingest_sweden",
         "ingest_tleague",
         "ingest_ttbl",
@@ -2919,6 +2922,295 @@ def test_migrations_create_the_korea_tables(
     }
     assert set(
         _columns(db_connection, "ingest_run_cooldowns", schema="ingest_korea")
+    ) == {
+        "endpoint",
+        "entity_key",
+        "failure_count",
+        "last_failed_at",
+        "retry_after",
+    }
+
+
+def test_migrations_create_the_spain_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 052 creates ``ingest_spain`` tables, FKs, indexes, and views."""
+    divisions = _columns(db_connection, "division_targets", schema="ingest_spain")
+    standings = _columns(db_connection, "standings_raw", schema="ingest_spain")
+    jornadas = _columns(db_connection, "jornadas_raw", schema="ingest_spain")
+    team_targets = _columns(db_connection, "team_targets", schema="ingest_spain")
+    teams = _columns(db_connection, "teams_raw", schema="ingest_spain")
+    rankings = _columns(db_connection, "rankings_raw", schema="ingest_spain")
+    listapar_targets = _columns(
+        db_connection, "listapar_week_targets", schema="ingest_spain"
+    )
+    listapar = _columns(db_connection, "listapar_weeks_raw", schema="ingest_spain")
+    histories = _columns(db_connection, "player_histories_raw", schema="ingest_spain")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_spain")
+
+    assert set(divisions) == {
+        "season",
+        "liga_id",
+        "grupo",
+        "subgrupo",
+        "sexo",
+        "liga_code",
+        "season_start_year",
+        "tempo_b64",
+        "division_name",
+        "collection_mode",
+        "jornada_numbers",
+        "is_current_season",
+        "is_active",
+        "discovered_at",
+        "updated_at",
+    }
+    assert set(standings) == {
+        "season",
+        "liga_id",
+        "grupo",
+        "subgrupo",
+        "sexo",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(jornadas) == {
+        "season",
+        "liga_id",
+        "grupo",
+        "subgrupo",
+        "sexo",
+        "jornada",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "played_rubbers_count",
+        "unplayed_ties_count",
+        "min_unplayed_tie_date",
+        "max_tie_date",
+        "fetched_at",
+    }
+    assert set(team_targets) == {
+        "season",
+        "team_id",
+        "season_start_year",
+        "tempo_b64",
+        "team_name",
+        "is_current_season",
+        "is_active",
+        "discovered_at",
+        "updated_at",
+    }
+    assert set(teams) == {
+        "season",
+        "team_id",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(rankings) == {
+        "season",
+        "liga_id",
+        "grupo",
+        "subgrupo",
+        "sexo",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(listapar_targets) == {
+        "season",
+        "lunes_semana",
+        "season_start_year",
+        "is_current_season",
+        "is_active",
+        "discovered_at",
+        "updated_at",
+    }
+    assert set(listapar) == {
+        "season",
+        "lunes_semana",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(histories) == {
+        "season",
+        "lic",
+        "season_start_year",
+        "tempo_b64",
+        "payload",
+        "payload_sha256",
+        "received_count",
+        "fetched_at",
+    }
+    assert set(runs) == {
+        "run_id",
+        "endpoint",
+        "entity_key",
+        "status",
+        "started_at",
+        "finished_at",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "error",
+    }
+
+    expected_pks = {
+        "ingest_runs": ["run_id"],
+        "division_targets": ["season", "liga_id", "grupo", "subgrupo", "sexo"],
+        "standings_raw": ["season", "liga_id", "grupo", "subgrupo", "sexo"],
+        "jornadas_raw": ["season", "liga_id", "grupo", "subgrupo", "sexo", "jornada"],
+        "team_targets": ["season", "team_id"],
+        "teams_raw": ["season", "team_id"],
+        "rankings_raw": ["season", "liga_id", "grupo", "subgrupo", "sexo"],
+        "listapar_week_targets": ["season", "lunes_semana"],
+        "listapar_weeks_raw": ["season", "lunes_semana"],
+        "player_histories_raw": ["season", "lic"],
+    }
+    for tbl, pk in expected_pks.items():
+        assert _primary_key(db_connection, "ingest_spain", tbl) == pk
+
+    fk_rows = db_connection.execute(
+        """
+        SELECT table_name, constraint_name
+        FROM information_schema.table_constraints
+        WHERE table_schema = 'ingest_spain'
+          AND constraint_type = 'FOREIGN KEY'
+        ORDER BY table_name, constraint_name;
+        """
+    ).fetchall()
+    assert [(row["table_name"], row["constraint_name"]) for row in fk_rows] == [
+        ("jornadas_raw", "jornadas_raw_division_fk"),
+        ("listapar_weeks_raw", "listapar_weeks_raw_week_fk"),
+        ("rankings_raw", "rankings_raw_division_fk"),
+        ("standings_raw", "standings_raw_division_fk"),
+        ("teams_raw", "teams_raw_team_fk"),
+    ]
+
+    indexes = db_connection.execute(
+        """
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_spain';
+        """
+    ).fetchall()
+    index_defs = {row["indexname"]: row["indexdef"] for row in indexes}
+    assert {
+        "ingest_runs_entity_idx",
+        "ingest_runs_failures_idx",
+        "division_targets_season_idx",
+        "jornadas_raw_season_idx",
+        "team_targets_season_idx",
+    }.issubset(index_defs)
+    assert "player_histories_raw_season_idx" not in index_defs
+    assert "WHERE (status = 'failed'::text)" in index_defs["ingest_runs_failures_idx"]
+
+    # DB-level CHECK rejects out-of-scope liga_id (e.g. 2 = Division de Honor).
+    with pytest.raises(psycopg.errors.CheckViolation):
+        db_connection.execute(
+            """
+            INSERT INTO ingest_spain.division_targets (
+                season, liga_id, grupo, subgrupo, sexo, liga_code,
+                season_start_year, tempo_b64, division_name,
+                collection_mode, jornada_numbers
+            )
+            VALUES (
+                '2026-2027', 2, 1, 'S', 'M', 'Mg==',
+                2026, 'MTI=', 'Division de Honor', 'jornada', ARRAY[1]::smallint[]
+            );
+            """
+        )
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_spain'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "ingest_run_cooldowns",
+        "jornadas_pending",
+        "listapar_weeks_pending",
+        "player_histories_pending",
+        "rankings_pending",
+        "teams_pending",
+    ]
+    assert set(_columns(db_connection, "jornadas_pending", schema="ingest_spain")) == {
+        "season",
+        "liga_id",
+        "liga_code",
+        "grupo",
+        "subgrupo",
+        "sexo",
+        "jornada",
+        "season_start_year",
+        "tempo_b64",
+        "division_name",
+        "is_current_season",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(_columns(db_connection, "teams_pending", schema="ingest_spain")) == {
+        "season",
+        "team_id",
+        "season_start_year",
+        "tempo_b64",
+        "team_name",
+        "is_current_season",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(_columns(db_connection, "rankings_pending", schema="ingest_spain")) == {
+        "season",
+        "liga_id",
+        "liga_code",
+        "grupo",
+        "subgrupo",
+        "sexo",
+        "season_start_year",
+        "tempo_b64",
+        "division_name",
+        "is_current_season",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "listapar_weeks_pending", schema="ingest_spain")
+    ) == {
+        "season",
+        "lunes_semana",
+        "season_start_year",
+        "is_current_season",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "player_histories_pending", schema="ingest_spain")
+    ) == {
+        "season",
+        "lic",
+        "season_start_year",
+        "tempo_b64",
+        "is_current_season",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "ingest_run_cooldowns", schema="ingest_spain")
     ) == {
         "endpoint",
         "entity_key",

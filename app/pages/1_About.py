@@ -192,6 +192,9 @@ st.markdown(
     "events, and KTTP Pro Table Tennis League, Men's & Women's):** "
     "[result.sports.or.kr](https://result.sports.or.kr/TT/INF201.do) & "
     "[kttp.kr](https://www.kttp.kr)\n"
+    "- **Spanish Leagues (RFETM Superdivisión Masculina & Superdivisión "
+    "Femenina / Liga Iberdrola):** "
+    "[resultados.rfetm.es](https://resultados.rfetm.es)\n"
     "- **Other domestic leagues:** Coming soon."
 )
 

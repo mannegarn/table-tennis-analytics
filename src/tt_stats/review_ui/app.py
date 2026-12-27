@@ -453,6 +453,7 @@ def _base_context(
         "ukraine",
         "russia",
         "korea",
+        "spain",
     )
     available_leagues = tuple(s for s in all_sources if s != "wtt")
     return {

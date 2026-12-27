@@ -36,6 +36,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "## Ukrainian Competitions Ingestion Coverage" in md
     assert "## Russian Competitions Ingestion Coverage" in md
     assert "## Korean Competitions Ingestion Coverage" in md
+    assert "## Spanish Leagues Ingestion Coverage" in md
     assert "## Table Inventory" in md
     assert "`ingest_wtt.events_by_year_raw`" in md
     assert "`ingest_ttbl.matches_raw`" in md
@@ -54,6 +55,8 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "`ingest_russia.plnt_results_raw`" in md
     assert "`ingest_korea.ksoc_matches_raw`" in md
     assert "`ingest_korea.kttp_results_raw`" in md
+    assert "`ingest_spain.jornadas_raw`" in md
+    assert "`ingest_spain.player_histories_raw`" in md
 
 
 def test_write_summary_and_cli_with_seeded_rows(
@@ -517,6 +520,33 @@ def test_write_summary_and_cli_with_seeded_rows(
         """,
         (now, now),
     )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_spain.division_targets (
+            season, liga_id, grupo, subgrupo, sexo, liga_code,
+            season_start_year, tempo_b64, division_name, collection_mode,
+            jornada_numbers, is_current_season, is_active
+        )
+        VALUES (
+            '2024-2025', 1, 0, '', 'M', 'MQ==',
+            2024, 'MjAyNC0yMDI1', 'Superdivisión Masculina', 'jornada',
+            ARRAY[1, 2]::smallint[], false, true
+        );
+        """
+    )
+    db_connection.execute(
+        """
+        INSERT INTO ingest_spain.ingest_runs (
+            endpoint, entity_key, status, started_at, finished_at, http_status,
+            received_count
+        )
+        VALUES (
+            'spain_jornada', '2024-2025:1:0::M:1',
+            'succeeded', %s, %s, 200, 6
+        );
+        """,
+        (now, now),
+    )
 
     out_path = tmp_path / "data-summary.md"
     written = write_summary(out_path)
@@ -557,6 +587,9 @@ def test_write_summary_and_cli_with_seeded_rows(
     assert "## Korean Competitions Ingestion Coverage (`ingest_korea`)" in text
     assert "## Korean Competitions Ingestion Run History" in text
     assert "korea_ksoc_match" in text
+    assert "## Spanish Leagues Ingestion Coverage (`ingest_spain`)" in text
+    assert "## Spanish Leagues Ingestion Run History" in text
+    assert "spain_jornada" in text
     assert "Season 7 to Season 7" in text
     assert "2025-02-20 to 2025-02-23" in text
     assert "1 not_found sentinels" in text
