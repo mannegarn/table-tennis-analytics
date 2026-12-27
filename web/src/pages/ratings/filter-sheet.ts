@@ -15,8 +15,8 @@ import type { LeaderboardData, Player } from "@/data/types";
 import { el } from "@/lib/dom";
 import { plainText, titleCase } from "@/lib/format";
 import { DEFAULT_MIN_MATCHES, isActive } from "@/stats/players";
-import { type Filters, noFilters } from "./board-view";
-import type { Snapshot } from "./snapshot";
+import type { Snapshot } from "@/stats/snapshot";
+import { type Filters, noFilters } from "./view/board-view";
 
 interface Choice {
   value: string;

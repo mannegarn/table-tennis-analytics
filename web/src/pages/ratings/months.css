@@ -1,4 +1,4 @@
-/* The ratings of a past month (month-bar.ts, month-panel.ts). <html> has the class "is-past"
+/* The ratings of a past month (months/). <html> has the class "is-past"
    then, and the purple table turns into an old green one. */
 
 /* ---------- The green table ---------- */
@@ -294,7 +294,7 @@
 /* ---------- The panel ---------- */
 
 .month-sheet {
-  /* Next to the button that opened it: month-panel.ts sets the place. */
+  /* Next to the button that opened it: months/month-panel.ts sets the place. */
   --width: 324px;
   position: fixed;
   inset: var(--top, auto) auto var(--bottom, auto)

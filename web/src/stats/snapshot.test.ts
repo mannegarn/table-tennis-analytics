@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryPoint, LeaderboardData, MonthBoard, Player } from "@/data/types";
-import { isActive } from "@/stats/players";
+import { isActive } from "./players";
 import { monthsOfYear, neighbours, pastSnapshot, pointsUntil, yearsOf } from "./snapshot";
 
 const player = (player_sk: string, over: Partial<Player> = {}): Player => ({

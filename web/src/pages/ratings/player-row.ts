@@ -6,9 +6,9 @@ import { el } from "@/lib/dom";
 import { countOf, formatDate, formatPercent, formatWhole } from "@/lib/format";
 import { playerUrl } from "@/lib/links";
 import { DEFAULT_MIN_MATCHES, recordText, recordWords } from "@/stats/players";
-import type { RankedPlayer, ViewState } from "./board-view";
 import type { PopupPlayer } from "./player-popup";
 import { preloadOnHover } from "./preload";
+import type { RankedPlayer, ViewState } from "./view/board-view";
 
 /** Rows drawn at a time when the list shows "All". */
 export const CHUNK_SIZE = 50;

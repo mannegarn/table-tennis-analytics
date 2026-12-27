@@ -8,7 +8,7 @@ import { choiceGroup } from "@/components/choice-group";
 import { morphDialog } from "@/components/morph";
 import { el } from "@/lib/dom";
 import { formatLongMonth, formatMonthName } from "@/lib/format";
-import { monthsOfYear, yearsOf } from "./snapshot";
+import { monthsOfYear, yearsOf } from "@/stats/snapshot";
 
 // The same width as the phone breakpoint in months.css.
 const phone = matchMedia("(max-width: 600px)");

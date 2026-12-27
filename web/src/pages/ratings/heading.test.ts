@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { noFilters } from "./board-view";
 import { leadText, titleText } from "./heading";
+import { noFilters } from "./view/board-view";
 
 const may = { month: "2023-05", end: "2023-05-31" };
 const usual = { filters: noFilters(), hideInactive: true };

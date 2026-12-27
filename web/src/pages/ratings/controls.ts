@@ -7,8 +7,8 @@ import { fadeWhileMore } from "@/components/scroll-row";
 import { slidingPill } from "@/components/sliding-pill";
 import { el, svgIcon } from "@/lib/dom";
 import { capitalise } from "@/lib/format";
-import { activeFilterCount, LIMITS, SORT_KEYS, SORTS, shownView, type ViewState } from "./board-view";
 import type { OrgChoice } from "./filter-sheet";
+import { activeFilterCount, LIMITS, SORT_KEYS, SORTS, shownView, type ViewState } from "./view/board-view";
 
 /** A small label in front of a control group, e.g. "Sort". */
 function labelled(text: string, control: HTMLElement): HTMLElement {

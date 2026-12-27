@@ -5,8 +5,8 @@ import { el } from "@/lib/dom";
 import { formatMonth, formatWhole } from "@/lib/format";
 import { forgetImagesIn, renderInChunks } from "@/lib/lazy";
 import { GENDER_LABEL } from "@/stats/players";
-import { activeFilterCount, boardView, isRatingOrder, SORTS, type ViewState } from "./board-view";
 import { CHUNK_SIZE, playerRow, type RowContext } from "./player-row";
+import { activeFilterCount, boardView, isRatingOrder, SORTS, type ViewState } from "./view/board-view";
 
 export interface Board {
   /** The panel with the title and the list. */

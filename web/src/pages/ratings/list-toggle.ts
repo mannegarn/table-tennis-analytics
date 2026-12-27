@@ -4,8 +4,8 @@ import { slidingPill } from "@/components/sliding-pill";
 import { el } from "@/lib/dom";
 import { GENDER_LABEL } from "@/stats/players";
 import type { Board } from "./board";
-import { type BoardShow, SHOWS, type ViewState } from "./board-view";
 import { createDeck } from "./deck";
+import { type BoardShow, SHOWS, type ViewState } from "./view/board-view";
 
 const LABELS: Record<BoardShow, string> = { both: "Both", ...GENDER_LABEL };
 

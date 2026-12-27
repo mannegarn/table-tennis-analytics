@@ -20,7 +20,7 @@ import { formatDate, formatLongDate, formatScore, formatSigned } from "@/lib/for
 import { h2hUrl, playerUrl } from "@/lib/links";
 import { GENDER_LABEL } from "@/stats/players";
 import { eventWithRound } from "@/stats/rounds";
-import { type PastMonth, pointsUntil, type Snapshot } from "./snapshot";
+import { type PastMonth, pointsUntil, type Snapshot } from "@/stats/snapshot";
 
 const RECENT_MATCHES = 5;
 const HISTORY_STATE = "pps-player-popup";

@@ -7,8 +7,8 @@ import type { LeaderboardData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatLongDate, formatLongMonth } from "@/lib/format";
 import { INACTIVE_DAYS } from "@/stats/players";
-import type { ViewState } from "./board-view";
-import type { PastMonth, Snapshot } from "./snapshot";
+import type { PastMonth, Snapshot } from "@/stats/snapshot";
+import type { ViewState } from "./view/board-view";
 
 /** No month has a longer name, so no other month takes more room. */
 const LONGEST: PastMonth = { month: "2022-09", end: "2022-09-30" };

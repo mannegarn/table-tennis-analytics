@@ -7,8 +7,8 @@
 import { errorNotice } from "@/components/notice";
 import { el, svgIcon } from "@/lib/dom";
 import { formatLongMonth, formatMonth } from "@/lib/format";
+import { neighbours } from "@/stats/snapshot";
 import { createMonthPanel } from "./month-panel";
-import { neighbours } from "./snapshot";
 
 const CALENDAR_SVG =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/>' +

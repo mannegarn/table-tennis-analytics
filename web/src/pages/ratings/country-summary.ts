@@ -1,13 +1,13 @@
 // "China in numbers": men and women of one country side by side, above the lists. It counts
-// the players on the lists, so it follows every filter. The sums: country-numbers.ts.
+// the players on the lists, so it follows every filter. The sums: stats/country-numbers.ts.
 
 import { infoHint, infoPanel } from "@/components/info-panel";
 import type { Gender, Player } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatMonth, formatPercent, formatWhole } from "@/lib/format";
+import { type CountryNumbers, countryNumbers, MIN_FOR_AVERAGE } from "@/stats/country-numbers";
 import { GENDER_LABEL, GENDERS } from "@/stats/players";
-import { type CountryNumbers, countryNumbers, MIN_FOR_AVERAGE } from "./country-numbers";
-import type { PastMonth } from "./snapshot";
+import type { PastMonth } from "@/stats/snapshot";
 
 /** What is in one cell: the number, and small text under it. Null shows a dash. */
 type Cell = { value: string; note?: string } | null;

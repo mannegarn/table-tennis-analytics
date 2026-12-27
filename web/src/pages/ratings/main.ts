@@ -2,8 +2,8 @@
 // one list, as two pages that slide.
 //
 // The view (what is sorted, filtered and shown) is one object. The controls change it,
-// then the lists are drawn again from it. board-view.ts says what is in it. The players on
-// the lists come from a snapshot: today, or the end of a past month (snapshot.ts).
+// then the lists are drawn again from it. view/board-view.ts says what is in it. The players on
+// the lists come from a snapshot: today, or the end of a past month (stats/snapshot.ts).
 
 import "@/styles/index.css";
 import { startPage } from "@/components/page";
@@ -12,22 +12,22 @@ import type { LeaderboardData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { capitalise, countOf } from "@/lib/format";
 import { savedPlace } from "@/lib/place";
+import { neighbours, pastSnapshot, type Snapshot } from "@/stats/snapshot";
 import { createBoard, drawBoard, showMonth } from "./board";
-import { dropUnknown, shownView, type ViewState } from "./board-view";
 import { countryChip, detailsControl, filterButton, inactiveControl, limitControl, sortControl } from "./controls";
 import { createCountrySummary } from "./country-summary";
 import { createFilterSheet, filterOptions, type OrgChoice } from "./filter-sheet";
 import { createHeading } from "./heading";
 import { hasRoomForBoth, listToggle } from "./list-toggle";
-import { createMonthControls } from "./month-bar";
-import { monthSwitch } from "./month-switch";
+import { createMonthControls } from "./months/month-bar";
+import { monthSwitch } from "./months/month-switch";
 import { createPlayerPopup } from "./player-popup";
 import type { RowContext } from "./player-row";
 import { savingData } from "./preload";
 import { rowMotion } from "./row-motion";
-import { viewSaver } from "./save-view";
-import { neighbours, pastSnapshot, type Snapshot } from "./snapshot";
-import { viewFromQuery } from "./view-url";
+import { dropUnknown, shownView, type ViewState } from "./view/board-view";
+import { viewSaver } from "./view/save-view";
+import { viewFromQuery } from "./view/view-url";
 import "./ratings.css";
 import "./filters.css";
 import "./popup.css";

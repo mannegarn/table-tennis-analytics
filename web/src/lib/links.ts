@@ -41,7 +41,7 @@ interface CountryList {
   month?: string | undefined;
 }
 
-/** Link to everyone from a country on the ratings page (read by pages/ratings/view-url.ts). */
+/** Link to everyone from a country on the ratings page (read by pages/ratings/view/view-url.ts). */
 export function countryUrl(org: string, { womenFirst, inactive, fewMatches, month }: CountryList): string {
   const params = new URLSearchParams({ top: "all", org });
   if (womenFirst) params.set("first", "women");

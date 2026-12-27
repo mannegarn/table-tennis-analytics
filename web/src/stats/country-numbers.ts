@@ -1,4 +1,4 @@
-// The sums of the country summary (country-summary.ts).
+// The sums of one country (pages/ratings/country-summary.ts).
 
 import type { Player } from "@/data/types";
 
