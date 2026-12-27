@@ -821,4 +821,14 @@ web-check: ## Check the web demo: style, types, unit tests, build and browser te
 
 rebuild-all: dbt-build glicko-run app-refresh web-data ## Rebuild marts, ratings, and website data without running collectors
 
-refresh-all: collect-all rebuild-all ## Run full data refresh (collect-all -> dbt-build -> glicko-run -> app-refresh -> web-data)
+refresh-all: ## Run full data refresh (collect-all -> dbt-build -> glicko-run -> app-refresh -> web-data); continues past collector failures
+	@collect_status=0; \
+	$(MAKE) --no-print-directory collect-all || collect_status=$$?; \
+	if [ "$$collect_status" -ne 0 ]; then \
+		printf '\nWarning: collect-all reported failures (exit %s); continuing to rebuild-all with existing raw data.\n' "$$collect_status" >&2; \
+	fi; \
+	$(MAKE) --no-print-directory rebuild-all || exit $$?; \
+	if [ "$$collect_status" -ne 0 ]; then \
+		printf '\nrefresh-all finished rebuild-all, but collect-all had failures (see logs/tt_stats.log and logs/health-report.md).\n' >&2; \
+		exit "$$collect_status"; \
+	fi
