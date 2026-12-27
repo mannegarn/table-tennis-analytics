@@ -20,7 +20,7 @@ Once per computer, first run `npm install` in `web/`. For the browser tests, als
 
 | Folder              | What is in it                                                         | May use                               |
 | ------------------- | --------------------------------------------------------------------- | ------------------------------------- |
-| `*.html`            | One small file per page. Its name is the page's address               |                                       |
+| `html/`             | One small file per page. Its name is the page's address               |                                       |
 | `src/pages/<page>/` | Everything only that page needs. `main.ts` starts the page            | All folders below, never another page |
 | `src/components/`   | Page parts that more than one page uses, each with its own CSS        | `stats`, `data`, `lib`                |
 | `src/stats/`        | Table tennis rules and sums: win chance, ranks, rounds, leagues       | `data`, `lib`                         |
@@ -29,6 +29,10 @@ Once per computer, first run `npm install` in `web/`. For the browser tests, als
 | `src/styles/`       | The look of the whole site: colours, base rules, table tennis touches |                                       |
 | `src/head.html`     | The start of every page's `<head>`                                    |                                       |
 | `browser-tests/`    | Tests that use the built site like a visitor                          |                                       |
+| `public/`           | Files served as they are: pictures, `sw.js` and the JSON              |                                       |
+| `design/`           | Source of the link preview picture. Not part of the site              |                                       |
+
+`html/h2h.html` is the address `h2h`, and `html/index.html` is the start page. The other files at the top of `web/` are settings for the tools.
 
 Each file says at its top what it does. `@/` means `src/`, so `@/lib/dom` is `src/lib/dom.ts`.
 
@@ -56,7 +60,7 @@ Never copy a style from another page. Move it to a component, or to `src/styles/
 
 ## Add a page
 
-1. Copy `recent.html` to `<name>.html`. Change the title, the description, the data file to fetch early and the script.
+1. Copy `html/recent.html` to `html/<name>.html`. Change the title, the description, the data file to fetch early and the script.
 2. Add `src/pages/<name>/main.ts`. Call `startPage()`, which does the top bar, the footer, "Loading" and errors. `src/pages/recent/main.ts` is the shortest example.
 3. Add the page to `PageId` and `PAGES` in `src/components/shell.ts`. A page that is not in the top bar goes in `PART_OF` there, with the page it belongs to.
 4. Add it to `PAGES` in `browser-tests/site.ts`. It is then tested at computer and phone size, in light and dark. A page that needs an ID in the address, such as `event`, also has a `query` there.

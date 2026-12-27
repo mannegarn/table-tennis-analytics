@@ -78,7 +78,7 @@ describe("values written in two places", () => {
 describe("pages", () => {
   it("every HTML page but the old graphs address is in the browser tests", () => {
     const tests = read("../browser-tests/site.ts");
-    const pages = globSync("*.html", { cwd: resolve(SRC, "..") }).map((file) => basename(file, ".html"));
+    const pages = globSync("*.html", { cwd: resolve(SRC, "../html") }).map((file) => basename(file, ".html"));
     expect(pages.length).toBeGreaterThan(1);
     for (const page of pages.filter((name) => name !== "graphs")) {
       const path = page === "index" ? "" : page;

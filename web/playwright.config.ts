@@ -30,9 +30,10 @@ export default defineConfig({
     { name: "phone", use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
+    // Vite reads --outDir from html/, hence the "..".
     command:
-      `npx vite build --base=${BASE} --outDir ${OUT}/site && ` +
-      `npx vite preview --base=${BASE} --outDir ${OUT}/site --port ${PORT} --strictPort`,
+      `npx vite build --base=${BASE} --outDir ../${OUT}/site && ` +
+      `npx vite preview --base=${BASE} --outDir ../${OUT}/site --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}${BASE}`,
     reuseExistingServer: false,
   },
