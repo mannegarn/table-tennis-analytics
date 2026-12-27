@@ -111,6 +111,7 @@ INGEST_TABLES = (
     "ingest_ttbl_damen.groups_raw",
     "ingest_ttbl_damen.group_targets",
     "ingest_ttbl_damen.ingest_runs",
+    "ingest_ttbl.clicktt_matches_raw",
     "ingest_ttbl.players_raw",
     "ingest_ttbl.matches_raw",
     "ingest_ttbl.gamedays_raw",

@@ -164,6 +164,7 @@ def test_migrations_create_the_raw_table(
         "050_ingest_korea",
         "051_korea_alphanumeric_to_cd",
         "052_ingest_spain",
+        "053_ingest_ttbl_clicktt_fallback",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_china",
@@ -479,6 +480,53 @@ def test_migrations_create_the_ttbl_tables(
     assert "competition" in _columns(
         db_connection, "matches_pending", schema="ingest_ttbl"
     )
+
+    clicktt = _columns(db_connection, "clicktt_matches_raw", schema="ingest_ttbl")
+    assert set(clicktt) == {
+        "meeting_id",
+        "ttbl_match_id",
+        "competition",
+        "season",
+        "gameday_index",
+        "group_id",
+        "group_path",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert clicktt["payload"]["data_type"] == "jsonb"
+    assert clicktt["ttbl_match_id"]["is_nullable"] == "NO"
+    assert clicktt["gameday_index"]["data_type"] == "integer"
+    assert _primary_key(db_connection, "ingest_ttbl", "clicktt_matches_raw") == [
+        "meeting_id"
+    ]
+    clicktt_indexes = db_connection.execute(
+        """
+        SELECT indexname
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_ttbl'
+          AND tablename = 'clicktt_matches_raw';
+        """
+    ).fetchall()
+    assert {
+        "clicktt_matches_raw_season_idx",
+        "clicktt_matches_raw_ttbl_match_id_key",
+    } <= {row["indexname"] for row in clicktt_indexes}
+    assert set(
+        _columns(db_connection, "clicktt_matches_pending", schema="ingest_ttbl")
+    ) == {
+        "match_id",
+        "competition",
+        "season",
+        "gameday_index",
+        "home_team_name",
+        "away_team_name",
+        "start_unix_seconds",
+        "reason",
+    }
 
 
 def test_migrations_create_the_ttbl_damen_tables(

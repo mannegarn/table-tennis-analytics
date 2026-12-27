@@ -15,6 +15,7 @@ from tt_stats.core.collector import (
     rows_error,
 )
 from tt_stats.core.ingest_runs import ENDPOINT_TTBL_MATCH
+from tt_stats.core.logging_config import get_logger
 from tt_stats.ttbl.land import MatchKey, land_matches_chunk
 
 if TYPE_CHECKING:
@@ -23,6 +24,8 @@ if TYPE_CHECKING:
     from psycopg import Connection
 
     from tt_stats.core.config import Settings
+
+logger = get_logger(__name__)
 
 #: Newest season first, then competition, ascending gameday, and match ID.
 _PENDING_MATCHES_SQL = """
@@ -106,6 +109,19 @@ def check_payload(key: MatchKey, payload: object) -> Checked:
         game_state = game.get("gameState")
         if not isinstance(game_state, str) or not game_state.strip():
             problems.append(f"rubber {index} missing non-empty 'gameState'")
+
+    if key.match_state == "Finished" and not games:
+        # ttbl.de serves some finished ties as empty stubs (2023-2024 play-offs).
+        # Still land it: ``tt-ttbl-clicktt-fallback-collect`` fills the rubbers.
+        logger.warning(
+            "ttbl_match_finished_empty_games",
+            extra={
+                "match_id": key.match_id,
+                "season": key.season,
+                "competition": key.competition,
+                "gameday_index": key.gameday_index,
+            },
+        )
 
     return Checked(len(games), error=rows_error(problems))
 

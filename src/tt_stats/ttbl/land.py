@@ -68,6 +68,19 @@ class PlayerKey:
     season: str
 
 
+@dataclass(frozen=True, slots=True)
+class ClickTtMatchKey:
+    """One click-TT meeting paired 1:1 with an empty TTBL tie stub."""
+
+    meeting_id: str
+    ttbl_match_id: str
+    competition: str
+    season: str
+    gameday_index: int
+    group_id: str
+    group_path: str
+
+
 def _validate_non_blank(value: str, *, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{name} must be a non-empty string, got {value!r}")
@@ -376,6 +389,107 @@ def land_matches_chunk(
 
     logger.debug(
         "ttbl_matches_chunk_landed",
+        extra={"matches": len(items) - len(blocked), "blocked": len(blocked)},
+    )
+    return [summary.key for summary in blocked]
+
+
+def land_clicktt_matches_chunk(
+    connection: Connection[Any],
+    items: Sequence[tuple[FetchSummary[ClickTtMatchKey], Any]],
+) -> list[ClickTtMatchKey]:
+    """Upsert a chunk of click-TT fallback match reports in one transaction.
+
+    Uses the same ``received_count`` empty-overwrite guard as the other TTBL
+    landers, so an empty report never replaces a populated one.
+    """
+    if not items:
+        return []
+
+    raw_params: list[tuple[Any, ...]] = []
+    for summary, payload in items:
+        _validate_summary(summary, what="click-TT match")
+        key = summary.key
+        _validate_non_blank(key.meeting_id, name="meeting_id")
+        _validate_non_blank(key.ttbl_match_id, name="ttbl_match_id")
+        competition = validate_ttbl_competition(key.competition)
+        _validate_non_blank(key.season, name="season")
+        _validate_gameday_index(key.gameday_index)
+        _validate_non_blank(key.group_id, name="group_id")
+        _validate_non_blank(key.group_path, name="group_path")
+        raw_params.append(
+            (
+                key.meeting_id,
+                key.ttbl_match_id,
+                competition,
+                key.season,
+                key.gameday_index,
+                key.group_id,
+                key.group_path,
+                Jsonb(payload),
+                summary.status_code,
+                summary.received_count,
+                summary.payload_sha256,
+                summary.fetched_at,
+            )
+        )
+
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.executemany(
+            """
+            INSERT INTO ingest_ttbl.clicktt_matches_raw (
+                meeting_id,
+                ttbl_match_id,
+                competition,
+                season,
+                gameday_index,
+                group_id,
+                group_path,
+                payload,
+                http_status,
+                received_count,
+                payload_sha256,
+                fetched_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (meeting_id) DO UPDATE SET
+                ttbl_match_id = EXCLUDED.ttbl_match_id,
+                competition = EXCLUDED.competition,
+                season = EXCLUDED.season,
+                gameday_index = EXCLUDED.gameday_index,
+                group_id = EXCLUDED.group_id,
+                group_path = EXCLUDED.group_path,
+                payload = EXCLUDED.payload,
+                http_status = EXCLUDED.http_status,
+                received_count = EXCLUDED.received_count,
+                payload_sha256 = EXCLUDED.payload_sha256,
+                fetched_at = EXCLUDED.fetched_at,
+                ingested_at = now()
+            WHERE ingest_ttbl.clicktt_matches_raw.received_count = 0
+               OR EXCLUDED.received_count > 0
+            RETURNING 1;
+            """,
+            raw_params,
+            returning=True,
+        )
+        blocked = _collect_blocked(cursor, items)
+
+    for summary in blocked:
+        logger.warning(
+            "ttbl_clicktt_match_empty_overwrite_blocked",
+            extra={
+                "meeting_id": summary.key.meeting_id,
+                "ttbl_match_id": summary.key.ttbl_match_id,
+                "competition": summary.key.competition,
+                "season": summary.key.season,
+                "gameday_index": summary.key.gameday_index,
+                "http_status": summary.status_code,
+                "reason": summary.reason,
+            },
+        )
+
+    logger.debug(
+        "ttbl_clicktt_matches_chunk_landed",
         extra={"matches": len(items) - len(blocked), "blocked": len(blocked)},
     )
     return [summary.key for summary in blocked]
