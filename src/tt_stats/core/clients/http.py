@@ -264,8 +264,15 @@ class RetryingHttpClient:
                 if isinstance(error, httpx.HTTPStatusError)
                 else None
             )
+            detail = str(error).strip() or type(error).__name__
+            try:
+                request: httpx.Request | None = error.request
+            except RuntimeError:
+                request = None
+            if request is not None:
+                detail = f"{detail} ({request.method} {request.url})"
             raise ApiRequestError(
-                f"HTTP request failed: {error}", status_code=status
+                f"HTTP request failed: {detail}", status_code=status
             ) from error
 
         raise ApiRequestError("HTTP request retry loop exited without a result")

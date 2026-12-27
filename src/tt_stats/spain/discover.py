@@ -390,6 +390,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (ApiError, ValueError) as error:
         logger.error(
             "spain_discover_failed",
+            exc_info=True,
             extra={"entity_key": entity_key, "error": str(error)},
         )
         try:

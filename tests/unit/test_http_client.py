@@ -254,3 +254,33 @@ async def test_persist_cookies_false_ignores_set_cookie_and_redirects() -> None:
         ("/two", None),
         ("/three", None),
     ]
+
+
+async def test_request_error_with_empty_message_includes_type_and_request() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("", request=request)
+
+    async with RetryingHttpClient(
+        settings=_settings(max_retry_attempts=1),
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(ApiRequestError) as caught:
+            await client.get_text(url="https://example.test/slow")
+
+    message = str(caught.value)
+    assert "ReadTimeout" in message
+    assert "GET https://example.test/slow" in message
+    assert caught.value.status_code is None
+
+    async def send_without_request() -> ApiResponse:
+        raise httpx.ReadTimeout("")
+
+    async with RetryingHttpClient(
+        settings=_settings(max_retry_attempts=1),
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(ApiRequestError) as caught_no_req:
+            await client._send_with_retries(send_without_request)
+
+    assert str(caught_no_req.value) == "HTTP request failed: ReadTimeout"
+    assert caught_no_req.value.status_code is None
