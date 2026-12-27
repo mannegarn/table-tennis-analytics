@@ -82,6 +82,24 @@ describe("byLeague", () => {
   });
 });
 
+describe("a draw", () => {
+  it("shows on its line, but is not in the player's win %", () => {
+    const [row] = byLeague([point({}), point({}), point({ result: "L" }), point({ result: "D" })]);
+    expect(row).toMatchObject({ wins: 2, losses: 1, draws: 1 });
+    expect(row?.percent).toBeCloseTo(66.67);
+    expect(byLeague([point({ result: "D" })])[0]).toMatchObject({ draws: 1, percent: null });
+  });
+
+  it("does count for the team, which played and did not win", () => {
+    const team = { team: true, round: "LEAGUE", league: "ttbl_damen" };
+    const { team: rows } = byTeam([
+      point({ ...team, team_match: 1, team_result: "W" }),
+      point({ ...team, team_match: 2, team_result: "D" }),
+    ]);
+    expect(rows[0]).toMatchObject({ wins: 1, draws: 1, percent: 50 });
+  });
+});
+
 describe("byRound", () => {
   it("leaves team matches out, also team finals", () => {
     const points = [

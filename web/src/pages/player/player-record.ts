@@ -46,8 +46,10 @@ export interface RateRow {
   label: string;
   wins: number;
   losses: number;
-  /** Only a team match can be a draw. It counts as played, but not as won. */
+  /** Matches without a winner: some singles in World Cup groups, and team matches. */
   draws: number;
+  /** Null without a match to count. */
+  percent: number | null;
 }
 
 /** The same rows twice: the player's own singles, and how their team did. */
@@ -67,13 +69,13 @@ export interface Highlights {
   upsetLoss: HistoryPoint | null;
 }
 
+const percentOf = (wins: number, all: number): number | null => (all > 0 ? (100 * wins) / all : null);
+
+/** A player's own matches. As on every page, a draw does not count in the win %. */
 function rateRow(label: string, points: HistoryPoint[]): RateRow {
-  return {
-    label,
-    wins: points.filter((p) => p.result === "W").length,
-    losses: points.filter((p) => p.result === "L").length,
-    draws: 0,
-  };
+  const count = (result: HistoryPoint["result"]): number => points.filter((p) => p.result === result).length;
+  const [wins, losses] = [count("W"), count("L")];
+  return { label, wins, losses, draws: count("D"), percent: percentOf(wins, wins + losses) };
 }
 
 export const played = (row: RateRow): number => row.wins + row.losses + row.draws;
@@ -167,7 +169,9 @@ export function byTeam(points: HistoryPoint[]): TeamRates {
   ];
   const teamRow = (label: string, group: HistoryPoint[]): RateRow => {
     const count = (result: string): number => oncePerTeamMatch(group).filter((p) => p.team_result === result).length;
-    return { label, wins: count("W"), losses: count("L"), draws: count("D") };
+    const [wins, losses, draws] = [count("W"), count("L"), count("D")];
+    // A team that drew did not win, so here a draw does count.
+    return { label, wins, losses, draws, percent: percentOf(wins, wins + losses + draws) };
   };
   const rows = groups
     .map(([label, group]) => ({ own: rateRow(label, group), team: teamRow(label, group) }))

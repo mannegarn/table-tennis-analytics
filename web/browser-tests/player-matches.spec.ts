@@ -101,3 +101,28 @@ test("nothing is cut or too wide, from the smallest phone to a computer", async 
     expect(wrong, `at ${width}px`).toEqual({ cut: [], wide: false });
   }
 });
+
+test("a draw is counted on the line, in the heading and in the facts", async ({ page }) => {
+  // Some group matches at the World Cup end 2-2.
+  const drew = leaderboard.men.players
+    .slice(0, 50)
+    .map(({ player_sk }) => ({ player_sk, points: historyOf(player_sk).points }))
+    .find(({ points }) => points.some((p) => p.result === "D" && p.league === "wtt"));
+  test.skip(!drew, "Nobody at the top has a draw.");
+  if (!drew) return;
+  const own = drew.points.filter((p) => leagueOf(p.league).name === leagueOf("wtt").name);
+  const count = (result: string): number => own.filter((p) => p.result === result).length;
+  const record = `${count("W")} W / ${count("L")} L / ${count("D")} D`;
+  const percent = formatPercent((100 * count("W")) / (count("W") + count("L")));
+
+  await page.goto(`player?player=${drew.player_sk}`);
+  const line = page
+    .locator(".rate-list li")
+    .filter({ hasText: leagueOf("wtt").name })
+    .first();
+  await expect(line).toContainText(percent);
+  await line.getByRole("button").click();
+  await expect(page.locator(".pl-matches h2")).toHaveText(`${own.length} of ${drew.points.length} rated matches`);
+  await expect(page.locator(".m-facts")).toContainText(record);
+  await expect(page.locator(".m-facts")).toContainText(percent);
+});

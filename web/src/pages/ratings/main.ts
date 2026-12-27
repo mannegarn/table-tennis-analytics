@@ -73,6 +73,8 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
   // The view starts from the address bar, so shared links open as they were.
   const view = viewFromQuery(location.search, !hasRoomForBoth());
   view.month = now.past?.month ?? null;
+  /** The month in the address that did not come. It stays there, so Reload tries it again. */
+  let missing = failed?.month ?? null;
   const saveView = viewSaver(view);
   const men = createBoard("men", now.data.men);
   const women = createBoard("women", now.data.women);
@@ -164,6 +166,7 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
     },
     onShow: (file) => {
       waiting(false);
+      missing = null;
       now = file ? pastSnapshot(today, file) : { data: today, past: null };
       const move = rowMotion(lists);
       enterMonth();
@@ -184,7 +187,8 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
   // A month can arrive while the pop-up is open, which has a step of its own in the history.
   // After the step back the address is the one from before that month.
   window.addEventListener("popstate", () => {
-    if (viewFromQuery(location.search).month !== view.month) saveView.now();
+    const { month } = viewFromQuery(location.search);
+    if (month !== view.month && month !== missing) saveView.now();
   });
 
   // Both / Men / Women goes in the top bar, just before the theme switch.
@@ -211,8 +215,7 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
   );
   enterMonth();
   // Back on this page: as many rows as before, so the old place is there again.
-  // A month that did not come stays in the address, so Reload tries it again.
-  redraw(savedPlace()?.rows, !failed);
+  redraw(savedPlace()?.rows, missing === null);
 }
 
 startPage({ id: "ratings", loading: "Loading ratings…", load: loadStart, show });

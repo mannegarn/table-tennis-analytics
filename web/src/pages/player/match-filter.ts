@@ -54,7 +54,7 @@ export function filterToQuery(params: URLSearchParams, filter: MatchFilter): voi
 export interface MatchFacts {
   wins: number;
   losses: number;
-  /** Rating points won and lost in them together. */
+  /** Rating points won and lost in them together, with one decimal. */
   change: number;
   /** By the same rule as on the stand-out cards. Null when every win was expected. */
   surprise: HistoryPoint | null;
@@ -64,7 +64,8 @@ export function matchFacts(points: HistoryPoint[]): MatchFacts {
   return {
     wins: points.filter((p) => p.result === "W").length,
     losses: points.filter((p) => p.result === "L").length,
-    change: points.reduce((sum, p) => sum + p.delta, 0),
+    // Rounded, because 0.1 + 0.2 - 0.3 is not quite 0: it would show as a red "−0.0". || 0 drops the sign of -0.
+    change: Math.round(points.reduce((sum, p) => sum + p.delta, 0) * 10) / 10 || 0,
     surprise: highlights(points).upsetWin,
   };
 }

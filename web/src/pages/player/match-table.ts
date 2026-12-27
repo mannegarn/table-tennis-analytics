@@ -8,9 +8,10 @@ import { columnHeading, orderButton, scrollBox } from "@/components/scroll-table
 import { thinLink } from "@/components/thin-link";
 import type { HistoryPoint, PlayerEntry, Players } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatChance, formatDate, formatPercent, formatScore, formatSigned, formatWhole } from "@/lib/format";
+import { formatChance, formatDate, formatPercent, formatScore, formatSigned } from "@/lib/format";
 import { eventUrl, h2hUrl, playerUrl } from "@/lib/links";
 import { lessMotion } from "@/lib/motion";
+import { recordText } from "@/stats/players";
 import { roundName } from "@/stats/rounds";
 import {
   ANY_MATCH,
@@ -72,7 +73,7 @@ function facts(player: PlayerEntry, points: HistoryPoint[]): HTMLElement[] {
     fact(
       "Won",
       [decided > 0 ? formatPercent((100 * wins) / decided) : "–"],
-      `${formatWhole(wins)} W / ${formatWhole(losses)} L`,
+      recordText({ matches: points.length, wins, losses }),
     ),
     fact("Rating change", [formatSigned(change)], "In these matches together", change >= 0 ? "up" : "down"),
     ...(surprise
@@ -208,7 +209,7 @@ export function allMatches(players: Players, player: PlayerEntry, points: Histor
       show({ ...ANY_MATCH, ...next });
       // A step in the history: Back goes to the win rates again, at the same spot.
       if (address().href !== location.href) history.pushState(null, "", address());
-      element.scrollIntoView({ behavior: lessMotion() ? "instant" : "smooth", block: "start" });
+      element.scrollIntoView({ behavior: lessMotion().matches ? "instant" : "smooth", block: "start" });
       heading.focus({ preventScroll: true });
     },
   };

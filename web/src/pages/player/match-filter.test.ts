@@ -29,6 +29,7 @@ const points = [
   point({ date: "2025-03-01", league: "ttbl", team: true, round: null }),
   point({ date: "2026-03-01", league: "ttbl", team: true, round: "F", result: "L" }),
   point({ date: "2026-04-01", league: "results_ittf", round: "R64" }),
+  point({ date: "2026-04-02", round: "GROUP", result: "D" }),
 ];
 
 describe("the filter of the match list", () => {
@@ -71,6 +72,12 @@ describe("the facts about some matches", () => {
     const upset = point({ expected_win: 0.2, delta: 12.5 });
     const list = [point({ expected_win: 0.4, delta: 5 }), upset, point({ result: "L", expected_win: 0.1, delta: -2 })];
     expect(matchFacts(list)).toEqual({ wins: 2, losses: 1, change: 15.5, surprise: upset });
+  });
+
+  it("never calls no change at all a small loss", () => {
+    const { change } = matchFacts([0.1, 0.2, -0.3].map((delta) => point({ delta })));
+    expect(Object.is(change, 0)).toBe(true);
+    expect(Object.is(matchFacts([-0.1, -0.2, 0.3].map((delta) => point({ delta }))).change, 0)).toBe(true);
   });
 
   it("has no surprise when the player was the favourite in every win", () => {

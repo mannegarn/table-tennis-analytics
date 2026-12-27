@@ -340,6 +340,13 @@ test.describe("a month that does not come", () => {
     await expect(page.getByRole("alert")).toContainText("Could not load the ratings of May 2023 right now.");
     await expect(title(page)).toHaveText("Table tennis player ratings");
     await expect(page.locator(menRows)).toHaveCount(20);
+    // Closing the player window is a step back. The month has to survive that.
+    await page.locator(menRows).first().click();
+    await expect(page.locator(".pop-stats")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".pop-stats")).toBeHidden();
+    await expect.poll(() => page.evaluate(() => history.state?.popup ?? null)).toBeNull();
+    await expect(page).toHaveURL(/month=2023-05/);
     await page.unroute("**/months/2023-05.json*");
     await page.reload();
     await expect(title(page)).toHaveText("Ratings in May 2023");
