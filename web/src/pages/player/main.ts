@@ -22,15 +22,14 @@ import { playerHeader } from "./header";
 import { lastMatches } from "./last-matches";
 import { ANY_MATCH, filterToQuery, type MatchFilter } from "./match-filter";
 import { allMatches, type MatchList } from "./match-table";
+import type { OpenMatches } from "./matches-link";
 import { matchups, opponentLists } from "./opponents";
 import { MIN_FOR_TABS, type PlayerTab, TABS, tabFromQuery, tabToQuery } from "./player-tabs";
 import { ratingChart } from "./rating-chart";
-import { singlesRates, teamRates } from "./win-rates";
+import { kindRates, singlesRates, teamRates } from "./win-rates";
 import "./player.css";
 
 const playerInAddress = (): string | null => new URLSearchParams(location.search).get("player");
-
-type OpenMatches = (filter: Partial<MatchFilter>) => void;
 
 /** What is on each tab, from top to bottom. A new panel is one line here. */
 function panelsOf(
@@ -48,8 +47,12 @@ function panelsOf(
       lastMatches(players, player, points, () => openMatches({})),
     ],
     matches: [matches.draw],
-    opponents: [matchups(players, player, points, list), opponentLists(players, player, list)],
-    stats: [clutchPanel(player.player_sk, clutch), teamRates(points)],
+    opponents: [
+      matchups(players, player, points, list),
+      kindRates(points, openMatches),
+      opponentLists(players, player, list),
+    ],
+    stats: [clutchPanel(player.player_sk, clutch, openMatches), teamRates(points)],
   };
 }
 

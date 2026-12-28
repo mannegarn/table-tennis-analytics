@@ -64,11 +64,8 @@ body::before {
     top: calc(18.7% + min(12.8vw, 10vh) * 1.25);
     font-size: min(5vw, 3.8vh);
   }
-}
 
-@media (max-aspect-ratio: 1) {
   .rally .rally-hint {
-    left: 50%;
     bottom: max(4vh, env(safe-area-inset-bottom));
   }
 }
@@ -115,10 +112,10 @@ body::before {
   cursor: default;
 }
 
-/* Under the ball, so the hint and the ball are seen together. */
+/* Below the table. */
 .rally-hint {
   position: absolute;
-  left: var(--ball-x);
+  left: 50%;
   bottom: max(1.6vh, env(safe-area-inset-bottom));
   margin: 0;
   transform: translateX(-50%);

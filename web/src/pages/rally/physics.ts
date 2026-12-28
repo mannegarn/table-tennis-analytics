@@ -16,7 +16,8 @@ export interface Ball {
   spin: Vec;
 }
 
-export const TABLE = { length: 2.74, width: 1.525 };
+/** `thick` is the table top, seen from the front. */
+export const TABLE = { length: 2.74, width: 1.525, thick: 0.035 };
 /** It stands across the middle of the table and sticks out at both sides. */
 export const NET = { y: TABLE.length / 2, height: 0.1525, overhang: 0.1525 };
 export const BALL = { radius: 0.02, mass: 0.0027 };

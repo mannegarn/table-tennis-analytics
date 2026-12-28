@@ -1,13 +1,14 @@
 // One player on a list: rank, photo, name, facts and rating.
 
-import { avatar, flagInList, styleBadge } from "@/components/player-ui";
+import { openOnTap, photoButton } from "@/components/player-pop";
+import { flagInList, styleBadge } from "@/components/player-ui";
+import { preloadOnHover } from "@/components/preload-player";
 import type { Gender } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatDate, formatPercent, formatWhole } from "@/lib/format";
 import { playerUrl } from "@/lib/links";
 import { DEFAULT_MIN_MATCHES, recordText, recordWords } from "@/stats/players";
 import type { PopupPlayer } from "./player-popup";
-import { preloadOnHover } from "./preload";
 import type { RankedPlayer, ViewState } from "./view/board-view";
 
 /** Rows drawn at a time when the list shows "All". */
@@ -38,20 +39,6 @@ function trendBadge(trend: number, trendDays: number): HTMLElement {
   });
 }
 
-/**
- * A tap on the name opens the player's own page, as a normal link. A tap anywhere else on
- * the row opens the pop-up. The photo is the button for that, for keyboards and screen readers.
- */
-function openOnTap(row: HTMLLIElement, photo: HTMLElement, entry: PopupPlayer, openPlayer: OpenPlayer): void {
-  row.addEventListener("click", (event) => {
-    const { target } = event;
-    if (!(target instanceof Element) || target.closest("a")) return;
-    // Selecting text, not tapping.
-    if (!photo.contains(target) && window.getSelection()?.type === "Range") return;
-    openPlayer(entry, photo);
-  });
-}
-
 /** position is its place on the list, from 1. */
 export function playerRow(
   { player, ratingRank }: RankedPlayer,
@@ -69,14 +56,7 @@ export function playerRow(
   // Not said for the usual number: that one is under the title of the page.
   const { minMatches } = view.filters;
   const poolText = minMatches === DEFAULT_MIN_MATCHES ? basePool : `${basePool}, ${minMatches}+ matches`;
-  const photo = el(
-    "button",
-    {
-      className: "photo",
-      attrs: { type: "button", "aria-label": `Summary of ${player.name}`, "aria-haspopup": "dialog" },
-    },
-    [avatar(player, gender, PHOTO_SIZE)],
-  );
+  const photo = photoButton(player, gender, PHOTO_SIZE);
   // Every row holds all the details. With Details off, ratings.css hides most
   // of them, so the switch flips at once without redrawing the boards.
   const row = el("li", { className: `row${podium}`, attrs: { style: `--i: ${stagger}` } }, [
@@ -136,7 +116,8 @@ export function playerRow(
     ]),
   ]);
   row.dataset.player = player.player_sk; // To find the row of a player again (row-motion.ts).
-  preloadOnHover(row, player.player_sk);
-  openOnTap(row, photo, { player: { ...player, gender }, ratingRank, rankPool: poolText }, openPlayer);
+  preloadOnHover(row, player.player_sk, { chart: true });
+  const entry = { player: { ...player, gender }, ratingRank, rankPool: poolText };
+  openOnTap(row, photo, () => openPlayer(entry, photo));
   return row;
 }

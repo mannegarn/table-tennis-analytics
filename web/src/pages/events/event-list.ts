@@ -76,7 +76,7 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], list: Listing
     ...rows.map(({ league, competitions }) => {
       if (competitions.length < 2) return option(league.name, league.name, null);
       return el("optgroup", { attrs: { label: league.name } }, [
-        option(`All of ${league.name}`, league.name, null),
+        option(`All ${league.name}`, league.name, null),
         ...competitions.map((c) => option(c.name, league.name, c.name)),
       ]);
     }),

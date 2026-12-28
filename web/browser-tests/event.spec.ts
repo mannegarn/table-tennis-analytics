@@ -30,6 +30,10 @@ test("a singles event shows both podiums, and the rounds up to the final on a ta
   }
   // Winner, runner-up and two more, for men and women.
   await expect(page.locator("#winners .podium li")).toHaveCount(8);
+  const first = page.locator("#winners .podium").first();
+  await expect(first.locator("li").nth(0).locator(".medal.is-gold")).toHaveCount(1);
+  await expect(first.locator("li").nth(1).locator(".medal.is-silver")).toHaveCount(1);
+  await expect(first.locator(".medal.is-bronze")).not.toHaveCount(0);
   const rounds = page.locator("#winners details").filter({ hasText: "Final rounds" });
   await expect(rounds).toHaveCount(2);
   for (const [at, each] of (await rounds.all()).entries()) {

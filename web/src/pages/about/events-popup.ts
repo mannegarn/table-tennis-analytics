@@ -126,7 +126,7 @@ export function eventsPopup(data: AboutData, rows: LeagueCoverage[], list: Listi
       ).element;
     }
     const menu = el("select", { className: "event-menu", attrs: { "aria-label": "Competition" } }, [
-      el("option", { text: `All of ${league.name}`, attrs: { value: "" } }),
+      el("option", { text: `All ${league.name}`, attrs: { value: "" } }),
       ...competitions.map(({ name }) => el("option", { text: name, attrs: { value: name } })),
     ]);
     menu.value = view.competition ?? "";

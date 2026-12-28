@@ -1,30 +1,30 @@
 // Get a player's pop-up ready before the click. Resting the mouse on a row, or
-// reaching it with the Tab key, downloads that player's history and the chart
-// code, so the pop-up has them by the time it opens.
+// reaching it with the Tab key, downloads that player's history, and the chart
+// code if the pop-up has a chart, so they are there by the time it opens.
 //
 // Not done on touch: there a finger on a row usually means scrolling, and the
 // chart code is over 500 kB.
 
-import { preloadChart } from "@/components/lazy-chart";
 import { loadHistory } from "@/data/load";
 import { savingData } from "@/lib/saving-data";
+import { preloadChart } from "./lazy-chart";
 
 // Sweeping the mouse down the list crosses many rows. Only a short rest counts.
 const REST_MS = 70;
 
-function preloadPlayer(playerSk: string): void {
+function preloadPlayer(playerSk: string, chart: boolean): void {
   if (savingData()) return;
   // Errors are ignored here: the pop-up tries again and shows any problem.
   loadHistory(playerSk).catch(() => undefined);
-  preloadChart();
+  if (chart) preloadChart();
 }
 
 /** Preload a player when the mouse rests on their row or it gets keyboard focus. */
-export function preloadOnHover(row: HTMLElement, playerSk: string): void {
+export function preloadOnHover(row: HTMLElement, playerSk: string, { chart }: { chart: boolean }): void {
   let timer: number | undefined;
   const start = (): void => {
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => preloadPlayer(playerSk), REST_MS);
+    timer = window.setTimeout(() => preloadPlayer(playerSk, chart), REST_MS);
   };
   const cancel = (): void => window.clearTimeout(timer);
   row.addEventListener("pointerenter", (event) => {

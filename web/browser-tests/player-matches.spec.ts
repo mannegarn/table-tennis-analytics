@@ -138,3 +138,18 @@ test("a draw is counted on the line, in the heading and in the facts", async ({ 
   await expect(page.locator(".m-facts")).toContainText(record);
   await expect(page.locator(".m-facts")).toContainText(percent);
 });
+
+test("a type of opponent opens its matches, and so does a card under Clutch", async ({ page }) => {
+  await page.goto(`${overview}&tab=opponents`);
+  const against = points.filter((p) => p.kinds?.includes("left_handers"));
+  expect(against.length).toBeGreaterThan(0);
+  await page.getByRole("button", { name: /^Left-handers: .*see these matches/ }).click();
+  await expectMatches(page, against.length);
+  await expect(page).toHaveURL(/kind=Left-handers/);
+  await page.getByRole("button", { name: "Remove Left-handers" }).click();
+  await expectMatches(page, points.length);
+
+  await page.getByRole("tab", { name: "Stats" }).click();
+  await page.getByRole("button", { name: /^Deciding sets: .*see these matches/ }).click();
+  await expectMatches(page, points.filter((p) => p.kinds?.includes("deciders")).length);
+});

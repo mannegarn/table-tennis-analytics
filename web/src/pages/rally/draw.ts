@@ -56,8 +56,6 @@ export class Stage {
 // ---------- The table and the net ----------
 
 const SIDE = TABLE.width / 2;
-/** Of the table top, seen from the front. */
-const THICK = 0.035;
 
 const flat = (camera: Camera, x: number, y: number): Point => project(camera, { x, y, z: 0 });
 
@@ -77,9 +75,9 @@ function drawTable(context: CanvasRenderingContext2D, camera: Camera): void {
   const near = flat(camera, -SIDE, 0);
   const far = flat(camera, 0, TABLE.length);
 
-  // The front of the table top. On a wide screen it lies below the picture.
+  // The front of the table top.
   context.fillStyle = "#1a0d38";
-  context.fillRect(near.x, near.y - 1, camera.width - 2 * near.x, THICK * scaleAt(camera, 0) + 1);
+  context.fillRect(near.x, near.y - 1, camera.width - 2 * near.x, TABLE.thick * scaleAt(camera, 0) + 1);
 
   const top = context.createLinearGradient(0, far.y, 0, near.y);
   top.addColorStop(0, "#241150");

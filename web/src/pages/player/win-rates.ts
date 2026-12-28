@@ -7,8 +7,8 @@ import { el } from "@/lib/dom";
 import { formatDates, formatPercent } from "@/lib/format";
 import { recordText } from "@/stats/players";
 import { finalsLink } from "./finals-link";
-import type { MatchFilter } from "./match-filter";
-import { byLeague, byRound, byTeam, FINALS_ROW, longestStreak, played, type RateRow } from "./player-record";
+import { matchesLink, type OpenMatches } from "./matches-link";
+import { byKind, byLeague, byRound, byTeam, FINALS_ROW, longestStreak, played, type RateRow } from "./player-record";
 
 /** record: how to show "20 W / 5 L / 1 D", for a row that opens its matches. */
 function rateList(rows: RateRow[], record = (_row: RateRow, text: string): Node => el("span", { text })): HTMLElement {
@@ -42,25 +42,14 @@ function streakLine(points: HistoryPoint[]): HTMLElement | null {
 }
 
 /** Only this player's own singles matches. A line opens its matches: in the list of all matches, or for finals on their page. */
-export function singlesRates(
-  playerSk: string,
-  points: HistoryPoint[],
-  openMatches: (filter: Partial<MatchFilter>) => void,
-): Panel {
+export function singlesRates(playerSk: string, points: HistoryPoint[], openMatches: OpenMatches): Panel {
   const leagues = byLeague(points);
   const rounds = byRound(points);
   if (leagues.length === 0) return null;
   const opens =
     (key: "league" | "round") =>
-    ({ label }: RateRow, text: string): Node => {
-      const button = el("button", {
-        className: "rate-link",
-        text,
-        attrs: { type: "button", title: "See these matches", "aria-label": `${label}: ${text}, see these matches` },
-      });
-      button.addEventListener("click", () => openMatches({ [key]: label }));
-      return button;
-    };
+    ({ label }: RateRow, text: string): Node =>
+      matchesLink(label, text, () => openMatches({ [key]: label }));
   const roundRecord = (row: RateRow, text: string): Node =>
     row.label === FINALS_ROW ? finalsLink(playerSk, text) : opens("round")(row, text);
   const inTeams = points.some((p) => p.team);
@@ -78,6 +67,19 @@ export function singlesRates(
           : null,
       ]),
       streakLine(points),
+    ]);
+}
+
+/** Against left-handers and so on. A line opens its matches. */
+export function kindRates(points: HistoryPoint[], openMatches: OpenMatches): Panel {
+  const rows = byKind(points);
+  if (rows.length === 0) return null;
+  return () =>
+    infoPanel("Win rate by type of opponent", [
+      rateList(rows, ({ label }, text) => matchesLink(label, text, () => openMatches({ kind: label }))),
+      infoHint(
+        "Open a line to see its matches. An opponent can count in more than one line. For many players it is not known how they play, and their matches are not in the first three lines.",
+      ),
     ]);
 }
 

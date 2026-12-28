@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryPoint } from "@/data/types";
 import { ANY_MATCH, filterFromQuery, filterMatches, filterToQuery, matchFacts, yearsOf } from "./match-filter";
-import { byLeague, byRound, played } from "./player-record";
+import { byKind, byLeague, byRound, played } from "./player-record";
 
 const point = (changes: Partial<HistoryPoint>): HistoryPoint => ({
   date: "2026-01-01",
@@ -25,7 +25,7 @@ const point = (changes: Partial<HistoryPoint>): HistoryPoint => ({
 
 const points = [
   point({ date: "2024-02-01", round: "F", result: "L" }),
-  point({ date: "2025-02-01", round: "SF" }),
+  point({ date: "2025-02-01", round: "SF", kinds: ["left_handers", "choppers"], deuce: [1, 2] }),
   point({ date: "2025-03-01", league: "ttbl", team: true, round: null }),
   point({ date: "2026-03-01", league: "ttbl", team: true, round: "F", result: "L" }),
   point({ date: "2026-04-01", league: "results_ittf", round: "R64" }),
@@ -40,14 +40,20 @@ describe("the filter of the match list", () => {
     for (const row of byRound(points)) {
       expect(filterMatches(points, { ...ANY_MATCH, round: row.label }), row.label).toHaveLength(played(row));
     }
+    const kinds = byKind(points);
+    expect(kinds.map((row) => row.label)).toEqual(["Left-handers", "Defenders"]);
+    for (const row of kinds) {
+      expect(filterMatches(points, { ...ANY_MATCH, kind: row.label }), row.label).toHaveLength(played(row));
+    }
+    expect(filterMatches(points, { ...ANY_MATCH, kind: "Sets at deuce" })).toEqual([points[1]]);
   });
 
   it("can mix a competition and a year", () => {
-    expect(filterMatches(points, { league: "Bundesliga", round: null, year: "2025" })).toEqual([points[2]]);
+    expect(filterMatches(points, { ...ANY_MATCH, league: "Bundesliga", year: "2025" })).toEqual([points[2]]);
   });
 
   it("goes into the address and comes back out of it", () => {
-    const filter = { league: "WTT + ITTF", round: "Semi-finals", year: "2025" };
+    const filter = { league: "WTT + ITTF", round: "Semi-finals", kind: "Left-handers", year: "2025" };
     const params = new URLSearchParams("player=1&order=first&year=2021");
     filterToQuery(params, filter);
     expect(params.get("player")).toBe("1");

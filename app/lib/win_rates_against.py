@@ -208,6 +208,17 @@ def _normalize_players(players: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def opponent_group_members(players: pl.DataFrame) -> pl.DataFrame:
+    """Who is a left-hander, penholder and so on: one row per player and group."""
+    known = _normalize_players(players)
+    return pl.concat(
+        known.filter(pl.col(spec.attr_col) == spec.attr_value).select(
+            "player_sk", pl.lit(spec.key).alias("kind")
+        )
+        for spec in OPPONENT_GROUP_SPECS
+    )
+
+
 def _filter_played_matches(
     matches: pl.DataFrame,
     *,

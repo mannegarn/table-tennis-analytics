@@ -25,6 +25,14 @@ describe.each(SCREENS)("the camera at %i x %i", (width, height) => {
     expect(ball).toBeLessThan(height * 0.95);
   });
 
+  it("shows the whole near edge of the table, also while the camera rises", () => {
+    for (const part of [0, 0.5, 1]) {
+      const corner = project(raised(camera, part), { x: TABLE.width / 2, y: 0, z: -TABLE.thick });
+      expect(corner.x).toBeLessThan(width);
+      expect(corner.y).toBeLessThan(height);
+    }
+  });
+
   it("shows more of the far half from higher up, without a jump at the start", () => {
     expect(raised(camera, 0)).toEqual(camera);
     const free = (view: typeof camera): number =>

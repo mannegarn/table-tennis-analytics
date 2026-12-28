@@ -13,7 +13,8 @@ web/public/data/:
   (app/lib/months.py). A page downloads a month only when you pick it.
 - history/<player_sk>.json: one file per listed player with their rating
   after every match, built with ``build_player_rating_history``, and their record
-  in finals, deciding games and games at deuce (app/lib/clutch.py). A page
+  in finals, deciding games and games at deuce (app/lib/clutch.py). Each match
+  says which lists of best.json it counts for. A page
   downloads a file only when you open or pick that player.
 - surprises.json: the pairs whose record is furthest from what Glicko-2
   expected, built with ``pair_surprises`` (app/lib/surprises.py).
@@ -24,8 +25,9 @@ web/public/data/:
 - records.json: the records of the whole data set: number ones, unlikely titles,
   biggest upsets and longest winning streaks (app/lib/records.py).
 - guess.json: the matches of the game "Guess the winner" (app/lib/guess.py).
-- best.json: the best win rates against left-handers, penholders, choppers and
-  Chinese players, and in finals, deciding sets and at deuce
+- best.json: win rates against left-handers, penholders, choppers and Chinese
+  players, and in finals, deciding sets and at deuce, of everyone with enough
+  matches
   (app/lib/best_against.py).
 - finals.json: every singles final (app/lib/finals.py).
 - leagues.json: how strong each competition was in the last 365 days
@@ -48,7 +50,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import polars as pl
-from lib.best_against import MINIMUMS, TOP_PLAYERS, biggest_gaps, qualified_players
+from lib.best_against import MINIMUMS, biggest_gaps, match_kinds, qualified_players
 from lib.clutch import clutch_expected, clutch_records
 from lib.events import all_singles_titles, event_matches, sure_players
 from lib.finals import singles_finals
@@ -380,6 +382,7 @@ def build_histories(
     events: pl.DataFrame,
     matches: pl.DataFrame,
     team_results: pl.DataFrame,
+    kinds: pl.DataFrame,
     player_sks: list[int],
 ) -> dict[str, list[dict[str, Any]]]:
     """Return each player's match-by-match rating history, keyed by player_sk text.
@@ -392,6 +395,10 @@ def build_histories(
     Singles inside a team match also get ``team_match`` (the same number for every
     singles match of one team match, so the page can count it once) and
     ``team_result`` (did this player's team win it: W, L, D or null).
+
+    ``kinds`` (``match_kinds``) says which lists of the page "Best against" a match
+    counts for. ``deuce`` is the games at deuce: won, then played. Both are left out
+    where there is nothing to say.
     """
     match_rds = ratings.select(
         "match_sk", pl.max_horizontal("p1_pre_rd", "p2_pre_rd").alias("match_rd")
@@ -418,6 +425,7 @@ def build_histories(
         )
         .join(match_rds, on="match_sk", how="left", maintain_order="left")
         .join(team_sides, on="match_sk", how="left", maintain_order="left")
+        .join(kinds, on=["match_sk", "player_sk"], how="left", maintain_order="left")
     )
     histories: dict[str, list[dict[str, Any]]] = {}
     for row in history.iter_rows(named=True):
@@ -443,6 +451,10 @@ def build_histories(
             is_p1 = row["player_sk"] == row["p1_player_sk"]
             point["team_match"] = row["team_match"]
             point["team_result"] = row["p1_team_result" if is_p1 else "p2_team_result"]
+        if row["kinds"]:
+            point["kinds"] = row["kinds"]
+        if row["deuce_played"]:
+            point["deuce"] = [row["deuce_won"], row["deuce_played"]]
         histories.setdefault(str(row["player_sk"]), []).append(point)
     return histories
 
@@ -1007,6 +1019,7 @@ def build_best(
                 "won": row["vs_wins"],
                 "rate": row["vs_win_pct"],
                 "other_rate": row["baseline_win_pct"],
+                **({"own_group": True} if row["is_same_group"] else {}),
             }
             for row in found.iter_rows(named=True)
         ]
@@ -1015,13 +1028,11 @@ def build_best(
     for kind, minimum in MINIMUMS.items():
         lists[kind] = {"minimum": minimum}
         for gender in GENDERS:
-            own = qualified.filter(
-                (pl.col("kind") == kind) & (pl.col("gender_category") == gender)
+            lists[kind][gender] = rows(
+                qualified.filter(
+                    (pl.col("kind") == kind) & (pl.col("gender_category") == gender)
+                )
             )
-            lists[kind][gender] = {
-                "qualified": own.height,
-                "rows": rows(own.head(TOP_PLAYERS)),
-            }
     gap_rows = {
         gender: rows(gaps.filter(pl.col("gender_category") == gender))
         for gender in GENDERS
@@ -1227,7 +1238,15 @@ def main() -> None:
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     write_histories(
-        build_histories(ratings, players, events, matches, team_results, listed_sks),
+        build_histories(
+            ratings,
+            players,
+            events,
+            matches,
+            team_results,
+            match_kinds(matches, games, players),
+            listed_sks,
+        ),
         build_clutch(matches, games, ratings),
     )
 

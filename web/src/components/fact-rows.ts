@@ -12,6 +12,8 @@ import "./fact-rows.css";
 export const beat = (loser: string, score: string | null): string =>
   `beat ${loser} ${formatScore(score).replace("–", "\u2060–\u2060")}`.trim();
 
+export const PHOTO_SIZE = 44;
+
 export interface Fact {
   player: RecentUpset["winner"];
   gender: Gender;
@@ -21,14 +23,17 @@ export interface Fact {
   line?: string;
   /** Small and grey, below that. */
   notes: string[];
+  /** Instead of the usual ones, e.g. a photo that is a button. */
+  photo?: HTMLElement;
+  name?: HTMLElement;
 }
 
 /** Photo, name with the lines under it, and the number: the inside of one line. */
-export function factParts({ player, gender, value, line, notes }: Fact): (HTMLElement | null)[] {
+export function factParts({ player, gender, value, line, notes, photo, name }: Fact): (HTMLElement | null)[] {
   return [
-    avatar(player, gender, 44),
+    photo ?? avatar(player, gender, PHOTO_SIZE),
     el("span", { className: "fact-who" }, [
-      nameWithFlag(player.name, player),
+      name ?? nameWithFlag(player.name, player),
       line ? el("span", { className: "fact-line", text: line }) : null,
       ...notes.map((text) => el("small", { text })),
     ]),

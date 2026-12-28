@@ -120,8 +120,8 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
     const { players, lists, left_hander_gaps } = read("best.json", bestSchema);
     for (const gender of ["men", "women"] as const) {
       for (const list of Object.values(lists)) {
-        const { qualified, rows } = list[gender];
-        expect(rows.length).toBe(Math.min(qualified, 10));
+        const rows = list[gender];
+        expect(rows.length).toBeGreaterThan(0);
         const rates = rows.map((row) => row.rate);
         expect(rates).toEqual([...rates].sort((a, b) => b - a));
         for (const row of rows) {

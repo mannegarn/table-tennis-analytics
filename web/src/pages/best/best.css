@@ -36,8 +36,46 @@
 
 /* ---------- Lists: place, photo, words, win rate, with a bar below ---------- */
 
+.best-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  margin-bottom: 14px;
+}
+
 .best-list {
   counter-reset: place;
+}
+
+.best-list .fact-row {
+  display: grid;
+  margin: 0 -8px;
+  padding: 9px 8px;
+  border-radius: var(--radius-s);
+}
+
+.best-list .fact-row:hover {
+  background: var(--sunken);
+}
+
+/* That tap opens the player's page, not the matches. */
+.best-list .fact-row:has(.fact-name:hover) {
+  background: none;
+}
+
+/* For a finger: higher than the letters. It moves nothing. */
+.best-list .fact-name {
+  margin: -8px -4px -4px;
+  padding: 8px 4px 4px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.best-list .fact-name:hover {
+  color: var(--focus);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .best-list .fact-row {

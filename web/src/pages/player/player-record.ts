@@ -3,6 +3,7 @@
 
 import type { ClutchCount, HistoryPoint } from "@/data/types";
 import { leagueOf } from "@/stats/leagues";
+import { isKind, KIND_NAMES, OPPONENT_KINDS } from "@/stats/match-kinds";
 import { type Opponent, opponents } from "@/stats/opponents";
 import { fairCoinChance } from "@/stats/surprises";
 
@@ -76,6 +77,16 @@ function rateRow(label: string, points: HistoryPoint[]): RateRow {
   const count = (result: HistoryPoint["result"]): number => points.filter((p) => p.result === result).length;
   const [wins, losses] = [count("W"), count("L")];
   return { label, wins, losses, draws: count("D"), percent: percentOf(wins, wins + losses) };
+}
+
+/** Against left-handers, penholders, defenders and Chinese players. Without the ones never met. */
+export function byKind(points: HistoryPoint[]): RateRow[] {
+  return OPPONENT_KINDS.map((kind) =>
+    rateRow(
+      KIND_NAMES[kind],
+      points.filter((point) => isKind(point, kind)),
+    ),
+  ).filter((row) => played(row) > 0);
 }
 
 export const played = (row: RateRow): number => row.wins + row.losses + row.draws;

@@ -5,6 +5,7 @@ import { choiceGroup } from "@/components/choice-group";
 import { controlRow } from "@/components/control-row";
 import { flag } from "@/components/player-ui";
 import { slidingPill } from "@/components/sliding-pill";
+import { switchControl } from "@/components/switch-control";
 import { el, svgIcon } from "@/lib/dom";
 import { capitalise } from "@/lib/format";
 import type { OrgChoice } from "./filter-sheet";
@@ -132,18 +133,6 @@ export function countryChip(
 }
 
 // ---------- Switches ----------
-
-/** An on/off switch with a label. onChange gets the new value. */
-function switchControl(label: string, checked: boolean, onChange: (on: boolean) => void): HTMLElement {
-  const input = el("input", { attrs: { type: "checkbox", role: "switch" } });
-  input.checked = checked;
-  input.addEventListener("change", () => onChange(input.checked));
-  return el("label", { className: "switch" }, [
-    input,
-    el("span", { className: "switch-track", attrs: { "aria-hidden": "true" } }),
-    el("span", { text: label }),
-  ]);
-}
 
 /** Off by default: inactive players are left out unless you ask for them. The line under the title says who that is. */
 export function inactiveControl(view: ViewState, onChange: () => void): HTMLElement {

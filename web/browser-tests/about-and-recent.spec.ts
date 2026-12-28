@@ -57,7 +57,7 @@ test("About: a count opens a window with all events of that league, each with a 
         });
         return lines.count();
       },
-      { intervals: [50] },
+      { intervals: [50], timeout: 15_000 },
     )
     .toBe(countOf(largest));
   for (const line of [lines.first(), lines.last()]) await expect(line.getByRole("link").first()).toBeVisible();

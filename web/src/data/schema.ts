@@ -143,6 +143,10 @@ export const historyPointSchema = z.strictObject({
   team_match: count.optional(),
   /** Did this player's team win that team match? D is a draw, null is not known. */
   team_result: z.enum(["W", "L", "D"]).nullable().optional(),
+  /** The lists of the page "Best against" that this match counts for. Left out without any. */
+  kinds: z.array(z.enum(["left_handers", "penholders", "choppers", "chinese", "finals", "deciders"])).optional(),
+  /** Sets that reached 10-10: how many this player won, and how many there were. Left out without any. */
+  deuce: z.tuple([count, count.positive()]).optional(),
 });
 
 /** Finals, deciding sets or sets at deuce of one player (app/lib/clutch.py). */
@@ -446,20 +450,16 @@ export const bestRowSchema = z.strictObject({
   /** To compare with: against right-handers and so on. In finals, deciding sets and at deuce
       the expected one: the average for players with the same win chances before these matches. */
   other_rate: percent,
-});
-
-const bestPlayersSchema = z.strictObject({
-  /** How many players have enough matches. Only the first ten are in rows. */
-  qualified: count,
-  /** Highest win rate first. */
-  rows: z.array(bestRowSchema),
+  /** A left-hander on the list against left-handers, and so on. */
+  own_group: z.literal(true).optional(),
 });
 
 export const bestListSchema = z.strictObject({
   /** Fewest matches, or sets for deuce, for a place on the list. */
   minimum: count,
-  men: bestPlayersSchema,
-  women: bestPlayersSchema,
+  /** Everyone with enough matches, highest win rate first. */
+  men: z.array(bestRowSchema),
+  women: z.array(bestRowSchema),
 });
 
 export const bestSchema = z.strictObject({
@@ -474,7 +474,6 @@ export const bestSchema = z.strictObject({
     penholders: bestListSchema,
     /** Playing style "Defender". */
     choppers: bestListSchema,
-    /** Without the Chinese players themselves. */
     chinese: bestListSchema,
     finals: bestListSchema,
     deciders: bestListSchema,

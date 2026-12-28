@@ -121,8 +121,17 @@ def test_build_histories_gives_each_player_their_matches() -> None:
     )
 
     ratings = _ratings().with_columns(p2_pre_rd=pl.lit(120.44))
+    kinds = pl.DataFrame(
+        {
+            "match_sk": matches["match_sk"],
+            "player_sk": [BIG_SK],
+            "kinds": [["chinese"]],
+            "deuce_played": [3],
+            "deuce_won": [2],
+        }
+    )
     histories = export.build_histories(
-        ratings, _players(), events, matches, team_results.clear(), [BIG_SK, 2]
+        ratings, _players(), events, matches, team_results.clear(), kinds, [BIG_SK, 2]
     )
     in_team = export.build_histories(
         ratings,
@@ -130,6 +139,7 @@ def test_build_histories_gives_each_player_their_matches() -> None:
         events,
         matches.with_columns(is_team_rubber=pl.lit(True)),
         team_results,
+        kinds,
         [BIG_SK, 2],
     )
     # Alice won her match, but her team lost. Each player gets their own side.
@@ -137,6 +147,9 @@ def test_build_histories_gives_each_player_their_matches() -> None:
     assert [in_team[sk][0]["team_result"] for sk in (str(BIG_SK), "2")] == ["L", "W"]
     assert in_team["2"][0]["team_match"] == in_team[str(BIG_SK)][0]["team_match"]
     assert "team_match" not in histories["2"][0]
+    first = in_team[str(BIG_SK)][0]
+    assert (first["kinds"], first["deuce"]) == (["chinese"], [2, 3])
+    assert not {"kinds", "deuce"} & set(in_team["2"][0])
 
     assert set(histories) == {str(BIG_SK), "2"}
     (winner_point,) = histories[str(BIG_SK)]

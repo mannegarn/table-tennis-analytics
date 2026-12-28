@@ -5,11 +5,13 @@
 import { beat, factRow } from "@/components/fact-rows";
 import { infoHint, infoPanel } from "@/components/info-panel";
 import { openLine, smallChance, titleWins } from "@/components/open-line";
+import { nameWithFlag } from "@/components/player-ui";
 import type { EventData, Gender } from "@/data/types";
 import { el } from "@/lib/dom";
 import { capitalise, countOf } from "@/lib/format";
 import { playerUrl } from "@/lib/links";
 import { type EventMatch, finalRounds } from "./event-matches";
+import { medal } from "./medal";
 import { type Finisher, podium, type Title } from "./podium";
 import { roundLists } from "./rounds-view";
 import type { Side, SidePair } from "./sides";
@@ -17,9 +19,10 @@ import { oneIn, titleChance } from "./title-chance";
 
 function finisherRow({ player, place }: Finisher, title: Title, loser: string, gender: Gender): HTMLElement {
   const url = playerUrl(player.player_sk);
-  if (place !== "Winner") return factRow({ player, gender, notes: [place] }, url);
+  const name = el("span", { className: "medal-name" }, [nameWithFlag(player.name, player), medal(place)]);
+  if (place !== "Winner") return factRow({ player, gender, name, notes: [place] }, url);
   const line = title.score ? capitalise(beat(loser, title.score)) : `${loser} could not play or finish the final`;
-  return factRow({ player, gender, line, notes: ["Winner"] }, url, "is-winner");
+  return factRow({ player, gender, name, line, notes: ["Winner"] }, url, "is-winner");
 }
 
 /** Text, a number and the arrow, for a line that opens. */
