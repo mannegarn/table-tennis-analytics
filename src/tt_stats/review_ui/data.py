@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -75,6 +76,7 @@ TABLE_LABELS: dict[str, str] = {
     "wtt_match_format": "WTT format",
     "wtt_match_player": "WTT match player",
     "wtt_deduced_match": "WTT deduced match",
+    "wtt_player_alias": "WTT player merge",
     "dismissal": "Dismissed warning",
     "snapshot": "Backup",
 }
@@ -1202,6 +1204,7 @@ def fetch_build_freshness(
         "wtt_match_format",
         "wtt_match_player",
         "wtt_deduced_match",
+        "wtt_player_alias",
         "player_identity",
         "player_profile",
         "dismissal",
@@ -1567,6 +1570,26 @@ def load_build_errors(
 
 
 @dataclass(frozen=True, slots=True)
+class WttDuplicatePairView:
+    """One candidate duplicate WTT player pair (same DOB, gender, org + name)."""
+
+    id_a: str
+    name_a: str
+    senior_a: int
+    bio_a: str
+    id_b: str
+    name_b: str
+    senior_b: int
+    bio_b: str
+    org: str
+    gender: str
+    birth_year: str
+    match_reason: str  # "exact_name" | "name_overlap"
+    has_photo_a: bool = False
+    has_photo_b: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class PendingDashboard:
     """Complete read-only payload for the To Fix tab."""
 
@@ -1590,6 +1613,12 @@ class PendingDashboard:
     profile_filter: str = "all"
     profile_include_unrated: bool = False
     build_errors: tuple[BuildError, ...] = ()
+    wtt_duplicates: tuple[WttDuplicatePairView, ...] = ()
+    wtt_duplicates_error: str | None = None
+
+    @property
+    def wtt_duplicates_count(self) -> int:
+        return len(self.wtt_duplicates)
 
     @property
     def score_error_count(self) -> int:
@@ -2844,6 +2873,17 @@ def fetch_pending_dashboard(
     # Failures and errors get their own Build errors section; Pipeline keeps
     # the other warnings.
     build_errors = load_build_errors(conn, dbt_summary, manifest_path)
+    wtt_dups: tuple[WttDuplicatePairView, ...] = ()
+    wtt_dups_error: str | None = None
+    try:
+        wtt_dups = _fetch_wtt_duplicate_candidates(conn)
+    except Exception as exc:
+        logger.warning(
+            "Failed to load WTT duplicate candidates: %s", type(exc).__name__
+        )
+        wtt_dups_error = (
+            f"Could not load WTT duplicate candidates ({type(exc).__name__})."
+        )
     other_warnings = [
         item
         for item in dbt_summary.items
@@ -2867,6 +2907,8 @@ def fetch_pending_dashboard(
         live_matches=tuple(live_matches),
         other_dbt_warnings=tuple(other_warnings),
         build_errors=build_errors,
+        wtt_duplicates=wtt_dups,
+        wtt_duplicates_error=wtt_dups_error,
         dbt_summary=dbt_summary,
         health_checked=include_health,
         profile_counts=profile_counts,
@@ -2876,6 +2918,143 @@ def fetch_pending_dashboard(
             include_unrated_profiles or not profile_counts.match_counts_available
         ),
     )
+
+
+def _wtt_name_tokens(name: str) -> frozenset[str]:
+    folded = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    cleaned = re.sub(r"[^a-z0-9]+", " ", folded.lower()).strip()
+    return frozenset(t for t in cleaned.split() if len(t) >= 2)
+
+
+def _fetch_wtt_duplicate_candidates(
+    conn: Connection[Any],
+) -> tuple[WttDuplicatePairView, ...]:
+    """List WTT pairs with identical (dob, gender, org) and exact/overlapping names."""
+    if not _regclass_exists(conn, "marts_wtt.dim_players"):
+        return ()
+
+    aliased_ids: set[str] = set()
+    if _regclass_exists(conn, "corrections.wtt_player_alias"):
+        for r in _run_readonly_query(
+            conn,
+            "SELECT alias_ittf_id::text AS id FROM corrections.wtt_player_alias "
+            "WHERE status = 'active';",
+        ):
+            aliased_ids.add(str(r["id"]))
+
+    dismissed_keys: set[str] = set()
+    if _regclass_exists(conn, "corrections.dismissal"):
+        for r in _run_readonly_query(
+            conn,
+            "SELECT item_key FROM corrections.dismissal "
+            "WHERE status = 'active' AND check_name = 'wtt_possible_duplicates' "
+            "AND source_system = 'wtt';",
+        ):
+            dismissed_keys.add(str(r["item_key"]))
+
+    senior_counts: dict[str, int] = {}
+    if _regclass_exists(conn, "marts_wtt.fct_senior_singles_matches"):
+        for r in _run_readonly_query(
+            conn,
+            """
+            SELECT player_id::text AS id, count(*) AS cnt
+            FROM (
+                SELECT p1_player_id AS player_id
+                FROM marts_wtt.fct_senior_singles_matches
+                UNION ALL
+                SELECT p2_player_id
+                FROM marts_wtt.fct_senior_singles_matches
+            ) t
+            GROUP BY 1;
+            """,
+        ):
+            senior_counts[str(r["id"])] = int(r["cnt"])
+
+    rows = _run_readonly_query(
+        conn,
+        """
+        SELECT
+            a.ittf_id AS id_a,
+            a.player_name AS name_a,
+            a.hand AS hand_a,
+            a.grip AS grip_a,
+            a.style AS style_a,
+            (a.head_shot IS NOT NULL AND btrim(a.head_shot) <> '') AS has_photo_a,
+            b.ittf_id AS id_b,
+            b.player_name AS name_b,
+            b.hand AS hand_b,
+            b.grip AS grip_b,
+            b.style AS style_b,
+            (b.head_shot IS NOT NULL AND btrim(b.head_shot) <> '') AS has_photo_b,
+            a.organization_code AS org,
+            a.gender,
+            extract(year from a.dob)::int::text AS birth_year
+        FROM marts_wtt.dim_players AS a
+        INNER JOIN marts_wtt.dim_players AS b
+            ON a.ittf_id < b.ittf_id
+           AND a.dob IS NOT NULL
+           AND a.dob = b.dob
+           AND a.gender IN ('M', 'F')
+           AND a.gender = b.gender
+           AND a.organization_code IS NOT NULL
+           AND a.organization_code = b.organization_code;
+        """,
+    )
+
+    def _bio(hand: Any, grip: Any, style: Any) -> str:
+        bits = [str(v).strip() for v in (hand, grip, style) if v]
+        return " / ".join(bits) if bits else "-"
+
+    out: list[WttDuplicatePairView] = []
+    for r in rows:
+        id_a = str(r["id_a"])
+        id_b = str(r["id_b"])
+        if id_a in aliased_ids or id_b in aliased_ids:
+            continue
+        pair_key = "|".join(sorted((id_a, id_b)))
+        if pair_key in dismissed_keys:
+            continue
+        name_a = str(r["name_a"] or "")
+        name_b = str(r["name_b"] or "")
+        tok_a = _wtt_name_tokens(name_a)
+        tok_b = _wtt_name_tokens(name_b)
+        if not tok_a or not tok_b:
+            continue
+        if tok_a == tok_b:
+            reason = "exact_name"
+        elif tok_a & tok_b:
+            reason = "name_overlap"
+        else:
+            continue
+        out.append(
+            WttDuplicatePairView(
+                id_a=id_a,
+                name_a=name_a,
+                senior_a=senior_counts.get(id_a, 0),
+                bio_a=_bio(r["hand_a"], r["grip_a"], r["style_a"]),
+                id_b=id_b,
+                name_b=name_b,
+                senior_b=senior_counts.get(id_b, 0),
+                bio_b=_bio(r["hand_b"], r["grip_b"], r["style_b"]),
+                org=str(r["org"] or ""),
+                gender=str(r["gender"] or ""),
+                birth_year=str(r["birth_year"] or ""),
+                match_reason=reason,
+                has_photo_a=bool(r.get("has_photo_a")),
+                has_photo_b=bool(r.get("has_photo_b")),
+            )
+        )
+
+    out.sort(
+        key=lambda p: (
+            0 if p.match_reason == "exact_name" else 1,
+            0 if (p.senior_a > 0 and p.senior_b > 0) else 1,
+            -(p.senior_a + p.senior_b),
+            p.org,
+            p.id_a,
+        )
+    )
+    return tuple(out)
 
 
 @dataclass(frozen=True, slots=True)
@@ -2926,6 +3105,14 @@ def _enrich_done_lookups(
             event_names[int(r["eid"])] = str(r["event_name"] or "")
 
     ittf_names: dict[str, str] = {}
+    if _regclass_exists(conn, "intermediate_wtt.int_wtt_player_catalog"):
+        for r in _run_readonly_query(
+            conn,
+            "SELECT ittf_id, player_name "
+            "FROM intermediate_wtt.int_wtt_player_catalog "
+            "WHERE ittf_id IS NOT NULL;",
+        ):
+            ittf_names[str(r["ittf_id"])] = str(r["player_name"] or "")
     if _regclass_exists(conn, "marts.dim_players"):
         for r in _run_readonly_query(
             conn,
@@ -3163,6 +3350,27 @@ def _format_done_row(
             "correct_player_id": correct_id,
             "note": str(row.get("note") or ""),
         }
+    elif table == "wtt_player_alias":
+        alias_id = str(row.get("alias_ittf_id") or "")
+        canon_id = str(row.get("canonical_ittf_id") or "")
+        key_summary = alias_id
+        context_label = "WTT duplicate merge"
+        alias_lbl = (
+            f"{alias_id} ({ittf_names[alias_id]})"
+            if alias_id in ittf_names
+            else alias_id
+        )
+        canon_lbl = (
+            f"{canon_id} ({ittf_names[canon_id]})"
+            if canon_id in ittf_names
+            else canon_id
+        )
+        value_parts.append(f"{alias_lbl} -> {canon_lbl}")
+        raw_fields = {
+            "alias_ittf_id": alias_id,
+            "canonical_ittf_id": canon_id,
+            "note": str(row.get("note") or ""),
+        }
     elif table == "wtt_deduced_match":
         eid = int(row["event_id"])
         doc = str(row.get("document_code") or "")
@@ -3255,6 +3463,7 @@ def fetch_done_page(
             "wtt_match_format",
             "wtt_match_player",
             "wtt_deduced_match",
+            "wtt_player_alias",
         }:
             return "wtt" in uncovered_sources
         if tbl_name in {"league_match_score", "dismissal", "player_identity"}:

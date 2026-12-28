@@ -219,9 +219,23 @@ def _resolve_player_sk_and_keys(
         conn.execute("SET LOCAL jit = off;")
 
         if ittf_id is not None:
+            resolved_ittf_id = ittf_id
+            has_wtt_alias = _regclass_exists(conn, "corrections.wtt_player_alias")
+            if has_wtt_alias and ittf_id.isdigit():
+                alias_row = conn.execute(
+                    """
+                    SELECT canonical_ittf_id::text AS canonical_id
+                    FROM corrections.wtt_player_alias
+                    WHERE status = 'active' AND alias_ittf_id = %s
+                    LIMIT 1;
+                    """,
+                    (int(ittf_id),),
+                ).fetchone()
+                if alias_row is not None:
+                    resolved_ittf_id = str(alias_row["canonical_id"])
             row = conn.execute(
                 "SELECT player_sk FROM marts.dim_players WHERE ittf_id = %s LIMIT 1;",
-                (ittf_id,),
+                (resolved_ittf_id,),
             ).fetchone()
             if row is None:
                 return (
@@ -231,8 +245,19 @@ def _resolve_player_sk_and_keys(
                     f"ITTF player {ittf_id} was not found in marts.dim_players.",
                 )
             player_sk = int(row["player_sk"])
-            canonical_key: ProfileKey = ("ittf", ittf_id)
-            members: set[ProfileKey] = {canonical_key}
+            canonical_key: ProfileKey = ("ittf", resolved_ittf_id)
+            members: set[ProfileKey] = {canonical_key, ("ittf", ittf_id)}
+            if has_wtt_alias and resolved_ittf_id.isdigit():
+                sib_rows = conn.execute(
+                    """
+                    SELECT alias_ittf_id::text AS alias_id
+                    FROM corrections.wtt_player_alias
+                    WHERE status = 'active' AND canonical_ittf_id = %s;
+                    """,
+                    (int(resolved_ittf_id),),
+                ).fetchall()
+                for sr in sib_rows:
+                    members.add(("ittf", str(sr["alias_id"])))
             if has_identity:
                 id_rows = conn.execute(
                     """

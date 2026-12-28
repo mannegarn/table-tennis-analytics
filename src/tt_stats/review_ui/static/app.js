@@ -272,6 +272,82 @@
       return;
     }
 
+    // WTT duplicate batch rows can shift their w<n>- index after reload when an
+    // earlier saved pair disappears; match failed rows by stable (id_a, id_b).
+    if (action === "/actions/wtt-alias/save-all") {
+      const aliasForm = document.getElementById("wtt-alias-save-all");
+      if (!aliasForm) {
+        return;
+      }
+      const sentAliasGroups = {};
+      Object.keys(sent).forEach(function (name) {
+        const m = /^(w\d+)-(.+)$/.exec(name);
+        if (!m) {
+          return;
+        }
+        (sentAliasGroups[m[1]] = sentAliasGroups[m[1]] || {})[m[2]] =
+          sent[name][0];
+      });
+      const aliasRows = [];
+      document.querySelectorAll("tr").forEach(function (tr) {
+        const fields = Array.prototype.filter.call(
+          tr.querySelectorAll('[form="wtt-alias-save-all"]'),
+          function (el) {
+            return Boolean(el.name);
+          }
+        );
+        if (fields.length === 0) {
+          return;
+        }
+        const hidden = {};
+        fields.forEach(function (el) {
+          if (el.type === "hidden") {
+            const m = /^w\d+-(.+)$/.exec(el.name);
+            if (m) {
+              hidden[m[1]] = el.value;
+            }
+          }
+        });
+        aliasRows.push({ tr: tr, fields: fields, hidden: hidden });
+      });
+
+      const restoredAlias = [];
+      Object.keys(sentAliasGroups).forEach(function (prefix) {
+        const group = sentAliasGroups[prefix];
+        const hits = aliasRows.filter(function (row) {
+          return (
+            (group.id_a || "") === (row.hidden.id_a || "") &&
+            (group.id_b || "") === (row.hidden.id_b || "")
+          );
+        });
+        if (hits.length !== 1) {
+          return;
+        }
+        hits[0].fields.forEach(function (el) {
+          const m = /^w\d+-(.+)$/.exec(el.name);
+          if (!m || el.type === "hidden") {
+            return;
+          }
+          if (m[1] === "action_type" && group.action_type !== undefined) {
+            el.checked = el.value === group.action_type;
+            if (el.checked) {
+              restoredAlias.push(el);
+            }
+          } else if (m[1] === "note" && group.note !== undefined) {
+            el.value = group.note;
+            restoredAlias.push(el);
+          }
+        });
+      });
+
+      if (restoredAlias.length > 0) {
+        aliasForm.classList.add("has-error");
+        restoredAlias[0].scrollIntoView({ block: "center" });
+        restoredAlias[0].focus({ preventScroll: true });
+      }
+      return;
+    }
+
     function postsToAction(form) {
       if (pathOf(form.getAttribute("action") || "") === action) {
         return true;

@@ -24,6 +24,7 @@ CORRECTION_TABLES: tuple[str, ...] = (
     "wtt_match_format",
     "wtt_match_player",
     "wtt_deduced_match",
+    "wtt_player_alias",
     "dismissal",
 )
 
@@ -265,6 +266,22 @@ TABLE_SPECS: Mapping[str, TableSpec] = {
         date_columns=("match_date",),
         note_required=True,
     ),
+    "wtt_player_alias": TableSpec(
+        name="wtt_player_alias",
+        id_column="correction_id",
+        columns=(
+            "correction_id",
+            "alias_ittf_id",
+            "canonical_ittf_id",
+            "status",
+            "note",
+            "created_at",
+            "updated_at",
+        ),
+        key_columns=("alias_ittf_id",),
+        payload_columns=("canonical_ittf_id",),
+        note_required=True,
+    ),
     "dismissal": TableSpec(
         name="dismissal",
         id_column="correction_id",
@@ -442,6 +459,8 @@ def build_safe_row_key(table_name: str, row: Mapping[str, Any]) -> str:
         )
     if table_name == "wtt_deduced_match":
         return f"{row.get('event_id', '')}|{row.get('document_code', '')}"
+    if table_name == "wtt_player_alias":
+        return str(row.get("alias_ittf_id", ""))
     if table_name == "dismissal":
         return (
             f"{row.get('check_name', '')}|"

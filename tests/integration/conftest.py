@@ -153,6 +153,7 @@ CORRECTIONS_TABLES = (
     "corrections.wtt_match_format",
     "corrections.wtt_match_player",
     "corrections.wtt_deduced_match",
+    "corrections.wtt_player_alias",
     "corrections.dismissal",
     "corrections.change_log",
 )

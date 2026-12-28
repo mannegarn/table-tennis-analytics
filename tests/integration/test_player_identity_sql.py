@@ -110,6 +110,11 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             target_source_player_id text,
             notes text
         );
+        create temp table pg_temp.wtt_player_alias_overrides (
+            alias_ittf_id bigint,
+            canonical_ittf_id bigint,
+            notes text
+        );
         create temp table pg_temp.int_ttbl_players (
             canonical_ttbl_player_id text,
             ttbl_player_sk bigint,
@@ -9984,3 +9989,100 @@ def test_multisport_models_and_identity_priority_sql(
             and v["violation"] == "invalid_anchor_direction"
             for v in violations
         )
+
+
+def test_wtt_player_alias_keeps_both_ids_matchable_in_identity_sql(
+    test_settings: Settings,
+) -> None:
+    """Verify league players match either canonical or alias WTT ID/name/DOB."""
+    with get_connection(settings=test_settings) as conn:
+        _create_fixture_tables(conn)
+
+        # Canonical 134910 ("Mohamed SHAFFAN") + alias 205789 ("Mohamed ISMAIL"),
+        # same DOB and MDV org, different displayed names.
+        conn.execute(
+            """
+            insert into pg_temp.wtt__dim_players values
+                (
+                    '134910', 'Mohamed SHAFFAN', 'Mohamed', 'Shaffan',
+                    'M', '2000-11-30', 'MDV', 'MDV'
+                ),
+                (
+                    '205789', 'Mohamed ISMAIL', 'Mohamed', 'Ismail',
+                    'M', '2000-11-30', 'MDV', 'MDV'
+                )
+            """
+        )
+        conn.execute(
+            """
+            insert into pg_temp.wtt_player_alias_overrides values
+                (205789, 134910, 'duplicate MDV ITTF ID')
+            """
+        )
+        # 1) League player matching the ALIAS name + country + DOB -> canonical 134910.
+        # 2) League player matching by direct ALIAS ITTF ID -> canonical 134910.
+        # 3) Unmatched player in another league with alias name (no DOB) ->
+        #    surfaces canonical 134910 exactly once.
+        conn.execute(
+            """
+            insert into pg_temp.int_ttbl_players values
+                ('T-ALIAS-NAME', %s, 'Mohamed Ismail', 'M', '2000-11-30', 'MDV')
+            """,
+            (_sk(conn, "ttbl", "T-ALIAS-NAME"),),
+        )
+        conn.execute(
+            """
+            insert into pg_temp.int_pl_superliga_players values
+                ('P-NO-DOB', %s, 'Mohamed Ismail', 'M', null, 'MDV')
+            """,
+            (_sk(conn, "pl_superliga", "P-NO-DOB"),),
+        )
+        conn.execute(
+            """
+            insert into pg_temp.int_results_ittf_players values
+                ('205789', %s, 'Mohamed ISMAIL', 'M', '205789', 'MDV')
+            """,
+            (_sk(conn, "results_ittf", "205789"),),
+        )
+
+        rows = {
+            (r["source_system"], r["canonical_source_player_id"]): r
+            for r in conn.execute(
+                _render_dbt_sql("models/intermediate/core/int_player_identity.sql")
+            ).fetchall()
+        }
+
+        by_name = rows[("ttbl", "T-ALIAS-NAME")]
+        assert by_name["ittf_id"] == "134910"
+        assert by_name["match_method"] == "exact_name_country_dob"
+        assert by_name["player_sk"] == _sk(conn, "ittf", "134910")
+
+        by_direct = rows[("results_ittf", "205789")]
+        assert by_direct["ittf_id"] == "134910"
+        assert by_direct["match_method"] == "ittf_id"
+        assert by_direct["player_sk"] == _sk(conn, "ittf", "134910")
+
+        # Zero conflicts and exactly 1 candidate row (canonical 134910, no dup).
+        conn.execute(
+            "create temp table pg_temp.int_player_identity as "
+            + _render_dbt_sql("models/intermediate/core/int_player_identity.sql")
+        )
+        assert (
+            conn.execute(
+                _render_dbt_sql("tests/assert_int_player_identity_conflicts.sql")
+            ).fetchall()
+            == []
+        )
+        cands = [
+            r
+            for r in conn.execute(
+                _render_dbt_sql(
+                    "tests/warn_int_player_identity_unmatched_candidates.sql"
+                )
+            ).fetchall()
+            if r["source_system"] == "pl_superliga"
+            and r["canonical_source_player_id"] == "P-NO-DOB"
+        ]
+        assert len(cands) == 1
+        assert cands[0]["candidate_ittf_id"] == "134910"
+        assert cands[0]["candidate_wtt_name"] == "Mohamed SHAFFAN"

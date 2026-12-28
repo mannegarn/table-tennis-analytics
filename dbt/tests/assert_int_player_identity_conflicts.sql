@@ -116,7 +116,7 @@ shared_player_sk_gender_conflicts as (
 
 wtt_players as materialized (
     select
-        w.ittf_id,
+        coalesce(wa.canonical_ittf_id::text, w.ittf_id) as ittf_id,
         w.gender,
         w.dob,
         w.country_code,
@@ -136,6 +136,8 @@ wtt_players as materialized (
                     )
         end as sorted_tokens_gf
     from {{ ref('int_wtt_player_catalog') }} as w
+    left join {{ ref('wtt_player_alias_overrides') }} as wa
+        on w.ittf_id = wa.alias_ittf_id::text
     where
         w.gender in ('M', 'F')
         and w.dob is not null

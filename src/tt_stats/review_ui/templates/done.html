@@ -472,7 +472,7 @@
                 <button type="submit" class="btn btn-sm btn-primary">Redo</button>
               </form>
               {% endif %}
-            {% elif row.table_name in ('wtt_match_player', 'wtt_deduced_match') %}
+            {% elif row.table_name in ('wtt_match_player', 'wtt_deduced_match', 'wtt_player_alias') %}
               {% if row.status == 'active' %}
               <form method="post" action="/actions/correction/undo" class="inline-form">
                 <input type="hidden" name="_csrf" value="{{ csrf_token }}">

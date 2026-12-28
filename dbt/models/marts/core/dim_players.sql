@@ -7,12 +7,18 @@
 -- Korean competitions (KSOC & KTTP), Spanish leagues (Superdivisión), and
 -- Multi-Sport Games / European continental events (multisport).
 -- Reconciled players strictly preserve WTT canonical names and metadata
--- (required by WTT commentary attribution) while letting league profiles
--- backfill NULL dob/hand/grip/style/head_shot and attach physical, sponsor,
--- club, and QTTR enrichment; league-only players appear with their
--- deterministic source player_sk and IOC country/organization display names.
+-- (required by WTT commentary attribution), backfill NULL bio/photo fields from
+-- any active aliased WTT ITTF IDs (corrections.wtt_player_alias), and then let
+-- league profiles backfill remaining NULL dob/hand/grip/style/head_shot and
+-- attach physical, sponsor, club, and QTTR enrichment; league-only players
+-- appear with their deterministic source player_sk and IOC country/organization
+-- display names.
 with all_keys as (
-    select player_sk from {{ ref('wtt__dim_players') }}
+    select w.player_sk
+    from {{ ref('wtt__dim_players') }} as w
+    left join {{ ref('wtt_player_alias_overrides') }} as wa
+        on w.ittf_id = wa.alias_ittf_id::text
+    where wa.alias_ittf_id is null
     union
     select player_sk from {{ ref('ttbl__dim_players') }}
     union
@@ -71,6 +77,90 @@ org_lookup as (
     group by organization_code
 ),
 
+-- Backfill NULL WTT/ITTF profile fields on a canonical player from any of their
+-- active aliased ITTF IDs (e.g. photo on one ID, hand/grip/style on the other).
+wtt_alias_profiles as (
+    select
+        {{ player_sk('wa.canonical_ittf_id') }} as player_sk,
+        (
+            array_agg(
+                a.player_given_name
+                order by a.in_wtt_dim_players desc, a.ittf_id asc
+            ) filter (where nullif(btrim(a.player_given_name), '') is not null)
+        )[1] as player_given_name,
+        (
+            array_agg(
+                a.player_family_name
+                order by a.in_wtt_dim_players desc, a.ittf_id asc
+            ) filter (where nullif(btrim(a.player_family_name), '') is not null)
+        )[1] as player_family_name,
+        (
+            array_agg(
+                a.country_code
+                order by a.in_wtt_dim_players desc, a.ittf_id asc
+            ) filter (where nullif(btrim(a.country_code), '') is not null)
+        )[1] as country_code,
+        (
+            array_agg(
+                a.country_name
+                order by a.in_wtt_dim_players desc, a.ittf_id asc
+            ) filter (where nullif(btrim(a.country_name), '') is not null)
+        )[1] as country_name,
+        (
+            array_agg(
+                a.organization_code
+                order by a.in_wtt_dim_players desc, a.ittf_id asc
+            ) filter (where nullif(btrim(a.organization_code), '') is not null)
+        )[1] as organization_code,
+        (
+            array_agg(
+                a.organization_name
+                order by a.in_wtt_dim_players desc, a.ittf_id asc
+            ) filter (where nullif(btrim(a.organization_name), '') is not null)
+        )[1] as organization_name,
+        (
+            array_agg(
+                a.dob
+                order by a.in_wtt_dim_players desc, a.ittf_id asc
+            ) filter (where a.dob is not null)
+        )[1] as dob,
+        (
+            array_agg(
+                a.gender
+                order by a.in_wtt_dim_players desc, a.ittf_id asc
+            ) filter (where a.gender in ('M', 'F'))
+        )[1] as gender,
+        (
+            array_agg(
+                a.hand
+                order by a.in_wtt_dim_players desc, a.ittf_id asc
+            ) filter (where nullif(btrim(a.hand), '') is not null)
+        )[1] as hand,
+        (
+            array_agg(
+                a.grip
+                order by a.in_wtt_dim_players desc, a.ittf_id asc
+            ) filter (where nullif(btrim(a.grip), '') is not null)
+        )[1] as grip,
+        (
+            array_agg(
+                a.style
+                order by a.in_wtt_dim_players desc, a.ittf_id asc
+            ) filter (where nullif(btrim(a.style), '') is not null)
+        )[1] as style,
+        (
+            array_agg(
+                a.head_shot
+                order by a.in_wtt_dim_players desc, a.ittf_id asc
+            ) filter (where nullif(btrim(a.head_shot), '') is not null)
+        )[1] as head_shot,
+        bool_or(a.has_wtt_profile) as has_wtt_profile
+    from {{ ref('wtt_player_alias_overrides') }} as wa
+    inner join {{ ref('int_wtt_player_catalog') }} as a
+        on wa.alias_ittf_id::text = a.ittf_id
+    group by wa.canonical_ittf_id
+),
+
 merged as (
     select
         k.player_sk,
@@ -116,6 +206,7 @@ merged as (
         ) as player_name,
         coalesce(
             w.player_given_name,
+            wa.player_given_name,
             t.player_given_name,
             td.player_given_name,
             tl.player_given_name,
@@ -136,6 +227,7 @@ merged as (
         ) as player_given_name,
         coalesce(
             w.player_family_name,
+            wa.player_family_name,
             t.player_family_name,
             td.player_family_name,
             tl.player_family_name,
@@ -156,6 +248,7 @@ merged as (
         ) as player_family_name,
         coalesce(
             w.country_code,
+            wa.country_code,
             t.country_code,
             td.country_code,
             tl.country_code,
@@ -176,6 +269,7 @@ merged as (
         ) as country_code,
         coalesce(
             w.country_name,
+            wa.country_name,
             t.country_name,
             td.country_name,
             tl.country_name,
@@ -196,6 +290,7 @@ merged as (
         ) as raw_country_name,
         coalesce(
             w.organization_code,
+            wa.organization_code,
             t.organization_code,
             td.organization_code,
             tl.organization_code,
@@ -216,6 +311,7 @@ merged as (
         ) as organization_code,
         coalesce(
             w.organization_name,
+            wa.organization_name,
             t.organization_name,
             td.organization_name,
             tl.organization_name,
@@ -236,6 +332,7 @@ merged as (
         ) as raw_organization_name,
         coalesce(
             w.dob,
+            wa.dob,
             t.dob,
             td.dob,
             tl.dob,
@@ -256,6 +353,7 @@ merged as (
         ) as dob,
         coalesce(
             w.gender,
+            wa.gender,
             t.gender,
             td.gender,
             tl.gender,
@@ -276,6 +374,7 @@ merged as (
         ) as gender,
         coalesce(
             w.hand,
+            wa.hand,
             t.hand,
             td.hand,
             tl.hand,
@@ -296,6 +395,7 @@ merged as (
         ) as hand,
         coalesce(
             w.grip,
+            wa.grip,
             t.grip,
             td.grip,
             tl.grip,
@@ -316,6 +416,7 @@ merged as (
         ) as grip,
         coalesce(
             w.style,
+            wa.style,
             t.style,
             td.style,
             tl.style,
@@ -336,6 +437,7 @@ merged as (
         ) as style,
         coalesce(
             w.head_shot,
+            wa.head_shot,
             t.head_shot,
             td.head_shot,
             tl.head_shot,
@@ -354,7 +456,8 @@ merged as (
             es.head_shot,
             ms.head_shot
         ) as head_shot,
-        coalesce(w.has_wtt_profile, false) as has_wtt_profile,
+        coalesce(w.has_wtt_profile, false)
+        or coalesce(wa.has_wtt_profile, false) as has_wtt_profile,
         coalesce(t.height_cm, tl.height_cm, ch.height_cm, ko.height_cm) as height_cm,
         t.weight_kg,
         t.latest_outfitter_company as equipment_sponsor,
@@ -363,6 +466,8 @@ merged as (
     from all_keys as k
     left join {{ ref('int_wtt_player_catalog') }} as w
         on k.player_sk = w.player_sk
+    left join wtt_alias_profiles as wa
+        on k.player_sk = wa.player_sk
     left join {{ ref('ttbl__dim_players') }} as t
         on k.player_sk = t.player_sk
     left join {{ ref('ttbl_damen__dim_players') }} as td

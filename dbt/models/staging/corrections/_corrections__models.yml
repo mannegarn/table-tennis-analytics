@@ -1350,3 +1350,28 @@ models:
         description: UTC timestamp when the dismissal was recorded.
         data_tests:
           - not_null
+
+  - name: wtt_player_alias_overrides
+    description: >
+      Active canonical WTT/ITTF player-ID aliases from
+      corrections.wtt_player_alias mapping duplicate ITTF IDs to one canonical
+      ITTF ID.
+    meta:
+      review_ui:
+        kind: wtt_player_alias_overrides
+        table: wtt_player_alias
+        source_system: wtt
+    columns:
+      - name: alias_ittf_id
+        description: Duplicate/alias ITTF player ID folded into canonical_ittf_id.
+        data_tests:
+          - not_null
+          - unique
+      - name: canonical_ittf_id
+        description: Surviving canonical ITTF player ID.
+        data_tests:
+          - not_null
+      - name: notes
+        description: Human verification rationale for merging the duplicate WTT IDs.
+        data_tests:
+          - not_null

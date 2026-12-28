@@ -69,6 +69,11 @@ _REQUIRED_NON_NULL_COLUMNS: Mapping[str, tuple[str, ...]] = {
         "winner_side",
         "note",
     ),
+    "wtt_player_alias": (
+        "alias_ittf_id",
+        "canonical_ittf_id",
+        "note",
+    ),
     "dismissal": ("check_name", "source_system", "item_key", "note"),
 }
 
@@ -225,6 +230,13 @@ def _normalize_row_data(
         )
         out["winner_side"] = clean_optional_int(
             raw.get("winner_side"), field_name="winner_side"
+        )
+    elif table_name == "wtt_player_alias":
+        out["alias_ittf_id"] = clean_optional_int(
+            raw.get("alias_ittf_id"), field_name="alias_ittf_id"
+        )
+        out["canonical_ittf_id"] = clean_optional_int(
+            raw.get("canonical_ittf_id"), field_name="canonical_ittf_id"
         )
     elif table_name == "dismissal":
         cn = clean_optional_text(raw.get("check_name"))

@@ -167,6 +167,9 @@ def test_migrations_create_the_raw_table(
         "052_ingest_spain",
         "053_ingest_ttbl_clicktt_fallback",
         "054_ingest_multisport",
+        "055_wtt_player_alias",
+        "056_wtt_player_alias_change_log",
+        "057_wtt_player_alias_pending",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_china",
@@ -833,6 +836,7 @@ def test_migrations_create_the_corrections_schema_objects(
         "wtt_match_format",
         "wtt_match_player",
         "wtt_match_score",
+        "wtt_player_alias",
     ]
 
     for tbl in (
@@ -845,6 +849,7 @@ def test_migrations_create_the_corrections_schema_objects(
         "wtt_match_format",
         "wtt_match_player",
         "wtt_match_score",
+        "wtt_player_alias",
     ):
         assert _primary_key(db_connection, "corrections", tbl) == ["correction_id"]
     assert _primary_key(db_connection, "corrections", "change_log") == ["log_id"]
@@ -870,6 +875,7 @@ def test_migrations_create_the_corrections_schema_objects(
         "wtt_match_format_active_scope_uidx",
         "wtt_match_player_active_key_uidx",
         "wtt_deduced_match_active_key_uidx",
+        "wtt_player_alias_active_key_uidx",
         "dismissal_active_key_uidx",
         "change_log_changed_at_idx",
         "change_log_table_key_idx",
@@ -901,6 +907,8 @@ def test_migrations_create_the_corrections_schema_objects(
         "trg_wtt_match_player_audit",
         "trg_wtt_deduced_match_touch_updated_at",
         "trg_wtt_deduced_match_audit",
+        "trg_wtt_player_alias_touch_updated_at",
+        "trg_wtt_player_alias_audit",
         "trg_dismissal_touch_updated_at",
         "trg_dismissal_audit",
     }.issubset(trigger_names)
@@ -3440,3 +3448,39 @@ def test_migrations_create_the_multisport_tables(
         "last_failed_at",
         "retry_after",
     }
+
+
+def test_wtt_player_alias_queues_both_ids_for_scraping(
+    db_connection: psycopg.Connection[Any],
+) -> None:
+    """Active wtt_player_alias rows queue both alias and canonical IDs."""
+    db_connection.execute(
+        """
+        INSERT INTO corrections.wtt_player_alias (
+            alias_ittf_id, canonical_ittf_id, status, note
+        )
+        VALUES
+            (990001, 990002, 'active', 'test dual-id scrape'),
+            (990003, 990004, 'reverted', 'reverted should not queue');
+        """
+    )
+
+    wtt_pending = {
+        int(row["player_id"])
+        for row in db_connection.execute(
+            "SELECT player_id FROM ingest_wtt.player_details_pending;"
+        ).fetchall()
+    }
+    ittf_pending = {
+        int(row["player_id"])
+        for row in db_connection.execute(
+            "SELECT player_id FROM ingest_ittf.ittf_player_profiles_pending;"
+        ).fetchall()
+    }
+
+    assert {990001, 990002}.issubset(wtt_pending)
+    assert {990001, 990002}.issubset(ittf_pending)
+    assert 990003 not in wtt_pending
+    assert 990004 not in wtt_pending
+    assert 990003 not in ittf_pending
+    assert 990004 not in ittf_pending

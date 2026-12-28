@@ -25,6 +25,9 @@
   <a href="/?section=identity" class="filter-pill{% if section == 'identity' %} is-active{% endif %}">
     Player links <span class="count">{% if dashboard.identity_error %}?{% else %}{{ dashboard.identity_count }}{% endif %}</span>
   </a>
+  <a href="/?section=wtt_dups" class="filter-pill{% if section == 'wtt_dups' %} is-active{% endif %}">
+    WTT duplicates <span class="count">{% if dashboard.wtt_duplicates_error %}?{% else %}{{ dashboard.wtt_duplicates_count }}{% endif %}</span>
+  </a>
   <a href="/?section=scores" class="filter-pill{% if section == 'scores' %} is-active{% endif %}">
     Scores <span class="count">{{ dashboard.scores_count }}{% if dashboard.score_error_count %}+?{% endif %}</span>
   </a>
@@ -1152,6 +1155,106 @@
       </table>
     </div>
   </details>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if section == 'wtt_dups' %}
+<section class="card" id="wtt-duplicates">
+  <div class="card-head">
+    <div>
+      <h2>Potential WTT duplicate players</h2>
+      <p class="card-sub">
+        WTT player pairs with the same birth date, gender, and association plus matching or overlapping names. Most are twins; confirm only true duplicate ITTF IDs. Merging keeps one primary ITTF ID while keeping both IDs active for matching, WTT/ITTF profile scraping, and filling missing bio/photo fields after <code>make rebuild-all</code>. Pick decisions across rows, then click <strong>Update database</strong> once.
+      </p>
+    </div>
+    <span class="pill pill-muted">{{ dashboard.wtt_duplicates_count }} pairs</span>
+  </div>
+
+  {% if dashboard.wtt_duplicates_error %}
+  <div class="notice notice-bad">{{ dashboard.wtt_duplicates_error }}</div>
+  {% elif not dashboard.wtt_duplicates %}
+  <p class="empty-ok">No unreviewed WTT duplicate candidate pairs.</p>
+  {% else %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Reason</th>
+          <th>Org / Year / G</th>
+          <th>Player A</th>
+          <th>Player B</th>
+          <th>Decision</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in dashboard.wtt_duplicates %}
+        {% set pf = 'w' ~ loop.index0 ~ '-' %}
+        <tr>
+          <td>
+            <span class="pill {% if p.match_reason == 'exact_name' %}pill-warn{% else %}pill-muted{% endif %}">{{ 'Exact name' if p.match_reason == 'exact_name' else 'Name overlap' }}</span>
+          </td>
+          <td class="cell-mono">{{ p.org }} · {{ p.birth_year }} · {{ p.gender }}</td>
+          <td>
+            <strong class="cell-mono">{{ p.id_a }}</strong> {{ p.name_a }}
+            <div class="cell-muted">{{ p.senior_a }} WTT sr · {{ p.bio_a }}{% if p.has_photo_a %} · <span class="pill pill-info">Photo</span>{% endif %}</div>
+          </td>
+          <td>
+            <strong class="cell-mono">{{ p.id_b }}</strong> {{ p.name_b }}
+            <div class="cell-muted">{{ p.senior_b }} WTT sr · {{ p.bio_b }}{% if p.has_photo_b %} · <span class="pill pill-info">Photo</span>{% endif %}</div>
+          </td>
+          <td class="cell-actions">
+            {# Fields belong to the Update database bar below (form attribute). #}
+            <div class="row-action-form">
+              <input type="hidden" form="wtt-alias-save-all" name="{{ pf }}id_a" value="{{ p.id_a }}">
+              <input type="hidden" form="wtt-alias-save-all" name="{{ pf }}id_b" value="{{ p.id_b }}">
+              <input type="hidden" form="wtt-alias-save-all" name="{{ pf }}name_a" value="{{ p.name_a }}">
+              <input type="hidden" form="wtt-alias-save-all" name="{{ pf }}name_b" value="{{ p.name_b }}">
+              <input type="hidden" form="wtt-alias-save-all" name="{{ pf }}org" value="{{ p.org }}">
+              <input type="hidden" form="wtt-alias-save-all" name="{{ pf }}gender" value="{{ p.gender }}">
+              <div class="choice-group" role="radiogroup" aria-label="Decision for {{ p.id_a }} vs {{ p.id_b }}">
+                <label class="choice-opt choice-skip">
+                  <input type="radio" form="wtt-alias-save-all" name="{{ pf }}action_type" value="" checked>
+                  <span>Skip</span>
+                </label>
+                <label class="choice-opt choice-good" title="Merge {{ p.id_b }} into primary ID {{ p.id_a }} (both IDs stay scraped and matchable).">
+                  <input type="radio" form="wtt-alias-save-all" name="{{ pf }}action_type" value="keep_a">
+                  <span>Keep {{ p.id_a }}</span>
+                </label>
+                <label class="choice-opt choice-good" title="Merge {{ p.id_a }} into primary ID {{ p.id_b }} (both IDs stay scraped and matchable).">
+                  <input type="radio" form="wtt-alias-save-all" name="{{ pf }}action_type" value="keep_b">
+                  <span>Keep {{ p.id_b }}</span>
+                </label>
+                <label class="choice-opt choice-bad" title="Confirm different people (e.g. twins) and hide this pair.">
+                  <input type="radio" form="wtt-alias-save-all" name="{{ pf }}action_type" value="dismiss">
+                  <span>Not same</span>
+                </label>
+              </div>
+              <input type="text" form="wtt-alias-save-all" name="{{ pf }}note" class="inline-note" placeholder="Optional note...">
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  {% set wa_bar_flash = flash if (flash and flash.origin == '/actions/wtt-alias/save-all') else none %}
+  {% if not dashboard.wtt_duplicates_error and (dashboard.wtt_duplicates or wa_bar_flash) %}
+  <div class="save-bar{% if wa_bar_flash and wa_bar_flash.kind in ('ok', 'warn') %} is-saved{% elif wa_bar_flash %} is-error{% endif %}" data-save-bar data-save-label="Update database" data-save-noun="pair|pairs" data-save-idle="Pick decisions on any pairs above, then click Update database.">
+    <form id="wtt-alias-save-all" method="post" action="/actions/wtt-alias/save-all" class="save-bar-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ current_url }}">
+      <p class="save-bar-status" data-save-status aria-live="polite">
+        {% if wa_bar_flash and wa_bar_flash.kind in ('ok', 'warn') %}{{ wa_bar_flash.message }}{% elif wa_bar_flash and wa_bar_flash.kind == 'err' and 'Updated database with ' in wa_bar_flash.message %}Saved valid pairs; fix the skipped pair(s) named at the top.{% elif wa_bar_flash %}Not saved. Nothing was changed: fix the pairs named at the top, then update again.{% else %}Pick decisions on any pairs above, then click Update database.{% endif %}
+      </p>
+      <div class="save-bar-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-save-reset hidden>Clear</button>
+        <button type="submit" class="btn btn-save-all">Update database</button>
+      </div>
+    </form>
+  </div>
   {% endif %}
 </section>
 {% endif %}

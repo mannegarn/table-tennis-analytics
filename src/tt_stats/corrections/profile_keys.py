@@ -249,7 +249,8 @@ def sync_profile_override_keys(
 
     active_rows = list_corrections(conn, "player_profile", status="active")
     source_rows = [r for r in active_rows if r.get("ittf_id") is None]
-    if not source_rows:
+    ittf_rows = [r for r in active_rows if r.get("ittf_id") is not None]
+    if not source_rows and not ittf_rows:
         return ProfileKeySyncResult(
             checked_rows=0,
             promoted_rows=0,
@@ -260,48 +261,66 @@ def sync_profile_override_keys(
     source_keys = [
         (str(r["source_system"]), str(r["source_player_id"])) for r in source_rows
     ]
-    redirects, priorities, canonical_sources = _fetch_redirects(conn, source_keys)
-    to_promote = [
-        r
-        for r in source_rows
-        if (str(r["source_system"]), str(r["source_player_id"])) in redirects
-    ]
+    redirects, priorities, canonical_sources = (
+        _fetch_redirects(conn, source_keys) if source_keys else ({}, {}, set())
+    )
+    if ittf_rows and _regclass_exists(conn, "corrections.wtt_player_alias"):
+        ittf_ids = [
+            int(str(r["ittf_id"])) for r in ittf_rows if str(r["ittf_id"]).isdigit()
+        ]
+        if ittf_ids:
+            alias_rows = conn.execute(
+                """
+                SELECT alias_ittf_id::text AS alias_id,
+                       canonical_ittf_id::text AS canonical_id
+                FROM corrections.wtt_player_alias
+                WHERE status = 'active' AND alias_ittf_id = ANY(%s);
+                """,
+                (ittf_ids,),
+            ).fetchall()
+            for ar in alias_rows:
+                redirects[("ittf", str(ar["alias_id"]))] = (
+                    "ittf",
+                    str(ar["canonical_id"]),
+                )
+
+    def _row_orig_key(row: Mapping[str, Any]) -> ProfileKey:
+        if row.get("ittf_id") is not None:
+            return ("ittf", str(row["ittf_id"]))
+        return (str(row["source_system"]), str(row["source_player_id"]))
+
+    checked_total = len(source_rows) + len(ittf_rows)
+    to_promote = [r for r in active_rows if _row_orig_key(r) in redirects]
     if not to_promote:
         return ProfileKeySyncResult(
-            checked_rows=len(source_rows),
+            checked_rows=checked_total,
             promoted_rows=0,
             merged_rows=0,
             wrote_snapshot=False,
         )
 
-    # Sort deterministically: higher-priority anchor league first, surviving
-    # canonical IDs ahead of merged-away raw duplicates, then ID ascending.
+    # Sort deterministically: aliased WTT rows first, then higher-priority anchor
+    # leagues, surviving canonical IDs ahead of merged-away raw duplicates, then ID.
     to_promote.sort(
         key=lambda r: (
-            priorities.get(str(r["source_system"]), 999),
             0
-            if (str(r["source_system"]), str(r["source_player_id"]))
-            in canonical_sources
-            else 1,
-            str(r["source_system"]),
-            str(r["source_player_id"]),
+            if r.get("ittf_id") is not None
+            else priorities.get(str(r["source_system"]), 999),
+            0 if _row_orig_key(r) in canonical_sources else 1,
+            _row_orig_key(r)[0],
+            _row_orig_key(r)[1],
         )
     )
 
-    active_by_key: dict[ProfileKey, Mapping[str, Any]] = {}
-    for row in active_rows:
-        key: ProfileKey = (
-            ("ittf", str(row["ittf_id"]))
-            if row.get("ittf_id") is not None
-            else (str(row["source_system"]), str(row["source_player_id"]))
-        )
-        active_by_key[key] = row
+    active_by_key: dict[ProfileKey, Mapping[str, Any]] = {
+        _row_orig_key(row): row for row in active_rows
+    }
 
     promoted_count = 0
     merged_count = 0
     with conn.transaction():
         for src_row in to_promote:
-            orig_key = (str(src_row["source_system"]), str(src_row["source_player_id"]))
+            orig_key = _row_orig_key(src_row)
             target_key = redirects[orig_key]
             if target_key == orig_key:
                 continue
@@ -366,7 +385,7 @@ def sync_profile_override_keys(
 
     if promoted_count == 0:
         return ProfileKeySyncResult(
-            checked_rows=len(source_rows),
+            checked_rows=checked_total,
             promoted_rows=0,
             merged_rows=0,
             wrote_snapshot=False,
@@ -376,14 +395,14 @@ def sync_profile_override_keys(
     logger.info(
         "corrections_profile_keys_synced",
         extra={
-            "checked": len(source_rows),
+            "checked": checked_total,
             "promoted": promoted_count,
             "merged": merged_count,
             "wrote_snapshot": export_res.wrote_file,
         },
     )
     return ProfileKeySyncResult(
-        checked_rows=len(source_rows),
+        checked_rows=checked_total,
         promoted_rows=promoted_count,
         merged_rows=merged_count,
         wrote_snapshot=export_res.wrote_file,

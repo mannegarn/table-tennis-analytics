@@ -130,10 +130,55 @@ unprofiled_stubs as (
         a.document_code desc
 ),
 
+aliased_canonical_from_directory as (
+    select
+        d.player_id,
+        coalesce(d.player_name, 'Unknown Player ' || d.player_id::text) as player_name,
+        d.player_given_name,
+        d.player_family_name,
+        d.country_code,
+        d.country_name,
+        d.organization_code,
+        d.organization_name,
+        d.dob,
+        d.gender,
+        d.normalized_hand,
+        d.normalized_grip,
+        d.head_shot,
+        (
+            d.player_given_name is not null
+            and d.player_family_name is not null
+            and d.country_code is not null
+            and d.country_name is not null
+            and d.organization_code is not null
+            and d.organization_name is not null
+            and d.gender is not null
+        ) as has_wtt_profile
+    from {{ ref('stg_wtt_player_directory') }} as d
+    where
+        exists (
+            select 1
+            from {{ ref('wtt_player_alias_overrides') }} as wa
+            where wa.canonical_ittf_id = d.player_id
+        )
+        and not exists (
+            select 1
+            from wtt_normalized as w
+            where w.player_id = d.player_id
+        )
+        and not exists (
+            select 1
+            from unprofiled_stubs as s
+            where s.player_id = d.player_id
+        )
+),
+
 all_players as (
     select * from wtt_normalized
     union all
     select * from unprofiled_stubs
+    union all
+    select * from aliased_canonical_from_directory
 )
 
 select

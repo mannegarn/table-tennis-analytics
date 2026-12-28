@@ -90,6 +90,35 @@ cluster_profiles as materialized (
         anchor_source_player_id
 ),
 
+wtt_players_searchable as materialized (
+    select
+        coalesce(wa.canonical_ittf_id::text, w.ittf_id) as ittf_id,
+        (wa.alias_ittf_id is not null) as is_alias,
+        w.player_name,
+        w.gender,
+        w.dob,
+        w.country_code,
+        w.organization_code,
+        nullif({{ normalize_player_name_tokens('w.player_name') }}, '')
+            as sorted_tokens_name,
+        case
+            when
+                nullif(btrim(w.player_given_name), '') is not null
+                and nullif(btrim(w.player_family_name), '') is not null
+                then
+                    nullif(
+                        {{ normalize_player_name_tokens(
+                            "w.player_given_name || ' ' || w.player_family_name"
+                        ) }},
+                        ''
+                    )
+        end as sorted_tokens_gf
+    from {{ ref('int_wtt_player_catalog') }} as w
+    left join {{ ref('wtt_player_alias_overrides') }} as wa
+        on w.ittf_id = wa.alias_ittf_id::text
+    where w.gender in ('M', 'F')
+),
+
 wtt_players as materialized (
     select
         ittf_id,
@@ -97,23 +126,9 @@ wtt_players as materialized (
         gender,
         dob,
         country_code,
-        organization_code,
-        nullif({{ normalize_player_name_tokens('player_name') }}, '')
-            as sorted_tokens_name,
-        case
-            when
-                nullif(btrim(player_given_name), '') is not null
-                and nullif(btrim(player_family_name), '') is not null
-                then
-                    nullif(
-                        {{ normalize_player_name_tokens(
-                            "player_given_name || ' ' || player_family_name"
-                        ) }},
-                        ''
-                    )
-        end as sorted_tokens_gf
-    from {{ ref('int_wtt_player_catalog') }}
-    where gender in ('M', 'F')
+        organization_code
+    from wtt_players_searchable
+    where not is_alias
 ),
 
 wtt_tokens as materialized (
@@ -121,7 +136,7 @@ wtt_tokens as materialized (
         gender,
         sorted_tokens_name as sorted_tokens,
         ittf_id
-    from wtt_players
+    from wtt_players_searchable
     where sorted_tokens_name is not null
 
     union
@@ -130,7 +145,7 @@ wtt_tokens as materialized (
         gender,
         sorted_tokens_gf as sorted_tokens,
         ittf_id
-    from wtt_players
+    from wtt_players_searchable
     where sorted_tokens_gf is not null
 ),
 
@@ -140,7 +155,7 @@ wtt_dob_country as materialized (
         dob,
         country_code as match_country_code,
         ittf_id
-    from wtt_players
+    from wtt_players_searchable
     where
         dob is not null
         and country_code is not null
@@ -152,7 +167,7 @@ wtt_dob_country as materialized (
         dob,
         organization_code as match_country_code,
         ittf_id
-    from wtt_players
+    from wtt_players_searchable
     where
         dob is not null
         and organization_code is not null
@@ -163,7 +178,7 @@ wtt_dob_only as materialized (
         gender,
         dob,
         ittf_id
-    from wtt_players
+    from wtt_players_searchable
     where dob is not null
 ),
 
@@ -171,7 +186,7 @@ wtt_countries as materialized (
     select
         ittf_id,
         country_code as match_country_code
-    from wtt_players
+    from wtt_players_searchable
     where country_code is not null
 
     union
@@ -179,7 +194,7 @@ wtt_countries as materialized (
     select
         ittf_id,
         organization_code as match_country_code
-    from wtt_players
+    from wtt_players_searchable
     where organization_code is not null
 ),
 

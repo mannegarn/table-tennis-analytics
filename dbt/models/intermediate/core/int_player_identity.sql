@@ -388,13 +388,15 @@ manual_ittf_overrides_all as (
     select
         o.source_system,
         o.source_player_id as canonical_source_player_id,
-        o.target_ittf_id,
+        coalesce(wa.canonical_ittf_id::text, o.target_ittf_id) as target_ittf_id,
         exists(
             select 1
             from {{ ref('int_wtt_player_catalog') }} as w
-            where w.ittf_id = o.target_ittf_id
+            where w.ittf_id = coalesce(wa.canonical_ittf_id::text, o.target_ittf_id)
         ) as is_target_known
     from overrides_clean as o
+    left join {{ ref('wtt_player_alias_overrides') }} as wa
+        on o.target_ittf_id = wa.alias_ittf_id::text
     where
         o.source_system is not null
         and o.source_player_id is not null
@@ -483,9 +485,14 @@ manual_cross_league_overrides as (
         and src.gender = tgt.gender
 ),
 
-wtt_players as materialized (
+-- Keep both canonical and active aliased WTT rows as searchable match keys
+-- (mapping every hit on either ID to canonical_ittf_id) so league players can
+-- match by name/DOB/country against either ITTF ID. wtt_players stays 1 row per
+-- canonical ittf_id for 1:1 direct-ID joins.
+wtt_players_searchable as materialized (
     select
-        w.ittf_id,
+        coalesce(wa.canonical_ittf_id::text, w.ittf_id) as ittf_id,
+        (wa.alias_ittf_id is not null) as is_alias,
         w.player_name,
         w.gender,
         w.dob,
@@ -506,6 +513,22 @@ wtt_players as materialized (
                     )
         end as sorted_tokens_gf
     from {{ ref('int_wtt_player_catalog') }} as w
+    left join {{ ref('wtt_player_alias_overrides') }} as wa
+        on w.ittf_id = wa.alias_ittf_id::text
+),
+
+wtt_players as materialized (
+    select
+        ittf_id,
+        player_name,
+        gender,
+        dob,
+        country_code,
+        organization_code,
+        sorted_tokens_name,
+        sorted_tokens_gf
+    from wtt_players_searchable
+    where not is_alias
 ),
 
 wtt_exact_keys as materialized (
@@ -515,7 +538,7 @@ wtt_exact_keys as materialized (
         dob,
         country_code as match_country_code,
         sorted_tokens_name as sorted_tokens
-    from wtt_players
+    from wtt_players_searchable
     where
         gender in ('M', 'F')
         and dob is not null
@@ -530,7 +553,7 @@ wtt_exact_keys as materialized (
         dob,
         organization_code as match_country_code,
         sorted_tokens_name as sorted_tokens
-    from wtt_players
+    from wtt_players_searchable
     where
         gender in ('M', 'F')
         and dob is not null
@@ -545,7 +568,7 @@ wtt_exact_keys as materialized (
         dob,
         country_code as match_country_code,
         sorted_tokens_gf as sorted_tokens
-    from wtt_players
+    from wtt_players_searchable
     where
         gender in ('M', 'F')
         and dob is not null
@@ -560,7 +583,7 @@ wtt_exact_keys as materialized (
         dob,
         organization_code as match_country_code,
         sorted_tokens_gf as sorted_tokens
-    from wtt_players
+    from wtt_players_searchable
     where
         gender in ('M', 'F')
         and dob is not null
@@ -590,9 +613,11 @@ direct_ittf_matches as (
         lp.canonical_source_player_id,
         w.ittf_id
     from league_players as lp
+    left join {{ ref('wtt_player_alias_overrides') }} as wa
+        on lp.direct_wtt_id = wa.alias_ittf_id::text
     inner join wtt_players as w
         on
-            lp.direct_wtt_id = w.ittf_id
+            coalesce(wa.canonical_ittf_id::text, lp.direct_wtt_id) = w.ittf_id
             and coalesce(w.gender, lp.gender) = lp.gender
 ),
 

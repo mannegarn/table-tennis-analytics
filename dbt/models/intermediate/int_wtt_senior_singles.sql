@@ -150,9 +150,13 @@ with_player_overrides as (
         m.overall_games_p1,
         m.overall_games_p2,
         m.result_suffix,
-        coalesce(po1.correct_player_id, m.p1_player_id) as p1_player_id,
+        coalesce(
+            pa1.canonical_ittf_id, po1.correct_player_id, m.p1_player_id
+        ) as p1_player_id,
         m.p1_player_org,
-        coalesce(po2.correct_player_id, m.p2_player_id) as p2_player_id,
+        coalesce(
+            pa2.canonical_ittf_id, po2.correct_player_id, m.p2_player_id
+        ) as p2_player_id,
         m.p2_player_org,
         m.p1_timeout,
         m.p2_timeout,
@@ -175,6 +179,10 @@ with_player_overrides as (
             and m.document_code = po2.document_code
             and po2.player_side = 2
             and m.p2_player_id = po2.wrong_player_id
+    left join {{ ref('wtt_player_alias_overrides') }} as pa1
+        on coalesce(po1.correct_player_id, m.p1_player_id) = pa1.alias_ittf_id
+    left join {{ ref('wtt_player_alias_overrides') }} as pa2
+        on coalesce(po2.correct_player_id, m.p2_player_id) = pa2.alias_ittf_id
 ),
 
 game_totals as (
@@ -390,9 +398,9 @@ deduced_matches as (
         false as is_team_rubber,
         null::text as parent_document_code,
         null::smallint as rubber_number,
-        dm.p1_player_id,
+        coalesce(da1.canonical_ittf_id, dm.p1_player_id) as p1_player_id,
         null::text as p1_player_org,
-        dm.p2_player_id,
+        coalesce(da2.canonical_ittf_id, dm.p2_player_id) as p2_player_id,
         null::text as p2_player_org,
         dm.gender_category,
         dm.raw_round_token,
@@ -436,6 +444,10 @@ deduced_matches as (
         null::smallint as p1_card_yr2,
         null::smallint as p2_card_yr2
     from {{ ref('wtt_deduced_matches') }} as dm
+    left join {{ ref('wtt_player_alias_overrides') }} as da1
+        on dm.p1_player_id = da1.alias_ittf_id
+    left join {{ ref('wtt_player_alias_overrides') }} as da2
+        on dm.p2_player_id = da2.alias_ittf_id
     inner join {{ ref('round_codes') }} as rc
         on dm.raw_round_token = rc.raw_round_token
     inner join {{ ref('result_types') }} as rt

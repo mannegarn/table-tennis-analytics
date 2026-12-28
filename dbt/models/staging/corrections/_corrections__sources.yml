@@ -24,5 +24,7 @@ sources:
         description: Verified per-match WTT player-ID overrides when upstream tagged a match side with the wrong namesake ITTF ID.
       - name: wtt_deduced_match
         description: Bracket-deduced missing WTT senior singles matches (winner-only, NULL game/point scores) when WTT omitted an entire round upstream.
+      - name: wtt_player_alias
+        description: Verified duplicate WTT/ITTF player-ID merges mapping an alias ITTF ID to its canonical ITTF ID.
       - name: dismissal
         description: Reviewed warning items confirmed not to be data errors (pair/rubber/set dismissals).

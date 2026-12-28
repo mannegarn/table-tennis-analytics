@@ -455,6 +455,7 @@ def test_import_export_reset_guard_and_restore_full_round_trip(
             corrections.wtt_match_format,
             corrections.wtt_match_player,
             corrections.wtt_deduced_match,
+            corrections.wtt_player_alias,
             corrections.dismissal,
             corrections.change_log
         RESTART IDENTITY;
@@ -764,3 +765,46 @@ def test_wtt_match_player_and_deduced_match_lifecycle(
     restored = restore_snapshot(db_connection, snapshot_path=snap, force=True)
     assert restored.table_counts["wtt_match_player"] == 1
     assert restored.table_counts["wtt_deduced_match"] == 1
+
+
+def test_wtt_player_alias_lifecycle_and_validation(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+) -> None:
+    snap = tmp_path / "snapshot_alias.json"
+    res = save_correction(
+        db_connection,
+        "wtt_player_alias",
+        {
+            "alias_ittf_id": 205789,
+            "canonical_ittf_id": 134910,
+            "note": "Duplicate MDV ITTF IDs for Mohamed Shaffan Ismail",
+        },
+        snapshot_path=snap,
+    )
+    assert res.action == "inserted"
+    assert res.row_key == "205789"
+
+    with pytest.raises(CorrectionValidationError):
+        save_correction(
+            db_connection,
+            "wtt_player_alias",
+            {
+                "alias_ittf_id": 134910,
+                "canonical_ittf_id": 134910,
+                "note": "Self alias must fail",
+            },
+            snapshot_path=snap,
+        )
+
+    rev = revert_correction(
+        db_connection, "wtt_player_alias", res.correction_id, snapshot_path=snap
+    )
+    assert rev.action == "reverted"
+    react = reactivate_correction(
+        db_connection, "wtt_player_alias", res.correction_id, snapshot_path=snap
+    )
+    assert react.action == "reactivated"
+
+    restored = restore_snapshot(db_connection, snapshot_path=snap, force=True)
+    assert restored.table_counts["wtt_player_alias"] == 1

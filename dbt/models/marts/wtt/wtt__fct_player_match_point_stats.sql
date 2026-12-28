@@ -25,7 +25,25 @@
 -- normal build) and post_hook deletion of matches that become ineligible.
 -- Mirrors PT / SSR / DPT parsing, UNKNOWN PLAYER opening-server parity, and
 -- LIFO DPT point cancellation in pure PostgreSQL window functions.
-with match_players as materialized (
+with alias_fg_names as (
+    select
+        {{ player_sk('wa.canonical_ittf_id') }} as player_sk,
+        array_agg(
+            distinct upper(
+                btrim(ap.player_family_name || ' ' || ap.player_given_name)
+            )
+        ) filter (
+            where
+            nullif(btrim(ap.player_family_name || ' ' || ap.player_given_name), '')
+            is not null
+        ) as fg_names
+    from {{ ref('wtt_player_alias_overrides') }} as wa
+    inner join {{ ref('int_wtt_player_catalog') }} as ap
+        on wa.alias_ittf_id::text = ap.ittf_id
+    group by wa.canonical_ittf_id
+),
+
+match_players as materialized (
     select
         m.match_sk,
         m.event_sk,
@@ -38,13 +56,25 @@ with match_players as materialized (
         m.points_won_p2,
         m.sudden_death_point,
         m.advantage_per_game,
-        upper(btrim(p1.player_family_name || ' ' || p1.player_given_name)) as p1_fg,
-        upper(btrim(p2.player_family_name || ' ' || p2.player_given_name)) as p2_fg
+        array_remove(
+            array[upper(btrim(p1.player_family_name || ' ' || p1.player_given_name))]
+            || coalesce(a1.fg_names, array[]::text[]),
+            null
+        ) as p1_fg_names,
+        array_remove(
+            array[upper(btrim(p2.player_family_name || ' ' || p2.player_given_name))]
+            || coalesce(a2.fg_names, array[]::text[]),
+            null
+        ) as p2_fg_names
     from {{ ref('wtt__fct_senior_singles_matches') }} as m
     inner join {{ ref('wtt__dim_players') }} as p1
         on m.p1_player_sk = p1.player_sk
     inner join {{ ref('wtt__dim_players') }} as p2
         on m.p2_player_sk = p2.player_sk
+    left join alias_fg_names as a1
+        on m.p1_player_sk = a1.player_sk
+    left join alias_fg_names as a2
+        on m.p2_player_sk = a2.player_sk
     where
         m.has_result
         and not m.is_default_result
@@ -102,8 +132,8 @@ parsed as materialized (
         c.sequence_number,
         c.action_type,
         c.source_ingested_at,
-        mp.p1_fg,
-        mp.p2_fg,
+        mp.p1_fg_names,
+        mp.p2_fg_names,
         case
             when
                 c.action_type = 'PT'
@@ -156,8 +186,12 @@ tagged as materialized (
         case
             when actor_name is null then null::smallint
             when actor_name = 'UNKNOWN PLAYER' then 0::smallint
-            when actor_name = p1_fg then 1::smallint
-            when actor_name = p2_fg then 2::smallint
+            when
+                actor_name = any(p1_fg_names)
+                and actor_name = any(p2_fg_names)
+                then (-1)::smallint
+            when actor_name = any(p1_fg_names) then 1::smallint
+            when actor_name = any(p2_fg_names) then 2::smallint
             else (-1)::smallint
         end as raw_side
     from parsed

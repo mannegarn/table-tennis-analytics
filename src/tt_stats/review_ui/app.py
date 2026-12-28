@@ -62,11 +62,15 @@ from tt_stats.review_ui.match_sponsor_actions import (
     MATCH_FORMAT_SPECS,
     MAX_SCORE_BATCH_ROWS,
     MAX_SCORE_FORM_ROWS,
+    MAX_WTT_ALIAS_BATCH_ROWS,
+    MAX_WTT_ALIAS_FORM_ROWS,
     VALID_DISCIPLINES,
     VALID_RESULT_CODES,
     VALID_ROUND_CODES,
     VALID_SCORING_RULES,
     ScoreBatchRow,
+    WttAliasBatchRow,
+    dismiss_wtt_duplicate_action,
     edit_event_sponsor_correction,
     edit_league_score_correction,
     edit_wtt_format_correction,
@@ -76,7 +80,9 @@ from tt_stats.review_ui.match_sponsor_actions import (
     save_league_score_action,
     save_score_dismissal_action,
     save_scores_batch,
+    save_wtt_alias_batch,
     save_wtt_format_action,
+    save_wtt_player_alias_action,
     save_wtt_score_action,
     undo_correction_action,
 )
@@ -327,6 +333,41 @@ def _parse_identity_batch(form: Any) -> tuple[list[IdentityBatchRow], list[int]]
     return rows, order
 
 
+# Save all on WTT duplicates: row fields are named w<row>-<field>.
+_WTT_ALIAS_BATCH_FIELD_RE = re.compile(
+    r"w(\d{1,4})-(action_type|id_a|id_b|name_a|name_b|org|gender|note)"
+)
+
+
+def _parse_wtt_alias_batch(form: Any) -> tuple[list[WttAliasBatchRow], list[int]]:
+    """Group the WTT duplicates batch form's w<row>-<field> values into rows."""
+    raw: dict[int, dict[str, str]] = {}
+    for key, val in form.multi_items():
+        if not isinstance(key, str) or not isinstance(val, str):
+            continue
+        m = _WTT_ALIAS_BATCH_FIELD_RE.fullmatch(key)
+        if m is None:
+            continue
+        raw.setdefault(int(m.group(1)), {})[m.group(2)] = val
+    order = sorted(raw)
+    rows: list[WttAliasBatchRow] = []
+    for idx in order:
+        fields = raw[idx]
+        rows.append(
+            WttAliasBatchRow(
+                action_type=fields.get("action_type", ""),
+                id_a=fields.get("id_a", ""),
+                id_b=fields.get("id_b", ""),
+                name_a=fields.get("name_a", ""),
+                name_b=fields.get("name_b", ""),
+                org=fields.get("org", ""),
+                gender=fields.get("gender", ""),
+                note=fields.get("note", ""),
+            )
+        )
+    return rows, order
+
+
 # Save all on Scores: row fields are named s<row>-<field>.
 _SCORE_BATCH_FIELD_RE = re.compile(
     r"s(\d{1,4})-(action_type|source_system|check_name|match_key|item_key|note)"
@@ -534,6 +575,7 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
             "all",
             "errors",
             "identity",
+            "wtt_dups",
             "scores",
             "sponsors",
             "profiles",
@@ -705,6 +747,71 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
 
         result = await run_in_threadpool(_work)
         return _redirect_with_result(result, target, request, form)
+
+    async def action_wtt_alias_save(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(
+            _form_str(form, "next"), fallback="/?section=wtt_dups"
+        )
+
+        def _work() -> IdentityActionResult:
+            with cfg.connection_factory() as conn:
+                return save_wtt_player_alias_action(
+                    conn,
+                    alias_ittf_id=_form_str(form, "alias_ittf_id"),
+                    canonical_ittf_id=_form_str(form, "canonical_ittf_id"),
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target, request, form)
+
+    async def action_wtt_alias_dismiss(request: Request) -> Response:
+        form = await request.form()
+        target = _safe_redirect_path(
+            _form_str(form, "next"), fallback="/?section=wtt_dups"
+        )
+
+        def _work() -> IdentityActionResult:
+            with cfg.connection_factory() as conn:
+                return dismiss_wtt_duplicate_action(
+                    conn,
+                    id_a=_form_str(form, "id_a"),
+                    id_b=_form_str(form, "id_b"),
+                    name_a=_form_str(form, "name_a"),
+                    name_b=_form_str(form, "name_b"),
+                    note=_form_str(form, "note"),
+                    snapshot_path=cfg.snapshot_path,
+                )
+
+        result = await run_in_threadpool(_work)
+        return _redirect_with_result(result, target, request, form)
+
+    async def action_wtt_alias_save_all(request: Request) -> Response:
+        form = await request.form(max_fields=8 * (MAX_WTT_ALIAS_FORM_ROWS + 50))
+        target = _safe_redirect_path(
+            _form_str(form, "next"), fallback="/?section=wtt_dups"
+        )
+        rows, page_numbers = _parse_wtt_alias_batch(form)
+
+        def _work() -> tuple[IdentityActionResult, tuple[int, ...]]:
+            with cfg.connection_factory() as conn:
+                return save_wtt_alias_batch(conn, rows, snapshot_path=cfg.snapshot_path)
+
+        result, changed = await run_in_threadpool(_work)
+        restore: tuple[tuple[str, str], ...] = ()
+        if not result.ok and changed:
+            changed_prefixes = tuple(f"w{page_numbers[i]}-" for i in changed)
+            restore = _form_restore_fields(
+                form,
+                keep=lambda key: (
+                    key.startswith(changed_prefixes)
+                    and _WTT_ALIAS_BATCH_FIELD_RE.fullmatch(key) is not None
+                ),
+                max_fields=8 * MAX_WTT_ALIAS_BATCH_ROWS,
+            )
+        return _redirect_with_result(result, target, request, form, restore)
 
     async def action_identity_save_all(request: Request) -> Response:
         # Starlette's default max_fields=1000 rejects ~125+ player-link rows
@@ -1292,6 +1399,24 @@ def create_app(config: ReviewUIConfig | None = None) -> Starlette:
             endpoint=action_correction_redo,
             methods=["POST"],
             name="action_correction_redo",
+        ),
+        Route(
+            "/actions/wtt-alias/save",
+            endpoint=action_wtt_alias_save,
+            methods=["POST"],
+            name="action_wtt_alias_save",
+        ),
+        Route(
+            "/actions/wtt-alias/dismiss",
+            endpoint=action_wtt_alias_dismiss,
+            methods=["POST"],
+            name="action_wtt_alias_dismiss",
+        ),
+        Route(
+            "/actions/wtt-alias/save-all",
+            endpoint=action_wtt_alias_save_all,
+            methods=["POST"],
+            name="action_wtt_alias_save_all",
         ),
         Mount(
             "/static",
