@@ -28,9 +28,10 @@ import { createPlayerPopup } from "./player-popup";
 import type { RowContext } from "./player-row";
 import { rowMotion } from "./row-motion";
 import { createScoreboard } from "./scoreboard";
-import { boardView, dropUnknown, shownView, type ViewState } from "./view/board-view";
+import { boardView, dropUnknown, moreThan, shownView, type ViewState } from "./view/board-view";
 import { viewSaver } from "./view/save-view";
 import { viewFromQuery } from "./view/view-url";
+import "@/components/long-lists.css";
 import "./ratings.css";
 import "./filters.css";
 import "./popup.css";
@@ -82,6 +83,8 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
   const men = createBoard("men", now.data.men);
   const women = createBoard("women", now.data.women);
   const lists = [men.list, women.list];
+  /** How many players pass the filters. */
+  const pools = { men: 0, women: 0 };
   const columns = genderSwitch(bar, {
     start: view.show,
     save: (show) => {
@@ -116,6 +119,28 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
     filters.button.focus({ preventScroll: true }); // The chip is gone, so the focus needs a place.
   });
   const sort = sortControl(view, () => redraw());
+  const limit = limitControl(view, () => redraw());
+
+  const more = el("button", { className: "more-btn", text: "Show more", attrs: { type: "button" } });
+  /** No button when the list you see has everybody. */
+  const checkMore = (): void => {
+    const { limit: most } = view;
+    more.hidden = most === "all" || columns.shown().every((gender) => pools[gender] <= most);
+  };
+  columns.onChange(checkMore);
+  more.addEventListener("click", () => {
+    const from = lists.map((list) => list.children.length);
+    view.limit = moreThan(view.limit);
+    limit.choose(view.limit);
+    redraw(from); // "All" adds rows while you scroll, and starts with fewer than there are now.
+    if (!more.hidden) return;
+    // The button had the focus, so it goes on to the first new line.
+    for (const gender of columns.shown()) {
+      const i = gender === "men" ? 0 : 1;
+      const link = lists[i]?.children[from[i] ?? 0]?.querySelector("a");
+      if (link) return link.focus({ preventScroll: true });
+    }
+  });
 
   const popup = createPlayerPopup();
   const context: RowContext = {
@@ -139,6 +164,9 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
     heading.update(only, now);
     const menShown = drawBoard(men, shown, context, rows[0]);
     const womenShown = drawBoard(women, shown, context, rows[1]);
+    pools.men = menShown.length;
+    pools.women = womenShown.length;
+    checkMore();
     // Per country, so as if none was chosen: the number is how many players a tick would show.
     const anyCountry = { ...shown, filters: { ...shown.filters, orgs: [] } };
     sheet.setCounts(
@@ -214,7 +242,7 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
       heading.lead,
       createScoreboard(
         {
-          limit: limitControl(view, () => redraw()),
+          limit: limit.element,
           sort: sort.element,
           switches: [detailsControl(boardsBox), inactiveControl(view, () => redraw())],
           tools: [filters.button, months.button, country.element],
@@ -225,6 +253,7 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
     months.dock,
     summary.element,
     deckBox,
+    more,
     infoHint(
       `Active players have a match in the last ${INACTIVE_DAYS} days. With no filter on, the lists have players with ${DEFAULT_MIN_MATCHES} or more matches.`,
     ),

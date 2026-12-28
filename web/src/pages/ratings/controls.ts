@@ -9,15 +9,19 @@ import { switchControl } from "@/components/switch-control";
 import { el, svgIcon } from "@/lib/dom";
 import { capitalise } from "@/lib/format";
 import type { OrgChoice } from "./filter-sheet";
-import { activeFilterCount, LIMITS, SORT_KEYS, SORTS, shownView, type ViewState } from "./view/board-view";
+import { activeFilterCount, LIMITS, type Limit, SORT_KEYS, SORTS, shownView, type ViewState } from "./view/board-view";
 
-export function limitControl(view: ViewState, onChange: () => void): HTMLElement {
+/** choose() shows another choice, after "Show more" under the lists. */
+export function limitControl(
+  view: ViewState,
+  onChange: () => void,
+): { element: HTMLElement; choose: (limit: Limit) => void } {
   const choices = LIMITS.map((value) => ({ value, label: value === "all" ? "All" : String(value) }));
   const group = choiceGroup("Top how many players", choices, view.limit, (limit) => {
     view.limit = limit;
     onChange();
   });
-  return controlRow("Top", group.element);
+  return { element: controlRow("Top", group.element), choose: group.choose };
 }
 
 /**

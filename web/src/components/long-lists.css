@@ -13,3 +13,9 @@
 .more-btn:hover {
   border-color: var(--accent);
 }
+
+@media (max-width: 600px) {
+  .more-btn {
+    width: 100%;
+  }
+}

@@ -294,6 +294,24 @@ test("a latest match in the window opens the two players side by side, and Back 
   await expect(page.getByRole("dialog")).toBeHidden();
 });
 
+test("Show more goes on to the next Top", async ({ page }) => {
+  await page.goto("?top=50");
+  const rows = page.locator(".board-men .row");
+  await expect(rows).toHaveCount(50);
+  const more = page.getByRole("button", { name: "Show more" });
+  await more.click();
+  await expect(rows).toHaveCount(100);
+  await expect(page).toHaveURL(/top=100/);
+  // On a phone it is in the filter menu, which is closed.
+  const top100 = page.getByRole("button", { name: "100", exact: true, includeHidden: true });
+  await expect(top100).toHaveAttribute("aria-pressed", "true");
+  // Everyone: rows come while you scroll, but never fewer than there were.
+  await more.click();
+  await expect(page).toHaveURL(/top=all/);
+  expect(await rows.count()).toBeGreaterThanOrEqual(100);
+  await expect(more).toBeHidden();
+});
+
 test("the number beside a country is how many players it shows", async ({ page }) => {
   await page.goto("");
   await page.getByRole("button", { name: "Filters", exact: true }).click();

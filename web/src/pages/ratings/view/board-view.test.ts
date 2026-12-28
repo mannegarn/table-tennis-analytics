@@ -5,11 +5,18 @@ import {
   boardView,
   type Filters,
   matchesFilters,
+  moreThan,
   noFilters,
   shownView,
   sortPlayers,
   type ViewState,
 } from "./board-view";
+
+it("Show more goes on to the next Top, up to everyone", () => {
+  expect(moreThan(20)).toBe(50);
+  expect(moreThan(100)).toBe("all");
+  expect(moreThan("all")).toBe("all");
+});
 
 /** A player with sensible defaults; only the fields a test cares about change. */
 function player(name: string, over: Partial<Player> = {}): Player {
