@@ -37,7 +37,12 @@
     {%- endif -%}
     {%- set extra_cols = extra_staging_columns or [] -%}
 
-with consecutive_bagels as (
+with source_rows as (
+    select *
+    from {{ model }}
+),
+
+consecutive_bagels as (
     select distinct g1.rubber_id
     from {{ ref(games_model) }} as g1
     inner join {{ ref(games_model) }} as g2
@@ -77,7 +82,7 @@ select
     {%- for col in extra_cols %},
     r.{{ col }}
     {%- endfor %}
-from {{ model }} as s
+from source_rows as s
 inner join {{ ref(staging_rubbers_model) }} as r
     on s.rubber_id = r.rubber_id
 left join consecutive_bagels as cb

@@ -24,6 +24,18 @@ test-paths: ["tests"]
 target-path: "target"
 clean-targets: ["target", "dbt_packages", "logs"]
 
+vars:
+  # Event families kept in raw/staging/source marts but excluded from unified
+  # marts (`marts.*`), team tie results, ratings, Review UI queues, and
+  # app/web stats. See docs/mart-exclusions.md for the reasons.
+  excluded_mart_event_families:
+    russia:
+      - plnt_super            # 2nd tier club league (below PLNT Premier League)
+      - russian_championships # National Championships (63.5% WTT-linked)
+      - russian_cup           # National Cup (68.1% WTT-linked)
+      - zakharov_cup          # International open (53.5% WTT-linked)
+      - spartakiad            # All-Russian Spartakiad (68.5% WTT-linked)
+
 models:
   tt_stats:
     staging:

@@ -46,7 +46,9 @@ with all_keys as (
     union
     select player_sk from {{ ref('ukraine__dim_players') }}
     union
-    select player_sk from {{ ref('russia__dim_players') }}
+    select player_sk
+    from {{ ref('russia__dim_players') }}
+    where not is_mart_excluded
     union
     select player_sk from {{ ref('korea__dim_players') }}
     union
@@ -159,6 +161,12 @@ wtt_alias_profiles as (
     inner join {{ ref('int_wtt_player_catalog') }} as a
         on wa.alias_ittf_id::text = a.ittf_id
     group by wa.canonical_ittf_id
+),
+
+russia_players as (
+    select *
+    from {{ ref('russia__dim_players') }}
+    where not is_mart_excluded
 ),
 
 merged as (
@@ -494,7 +502,7 @@ merged as (
         on k.player_sk = ut.player_sk
     left join {{ ref('ukraine__dim_players') }} as ua
         on k.player_sk = ua.player_sk
-    left join {{ ref('russia__dim_players') }} as ru
+    left join russia_players as ru
         on k.player_sk = ru.player_sk
     left join {{ ref('korea__dim_players') }} as ko
         on k.player_sk = ko.player_sk

@@ -1372,6 +1372,14 @@ resolved as (
             partition by rc.anchor_source_system, rc.anchor_source_player_id
         ) as cluster_is_cross_league_blocked
     from resolved_layer_{{ identity_sources | length }} as rc
+),
+
+source_mart_exclusions as (
+    select
+        'russia'::text as source_system,
+        p.canonical_russia_player_id as canonical_source_player_id,
+        p.is_mart_excluded
+    from {{ ref('int_russia_players') }} as p
 )
 
 select
@@ -1405,7 +1413,12 @@ select
     w.player_name as wtt_player_name,
     w.dob as wtt_dob,
     w.country_code as wtt_country_code,
-    w.organization_code as wtt_organization_code
+    w.organization_code as wtt_organization_code,
+    coalesce(me.is_mart_excluded, false) as is_mart_excluded
 from resolved as r
 left join {{ ref('int_wtt_player_catalog') }} as w
     on r.ittf_id = w.ittf_id
+left join source_mart_exclusions as me
+    on
+        r.source_system = me.source_system
+        and r.canonical_source_player_id = me.canonical_source_player_id

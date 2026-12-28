@@ -125,9 +125,9 @@ const LEAGUES: League[] = [
   {
     sources: ["russia"],
     name: "Russian competitions",
-    about: "PLNT Premier League, PLNT Super League and FNTR national events",
+    about: "PLNT Premier League and elite FNTR events (Top-16, Top-24, Supercup, SCO Open)",
     flag: "ru",
-    seasons: ["PLNT Premier League", "PLNT Super League"],
+    seasons: ["PLNT Premier League"],
     gendersApart: false,
     place: [56, 38],
   },

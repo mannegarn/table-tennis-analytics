@@ -264,21 +264,25 @@ where tie_state = 'Finished'
 
 union all
 
--- Official Russian team tie results (PLNT Premier & Super League plus FNTR
--- Russian Cup and Nationals M/F team events).
+-- Official Russian team tie results (active non-excluded competitions only;
+-- see vars.excluded_mart_event_families and docs/mart-exclusions.md).
 select
     'russia'::text as source_system,
-    source_event_id::text as source_event_id,
-    tie_id::text as parent_document_code,
+    t.source_event_id::text as source_event_id,
+    t.tie_id::text as parent_document_code,
     null::text as team_1_code,
     null::text as team_2_code,
-    case winner_side
+    case t.winner_side
         when 'Home' then '1'
         when 'Away' then '2'
         when 'Draw' then 'draw'
     end as winner_side
-from {{ ref('stg_russia__ties') }}
-where tie_state = 'Finished'
+from {{ ref('stg_russia__ties') }} as t
+inner join {{ ref('stg_russia__events') }} as e
+    on t.source_event_id = e.source_event_id
+where
+    t.tie_state = 'Finished'
+    and not {{ is_excluded_mart_event_family('russia', 'e.event_family') }}
 
 union all
 

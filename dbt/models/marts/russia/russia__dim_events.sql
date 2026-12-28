@@ -68,5 +68,6 @@ select
     competition_type,
     event_family,
     season,
-    is_current_season
+    is_current_season,
+    {{ is_excluded_mart_event_family('russia', 'event_family') }} as is_mart_excluded
 from resolved

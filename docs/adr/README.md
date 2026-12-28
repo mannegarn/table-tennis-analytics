@@ -39,7 +39,7 @@ Format: Status, Context, Decision, Consequences. Kept deliberately brief.
 | [0028](0028-results-ittf-integration.md) | ITTF tournament results (`results_ittf`) integration via `results.ittf.com` (Bornan static JSON) | Accepted |
 | [0029](0029-utt-integration.md) | India Ultimate Table Tennis (`utt`) integration via `ultimatetabletennis.in` | Accepted |
 | [0030](0030-ukraine-integration.md) | Ukrainian senior competitions (`ukraine`) integration via `ua-tabletennis.com` | Accepted |
-| [0031](0031-russia-integration.md) | Russian senior competitions (`russia`: PLNT Premier & Super League + FNTR flagships) integration via `plnt.ttfr.ru/api/` and `ttfr.ru/api/fntr/` | Accepted |
+| [0031](0031-russia-integration.md) | Russian senior competitions (`russia`: PLNT Premier & Super League + FNTR flagships; elite 5 kept in unified marts per `docs/mart-exclusions.md`) integration via `plnt.ttfr.ru/api/` and `ttfr.ru/api/fntr/` | Accepted |
 | [0032](0032-korea-integration.md) | South Korean senior competitions (`korea`: KSOC national tournaments + KTTP Pro League) integration via `result.sports.or.kr/TT/` and `www.kttp.kr` | Accepted |
 | [0033](0033-spain-integration.md) | Spanish Superdivisión (`spain`: Superdivisión Masculina & Femenina / Liga Iberdrola) integration via `resultados.rfetm.es` | Accepted |
 | [0034](0034-multisport-integration.md) | Multi-sport games and pre-2025 European majors (`multisport`) integration via `en.wikipedia.org` and `de.wikipedia.org` MediaWiki API | Accepted |

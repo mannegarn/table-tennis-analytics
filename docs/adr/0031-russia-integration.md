@@ -56,3 +56,10 @@ Read-only live probing and full backfill against official FNTR endpoints establi
 - **Mixed Team excluded for now:** `"Командный разряд"` on 2026 Nationals (`1333`) and 2026 Spartakiad (`1688`) stays deactivated (`exclusion_reason = 'mixed_team_excluded'`); enabling it later requires activating those targets and adding `fixed_3_games` staging rules.
 - **Ambiguous identity items left untouched for `make review-ui`:** `2` intra-Russia duplicate pairs (`22453`/`23011` `Regina Kim`; `24162`/`468` `Artur Atskanov`), `2` cross-league candidates (`sweden:ttstat:45338` `Anna Riazanova` <-> `russia:8762`; `results_ittf:135205` `Dinara Ismailova` TJK <-> `russia:9010`), and ambiguous/dual-ID WTT candidates (`15751` `Anastasiia Kostenevich` `219133`/`224376`, `8857` `Kseniia Miagkaia` `131662`/`133148`, `9010` `Dinara Ismailova` `135205`/`219982`, `8829` `Elena Ivanova`, `668` `Evgenii Zhuravlev`, `45` `Denis Gavrilov`, `8854` `Svetlana Dmitrienko`, plus distinct-player exact-DOB coincidences) remain open in `make review-ui` for explicit user confirmation.
 - **Three FNTR mixed-format round warnings (`warn_russia_mixed_round_formats`):** Three historical FNTR placement/group buckets (`fntr-4` `PLACEMENT`/`GROUP` and `fntr-457` `PLACEMENT`) had single upstream `4-0`/`1-4` score typos (already marked `NO_SCORE`) alongside Bo5 matches; the warn-only monitor stays active to catch genuine mid-round format changes in future seasons.
+
+## Addendum (2026-12-28): Excluded from Unified Marts
+
+Raw data, `marts_russia.*`, and existing `corrections.*` rows stay intact, but unified marts (`marts.*`), `intermediate.int_team_match_results`, Review UI candidate queues, and downstream stats now exclude non-elite Russian event families via `vars.excluded_mart_event_families.russia` in `dbt/dbt_project.yml` (see [`docs/mart-exclusions.md`](../mart-exclusions.md)).
+
+- **Kept in unified marts (elite 5):** `plnt_premier` (top division), `top_16`, `supercup`, `top_24`, and `sco_open`.
+- **Excluded from unified marts:** `plnt_super` (second tier directly beneath Premier League), `russian_championships`, `russian_cup`, `zakharov_cup`, and `spartakiad`.

@@ -103,7 +103,8 @@ select
     r.home_team_name,
     r.away_team_name,
     r.home_player_1_id,
-    r.away_player_1_id
+    r.away_player_1_id,
+    ev.is_mart_excluded
 from {{ ref('stg_russia__rubbers') }} as r
 inner join {{ ref('russia__dim_events') }} as ev
     on r.source_event_id = ev.source_event_id

@@ -670,7 +670,8 @@ select
     has_commentary
 from {{ ref('russia__dim_matches') }}
 where
-    not is_cross_gender
+    not is_mart_excluded
+    and not is_cross_gender
     and not (
         discipline = 'singles'
         and (

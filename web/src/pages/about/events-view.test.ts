@@ -520,7 +520,7 @@ describe("leagueCoverage", () => {
     ]);
   });
 
-  it("groups PLNT Premier and Super League as seasons and FNTR flagships as events", () => {
+  it("groups PLNT Premier League as seasons and elite FNTR competitions as events", () => {
     const russia = [
       event({
         name: "PLNT Premier League 2025-2026",
@@ -534,62 +534,49 @@ describe("leagueCoverage", () => {
         women: 500,
       }),
       event({
-        name: "PLNT Super League 2025-2026",
+        name: "Russian Top-16 2026",
         league: "russia",
-        competition: "PLNT Super League",
-        start: "2025-10-05",
-        end: "2026-05-15",
-        country: "Russia",
-        iso: "ru",
-        men: 920,
-        women: 860,
-      }),
-      event({
-        name: "Russian Championships 2026",
-        league: "russia",
-        competition: "Russian Championships",
-        start: "2026-04-27",
-        end: "2026-05-03",
-        city: "Kazan",
-        country: "Russia",
-        iso: "ru",
-        men: 210,
-        women: 195,
-      }),
-      event({
-        name: "Russian Cup 2025",
-        league: "russia",
-        competition: "Russian Cup",
-        start: "2025-10-23",
-        end: "2025-10-26",
+        competition: "Russian Top-16",
+        start: "2026-04-11",
+        end: "2026-04-16",
         city: "Moscow",
         country: "Russia",
         iso: "ru",
-        men: 130,
-        women: 120,
+        men: 32,
+        women: 31,
+      }),
+      event({
+        name: "FNTR Supercup 2025",
+        league: "russia",
+        competition: "FNTR Supercup",
+        start: "2025-12-20",
+        end: "2025-12-21",
+        city: "Moscow",
+        country: "Russia",
+        iso: "ru",
+        men: 28,
+        women: 30,
       }),
     ];
     const [row] = leagueCoverage(russia);
     expect(row).toMatchObject({
-      seasons: 2,
+      seasons: 1,
       events: 2,
-      men: 1800,
-      women: 1675,
-      total: 3475,
+      men: 600,
+      women: 561,
+      total: 1161,
     });
     expect(row?.league).toMatchObject({ name: "Russian competitions", flag: "ru" });
-    expect(row && countText(row)).toBe("2 seasons, 2 events");
+    expect(row && countText(row)).toBe("1 season, 2 events");
     const listed = listEvents(russia);
     expect(listed.map((l) => [l.type, l.name, l.flag, l.place])).toEqual([
-      ["event", "Russian Championships 2026", "ru", "Kazan, Russia"],
-      ["event", "Russian Cup 2025", "ru", "Moscow, Russia"],
-      ["season", "PLNT Super League 2025/26", "ru", "Russia"],
+      ["event", "Russian Top-16 2026", "ru", "Moscow, Russia"],
+      ["event", "FNTR Supercup 2025", "ru", "Moscow, Russia"],
       ["season", "PLNT Premier League 2025/26", "ru", "Russia"],
     ]);
     const search = { query: "russian", type: null, league: null, competition: null, firstToLast: false };
-    expect(filterList(listed, search)).toHaveLength(4);
+    expect(filterList(listed, search)).toHaveLength(3);
     expect(filterList(listed, { ...search, type: "season" }).map((l) => l.name)).toEqual([
-      "PLNT Super League 2025/26",
       "PLNT Premier League 2025/26",
     ]);
   });
