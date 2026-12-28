@@ -23,5 +23,6 @@ it("sorts by the chosen number, highest first, and leaves the data as it is", ()
 
 it("says how many of the matches count", () => {
   expect(matchesText({ matches: 43, played: 137 })).toBe("43 of 137 matches");
+  expect(matchesText({ matches: 1020, played: 2329 })).toBe("1,020 of 2,329 matches");
   expect(matchesText({ matches: 21, played: 21 })).toBe("21 matches");
 });

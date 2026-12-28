@@ -16,17 +16,18 @@ const busy = records.filter((r) => r.lost > 0).sort((a, b) => b.won - a.won)[0] 
 
 test("the finals record of a player opens those finals, and Back returns", async ({ page }) => {
   await page.goto(`player?player=${busy.sk}`);
-  const links = page.getByRole("link", { name: /see these finals$/ });
-  // Under "By round", and under "Clutch".
-  await expect(links).toHaveCount(2);
-  await expect(links.first()).toHaveText(`${busy.won} W / ${busy.lost} L`);
-  await expect(links.last()).toHaveText(`${busy.won} W / ${busy.lost} L`);
-  await links.last().click();
+  // Under "By round", and on the Stats tab under "Clutch".
+  const link = page.getByRole("link", { name: /see these finals$/ });
+  await expect(link).toHaveText(`${busy.won} W / ${busy.lost} L`);
+  await page.getByRole("tab", { name: "Stats" }).click();
+  await expect(link).toHaveText(`${busy.won} W / ${busy.lost} L`);
+  await link.click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Finals of ${busy.name}`);
   await expect(page.locator(".finals-year .is-won")).toHaveCount(busy.won);
   await expect(page.locator(".finals-year .is-lost")).toHaveCount(busy.lost);
   await page.goBack();
-  await expect(links.last()).toBeInViewport();
+  await expect(link).toBeInViewport();
+  await expect(page.getByRole("tab", { selected: true })).toHaveText("Stats");
 });
 
 test("a lost final shows the player's own sets first, and a final opens the two players", async ({ page }) => {

@@ -140,8 +140,17 @@
 }
 
 .row .avatar {
+  display: block;
   width: 72px;
   height: 72px;
+}
+
+/* The photo is a button for the pop-up. It only shows with the keyboard, as a ring. */
+.row .photo {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
 }
 
 .who {
@@ -149,6 +158,9 @@
   overflow: hidden; /* Long text never runs into the rating column. */
   display: grid;
   gap: 2px;
+  /* Room above the name for its larger tap area. The row keeps its height. */
+  margin-block: -8px;
+  padding-block: 8px;
 }
 
 .name {
@@ -164,6 +176,10 @@
 /* A long name is cut with "…", but the style icon after it stays. */
 .name a {
   min-width: 0;
+  /* For a finger: higher than the letters, but hardly wider, and less below them, where the
+     row is for the pop-up. It moves nothing. */
+  margin: -8px -4px -4px;
+  padding: 8px 4px 4px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -171,10 +187,22 @@
   text-decoration: none;
 }
 
+/* The ring lies inside, as everything outside is cut off, and close around the letters. */
+.name a:focus-visible {
+  margin-block: -2px;
+  padding-block: 2px;
+  outline-offset: -3px;
+}
+
 .name a:hover {
   color: var(--focus);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* On the name the row stays as it is: that tap opens the player's page, not the pop-up. */
+.row:has(.name a:hover) {
+  background-color: transparent;
 }
 
 .meta,
@@ -438,6 +466,12 @@
   }
 }
 
+@media (max-width: 520px) {
+  .table-hero .lead {
+    margin-bottom: 12px;
+  }
+}
+
 /* Phones: the name gets the whole width on its own line, so it is not cut.
    The rating sits below it, beside the details. */
 @media (max-width: 520px) {
@@ -456,7 +490,7 @@
     height: 44px;
   }
 
-  .boards .row > :is(.rank, .avatar) {
+  .boards .row > :is(.rank, .photo) {
     grid-row: 1 / span 3;
   }
 

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import type { Page } from "@playwright/test";
 import type { HistoryFile } from "@/data/types";
 import { formatPercent } from "@/lib/format";
 import { leagueOf } from "@/stats/leagues";
@@ -22,19 +23,28 @@ const leagueNames = points.map((p) => leagueOf(p.league).name);
 const league = [...new Set(leagueNames)].find((name) => name !== leagueNames[0]) as string;
 const inLeague = points.filter((p) => leagueOf(p.league).name === league);
 
+const TABS = ["Overview", "Matches", "Opponents", "Stats"];
 const rows = ".pl-matches tbody tr";
-const address = `player?player=${player.player_sk}`;
+const overview = `player?player=${player.player_sk}`;
+const address = `${overview}&tab=matches`;
+
+/** The heading says how many matches there are. The rows come while you scroll. */
+async function expectMatches(page: Page, count: number): Promise<void> {
+  const text = count === points.length ? `All ${count} rated matches` : `${count} of ${points.length} rated matches`;
+  await expect(page.locator(".pl-matches h2")).toHaveText(text);
+  await expect(page.locator(rows)).toHaveCount(Math.min(count, 40));
+}
 
 test("a competition opens its matches, and Back returns to the same spot", async ({ page }) => {
-  await page.goto(address);
-  await expect(page.locator(rows)).toHaveCount(points.length);
+  await page.goto(overview);
+  await expect(page.locator(".chart canvas")).toBeVisible();
   const line = page.locator(".rate-list li").filter({ hasText: league }).first();
   await line.scrollIntoViewIfNeeded();
   const before = await page.evaluate(() => window.scrollY);
   // On the name, not on the underlined record: the whole line can be tapped.
   await line.locator(".rate-label").click({ force: true });
 
-  await expect(page.locator(rows)).toHaveCount(inLeague.length);
+  await expectMatches(page, inLeague.length);
   const heading = page.getByRole("heading", { name: `${inLeague.length} of ${points.length} rated matches` });
   await expect(heading).toBeInViewport();
   const wins = inLeague.filter((p) => p.result === "W").length;
@@ -45,38 +55,39 @@ test("a competition opens its matches, and Back returns to the same spot", async
   await expect(page).toHaveURL(/league=/);
 
   await page.goBack();
-  await expect(page.locator(rows)).toHaveCount(points.length);
-  await expect(facts).toBeEmpty();
+  await expect(line).toBeInViewport();
+  await expect(facts).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(before, -1);
   await page.goForward();
-  await expect(page.locator(rows)).toHaveCount(inLeague.length);
+  await expectMatches(page, inLeague.length);
 });
 
 test("a year narrows the list, a reload keeps it, and × shows everything again", async ({ page }) => {
-  await page.goto(`${address}&league=${encodeURIComponent(league)}`);
-  await expect(page.locator(rows)).toHaveCount(inLeague.length);
+  // An address from before the tabs, without a tab in it.
+  await page.goto(`${overview}&league=${encodeURIComponent(league)}`);
+  await expectMatches(page, inLeague.length);
   await page.getByRole("button", { name: `Remove ${league}` }).click();
-  await expect(page.locator(rows)).toHaveCount(points.length);
+  await expectMatches(page, points.length);
 
   const year = points.at(-1)?.date?.slice(0, 4) as string;
   const inYear = points.filter((p) => p.date?.startsWith(year));
   await page.getByRole("group", { name: "Year" }).getByRole("button", { name: year }).click();
-  await expect(page.locator(rows)).toHaveCount(inYear.length);
+  await expectMatches(page, inYear.length);
   await page.reload();
-  await expect(page.locator(rows)).toHaveCount(inYear.length);
+  await expectMatches(page, inYear.length);
   await page.getByRole("button", { name: "All years" }).click();
-  await expect(page.locator(rows)).toHaveCount(points.length);
-  await expect(page).toHaveURL(new RegExp(`player=${player.player_sk}$`));
+  await expectMatches(page, points.length);
+  await expect(page).toHaveURL(new RegExp(`player=${player.player_sk}&tab=matches$`));
 });
 
 test("a round opens its matches, and finals open their own page", async ({ page }) => {
-  await page.goto(address);
+  await page.goto(overview);
   const semis = points.filter((p) => !p.team && p.round === "SF");
   await page.getByRole("button", { name: /^Semi-finals: / }).click();
-  await expect(page.locator(rows)).toHaveCount(semis.length);
+  await expectMatches(page, semis.length);
   // First to last works on what is shown.
   await page.getByRole("button", { name: "First to last" }).click();
-  await expect(page.locator(rows)).toHaveCount(semis.length);
+  await expectMatches(page, semis.length);
   await expect(page.locator(rows).first()).toContainText(semis[0]?.event ?? "no event");
 });
 
@@ -88,17 +99,18 @@ test("a competition the player never played in shows every match", async ({ page
 test("nothing is cut or too wide, from the smallest phone to a computer", async ({ page, isMobile }) => {
   test.skip(isMobile, "Sets its own widths.");
   await page.goto(`${address}&league=${encodeURIComponent(league)}`);
-  for (const width of [320, 360, 768, 1024, 1280]) {
+  await expect(page.locator(".m-facts")).toBeVisible();
+  for (const [width, name] of [320, 360, 768, 1024, 1280].flatMap((w) => TABS.map((t) => [w, t] as const))) {
     await page.setViewportSize({ width, height: 800 });
-    await expect(page.locator(".m-facts")).toBeVisible();
+    await page.getByRole("tab", { name }).click();
     const wrong = await page.evaluate(() => {
-      const cut = [...document.querySelectorAll(".m-fact, .m-chips .order-btn, .rate-list li")]
+      const cut = [...document.querySelectorAll(".page-tabs, .m-fact, .m-chips .order-btn, .rate-list li")]
         .filter((part) => part.scrollWidth > part.clientWidth + 9) // A line's touch area is 8px wider.
         .map((part) => part.textContent);
       const wide = document.documentElement.scrollWidth > document.documentElement.clientWidth;
       return { cut, wide };
     });
-    expect(wrong, `at ${width}px`).toEqual({ cut: [], wide: false });
+    expect(wrong, `${name} at ${width}px`).toEqual({ cut: [], wide: false });
   }
 });
 

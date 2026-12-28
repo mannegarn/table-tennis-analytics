@@ -6,25 +6,26 @@
 // the lists come from a snapshot: today, or the end of a past month (stats/snapshot.ts).
 
 import "@/styles/index.css";
-import { addToBar, genderColumns, hasRoomForBoth } from "@/components/gender-columns";
+import { genderSwitch, hasRoomForBoth } from "@/components/gender-columns";
 import { startPage } from "@/components/page";
 import { loadLeaderboard, loadMonth } from "@/data/load";
 import type { LeaderboardData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { capitalise, countOf } from "@/lib/format";
 import { savedPlace } from "@/lib/place";
+import { savingData } from "@/lib/saving-data";
 import { neighbours, pastSnapshot, type Snapshot } from "@/stats/snapshot";
 import { createBoard, drawBoard, showMonth } from "./board";
 import { countryChip, detailsControl, filterButton, inactiveControl, limitControl, sortControl } from "./controls";
 import { createCountrySummary } from "./country-summary";
-import { createFilterSheet, filterOptions, type OrgChoice } from "./filter-sheet";
+import { createFilterSheet, filterOptions, type OrgChoice, phone } from "./filter-sheet";
 import { createHeading } from "./heading";
 import { createMonthControls } from "./months/month-bar";
 import { monthSwitch } from "./months/month-switch";
 import { createPlayerPopup } from "./player-popup";
 import type { RowContext } from "./player-row";
-import { savingData } from "./preload";
 import { rowMotion } from "./row-motion";
+import { createScoreboard } from "./scoreboard";
 import { dropUnknown, shownView, type ViewState } from "./view/board-view";
 import { viewSaver } from "./view/save-view";
 import { viewFromQuery } from "./view/view-url";
@@ -79,12 +80,15 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
   const men = createBoard("men", now.data.men);
   const women = createBoard("women", now.data.women);
   const lists = [men.list, women.list];
-  const { toggle, deckBox, boardsBox } = genderColumns({ men, women }, view.show, (show) => {
-    view.show = show;
-    saveView.afterSlide();
+  const columns = genderSwitch(bar, {
+    start: view.show,
+    save: (show) => {
+      view.show = show;
+      saveView.afterSlide();
+    },
   });
-  addToBar(bar, toggle);
-  const heading = createHeading(today);
+  const { element: deckBox, boards: boardsBox } = columns.add({ men, women });
+  const heading = createHeading(today, phone);
   const summary = createCountrySummary();
 
   // Dragging a slider fires many changes: draw the boards once per frame.
@@ -114,9 +118,9 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
   const popup = createPlayerPopup();
   const context: RowContext = {
     trendDays: today.trend_days,
-    openPlayer: (entry, origin) => {
+    openPlayer: (entry, photo) => {
       saveView.waiting(); // The pop-up adds its own step to the history.
-      popup.open(entry, origin, now);
+      popup.open(entry, photo, now);
     },
   };
   // Capture: before place.ts saves the scroll under this address.
@@ -199,14 +203,15 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
     el("section", { className: "table-hero" }, [
       heading.title,
       heading.lead,
-      el("div", { className: "controls" }, [
-        limitControl(view, () => redraw()),
-        sort.element,
-        el("div", { className: "control-foot" }, [
-          el("div", { className: "switches" }, [detailsControl(boardsBox), inactiveControl(view, () => redraw())]),
-          el("div", { className: "filter-tools" }, [filters.button, months.button, country.element]),
-        ]),
-      ]),
+      createScoreboard(
+        {
+          limit: limitControl(view, () => redraw()),
+          sort: sort.element,
+          switches: [detailsControl(boardsBox), inactiveControl(view, () => redraw())],
+          tools: [filters.button, months.button, country.element],
+        },
+        sheet.top,
+      ),
     ]),
     months.dock,
     summary.element,
@@ -217,4 +222,4 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
   redraw(savedPlace()?.rows, missing === null);
 }
 
-startPage({ id: "ratings", loading: "Loading ratings…", load: loadStart, show });
+startPage({ loading: "Loading ratings…", load: loadStart, show });

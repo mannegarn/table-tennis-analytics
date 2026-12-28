@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <!-- shared head -->
+    <script>
+      // This page is dark in both themes. The page after it is not: src/pages/rally/leave.ts fades to its colour.
+      document.documentElement.dataset.nextTheme = document.documentElement.dataset.theme;
+      document.documentElement.dataset.theme = "dark";
+    </script>
+    <title>Rally · PingPongStats</title>
+    <meta name="description" content="One shot over the net." />
+    <meta name="robots" content="noindex" />
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/pages/rally/main.ts"></script>
+  </body>
+</html>

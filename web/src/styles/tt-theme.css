@@ -26,7 +26,7 @@
   pointer-events: none;
 }
 
-.brand i {
+.brand-ball i {
   width: 17px;
   height: 17px;
   background: var(--ball-orange-3d);

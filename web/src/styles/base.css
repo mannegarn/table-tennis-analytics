@@ -119,7 +119,7 @@ main {
   padding: 32px clamp(16px, 4vw, 48px) 64px;
   max-width: 1340px;
   /* On a short page the footer still sits at the bottom of the window. */
-  min-height: calc(100vh - var(--bar-h, var(--topbar-h)) - var(--footer-h));
+  min-height: calc(100vh - var(--bar-h, var(--topbar-h)) - var(--subnav-h, 0px) - var(--footer-h));
   margin: 0 auto;
 }
 
@@ -138,6 +138,37 @@ main:has(> .loading) {
   font-size: 18px;
   color: var(--soft);
   margin: 0 0 24px;
+}
+
+/* From page to page only what is under the top bar changes: the bar and the small tabs stay where
+   they are, and the rest fades over. Chrome, Edge and Safari do this. Elsewhere the next page just
+   shows. src/head.html turns it on. "page" keeps these rules away from the light switch, which
+   fades the whole page. */
+
+html:active-view-transition-type(page) {
+  .topbar {
+    view-transition-name: topbar;
+  }
+
+  .subnav {
+    view-transition-name: subnav;
+  }
+
+  &::view-transition-group(*) {
+    animation-duration: 0.18s;
+  }
+
+  &::view-transition-group(topbar),
+  &::view-transition-group(subnav),
+  &::view-transition-new(topbar),
+  &::view-transition-new(subnav) {
+    animation: none;
+  }
+
+  &::view-transition-old(topbar),
+  &::view-transition-old(subnav) {
+    display: none;
+  }
 }
 
 /* Glass panel. No backdrop blur here on purpose: behind a panel there is

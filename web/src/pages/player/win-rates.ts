@@ -1,6 +1,7 @@
 // Win rates of one player: per competition, per round, and in team events.
 
 import { infoHint, infoPair, infoPanel } from "@/components/info-panel";
+import type { Panel } from "@/components/page-tabs";
 import type { HistoryPoint } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDates, formatPercent } from "@/lib/format";
@@ -40,12 +41,12 @@ function streakLine(points: HistoryPoint[]): HTMLElement | null {
   ]);
 }
 
-/** Only this player's own singles matches. A line opens its matches: in the list below, or for finals on their page. */
+/** Only this player's own singles matches. A line opens its matches: in the list of all matches, or for finals on their page. */
 export function singlesRates(
   playerSk: string,
   points: HistoryPoint[],
   openMatches: (filter: Partial<MatchFilter>) => void,
-): HTMLElement | null {
+): Panel {
   const leagues = byLeague(points);
   const rounds = byRound(points);
   if (leagues.length === 0) return null;
@@ -64,23 +65,24 @@ export function singlesRates(
     row.label === FINALS_ROW ? finalsLink(playerSk, text) : opens("round")(row, text);
   const inTeams = points.some((p) => p.team);
   const lead = ["This player's own singles matches.", inTeams ? "Those played in team events count too." : ""];
-  return infoPanel("Singles win rate", [
-    el("p", { className: "pl-lead", text: [...lead, "Open a line to see its matches."].filter(Boolean).join(" ") }),
-    infoPair([
-      el("div", {}, [el("h3", { text: "By competition" }), rateList(leagues, opens("league"))]),
-      rounds.length > 0
-        ? el("div", {}, [
-            el("h3", { text: inTeams ? "By round, without team events" : "By round" }),
-            rateList(rounds, roundRecord),
-          ])
-        : null,
-    ]),
-    streakLine(points),
-  ]);
+  return () =>
+    infoPanel("Singles win rate", [
+      el("p", { className: "pl-lead", text: [...lead, "Open a line to see its matches."].filter(Boolean).join(" ") }),
+      infoPair([
+        el("div", {}, [el("h3", { text: "By competition" }), rateList(leagues, opens("league"))]),
+        rounds.length > 0
+          ? el("div", {}, [
+              el("h3", { text: inTeams ? "By round, without team events" : "By round" }),
+              rateList(rounds, roundRecord),
+            ])
+          : null,
+      ]),
+      streakLine(points),
+    ]);
 }
 
 /** Own singles in team events (purple) next to the team's result (orange). */
-export function teamRates(points: HistoryPoint[]): HTMLElement | null {
+export function teamRates(points: HistoryPoint[]): Panel {
   const { own, team, unknown } = byTeam(points);
   if (own.length === 0) return null;
   const column = (kind: "own" | "team", title: string, note: string, rows: RateRow[]): HTMLElement =>
@@ -94,15 +96,16 @@ export function teamRates(points: HistoryPoint[]): HTMLElement | null {
     team.some((row) => row.draws > 0) ? "A draw (D) does not count as a win." : null,
     unknown > 0 ? `The team result is not known for ${unknown} team ${unknown === 1 ? "match" : "matches"}.` : null,
   ];
-  return infoPanel(
-    "Win rate in team events",
-    [
-      infoPair([
-        column("own", "Own singles matches", "Did this player win their match?", own),
-        column("team", "Team result", "Did the team win the whole match?", team),
-      ]),
-      infoHint(notes.filter(Boolean).join(" ")),
-    ],
-    { className: "team-rates" },
-  );
+  return () =>
+    infoPanel(
+      "Win rate in team events",
+      [
+        infoPair([
+          column("own", "Own singles matches", "Did this player win their match?", own),
+          column("team", "Team result", "Did the team win the whole match?", team),
+        ]),
+        infoHint(notes.filter(Boolean).join(" ")),
+      ],
+      { className: "team-rates" },
+    );
 }

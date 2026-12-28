@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AboutEvent } from "@/data/types";
 import {
   countText,
+  currentFirst,
   filterList,
   firstAndLatest,
   leagueCoverage,
@@ -262,7 +263,14 @@ describe("leagueCoverage", () => {
       ["season", "Ekstraklasa 2021/22"],
       ["season", "LOTTO Superliga 2021/22"],
     ]);
-    const search = { query: "ekstraklasa", type: null, league: null, competition: null, firstToLast: false };
+    const search = {
+      query: "ekstraklasa",
+      type: null,
+      league: null,
+      competition: null,
+      firstToLast: false,
+      show: "both",
+    } as const;
     expect(filterList(listEvents(polish), search).map((l) => l.name)).toEqual(["Ekstraklasa 2021/22"]);
     expect(filterList(listEvents(polish), { ...search, query: "polish" })).toHaveLength(3);
   });
@@ -312,7 +320,14 @@ describe("leagueCoverage", () => {
       ["season", "MLTT 2025/26", "us", "USA"],
       ["season", "MLTT 2024/25", "us", "USA"],
     ]);
-    const search = { query: "major league", type: null, league: null, competition: null, firstToLast: false };
+    const search = {
+      query: "major league",
+      type: null,
+      league: null,
+      competition: null,
+      firstToLast: false,
+      show: "both",
+    } as const;
     expect(filterList(listed, search)).toHaveLength(3);
     expect(filterList(listed, { ...search, query: "season 3" }).map((l) => l.name)).toEqual(["MLTT 2025/26"]);
     expect(filterList(listed, { ...search, query: "2024/25" }).map((l) => l.name)).toEqual(["MLTT 2024/25"]);
@@ -342,7 +357,14 @@ describe("leagueCoverage", () => {
       ["season", "T.League 2025/26", "jp", "Japan"],
       ["event", "All-Japan Championships 2021", "jp", "Japan"],
     ]);
-    const search = { query: "all-japan", type: null, league: null, competition: null, firstToLast: false };
+    const search = {
+      query: "all-japan",
+      type: null,
+      league: null,
+      competition: null,
+      firstToLast: false,
+      show: "both",
+    } as const;
     expect(filterList(listed, search).map((l) => l.name)).toEqual([
       "All-Japan Championships 2026",
       "All-Japan Championships 2021",
@@ -376,7 +398,14 @@ describe("leagueCoverage", () => {
       ["event", "15th National Games of China (Adult)", "mo", "Macao, China"],
       ["event", "2025 Chinese Super League (Men)", "cn", "China"],
     ]);
-    const search = { query: "national games", type: null, league: null, competition: null, firstToLast: false };
+    const search = {
+      query: "national games",
+      type: null,
+      league: null,
+      competition: null,
+      firstToLast: false,
+      show: "both",
+    } as const;
     expect(filterList(listed, search).map((l) => l.name)).toEqual(["15th National Games of China (Adult)"]);
     expect(filterList(listed, { ...search, query: "chinese" })).toHaveLength(3);
   });
@@ -400,7 +429,14 @@ describe("leagueCoverage", () => {
       ["season", "British League Premier 2025/26", "gb", "United Kingdom"],
       ["season", "British League Premier 2024/25", "gb", "United Kingdom"],
     ]);
-    const search = { query: "british league", type: null, league: null, competition: null, firstToLast: false };
+    const search = {
+      query: "british league",
+      type: null,
+      league: null,
+      competition: null,
+      firstToLast: false,
+      show: "both",
+    } as const;
     expect(filterList(listed, search)).toHaveLength(2);
   });
 
@@ -428,7 +464,14 @@ describe("leagueCoverage", () => {
       ["event", "Bordtennis-SM 2025", "se", "Sweden"],
       ["season", "Pingisligan 2024/25", "se", "Sweden"],
     ]);
-    const search = { query: "pingisligan", type: null, league: null, competition: null, firstToLast: false };
+    const search = {
+      query: "pingisligan",
+      type: null,
+      league: null,
+      competition: null,
+      firstToLast: false,
+      show: "both",
+    } as const;
     expect(filterList(listed, search)).toHaveLength(2);
     expect(filterList(listed, { ...search, query: "swedish" })).toHaveLength(3);
   });
@@ -453,7 +496,14 @@ describe("leagueCoverage", () => {
       ["event", "UTT Season 7", "in", "Goa, India"],
       ["event", "UTT Season 6", "in", "Ahmedabad, India"],
     ]);
-    const search = { query: "ultimate table tennis", type: null, league: null, competition: null, firstToLast: false };
+    const search = {
+      query: "ultimate table tennis",
+      type: null,
+      league: null,
+      competition: null,
+      firstToLast: false,
+      show: "both",
+    } as const;
     expect(filterList(listed, search)).toHaveLength(2);
     expect(filterList(listed, { ...search, query: "ahmedabad" }).map((l) => l.name)).toEqual(["UTT Season 6"]);
     expect(filterList(listed, { ...search, query: "goa" }).map((l) => l.name)).toEqual(["UTT Season 7"]);
@@ -513,7 +563,14 @@ describe("leagueCoverage", () => {
       ["event", "Ukrainian Championships 2026", "ua", "Lviv, Ukraine"],
       ["season", "Ukrainian Super League 2025/26", "ua", "Ukraine"],
     ]);
-    const search = { query: "ukrainian", type: null, league: null, competition: null, firstToLast: false };
+    const search = {
+      query: "ukrainian",
+      type: null,
+      league: null,
+      competition: null,
+      firstToLast: false,
+      show: "both",
+    } as const;
     expect(filterList(listed, search)).toHaveLength(3);
     expect(filterList(listed, { ...search, type: "season" }).map((l) => l.name)).toEqual([
       "Ukrainian Super League 2025/26",
@@ -586,7 +643,14 @@ describe("leagueCoverage", () => {
       ["season", "PLNT Super League 2025/26", "ru", "Russia"],
       ["season", "PLNT Premier League 2025/26", "ru", "Russia"],
     ]);
-    const search = { query: "russian", type: null, league: null, competition: null, firstToLast: false };
+    const search = {
+      query: "russian",
+      type: null,
+      league: null,
+      competition: null,
+      firstToLast: false,
+      show: "both",
+    } as const;
     expect(filterList(listed, search)).toHaveLength(4);
     expect(filterList(listed, { ...search, type: "season" }).map((l) => l.name)).toEqual([
       "PLNT Super League 2025/26",
@@ -635,7 +699,14 @@ describe("leagueCoverage", () => {
       ["event", "79th Korean National Championships", "kr", "Jecheon, Korea Republic"],
       ["event", "2025 KTTP Pro Table Tennis League Final", "kr", "Korea Republic"],
     ]);
-    const search = { query: "korean", type: null, league: null, competition: null, firstToLast: false };
+    const search = {
+      query: "korean",
+      type: null,
+      league: null,
+      competition: null,
+      firstToLast: false,
+      show: "both",
+    } as const;
     expect(filterList(listed, search)).toHaveLength(2);
     expect(filterList(listed, { ...search, query: "kttp" }).map((l) => l.name)).toEqual([
       "2025 KTTP Pro Table Tennis League Final",
@@ -693,7 +764,14 @@ describe("leagueCoverage", () => {
         { event_sk: "702", label: "Women" },
       ],
     });
-    const search = { query: "", type: null, league: null, competition: null, firstToLast: false };
+    const search = {
+      query: "",
+      type: null,
+      league: null,
+      competition: null,
+      firstToLast: false,
+      show: "both",
+    } as const;
     expect(filterList(listed, { ...search, query: "Liga Iberdrola" }).map((l) => l.name)).toEqual([
       "Superdivisión 2024/25",
     ]);
@@ -714,7 +792,7 @@ describe("the list", () => {
   const feeder = event({ name: "WTT Feeder Düsseldorf 2023", city: "Düsseldorf", country: "Germany", iso: "de" });
   const smash = event({ name: "China Smash 2026", competition: "Grand Smash", start: "2026-10-01", end: "2026-10-11" });
   const list = listEvents([...german.map((e) => ({ ...e, end: "2027-04-01" })), feeder, smash]);
-  const all = { query: "", type: null, league: null, competition: null, firstToLast: false };
+  const all = { query: "", type: null, league: null, competition: null, firstToLast: false, show: "both" } as const;
   const names = (view: Partial<typeof all> | object): string[] =>
     filterList(list, { ...all, ...view }).map((l) => l.name);
 
@@ -763,6 +841,27 @@ describe("the list", () => {
     expect(firstAndLatest([], null)).toBeNull();
   });
 
+  it("puts what is still on first, and keeps the order of the rest", () => {
+    const [newest, ...older] = list;
+    const last = older.at(-1);
+    if (!newest || !last) throw new Error("Too few events");
+    const current = { ...last, end: "2099-01-01" };
+    const others = [newest, ...older.slice(0, -1)];
+    expect(currentFirst([...others, current], "2098-01-01")).toEqual([current, ...others]);
+    expect(currentFirst(list, null)).toEqual(list);
+  });
+
+  it("shows the events with matches of the men, or of the women", () => {
+    const some = [event({ name: "Only men", women: 0 }), event({ name: "Only women", men: 0 }), event({ name: "Two" })];
+    const names = (show: "both" | "men" | "women") =>
+      filterList(listEvents(some), { ...all, show })
+        .map((l) => l.name)
+        .sort();
+    expect(names("both")).toEqual(["Only men", "Only women", "Two"]);
+    expect(names("men")).toEqual(["Only men", "Two"]);
+    expect(names("women")).toEqual(["Only women", "Two"]);
+  });
+
   it("turns the list round for first to last, without changing the original", () => {
     const names = list.map((l) => l.name);
     expect(filterList(list, { ...all, firstToLast: true }).map((l) => l.name)).toEqual([...names].reverse());
@@ -771,6 +870,7 @@ describe("the list", () => {
 
   it("keeps the view in the address bar and drops unknown values", () => {
     const view = {
+      show: "women" as const,
       query: "2022",
       type: "event" as const,
       league: "Bundesliga",

@@ -7,9 +7,13 @@ export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function tryAgainButton(onRetry: () => void): HTMLButtonElement {
-  const button = el("button", { className: "btn", text: "Try again", attrs: { type: "button" } });
-  button.addEventListener("click", onRetry);
+/** Trying again cannot work: after a new release the file of the old page is gone. A new page has the new file. */
+export class NeedsReload extends Error {}
+
+function wayOut(error: unknown, onRetry: () => void): HTMLButtonElement {
+  const reload = error instanceof NeedsReload;
+  const button = el("button", { className: "btn", text: reload ? "Reload" : "Try again", attrs: { type: "button" } });
+  button.addEventListener("click", reload ? () => location.reload() : onRetry);
   return button;
 }
 
@@ -25,11 +29,11 @@ export function loadingMessage(text: string): HTMLElement {
 export function errorNotice(error: unknown, onRetry: () => void): HTMLElement {
   return el("div", { className: "note error-notice", attrs: { role: "alert" } }, [
     el("p", { text: errorText(error) }),
-    tryAgainButton(onRetry),
+    wayOut(error, onRetry),
   ]);
 }
 
 /** Error in a status line, e.g. under a chart, while the rest of the page works. */
 export function showErrorIn(status: HTMLElement, error: unknown, onRetry: () => void): void {
-  status.replaceChildren(el("span", { text: errorText(error) }), tryAgainButton(onRetry));
+  status.replaceChildren(el("span", { text: errorText(error) }), wayOut(error, onRetry));
 }

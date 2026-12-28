@@ -63,13 +63,19 @@ Never copy a style from another page. Move it to a component, or to `src/styles/
 ## Add a page
 
 1. Copy `html/recent.html` to `html/<name>.html`. Change the title, the description, the data file to fetch early and the script.
-2. Add `src/pages/<name>/main.ts`. Call `startPage()`, which does the top bar, the footer, "Loading" and errors. `src/pages/recent/main.ts` is the shortest example.
-3. Add the page to `PageId` and `PAGES` in `src/components/shell.ts`. A page that is not in the top bar goes in `PART_OF` there, with the page it belongs to.
-4. Add it to `PAGES` in `browser-tests/site.ts`. It is then tested at computer and phone size, in light and dark. A page that needs an ID in the address, such as `event`, also has a `query` there.
+2. Add `src/pages/<name>/main.ts`. Call `startPage()`, which does "Loading" and errors, and makes the top bar work. `src/pages/recent/main.ts` is the shortest example.
+3. Add one line to `GROUPS` in `src/components/site-map.ts`: its ID (the name of its HTML file), the name on its small tab, and its address. It then has a tab under the top bar, beside the other pages of its group.
+4. Add it to `PAGES` in `browser-tests/site.ts`, with its link in the top bar (`nav`) and its small tab (`tab`). It is then tested at computer and phone size, in light and dark. A page that needs an ID in the address, such as `event`, also has a `query` there.
 
-The build finds the HTML file by itself.
+The top bar has a few links, one per group, so it does not grow with every page. A group with one page, such as Game, has no small tabs. A second page in it makes them appear. A page about one thing, such as a player or an event, gets no tab: it goes in `PART_OF`, with the page it belongs to.
 
-A page with a list for the men and one for the women uses `rankedLists()` from `src/components/ranked-lists.ts`. It brings the sliding lists and Both / Men / Women in the top bar. `src/pages/leagues/main.ts` is an example.
+The build finds the HTML file by itself. It also writes the top bar, the small tabs and the footer into it (`src/components/shell-html.ts`), so they show before any code runs. Restart `make web-run` after a change to those two files.
+
+`rally.html` is an easter egg behind the ball in the logo. It has no top bar and no data, so it is not in the site map.
+
+A page with a list for the men and one for the women uses the switch in `src/components/gender-columns.ts`; its header says how. `rankedLists()` makes full ranked lists (`src/pages/leagues/main.ts`). `slidingLists()` makes short lists inside a panel (`src/pages/records/`), as many per page as you like. A page with one list can use the switch as a filter (`src/pages/events/`). Give its line in `GROUPS` `lists: true`, which keeps the room for the switch while the data loads.
+
+Tabs inside a page: `pageTabs()` in `src/components/page-tabs.ts`. The player page uses it.
 
 ## Add or change data
 

@@ -1,0 +1,15 @@
+/* "Show more" under a men's and a women's list (long-lists.ts). */
+
+.more-btn {
+  min-height: 44px;
+  margin-top: 14px;
+  padding: 0 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  font-weight: var(--strong);
+}
+
+.more-btn:hover {
+  border-color: var(--accent);
+}

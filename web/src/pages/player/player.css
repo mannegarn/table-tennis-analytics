@@ -425,7 +425,7 @@
   margin: 0;
 }
 
-/* Opened from a win rate: the heading goes under the top bar, not behind it. */
+/* Opened from a win rate on a page without tabs: the heading goes under the top bar, not behind it. */
 .pl-matches {
   scroll-margin-top: calc(var(--bar-h, 0px) + 12px);
 }
@@ -542,59 +542,82 @@
   border-radius: 0 0 var(--radius) var(--radius);
 }
 
+/* "All 351 matches" under the last five. */
+.pl-all {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--row-line);
+}
+
 /* Set widths, so long names cannot push the other columns away. */
-.pl-matches table {
+.pl-table {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
 }
 
-.pl-matches th,
-.pl-matches td {
+.pl-table th,
+.pl-table td {
   padding: 10px 12px 10px 0;
   text-align: left;
   vertical-align: middle;
 }
 
-.pl-matches th {
+.pl-table th {
   color: var(--muted);
   font-size: 13px;
   font-weight: 400;
 }
 
-.pl-matches th:nth-child(1) {
+.pl-table th:nth-child(1) {
   width: 58px;
 }
 
-.pl-matches th:nth-child(2) {
+.pl-table th:nth-child(2) {
   width: 116px;
 }
 
-.pl-matches th:nth-child(3),
-.pl-matches th:nth-child(4) {
+.pl-table th:nth-child(3),
+.pl-table th:nth-child(4) {
   width: 23%;
 }
 
-.pl-matches th:nth-child(5) {
-  width: 62px;
+.pl-table th:nth-child(5) {
+  width: 56px;
 }
 
-.pl-matches tbody tr {
+.pl-table th:nth-child(6) {
+  width: 72px;
+}
+
+/* A small laptop: the names wrap a little earlier, so the event has room. */
+@media (max-width: 1100px) {
+  .pl-table th:nth-child(3),
+  .pl-table th:nth-child(4) {
+    width: 20%;
+  }
+
+  .pl-table th:nth-child(2) {
+    width: 104px;
+  }
+}
+
+.pl-table tbody tr {
   border-top: 1px solid var(--row-line);
 }
 
-.pl-matches b,
+.pl-table b,
 .m-sets {
   font-weight: var(--strong);
 }
 
-.pl-matches td a {
+.pl-table td a {
   display: flex;
   color: var(--ink);
   text-decoration: none;
 }
 
-.pl-matches td a:hover .flag-name > span {
+.pl-table td a:hover .flag-name > span {
   text-decoration: underline;
 }
 
@@ -631,6 +654,19 @@
 
 .m-sets {
   font-variant-numeric: tabular-nums;
+}
+
+.m-change {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.m-change.up {
+  color: var(--good);
+}
+
+.m-change.down {
+  color: var(--red-ink);
 }
 
 .m-event {
@@ -684,18 +720,22 @@
     font-size: 20px;
   }
 
-  /* No room for columns. Each match: badge, winner and sets, loser, then
-     date and event. */
-  .pl-matches thead {
-    display: none;
+  /* No room for columns. Each match: badge, winner and sets, loser and change in
+     rating, then date and event. The headings are only for screen readers. */
+  .pl-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
-  .pl-matches tbody tr {
+  .pl-table tbody tr {
     display: grid;
     grid-template-columns: 26px minmax(0, 1fr) auto;
     grid-template-areas:
       "result winner sets"
-      "result loser  sets"
+      "result loser  change"
       ".      date   date"
       ".      event  event";
     gap: 1px 12px;
@@ -703,7 +743,7 @@
     padding: 12px 0;
   }
 
-  .pl-matches td {
+  .pl-table td {
     padding: 0;
   }
 
@@ -724,9 +764,16 @@
     grid-area: loser;
   }
 
-  .m-sets {
+  .pl-table .m-sets {
     grid-area: sets;
     font-size: 18px;
+    text-align: right;
+  }
+
+  .pl-table .m-change {
+    grid-area: change;
+    font-size: 13px;
+    text-align: right;
   }
 
   .m-event {
@@ -750,12 +797,10 @@
 
 @media (max-width: 520px) {
   .pl-links a {
-    flex: 1;
     padding-block: 8px;
-    text-align: center;
   }
 
-  /* Photo beside the text, and the two links below, over the full width. */
+  /* Photo beside the text. */
   .pl-id {
     display: grid;
     grid-template-columns: 76px minmax(0, 1fr);
@@ -775,9 +820,5 @@
 
   .pl-who > * {
     grid-column: 2;
-  }
-
-  .pl-who .pl-links {
-    grid-column: 1 / -1;
   }
 }

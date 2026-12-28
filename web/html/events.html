@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <!-- shared head -->
+    <title>Events · PingPongStats</title>
+    <meta name="description" content="Every table tennis event and league season with rated singles matches. Search by name, city, country or year." />
+    <!-- Open the connection to the flag server early, while the page loads. -->
+    <link rel="preconnect" href="https://flagcdn.com" />
+    <!-- Fetch the data at the same time as the code, not after it. -->
+    <link rel="preload" href="/data/about.json" as="fetch" crossorigin />
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/pages/events/main.ts"></script>
+  </body>
+</html>

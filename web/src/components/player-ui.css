@@ -28,6 +28,12 @@
   flex: none;
 }
 
+/* The place of a flag that is not there (flagInList). */
+.flag-none {
+  display: inline-block;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
 /* Opens a player's own page (detailsLink in src/components/player-ui.ts). */
 .details-link {
   flex: none;

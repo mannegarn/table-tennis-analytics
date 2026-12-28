@@ -63,7 +63,7 @@ test("a player without a country has no link", async ({ page }) => {
   await expect(page.getByRole("link", { name: /^Players from / })).toHaveCount(0);
 });
 
-test("a country in numbers counts the players on the lists, and follows the filters", async ({ page }) => {
+test("a country in numbers counts the players on the lists, and follows the filters", async ({ page, isMobile }) => {
   await page.goto(`?org=${first.org}`);
   const summary = page.locator(".country-summary");
   await expect(summary.getByRole("heading")).toHaveText(/ in numbers$/);
@@ -73,7 +73,8 @@ test("a country in numbers counts the players on the lists, and follows the filt
   const cells = summary.getByRole("row", { name: /^Players/ }).getByRole("cell");
   await expect(cells).toHaveText([(await onList("men")) ?? "", (await onList("women")) ?? ""]);
   const before = await cells.allTextContents();
-  await page.getByText("Show inactive").click();
+  if (isMobile) await page.getByRole("button", { name: /^Filters/ }).click(); // It is in there on a phone.
+  await page.getByText("Show inactive", { exact: true }).click();
   await expect(cells).not.toHaveText(before);
   await expect(cells).toHaveText([(await onList("men")) ?? "", (await onList("women")) ?? ""]);
 });
@@ -97,4 +98,18 @@ test("without exactly one country there are no country numbers", async ({ page }
   await page.goto("?org=CHN,JPN");
   await expect(page.locator(".board-men .row").first()).toBeVisible();
   await expect(page.locator(".country-summary")).toHaveCount(0);
+});
+
+test("a man's country has him on the list, also after a choice of Women", async ({ page, isMobile }) => {
+  await page.goto("");
+  await page.getByRole("button", { name: "Women", exact: true }).first().click();
+  const man = page.locator(".board-men .row").first();
+  const href = await man.locator("a").first().getAttribute("href");
+  await page.goto(href ?? "");
+  const name = (await page.getByRole("heading", { level: 1 }).textContent()) ?? "";
+  await page.locator(".country-link").click();
+  await expect(page).toHaveURL(/first=men/);
+  const chosen = page.getByRole("button", { name: isMobile ? "Men" : "Both", exact: true }).first();
+  await expect(chosen).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".board-men").getByText(name, { exact: true })).toBeVisible();
 });

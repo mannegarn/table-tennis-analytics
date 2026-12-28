@@ -2,9 +2,11 @@
 //
 // All of it comes from recent.json (app/lib/recent.py).
 
-import { beat, factRow, genderLists, upsetRow } from "@/components/fact-rows";
+import { beat, factRow, upsetRow } from "@/components/fact-rows";
+import type { GenderSwitch } from "@/components/gender-columns";
 import { infoHint, infoPanel } from "@/components/info-panel";
 import { countryFlag } from "@/components/player-ui";
+import { slidingLists } from "@/components/sliding-lists";
 import { thinLink } from "@/components/thin-link";
 import type { Gender, RecentData, RecentRise, RecentTitle } from "@/data/types";
 import { el } from "@/lib/dom";
@@ -73,7 +75,7 @@ function titles(data: RecentData): HTMLElement {
   );
 }
 
-function rises(data: RecentData): HTMLElement {
+function rises(data: RecentData, columns: GenderSwitch): HTMLElement {
   const row = (r: RecentRise, gender: Gender): HTMLElement =>
     factRow(
       {
@@ -88,32 +90,34 @@ function rises(data: RecentData): HTMLElement {
   return infoPanel(
     "Biggest rises",
     [
-      genderLists((gender) => data[gender].rises, row, "None in this period."),
+      slidingLists(columns, (gender) => data[gender].rises, row, "None in this period."),
       infoHint(
-        `Players with ${data.min_rise_matches} or more matches in this period, and a rating with a ± of ${data.max_rd} or less before it.`,
+        `Players with ${data.min_rise_matches} or more matches in this period, and a sure rating (± of ${data.max_rd} or less) before the first one.`,
       ),
     ],
     { id: "rises" },
   );
 }
 
-function upsets(data: RecentData): HTMLElement {
+function upsets(data: RecentData, columns: GenderSwitch): HTMLElement {
   return infoPanel(
     "Biggest upsets",
     [
-      genderLists(
+      slidingLists(
+        columns,
         (gender) => data[gender].upsets,
         (upset, gender) => upsetRow(upset, gender, formatChance(upset.chance)),
         "None in this period.",
       ),
       infoHint(
-        `The percentage is the winner's chance before the match. Both ratings had a ± of ${data.max_rd} or less. Open one to compare the two.`,
+        `The percentage is the win chance the winner had before the match. Only matches where both ratings were sure (± of ${data.max_rd} or less) count. Open a match to compare the two players.`,
       ),
     ],
     { id: "upsets" },
   );
 }
 
-export function recentPage(data: RecentData): HTMLElement[] {
-  return [hero(data), titles(data), rises(data), upsets(data)];
+/** Both / Men / Women changes the rises and the upsets. A title is of an event, so it has both. */
+export function recentPage(data: RecentData, columns: GenderSwitch): HTMLElement[] {
+  return [hero(data), titles(data), rises(data, columns), upsets(data, columns)];
 }

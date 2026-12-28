@@ -1,5 +1,6 @@
 /* The men's and the women's list, side by side or as two pages that slide
-   (gender-columns.ts, deck.ts), and what a line of such a list has on every page. */
+   (gender-columns.ts, deck.ts), and what a line of such a list has on every page.
+   A pair inside a panel has the class deck-inner: see the end of this file. */
 
 .boards {
   display: grid;
@@ -212,7 +213,7 @@
 
 /* One list fits, so there is no Both (TWO_LISTS in gender-columns.ts). */
 @media (width < 1020px) {
-  .show-toggle .show-both {
+  .is-paired .show-both {
     display: none;
   }
 }
@@ -241,6 +242,14 @@
   background: var(--head-glass);
   border-bottom: 1px solid var(--row-line);
   border-radius: var(--radius) var(--radius) 0 0;
+}
+
+/* A phone on its side, or a page at 200%: with the top bar it would take over half of the screen. */
+@media (height < 500px) {
+  .board-head {
+    position: relative;
+    top: 0;
+  }
 }
 
 .board-head h2 {
@@ -362,5 +371,65 @@
     width: 30px;
     height: 30px;
     font-size: 15px;
+  }
+}
+
+/* ---------- A pair inside a panel (innerPanel) ---------- */
+
+.deck-inner .boards {
+  gap: 20px 48px;
+}
+
+.board-inner {
+  animation: none;
+}
+
+.board-inner .board-head {
+  position: static;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.board-inner .board-head h3 {
+  margin: 0 0 4px;
+}
+
+/* One at a time: two cards in the panel. Their edge is outside the text of the panel (8px of
+   space and 1px of line), so the lines are as wide as without a card. */
+.deck-inner:is(.is-deck, .is-moving) {
+  /* The other list waits just outside the panel. A strip of it inside looked like a mistake. */
+  --gap: 24px;
+  --side: calc(var(--pad) - 9px);
+  margin: 0 calc(-1 * var(--pad)) -14px;
+  padding: 0 var(--side) 14px;
+}
+
+.deck-inner.is-deck .board {
+  padding: 10px 8px 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.deck-inner.is-deck .board-head {
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.deck-inner.is-deck .board-swap {
+  grid-area: 1 / 2;
+  min-height: 36px;
+  padding: 0 14px;
+}
+
+.deck-inner .deck-shade {
+  border-radius: var(--radius-m);
+}
+
+/* Room beside the front list, for the part of the other one that fades out. */
+@media (width >= 1020px) {
+  .deck-inner.is-deck .boards {
+    max-width: min(860px, 100% - 200px);
   }
 }

@@ -8,7 +8,7 @@ test("Best against: a list is one tap away, stays in the address, and Back retur
   // Two groups of buttons, but one choice.
   await expect(page.locator('.best-choice [aria-pressed="true"]')).toHaveText(["Finals"]);
 
-  const first = page.locator(".best-men .fact-row").first();
+  const first = page.locator(".board-men .fact-row").first();
   const name = await first.locator(".flag-name").textContent();
   await first.click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(name ?? "");
@@ -22,19 +22,17 @@ test("Best against: only left-handers have the list of differences", async ({ pa
   await expect(differences).toBeVisible();
   await page.getByRole("button", { name: "Defenders" }).click();
   await expect(differences).toHaveCount(0);
-  await expect(page.locator(".info-hint")).toContainText("choppers");
+  await expect(page.locator(".info-hint").last()).toContainText("choppers");
 });
 
-test("Best against: a small screen shows the men or the women", async ({ page, isMobile }) => {
+test("Best against: an old address with show= opens that list", async ({ page }) => {
   await page.goto("best?list=chinese-players&show=women");
-  await expect(page.locator(".best-women .fact-row")).toHaveCount(10);
-  await expect(page.locator(".best-women")).toBeVisible();
-  await expect(page.locator(".best-men")).toBeVisible({ visible: !isMobile });
-  if (!isMobile) return;
-  await page.getByRole("button", { name: "Men", exact: true }).click();
-  await expect(page.locator(".best-men")).toBeVisible();
-  await expect(page.locator(".best-women")).toBeHidden();
-  await expect(page).toHaveURL(/best\?list=chinese-players$/);
+  await expect(page.locator(".board-women .fact-row")).toHaveCount(10);
+  await expect(page.locator(".board-men")).toHaveClass(/is-back/);
+  // Another list keeps the women.
+  await page.getByRole("button", { name: "Finals", exact: true }).click();
+  await expect(page).toHaveURL(/list=finals&show=women$/);
+  await expect(page.locator(".board-men")).toHaveClass(/is-back/);
 });
 
 for (const width of [1280, 1024, 900, 768, 390, 360]) {

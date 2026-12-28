@@ -1,0 +1,66 @@
+/* The "Events" page (src/pages/events/). The table comes from src/components/event-table.css. */
+
+.event-list {
+  margin-top: 28px;
+}
+
+.event-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.event-summary {
+  margin: 14px 0 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Set widths, so the columns stay put while the search changes the rows. */
+.event-table table {
+  table-layout: fixed;
+}
+
+.event-table thead th:nth-child(1) {
+  width: 34%;
+}
+
+.event-table thead th:nth-child(2) {
+  width: 20%;
+}
+
+.event-table thead th:nth-child(3) {
+  width: 12%;
+}
+
+.event-table tbody tr > * {
+  padding-block: 12px;
+}
+
+.event-table .league-text b {
+  font-size: 16px;
+}
+
+/* A season is filled, an event is an outline. The words say it too. */
+.tag {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.tag.season {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  font-weight: var(--strong);
+}
+
+@media (max-width: 640px) {
+  .event-search,
+  .event-menu {
+    flex: 1 0 100%;
+  }
+}

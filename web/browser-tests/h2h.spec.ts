@@ -1,21 +1,191 @@
-import { expect, first, pickPlayer, second, test } from "./site";
+// Head to head: the match-up lists while nobody is picked, else one or two players and nothing below them.
 
-test("two players from the search box are compared", async ({ page }) => {
+import type { Page } from "@playwright/test";
+import type { Player, SurprisesData } from "@/data/types";
+import { matchUps } from "@/stats/surprises";
+import { expect, first, leaderboard, readData, second, test } from "./site";
+
+const surprises = readData<SurprisesData>("surprises.json");
+const third = leaderboard.men.players.find((p) => p !== first && p !== second) as Player;
+const woman = leaderboard.women.players[0] as Player;
+
+const box = (page: Page, name: "First player" | "Second player") => page.getByRole("combobox", { name });
+const card = (page: Page, index: number) => page.locator(".card").nth(index);
+const pairAddress = `h2h?player=${first.player_sk}&compare=${second.player_sk}`;
+
+async function pick(page: Page, name: "First player" | "Second player", player: Player): Promise<void> {
+  await box(page, name).fill(player.name);
+  await page.getByRole("option", { name: player.name }).first().click();
+}
+
+/** Who is in the address. */
+function inAddress(page: Page): (string | null)[] {
+  const params = new URL(page.url()).searchParams;
+  return [params.get("player"), params.get("compare")];
+}
+
+test("nobody picked: two search boxes and the lists, nothing else", async ({ page }) => {
   await page.goto("h2h");
-  await pickPlayer(page, first);
-  await expect(page.locator(".chart canvas")).toBeVisible();
-  await pickPlayer(page, second);
-  await expect(page.locator(".card")).toHaveCount(2);
-  await expect(page.locator(".versus")).toContainText("If they met now");
-  const address = new URL(page.url()).searchParams;
-  expect([address.get("player"), address.get("compare")]).toEqual([first.player_sk, second.player_sk]);
+  await expect(box(page, "First player")).toBeVisible();
+  await expect(box(page, "Second player")).toBeVisible();
+  await expect(page.locator(".board-men .row")).toHaveCount(20);
+  await expect(page.locator(".board-women .row")).toHaveCount(20);
+  await expect(page.locator(".comparison, .chart, .all-match-ups")).toHaveCount(0);
 });
 
-test("a pair in the address opens", async ({ page }) => {
-  await page.goto(`h2h?player=${first.player_sk}&compare=${second.player_sk}`);
+test("one player: their card, opponents and chart, and no lists", async ({ page }) => {
+  await page.goto("h2h");
+  await pick(page, "First player", first);
+  await expect(page.locator(".card")).toHaveCount(1);
+  await expect(card(page, 0)).toContainText(first.name);
+  await expect(page.locator(".rivals")).toBeVisible();
+  await expect(page.locator(".chart canvas")).toBeVisible();
+  await expect(page.locator(".match-ups, .show-toggle, .versus, .h2h-matches")).toHaveCount(0);
+  expect(inAddress(page)).toEqual([first.player_sk, null]);
+
+  // A pick from the lists is a new page, so Back returns to them.
+  await page.goBack();
+  await expect(page.locator(".board-men .row").first()).toBeVisible();
+});
+
+test("two players: the answer first, the matches last, and no lists", async ({ page }) => {
+  await page.goto(pairAddress);
   await expect(page.locator(".card")).toHaveCount(2);
-  await expect(page.locator(".versus")).toBeVisible();
+  await expect(page.locator(".versus")).toContainText("Win chance if they met now");
   await expect(page.locator(".record-waiting")).toHaveCount(0);
+  await expect(page.locator(".record-score")).toBeInViewport();
+  await expect(page.locator(".chart canvas")).toBeVisible();
+  await expect(page.locator(".match-ups, .show-toggle, .rivals")).toHaveCount(0);
+
+  await page.getByRole("link", { name: "All match-ups" }).click();
+  await expect(page.locator(".board-men .row").first()).toBeVisible();
+  expect(inAddress(page)).toEqual([null, null]);
+});
+
+test("the page stays in place while the matches come in", async ({ page }) => {
+  let send = (): void => undefined;
+  const wait = new Promise<void>((done) => {
+    send = done;
+  });
+  await page.route("**/history/**", async (route) => {
+    await wait;
+    await route.continue();
+  });
+  await page.goto(pairAddress);
+  const top = () => page.locator(".chart").evaluate((node) => node.getBoundingClientRect().top);
+  await expect(page.locator(".record-waiting")).toHaveCount(1);
+  await page.evaluate(() => document.fonts.ready);
+  const before = await top();
+  send();
+  await expect(page.locator(".record-waiting")).toHaveCount(0);
+  await expect(page.locator(".chart canvas")).toBeVisible();
+  expect(await top()).toBeCloseTo(before, 0);
+});
+
+for (const { list, label, value } of [
+  { list: "surprising", label: "Most surprising", value: /^Expected [\d.]+–[\d.]+, / },
+  { list: "one-sided", label: "Most one-sided", value: /^\d+ matches, (about|less than) 1 in / },
+  { list: "played", label: "Most played", value: /^\d+ matches, last on \d+ \w+ \d{4}$/ },
+] as const) {
+  test(`${label}: its own pairs in the right order, and a reload keeps it`, async ({ page }) => {
+    await page.goto("h2h?show=women");
+    const tab = page.getByRole("button", { name: label });
+    await tab.click();
+    const names = matchUps(list, surprises.women)
+      .slice(0, 20)
+      .map((pair) => `${pair.a_name} against ${pair.b_name}`);
+    const rows = page.locator(".board-women .row");
+    for (let visit = 0; visit < 2; visit++) {
+      await expect(tab).toHaveAttribute("aria-pressed", "true");
+      await expect(rows.locator(".ranked-name")).toHaveText(names);
+      await expect(rows.first().locator(".ranked-line")).toHaveText(value);
+      await page.reload();
+    }
+  });
+}
+
+test("Most played: from many matches to few, with the player who won more first", async ({ page }) => {
+  await page.goto("h2h?list=played");
+  for (const board of [".board-men", ".board-women"]) {
+    const values = page.locator(`${board} .ranked-value`);
+    await expect(values).toHaveCount(20);
+    const scores = (await values.allTextContents()).map((text) => text.split("–").map(Number) as [number, number]);
+    const totals = scores.map(([a, b]) => a + b);
+    expect(totals).toEqual([...totals].sort((a, b) => b - a));
+    expect(scores.filter(([a, b]) => a < b)).toEqual([]);
+  }
+});
+
+test("a row opens that pair, and Back returns to the same list and place", async ({ page }) => {
+  await page.goto("h2h?list=played&show=women");
+  const row = page.locator(".board-women .row").nth(14);
+  await row.scrollIntoViewIfNeeded();
+  const place = await page.evaluate(() => Math.round(window.scrollY));
+  expect(place).toBeGreaterThan(0);
+  const [winner, loser] = await row.locator(".flag-name").allTextContents();
+  const score = (await row.locator(".ranked-value").textContent()) ?? "";
+  await row.click(); // Anywhere on the line.
+
+  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(card(page, 0)).toContainText(winner ?? "");
+  await expect(card(page, 1)).toContainText(loser ?? "");
+  await expect(page.locator(".record-waiting")).toHaveCount(0);
+  await expect(page.locator(".record-score")).toHaveText(score);
+  await expect(page.locator(".record-place", { hasText: /most played match-up of the women/i })).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/list=played/);
+  await expect(page.getByRole("button", { name: "Most played" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".show-toggle").getByRole("button", { name: "Women" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(place);
+});
+
+test("each player can be swapped, and Back still leaves the comparison", async ({ page }) => {
+  await page.goto("h2h");
+  await expect(page.locator(".board-men .row").first()).toBeVisible();
+  await page.goto(pairAddress);
+  await pick(page, "Second player", third);
+  await expect(card(page, 1)).toContainText(third.name);
+  expect(inAddress(page)).toEqual([first.player_sk, third.player_sk]);
+  await pick(page, "First player", second);
+  await expect(card(page, 0)).toContainText(second.name);
+  expect(inAddress(page)).toEqual([second.player_sk, third.player_sk]);
+
+  // Someone who is already there changes sides.
+  await pick(page, "First player", third);
+  await expect(card(page, 0)).toContainText(third.name);
+  await expect(card(page, 1)).toContainText(second.name);
+  await expect(page.locator(".record-waiting")).toHaveCount(0);
+
+  // The last pair is the one that a reload opens, and Back goes to the page before.
+  await page.reload();
+  await expect(card(page, 0)).toContainText(third.name);
+  await page.goBack();
+  await expect(page.locator(".board-men .row").first()).toBeVisible();
+});
+
+test("only players of the same gender are offered as an opponent", async ({ page }) => {
+  await page.goto(`h2h?player=${first.player_sk}`);
+  await box(page, "Second player").fill(woman.name);
+  await expect(page.locator(".no-match")).toBeVisible();
+  // Instead of the only player there, anyone can come.
+  await pick(page, "First player", woman);
+  await expect(card(page, 0)).toContainText(woman.name);
+  await expect(page.locator(".card")).toHaveCount(1);
+});
+
+test("removing players goes back to one player, then to the lists", async ({ page }) => {
+  await page.goto(pairAddress);
+  await page.getByRole("button", { name: `Remove ${first.name}` }).click();
+  await expect(page.locator(".card")).toHaveCount(1);
+  await expect(card(page, 0)).toContainText(second.name);
+  await expect(box(page, "Second player")).toBeFocused();
+  await expect(page.locator(".rivals")).toBeVisible();
+  await page.getByRole("button", { name: `Remove ${second.name}` }).click();
+  await expect(page.locator(".board-men .row").first()).toBeVisible();
 });
 
 test("with one player, a most met opponent is one tap away", async ({ page }) => {
@@ -37,12 +207,51 @@ test("with one player, a most met opponent is one tap away", async ({ page }) =>
   await expect(page.locator(".h2h-match").first()).toBeVisible();
 });
 
-test("a notable match-up opens that pair", async ({ page }) => {
+test("it works with the keyboard alone", async ({ page, isMobile }) => {
+  test.skip(isMobile, "A phone has no keyboard.");
   await page.goto("h2h");
-  await page.getByRole("button", { name: "Most dominant" }).click();
-  await page.locator(".sp-row").first().click();
-  await expect(page.locator(".sp-row").first()).toHaveAttribute("aria-current", "true");
-  await expect(page.locator(".h2h-match").first()).toBeVisible();
+  await box(page, "First player").focus();
+  await page.keyboard.type(first.name);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".card")).toHaveCount(1);
+  await box(page, "Second player").focus();
+  await page.keyboard.type(second.name);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".card")).toHaveCount(2);
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("link", { name: "All match-ups" })).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  const tab = page.getByRole("button", { name: "Most played" });
+  await tab.focus();
+  await page.keyboard.press("Enter");
+  await expect(tab).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".board-men .ranked-name").first()).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".card")).toHaveCount(2);
+});
+
+test("nothing in the lists is cut, and no name is split in a word", async ({ page, isMobile }) => {
+  for (const width of isMobile ? [320, 360, 375, 412] : [1020, 1100, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("h2h?list=played");
+    await expect(page.locator(".board-men .row").first()).toBeVisible();
+    const bad = await page.locator(".pair-names .flag-name > span, .ranked-line").evaluateAll((all) =>
+      all.flatMap((node) => {
+        const text = node.firstChild as Text;
+        const words = [...text.data.matchAll(/[^\s-]+/g)].filter(({ 0: word, index }) => {
+          const range = document.createRange();
+          range.setStart(text, index);
+          range.setEnd(text, index + word.length);
+          return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size > 1;
+        });
+        return node.scrollWidth > node.clientWidth + 1 || words.length > 0 ? [text.data] : [];
+      }),
+    );
+    expect(bad, `at ${width}px`).toEqual([]);
+  }
 });
 
 test("the same player twice in the address counts once", async ({ page }) => {
@@ -55,4 +264,9 @@ test("the old graphs address still works", async ({ page }) => {
   await page.goto(`graphs.html?player=${first.player_sk}`);
   await expect(page).toHaveURL(new RegExp(`/h2h(\\.html)?\\?player=${first.player_sk}`));
   await expect(page.locator(".card")).toContainText(first.name);
+});
+
+test("an address with an unknown player says so", async ({ page }) => {
+  await page.goto("h2h?player=nobody");
+  await expect(page.getByText("That player is not in the ratings.")).toBeVisible();
 });

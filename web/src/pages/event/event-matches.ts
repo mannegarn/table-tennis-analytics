@@ -1,7 +1,8 @@
 // The matches of one event, and what the page adds up from them: who won the most, the biggest
-// upsets, the rating gained and the final rounds. Pure functions, tested in event-matches.test.ts.
+// upsets, the rating gained and lost, and the final rounds. Pure functions, tested in event-matches.test.ts.
 
 import type { EventData, Gender } from "@/data/types";
+import { roundName } from "@/stats/rounds";
 
 export type EventPlayer = EventData["players"][number];
 
@@ -95,15 +96,46 @@ export function mostWon(players: readonly PlayerTally[]): PlayerTally[] {
 /** The last 30 days ask for 5 matches. Here that would leave out the winner of the WTT Finals, who plays 4. */
 export const MIN_GAIN_MATCHES = 3;
 
-/** Who gained the most rating, of those whose rating was sure before the event. */
+/** Gained and lost stand beside each other, so each is short. */
+const TOP_CHANGES = 3;
+
+/** Those whose change says something: a sure rating before the event, and enough matches here. */
+const withChange = (players: readonly PlayerTally[]): PlayerTally[] =>
+  players.filter((p) => p.player.sure && p.played >= MIN_GAIN_MATCHES);
+
+/** Who gained the most rating. */
 export function mostGained(players: readonly PlayerTally[]): PlayerTally[] {
-  return players
-    .filter((p) => p.player.sure && p.played >= MIN_GAIN_MATCHES && Math.round(p.gained) > 0)
+  return withChange(players)
+    .filter((p) => Math.round(p.gained) > 0)
     .sort((a, b) => b.gained - a.gained)
-    .slice(0, TOP);
+    .slice(0, TOP_CHANGES);
+}
+
+/** Who lost the most rating, the largest loss first. */
+export function mostLost(players: readonly PlayerTally[]): PlayerTally[] {
+  return withChange(players)
+    .filter((p) => Math.round(p.gained) < 0)
+    .sort((a, b) => a.gained - b.gained)
+    .slice(0, TOP_CHANGES);
 }
 
 // ---------- Matches ----------
+
+/** An event with team matches and singles of its own. Both can have a final, so each match has to say which it is. */
+export const hasTeamAndSingles = (matches: readonly EventMatch[]): boolean =>
+  matches.some((m) => m.team) && matches.some((m) => !m.team);
+
+/** "Final", "Final · Team match" or "Draw". showTeam: hasTeamAndSingles() of the whole event. */
+export function roundNote({ round, team, draw }: EventMatch, showTeam: boolean): string {
+  return [roundName(round), showTeam && team ? "Team match" : null, draw ? "Draw" : null].filter(Boolean).join(" · ");
+}
+
+/** All matches in one list, the first one first. On one day the men come before the women, as on the page. */
+export function inOneList<T extends { matches: readonly EventMatch[] }>(sides: readonly T[]): [EventMatch, T][] {
+  return sides
+    .flatMap((side) => side.matches.map((match): [EventMatch, T] => [match, side]))
+    .sort(([a], [b]) => a.date.localeCompare(b.date));
+}
 
 /** Wins with the lowest chance. Judged on the shown percentage, so "50%" is never called an upset. */
 export function biggestUpsets(matches: readonly EventMatch[]): EventMatch[] {

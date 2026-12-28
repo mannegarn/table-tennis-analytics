@@ -1,9 +1,10 @@
-// Adds up, lists and searches the events in about.json for the About page.
+// Adds up, lists and searches the events in about.json, for the About and the Events page.
 // Pure functions with no page code, so they can be tested (events-view.test.ts).
 
 import type { AboutEvent } from "@/data/types";
 import { countOf, formatPlace, plainText } from "@/lib/format";
-import { type League, leagueOf } from "@/stats/leagues";
+import { type League, leagueOf } from "./leagues";
+import { SHOWS, type Show } from "./players";
 
 /** One line of the table: a league, or one competition inside it. */
 export interface Coverage {
@@ -83,7 +84,7 @@ export function leagueCoverage(events: readonly AboutEvent[]): LeagueCoverage[] 
 }
 
 /** "250 events", "6 seasons" or "6 seasons, 6 events". */
-export function countText(c: Coverage): string {
+export function countText(c: Pick<Coverage, "seasons" | "events">): string {
   const part = (n: number, word: string): string[] => (n === 0 ? [] : [countOf(n, word, `${word}s`)]);
   return [...part(c.seasons, "season"), ...part(c.events, "event")].join(", ");
 }
@@ -182,6 +183,8 @@ export function firstAndLatest(list: readonly Listing[], latestMatch: string | n
 }
 
 export interface ListView {
+  /** Only events with matches of the men, or of the women. */
+  show: Show;
   query: string;
   type: ListingType | null;
   league: string | null;
@@ -196,12 +199,23 @@ export function filterList(list: readonly Listing[], view: ListView): Listing[] 
   const words = plainText(view.query).split(/\s+/).filter(Boolean);
   const found = list.filter(
     (l) =>
+      (view.show === "both" || l[view.show] > 0) &&
       (view.type === null || l.type === view.type) &&
       (view.league === null || l.league === view.league) &&
       (view.competition === null || l.competition === view.competition) &&
       words.every((w) => l.searchText.includes(w)),
   );
   return view.firstToLast ? found.reverse() : found;
+}
+
+/** With an end after the newest match in the data, more matches can come. */
+export const inProgress = ({ end }: Pick<Listing, "end">, latestMatch: string | null): boolean =>
+  latestMatch !== null && end > latestMatch;
+
+/** What is still on comes first. The rest keeps its order. */
+export function currentFirst(list: readonly Listing[], latestMatch: string | null): Listing[] {
+  const isOn = (l: Listing): boolean => inProgress(l, latestMatch);
+  return [...list.filter(isOn), ...list.filter((l) => !isOn(l))];
 }
 
 /** The view from the address bar. Values that are not in the data are dropped. */
@@ -212,6 +226,7 @@ export function viewFromQuery(search: string, list: readonly Listing[]): ListVie
   const competition = params.get("in");
   const inLeague = list.filter((l) => l.league === league);
   return {
+    show: SHOWS.find((show) => show === params.get("show")) ?? "both",
     query: params.get("q") ?? "",
     type: type === "event" || type === "season" ? type : null,
     league: inLeague.length > 0 ? league : null,
@@ -223,6 +238,7 @@ export function viewFromQuery(search: string, list: readonly Listing[]): ListVie
 /** The view as a query string without "?", empty for the default view. */
 export function viewToQuery(view: ListView): string {
   const params = new URLSearchParams();
+  if (view.show !== "both") params.set("show", view.show);
   if (view.query.trim()) params.set("q", view.query.trim());
   if (view.type) params.set("type", view.type);
   if (view.league) params.set("league", view.league);

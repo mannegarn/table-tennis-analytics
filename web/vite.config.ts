@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { defineConfig } from "vitest/config";
+import { preparePages, shellHtml } from "./src/components/shell-html";
 
 const here = import.meta.dirname;
 const src = resolve(here, "src");
@@ -9,6 +10,9 @@ const html = resolve(here, "html");
 
 /** Link previews need full addresses, so the live one is written out here. */
 const SITE = "https://mannegarn.github.io/table-tennis-analytics/";
+
+/** The address the site runs under, such as "/table-tennis-analytics/". */
+let base = "/";
 
 export default defineConfig({
   root: html,
@@ -37,6 +41,43 @@ export default defineConfig({
       },
     },
     {
+      // The top bar, the small tabs and the footer are in the HTML, so they do not wait for code.
+      name: "shell",
+      configResolved(config) {
+        base = config.base;
+      },
+      transformIndexHtml: {
+        order: "pre",
+        handler: (page, { filename, server }) => {
+          const name = basename(filename, ".html");
+          const shell = shellHtml(name === "index" ? "ratings" : name, base);
+          if (!shell) return page;
+          const main = '<main id="app"></main>';
+          if (!page.includes(main)) throw new Error(`${filename} has no ${main}`);
+          // At the end of the head: the browser looks for the charset in the first 1024 bytes only.
+          const rules = {
+            tag: "script",
+            attrs: { type: "speculationrules" },
+            children: preparePages(base),
+            injectTo: "head" as const,
+          };
+          // The build puts all CSS in the head. The dev server adds it with code, too late for the bar.
+          const early = ["styles/index.css", "components/search-dialog.css"].map((file) => ({
+            tag: "link",
+            attrs: { rel: "stylesheet", href: `/@fs/${resolve(src, file).replace(/^\//, "")}` },
+          }));
+          return {
+            html: page.replace(
+              main,
+              () =>
+                `${shell.before}\n    <main id="app"><noscript><p class="note">This site needs JavaScript.</p></noscript></main>\n    ${shell.after}`,
+            ),
+            tags: server ? [...early, rules] : [rules],
+          };
+        },
+      },
+    },
+    {
       // Link previews (WhatsApp, LinkedIn and others), from each page's own title
       // and description. No og:url: apps would then drop "?player=..." from a link.
       name: "link-preview",
@@ -55,8 +96,12 @@ export default defineConfig({
           "og:image:alt": "PingPongStats: table tennis player ratings",
         };
         return [
-          ...Object.entries(og).map(([property, content]) => ({ tag: "meta", attrs: { property, content } })),
-          { tag: "meta", attrs: { name: "twitter:card", content: "summary_large_image" } },
+          ...Object.entries(og).map(([property, content]) => ({
+            tag: "meta",
+            attrs: { property, content },
+            injectTo: "head" as const,
+          })),
+          { tag: "meta", attrs: { name: "twitter:card", content: "summary_large_image" }, injectTo: "head" as const },
         ];
       },
     },

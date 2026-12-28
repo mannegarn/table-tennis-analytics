@@ -2,7 +2,9 @@
 
 import type { LeaderboardData, PlayerEntry } from "@/data/types";
 import { formatDate, formatDecimal, formatPercent, formatWhole, formText } from "@/lib/format";
+import { plusMinusUrl } from "@/lib/links";
 import { daysWithoutMatch, recordText } from "@/stats/players";
+import { thinLink } from "./thin-link";
 
 /** "Right-handed · Shakehand · Attacker", leaving out what is unknown. */
 export function traitsText(player: PlayerEntry): string {
@@ -17,9 +19,15 @@ export interface PlayerStat {
   value: string;
   /** Small text under the number. */
   note: string;
+  /** What the note means, for one that is not clear by itself. */
+  explain?: { url: string; label: string };
   /** "up" or "down" for the form, else "". */
   className: string;
 }
+
+/** The note as text, or as a link to what it means. */
+export const statNote = ({ note, explain }: PlayerStat): string | Node =>
+  explain ? thinLink(note, explain.url, explain.label) : note;
 
 /** The six main numbers. Which rank to show depends on the page, so that comes in. */
 export function playerStats(
@@ -39,8 +47,12 @@ export function playerStats(
     note,
     className,
   });
+  const sure = `±${Math.round(player.rd)}`;
   return [
-    stat("Rating", formatDecimal(player.rating), `±${Math.round(player.rd)}`),
+    {
+      ...stat("Rating", formatDecimal(player.rating), sure),
+      explain: { url: plusMinusUrl(), label: `${sure}, how sure the rating is. What this means` },
+    },
     stat("Rank", rank.value, rank.note),
     stat("Peak", formatDecimal(player.peak_rating), formatDate(player.peak_date)),
     stat("Win %", formatPercent(player.win_pct), recordText(player)),

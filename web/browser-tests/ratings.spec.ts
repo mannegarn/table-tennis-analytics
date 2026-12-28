@@ -43,7 +43,7 @@ test("the window opens and closes with motion the graphics card can do alone", a
     const seen = new Set<string>();
     Object.assign(window, { seen });
     Element.prototype.animate = function (frames, options) {
-      if (this.closest(".player-pop")) {
+      if (this.closest(".pop-window")) {
         for (const frame of frames as Keyframe[]) for (const name of Object.keys(frame)) seen.add(name);
       }
       return animate.call(this, frames, options);
@@ -125,6 +125,132 @@ test("a player opens in a window with a chart, and Back closes it", async ({ pag
   await page.goBack();
   await expect(popup).toBeHidden();
   await expect(page.locator(rows).first()).toBeVisible();
+});
+
+test("the photo and the row open the window, and the photo has the focus after it", async ({ page }) => {
+  await page.goto("?show=men");
+  const row = page.locator(rows).filter({ hasText: first.name });
+  const photo = row.getByRole("button", { name: `Summary of ${first.name}` });
+  const popup = page.getByRole("dialog", { name: first.name });
+  for (const part of [photo, row.locator(".rating"), row.locator(".win-pct"), row.locator(".rank")]) {
+    await part.click();
+    await expect(popup).toBeVisible();
+    await popup.getByRole("button", { name: "Close" }).click();
+    await expect(popup).toBeHidden();
+    await expect(photo).toBeFocused();
+  }
+  await expect.poll(() => page.evaluate(() => history.state?.popup ?? null)).toBeNull();
+  await photo.press("Enter");
+  await expect(popup).toBeVisible();
+  await page.goBack();
+  await expect(popup).toBeHidden();
+  await expect(photo).toBeFocused();
+});
+
+test("the name opens the player's page, and Back returns to the same spot", async ({ page }) => {
+  await page.goto("?show=men&top=100");
+  const row = page.locator(rows).nth(69);
+  await row.scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => window.scrollY);
+  expect(before).toBeGreaterThan(1000);
+  const name = row.locator(".name a");
+  const text = (await name.textContent()) ?? "";
+  await name.click();
+  await expect(page).toHaveURL(/player\?player=/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(text);
+  await page.goBack();
+  await expect(row).toBeInViewport();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThan(5);
+});
+
+test("a finger has room on the name, and the rest of the row is for the window", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Only with a finger.");
+  for (const details of ["on", "off"]) {
+    await page.goto("?show=men");
+    await page.evaluate((value) => localStorage.setItem("pps-details", value), details);
+    await page.reload();
+    const row = page.locator(rows).nth(3);
+    await expect(row).toBeVisible();
+    await row.evaluate((element) => element.scrollIntoView({ block: "center" })); // Only what is on the screen can be hit.
+    const share = await row.evaluate((element) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      const middle = element.querySelector(".name a")?.getBoundingClientRect() ?? new DOMRect();
+      const onName = (x: number, y: number): boolean =>
+        Boolean(document.elementFromPoint(x, y)?.closest(".name a")) && y > top && y < top + height;
+      const x = middle.left + middle.width / 2;
+      const high = Array.from({ length: 80 }, (_, i) => onName(x, middle.top - 20 + i)).filter(Boolean).length;
+      const cells = Array.from({ length: 400 }, (_, i) =>
+        onName(left + (((i % 20) + 0.5) / 20) * width, top + ((Math.floor(i / 20) + 0.5) / 20) * height),
+      );
+      return { high, part: cells.filter(Boolean).length / cells.length };
+    });
+    expect(share.high, `height of the name, Details ${details}`).toBeGreaterThanOrEqual(32);
+    expect(share.part, `part of the row, Details ${details}`).toBeLessThan(0.35);
+  }
+});
+
+test("the first two players are on the first screen of a small phone", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Only on a phone.");
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("");
+  await expect(page.locator(".board-men .row").nth(1)).toBeInViewport({ ratio: 1 });
+});
+
+test("on a phone, how many players and the two switches are in the filter menu", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Only on a phone.");
+  await page.goto("");
+  const [button, sheet] = [
+    page.getByRole("button", { name: /^Filters/ }),
+    page.getByRole("dialog", { name: "Filters" }),
+  ];
+  await expect(page.locator(".controls").getByText("Show inactive")).toHaveCount(0);
+  await button.click();
+  await sheet.getByRole("button", { name: "10", exact: true }).click();
+  await sheet.getByText("Show inactive", { exact: true }).click();
+  await expect(page).toHaveURL(/top=10&inactive=show/);
+  // They are not filters.
+  await expect(page.locator(".filter-badge")).toBeHidden();
+  await sheet.getByRole("button", { name: "Close" }).first().click();
+  await expect(page.locator(".board-men .row")).toHaveCount(10);
+  // The same controls, back on the table when there is room.
+  await page.setViewportSize({ width: 900, height: 800 });
+  const switches = page.locator(".controls").getByText("Show inactive");
+  await expect(switches).toHaveCount(1);
+  await expect(page.locator(".controls").getByRole("button", { name: "10", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+for (const width of [640, 768]) {
+  test(`the filter panel starts under the top bar at ${width}px, also after scrolling`, async ({ page, isMobile }) => {
+    test.skip(isMobile, "A tablet, which the computer test covers.");
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("");
+    await page.getByRole("button", { name: /^Filters/ }).click();
+    const panel = page.getByRole("dialog", { name: "Filters" });
+    const bottom = () => page.locator(".topbar").evaluate((bar) => bar.getBoundingClientRect().bottom);
+    const top = async () => (await panel.boundingBox())?.y ?? 0;
+    const atTop = await bottom();
+    expect(await top()).toBeCloseTo(atTop, 0);
+    await page.evaluate(() => scrollTo(0, 400));
+    await expect.poll(async () => (await top()) - (await bottom())).toBeCloseTo(0, 0);
+    expect(await bottom()).toBeLessThan(atTop);
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect.poll(async () => (await top()) - (await bottom())).toBeCloseTo(0, 0);
+    await panel.getByRole("button", { name: "Close" }).first().click();
+    await expect(panel).toBeHidden();
+  });
+}
+
+test("on a low screen the heading of a list scrolls away", async ({ page }) => {
+  await page.setViewportSize({ width: 683, height: 384 });
+  await page.goto("?show=men");
+  const row = page.locator(".board-men .row").nth(8);
+  await row.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await expect(row).toBeInViewport();
+  await expect(page.locator(".board-men .board-head")).not.toBeInViewport();
 });
 
 test("Back from Player details returns to the same spot in the list", async ({ page }) => {

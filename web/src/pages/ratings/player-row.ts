@@ -1,6 +1,6 @@
 // One player on a list: rank, photo, name, facts and rating.
 
-import { avatar, flag, styleBadge } from "@/components/player-ui";
+import { avatar, flagInList, styleBadge } from "@/components/player-ui";
 import type { Gender } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatDate, formatPercent, formatWhole } from "@/lib/format";
@@ -14,8 +14,8 @@ import type { RankedPlayer, ViewState } from "./view/board-view";
 export const CHUNK_SIZE = 50;
 const PHOTO_SIZE = 72;
 
-/** Opens the pop-up. It grows out of origin, the player's photo. */
-export type OpenPlayer = (entry: PopupPlayer, origin: Element | null) => void;
+/** Opens the pop-up. It grows out of photo, a button that gets the focus back after it. */
+export type OpenPlayer = (entry: PopupPlayer, photo: HTMLElement) => void;
 
 /** What is the same for every row. */
 export interface RowContext {
@@ -39,16 +39,16 @@ function trendBadge(trend: number, trendDays: number): HTMLElement {
 }
 
 /**
- * A tap anywhere on the row opens the pop-up. The name stays a real link to
- * the player's own page, so Ctrl+click or a middle click opens that in a new tab.
+ * A tap on the name opens the player's own page, as a normal link. A tap anywhere else on
+ * the row opens the pop-up. The photo is the button for that, for keyboards and screen readers.
  */
-function openOnTap(row: HTMLLIElement, entry: PopupPlayer, openPlayer: OpenPlayer): void {
+function openOnTap(row: HTMLLIElement, photo: HTMLElement, entry: PopupPlayer, openPlayer: OpenPlayer): void {
   row.addEventListener("click", (event) => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
-    if (window.getSelection()?.type === "Range") return; // Selecting text, not tapping.
-    event.preventDefault(); // Stops the name link, if that was the target.
-    // The window grows out of the player's photo.
-    openPlayer(entry, row.querySelector(".avatar"));
+    const { target } = event;
+    if (!(target instanceof Element) || target.closest("a")) return;
+    // Selecting text, not tapping.
+    if (!photo.contains(target) && window.getSelection()?.type === "Range") return;
+    openPlayer(entry, photo);
   });
 }
 
@@ -69,6 +69,14 @@ export function playerRow(
   // Not said for the usual number: that one is under the title of the page.
   const { minMatches } = view.filters;
   const poolText = minMatches === DEFAULT_MIN_MATCHES ? basePool : `${basePool}, ${minMatches}+ matches`;
+  const photo = el(
+    "button",
+    {
+      className: "photo",
+      attrs: { type: "button", "aria-label": `Summary of ${player.name}`, "aria-haspopup": "dialog" },
+    },
+    [avatar(player, gender, PHOTO_SIZE)],
+  );
   // Every row holds all the details. With Details off, ratings.css hides most
   // of them, so the switch flips at once without redrawing the boards.
   const row = el("li", { className: `row${podium}`, attrs: { style: `--i: ${stagger}` } }, [
@@ -77,17 +85,16 @@ export function playerRow(
       text: String(ratingRank),
       attrs: { title: `Rated #${ratingRank} of ${poolText}` },
     }),
-    avatar(player, gender, PHOTO_SIZE),
+    photo,
     el("div", { className: "who" }, [
       // The flag sits by the name, so it shows with Details on or off.
       el("div", { className: "name" }, [
-        flag(player),
+        flagInList(player),
         el("a", {
           text: player.name,
           attrs: {
             href: playerUrl(player.player_sk),
-            title: `Open ${player.name}`,
-            "aria-haspopup": "dialog",
+            title: `Open the page of ${player.name}`,
           },
         }),
         // Nearly everyone attacks, so in a list only defenders get an icon.
@@ -122,7 +129,7 @@ export function playerRow(
         el("span", {
           className: "rd",
           text: `±${Math.round(player.rd)}`,
-          attrs: { title: "Rating deviation: lower means more certain" },
+          attrs: { title: "How sure the rating is. Lower is surer." },
         }),
         trendBadge(player.trend, trendDays),
       ]),
@@ -130,6 +137,6 @@ export function playerRow(
   ]);
   row.dataset.player = player.player_sk; // To find the row of a player again (row-motion.ts).
   preloadOnHover(row, player.player_sk);
-  openOnTap(row, { player: { ...player, gender }, ratingRank, rankPool: poolText }, openPlayer);
+  openOnTap(row, photo, { player: { ...player, gender }, ratingRank, rankPool: poolText }, openPlayer);
   return row;
 }

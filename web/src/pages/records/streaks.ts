@@ -1,16 +1,18 @@
 // The longest winning streaks. Each one opens to show its matches under the name of the
 // event, from the first win to the match that ended it.
 
-import { genderLists } from "@/components/fact-rows";
+import { factParts } from "@/components/fact-rows";
+import type { GenderSwitch } from "@/components/gender-columns";
 import { infoHint, infoPanel } from "@/components/info-panel";
+import { matchLines, openLine } from "@/components/open-line";
 import { detailsLink } from "@/components/player-ui";
 import { scrollBox } from "@/components/scroll-table";
+import { slidingLists } from "@/components/sliding-lists";
 import { thinLink } from "@/components/thin-link";
 import type { Gender, RecordStreak, RecordsData, StreakMatch } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatDates, formatDay } from "@/lib/format";
 import { eventUrl, playerUrl } from "@/lib/links";
-import { matchLines, openLine } from "./open-line";
 
 interface EventGroup<T> {
   event: string;
@@ -50,12 +52,12 @@ function streakLine({ player, wins, from, to, matches, ended_by }: RecordStreak,
     ]),
   );
   return openLine(
-    {
+    factParts({
       player,
       gender,
       value: countOf(wins, "win", "wins"),
       notes: [formatDates(from, to), ended_by ? `Ended by ${ended_by.opponent.name}` : "Not ended yet"],
-    },
+    }),
     [
       el("div", { className: "streak-top" }, [
         el("span", { text: "First win at the top" }),
@@ -66,13 +68,13 @@ function streakLine({ player, wins, from, to, matches, ended_by }: RecordStreak,
   );
 }
 
-export function streaks(data: RecordsData): HTMLElement {
+export function streaks(data: RecordsData, columns: GenderSwitch): HTMLElement {
   return infoPanel(
     "Longest winning streaks",
     [
-      genderLists((gender) => data[gender].streaks, streakLine, "None yet."),
+      slidingLists(columns, (gender) => data[gender].streaks, streakLine, "None yet."),
       infoHint(
-        "Rated singles matches won in a row, in every event and league. The best streak of each player. Open one to see the matches. The percentage is the player's chance before the match.",
+        "Rated singles matches won in a row, over all events and leagues together. Each player is on the list once, with their longest streak. Open a streak to see its matches, with the player's win chance before each one.",
       ),
     ],
     { id: "streaks" },

@@ -1,8 +1,9 @@
-// The seven lists: their words, and their place in the address (?list=finals&show=women).
+// The seven lists: their words, and their place in the address (?list=finals).
 //
 // Who is on a list, and the fewest matches for it, comes from app/lib/best_against.py.
 
-import type { BestData, Gender } from "@/data/types";
+import type { BestData } from "@/data/types";
+import { saveChoice } from "@/lib/address";
 
 export type ListKey = keyof BestData["lists"];
 
@@ -44,7 +45,7 @@ export const AGAINST: readonly ListText[] = [
     counted: "matches against penholders",
     other: (rate) => `${rate} against shakehand players`,
     mark: "the win rate against shakehand players",
-    note: "Penholders hold the bat like a pen. There are few of them, so these records are short. Those met most often are strong players, so a lower win rate than usual is normal.",
+    note: "Penholders hold the bat like a pen. There are few of them, so these win rates come from only a few matches. Those met most often are strong players, so a lower win rate than usual is normal.",
   },
   {
     key: "choppers",
@@ -54,7 +55,7 @@ export const AGAINST: readonly ListText[] = [
     counted: "matches against defenders",
     other: (rate) => `${rate} against attackers`,
     mark: "the win rate against attackers",
-    note: "Defenders, also called choppers, return the ball with backspin from far behind the table. There are few of them, so these records are short.",
+    note: "Defenders, also called choppers, return the ball with backspin from far behind the table. There are few of them, so these win rates come from only a few matches.",
   },
   {
     key: "chinese",
@@ -73,7 +74,7 @@ export const AGAINST: readonly ListText[] = [
 const expected = (rate: string): string => `${rate} expected`;
 
 const LUCK =
-  "Expected is the average for players with the same win chances before these matches. A difference from it can easily be luck, so this is not a ranking of who handles pressure best.";
+  "The expected win rate is what players with the same win chances would reach on average. A difference from it can easily be luck, so this list does not show who handles pressure best.";
 
 /** Where it matters most. */
 export const UNDER_PRESSURE: readonly ListText[] = [
@@ -85,7 +86,7 @@ export const UNDER_PRESSURE: readonly ListText[] = [
     counted: "finals of singles events",
     other: expected,
     mark: "the expected win rate",
-    note: `Few players reach many finals, so these records are short. ${LUCK}`,
+    note: `Few players reach many finals, so these win rates come from only a few matches. ${LUCK}`,
   },
   {
     key: "deciders",
@@ -114,23 +115,9 @@ const [FIRST] = AGAINST as [ListText];
 
 export const listText = (key: ListKey): ListText => LISTS.find((list) => list.key === key) ?? FIRST;
 
-export interface View {
-  list: ListKey;
-  /** On a small screen, where one of the two is shown. */
-  show: Gender;
-}
+/** The list with this name in the address. The first one for anything unknown. */
+export const listOf = (address: string | null): ListKey =>
+  (LISTS.find((list) => list.address === address) ?? FIRST).key;
 
-/** Address bar query, without "?". Empty for the list the page starts with. */
-export function viewToQuery({ list, show }: View): string {
-  const query = new URLSearchParams();
-  if (list !== FIRST.key) query.set("list", listText(list).address);
-  if (show !== "men") query.set("show", show);
-  return query.toString();
-}
-
-/** Anything unknown in the address is ignored. */
-export function viewFromQuery(search: string): View {
-  const query = new URLSearchParams(search);
-  const found = LISTS.find((list) => list.address === query.get("list"));
-  return { list: (found ?? FIRST).key, show: query.get("show") === "women" ? "women" : "men" };
-}
+export const listInAddress = (): ListKey => listOf(new URLSearchParams(location.search).get("list"));
+export const saveList = (key: ListKey): void => saveChoice("list", listText(key).address, FIRST.address);

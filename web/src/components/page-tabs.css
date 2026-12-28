@@ -1,0 +1,60 @@
+/* Tabs inside a page (page-tabs.ts). The red pill is that of every .seg. */
+
+.page-tabs {
+  --tabs-gap: 8px;
+  position: sticky;
+  top: calc(var(--bar-h, var(--topbar-h)) + var(--tabs-gap));
+  z-index: 2; /* Over the headings of a table. The chart's box comes later, so it lies on top. */
+  flex-wrap: nowrap;
+  margin-top: 16px;
+}
+
+.page-tabs button {
+  min-height: 40px;
+  padding-inline: 20px;
+}
+
+.page-tabs button[aria-selected="true"] {
+  color: #fff;
+  font-weight: var(--strong);
+}
+
+/* At least so high that the row can stay where it is when a short tab opens. */
+.page-tabs-body {
+  --tabs-end: calc(var(--bar-h, var(--topbar-h)) + 70px); /* The row, with 8px above it and 12px below. */
+  margin-top: 12px;
+  min-height: calc(100vh - var(--tabs-end) - 64px - var(--footer-h)); /* 64px: the space under main. */
+  scroll-margin-top: var(--tabs-end);
+}
+
+.page-tabs-body > [role="tabpanel"] > :first-child {
+  margin-top: 0;
+}
+
+@media (max-width: 600px) {
+  .page-tabs {
+    display: flex;
+    gap: 2px;
+  }
+
+  .page-tabs button {
+    flex: 1 0 auto;
+    padding-inline: 6px;
+  }
+}
+
+/* The narrowest phones: all tabs stay in view. */
+@media (max-width: 360px) {
+  .page-tabs button {
+    padding-inline: 4px;
+    font-size: 14px;
+  }
+}
+
+/* A phone on its side, or a page at 200%: with the top bar it would take too much of the screen. */
+@media (height < 500px) {
+  .page-tabs {
+    position: relative;
+    top: 0;
+  }
+}

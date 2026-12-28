@@ -176,7 +176,8 @@ function boxPlace(
 
 // ---------- The chart ----------
 
-function buildOption(lines: ChartLine[], container: HTMLElement): ChartOption {
+/** zoom: with the slider under the chart. */
+function buildOption(lines: ChartLine[], container: HTMLElement, zoom: boolean): ChartOption {
   const ink = cssVar("--ink");
   const muted = cssVar("--muted");
   const line = cssVar("--line");
@@ -246,7 +247,7 @@ function buildOption(lines: ChartLine[], container: HTMLElement): ChartOption {
       left: 8,
       right: 16,
       top: 40,
-      bottom: 64,
+      bottom: zoom ? 64 : 12,
       outerBoundsMode: "same",
       outerBoundsContain: "axisLabel",
     },
@@ -268,27 +269,29 @@ function buildOption(lines: ChartLine[], container: HTMLElement): ChartOption {
       axisLabel: { color: muted },
       splitLine: { lineStyle: { color: line } },
     },
-    dataZoom: [
-      // Wheel zoom only with Ctrl, so a normal wheel still scrolls the page.
-      // Without preventDefaultMouseMove: false, a finger that starts on the chart cannot scroll the page.
-      {
-        type: "inside",
-        xAxisIndex: 0,
-        zoomOnMouseWheel: "ctrl",
-        moveOnMouseWheel: false,
-        preventDefaultMouseMove: false,
-      },
-      {
-        type: "slider",
-        xAxisIndex: 0,
-        height: 26,
-        bottom: 12,
-        borderColor: line,
-        textStyle: { color: muted },
-        fillerColor: withAlpha(colours[0] ?? "#888888", 0.15),
-        dataBackground: { lineStyle: { color: muted }, areaStyle: { color: line } },
-      },
-    ],
+    dataZoom: !zoom
+      ? []
+      : [
+          // Wheel zoom only with Ctrl, so a normal wheel still scrolls the page.
+          // Without preventDefaultMouseMove: false, a finger that starts on the chart cannot scroll the page.
+          {
+            type: "inside",
+            xAxisIndex: 0,
+            zoomOnMouseWheel: "ctrl",
+            moveOnMouseWheel: false,
+            preventDefaultMouseMove: false,
+          },
+          {
+            type: "slider",
+            xAxisIndex: 0,
+            height: 26,
+            bottom: 12,
+            borderColor: line,
+            textStyle: { color: muted },
+            fillerColor: withAlpha(colours[0] ?? "#888888", 0.15),
+            dataBackground: { lineStyle: { color: muted }, areaStyle: { color: line } },
+          },
+        ],
     tooltip: {
       trigger: "axis",
       axisPointer: { type: "line", lineStyle: { color: muted } },
@@ -322,6 +325,7 @@ function buildOption(lines: ChartLine[], container: HTMLElement): ChartOption {
 export class RatingChart {
   private readonly chart: ECharts;
   private lines: ChartLine[] = [];
+  private zoom = true;
   private readonly resizeObserver: ResizeObserver;
 
   constructor(private readonly container: HTMLElement) {
@@ -338,14 +342,20 @@ export class RatingChart {
       );
     }
     this.chart = init(container, undefined, { renderer: "canvas" });
-    this.resizeObserver = new ResizeObserver(() => this.chart.resize());
+    // In a tab that is not shown it has no size. Back in view it is as it was, so nothing is drawn again.
+    this.resizeObserver = new ResizeObserver(() => {
+      const { clientWidth: width, clientHeight: height } = container;
+      const same = width === this.chart.getWidth() && height === this.chart.getHeight();
+      if (width > 0 && !same) this.chart.resize();
+    });
     this.resizeObserver.observe(container);
   }
 
-  show(lines: ChartLine[]): void {
+  show(lines: ChartLine[], zoom = true): void {
     this.lines = lines;
+    this.zoom = zoom;
     // notMerge: replace everything, so removed players disappear.
-    this.chart.setOption(buildOption(lines, this.container), { notMerge: true });
+    this.chart.setOption(buildOption(lines, this.container, zoom), { notMerge: true });
   }
 
   /** Clear the canvas so an old chart never stays behind a loading or error state. */
@@ -356,6 +366,6 @@ export class RatingChart {
 
   /** Re-read the colours after a theme change. */
   refreshTheme(): void {
-    if (this.lines.length > 0) this.show(this.lines);
+    if (this.lines.length > 0) this.show(this.lines, this.zoom);
   }
 }

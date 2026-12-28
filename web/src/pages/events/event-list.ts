@@ -1,7 +1,9 @@
-// "Events and league seasons" on the About page: a list you can search and filter.
-// The choices are kept in the address bar (events-view.ts reads and writes them).
+// Every event and league season, in a list you can search and filter. The choices are kept in
+// the address bar (stats/events-view.ts reads and writes them).
 
 import { choiceGroup } from "@/components/choice-group";
+import { aboutListing, eventName, genderLinks, matchCells, nameCell } from "@/components/event-table";
+import { genderSwitch } from "@/components/gender-columns";
 import { columnHeading, orderButton, scrollBox } from "@/components/scroll-table";
 import type { AboutData } from "@/data/types";
 import { el } from "@/lib/dom";
@@ -9,27 +11,25 @@ import { formatDates, formatWhole } from "@/lib/format";
 import { renderInChunks } from "@/lib/lazy";
 import { savedPlace } from "@/lib/place";
 import {
+  currentFirst,
   filterList,
+  inProgress,
   type LeagueCoverage,
   type Listing,
   type ListingType,
   viewFromQuery,
   viewToQuery,
-} from "./events-view";
-import { eventName, genderLinks, matchCells, nameCell, section } from "./parts";
+} from "@/stats/events-view";
 
 const EVENT_CHUNK_SIZE = 40;
 const EVENT_ROOT_MARGIN = "600px 0px";
 
 function listRow(item: Listing, latestMatch: string | null): HTMLElement {
-  // Most names already say the competition, such as "WTT Feeder Gdansk 2026".
-  const competition = item.name.includes(item.competition) ? "" : item.competition;
-  const about = [competition, item.place].filter(Boolean).join(" · ");
   return el("tr", {}, [
-    nameCell(item.flag, eventName(item), genderLinks(item) || about),
+    nameCell(item.flag, eventName(item), genderLinks(item) || aboutListing(item)),
     el("td", { className: "covers" }, [
       el("span", { text: formatDates(item.start, item.end) }),
-      latestMatch !== null && item.end > latestMatch ? el("small", { text: "In progress" }) : null,
+      inProgress(item, latestMatch) ? el("small", { text: "In progress" }) : null,
     ]),
     el("td", { className: "count" }, [
       el("span", { className: `tag ${item.type}`, text: item.type === "season" ? "League season" : "Event" }),
@@ -38,7 +38,8 @@ function listRow(item: Listing, latestMatch: string | null): HTMLElement {
   ]);
 }
 
-export function eventListSection(data: AboutData, rows: LeagueCoverage[], list: Listing[]): HTMLElement {
+/** bar is the row in the top bar, for Both / Men / Women. */
+export function eventList(data: AboutData, rows: LeagueCoverage[], list: Listing[], bar: HTMLElement): HTMLElement {
   const view = viewFromQuery(location.search, list);
 
   const search = el("input", {
@@ -86,14 +87,16 @@ export function eventListSection(data: AboutData, rows: LeagueCoverage[], list: 
   const picked = inLeague(view.competition);
   menu.value = String(Math.max(picked >= 0 ? picked : inLeague(null), 0));
 
-  const summary = el("p", { className: "fine event-summary", attrs: { "aria-live": "polite" } });
+  const summary = el("p", { className: "event-summary", attrs: { "aria-live": "polite" } });
   const body = el("tbody");
   let stopChunks = (): void => {};
   let restoreBox = Boolean(savedPlace()?.box);
 
   function draw(): void {
     stopChunks();
-    const found = filterList(list, view);
+    const matching = filterList(list, view);
+    // From first to last it is the plain order of the dates.
+    const found = view.firstToLast ? matching : currentFirst(matching, data.latest_match_date);
     const men = found.reduce((total, l) => total + l.men, 0);
     const women = found.reduce((total, l) => total + l.women, 0);
     summary.textContent =
@@ -157,9 +160,19 @@ export function eventListSection(data: AboutData, rows: LeagueCoverage[], list: 
     view.firstToLast = firstToLast;
     changed();
   });
+  // Here it is a filter. An address with a choice in it, like a link to one league, shows all it
+  // says: a choice made on another page must not leave out events without a word.
+  const genders = genderSwitch(bar, {
+    start: view.show,
+    save: (show) => {
+      view.show = show;
+    },
+    visit: location.search === "",
+  });
+  genders.onChange(changed);
   changed();
 
-  return section("events", "Events and league seasons", [
+  return el("section", { className: "event-list" }, [
     el("div", { className: "event-tools" }, [search, menu, types.element, order]),
     summary,
     panel,

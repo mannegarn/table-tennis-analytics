@@ -52,7 +52,7 @@ export function allPlayers(data: LeaderboardData): PlayerEntry[] {
 
 type Results = Pick<Player, "matches" | "wins" | "losses">;
 
-/** Matches without a winner. They count as half a win in the win %, so the pages show them. */
+/** Matches without a winner. The win % leaves them out, so the pages show how many there are. */
 const draws = ({ matches, wins, losses }: Results): number => matches - wins - losses;
 
 /** "200 W / 29 L", with "/ 1 D" only for a player with a draw. */

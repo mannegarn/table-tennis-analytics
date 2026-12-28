@@ -5,9 +5,13 @@ import {
   type EventMatch,
   type EventPlayer,
   finalRounds,
+  hasTeamAndSingles,
+  inOneList,
   matchesOf,
   mostGained,
+  mostLost,
   mostWon,
+  roundNote,
   tallies,
 } from "./event-matches";
 
@@ -109,6 +113,35 @@ describe("per player", () => {
     ]);
     expect(mostGained(players).map((p) => [p.player.name, p.gained])).toEqual([["Ann", 15]]);
   });
+
+  it("lists losses by the same rules, the largest first", () => {
+    const fresh = player("Eve", false);
+    const players = tallies([
+      ...times(3, { loser: bea, loserChange: -5 }),
+      ...times(3, { loser: cat, loserChange: -20 }),
+      ...times(3, { loser: fresh, loserChange: -90 }),
+      ...times(2, { loser: dee, loserChange: -40 }),
+    ]);
+    expect(mostLost(players).map((p) => [p.player.name, p.gained])).toEqual([
+      ["Cat", -60],
+      ["Bea", -15],
+    ]);
+  });
+});
+
+describe("the round of a match", () => {
+  const [single, team] = [match({ round: "F" }), match({ round: "F", team: true })];
+
+  it("says which final it is at an event with singles and team matches", () => {
+    const both = hasTeamAndSingles([single, team]);
+    expect(roundNote(single, both)).toBe("Final");
+    expect(roundNote(team, both)).toBe("Final · Team match");
+  });
+
+  it("does not say it where every match is a team match", () => {
+    expect(roundNote(team, hasTeamAndSingles([team, team]))).toBe("Final");
+    expect(roundNote(match({ round: "LEAGUE", team: true, draw: true }), false)).toBe("Draw");
+  });
 });
 
 describe("the biggest upsets", () => {
@@ -163,5 +196,22 @@ describe("the final rounds", () => {
       ["Semi-finals", 3],
       ["Finals", 2],
     ]);
+  });
+});
+
+describe("the men and the women in one list", () => {
+  it("goes by date, with the men first on the same day", () => {
+    const on = (date: string) => match({ date });
+    const [first, second, third] = ["2026-01-01", "2026-01-02", "2026-01-03"] as const;
+    const men = { name: "men", matches: [on(second), on(third)] };
+    const women = { name: "women", matches: [on(first), on(second), on(second)] };
+    expect(inOneList([men, women]).map(([{ date }, { name }]) => [date, name])).toEqual([
+      [first, "women"],
+      [second, "men"],
+      [second, "women"],
+      [second, "women"],
+      [third, "men"],
+    ]);
+    expect(inOneList([women]).map(([m]) => m)).toEqual(women.matches);
   });
 });

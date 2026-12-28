@@ -1,5 +1,5 @@
 // A long table in its own scroll box, and the button that turns its order
-// round. Used by the event list (About) and the match list (player details).
+// round.
 
 import { el, svgIcon } from "@/lib/dom";
 import "./scroll-table.css";

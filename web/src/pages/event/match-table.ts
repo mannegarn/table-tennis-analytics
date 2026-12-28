@@ -1,29 +1,34 @@
-// Every rated match of an event, men and women apart, in a table that scrolls on its own.
-// The choices are in the address (?show=women&order=first), so a link and Back keep them.
+// Every rated match of an event, in a table that scrolls on its own. Both / Men / Women in the top
+// bar chooses here too. Both is one list by date, and each match says which of the two it is: two
+// tables beside each other would be too narrow, and only the men would not be what the bar says.
+// The order is in the address (?order=first), so a link and Back keep it.
 
-import { choiceGroup } from "@/components/choice-group";
+import type { GenderSwitch } from "@/components/gender-columns";
 import { infoPanel } from "@/components/info-panel";
 import { nameWithFlag } from "@/components/player-ui";
 import { columnHeading, orderButton, scrollBox } from "@/components/scroll-table";
 import { thinLink } from "@/components/thin-link";
-import type { Gender } from "@/data/types";
+import { readChoice, saveChoice } from "@/lib/address";
 import { el } from "@/lib/dom";
-import { countOf, formatChance, formatDate, formatScore, formatSigned } from "@/lib/format";
+import { formatChance, formatDate, formatScore, formatSigned, formatWhole } from "@/lib/format";
 import { forgetImagesIn, renderInChunks } from "@/lib/lazy";
 import { h2hUrl, playerUrl } from "@/lib/links";
 import { savedPlace } from "@/lib/place";
 import { GENDER_LABEL, GENDER_OWN } from "@/stats/players";
-import { roundName } from "@/stats/rounds";
-import type { EventMatch } from "./event-matches";
+import { type EventMatch, hasTeamAndSingles, inOneList, roundNote } from "./event-matches";
+import type { Side } from "./sides";
 
 /** A league season has over 2,000 matches, so rows are added while you scroll. */
 const CHUNK_SIZE = 40;
 /** No row is lower than this, in px. */
 const MIN_ROW_HEIGHT = 40;
 
-/** showTeam: this event has team matches and singles of its own, so say which one it is. */
-function matchRow(match: EventMatch, showTeam: boolean): HTMLElement {
-  const { date, round, team, winner, loser, draw, score, chance, winnerChange, loserChange } = match;
+/** Newest first, or the other way round. */
+const ORDERS = ["last", "first"] as const;
+
+/** note: what to say of the match after its date. */
+function matchRow(match: EventMatch, note: string): HTMLElement {
+  const { date, winner, loser, draw, score, chance, winnerChange, loserChange } = match;
   const person = (player: EventMatch["winner"], change: number, className: string): HTMLElement =>
     el("td", { className }, [
       el("div", { className: "em-player" }, [
@@ -31,8 +36,6 @@ function matchRow(match: EventMatch, showTeam: boolean): HTMLElement {
         el("small", { className: "num", text: formatSigned(change) }),
       ]),
     ]);
-  const notes = [roundName(round), showTeam && team ? "Team match" : null, draw ? "Draw" : null];
-  const note = notes.filter(Boolean).join(" · ");
   return el("tr", { className: draw ? "is-draw" : "" }, [
     el("td", { className: "em-when" }, [
       el("span", { text: formatDate(date) }),
@@ -55,14 +58,16 @@ function matchRow(match: EventMatch, showTeam: boolean): HTMLElement {
   ]);
 }
 
-export function matchTable(sides: { gender: Gender; matches: EventMatch[] }[]): HTMLElement | null {
-  const address = new URL(location.href);
-  let shown = sides.find(({ gender }) => gender === address.searchParams.get("show")) ?? sides[0];
-  if (!shown) return null;
-  let firstToLast = address.searchParams.get("order") === "first";
+/** columns: null for an event of only men or only women. */
+export function matchTable(sides: Side[], columns: GenderSwitch | null): HTMLElement | null {
+  if (sides.length === 0) return null;
+  let firstToLast = readChoice("order", ORDERS, "last") === "first";
+  const inView = (): Side[] => sides.filter(({ gender }) => !columns || columns.shown().includes(gender));
+  let shown = inView();
 
   const all = sides.flatMap(({ matches }) => matches);
-  const showTeam = all.some((m) => m.team) && all.some((m) => !m.team);
+  /** This event has team matches and singles of its own, so say which one it is. */
+  const showTeam = hasTeamAndSingles(all);
   const body = el("tbody");
   const table = el("table", {}, [
     el("thead", {}, [
@@ -80,57 +85,48 @@ export function matchTable(sides: { gender: Gender; matches: EventMatch[] }[]): 
   const summary = el("p", { className: "em-summary", attrs: { "aria-live": "polite" } });
 
   let stopChunks = (): void => {};
-  function show({ gender, matches }: { gender: Gender; matches: EventMatch[] }, scrolled = 0): void {
+  function show(scrolled = 0): void {
     stopChunks();
     forgetImagesIn(body);
     body.replaceChildren();
-    const own = GENDER_OWN[gender];
+    const own = shown.map(({ gender, matches }) => `${formatWhole(matches.length)} ${GENDER_OWN[gender]}`);
+    const total = shown.reduce((sum, { matches }) => sum + matches.length, 0);
     summary.textContent =
-      `${countOf(matches.length, `${own} match`, `${own} matches`)}. ` +
+      `${own.join(" and ")} ${total === 1 ? "match" : "matches"}. ` +
       "The small number beside a name is the change in rating. Open the sets to compare the two players.";
+    const list = inOneList(shown);
     stopChunks = renderInChunks({
       list: body,
-      items: firstToLast ? matches : [...matches].reverse(),
+      items: firstToLast ? list : list.reverse(),
       chunkSize: CHUNK_SIZE,
       // Back to a place far down: enough rows for lib/place.ts to scroll there.
       firstChunk: scrolled > 0 ? Math.ceil(scrolled / MIN_ROW_HEIGHT) + CHUNK_SIZE : 0,
       root: box,
       after: table,
       rootMargin: "600px 0px",
-      renderItem: (match) => matchRow(match, showTeam),
+      renderItem: ([match, { gender }]) =>
+        matchRow(
+          match,
+          [shown.length > 1 ? GENDER_LABEL[gender] : "", roundNote(match, showTeam)].filter(Boolean).join(" · "),
+        ),
     });
     box.scrollTop = 0;
   }
 
-  function changed(name: string, value: string | null): void {
-    if (value) address.searchParams.set(name, value);
-    else address.searchParams.delete(name);
-    history.replaceState(history.state, "", address);
-    if (shown) show(shown);
-  }
-
-  const genders = choiceGroup(
-    "Men or women",
-    sides.map(({ gender }) => ({ value: gender, label: GENDER_LABEL[gender] })),
-    shown.gender,
-    (gender) => {
-      shown = sides.find((side) => side.gender === gender);
-      changed("show", gender === sides[0]?.gender ? null : gender);
-    },
-  );
   const order = orderButton(firstToLast, (first) => {
     firstToLast = first;
-    changed("order", first ? "first" : null);
+    saveChoice("order", first ? "first" : "last", "last");
+    show();
   });
-  show(shown, savedPlace()?.box);
+  columns?.onChange(() => {
+    shown = inView();
+    show();
+  });
+  show(savedPlace()?.box);
 
   return infoPanel(
     "All rated matches",
-    [
-      el("div", { className: "em-tools" }, [sides.length > 1 ? genders.element : null, all.length > 1 ? order : null]),
-      summary,
-      box,
-    ],
+    [all.length > 1 ? el("div", { className: "em-tools" }, [order]) : null, summary, box],
     { id: "matches", className: "event-matches" },
   );
 }

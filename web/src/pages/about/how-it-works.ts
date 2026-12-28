@@ -52,13 +52,17 @@ export function howItWorks(): HTMLElement {
             "Wins and losses",
             "Every player starts at 1500. A win raises the rating and a loss lowers it. Beating a higher rated player raises it more than beating a lower rated one.",
           ),
-          point(
-            "The ± number",
-            "This shows how uncertain a rating is. It gets smaller as a player plays more matches, and grows larger over time when the player is inactive.",
+          // The ± of a player links here (plusMinusLink in components/player-facts.ts).
+          Object.assign(
+            point(
+              "The ± number",
+              "This shows how sure a rating is: the smaller, the surer. It gets smaller as a player plays more matches, and larger while they do not play.",
+            ),
+            { id: "plus-minus" },
           ),
           point(
             "Which matches count",
-            "All the competitions below count towards the same rating. Men and women are rated separately. The dataset contains senior singles matches (including team events) from 2021 onward.",
+            "Senior singles matches since 2021, also the singles inside team events. Every competition counts towards the same rating. Men and women are rated separately.",
           ),
         ]),
         el("p", { className: "fine" }, [

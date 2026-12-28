@@ -4,10 +4,17 @@
 import { formatDate, formatDecimal } from "@/lib/format";
 import { onThemeChange } from "@/lib/theme";
 import type { ChartLine, RatingChart } from "./chart";
+import { NeedsReload } from "./notice";
 import "./lazy-chart.css";
 
 /** What the chart shows, for the text under it. */
 export const CHART_KEY = "The line is the rating month by month, the shaded area is its ±, and each dot is a match.";
+
+/** Under this many matches a chart is one or two dots, so there is none. */
+export const MIN_FOR_CHART = 5;
+/** Up to this many matches there is nothing to zoom in on. */
+const MIN_FOR_ZOOM = 11;
+export const canZoom = (matches: number): boolean => matches >= MIN_FOR_ZOOM;
 
 /** Get the chart code early. Errors are ignored here: load() tries again and reports them. */
 export function preloadChart(): void {
@@ -17,8 +24,8 @@ export function preloadChart(): void {
 export interface LazyChart {
   /** Load the chart code. Wait for it before show(). */
   load: () => Promise<void>;
-  /** until: the last day of a chart that stops in the past, e.g. "2023-05-31". */
-  show: (lines: ChartLine[], until?: string) => void;
+  /** until: the last day of a chart that stops in the past, e.g. "2023-05-31". zoom: with the slider. */
+  show: (lines: ChartLine[], options?: { until?: string | undefined; zoom?: boolean }) => void;
   /** Empty the chart, so an old one never stays behind a loading or error message. */
   clear: () => void;
 }
@@ -39,15 +46,17 @@ export function lazyChart(container: HTMLElement): LazyChart {
   let chart: RatingChart | null = null;
   return {
     async load() {
-      code = await import("./chart");
+      code = await import("./chart").catch(() => {
+        throw new NeedsReload("Could not load the chart. Reload the page.");
+      });
     },
-    show(lines, until) {
+    show(lines, { until, zoom } = {}) {
       if (!code) throw new Error("Wait for load() before show().");
       if (!chart) {
         chart = new code.RatingChart(container);
         onThemeChange(() => chart?.refreshTheme());
       }
-      chart.show(lines);
+      chart.show(lines, zoom);
       container.setAttribute("role", "img");
       container.setAttribute("aria-label", chartLabel(lines, until));
     },

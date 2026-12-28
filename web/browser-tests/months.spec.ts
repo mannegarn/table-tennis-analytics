@@ -42,14 +42,14 @@ async function pick(page: Page, year: string, month: string): Promise<void> {
   await expect(panel).toBeHidden();
 }
 
-test("picking a month shows the lists of then, on a green table", async ({ page }) => {
+test("picking a month shows the lists of then, on a green table", async ({ page, isMobile }) => {
   await page.goto("");
   await expect(page.locator(".table-hero")).toHaveCSS("background-color", PURPLE);
   await expect(calendar(page)).toHaveText("Today");
   await pick(page, "2023", "May");
   await expect(title(page)).toHaveText("Ratings in May 2023");
   await expect(page.locator(".table-hero .lead")).toContainText(
-    "As they stood on 31 May 2023, from matches up to then.",
+    isMobile ? "As they stood on 31 May 2023." : "As they stood on 31 May 2023, from matches up to then.",
   );
   await expect(page.locator(".table-hero")).toHaveCSS("background-color", GREEN);
   await expect(page).toHaveURL(/\?(.*&)?month=2023-05$/);
@@ -341,7 +341,7 @@ test.describe("a month that does not come", () => {
     await expect(title(page)).toHaveText("Table tennis player ratings");
     await expect(page.locator(menRows)).toHaveCount(20);
     // Closing the player window is a step back. The month has to survive that.
-    await page.locator(menRows).first().click();
+    await page.locator(menRows).first().locator(".rating").click();
     await expect(page.locator(".pop-stats")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator(".pop-stats")).toBeHidden();

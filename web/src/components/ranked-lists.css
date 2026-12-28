@@ -1,9 +1,13 @@
-/* Lines of the lists of players, leagues and countries (ranked-lists.ts). The panels, the
+/* Lines of the lists of players, pairs, leagues and countries (ranked-lists.ts). The panels, the
    dividers and the balls of the top 3 are in gender-columns.css. */
+
+.ranked {
+  --picture: 44px; /* The width of the picture. A page with wider ones sets its own. */
+}
 
 .ranked .row {
   position: relative; /* The link of the name covers the whole line. */
-  grid-template-columns: 2.4rem 44px minmax(0, 1fr) auto;
+  grid-template-columns: 2.4rem var(--picture) minmax(0, 1fr) auto;
 }
 
 .ranked-picture {
@@ -102,8 +106,12 @@
 }
 
 @media (max-width: 520px) {
+  .ranked {
+    --picture: 40px;
+  }
+
   .ranked .row {
-    grid-template-columns: 30px 40px minmax(0, 1fr) auto;
+    grid-template-columns: 30px var(--picture) minmax(0, 1fr) auto;
   }
 
   .ranked .row:not(.podium) .rank {
@@ -125,5 +133,30 @@
 
   .ranked-value {
     font-size: 19px;
+  }
+
+  /* The number stands beside the first two lines, so the small one below has the whole width. */
+  .ranked .row:has(small) {
+    row-gap: 2px;
+  }
+
+  .row:has(small) .ranked-who {
+    display: contents;
+  }
+
+  .row:has(small) :is(.rank, .ranked-picture) {
+    grid-row: 1 / span 4;
+  }
+
+  .row:has(small) .ranked-line {
+    grid-area: 2 / 3;
+  }
+
+  .row:has(small) .ranked-value {
+    grid-area: 1 / 4 / span 2;
+  }
+
+  .row:has(small) :is(small, .rating-range) {
+    grid-column: 3 / -1;
   }
 }

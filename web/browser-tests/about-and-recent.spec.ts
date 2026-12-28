@@ -1,16 +1,9 @@
+import type { Locator, Page } from "@playwright/test";
 import type { RecentData } from "@/data/types";
-import { expect, first, test } from "./site";
-
-test("About: a search is kept in the address and after a reload", async ({ page }) => {
-  await page.goto("about");
-  await page.getByRole("searchbox").fill("Bundesliga 2024");
-  await expect(page).toHaveURL(/q=Bundesliga\+2024/);
-  const summary = page.locator(".event-summary");
-  await expect(summary).toContainText("found, with");
-  const before = await summary.textContent();
-  await page.reload();
-  await expect(summary).toHaveText(before ?? "");
-});
+import { formatWhole } from "@/lib/format";
+import { countText, type LeagueCoverage, leagueCoverage, listEvents } from "@/stats/events-view";
+import { COMING_LEAGUES } from "@/stats/leagues";
+import { events, expect, first, test } from "./site";
 
 test("About: Details opens the competitions of a league", async ({ page }) => {
   await page.goto("about");
@@ -18,19 +11,174 @@ test("About: Details opens the competitions of a league", async ({ page }) => {
   await expect(page.locator(".league-group.is-open .competition-row").first()).toBeVisible();
 });
 
-test("About: the event list loads more rows as you scroll and resets on search", async ({ page }) => {
+test("About: a league still to come has no numbers and no button", async ({ page }) => {
   await page.goto("about");
-  const box = page.locator(".event-table .scroll-box");
-  const rows = box.locator("tbody tr");
-  await expect(rows).toHaveCount(40);
-  await expect(box.locator(".scroll-sentinel")).toHaveCount(1);
-  await box.evaluate((el) => {
+  for (const { name } of COMING_LEAGUES) {
+    const row = page.locator("#covered").getByRole("row", { name: new RegExp(name) });
+    // One cell for all columns, so there are no empty ones.
+    await expect(row.getByRole("cell")).toHaveText(["Coming soon"]);
+    await expect(row.getByRole("button")).toHaveCount(0);
+  }
+  await expect(page.locator("#covered tbody tr").last()).toContainText("Coming soon");
+  // The totals in the header are those of the data.
+  const matches = events.reduce((sum, e) => sum + e.men + e.women, 0);
+  await expect(page.locator(".score-tile strong").first()).toHaveText(formatWhole(matches));
+});
+
+test("About: the link under the table opens the Events page", async ({ page }) => {
+  await page.goto("about");
+  await page.getByRole("link", { name: "All events and league seasons" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Events");
+});
+
+/** The league with the most events, and one of a few competitions. */
+const rows = leagueCoverage(events);
+const [largest] = rows as [LeagueCoverage];
+const small = rows.find((r) => r.competitions.length === 2 && r.seasons + r.events < 30) as LeagueCoverage;
+const listing = listEvents(events);
+const countOf = (row: LeagueCoverage): number => row.seasons + row.events;
+const countButton = (page: Page, row: LeagueCoverage): Locator =>
+  page.getByRole("button", { name: `${countText(row)}: ${row.league.name}`, exact: true });
+
+test("About: a count opens a window with all events of that league, each with a link", async ({ page }) => {
+  await page.goto("about");
+  await countButton(page, largest).click();
+  const window = page.getByRole("dialog", { name: largest.league.name });
+  await expect(window).toBeVisible();
+  await expect(window.locator(".pop-events-count")).toHaveText(countText(largest));
+  const lines = window.locator("li");
+  await expect(lines).toHaveCount(40);
+  const box = window.locator(".pop-events-box");
+  await expect
+    .poll(
+      async () => {
+        await box.evaluate((el) => {
+          el.scrollTop = el.scrollHeight;
+        });
+        return lines.count();
+      },
+      { intervals: [50] },
+    )
+    .toBe(countOf(largest));
+  for (const line of [lines.first(), lines.last()]) await expect(line.getByRole("link").first()).toBeVisible();
+
+  await window.getByRole("searchbox").fill("zzzz");
+  await expect(window.locator(".pop-events-count")).toHaveText("Nothing found");
+  await window.getByRole("searchbox").fill("");
+  const [competition] = largest.competitions;
+  await window.getByLabel("Competition").selectOption(competition?.name ?? "");
+  await expect(window.locator(".pop-events-count")).toHaveText(countText(competition ?? largest));
+});
+
+test("About: a small league has buttons for its competitions and no search", async ({ page }) => {
+  await page.goto("about");
+  await countButton(page, small).click();
+  const window = page.getByRole("dialog", { name: small.league.name });
+  await expect(window.locator("li")).toHaveCount(countOf(small));
+  await expect(window.getByRole("searchbox")).toHaveCount(0);
+  const before = await window.boundingBox();
+  for (const competition of small.competitions) {
+    await window.getByRole("button", { name: competition.name, exact: true }).click();
+    await expect(window.locator("li")).toHaveCount(competition.seasons + competition.events);
+    // The window keeps its size.
+    expect(await window.boundingBox()).toEqual(before);
+  }
+});
+
+test("About: the count of one competition opens the window on that competition", async ({ page }) => {
+  await page.goto("about");
+  await page.getByRole("button", { name: `Show the competitions in ${largest.league.name}` }).click();
+  const competition = largest.competitions[1] as LeagueCoverage["competitions"][number];
+  await page
+    .getByRole("button", { name: `${countText(competition)}: ${largest.league.name}, ${competition.name}` })
+    .click();
+  const window = page.getByRole("dialog", { name: largest.league.name });
+  await expect(window.getByLabel("Competition")).toHaveValue(competition.name);
+  await expect(window.locator(".pop-events-count")).toHaveText(countText(competition));
+  // A tap on the count did not close the competitions again.
+  await expect(page.locator(".league-group.is-open")).toHaveCount(1);
+});
+
+test("About: ×, Esc, a tap outside and Back close the window, and the focus returns", async ({ page }) => {
+  await page.goto("about");
+  const button = countButton(page, largest);
+  const window = page.getByRole("dialog", { name: largest.league.name });
+  const ways: (() => Promise<unknown>)[] = [
+    () => window.getByRole("button", { name: "Close" }).click(),
+    () => page.keyboard.press("Escape"),
+    // The first Esc in a search box with text must do it too.
+    async () => {
+      await window.getByRole("searchbox").fill("a");
+      await page.keyboard.press("Escape");
+    },
+    () => page.mouse.click(5, 5),
+    () => page.goBack(),
+  ];
+  for (const close of ways) {
+    // With the keyboard only.
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(window).toBeVisible();
+    await expect.poll(() => page.evaluate(() => history.state?.popup)).toBe("pps-events");
+    await close();
+    await expect(window).toBeHidden();
+    await expect(button).toBeFocused();
+    await expect.poll(() => page.evaluate(() => history.state?.popup)).toBeUndefined();
+  }
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("About PingPongStats");
+});
+
+test("About: Back from an event finds the window as it was, and then the page", async ({ page }) => {
+  await page.goto("about");
+  const button = countButton(page, largest);
+  await button.scrollIntoViewIfNeeded();
+  const place = await page.evaluate(() => Math.round(scrollY));
+  await button.click();
+  const window = page.getByRole("dialog", { name: largest.league.name });
+  const [competition] = largest.competitions;
+  if (!competition) throw new Error("No competition");
+  await window.getByLabel("Competition").selectOption(competition.name);
+  // Far enough that the first lines alone could not hold it.
+  await window.locator(".pop-events-box").evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
-  await expect.poll(() => rows.count()).toBeGreaterThan(40);
-  await page.getByRole("searchbox").fill("KTTP");
-  await expect(rows).toHaveCount(7);
-  await expect(box.locator(".scroll-sentinel")).toHaveCount(0);
+  await expect.poll(() => window.locator("li").count()).toBeGreaterThan(40);
+  const scrolled = await window.locator(".pop-events-box").evaluate((el) => {
+    el.scrollTop = el.scrollHeight / 2;
+    return el.scrollTop;
+  });
+  const link = await window.locator(".pop-events-box").evaluateHandle((el) => {
+    const top = el.getBoundingClientRect().top;
+    return [...el.querySelectorAll("a")].find((a) => a.getBoundingClientRect().top > top + 40);
+  });
+  await link.asElement()?.click();
+  await expect(page.locator(".hero-tile").first()).toBeVisible();
+
+  await page.goBack();
+  await expect(window).toBeVisible();
+  await expect(window.getByLabel("Competition")).toHaveValue(competition.name);
+  await expect.poll(() => window.locator(".pop-events-box").evaluate((el) => el.scrollTop)).toBe(scrolled);
+  await page.goBack();
+  await expect(window).toBeHidden();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("About PingPongStats");
+  await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(place);
+});
+
+test("About: the window fits for every league, and its list has every line", async ({ page }) => {
+  await page.goto("about");
+  for (const row of rows) {
+    await countButton(page, row).click();
+    const window = page.getByRole("dialog", { name: row.league.name });
+    await expect(window).toBeVisible();
+    const tooWide = await window.evaluate((el) =>
+      Math.max(...[el, ...el.querySelectorAll("*")].map((part) => part.getBoundingClientRect().right - innerWidth)),
+    );
+    expect(tooWide, row.league.name).toBeLessThanOrEqual(0);
+    expect(listing.filter((l) => l.league === row.league.name)).toHaveLength(countOf(row));
+    await page.keyboard.press("Escape");
+    await expect(window).toBeHidden();
+    await expect.poll(() => page.evaluate(() => history.state?.popup)).toBeUndefined();
+  }
 });
 
 test("Records: a title opens to show each win, and a win opens the two players", async ({ page }) => {

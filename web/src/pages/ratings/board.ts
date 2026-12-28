@@ -1,6 +1,6 @@
 // One list, men or women: its title, the line that counts it, and its rows.
 
-import { genderPanel } from "@/components/gender-columns";
+import { type GenderPanel, genderPanel } from "@/components/gender-columns";
 import type { Gender, GenderBoard, Player } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatMonth, formatWhole } from "@/lib/format";
@@ -8,9 +8,7 @@ import { forgetImagesIn, renderInChunks } from "@/lib/lazy";
 import { CHUNK_SIZE, playerRow, type RowContext } from "./player-row";
 import { activeFilterCount, boardView, isRatingOrder, SORTS, type ViewState } from "./view/board-view";
 
-export interface Board {
-  /** The panel with the title and the list. */
-  section: HTMLElement;
+export interface Board extends GenderPanel {
   gender: Gender;
   /** The players, of today or of a past month (showMonth). */
   data: GenderBoard;
@@ -19,8 +17,6 @@ export interface Board {
   month: HTMLElement;
   count: HTMLElement;
   stopScrolling: () => void;
-  /** Slides to the other list. Only seen when one list shows at a time. */
-  swap: HTMLButtonElement;
 }
 
 export function createBoard(gender: Gender, data: GenderBoard): Board {
@@ -28,7 +24,7 @@ export function createBoard(gender: Gender, data: GenderBoard): Board {
   const { section, heading, count, swap } = genderPanel(gender, list);
   const month = el("span", { className: "month-tag" });
   heading.append(month);
-  return { section, gender, data, list, month, count, swap, stopScrolling: () => {} };
+  return { section, heading, gender, data, list, month, count, swap, stopScrolling: () => {} };
 }
 
 /** Give a board the players of a month, or of today (null). drawBoard() then draws them. */

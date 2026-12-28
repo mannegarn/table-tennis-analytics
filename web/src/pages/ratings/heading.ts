@@ -2,6 +2,7 @@
 //
 // Both keep the room of their longest text, so the lists below never move when you go to
 // another month. The longest texts are drawn unseen in the same place (months.css).
+// A phone gets one short line, so the first players are on the first screen.
 
 import type { LeaderboardData } from "@/data/types";
 import { el } from "@/lib/dom";
@@ -35,13 +36,19 @@ export function leadText(
   return `${what} ${who}${active}.`;
 }
 
+/** On a phone. Who is on the lists is in the filter menu there. */
+export function shortLead(latest: string | null, past: PastMonth | null): string {
+  if (past) return `As they stood on ${formatLongDate(past.end)}.`;
+  return latest ? `Singles matches up to ${formatLongDate(latest)}.` : "From singles matches.";
+}
+
 export interface Heading {
   title: HTMLElement;
   lead: HTMLElement;
   update: (view: ViewState, country: string | null, now: Snapshot) => void;
 }
 
-export function createHeading(today: LeaderboardData): Heading {
+export function createHeading(today: LeaderboardData, phone: MediaQueryList): Heading {
   const latest =
     [today.men.latest_match_date, today.women.latest_match_date]
       .filter((d) => d !== null)
@@ -51,16 +58,23 @@ export function createHeading(today: LeaderboardData): Heading {
   const leadNow = el("span");
   const title = el("h1", {}, [titleNow]);
   const lead = el("p", { className: "lead" }, [leadNow]);
+  let drawLead = (): void => {};
+  phone.addEventListener("change", () => drawLead());
   return {
     title,
     lead,
     update(view, country, { past }) {
       titleNow.textContent = titleText(country, past);
-      leadNow.textContent = leadText(view, latest, past);
       const titles = [titleText(country, null), titleText(country, LONGEST)];
       title.dataset.room = titles.sort((a, b) => b.length - a.length)[0];
-      lead.dataset.room = leadText(view, latest, null);
-      lead.dataset.roomPast = leadText(view, latest, LONGEST);
+      drawLead = () => {
+        const text = (when: PastMonth | null): string =>
+          phone.matches ? shortLead(latest, when) : leadText(view, latest, when);
+        leadNow.textContent = text(past);
+        lead.dataset.room = text(null);
+        lead.dataset.roomPast = text(LONGEST);
+      };
+      drawLead();
     },
   };
 }

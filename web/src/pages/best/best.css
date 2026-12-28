@@ -24,10 +24,6 @@
   opacity: 0;
 }
 
-.best-page .best-genders {
-  display: none;
-}
-
 /* Slim enough for four choices on one line. */
 .best-choice .seg button {
   padding-inline: 10px;
@@ -83,39 +79,6 @@
   background: var(--ink);
 }
 
-/* ---------- One list at a time (the same width as .info-pair) ---------- */
-
-@media (max-width: 860px) {
-  .best-page .best-genders {
-    display: inline-flex;
-  }
-
-  /* Title and switch on one line. */
-  .best-top {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0 12px;
-  }
-
-  .best-top h2 {
-    margin: 0;
-  }
-
-  .best-top > :nth-child(n + 3) {
-    grid-column: 1 / -1;
-  }
-
-  .best-top .info-pair {
-    margin-top: 10px;
-  }
-
-  .best-page[data-show="men"] .best-women,
-  .best-page[data-show="women"] .best-men {
-    display: none;
-  }
-}
-
 /* ---------- Phones: buttons in even columns, high enough for a thumb ---------- */
 
 @media (max-width: 520px) {
@@ -147,29 +110,17 @@
     padding-inline: 6px;
   }
 
-  .best-page .best-genders button {
-    padding-inline: 12px;
-  }
-
   .best-list .fact-row {
     grid-template-columns: 16px 44px minmax(0, 1fr) auto;
     column-gap: 10px;
   }
 }
 
-/* Narrow phones: titles, buttons and most names stay on one line. */
+/* Narrow phones: buttons and most names stay on one line. */
 @media (max-width: 400px) {
-  .best-top h2 {
-    font-size: 18px;
-  }
-
   .best-choice .seg button {
     padding-inline: 4px;
     font-size: 14px;
-  }
-
-  .best-page .best-genders button {
-    padding-inline: 10px;
   }
 
   .best-list .fact-row {

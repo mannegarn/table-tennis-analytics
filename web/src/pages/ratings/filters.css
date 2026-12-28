@@ -54,10 +54,29 @@
   }
 }
 
-/* Phones: the country goes under the two buttons, where its name fits. */
+/* Phones: the country goes under the two buttons, where its name fits. Everything is high
+   enough for a thumb. The bar of sort buttons is: they take taps up to its edges. */
 @media (max-width: 600px) {
   .filter-tools {
     flex-wrap: wrap;
+  }
+
+  .filter-btn,
+  .sheet-view .switch {
+    min-height: 44px;
+  }
+
+  .controls .control-row .seg button,
+  .sheet-view .control-row .seg button {
+    position: relative;
+    padding-block: 7px;
+  }
+
+  .controls .control-row .seg button::after,
+  .sheet-view .control-row .seg button::after {
+    position: absolute;
+    inset: -4px 0;
+    content: "";
   }
 }
 
@@ -118,6 +137,11 @@
   font-weight: 600;
 }
 
+/* The dark theme's red is too light for white letters. */
+[data-theme="dark"] .filter-badge {
+  background: var(--rubber-red);
+}
+
 /* ---------- The sheet ---------- */
 
 /* No page scrolling behind the phone sheet, which covers the page. */
@@ -159,7 +183,7 @@ html:has(.filter-sheet:modal) {
 /* Computer and tablet: floats over the page, under the top bar. The page
    behind it does not move or make room, and still scrolls and takes clicks. */
 .filter-sheet:not(:modal) {
-  top: var(--bar-h, var(--topbar-h));
+  top: var(--panel-top, var(--bar-h, var(--topbar-h))); /* filter-sheet.ts sets it. */
   z-index: 5; /* Over the sticky board headers, under the top bar. */
   width: 340px;
   height: auto;
@@ -211,8 +235,29 @@ html:has(.filter-sheet:modal) {
   border-top: 1px solid var(--row-line);
 }
 
-.f-group:first-child {
+.f-group:first-child,
+.sheet-view:empty + .f-group {
   border-top: 0;
+}
+
+/* The controls of the page that a phone has here (scoreboard.ts). */
+.sheet-view {
+  display: grid;
+  gap: 8px;
+}
+
+.sheet-view:empty {
+  display: none;
+}
+
+.sheet-view .control-label,
+.sheet-view .switch {
+  color: var(--soft);
+}
+
+/* The pill of a button group in here is at its place when the menu opens, and does not glide to it. */
+.filter-sheet.is-moving .seg::before {
+  transition: none;
 }
 
 .f-group h3 {

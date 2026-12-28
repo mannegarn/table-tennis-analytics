@@ -1,13 +1,17 @@
 // Ranked lists of the men and the women that look and slide like the ones on the Ratings page:
-// place, picture, name, a few words and one number. Used for players, leagues and countries.
+// place, picture, name, a few words and one number. Used for players, pairs of
+// players, leagues and countries.
 
 import type { Gender } from "@/data/types";
-import { readChoice, saveChoice } from "@/lib/address";
 import { el } from "@/lib/dom";
 import { formatWhole } from "@/lib/format";
-import { GENDERS, SHOWS } from "@/stats/players";
-import { addToBar, genderColumns, genderPanel } from "./gender-columns";
+import { GENDERS } from "@/stats/players";
+import { genderPanel, genderSwitch } from "./gender-columns";
+import { longLists } from "./long-lists";
 import "./ranked-lists.css";
+
+/** Rows per list at the start. */
+const FIRST_ROWS = 20;
 
 /** The lowest, average and highest rating, drawn as a line from low to high. */
 export interface RatingRange {
@@ -61,12 +65,18 @@ function rangeLine({ lowest, average, highest }: RatingRange, [low, high]: Scale
   ]);
 }
 
-function rankedRow({ picture, name, href, line, note, range, value }: RankedItem, index: number, scale: Scale): Node {
+/** added: how many new rows come before it. They ripple in one after the other. */
+function rankedRow(
+  { picture, name, href, line, note, range, value }: RankedItem,
+  index: number,
+  added: number,
+  scale: Scale,
+): Node {
   const place = index + 1;
   const podium = place <= 3 ? ` podium rank-${place}` : "";
   const link = el("a", { className: "ranked-name", attrs: { href } });
   link.append(name);
-  return el("li", { className: `row${podium}`, attrs: { style: `--i: ${Math.min(index, 12)}` } }, [
+  return el("li", { className: `row${podium}`, attrs: { style: `--i: ${Math.min(added, 12)}` } }, [
     el("span", { className: podium ? "rank num ball" : "rank num", text: String(place) }),
     el("span", { className: "ranked-picture" }, [picture]),
     el("div", { className: "ranked-who" }, [
@@ -92,22 +102,35 @@ export function rankedLists(bar: HTMLElement, pick: (gender: Gender) => RankedLi
     return { ...genderPanel(gender, list), list };
   };
   const panels = { men: make("men"), women: make("women") };
-  const columns = genderColumns(panels, readChoice("show", SHOWS, "both"), (show) => saveChoice("show", show, "both"));
-  columns.boardsBox.classList.add("ranked");
-  addToBar(bar, columns.toggle);
+  const columns = genderSwitch(bar);
+  const { element, boards } = columns.add(panels);
+  boards.classList.add("ranked");
 
-  const redraw = (): void => {
-    const lists = { men: pick("men"), women: pick("women") };
-    const scale = scaleOf([lists.men, lists.women]);
+  let lists = { men: pick("men"), women: pick("women") };
+  let scale = scaleOf([lists.men, lists.women]);
+  const rows = longLists(columns, {
+    first: FIRST_ROWS,
+    lists: { men: panels.men.list, women: panels.women.list },
+    all: (gender) => lists[gender].items,
+    row: (gender, index, added) => rankedRow(lists[gender].items[index] as RankedItem, index, added, scale),
+  });
+  const draw = (): void => {
     for (const gender of GENDERS) {
-      const { count, order, items } = lists[gender];
+      const { count, order } = lists[gender];
       panels[gender].count.replaceChildren(
         el("span", { text: count }),
         el("span", { className: "count-order", text: order }),
       );
-      panels[gender].list.replaceChildren(...items.map((item, i) => rankedRow(item, i, scale)));
     }
+    rows.draw();
   };
-  redraw();
-  return { element: columns.deckBox, redraw };
+  draw();
+  return {
+    element: el("div", {}, [element, rows.button]),
+    redraw: () => {
+      lists = { men: pick("men"), women: pick("women") };
+      scale = scaleOf([lists.men, lists.women]);
+      draw();
+    },
+  };
 }

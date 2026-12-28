@@ -20,7 +20,6 @@ import { type CountryRow, countryRows, SORT_KEYS, SORTS, sortCountries } from ".
 import "./countries.css";
 
 startPage({
-  id: "countries",
   className: "countries-page",
   loading: "Loading countries…",
   load: loadLeaderboard,
@@ -31,7 +30,7 @@ startPage({
     const item = (row: CountryRow, gender: Gender): RankedItem => ({
       picture: flag(row),
       name: row.name,
-      href: countryUrl(row.org, { womenFirst: gender === "women", inactive: false, fewMatches: false }),
+      href: countryUrl(row.org, { first: gender, inactive: false, fewMatches: false }),
       // The number on the right is not said twice.
       line:
         sort === "topAverage"
@@ -61,13 +60,16 @@ startPage({
         el("h1", { text: "Countries by strength" }),
         el("p", {
           className: "lead",
-          text: "The average rating of the five best players of each country. Open one to see its players.",
+          text: "The average rating of the five best players of each country. Open a country to see its players.",
         }),
         el("div", { className: "controls" }, [controlRow("Sort", sorts.element)]),
       ]),
       lists.element,
       infoHint(
-        `Each line runs from the lowest to the highest rated player, with a mark at the average player. Players with ${DEFAULT_MIN_MATCHES} or more matches and one in the last ${INACTIVE_DAYS} days count. Left out are ${countries.men.small} countries with fewer than ${MIN_FOR_AVERAGE} such men, and ${countries.women.small} with fewer than ${MIN_FOR_AVERAGE} such women.`,
+        "Each line runs from the lowest to the highest rated player of a country. The mark on it is the average player: the average rating of all its players.",
+      ),
+      infoHint(
+        `Players count if they have ${DEFAULT_MIN_MATCHES} or more matches, and one in the last ${INACTIVE_DAYS} days. A country needs ${MIN_FOR_AVERAGE} such players to be on a list. That leaves out ${countries.men.small} countries for the men, and ${countries.women.small} for the women.`,
       ),
     );
   },

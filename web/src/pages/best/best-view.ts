@@ -5,13 +5,14 @@
 
 import { type ChoiceGroup, choiceGroup } from "@/components/choice-group";
 import { factParts } from "@/components/fact-rows";
-import { infoHint, infoPair, infoPanel } from "@/components/info-panel";
+import { type GenderSwitch, genderSwitch, innerPanel } from "@/components/gender-columns";
+import { infoHint, infoPanel } from "@/components/info-panel";
 import type { BestData, BestRow, Gender } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDecimal, formatMonth, formatSigned } from "@/lib/format";
 import { playerUrl } from "@/lib/links";
-import { GENDER_LABEL, GENDERS } from "@/stats/players";
-import { AGAINST, type ListKey, listText, UNDER_PRESSURE, type View, viewFromQuery, viewToQuery } from "./lists";
+import { GENDER_LABEL } from "@/stats/players";
+import { AGAINST, type ListKey, listInAddress, listText, saveList, UNDER_PRESSURE } from "./lists";
 
 /** Always one decimal, so the numbers in a list line up. */
 const percent = (rate: number): string => `${formatDecimal(rate)}%`;
@@ -33,74 +34,65 @@ function rateBar({ rate, other_rate }: BestRow): HTMLElement {
 }
 
 function playerLists(
+  columns: GenderSwitch,
   data: BestData,
   rows: (gender: Gender) => BestRow[],
   title: (gender: Gender) => string,
   row: (row: BestRow, player: BestData["players"][string], gender: Gender) => (HTMLElement | null)[],
 ): HTMLElement {
-  return infoPair(
-    GENDERS.map((gender) =>
-      el("div", { className: `best-${gender}` }, [
-        el("h3", { text: title(gender) }),
-        el(
-          "ol",
-          { className: "link-list best-list" },
-          rows(gender).flatMap((r) => {
-            const player = data.players[r.player];
-            if (!player) return [];
-            const link = el(
-              "a",
-              { className: "fact-row", attrs: { href: playerUrl(player.player_sk) } },
-              row(r, player, gender),
-            );
-            return [el("li", {}, [link])];
-          }),
-        ),
-      ]),
-    ),
-  );
+  const panel = (gender: Gender) => {
+    const lines = rows(gender).flatMap((r) => {
+      const player = data.players[r.player];
+      if (!player) return [];
+      const link = el(
+        "a",
+        { className: "fact-row", attrs: { href: playerUrl(player.player_sk) } },
+        row(r, player, gender),
+      );
+      return [el("li", {}, [link])];
+    });
+    return innerPanel(gender, el("ol", { className: "link-list best-list" }, lines), title(gender));
+  };
+  return columns.add({ men: panel("men"), women: panel("women") }).element;
 }
 
-/** genders is the Men / Women switch of small screens. */
-function highestRates(data: BestData, key: ListKey, genders: HTMLElement): HTMLElement {
+function highestRates(data: BestData, key: ListKey, columns: GenderSwitch): HTMLElement {
   const text = listText(key);
   const list = data.lists[key];
-  return infoPanel(
-    "Highest win rate",
-    [
-      genders,
-      playerLists(
-        data,
-        (gender) => list[gender].rows,
-        (gender) => {
-          const { qualified, rows } = list[gender];
-          return qualified > rows.length
-            ? `${GENDER_LABEL[gender]}, top ${rows.length} of ${qualified}`
-            : GENDER_LABEL[gender];
-        },
-        (row, player, gender) => [
-          ...factParts({
-            player,
-            gender,
-            value: percent(row.rate),
-            line: recordLine(row, key),
-            notes: [text.other(percent(row.other_rate))],
-          }),
-          rateBar(row),
-        ],
-      ),
-      infoHint(
-        `Players with ${list.minimum} or more ${text.counted}, and a match in the last ${data.active_days} days. The line in each bar is ${text.mark}. ${text.note}`.trim(),
-      ),
-    ],
-    { className: "best-top" },
-  );
+  return infoPanel("Highest win rate", [
+    playerLists(
+      columns,
+      data,
+      (gender) => list[gender].rows,
+      (gender) => {
+        const { qualified, rows } = list[gender];
+        return qualified > rows.length
+          ? `${GENDER_LABEL[gender]}, top ${rows.length} of ${qualified}`
+          : GENDER_LABEL[gender];
+      },
+      (row, player, gender) => [
+        ...factParts({
+          player,
+          gender,
+          value: percent(row.rate),
+          line: recordLine(row, key),
+          notes: [text.other(percent(row.other_rate))],
+        }),
+        rateBar(row),
+      ],
+    ),
+    infoHint(
+      `The line in each bar is ${text.mark}. Players need ${list.minimum} or more ${text.counted}, and a match in the last ${data.active_days} days.`,
+    ),
+    text.note ? infoHint(text.note) : null,
+  ]);
 }
 
 /** Only for left-handers. Why not for the others: GAP_KIND in app/lib/best_against.py. */
-function leftHanderGaps(data: BestData): HTMLElement {
+function leftHanderGaps(data: BestData, columns: GenderSwitch): HTMLElement {
   return infoPanel("Much better against left-handers than right-handers", [
     playerLists(
+      columns,
       data,
       (gender) => data.left_hander_gaps[gender],
       (gender) => GENDER_LABEL[gender],
@@ -114,27 +106,24 @@ function leftHanderGaps(data: BestData): HTMLElement {
         }),
     ),
     infoHint(
-      "The number is the difference between the two win rates. The same players count as above. Part of a difference can be luck.",
+      `The number is the difference between the two win rates. Players need ${data.lists.left_handers.minimum} or more matches against each, and a match in the last ${data.active_days} days. Part of a difference can be luck.`,
     ),
   ]);
 }
 
-export function bestPage(app: HTMLElement, data: BestData): void {
-  const view: View = viewFromQuery(location.search);
+export function bestPage(app: HTMLElement, data: BestData, bar: HTMLElement): void {
+  let list = listInAddress();
+  const columns = genderSwitch(bar);
   const title = el("h1");
   const panels = el("div");
 
   const showList = (): void => {
-    title.textContent = listText(view.list).title;
-    document.title = `PingPongStats · ${title.textContent}`;
+    title.textContent = listText(list).title;
+    document.title = `${title.textContent} · PingPongStats`;
     panels.replaceChildren(
-      highestRates(data, view.list, genders.element),
-      ...(view.list === "left_handers" ? [leftHanderGaps(data)] : []),
+      highestRates(data, list, columns),
+      ...(list === "left_handers" ? [leftHanderGaps(data, columns)] : []),
     );
-  };
-  const saveView = (): void => {
-    const query = viewToQuery(view);
-    history.replaceState(history.state, "", query ? `?${query}` : location.pathname);
   };
 
   const groups: ChoiceGroup<ListKey>[] = [];
@@ -142,12 +131,12 @@ export function bestPage(app: HTMLElement, data: BestData): void {
     const group = choiceGroup(
       label,
       lists.map(({ key, label: text }) => ({ value: key, label: text })),
-      view.list,
+      list,
       (key) => {
-        view.list = key;
+        list = key;
         for (const each of groups) each.choose(key); // Only one of the two groups has a chosen button.
         showList();
-        saveView();
+        saveList(key);
       },
     );
     groups.push(group);
@@ -156,20 +145,6 @@ export function bestPage(app: HTMLElement, data: BestData): void {
       group.element,
     ]);
   };
-
-  // Small screens show one of the two lists.
-  const genders = choiceGroup(
-    "Which list",
-    GENDERS.map((gender) => ({ value: gender, label: GENDER_LABEL[gender] })),
-    view.show,
-    (gender) => {
-      view.show = gender;
-      app.dataset.show = gender;
-      saveView();
-    },
-  );
-  genders.element.classList.add("best-genders");
-  app.dataset.show = view.show;
 
   showList();
   app.replaceChildren(

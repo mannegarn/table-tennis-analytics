@@ -1,4 +1,4 @@
-// The lists of the Players, Countries and Leagues pages: men, women or both, as on the Ratings page.
+// The lists of the Countries and Leagues pages: men, women or both, as on the Ratings page.
 
 import type { LeaguesData } from "@/data/types";
 import { formatWhole } from "@/lib/format";
@@ -6,7 +6,7 @@ import { expect, readData, test } from "./site";
 
 const leagues = readData<LeaguesData>("leagues.json");
 
-for (const path of ["player", "countries", "leagues"]) {
+for (const path of ["countries", "leagues"]) {
   test(`${path}: men, women or both, and a reload keeps it`, async ({ page, isMobile }) => {
     await page.goto(path);
     const button = (name: string) => page.locator(".show-toggle").getByRole("button", { name, exact: true });
@@ -32,13 +32,48 @@ for (const path of ["player", "countries", "leagues"]) {
     for (const width of isMobile ? [320, 360, 412, 768] : [1020, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       await page.goto(path);
-      const lines = page.locator(".board-men .ranked-who");
+      const lines = page.locator(
+        ".board-men .row :is(.ranked-name, .ranked-line, small, .rating-range, .ranked-value)",
+      );
       await expect(lines.first()).toBeVisible();
       const cut = await lines.evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).length);
       expect(cut, `lines cut at ${width}px`).toBe(0);
     }
   });
 }
+
+test("Countries: Show more adds rows to both lists, and Back finds them and the place again", async ({ page }) => {
+  await page.goto("countries");
+  const rows = (gender: string) => page.locator(`.board-${gender} .row`);
+  const more = page.getByRole("button", { name: "Show more" });
+  await expect(rows("men")).toHaveCount(20);
+  await expect(rows("women")).toHaveCount(20);
+  await more.click();
+  await expect(rows("men")).toHaveCount(40);
+  await expect(rows("women")).toHaveCount(40);
+  const row = rows("men").nth(35);
+  await row.scrollIntoViewIfNeeded();
+  const place = await page.evaluate(() => Math.round(scrollY));
+  await row.locator(".ranked-name").click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Players from");
+  await page.goBack();
+  await expect(rows("men")).toHaveCount(40);
+  await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(place);
+});
+
+test("Leagues: with the keyboard, Show more goes on to the first new line at the end", async ({ page }) => {
+  await page.goto("leagues?show=men");
+  const rows = page.locator(".board-men .row");
+  const more = page.getByRole("button", { name: "Show more" });
+  let count = 20;
+  while (count < leagues.men.length) {
+    await more.press("Enter");
+    count += 20;
+    await expect(rows).toHaveCount(Math.min(count, leagues.men.length));
+  }
+  await expect(more).toBeHidden();
+  await expect(rows.nth(count - 20).locator("a")).toBeFocused();
+});
 
 test("Leagues: another order is kept in the address, with its own number", async ({ page }) => {
   await page.goto("leagues?show=men");
@@ -55,13 +90,14 @@ test("Leagues: another order is kept in the address, with its own number", async
 // About 60 pages to open, so the work is split into parts that run side by side.
 const PARTS = 4;
 for (let part = 0; part < PARTS; part++) {
-  test(`Leagues: every competition opens its own events on the About page, part ${part + 1}`, async ({
-    page,
-    isMobile,
-  }) => {
+  test(`Leagues: every competition opens its own events, part ${part + 1}`, async ({ page, isMobile }) => {
     test.skip(isMobile, "The links are the same.");
     await page.goto("leagues");
     const rows = page.locator(".ranked-name");
+    const more = page.getByRole("button", { name: "Show more" });
+    await more.evaluate((button: HTMLButtonElement) => {
+      while (!button.hidden) button.click();
+    });
     await expect(rows).toHaveCount(leagues.men.length + leagues.women.length);
     const all = await rows.evaluateAll((links) =>
       links.map((a) => ({ href: (a as HTMLAnchorElement).href, name: a.textContent ?? "" })),

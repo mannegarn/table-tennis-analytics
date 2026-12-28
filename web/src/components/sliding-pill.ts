@@ -8,7 +8,7 @@ export type MovePill = (from: HTMLElement, to: HTMLElement, part: number | null)
 /** Keep the pill under the pressed button, also after resizes and wraps. */
 export function slidingPill(group: HTMLElement): MovePill {
   const place = (): void => {
-    const pressed = group.querySelector<HTMLElement>('[aria-pressed="true"]');
+    const pressed = group.querySelector<HTMLElement>('[aria-pressed="true"], [aria-selected="true"]');
     if (!pressed) return;
     // offsetLeft/Top are measured from the group (it is position: relative).
     group.style.setProperty("--pill-x", `${pressed.offsetLeft}px`);
@@ -21,7 +21,7 @@ export function slidingPill(group: HTMLElement): MovePill {
   new MutationObserver(place).observe(group, {
     subtree: true,
     attributes: true,
-    attributeFilter: ["aria-pressed"],
+    attributeFilter: ["aria-pressed", "aria-selected"],
   });
   // Also covers the first layout, late-loading fonts and narrow screens.
   const resize = new ResizeObserver(place);

@@ -86,11 +86,13 @@ describe("values written in two places", () => {
 });
 
 describe("pages", () => {
-  it("every HTML page but the old graphs address is in the browser tests", () => {
+  it("every HTML page is in the browser tests", () => {
     const tests = read("../browser-tests/site.ts");
     const pages = globSync("*.html", { cwd: resolve(SRC, "../html") }).map((file) => basename(file, ".html"));
     expect(pages.length).toBeGreaterThan(1);
-    for (const page of pages.filter((name) => name !== "graphs")) {
+    // graphs is an old address that forwards. rally has its own tests, and 404 is in shell.spec.ts.
+    const elsewhere = new Set(["graphs", "rally", "404"]);
+    for (const page of pages.filter((name) => !elsewhere.has(name))) {
       const path = page === "index" ? "" : page;
       expect(tests, `add ${page} to PAGES in browser-tests/site.ts`).toContain(`{ path: "${path}",`);
     }

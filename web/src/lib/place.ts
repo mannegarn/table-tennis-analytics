@@ -15,7 +15,7 @@ export interface Place {
   y: number;
   /** How far the long table in its own box was scrolled (src/components/scroll-table.ts). */
   box: number;
-  /** Rows drawn in each ratings list, as "All" adds them while you scroll. */
+  /** Rows drawn in each long list. "All" on the ratings adds them while you scroll, "Show more" elsewhere. */
   rows: number[];
 }
 
@@ -35,10 +35,14 @@ export function parsePlace(text: string | null): Place | null {
 
 const storageKey = (): string => KEY_PREFIX + location.pathname + location.search;
 
-function findPlace(): Place | null {
+/** This page was opened by Back, Forward or Reload, not by a click on a link. */
+export function cameBack(): boolean {
   const [visit] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
-  // A normal click on a link starts at the top.
-  if (visit?.type !== "back_forward" && visit?.type !== "reload") return null;
+  return visit?.type === "back_forward" || visit?.type === "reload";
+}
+
+function findPlace(): Place | null {
+  if (!cameBack()) return null; // A click starts at the top.
   try {
     return parsePlace(sessionStorage.getItem(storageKey()));
   } catch {
@@ -80,8 +84,8 @@ function goTo({ y, box }: Place): void {
       window.scrollTo({ top: y, behavior: "instant" });
     }
   });
-  // Never fight the visitor: the first touch, key or wheel ends it.
-  const inputs = ["wheel", "touchstart", "pointerdown", "keydown"];
+  // Never fight the visitor: the first touch, key or wheel ends it, and so does another Back.
+  const inputs = ["wheel", "touchstart", "pointerdown", "keydown", "popstate"];
   const stop = (): void => {
     observer.disconnect();
     window.clearTimeout(timer);

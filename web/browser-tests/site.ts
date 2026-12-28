@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import type { AboutData, AboutEvent, LeaderboardData, Player } from "@/data/types";
 import { isActive } from "@/stats/players";
 
@@ -44,47 +44,60 @@ export const events = readData<AboutData>("about.json").events;
 /** The newest finished Grand Smash: singles of men and women, so no test names an event. */
 export const smash = events.find((e) => e.competition === "Grand Smash" && e.men > 100 && e.women > 100) as AboutEvent;
 
-const oneEvent = {
-  query: `?id=${smash.event_sk}`,
-  label: "Event",
-  heading: smash.name,
-  data: `events/${smash.event_sk}.json`,
-};
-
-/**
- * The pages, with the file each one cannot do without. nav is the link in the top bar. A page
- * with partOf has no link of its own there: nav is the page it belongs to. A page that shows
- * nothing without an ID in the address has it in query, and a name for its tests in label.
- */
-export const PAGES: {
-  path: string;
-  query?: string;
-  label?: string;
-  nav: string;
-  heading: string;
-  data: string;
-  partOf?: true;
-}[] = [
-  { path: "", nav: "Ratings", heading: "Table tennis player ratings", data: "leaderboard.json" },
-  { path: "h2h", nav: "Head to head", heading: "Head to head", data: "leaderboard.json" },
-  { path: "player", nav: "Players", heading: "Players", data: "leaderboard.json" },
-  { path: "countries", nav: "Countries", heading: "Countries by strength", data: "leaderboard.json" },
-  { path: "leagues", nav: "Leagues", heading: "Leagues by strength", data: "leagues.json" },
-  { path: "best", nav: "Best against", heading: "Best against left-handers", data: "best.json" },
-  { path: "recent", nav: "Last 30 days", heading: "Last 30 days", data: "recent.json" },
-  { path: "records", nav: "Records", heading: "Records", data: "records.json" },
-  { path: "finals", nav: "Records", heading: "Finals", data: "finals.json", partOf: true },
-  { path: "guess", nav: "Game", heading: "Guess the winner", data: "guess.json" },
-  { path: "about", nav: "About", heading: "About PingPongStats", data: "about.json" },
-  { path: "event", nav: "About", partOf: true, ...oneEvent },
-];
-
 export const leaderboard = readData<LeaderboardData>("leaderboard.json");
 
 /** The two highest rated active men with many matches, so no test names a player who may drop out. */
 export const [first, second] = leaderboard.men.players.filter(
   (p) => p.matches >= 50 && isActive(p, leaderboard.men.latest_match_date),
 ) as [Player, Player];
+
+const oneEvent = {
+  query: `?id=${smash.event_sk}`,
+  label: "Event",
+  heading: smash.name,
+  data: `events/${smash.event_sk}.json`,
+};
+const onePlayer = {
+  query: `?player=${first.player_sk}`,
+  label: "Player",
+  heading: first.name,
+  data: "leaderboard.json",
+};
+
+/**
+ * The pages, with the file each one cannot do without. nav is the link in the top bar, and tab
+ * the small tab under it, for a group with more than one page. A page about one thing has
+ * neither of its own: it has its ID in query, a name for its tests in label, and nav and tab
+ * are those of the page it belongs to.
+ */
+export const PAGES: {
+  path: string;
+  query?: string;
+  label?: string;
+  nav: string;
+  tab?: string;
+  heading: string;
+  data: string;
+}[] = [
+  { path: "", nav: "Ratings", tab: "Players", heading: "Table tennis player ratings", data: "leaderboard.json" },
+  { path: "countries", nav: "Ratings", tab: "Countries", heading: "Countries by strength", data: "leaderboard.json" },
+  { path: "leagues", nav: "Ratings", tab: "Leagues", heading: "Leagues by strength", data: "leagues.json" },
+  { path: "player", nav: "Ratings", tab: "Players", ...onePlayer },
+  { path: "h2h", nav: "Head to head", heading: "Head to head", data: "leaderboard.json" },
+  { path: "records", nav: "Records", tab: "All time", heading: "Records", data: "records.json" },
+  { path: "recent", nav: "Records", tab: "Last 30 days", heading: "Last 30 days", data: "recent.json" },
+  { path: "best", nav: "Records", tab: "Best against", heading: "Best against left-handers", data: "best.json" },
+  { path: "finals", nav: "Records", tab: "Finals", heading: "Finals", data: "finals.json" },
+  { path: "events", nav: "Records", tab: "Events", heading: "Events", data: "about.json" },
+  { path: "event", nav: "Records", tab: "Events", ...oneEvent },
+  { path: "guess", nav: "Game", heading: "Guess the winner", data: "guess.json" },
+  { path: "about", nav: "About", heading: "About PingPongStats", data: "about.json" },
+];
+
+/** The links in the top bar. */
+export const topBar = (page: Page): Locator => page.getByRole("navigation", { name: "Pages", exact: true });
+/** The small tabs under it. */
+export const smallTabs = (page: Page): Locator => page.getByRole("navigation", { name: / pages$/ });
 
 /** Type a name in the player search box and take the first suggestion. */
 export async function pickPlayer(page: Page, player: Player): Promise<void> {

@@ -1,57 +1,28 @@
-// Pure helpers for the match-up lists (surprises.json). Tested in surprises.test.ts.
+// The three lists of match-ups on the head to head page, made from surprises.json: the most
+// surprising, the most one-sided and the most played pairs. Tested in surprises.test.ts.
 
-import type { Gender, SurpriseRow, SurprisesData } from "@/data/types";
+import type { SurpriseRow } from "@/data/types";
+
+export const MATCH_UP_LISTS = ["surprising", "one-sided", "played"] as const;
+export type MatchUpList = (typeof MATCH_UP_LISTS)[number];
+
+/** A pair on one of the lists. Player A stands first. */
+export interface MatchUp
+  extends Pick<
+    SurpriseRow,
+    "a_sk" | "a_name" | "b_sk" | "b_name" | "meetings" | "wins_a" | "wins_b" | "expected_a" | "expected_b"
+  > {
+  last_meeting: string | null;
+  /**
+   * The chance of a record like this or more one-sided. On the surprising list it is worked out from the
+   * ratings, on the one-sided list as if both players were equally good. The played list has none.
+   */
+  chance: number | null;
+}
 
 /** Same key for a pair whichever player comes first. */
-export function pairKey(skA: string, skB: string): string {
+function pairKey(skA: string, skB: string): string {
   return skA < skB ? `${skA}|${skB}` : `${skB}|${skA}`;
-}
-
-export interface SurpriseEntry {
-  row: SurpriseRow;
-  gender: Gender;
-  /** How many pairs are on that gender's list. */
-  listSize: number;
-}
-
-/**
- * One pair ranked by dominance (50/50 coin-flip chance). Player A is always
- * the player with at least as many wins (`wins_a >= wins_b`).
- */
-export interface DominantRow {
-  /** 1 is the most one-sided record on that gender's list. */
-  rank: number;
-  a_sk: string;
-  a_name: string;
-  b_sk: string;
-  b_name: string;
-  meetings: number;
-  wins_a: number;
-  wins_b: number;
-  expected_a: number;
-  expected_b: number;
-  /** Chance of a record at least this one-sided if every match were 50/50. */
-  fairChance: number;
-  last_meeting: string | null;
-}
-
-export interface DominantEntry {
-  row: DominantRow;
-  gender: Gender;
-  /** How many pairs are on that gender's list. */
-  listSize: number;
-}
-
-/** Find any listed pair on the surprise list by its two player IDs. */
-export function indexSurprises(data: SurprisesData): Map<string, SurpriseEntry> {
-  const index = new Map<string, SurpriseEntry>();
-  for (const gender of ["men", "women"] as const) {
-    const rows = data[gender];
-    for (const row of rows) {
-      index.set(pairKey(row.a_sk, row.b_sk), { row, gender, listSize: rows.length });
-    }
-  }
-  return index;
 }
 
 /**
@@ -80,57 +51,74 @@ function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/**
- * Rank a gender's pairs by dominance, putting the player with more wins first.
- * Rarest 50/50 chance first; ties break by win rate, meetings, newest meeting,
- * and pair key.
- */
-export function dominantRows(rows: SurpriseRow[]): DominantRow[] {
-  const oriented = rows.map((row): Omit<DominantRow, "rank"> => {
-    const flip = row.wins_b > row.wins_a;
-    const winsA = flip ? row.wins_b : row.wins_a;
-    const winsB = flip ? row.wins_a : row.wins_b;
-    return {
-      a_sk: flip ? row.b_sk : row.a_sk,
-      a_name: flip ? row.b_name : row.a_name,
-      b_sk: flip ? row.a_sk : row.b_sk,
-      b_name: flip ? row.a_name : row.b_name,
-      meetings: row.meetings,
-      wins_a: winsA,
-      wins_b: winsB,
-      expected_a: flip ? row.expected_b : row.expected_a,
-      expected_b: flip ? row.expected_a : row.expected_b,
-      fairChance: fairCoinChance(winsA, winsA + winsB),
-      last_meeting: row.last_meeting,
-    };
-  });
-
-  oriented.sort((a, b) => {
-    if (a.fairChance !== b.fairChance) return a.fairChance - b.fairChance;
-    const totalA = a.wins_a + a.wins_b;
-    const totalB = b.wins_a + b.wins_b;
-    const rateA = totalA > 0 ? a.wins_a / totalA : 0;
-    const rateB = totalB > 0 ? b.wins_a / totalB : 0;
-    if (rateA !== rateB) return rateB - rateA;
-    if (a.meetings !== b.meetings) return b.meetings - a.meetings;
-    const dateOrder = compareText(b.last_meeting ?? "", a.last_meeting ?? "");
-    if (dateOrder !== 0) return dateOrder;
-    return compareText(pairKey(a.a_sk, a.b_sk), pairKey(b.a_sk, b.b_sk));
-  });
-
-  return oriented.map((row, index) => ({ ...row, rank: index + 1 }));
+/** The newest last meeting first, then an order that is always the same. */
+function newestFirst(a: MatchUp, b: MatchUp): number {
+  return (
+    compareText(b.last_meeting ?? "", a.last_meeting ?? "") ||
+    compareText(pairKey(a.a_sk, a.b_sk), pairKey(b.a_sk, b.b_sk))
+  );
 }
 
-/** Find any listed pair on the dominant list by its two player IDs. */
-export function indexDominant(data: SurprisesData): Map<string, DominantEntry> {
-  const index = new Map<string, DominantEntry>();
-  for (const gender of ["men", "women"] as const) {
-    const rows = dominantRows(data[gender]);
-    for (const row of rows) {
-      index.set(pairKey(row.a_sk, row.b_sk), { row, gender, listSize: rows.length });
-    }
+/** The player with more wins as player A. With as many wins each, the order stays. */
+function winnerFirst(row: SurpriseRow): Omit<MatchUp, "chance"> {
+  const { a_sk, a_name, b_sk, b_name, meetings, wins_a, wins_b, expected_a, expected_b, last_meeting } = row;
+  if (wins_a >= wins_b) {
+    return { a_sk, a_name, b_sk, b_name, meetings, wins_a, wins_b, expected_a, expected_b, last_meeting };
   }
-  return index;
+  return {
+    a_sk: b_sk,
+    a_name: b_name,
+    b_sk: a_sk,
+    b_name: a_name,
+    meetings,
+    wins_a: wins_b,
+    wins_b: wins_a,
+    expected_a: expected_b,
+    expected_b: expected_a,
+    last_meeting,
+  };
+}
+
+/**
+ * The least likely record between two equal players first, so 14–3 stands above 7–0.
+ * Ties: the higher win rate, then more matches.
+ */
+function oneSided(rows: SurpriseRow[]): MatchUp[] {
+  const rate = ({ wins_a, meetings }: MatchUp): number => (meetings > 0 ? wins_a / meetings : 0);
+  return rows
+    .map((row) => {
+      const pair = winnerFirst(row);
+      return { ...pair, chance: fairCoinChance(pair.wins_a, pair.meetings) };
+    })
+    .sort((a, b) => a.chance - b.chance || rate(b) - rate(a) || b.meetings - a.meetings || newestFirst(a, b));
+}
+
+function mostPlayed(rows: SurpriseRow[]): MatchUp[] {
+  return rows
+    .map((row) => ({ ...winnerFirst(row), chance: null }))
+    .sort((a, b) => b.meetings - a.meetings || newestFirst(a, b));
+}
+
+/** The pairs of the men or the women in the order of a list, number one first. */
+export function matchUps(list: MatchUpList, rows: SurpriseRow[]): MatchUp[] {
+  // Surprises come in the right order, with the player who did better than expected first.
+  if (list === "surprising") return rows;
+  return list === "one-sided" ? oneSided(rows) : mostPlayed(rows);
+}
+
+export interface ListPlace {
+  list: MatchUpList;
+  /** 1 is the top of the list. */
+  place: number;
+}
+
+/** The lists where these two are in the first `top`, whichever player comes first. */
+export function listPlaces(rows: SurpriseRow[], skA: string, skB: string, top: number): ListPlace[] {
+  const key = pairKey(skA, skB);
+  return MATCH_UP_LISTS.flatMap((list) => {
+    const index = matchUps(list, rows).findIndex((pair) => pairKey(pair.a_sk, pair.b_sk) === key);
+    return index >= 0 && index < top ? [{ list, place: index + 1 }] : [];
+  });
 }
 
 /**

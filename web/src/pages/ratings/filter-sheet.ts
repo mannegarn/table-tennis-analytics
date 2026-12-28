@@ -7,7 +7,8 @@
 // Phone: a sheet at the bottom that covers the page, as there is no room
 // for both.
 //
-// It edits the Filters object it is given and then calls onChange().
+// It edits the Filters object it is given and then calls onChange(). On a phone it also has
+// some of the controls of the page at its top (scoreboard.ts).
 
 import { morphDialog } from "@/components/morph";
 import { styleIcon } from "@/components/player-ui";
@@ -44,7 +45,7 @@ export interface FilterOptions {
 }
 
 // The same width as the phone breakpoint in filters.css.
-const phone = matchMedia("(max-width: 600px)");
+export const phone = matchMedia("(max-width: 600px)");
 
 /** Steps of the ± slider. */
 const RD_STEP = 5;
@@ -97,6 +98,8 @@ export function filterOptions({ men, women }: LeaderboardData): FilterOptions {
 }
 
 export interface FilterSheet {
+  /** A place above the filters, for controls that are on the page on a computer. */
+  top: HTMLElement;
   /** Open the menu, growing out of origin (the Filters button), or close it if open. */
   toggle: (origin: HTMLElement) => void;
   /** Show the filters as they are now, after a change outside the menu. */
@@ -339,12 +342,14 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
   const doneButton = el("button", { className: "sheet-done", text: "Show results", attrs: { type: "button" } });
   const summary = el("p", { className: "sheet-summary", attrs: { "aria-live": "polite" } });
 
+  const top = el("section", { className: "f-group sheet-view" });
   const inner = el("div", { className: "sheet-inner" }, [
     el("header", { className: "sheet-head" }, [
       el("h2", { text: "Filters", attrs: { id: "filter-title" } }),
       closeButton,
     ]),
     el("div", { className: "sheet-body" }, [
+      top,
       chipSection("Playing style", options.styles, "styles", true),
       chipSection("Hand", options.hands, "hands"),
       chipSection("Grip", options.grips, "grips"),
@@ -371,8 +376,14 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
     if (event.target === dialog) close();
   });
   let button: HTMLElement | null = null;
+  // On a tablet the first row of the top bar scrolls away. The panel starts where the bar ends now.
+  const topBar = document.querySelector(".topbar");
+  const underBar = (): void => {
+    dialog.style.setProperty("--panel-top", `${topBar?.getBoundingClientRect().bottom ?? 0}px`);
+  };
   dialog.addEventListener("close", () => {
     button?.setAttribute("aria-expanded", "false");
+    for (const event of ["scroll", "resize"]) window.removeEventListener(event, underBar);
   });
   clearButton.addEventListener("click", () => {
     Object.assign(filters, noFilters());
@@ -382,6 +393,7 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
   });
 
   return {
+    top,
     toggle: (origin) => {
       if (dialog.open) {
         close();
@@ -391,6 +403,8 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
       button = origin;
       button.setAttribute("aria-expanded", "true");
       doneButton.textContent = phone.matches ? "Show results" : "Close";
+      underBar();
+      for (const event of ["scroll", "resize"]) window.addEventListener(event, underBar, { passive: true });
       morph.open(origin);
     },
     sync: syncAll,

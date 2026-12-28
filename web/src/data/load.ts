@@ -66,6 +66,13 @@ async function fetchJson<T>(url: string, errorMessage: string, ifMissing?: T): P
   return (await response.json()) as T;
 }
 
+/** The HTML of another page of this site, to get its files ready before the visitor goes there. */
+export async function loadPageText(path: string): Promise<string> {
+  const response = await fetch(`${import.meta.env.BASE_URL}${path}`);
+  if (!response.ok) throw new Error(`No page ${path}`);
+  return response.text();
+}
+
 export async function loadLeaderboard(): Promise<LeaderboardData> {
   const data = await fetchJson<LeaderboardData>(
     dataUrl("leaderboard.json"),
@@ -94,11 +101,11 @@ export function loadMonth(month: string): Promise<MonthData> {
 export function loadSurprises(version: string | null = dataVersion): Promise<SurprisesData> {
   return fetchJson<SurprisesData>(
     versionedDataUrl("surprises.json", version),
-    "Could not load notable match-ups right now.",
+    "Could not load the match-ups right now.",
   );
 }
 
-/** Match counts per event (About page). */
+/** Every event and league season, with its number of matches. */
 export function loadAbout(): Promise<AboutData> {
   return fetchJson<AboutData>(dataUrl("about.json"), "Could not load the league list right now. Please try again.");
 }

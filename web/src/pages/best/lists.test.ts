@@ -1,17 +1,11 @@
 import { expect, it } from "vitest";
-import { AGAINST, UNDER_PRESSURE, viewFromQuery, viewToQuery } from "./lists";
+import { AGAINST, listOf, listText, UNDER_PRESSURE } from "./lists";
 
-it("keeps every list and both genders in the address", () => {
-  for (const { key } of [...AGAINST, ...UNDER_PRESSURE]) {
-    for (const show of ["men", "women"] as const) {
-      const view = { list: key, show };
-      expect(viewFromQuery(`?${viewToQuery(view)}`)).toEqual(view);
-    }
-  }
+it("finds every list by its own address", () => {
+  for (const { key } of [...AGAINST, ...UNDER_PRESSURE]) expect(listOf(listText(key).address)).toBe(key);
 });
 
-it("starts with a plain address, and ignores what it does not know", () => {
-  expect(viewToQuery({ list: "left_handers", show: "men" })).toBe("");
-  expect(viewToQuery({ list: "choppers", show: "women" })).toBe("list=defenders&show=women");
-  expect(viewFromQuery("?list=robots&show=all")).toEqual({ list: "left_handers", show: "men" });
+it("starts with the first list for an address it does not know", () => {
+  expect(listOf("robots")).toBe("left_handers");
+  expect(listOf(null)).toBe("left_handers");
 });

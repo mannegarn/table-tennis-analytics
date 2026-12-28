@@ -1,6 +1,7 @@
 // "Clutch": finals, deciding sets and sets at deuce, next to what is expected there.
 
 import { infoHint, infoPanel } from "@/components/info-panel";
+import type { Panel } from "@/components/page-tabs";
 import type { ClutchCount, HistoryFile } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatPercent } from "@/lib/format";
@@ -69,23 +70,24 @@ function card(
 }
 
 /** Null for a player with too few of all three: three times "too few" says nothing. */
-export function clutchPanel(playerSk: string, clutch: Clutch = {}): HTMLElement | null {
-  const cards = KINDS.flatMap((info) => {
+export function clutchPanel(playerSk: string, clutch: Clutch = {}): Panel {
+  const counts = KINDS.flatMap((info) => {
     const count = clutch[info.kind];
     return count ? [{ info, count }] : [];
   });
-  if (!cards.some(({ count }) => count.played >= MIN_CLUTCH)) return null;
-  return infoPanel("Clutch", [
-    el("p", { className: "pl-lead", text: "How this player does when it matters most." }),
-    el(
-      "ul",
-      { className: "clutch-list" },
-      cards.map(({ info, count }) => card(info, count, playerSk)),
-    ),
-    infoHint(
-      "Expected (the thin line in the bar) is the average for players with the same win chances before these matches. " +
-        "Finals are against strong opponents, and close matches are mostly between equals, so most good players win fewer of these than of their others. " +
-        "Few players are so far from expected that luck does not explain it.",
-    ),
-  ]);
+  if (!counts.some(({ count }) => count.played >= MIN_CLUTCH)) return null;
+  return () =>
+    infoPanel("Clutch", [
+      el("p", { className: "pl-lead", text: "How this player does when it matters most." }),
+      el(
+        "ul",
+        { className: "clutch-list" },
+        counts.map(({ info, count }) => card(info, count, playerSk)),
+      ),
+      infoHint(
+        "Expected (the thin line in the bar) is the average for players with the same win chances before these matches. " +
+          "Finals are against strong opponents, and close matches are mostly between equals, so most good players win fewer of these than of their others. " +
+          "Few players are so far from expected that luck does not explain it.",
+      ),
+    ]);
 }

@@ -1,16 +1,15 @@
 import type { Locator, Page } from "@playwright/test";
 import type { HistoryFile, HistoryPoint } from "@/data/types";
-import { expect, first, pickPlayer, test } from "./site";
+import { formatSigned } from "@/lib/format";
+import { expect, first, leaderboard, pickPlayer, readData, test } from "./site";
 
 const rows = ".scroll-box tbody tr";
 
-test("a player from the search box opens with every match", async ({ page }) => {
-  await page.goto("player");
-  await pickPlayer(page, first);
+test("a player opens with the chart and the last matches", async ({ page }) => {
+  await page.goto(`player?player=${first.player_sk}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(first.name);
   await expect(page.locator(".chart canvas")).toBeVisible();
-  await expect(page.getByRole("heading", { name: `All ${first.matches} rated matches` })).toBeVisible();
-  await expect(page.locator(rows)).toHaveCount(first.matches);
+  await expect(page.getByRole("link", { name: `All ${first.matches} matches` })).toBeVisible();
 });
 
 test("the chart shows the match under the mouse", async ({ page }) => {
@@ -51,7 +50,7 @@ test.describe("with many matches on one date", () => {
   // 11 is the most in the real data: the Olympic Games have one date for every match.
   const eleven = Array.from({ length: 11 }, (_, i) => match(i + 1));
 
-  /** Point at the date of these matches, in a window so low that a long box only fits over the page header. */
+  /** Point at the date of these matches, in a window so low that a long box only fits over the tabs above the chart. */
   async function openBox(page: Page, matches: HistoryPoint[]): Promise<Locator> {
     const points = [match(0, "2024-01-10"), ...matches, match(12, "2025-02-10")];
     const history: HistoryFile = { player_sk: first.player_sk, points };
@@ -112,7 +111,7 @@ test.describe("with many matches on one date", () => {
     await expect(async () => {
       const seen = await box.evaluate((node: HTMLElement) => {
         const { left, top, width, height } = node.getBoundingClientRect();
-        const header = document.querySelector(".table-hero")?.getBoundingClientRect();
+        const tabs = document.querySelector(".page-tabs")?.getBoundingClientRect();
         const layer = (part: Element | null): number => (part ? Number(getComputedStyle(part).zIndex) : Number.NaN);
         // The mouse goes through the box. Without this the browser skips it in elementFromPoint().
         node.style.setProperty("pointer-events", "auto", "important");
@@ -125,12 +124,12 @@ test.describe("with many matches on one date", () => {
         );
         return {
           covered,
-          overHeader: header !== undefined && top < header.bottom,
+          overTabs: tabs !== undefined && top < tabs.bottom,
           // It scrolls with the page, so it must go under the top bar like the rest.
           underTopBar: layer(node) < layer(document.querySelector(".topbar")),
         };
       });
-      expect(seen).toEqual({ covered: [], overHeader: true, underTopBar: true });
+      expect(seen).toEqual({ covered: [], overTabs: true, underTopBar: true });
     }).toPass({ timeout: 5000 });
   });
 });
@@ -165,7 +164,7 @@ test("Clutch shows a win rate, a few without one, and leaves out what was never 
     },
   };
   await page.route(`**/data/history/${first.player_sk}.json*`, (route) => route.fulfill({ json: history }));
-  await page.goto(`player?player=${first.player_sk}`);
+  await page.goto(`player?player=${first.player_sk}&tab=stats`);
   const cards = page.locator(".clutch-list li");
   await expect(cards).toHaveCount(2);
   await expect(cards.first()).toContainText("2 of 3 won");
@@ -173,31 +172,87 @@ test("Clutch shows a win rate, a few without one, and leaves out what was never 
   await expect(cards.last()).toContainText("75%30 W / 10 L");
   await expect(cards.last()).toContainText("Better than expectedExpected50%Other sets60%");
 
-  // With too few of everything there is no panel.
+  // With too few of everything there is no panel, and without another panel no tab.
   delete history.clutch?.deuce;
   await page.reload();
-  await expect(page.getByRole("heading", { name: "All 0 rated matches" })).toBeVisible();
+  await expect(page.getByRole("tab")).toHaveText(["Overview", "Matches"]);
   await expect(cards).toHaveCount(0);
 });
 
-test("First to last turns the list round", async ({ page }) => {
+test("a line of the match list has the change of the rating, and its set score opens the two players", async ({
+  page,
+}) => {
+  await page.goto(`player?player=${first.player_sk}&tab=matches`);
+  const { points } = readData<HistoryFile>(`history/${first.player_sk}.json`);
+  const last = points.at(-1) as HistoryFile["points"][number];
+  const row = page.locator(".pl-matches tbody").getByRole("row").first();
+  await expect(row.locator(".m-change")).toHaveText(formatSigned(last.delta));
+  // Also on a phone, where the headings are not on the screen.
+  await expect(page.locator(".pl-matches").getByRole("columnheader")).toHaveCount(7);
+  await row.locator(".m-sets a").click();
+  await expect(page.locator(".card")).toHaveCount(2);
+});
+
+const withMatches = (from: number, to: number) => {
+  const found = leaderboard.men.players.find(({ matches }) => matches >= from && matches <= to);
+  if (!found) throw new Error(`Nobody with ${from} to ${to} matches`);
+  return `player?player=${found.player_sk}`;
+};
+
+test("with a few matches there is no chart, and the matches come first", async ({ page }) => {
+  await page.goto(withMatches(1, 4));
+  await expect(page.locator(".table-hero + * > .pl-matches:first-child")).toBeVisible();
+  await expect(page.locator("canvas")).toHaveCount(0);
+  await expect(page.locator(".status")).toHaveCount(0);
+});
+
+test("with up to ten matches the chart has no slider", async ({ page }) => {
+  await page.goto(withMatches(6, 10));
+  await expect(page.locator("canvas").first()).toBeVisible();
+  await expect(page.locator(".chart-hint")).not.toContainText("zoom");
+  await page.goto(withMatches(30, 60));
+  await expect(page.locator(".chart-hint")).toContainText("zoom");
+});
+
+test("the ± opens what it means", async ({ page }) => {
   await page.goto(`player?player=${first.player_sk}`);
+  await page.getByRole("link", { name: /^±\d+, how sure/ }).click();
+  await expect(page).toHaveURL(/about#plus-minus$/);
+  await expect(page.locator("#plus-minus")).toBeInViewport();
+});
+
+test("First to last turns the list round", async ({ page }) => {
+  await page.goto(`player?player=${first.player_sk}&tab=matches`);
   const newest = await page.locator(rows).first().textContent();
   await page.getByRole("button", { name: "First to last" }).click();
+  await page.keyboard.press("Control+f"); // Draws the rows down to the last.
   await expect(page.locator(rows).last()).toHaveText(newest ?? "");
   await expect(page).toHaveURL(/order=first/);
 });
 
 test("the search finds a name with ł without that letter", async ({ page }) => {
-  await page.goto("player");
+  await page.goto("player?player=1");
   await page.getByRole("combobox", { name: "Search for a player" }).fill("wesolowski");
   await expect(page.getByRole("option", { name: "WESOŁOWSKI" }).first()).toBeVisible();
 });
 
-test("an unknown player gets the search box", async ({ page }) => {
+test("an unknown player gets a search box", async ({ page }) => {
   await page.goto("player?player=1");
   await expect(page.getByText("That player is not on the list.")).toBeVisible();
+  await pickPlayer(page, first);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(first.name);
 });
+
+for (const query of ["", "?player="]) {
+  test(`without a player the address "player${query}" forwards to the ratings`, async ({ page }) => {
+    await page.goto("about");
+    await page.goto(`player${query}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Table tennis player ratings");
+    expect(new URL(page.url()).pathname).not.toContain("player");
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("About PingPongStats");
+  });
+}
 
 test.describe("without the match history", () => {
   test.use({ allowErrors: true });
@@ -208,6 +263,6 @@ test.describe("without the match history", () => {
     await expect(page.locator(".status")).toContainText("Could not load the rating history");
     await page.unroute("**/data/history/**");
     await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.locator(rows)).toHaveCount(first.matches);
+    await expect(page.getByRole("heading", { name: "Last 5 matches" })).toBeVisible();
   });
 });

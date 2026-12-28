@@ -1,0 +1,16 @@
+/* The page for a wrong address (404.html). */
+
+.table-hero {
+  margin-bottom: 40px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.controls .btn {
+  text-decoration: none;
+  white-space: nowrap;
+}

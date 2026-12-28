@@ -37,18 +37,20 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET" || request.destination !== "image") return;
   if (!IMAGE_HOSTS.has(new URL(request.url).hostname)) return;
-  event.respondWith(cacheFirst(request));
+  event.respondWith(cacheFirst(event));
 });
 
-async function cacheFirst(request) {
-  const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(request.url);
+async function cacheFirst(event) {
+  const { request } = event;
+  // Keeping copies can fail, for example when the storage is full. The picture must show anyway.
+  const cache = await caches.open(CACHE_NAME).catch(() => null);
+  const cached = await cache?.match(request.url).catch(() => undefined);
   if (cached) return cached;
 
   const response = await fetch(request);
   // Keep only good answers. An error kept here would stick for good.
-  if (response.ok) {
-    await cache.put(request.url, response.clone());
+  if (cache && response.ok) {
+    event.waitUntil(cache.put(request.url, response.clone()).catch(() => undefined));
   }
   return response;
 }

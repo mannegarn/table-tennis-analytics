@@ -2,12 +2,13 @@
 // the players and their months below it.
 
 import { factRow } from "@/components/fact-rows";
-import { infoHint, infoPair, infoPanel } from "@/components/info-panel";
+import type { GenderSwitch } from "@/components/gender-columns";
+import { infoHint, infoPanel } from "@/components/info-panel";
+import { slidingPair } from "@/components/sliding-lists";
 import type { Gender, NumberOne, RecordsData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatLongDate, formatMonth, formatMonths } from "@/lib/format";
 import { playerUrl } from "@/lib/links";
-import { GENDER_LABEL, GENDERS } from "@/stats/players";
 
 /** Months since year 0, so two dates can be compared by month. */
 const monthNumber = (iso: string): number => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1;
@@ -76,7 +77,6 @@ function list(data: RecordsData, gender: Gender): HTMLElement {
     }),
   );
   return el("div", {}, [
-    el("h3", { text: GENDER_LABEL[gender] }),
     // The list below says the same in words.
     el("div", { attrs: { "aria-hidden": "true" } }, [bar, years]),
     el(
@@ -100,13 +100,13 @@ function list(data: RecordsData, gender: Gender): HTMLElement {
   ]);
 }
 
-export function numberOnes(data: RecordsData): HTMLElement {
+export function numberOnes(data: RecordsData, columns: GenderSwitch): HTMLElement {
   return infoPanel(
     "Number one",
     [
-      infoPair(GENDERS.map((gender) => list(data, gender))),
+      slidingPair(columns, (gender) => list(data, gender)),
       infoHint(
-        `First place on the Ratings page at the end of each month, from the matches up to that day. It starts on ${formatLongDate(data.number_one_since)}, when enough matches had been played. This is not the official world ranking.`,
+        `First place on the Ratings page at the end of each month, from ${formatLongDate(data.number_one_since)}. Before that, too few matches had been played. This is not the official world ranking.`,
       ),
     ],
     { id: "number-one" },

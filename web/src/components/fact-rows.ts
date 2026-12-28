@@ -1,12 +1,10 @@
-// Men's and women's lists of lines with a photo, a few words and one number. Used by the
-// last 30 days and the records.
+// Men's and women's lists of lines with a photo, a few words and one number.
 
 import type { Gender, RecentUpset } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDate, formatScore } from "@/lib/format";
 import { h2hUrl } from "@/lib/links";
-import { GENDER_LABEL, GENDERS } from "@/stats/players";
-import { infoHint, infoPair } from "./info-panel";
+import { infoHint } from "./info-panel";
 import { avatar, nameWithFlag } from "./player-ui";
 import "./fact-rows.css";
 
@@ -58,26 +56,12 @@ export function upsetRow(upset: RecentUpset, gender: Gender, chance: string): HT
   );
 }
 
-/** Men and women side by side, one line per item. With genders, only those. */
-export function genderLists<T>(
-  pick: (gender: Gender) => T[],
-  row: (item: T, gender: Gender) => HTMLElement,
-  empty: string,
-  genders: readonly Gender[] = GENDERS,
-): HTMLElement {
-  return infoPair(
-    genders.map((gender) => {
-      const items = pick(gender);
-      return el("div", {}, [
-        el("h3", { text: GENDER_LABEL[gender] }),
-        items.length > 0
-          ? el(
-              "ol",
-              { className: "link-list" },
-              items.map((item) => el("li", {}, [row(item, gender)])),
-            )
-          : infoHint(empty),
-      ]);
-    }),
+/** One line per item. empty is said when there are none. */
+export function factList<T>(items: T[], row: (item: T) => HTMLElement, empty: string): HTMLElement {
+  if (items.length === 0) return infoHint(empty);
+  return el(
+    "ol",
+    { className: "link-list" },
+    items.map((item) => el("li", {}, [row(item)])),
   );
 }

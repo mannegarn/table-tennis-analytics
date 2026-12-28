@@ -1,4 +1,4 @@
-// The leagues on the About page: name, flag and a short text, written by hand.
+// The leagues of the site: name, flag and a short text, written by hand.
 // Everything that is counted (matches, seasons, dates) comes from about.json,
 // so it can never go out of date.
 //
@@ -125,7 +125,7 @@ const LEAGUES: League[] = [
   {
     sources: ["russia"],
     name: "Russian competitions",
-    about: "PLNT Premier League, PLNT Super League and FNTR national events",
+    about: "PLNT Premier League, PLNT Super League and national events",
     flag: "ru",
     seasons: ["PLNT Premier League", "PLNT Super League"],
     gendersApart: false,
@@ -134,7 +134,7 @@ const LEAGUES: League[] = [
   {
     sources: ["korea"],
     name: "Korean competitions",
-    about: "KSOC national tournaments and KTTP Pro Table Tennis League",
+    about: "National tournaments and KTTP Pro League",
     flag: "kr",
     seasons: [],
     gendersApart: false,
@@ -149,6 +149,15 @@ const LEAGUES: League[] = [
     gendersApart: true,
     place: [40, -4],
   },
+];
+
+/**
+ * Leagues that will be added later: only what the About page says about them. leagueOf() does
+ * not know them, so they are in no total and no menu. Once there is data, move the entry to
+ * LEAGUES and fill in the rest.
+ */
+export const COMING_LEAGUES: readonly Pick<League, "name" | "about" | "flag">[] = [
+  { name: "French leagues", about: "Pro A and Pro B", flag: "fr" },
 ];
 
 export function leagueOf(source: string): League {

@@ -45,7 +45,6 @@
   --on-bar-soft: #cbbfe0;
   /* Purple is the main accent; red is for highlights and losses. */
   --accent: #6d28d9;
-  --accent-soft: #efe7fd;
   --red: #d62839;
   --red-ink: #b81d2e;
   --focus: #6d28d9;
@@ -94,7 +93,6 @@
   --on-bar: #ffffff;
   --on-bar-soft: #b9acd0;
   --accent: #a78bfa;
-  --accent-soft: #241a3a;
   --red: #f0444f;
   --red-ink: #ff6b74;
   --focus: #b79cff;

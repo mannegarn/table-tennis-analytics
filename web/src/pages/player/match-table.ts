@@ -1,20 +1,17 @@
-// Every rated match of a player, in a table that scrolls on its own. It can show only the
-// matches of one competition, round or year (match-filter.ts), with their sums above it.
+// The Matches tab: every rated match of a player, in a table that scrolls on its own. It can show
+// only those of one competition, round or year (match-filter.ts), with their sums above it.
 
 import { choiceGroup } from "@/components/choice-group";
-import { nameWithFlag } from "@/components/player-ui";
 import { fadeWhileMore } from "@/components/scroll-row";
-import { columnHeading, orderButton, scrollBox } from "@/components/scroll-table";
-import { thinLink } from "@/components/thin-link";
+import { orderButton, scrollBox } from "@/components/scroll-table";
 import type { HistoryPoint, PlayerEntry, Players } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatChance, formatDate, formatPercent, formatScore, formatSigned } from "@/lib/format";
-import { eventUrl, h2hUrl, playerUrl } from "@/lib/links";
-import { lessMotion } from "@/lib/motion";
+import { forgetImagesIn, renderInChunks } from "@/lib/lazy";
+import { h2hUrl } from "@/lib/links";
+import { savedPlace } from "@/lib/place";
 import { recordText } from "@/stats/players";
-import { roundName } from "@/stats/rounds";
 import {
-  ANY_MATCH,
   filterFromQuery,
   filterMatches,
   filterToQuery,
@@ -23,35 +20,12 @@ import {
   matchFacts,
   yearsOf,
 } from "./match-filter";
+import { matchRow, matchTable } from "./match-row";
 
-function matchRow(players: Players, player: PlayerEntry, point: HistoryPoint): HTMLElement {
-  const own = el("b", { text: player.name });
-  const other = el("a", { attrs: { href: playerUrl(point.opponent_sk) } }, [
-    nameWithFlag(point.opponent, players.get(point.opponent_sk)),
-  ]);
-  const [winner, loser] = point.result === "L" ? [other, own] : [own, other];
-  const outcome = { W: "Won", L: "Lost", D: "No winner recorded" }[point.result];
-  // Without a winner the two name columns say nothing about who won, so say it here.
-  const note = [roundName(point.round), point.result === "D" ? outcome : null].filter(Boolean).join(" · ");
-  return el("tr", {}, [
-    el("td", { className: "m-result" }, [
-      el("span", {
-        className: `m-badge result-${point.result}`,
-        text: point.result === "D" ? "–" : point.result,
-        attrs: { role: "img", "aria-label": outcome, title: outcome },
-      }),
-    ]),
-    el("td", { className: "m-date", text: formatDate(point.date) }),
-    el("td", { className: "m-winner" }, [winner]),
-    el("td", { className: "m-loser" }, [loser]),
-    // The winner's sets come first. The history has the player's own first.
-    el("td", { className: "m-sets num", text: formatScore(point.score, point.result === "L") }),
-    el("td", { className: "m-event" }, [
-      thinLink(point.event, eventUrl(point.event_sk)),
-      note ? el("small", { text: note }) : null,
-    ]),
-  ]);
-}
+/** Rows are added while you scroll: 400 at once stop a slow phone for a second. */
+const CHUNK_SIZE = 40;
+/** No row is lower than this, in px. */
+const MIN_ROW_HEIGHT = 40;
 
 /** One fact about the chosen matches: small label, number, small note. */
 function fact(label: string, value: (Node | string)[], note: string, className = ""): HTMLElement {
@@ -96,52 +70,68 @@ function facts(player: PlayerEntry, points: HistoryPoint[]): HTMLElement[] {
 
 export interface MatchList {
   element: HTMLElement;
-  /** Show only these matches and go there. Back returns to where the page was. */
-  open: (filter: Partial<MatchFilter>) => void;
+  /** Draw the rows for the first time. */
+  draw: () => HTMLElement;
+  /** The address has other matches now. */
+  readAddress: () => void;
+  /** Put the choices into an address. */
+  toQuery: (params: URLSearchParams) => void;
+  /** For after a tap on a link to the list: the heading says what it shows. */
+  focus: () => void;
 }
 
 export function allMatches(players: Players, player: PlayerEntry, points: HistoryPoint[]): MatchList {
   const count = points.length;
+  let isDrawn = false;
   let filter = filterFromQuery(location.search, points);
   // The history is oldest first. The newest match goes on top, unless the
   // address asks for first to last.
-  let firstToLast = new URLSearchParams(location.search).get("order") === "first";
+  const orderInAddress = (): boolean => new URLSearchParams(location.search).get("order") === "first";
+  let firstToLast = orderInAddress();
 
-  /** The address of the list as it is now. */
-  function address(): URL {
-    const url = new URL(location.href);
-    filterToQuery(url.searchParams, filter);
-    if (firstToLast) url.searchParams.set("order", "first");
-    else url.searchParams.delete("order");
-    return url;
+  function toQuery(params: URLSearchParams): void {
+    filterToQuery(params, filter);
+    if (firstToLast) params.set("order", "first");
+    else params.delete("order");
   }
-  const save = (): void => history.replaceState(history.state, "", address());
+  function save(): void {
+    const url = new URL(location.href);
+    toQuery(url.searchParams);
+    history.replaceState(history.state, "", url);
+  }
 
-  // Each row is made once and then only moved in and out, so nothing loads again.
-  const rows = new Map(points.map((point) => [point, matchRow(players, player, point)]));
-  const body = el("tbody");
-  const table = el("table", {}, [
-    el("thead", {}, [
-      el(
-        "tr",
-        {},
-        ["Result", "Date", "Winner", "Loser", "Sets", "Event"].map((text) => columnHeading(text)),
-      ),
-    ]),
-    body,
-  ]);
+  const { table, body } = matchTable();
   const box = scrollBox(table, "All rated matches");
   const heading = el("h2", { attrs: { tabindex: "-1", "aria-live": "polite" } });
   const chipBox = el("div", { className: "m-chips" });
   const yearBox = el("div", { className: "m-years" });
   const factBox = el("div", { className: "m-facts" });
 
-  function draw(): void {
+  let stopChunks = (): void => {};
+  /** Draw at least this many rows. */
+  function drawRows(atLeast = 0): void {
+    stopChunks();
+    forgetImagesIn(body);
+    body.replaceChildren();
+    const shown = filterMatches(points, filter);
+    stopChunks = renderInChunks({
+      list: body,
+      items: firstToLast ? shown : shown.reverse(),
+      chunkSize: CHUNK_SIZE,
+      firstChunk: atLeast,
+      root: box,
+      after: table,
+      rootMargin: "600px 0px",
+      renderItem: (point) => matchRow(players, player, point),
+    });
+  }
+
+  function draw(atLeast = 0): void {
     const shown = filterMatches(points, filter);
     const all = count === 1 ? "1 rated match" : `All ${count} rated matches`;
     heading.textContent = isFiltered(filter) ? `${shown.length} of ${count} rated matches` : all;
     factBox.replaceChildren(...(isFiltered(filter) ? facts(player, shown) : []));
-    body.replaceChildren(...(firstToLast ? shown : [...shown].reverse()).flatMap((point) => rows.get(point) ?? []));
+    drawRows(atLeast);
     box.scrollTop = 0;
   }
 
@@ -178,10 +168,10 @@ export function allMatches(players: Players, player: PlayerEntry, points: Histor
     yearBox.replaceChildren(...(years.length > 1 ? [choice.element] : []));
   }
 
-  function show(next: MatchFilter): void {
+  function show(next: MatchFilter, atLeast = 0): void {
     filter = next;
     drawChoices();
-    draw();
+    draw(atLeast);
   }
 
   const order = orderButton(firstToLast, (first) => {
@@ -195,22 +185,31 @@ export function allMatches(players: Players, player: PlayerEntry, points: Histor
     factBox,
     box,
   ]);
-  show(filter);
 
-  // Back or Forward to another choice. The order button has no step of its own.
-  window.addEventListener("popstate", () => {
-    show(filterFromQuery(location.search, points));
-    save();
+  // Ctrl+F finds only what is drawn, so then every row is.
+  window.addEventListener("keydown", (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "f" || !element.offsetParent) return;
+    const { scrollTop } = box;
+    drawRows(count);
+    box.scrollTop = scrollTop;
   });
 
   return {
     element,
-    open: (next) => {
-      show({ ...ANY_MATCH, ...next });
-      // A step in the history: Back goes to the win rates again, at the same spot.
-      if (address().href !== location.href) history.pushState(null, "", address());
-      element.scrollIntoView({ behavior: lessMotion().matches ? "instant" : "smooth", block: "start" });
-      heading.focus({ preventScroll: true });
+    draw() {
+      isDrawn = true;
+      // Back to a place far down: enough rows for lib/place.ts to scroll there.
+      const scrolled = savedPlace()?.box ?? 0;
+      show(filter, scrolled > 0 ? Math.ceil(scrolled / MIN_ROW_HEIGHT) + CHUNK_SIZE : 0);
+      return element;
     },
+    readAddress() {
+      filter = filterFromQuery(location.search, points);
+      firstToLast = orderInAddress();
+      order.setAttribute("aria-pressed", String(firstToLast));
+      if (isDrawn) show(filter);
+    },
+    toQuery,
+    focus: () => heading.focus({ preventScroll: true }),
   };
 }

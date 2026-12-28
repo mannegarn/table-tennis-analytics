@@ -20,7 +20,6 @@ import { matchesText, SORT_KEYS, SORTS, sortLeagues } from "./league-list";
 import "./leagues.css";
 
 startPage({
-  id: "leagues",
   className: "leagues-page",
   loading: "Loading leagues…",
   load: loadLeagues,
@@ -57,18 +56,26 @@ startPage({
         lists.redraw();
       },
     );
+    /** Any line with matches that do not count, to explain what "184 of 185 matches" means. */
+    const part = [...data.men, ...data.women].find((row) => row.matches < row.played);
+    const example = part
+      ? ` "${matchesText(part)}" means that ${formatWhole(part.matches)} of the ${formatWhole(part.played)} are counted.`
+      : "";
     app.replaceChildren(
       el("section", { className: "table-hero" }, [
         el("h1", { text: "Leagues by strength" }),
         el("p", {
           className: "lead",
-          text: `Leagues and events, ${formatDates(data.from, data.to)}. Match strength is the average rating of the two players, over all matches.`,
+          text: `Leagues and events, ${formatDates(data.from, data.to)}. The higher the match strength, the better the players who meet there.`,
         }),
         el("div", { className: "controls" }, [controlRow("Sort", sorts.element)]),
       ]),
       lists.element,
       infoHint(
-        `Each line runs from the lowest to the highest rated player, with a mark at the average player. Ratings are from before each match. Only matches where both ratings had a ± of ${data.max_rd} or less count, and a competition needs ${data.min_matches} of those. Men and women are rated apart, so do not compare their numbers.`,
+        'Match strength is the average rating of the two players, over all matches, so someone who plays more counts more. "Average player" is the average rating of everyone who played, each counted once. Each line runs from the lowest to the highest rated player, with a mark at the average player.',
+      ),
+      infoHint(
+        `Only matches where both ratings were sure (± of ${data.max_rd} or less) are counted, and a competition needs ${data.min_matches} of those.${example} Ratings are from before each match. Men and women are rated separately, so do not compare their numbers.`,
       ),
     );
   },

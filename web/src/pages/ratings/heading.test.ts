@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leadText, titleText } from "./heading";
+import { leadText, shortLead, titleText } from "./heading";
 import { noFilters } from "./view/board-view";
 
 const may = { month: "2023-05", end: "2023-05-31" };
@@ -22,6 +22,11 @@ describe("leadText", () => {
     expect(leadText(usual, "2026-12-20", may)).toBe(
       "As they stood on 31 May 2023, from matches up to then. Players with 5 or more matches, the last one within 365 days.",
     );
+  });
+
+  it("is one short line on a phone, with the same day", () => {
+    expect(shortLead("2026-12-20", null)).toBe("Singles matches up to 20 December 2026.");
+    expect(shortLead("2026-12-20", may)).toBe("As they stood on 31 May 2023.");
   });
 
   it("follows the switches", () => {
