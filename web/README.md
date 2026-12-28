@@ -73,7 +73,7 @@ The build finds the HTML file by itself. It also writes the top bar, the small t
 
 `rally.html` is an easter egg behind the ball in the logo. It has no top bar and no data, so it is not in the site map.
 
-A page with a list for the men and one for the women uses the switch in `src/components/gender-columns.ts`; its header says how. `rankedLists()` makes full ranked lists (`src/pages/leagues/main.ts`). `slidingLists()` makes short lists inside a panel (`src/pages/records/`), as many per page as you like. A page with one list can use the switch as a filter (`src/pages/events/`). Give its line in `GROUPS` `lists: true`, which keeps the room for the switch while the data loads.
+A page with a list for the men and one for the women uses the switch in `src/components/gender-columns.ts`; its header says how. `rankedLists()` makes full ranked lists (`src/pages/leagues/main.ts`). `slidingLists()` makes short lists inside a panel (`src/pages/records/`), as many per page as you like. `showMore()` adds a button for the rest of a longer list (`src/pages/years/`). A page with one list can use the switch as a filter (`src/pages/events/`). Give its line in `GROUPS` `lists: true`, which keeps the room for the switch while the data loads.
 
 Tabs inside a page: `pageTabs()` in `src/components/page-tabs.ts`. The player page uses it.
 

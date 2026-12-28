@@ -57,5 +57,11 @@ export type BestData = z.infer<typeof schema.bestSchema>;
 export type Final = z.infer<typeof schema.finalSchema>;
 export type FinalsData = z.infer<typeof schema.finalsSchema>;
 
+/** Matches, wins and losses of a player in one year. */
+export type YearRecord = z.infer<typeof schema.yearRecordSchema>;
+export type YearTitles = z.infer<typeof schema.yearTitlesSchema>;
+export type YearData = z.infer<typeof schema.yearSchema>;
+export type YearsData = z.infer<typeof schema.yearsSchema>;
+
 /** One event with its matches. AboutEvent is one line of the list of all events. */
 export type EventData = z.infer<typeof schema.eventSchema>;

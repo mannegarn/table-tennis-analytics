@@ -49,6 +49,7 @@ for (const { path, query = "", label, nav, tab, heading, data } of PAGES) {
 }
 
 test("the links in the top bar and the small tabs work", async ({ page }) => {
+  test.slow(); // It opens every page, so it takes longer with each new one.
   await page.goto("about");
   for (const { nav, tab, heading } of PAGES.filter((page) => !page.query)) {
     await topBar(page).getByRole("link", { name: nav, exact: true }).click();
@@ -60,6 +61,7 @@ test("the links in the top bar and the small tabs work", async ({ page }) => {
 for (const width of [1440, 1280, 1100, 900, 760, 412, 360]) {
   test(`every link fits, and the tabs of a group are at the same place, at ${width}px`, async ({ page, isMobile }) => {
     test.skip(isMobile !== width < 600, "A phone has no scrollbar beside the page.");
+    test.slow(); // This one opens every page too.
     await page.setViewportSize({ width, height: 800 });
     const places = new Map<string, number>();
     for (const { path, nav, tab } of PAGES.filter((page) => !page.query)) {

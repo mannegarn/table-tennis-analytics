@@ -60,11 +60,6 @@
 /* ---------- Titles (the lines that open: src/components/open-line.css) ---------- */
 
 /* Below the matches of a title, in line with the text in them. */
-.title-link {
-  margin: 0 0 18px 58px;
-  font-size: 15px;
-}
-
 .more-link {
   margin: 10px 0 0;
   font-size: 15px;
@@ -117,10 +112,6 @@
   .streak-top,
   .open-line .scroll-box {
     margin-left: 0;
-  }
-
-  .title-link {
-    margin-left: 8px;
   }
 
   .streak-events {

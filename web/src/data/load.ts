@@ -16,6 +16,7 @@ import type {
   RecentData,
   RecordsData,
   SurprisesData,
+  YearsData,
 } from "./types";
 
 let dataVersion: string | null = null;
@@ -138,6 +139,11 @@ export function loadBest(): Promise<BestData> {
 /** Every singles final. */
 export function loadFinals(): Promise<FinalsData> {
   return fetchJson<FinalsData>(dataUrl("finals.json"), "Could not load the finals right now. Please try again.");
+}
+
+/** The best of each year. */
+export function loadYears(): Promise<YearsData> {
+  return fetchJson<YearsData>(dataUrl("years.json"), "Could not load the years right now. Please try again.");
 }
 
 /** One event with its matches, or null if there is no event with this ID. */

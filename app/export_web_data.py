@@ -30,6 +30,8 @@ web/public/data/:
   matches
   (app/lib/best_against.py).
 - finals.json: every singles final (app/lib/finals.py).
+- years.json: the best of each year: most singles titles, most wins, highest win
+  rates and biggest rating rises (app/lib/years.py).
 - leagues.json: how strong each competition was in the last 365 days
   (app/lib/strength.py).
 - events/<event_sk>.json: one file per event in about.json with its players,
@@ -82,6 +84,18 @@ from lib.strength import (
     strength_period,
 )
 from lib.surprises import MIN_MEETINGS, pair_surprises
+from lib.years import (
+    MIN_MATCHES as MIN_YEAR_MATCHES,
+)
+from lib.years import (
+    best_win_rates,
+    biggest_rises,
+    in_year,
+    match_counts,
+    most_titles,
+    most_wins,
+    rated_years,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1081,6 +1095,98 @@ def build_finals(
     }
 
 
+def build_years(
+    ratings: pl.DataFrame,
+    players: pl.DataFrame,
+    events: pl.DataFrame,
+    matches: pl.DataFrame,
+    listed: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Build the years.json payload. ``listed`` are the leaderboard rows.
+
+    Many players are on more than one list, so names and photos are in a list of
+    their own.
+    """
+    person = _person_lookup(players, listed)
+    event_names = _event_names(events)
+    all_finals = singles_finals(matches, ratings)
+    people: set[int] = set()
+
+    def rows(found: pl.DataFrame, gender: Gender) -> list[dict[str, Any]]:
+        own = found.filter(pl.col("gender_category") == gender).to_dicts()
+        people.update(row["player_sk"] for row in own)
+        return own
+
+    def record(row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "player": str(row["player_sk"]),
+            "matches": row["matches"],
+            "wins": row["wins"],
+            "losses": row["losses"],
+        }
+
+    def won_finals(finals: pl.DataFrame, player_sk: int) -> list[dict[str, Any]]:
+        won = finals.filter(pl.col("winner_sk") == player_sk).to_dicts()
+        people.update(row["loser_sk"] for row in won)
+        return [
+            {
+                "event": event_names[row["event_sk"]],
+                "event_sk": str(row["event_sk"]),
+                "date": _iso(row["rating_date"]),
+                "loser": str(row["loser_sk"]),
+                "score": _sets(row),
+            }
+            for row in won
+        ]
+
+    years = []
+    for year in rated_years(ratings):
+        played = in_year(ratings, year)
+        last_day = played["rating_date"].max()
+        finals = in_year(all_finals, year)
+        counts = match_counts(played)
+        wins = most_wins(counts)
+        rates = best_win_rates(counts)
+        rises = biggest_rises(ratings, year)
+        titles = most_titles(finals, counts)
+        entry: dict[str, Any] = {
+            "year": str(year),
+            "to": _iso(last_day) if isinstance(last_day, date) else None,
+            "matches": played.height,
+            "players": counts["player_sk"].n_unique(),
+            "finals": finals.height,
+        }
+        for gender in GENDERS:
+            entry[gender] = {
+                "titles": [
+                    {
+                        "player": str(row["player_sk"]),
+                        "finals": row["finals"],
+                        "won": won_finals(finals, row["player_sk"]),
+                    }
+                    for row in rows(titles, gender)
+                ],
+                "wins": [record(row) for row in rows(wins, gender)],
+                "rates": [record(row) for row in rows(rates, gender)],
+                "rises": [
+                    {
+                        "player": str(row["player_sk"]),
+                        "before": _round(row["rating_before"]),
+                        "after": _round(row["rating_after"]),
+                        "matches": row["matches"],
+                    }
+                    for row in rows(rises, gender)
+                ],
+            }
+        years.append(entry)
+    return {
+        "min_matches": MIN_YEAR_MATCHES,
+        "max_rd": MAX_RD,
+        "players": {str(sk): person(sk) for sk in sorted(people)},
+        "years": years,
+    }
+
+
 def build_events(
     ratings: pl.DataFrame,
     players: pl.DataFrame,
@@ -1372,6 +1478,20 @@ def main() -> None:
         finals_path.relative_to(APP_DIR.parent),
         len(finals["finals"]),
         finals_path.stat().st_size / 1024,
+    )
+
+    years = build_years(ratings, players, events, matches, listed)
+    years_path = OUTPUT_DIR / "years.json"
+    years_path.write_text(
+        json.dumps(years, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    logger.info(
+        "Wrote %s (%d years, %d players, %.0f KB)",
+        years_path.relative_to(APP_DIR.parent),
+        len(years["years"]),
+        len(years["players"]),
+        years_path.stat().st_size / 1024,
     )
 
     write_events(build_events(ratings, players, events, matches, listed))

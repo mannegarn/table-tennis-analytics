@@ -4,7 +4,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
-import type { AboutData, AboutEvent, LeaderboardData, Player } from "@/data/types";
+import type { AboutData, AboutEvent, LeaderboardData, Player, YearsData } from "@/data/types";
+import { usualYear } from "@/pages/years/usual-year";
 import { isActive } from "@/stats/players";
 
 export { expect };
@@ -51,6 +52,9 @@ export const [first, second] = leaderboard.men.players.filter(
   (p) => p.matches >= 50 && isActive(p, leaderboard.men.latest_match_date),
 ) as [Player, Player];
 
+/** The year that "By year" opens with. */
+export const thisYear = usualYear(readData<YearsData>("years.json").years);
+
 const oneEvent = {
   query: `?id=${smash.event_sk}`,
   label: "Event",
@@ -85,6 +89,7 @@ export const PAGES: {
   { path: "player", nav: "Ratings", tab: "Players", ...onePlayer },
   { path: "h2h", nav: "Head to head", heading: "Head to head", data: "leaderboard.json" },
   { path: "records", nav: "Records", tab: "All time", heading: "Records", data: "records.json" },
+  { path: "years", nav: "Records", tab: "By year", heading: `Best of ${thisYear}`, data: "years.json" },
   { path: "recent", nav: "Records", tab: "Last 30 days", heading: "Last 30 days", data: "recent.json" },
   { path: "best", nav: "Records", tab: "Best against", heading: "Best against left-handers", data: "best.json" },
   { path: "finals", nav: "Records", tab: "Finals", heading: "Finals", data: "finals.json" },

@@ -6,6 +6,12 @@ export function playerUrl(playerSk: string): string {
   return `${import.meta.env.BASE_URL}player?${new URLSearchParams({ player: playerSk }).toString()}`;
 }
 
+/** Link to the matches of a player in one year (read by pages/player/match-filter.ts). */
+export function yearMatchesUrl(playerSk: string, year: string): string {
+  const params = new URLSearchParams({ player: playerSk, tab: "matches", year });
+  return `${import.meta.env.BASE_URL}player?${params.toString()}`;
+}
+
 /** Link to the head to head page for one or two players. */
 export function h2hUrl(playerSk: string, compareSk?: string): string {
   const params = new URLSearchParams({ player: playerSk });

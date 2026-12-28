@@ -1,0 +1,19 @@
+/* The button under short lists (show-more.ts). */
+
+.show-more {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  border: 0;
+  border-top: 1px solid var(--row-line);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 15px;
+  font-weight: var(--strong);
+}
+
+.show-more:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}

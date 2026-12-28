@@ -474,7 +474,7 @@
   }
 }
 
-/* No room for five tabs with their full names (short in site-map.ts). */
+/* No room for all tabs of a group with their full names (short in site-map.ts). */
 @media (max-width: 440px) {
   .subnav [data-short] > span {
     display: none;
@@ -482,6 +482,23 @@
 
   .subnav [data-short]::after {
     content: attr(data-short);
+  }
+}
+
+/* Six tabs in a group (Records) only fit closer together. */
+@media (max-width: 440px) {
+  .subnav-row:has(> a:nth-child(6)) a > span {
+    padding-inline: 6px;
+  }
+}
+
+@media (max-width: 389px) {
+  .subnav-row:has(> a:nth-child(6)) a {
+    font-size: 13px;
+  }
+
+  .subnav-row:has(> a:nth-child(6)) a > span {
+    padding-inline: 5px;
   }
 }
 

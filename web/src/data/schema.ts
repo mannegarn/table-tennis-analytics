@@ -507,6 +507,60 @@ export const finalsSchema = z.strictObject({
   finals: z.array(finalSchema),
 });
 
+// ---------- years.json ----------
+
+export const yearRecordSchema = z.strictObject({ player: playerSk, matches: count, wins: count, losses: count });
+
+export const yearTitlesSchema = z.strictObject({
+  player: playerSk,
+  /** Finals played, won or lost. */
+  finals: count,
+  /** The won ones, newest first. Never empty. */
+  won: z
+    .array(
+      z.strictObject({
+        event: z.string(),
+        event_sk: eventSk,
+        date: isoDate,
+        loser: playerSk,
+        /** Winner's sets first. */
+        score: z.string().nullable(),
+      }),
+    )
+    .min(1),
+});
+
+const yearListsSchema = z.strictObject({
+  titles: z.array(yearTitlesSchema),
+  wins: z.array(yearRecordSchema),
+  /** Highest win rate first. */
+  rates: z.array(yearRecordSchema),
+  rises: z.array(z.strictObject({ player: playerSk, before: z.number(), after: z.number(), matches: count })),
+});
+
+export const yearSchema = z.strictObject({
+  year: z.string().regex(/^\d{4}$/),
+  /** The last rated match of the year so far. */
+  to: isoDate,
+  matches: count,
+  players: count,
+  /** Singles finals. */
+  finals: count,
+  men: yearListsSchema,
+  women: yearListsSchema,
+});
+
+export const yearsSchema = z.strictObject({
+  /** Fewest matches in the year, for a win rate or a rise. */
+  min_matches: count,
+  /** Highest ± before the first match of the year, for a rise. */
+  max_rd: z.number(),
+  /** Everyone on a list, and everyone they beat in a final, by player_sk. */
+  players: z.record(playerSk, recentPlayerSchema),
+  /** Newest first. */
+  years: z.array(yearSchema).min(1),
+});
+
 // ---------- events/<event_sk>.json ----------
 
 /** 1 for yes, 0 for no. Short, as a league season has thousands of them. */

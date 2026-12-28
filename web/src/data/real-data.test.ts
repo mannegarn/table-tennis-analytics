@@ -19,6 +19,7 @@ import {
   recentSchema,
   recordsSchema,
   surprisesSchema,
+  yearsSchema,
 } from "./schema";
 
 const DATA = resolve(import.meta.dirname, "../../public/data");
@@ -47,6 +48,40 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
     expect(read("recent.json", recentSchema).matches).toBeGreaterThan(0);
     expect(read("surprises.json", surprisesSchema).men.length).toBeGreaterThan(0);
   });
+
+  it("years.json counts the same matches and titles as the player pages and finals.json", () => {
+    const { min_matches, players, years } = read("years.json", yearsSchema);
+    const { finals } = read("finals.json", finalsSchema);
+    const names = years.map(({ year }) => year);
+    expect(names).toEqual([...names].sort().reverse());
+    for (const { year, men, women, finals: count } of years) {
+      expect(finals.filter((f) => f.date.startsWith(year)).length).toBe(count);
+      for (const lists of [men, women]) {
+        const rate = ({ wins, losses }: { wins: number; losses: number }) => wins / (wins + losses);
+        const ordered = (values: number[]) => expect(values).toEqual([...values].sort((a, b) => b - a));
+        ordered(lists.titles.map(({ won }) => won.length));
+        ordered(lists.wins.map(({ wins }) => wins));
+        ordered(lists.rates.map(rate));
+        ordered(lists.rises.map(({ before, after }) => Math.round(after - before)));
+        for (const { matches } of [...lists.rates, ...lists.rises]) expect(matches).toBeGreaterThanOrEqual(min_matches);
+        for (const { player, won, finals: played } of lists.titles) {
+          const own = finals.filter((f) => f.date.startsWith(year) && [f.winner, f.loser].includes(player));
+          expect(own.length).toBe(played);
+          expect(own.filter((f) => f.winner === player).map((f) => f.event)).toEqual(won.map((f) => f.event));
+          for (const { loser } of won) expect(players[loser]).toBeDefined();
+        }
+        // A line opens the Matches tab with this year chosen, which counts them again.
+        for (const row of [...lists.wins, ...lists.rates, ...lists.rises.map((rise) => ({ ...rise, wins: null }))]) {
+          expect(players[row.player]).toBeDefined();
+          const { points } = read(`history/${row.player}.json`, historySchema);
+          const own = points.filter((p) => p.date?.startsWith(year));
+          expect(own.length).toBe(row.matches);
+          if (row.wins !== null) expect(own.filter((p) => p.result === "W").length).toBe(row.wins);
+          else if ("after" in row) expect(own.at(-1)?.rating).toBeCloseTo(row.after, 0);
+        }
+      }
+    }
+  }, 60_000);
 
   it("leagues.json fits together, and has the competitions of about.json", () => {
     const leagues = read("leagues.json", leaguesSchema);

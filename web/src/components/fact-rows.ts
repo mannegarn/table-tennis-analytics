@@ -1,8 +1,8 @@
 // Men's and women's lists of lines with a photo, a few words and one number.
 
-import type { Gender, RecentUpset } from "@/data/types";
+import type { Gender, RecentRise, RecentUpset } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatDate, formatScore } from "@/lib/format";
+import { formatDate, formatScore, formatWhole } from "@/lib/format";
 import { h2hUrl } from "@/lib/links";
 import { infoHint } from "./info-panel";
 import { avatar, nameWithFlag } from "./player-ui";
@@ -78,6 +78,24 @@ export function upsetRow(upset: RecentUpset, gender: Gender, chance: string): HT
       notes: [`${formatDate(date)}, ${event}`],
     },
     h2hUrl(winner.player_sk, loser.player_sk),
+  );
+}
+
+/** From the two rounded ratings shown beside it, so the sum always adds up. */
+export const rise = (r: Pick<RecentRise, "before" | "after">): string =>
+  `+${Math.round(r.after) - Math.round(r.before)}`;
+
+/** A rating that went up over some matches. */
+export function riseRow(r: Omit<RecentRise, "rise">, gender: Gender, href: string): HTMLElement {
+  return factRow(
+    {
+      player: r.player,
+      gender,
+      value: rise(r),
+      notes: [`From ${formatWhole(r.before)} to ${formatWhole(r.after)}, ${r.matches} matches`],
+    },
+    href,
+    "is-rise",
   );
 }
 

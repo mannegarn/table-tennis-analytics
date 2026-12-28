@@ -2,7 +2,7 @@
 //
 // All of it comes from recent.json (app/lib/recent.py).
 
-import { beat, factRow, upsetRow } from "@/components/fact-rows";
+import { beat, factRow, riseRow, upsetRow } from "@/components/fact-rows";
 import type { GenderSwitch } from "@/components/gender-columns";
 import { infoHint, infoPanel } from "@/components/info-panel";
 import { countryFlag } from "@/components/player-ui";
@@ -13,10 +13,6 @@ import { el } from "@/lib/dom";
 import { capitalise, formatChance, formatDates, formatLongDates, formatWhole } from "@/lib/format";
 import { eventUrl, playerUrl } from "@/lib/links";
 import { GENDER_LABEL, GENDERS } from "@/stats/players";
-
-/** From the two rounded ratings shown beside it, so the sum always adds up. */
-export const rise = (r: Pick<RecentRise, "before" | "after">): string =>
-  `+${Math.round(r.after) - Math.round(r.before)}`;
 
 function hero(data: RecentData): HTMLElement {
   const tile = (label: string, value: number): HTMLElement =>
@@ -76,17 +72,7 @@ function titles(data: RecentData): HTMLElement {
 }
 
 function rises(data: RecentData, columns: GenderSwitch): HTMLElement {
-  const row = (r: RecentRise, gender: Gender): HTMLElement =>
-    factRow(
-      {
-        player: r.player,
-        gender,
-        value: rise(r),
-        notes: [`From ${formatWhole(r.before)} to ${formatWhole(r.after)}, ${r.matches} matches`],
-      },
-      playerUrl(r.player.player_sk),
-      "is-rise",
-    );
+  const row = (r: RecentRise, gender: Gender): HTMLElement => riseRow(r, gender, playerUrl(r.player.player_sk));
   return infoPanel(
     "Biggest rises",
     [

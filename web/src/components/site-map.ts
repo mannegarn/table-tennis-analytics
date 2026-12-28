@@ -39,6 +39,7 @@ export const GROUPS: readonly Group[] = [
     label: "Records",
     pages: [
       { id: "records", label: "All time", path: "records", lists: true },
+      { id: "years", label: "By year", short: "Years", path: "years", lists: true },
       { id: "recent", label: "Last 30 days", short: "30 days", path: "recent", lists: true },
       { id: "best", label: "Best against", short: "Best vs", path: "best", lists: true },
       { id: "finals", label: "Finals", path: "finals", lists: true },
