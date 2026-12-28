@@ -103,7 +103,7 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
     redrawQueued = true;
     requestAnimationFrame(() => {
       redrawQueued = false;
-      redraw();
+      change();
       // The panel stays open while you scroll, so show the new list from its start.
       backToBoardsTop(boardsBox, "instant");
     });
@@ -118,8 +118,8 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
     filtersChanged();
     filters.button.focus({ preventScroll: true }); // The chip is gone, so the focus needs a place.
   });
-  const sort = sortControl(view, () => redraw());
-  const limit = limitControl(view, () => redraw());
+  const sort = sortControl(view, () => change());
+  const limit = limitControl(view, () => change());
 
   const more = el("button", { className: "more-btn", text: "Show more", attrs: { type: "button" } });
   /** No button when the list you see has everybody. */
@@ -132,7 +132,7 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
     const from = lists.map((list) => list.children.length);
     view.limit = moreThan(view.limit);
     limit.choose(view.limit);
-    redraw(from); // "All" adds rows while you scroll, and starts with fewer than there are now.
+    change(from); // "All" adds rows while you scroll, and starts with fewer than there are now.
     if (!more.hidden) return;
     // The button had the focus, so it goes on to the first new line.
     for (const gender of columns.shown()) {
@@ -156,6 +156,13 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
   };
   // Capture: before place.ts saves the scroll under this address.
   window.addEventListener("pagehide", saveView.waiting, { capture: true });
+
+  /** Draw the lists again after a choice: who stays slides to the new place, and who is new fades in. */
+  function change(rows?: number[]): void {
+    const move = rowMotion(lists);
+    redraw(rows);
+    move();
+  }
 
   /** rows: how many to draw at once, for a list that adds them while you scroll. */
   function redraw(rows: number[] = [], save = true): void {
@@ -248,7 +255,7 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
         {
           limit: limit.element,
           sort: sort.element,
-          switches: [detailsControl(boardsBox), inactiveControl(view, () => redraw())],
+          switches: [detailsControl(boardsBox), inactiveControl(view, () => change())],
           tools: [filters.button, months.button, country.element],
         },
         sheet.top,

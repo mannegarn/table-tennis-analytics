@@ -157,7 +157,7 @@
   transition-delay: 0.12s;
 }
 
-/* From month to month the rows slide to their new place (row-motion.ts), without the ripple. */
+/* After a choice the rows slide to their new place (row-motion.ts), without the ripple. */
 .is-stepping .row {
   animation: none;
 }

@@ -294,7 +294,7 @@ test("a latest match in the window opens the two players side by side, and Back 
   await expect(page.getByRole("dialog")).toBeHidden();
 });
 
-test("Show more goes on to the next Top", async ({ page }) => {
+test("Show more goes on to the next Top, and no row that was there is drawn in again", async ({ page }) => {
   await page.goto("?top=50");
   const rows = page.locator(".board-men .row");
   await expect(rows).toHaveCount(50);
@@ -305,6 +305,7 @@ test("Show more goes on to the next Top", async ({ page }) => {
   // On a phone it is in the filter menu, which is closed.
   const top100 = page.getByRole("button", { name: "100", exact: true, includeHidden: true });
   await expect(top100).toHaveAttribute("aria-pressed", "true");
+  await expect(rows.first()).toHaveCSS("animation-name", "none");
   // Everyone: rows come while you scroll, but never fewer than there were.
   await more.click();
   await expect(page).toHaveURL(/top=all/);
