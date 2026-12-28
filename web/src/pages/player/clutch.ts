@@ -13,7 +13,7 @@ import { clutchRate, MIN_CLUTCH, type Verdict } from "./player-record";
 type Clutch = NonNullable<HistoryFile["clutch"]>;
 
 const KINDS: { kind: keyof Clutch; about: string; others: string }[] = [
-  { kind: "finals", about: "The final of a singles event.", others: "Other rounds" },
+  { kind: "finals", about: "The final of a singles event.", others: "All but finals" },
   { kind: "deciders", about: "Matches that went to the last set.", others: "Other matches" },
   { kind: "deuce", about: "Sets that reached 10–10.", others: "Other sets" },
 ];
