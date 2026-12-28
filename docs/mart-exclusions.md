@@ -15,11 +15,11 @@ How it propagates:
 2. A player is marked `is_mart_excluded = true` only if they have **zero** Finished same-gender singles matches in non-excluded event families and round stages for that source.
 3. `intermediate.int_player_identity` keeps excluded-only rows (with `is_mart_excluded = true`) so existing `corrections.player_identity` links still pass `assert_int_player_overrides_valid`.
 4. Unified marts (`marts.dim_events`, `marts.dim_matches`, `marts.fct_senior_singles_matches`, `marts.fct_senior_singles_games`, `marts.dim_players`) filter `where not is_mart_excluded`. `intermediate.int_team_match_results` filters `and not is_excluded_mart_event_family(...)` directly for `russia` and `ukraine`.
-5. Review UI candidate warnings (`warn_int_player_identity_unmatched_candidates`, `warn_int_player_identity_cross_league_candidates`, and the `review_ui:` tests on `jtta`, `korea`, `russia`, and `ukraine`), `src/tt_stats/review_ui/data.py`, and `src/tt_stats/players/identity_review.py` skip `is_mart_excluded` rows so excluded-only players do not clutter triage.
+5. Review UI candidate warnings (`warn_int_player_identity_unmatched_candidates`, `warn_int_player_identity_cross_league_candidates`, and the `review_ui:` tests on `jtta`, `korea`, `russia`, `ukraine`, and `usa`), `src/tt_stats/review_ui/data.py`, and `src/tt_stats/players/identity_review.py` skip `is_mart_excluded` rows so excluded-only players do not clutter triage.
 
 To re-enable any item later, remove its line from `dbt/dbt_project.yml` and rebuild dbt + ratings + snapshots.
 
-Adding a **new source** to either list also requires wiring `is_mart_excluded` into that source's intermediate/mart models, `intermediate.int_player_identity`, `intermediate.int_team_match_results` (if it has team ties), and the unified `marts/core/` models (today `russia`, `ukraine`, `jtta`, and `korea` are wired).
+Adding a **new source** to either list also requires wiring `is_mart_excluded` into that source's intermediate/mart models, `intermediate.int_player_identity`, `intermediate.int_team_match_results` (if it has team ties), and the unified `marts/core/` models (today `russia`, `ukraine`, `jtta`, `korea`, and `usa` are wired).
 
 ## Active Exclusions (2026-12-28)
 
@@ -39,6 +39,7 @@ Adding a **new source** to either list also requires wiring `is_mart_excluded` i
 | `ukraine` | `qualifying` | Qualifying rounds (`157` matches today, all inside excluded Ukrainian Championships). |
 | `jtta` | `qualifying` | Removes `1,925` All-Japan qualifying matches (`13.4%`-`29.6%` WTT-linked) and `764` unlinked qualifying-only players while keeping the strong main draw (`R64`-`F`, `756` matches). |
 | `korea` | `qualifying` | Removes `1,016` Korean qualifying matches across KSOC events (`367` in excluded Nationals, `649` across kept KSOC tournaments). |
+| `usa` | `qualifying` | Keeps Stage 1 Round Robin pools in raw/source marts (`marts_usa.*`) while keeping unified marts focused on the Stage 2 knockout main draws of US National Championships and US Open (hundreds of amateur Stage 1 RR entrants). |
 
 ### Verified Post-Exclusion Counts (2026-12-28)
 
@@ -48,8 +49,9 @@ Adding a **new source** to either list also requires wiring `is_mart_excluded` i
 | `korea` | 2,008 | 1,923 | 287 | 372 |
 | `russia` | 6,751 | 6,729 | 263 | 545 |
 | `ukraine` | 2,897 | 2,856 | 206 | 283 |
+| `usa` | 1,034 | 994 | 539 | 1,192 |
 
-Across the full warehouse: `92,563` senior singles matches (`90,688` rated), `336,016` games, `3,221` events (`501` rated web events, `757` finals), `15,079` unified players, and `6,136` rated players across `196` associations (`3,392` Men / `49,443` matches, `2,744` Women / `41,245` matches).
+Across the full warehouse: `94,017` senior singles matches (`92,099` rated), `341,876` games, `3,239` events (`519` rated web events, `793` finals), `15,391` unified players, and `6,538` rated players across `197` associations (`3,675` Men / `50,372` matches, `2,863` Women / `41,727` matches).
 
 ## Known Cross-League Anchor Note
 

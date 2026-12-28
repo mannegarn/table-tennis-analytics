@@ -43,7 +43,7 @@ describe("the filter of the match list", () => {
   });
 
   it("can mix a competition and a year", () => {
-    expect(filterMatches(points, { league: "Bundesliga", round: null, year: "2025" })).toEqual([points[2]]);
+    expect(filterMatches(points, { league: "German competitions", round: null, year: "2025" })).toEqual([points[2]]);
   });
 
   it("goes into the address and comes back out of it", () => {
@@ -59,7 +59,7 @@ describe("the filter of the match list", () => {
 
   it("ignores what the player never played", () => {
     expect(filterFromQuery("?league=Nowhere", points)).toEqual(ANY_MATCH);
-    expect(filterFromQuery("?league=Bundesliga&year=2024", points)).toEqual(ANY_MATCH);
+    expect(filterFromQuery("?league=German+competitions&year=2024", points)).toEqual(ANY_MATCH);
   });
 
   it("has the years with a match, newest first", () => {

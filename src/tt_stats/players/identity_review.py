@@ -119,6 +119,7 @@ _INTRA_TEAM_COLS = (
     "latest_team_name",
     "latest_team_name_ja",
     "latest_club_name",
+    "latest_club",
     "latest_affiliation_raw",
 )
 

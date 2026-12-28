@@ -39,6 +39,8 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "ingest_korea",
     "ingest_spain",
     "ingest_multisport",
+    "ingest_germany_dm",
+    "ingest_usa",
     "corrections",
     "staging_corrections",
     "staging_wtt",
@@ -60,6 +62,8 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "staging_korea",
     "staging_spain",
     "staging_multisport",
+    "staging_germany_dm",
+    "staging_usa",
     "intermediate_wtt",
     "intermediate_ttbl",
     "intermediate_ttbl_damen",
@@ -78,6 +82,8 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "intermediate_korea",
     "intermediate_spain",
     "intermediate_multisport",
+    "intermediate_germany_dm",
+    "intermediate_usa",
     "intermediate",
     "marts_wtt",
     "marts_ittf",
@@ -98,6 +104,8 @@ WAREHOUSE_SCHEMAS: tuple[str, ...] = (
     "marts_korea",
     "marts_spain",
     "marts_multisport",
+    "marts_germany_dm",
+    "marts_usa",
     "marts",
     "analytics",
     "seeds",
@@ -1624,6 +1632,104 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         """,
     )
 
+    germany_dm_stats: dict[str, Any] = {}
+    germany_dm_ingest_runs: list[dict[str, Any]] = []
+    if _regclass_exists(conn, "ingest_germany_dm.edition_targets"):
+        germany_dm_stats = _fetch_one(
+            conn,
+            """
+            SELECT
+                (SELECT COUNT(*) FROM ingest_germany_dm.edition_targets)
+                    AS editions_discovered,
+                (SELECT MIN(event_year) FROM ingest_germany_dm.edition_targets)
+                    AS min_event_year,
+                (SELECT MAX(event_year) FROM ingest_germany_dm.edition_targets)
+                    AS max_event_year,
+                (SELECT COUNT(*) FROM ingest_germany_dm.draw_targets)
+                    AS draw_targets,
+                (SELECT COUNT(*) FROM ingest_germany_dm.starters_raw)
+                    AS starters_fetched,
+                (SELECT COUNT(*) FROM ingest_germany_dm.starters_pending)
+                    AS starters_pending,
+                (SELECT COUNT(*) FROM ingest_germany_dm.schedules_raw)
+                    AS schedules_fetched,
+                (SELECT COUNT(*) FROM ingest_germany_dm.schedules_pending)
+                    AS schedules_pending,
+                (SELECT COUNT(*) FROM ingest_germany_dm.draws_raw)
+                    AS draws_fetched,
+                (
+                    SELECT COALESCE(SUM(received_count), 0)
+                    FROM ingest_germany_dm.draws_raw
+                ) AS raw_match_records,
+                (SELECT COUNT(*) FROM ingest_germany_dm.draws_pending)
+                    AS draws_pending
+            ;
+            """,
+        )
+        germany_dm_ingest_runs = _fetch_all(
+            conn,
+            """
+            SELECT
+                endpoint,
+                COUNT(*) AS total_runs,
+                COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+                COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+                MAX(finished_at) AS last_finished_at
+            FROM ingest_germany_dm.ingest_runs
+            GROUP BY endpoint
+            ORDER BY total_runs DESC, endpoint;
+            """,
+        )
+
+    usa_stats: dict[str, Any] = {}
+    usa_ingest_runs: list[dict[str, Any]] = []
+    if _regclass_exists(conn, "ingest_usa.tournament_targets"):
+        usa_stats = _fetch_one(
+            conn,
+            """
+            SELECT
+                (SELECT COUNT(*) FROM ingest_usa.tournament_targets)
+                    AS tournaments_discovered,
+                (SELECT MIN(event_year) FROM ingest_usa.tournament_targets)
+                    AS min_event_year,
+                (SELECT MAX(event_year) FROM ingest_usa.tournament_targets)
+                    AS max_event_year,
+                (SELECT COUNT(*) FROM ingest_usa.draw_targets)
+                    AS draw_targets,
+                (SELECT COUNT(*) FROM ingest_usa.summaries_raw)
+                    AS summaries_fetched,
+                (SELECT COUNT(*) FROM ingest_usa.summaries_pending)
+                    AS summaries_pending,
+                (SELECT COUNT(*) FROM ingest_usa.rosters_raw)
+                    AS rosters_fetched,
+                (SELECT COUNT(*) FROM ingest_usa.rosters_pending)
+                    AS rosters_pending,
+                (SELECT COUNT(*) FROM ingest_usa.draws_raw)
+                    AS draws_fetched,
+                (
+                    SELECT COALESCE(SUM(received_count), 0)
+                    FROM ingest_usa.draws_raw
+                ) AS raw_match_records,
+                (SELECT COUNT(*) FROM ingest_usa.draws_pending)
+                    AS draws_pending
+            ;
+            """,
+        )
+        usa_ingest_runs = _fetch_all(
+            conn,
+            """
+            SELECT
+                endpoint,
+                COUNT(*) AS total_runs,
+                COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
+                COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+                MAX(finished_at) AS last_finished_at
+            FROM ingest_usa.ingest_runs
+            GROUP BY endpoint
+            ORDER BY total_runs DESC, endpoint;
+            """,
+        )
+
     marts_summary: dict[str, Any] = {}
     if _regclass_exists(conn, "marts.fct_senior_singles_matches"):
         marts_summary = _fetch_one(
@@ -1725,6 +1831,16 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     FROM marts.fct_senior_singles_matches
                     WHERE source_system = 'multisport'
                 ) AS multisport_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'germany_dm'
+                ) AS germany_dm_singles_matches,
+                (
+                    SELECT COUNT(*)
+                    FROM marts.fct_senior_singles_matches
+                    WHERE source_system = 'usa'
+                ) AS usa_singles_matches,
                 (SELECT COUNT(*) FROM marts.fct_senior_singles_games)
                     AS senior_singles_games
             ;
@@ -2869,6 +2985,99 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
+    if germany_dm_stats:
+        gdm_min_year = germany_dm_stats.get("min_event_year")
+        gdm_max_year = germany_dm_stats.get("max_event_year")
+        gdm_year_span = (
+            f"{gdm_min_year} to {gdm_max_year}"
+            if gdm_min_year and gdm_max_year
+            else "-"
+        )
+        gdm_rows: list[list[str]] = [
+            [
+                "Editions discovered (`ingest_germany_dm.edition_targets`)",
+                _fmt_int(germany_dm_stats.get("editions_discovered")),
+                f"years: {gdm_year_span}",
+            ],
+            [
+                "Starters fetched (`ingest_germany_dm.starters_raw`)",
+                _fmt_int(germany_dm_stats.get("starters_fetched")),
+                f"{_fmt_int(germany_dm_stats.get('starters_pending'))} pending",
+            ],
+            [
+                "Schedules fetched (`ingest_germany_dm.schedules_raw`)",
+                _fmt_int(germany_dm_stats.get("schedules_fetched")),
+                f"{_fmt_int(germany_dm_stats.get('schedules_pending'))} pending",
+            ],
+            [
+                "Draws fetched (`ingest_germany_dm.draws_raw`)",
+                f"{_fmt_int(germany_dm_stats.get('draws_fetched'))} / "
+                f"{_fmt_int(germany_dm_stats.get('draw_targets'))}",
+                f"{_fmt_int(germany_dm_stats.get('raw_match_records'))} "
+                f"raw match rows, "
+                f"{_fmt_int(germany_dm_stats.get('draws_pending'))} pending",
+            ],
+        ]
+        sections.append(
+            "\n".join(
+                [
+                    "## German National Championships Ingestion Coverage "
+                    "(`ingest_germany_dm`)",
+                    "",
+                    _md_table(
+                        ["Entity / Check", "Count", "Notes"],
+                        gdm_rows,
+                    ),
+                ]
+            )
+        )
+
+    if usa_stats:
+        usa_min_year = usa_stats.get("min_event_year")
+        usa_max_year = usa_stats.get("max_event_year")
+        usa_year_span = (
+            f"{usa_min_year} to {usa_max_year}"
+            if usa_min_year and usa_max_year
+            else "-"
+        )
+        usa_rows: list[list[str]] = [
+            [
+                "Tournaments discovered (`ingest_usa.tournament_targets`)",
+                _fmt_int(usa_stats.get("tournaments_discovered")),
+                f"years: {usa_year_span}",
+            ],
+            [
+                "Summaries fetched (`ingest_usa.summaries_raw`)",
+                _fmt_int(usa_stats.get("summaries_fetched")),
+                f"{_fmt_int(usa_stats.get('summaries_pending'))} pending",
+            ],
+            [
+                "Rosters fetched (`ingest_usa.rosters_raw`)",
+                _fmt_int(usa_stats.get("rosters_fetched")),
+                f"{_fmt_int(usa_stats.get('rosters_pending'))} pending",
+            ],
+            [
+                "Draws fetched (`ingest_usa.draws_raw`)",
+                f"{_fmt_int(usa_stats.get('draws_fetched'))} / "
+                f"{_fmt_int(usa_stats.get('draw_targets'))}",
+                f"{_fmt_int(usa_stats.get('raw_match_records'))} "
+                f"raw match rows, "
+                f"{_fmt_int(usa_stats.get('draws_pending'))} pending",
+            ],
+        ]
+        sections.append(
+            "\n".join(
+                [
+                    "## USA Nationals & US Open Ingestion Coverage (`ingest_usa`)",
+                    "",
+                    _md_table(
+                        ["Entity / Check", "Count", "Notes"],
+                        usa_rows,
+                    ),
+                ]
+            )
+        )
+
     # Ingestion runs
     if ingest_runs:
         sections.append(
@@ -3136,6 +3345,36 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
             )
         )
 
+    if germany_dm_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## German National Championships Ingestion Run History "
+                    "(`ingest_germany_dm.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(germany_dm_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
+    if usa_ingest_runs:
+        sections.append(
+            "\n".join(
+                [
+                    "## USA Nationals & US Open Ingestion Run History "
+                    "(`ingest_usa.ingest_runs`)",
+                    "",
+                    _md_table(
+                        ["Endpoint", "Total Runs", "Succeeded", "Failed", "Last Run"],
+                        _format_ingest_run_rows(usa_ingest_runs),
+                    ),
+                ]
+            )
+        )
+
     if marts_summary or glicko_meta:
         analytics_lines = ["## Unified Marts & Glicko-2 Ratings", ""]
         if marts_summary:
@@ -3182,7 +3421,11 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                     f"Spain: "
                     f"{_fmt_int(marts_summary.get('spain_singles_matches'))}, "
                     f"Multi-Sport: "
-                    f"{_fmt_int(marts_summary.get('multisport_singles_matches'))})",
+                    f"{_fmt_int(marts_summary.get('multisport_singles_matches'))}, "
+                    f"Germany DM: "
+                    f"{_fmt_int(marts_summary.get('germany_dm_singles_matches'))}, "
+                    f"USA: "
+                    f"{_fmt_int(marts_summary.get('usa_singles_matches'))})",
                     f"- **Unified `marts.fct_senior_singles_games`:** "
                     f"{_fmt_int(marts_summary.get('senior_singles_games'))}",
                 ]

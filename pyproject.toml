@@ -113,6 +113,14 @@ tt-spain-player-histories-collect = "tt_stats.spain.player_histories:main"
 tt-multisport-discover = "tt_stats.multisport.discover:main"
 tt-multisport-pages-collect = "tt_stats.multisport.pages:main"
 tt-multisport-reparse = "tt_stats.multisport.reparse:main"
+tt-germany-dm-discover = "tt_stats.germany_dm.discover:main"
+tt-germany-dm-starters-collect = "tt_stats.germany_dm.starters:main"
+tt-germany-dm-schedules-collect = "tt_stats.germany_dm.schedules:main"
+tt-germany-dm-draws-collect = "tt_stats.germany_dm.draws:main"
+tt-usa-discover = "tt_stats.usa.discover:main"
+tt-usa-summaries-collect = "tt_stats.usa.summaries:main"
+tt-usa-rosters-collect = "tt_stats.usa.rosters:main"
+tt-usa-draws-collect = "tt_stats.usa.draws:main"
 
 [dependency-groups]
 pipeline = [

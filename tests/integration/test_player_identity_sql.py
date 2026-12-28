@@ -294,6 +294,39 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             singles_matches_total integer,
             source_id_count integer
         );
+        create temp table pg_temp.int_germany_dm_players (
+            canonical_germany_dm_player_id text,
+            germany_dm_player_sk bigint,
+            full_name text,
+            gender text,
+            country_code text,
+            latest_club text,
+            latest_qttr_value integer,
+            first_event_year smallint,
+            latest_event_year smallint,
+            editions_played integer,
+            singles_matches_played integer,
+            singles_matches_total integer,
+            source_id_count integer
+        );
+        create temp table pg_temp.int_usa_players (
+            canonical_usa_player_id text,
+            usa_player_sk bigint,
+            full_name text,
+            name_raw text,
+            gender text,
+            country_code text,
+            latest_state_code_raw text,
+            latest_club_name text,
+            latest_usatt_rating integer,
+            first_event_year smallint,
+            latest_event_year smallint,
+            editions_played integer,
+            singles_matches_played integer,
+            singles_matches_total integer,
+            source_id_count integer,
+            is_mart_excluded boolean
+        );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
         );
@@ -383,6 +416,14 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             gender text
         );
         create temp table pg_temp.stg_multisport__players (
+            player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_germany_dm__players (
+            player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_usa__players (
             player_id text,
             gender text
         );

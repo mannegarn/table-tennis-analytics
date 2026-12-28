@@ -84,6 +84,9 @@ def test_all_export_queries_have_deterministic_order_by() -> None:
     assert "ingest_russia.ingest_runs" in LAST_COLLECTED_SQL.lower()
     assert "ingest_korea.ingest_runs" in LAST_COLLECTED_SQL.lower()
     assert "ingest_spain.ingest_runs" in LAST_COLLECTED_SQL.lower()
+    assert "ingest_multisport.ingest_runs" in LAST_COLLECTED_SQL.lower()
+    assert "ingest_germany_dm.ingest_runs" in LAST_COLLECTED_SQL.lower()
+    assert "ingest_usa.ingest_runs" in LAST_COLLECTED_SQL.lower()
 
 
 def test_exported_dim_players_parquet_has_no_dob_and_only_senior_players() -> None:

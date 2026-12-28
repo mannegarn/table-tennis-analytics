@@ -8,6 +8,7 @@ const ROUND_NAMES: Record<string, string> = {
   R32: "Round of 32",
   R64: "Round of 64",
   R128: "Round of 128",
+  R256: "Round of 256",
   GROUP: "Group stage",
   QUAL: "Qualifying",
   BRONZE: "Bronze medal match",

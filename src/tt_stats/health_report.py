@@ -68,6 +68,8 @@ INGEST_SOURCES: tuple[tuple[str, str], ...] = (
     ("Korea", "ingest_korea"),
     ("Spain", "ingest_spain"),
     ("Multi-Sport", "ingest_multisport"),
+    ("Germany DM", "ingest_germany_dm"),
+    ("USA", "ingest_usa"),
 )
 
 _NODE_PREFIXES: tuple[str, ...] = (
@@ -1575,6 +1577,8 @@ def render_health_report(
     multisport_active = sum(
         1 for f in data.active_failures if f.source == "Multi-Sport"
     )
+    germany_dm_active = sum(1 for f in data.active_failures if f.source == "Germany DM")
+    usa_active = sum(1 for f in data.active_failures if f.source == "USA")
     total_live = len(data.live_matches)
     stuck_live = sum(1 for m in data.live_matches if m.in_pending_queue is False)
 
@@ -1627,7 +1631,8 @@ def render_health_report(
             "Active failed fetches "
             "(WTT / TTBL / TTBL Damen / T.League / ETTU / PL Superliga / "
             "MLTT / JTTA / UK / China / Sweden / ITTF Results / UTT / "
-            "Ukraine / Russia / Korea / Spain / Multi-Sport)",
+            "Ukraine / Russia / Korea / Spain / Multi-Sport / Germany DM / "
+            "USA)",
             (
                 f"{_fmt_int(total_active_failures)} "
                 f"({wtt_active} / {ttbl_active} / {damen_active} / "
@@ -1635,7 +1640,8 @@ def render_health_report(
                 f"{mltt_active} / {jtta_active} / {uk_active} / "
                 f"{china_active} / {sweden_active} / {results_ittf_active} / "
                 f"{utt_active} / {ukraine_active} / {russia_active} / "
-                f"{korea_active} / {spain_active} / {multisport_active})"
+                f"{korea_active} / {spain_active} / {multisport_active} / "
+                f"{germany_dm_active} / {usa_active})"
             ),
             "ok" if total_active_failures == 0 else "needs retry or check",
         ],
@@ -1753,6 +1759,8 @@ def render_health_report(
     korea_hist = data.historical_failure_counts.get("Korea", 0)
     spain_hist = data.historical_failure_counts.get("Spain", 0)
     multisport_hist = data.historical_failure_counts.get("Multi-Sport", 0)
+    germany_dm_hist = data.historical_failure_counts.get("Germany DM", 0)
+    usa_hist = data.historical_failure_counts.get("USA", 0)
     failure_lines = ["## Active Failed Fetches", ""]
     if not data.active_failures:
         failure_lines.append("No active failed fetches (latest attempt succeeded).")
@@ -1821,7 +1829,9 @@ def render_health_report(
         f"Russia {_fmt_int(russia_hist)}, "
         f"Korea {_fmt_int(korea_hist)}, "
         f"Spain {_fmt_int(spain_hist)}, "
-        f"Multi-Sport {_fmt_int(multisport_hist)}."
+        f"Multi-Sport {_fmt_int(multisport_hist)}, "
+        f"Germany DM {_fmt_int(germany_dm_hist)}, "
+        f"USA {_fmt_int(usa_hist)}."
     )
     sections.append("\n".join(failure_lines))
 

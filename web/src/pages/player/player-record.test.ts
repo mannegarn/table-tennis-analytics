@@ -69,14 +69,14 @@ describe("clutchRate", () => {
 });
 
 describe("byLeague", () => {
-  it("puts men's and women's Bundesliga in one row, most matches first", () => {
+  it("puts German competitions in one row, most matches first", () => {
     const rows = byLeague([
       point({ league: "wtt" }),
       point({ league: "ttbl", result: "L" }),
       point({ league: "ttbl_damen" }),
     ]);
     expect(rows.map((r) => [r.label, r.wins, r.losses])).toEqual([
-      ["Bundesliga", 1, 1],
+      ["German competitions", 1, 1],
       ["WTT + ITTF", 1, 0],
     ]);
   });
@@ -134,13 +134,13 @@ describe("byTeam", () => {
     const rates = byTeam([team(1, "W", "D"), team(2, "W", "W"), team(3, "L", null, { league: "wtt", round: "F" })]);
     expect(rows(rates.own)).toEqual([
       ["All team events", 2, 0, 1],
-      ["Bundesliga", 2, 0, 0],
+      ["German competitions", 2, 0, 0],
       ["WTT + ITTF", 0, 0, 1],
       ["Team finals", 0, 0, 1],
     ]);
     expect(rows(rates.team)).toEqual([
       ["All team events", 1, 1, 0],
-      ["Bundesliga", 1, 1, 0],
+      ["German competitions", 1, 1, 0],
       ["WTT + ITTF", 0, 0, 0],
       ["Team finals", 0, 0, 0],
     ]);

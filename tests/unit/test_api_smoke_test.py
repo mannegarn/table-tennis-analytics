@@ -2054,10 +2054,133 @@ def test_run_multisport_checks_happy_path_and_failures() -> None:
     assert "badtitle" in api_err_res[2].detail
 
 
-def test_run_all_checks_covers_all_eighteen_sources(
+_FIXTURES_ROOT = Path(__file__).resolve().parents[1] / "fixtures"
+
+
+def _germany_dm_transport(*, fail_subdir: bool = False) -> httpx.MockTransport:
+    index_html = (_FIXTURES_ROOT / "germany_dm" / "index_excerpt.html").read_text(
+        encoding="utf-8"
+    )
+    turnierinfo_xml = (
+        _FIXTURES_ROOT / "germany_dm" / "2026_turnierinfo.xml"
+    ).read_text(encoding="utf-8")
+    subdir = "94_nationale_deutsche_meisterschaften_2026-06-05"
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/index.php"):
+            return httpx.Response(
+                200,
+                text=index_html,
+                headers={"content-type": "text/html; charset=utf-8"},
+            )
+        if path.endswith("/getSubdir.php"):
+            if fail_subdir:
+                return httpx.Response(
+                    500,
+                    text="error",
+                    headers={"content-type": "text/plain"},
+                )
+            return httpx.Response(
+                200,
+                text=f"./{subdir}/index.html",
+                headers={"content-type": "text/plain; charset=utf-8"},
+            )
+        if path.endswith(f"/{subdir}/turnierinfo.xml"):
+            return httpx.Response(
+                200,
+                text=turnierinfo_xml,
+                headers={"content-type": "application/xml; charset=utf-8"},
+            )
+        return httpx.Response(404, text="not found")
+
+    return httpx.MockTransport(_handler)
+
+
+def test_run_germany_dm_checks_happy_path_and_failure() -> None:
+    """run_germany_dm_checks verifies MKTT index, getSubdir, and turnierinfo."""
+    settings = smoke.build_dummy_settings()
+    ok_res = asyncio.run(
+        smoke.run_germany_dm_checks(
+            settings,
+            transport=_germany_dm_transport(),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in ok_res] == [True, True, True]
+    assert [r.source for r in ok_res] == ["Germany DM", "Germany DM", "Germany DM"]
+
+    fail_res = asyncio.run(
+        smoke.run_germany_dm_checks(
+            settings,
+            transport=_germany_dm_transport(fail_subdir=True),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in fail_res] == [True, False, False]
+    assert "skipped" in fail_res[2].detail
+
+
+def _usa_transport(*, fail_roster: bool = False) -> httpx.MockTransport:
+    index_bytes = (_FIXTURES_ROOT / "usa" / "index.html").read_bytes()
+    summary_bytes = (_FIXTURES_ROOT / "usa" / "summary_4625.html").read_bytes()
+    roster_bytes = (_FIXTURES_ROOT / "usa" / "roster_3912.html").read_bytes()
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        query = request.url.params
+        t_param = query.get("t")
+        if t_param is None:
+            return httpx.Response(
+                200,
+                content=index_bytes,
+                headers={"content-type": "text/html"},
+            )
+        if t_param == "103":
+            return httpx.Response(
+                200,
+                content=summary_bytes,
+                headers={"content-type": "text/html"},
+            )
+        if t_param == "100":
+            if fail_roster:
+                return httpx.Response(404, text="missing")
+            return httpx.Response(
+                200,
+                content=roster_bytes,
+                headers={"content-type": "text/html"},
+            )
+        return httpx.Response(404, text="not found")
+
+    return httpx.MockTransport(_handler)
+
+
+def test_run_usa_checks_happy_path_and_failure() -> None:
+    """run_usa_checks verifies Omnipong index, t=103 summary, and t=100 roster."""
+    settings = smoke.build_dummy_settings()
+    ok_res = asyncio.run(
+        smoke.run_usa_checks(
+            settings,
+            transport=_usa_transport(),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in ok_res] == [True, True, True]
+    assert [r.source for r in ok_res] == ["USA", "USA", "USA"]
+
+    fail_res = asyncio.run(
+        smoke.run_usa_checks(
+            settings,
+            transport=_usa_transport(fail_roster=True),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in fail_res] == [True, True, False]
+
+
+def test_run_all_checks_covers_all_twenty_sources(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """run_all_checks invokes all 18 source suites (54 checks total)."""
+    """run_all_checks invokes all 20 source suites (60 checks total)."""
     runners = (
         "run_wtt_checks",
         "run_ttbl_checks",
@@ -2077,8 +2200,10 @@ def test_run_all_checks_covers_all_eighteen_sources(
         "run_korea_checks",
         "run_spain_checks",
         "run_multisport_checks",
+        "run_germany_dm_checks",
+        "run_usa_checks",
     )
-    assert len(runners) == 18
+    assert len(runners) == 20
     called: list[str] = []
 
     for name in runners:
@@ -2109,4 +2234,4 @@ def test_run_all_checks_covers_all_eighteen_sources(
 
     results = asyncio.run(smoke.run_all_checks(pause_seconds=0.0))
     assert called == list(runners)
-    assert len(results) == 54
+    assert len(results) == 60

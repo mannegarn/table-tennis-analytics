@@ -1,8 +1,8 @@
 # Database Data Summary
 
-- **Generated at**: 2026-12-28 12:53:18 UTC
-- **Database**: `tt_stats` (5478 MB)
-- **Applied migrations**: 57
+- **Generated at**: 2026-12-28 16:30:01 UTC
+- **Database**: `tt_stats` (5501 MB)
+- **Applied migrations**: 59
 
 ## Executive Data Overview
 
@@ -26,9 +26,9 @@
 | Matches -> have unpacked players | 203,057 | 202,972 (100.0%) | 85 (0.0%) | from match_details_players_unpacked |
 | Matches -> commentary fetched | 203,057 | 203,057 (100.0%) | 0 (0.0%) | 0 pending |
 | Matches -> have commentary (>0 rows) | 203,057 | 69,048 (34.0%) | 134,009 (66.0%) | 6,931,730 total rows |
-| Seen players -> WTT details fetched | 13,213 | 13,213 (100.0%) | 0 (0.0%) | 0 pending |
+| Seen players -> WTT details fetched | 13,213 | 13,213 (100.0%) | 0 (0.0%) | 138 pending |
 | Seen players -> WTT profile unpacked | 13,213 | 12,472 (94.4%) | 741 (5.6%) | non-empty GetPlayers response |
-| Seen players -> ITTF profile | 13,213 | 2,931 (22.2%) | 10,282 (77.8%) | 11,164 pending; 2,931 total ITTF rows |
+| Seen players -> ITTF profile | 13,213 | 2,931 (22.2%) | 10,282 (77.8%) | 11,302 pending; 2,931 total ITTF rows |
 
 ## Tournaments & Calendar
 
@@ -214,6 +214,24 @@
 | Active target pages (`ingest_multisport.event_targets`) | 27 | 12 events (2021-06-22 to 2026-09-28), 23 en / 4 de |
 | Wikipedia pages fetched (`ingest_multisport.pages_raw`) | 27 | 2,326 raw match rows, 0 pending |
 
+## German National Championships Ingestion Coverage (`ingest_germany_dm`)
+
+| Entity / Check | Count | Notes |
+| --- | --- | --- |
+| Editions discovered (`ingest_germany_dm.edition_targets`) | 6 | years: 2021 to 2026 |
+| Starters fetched (`ingest_germany_dm.starters_raw`) | 6 | 0 pending |
+| Schedules fetched (`ingest_germany_dm.schedules_raw`) | 6 | 0 pending |
+| Draws fetched (`ingest_germany_dm.draws_raw`) | 60 / 60 | 420 raw match rows, 0 pending |
+
+## USA Nationals & US Open Ingestion Coverage (`ingest_usa`)
+
+| Entity / Check | Count | Notes |
+| --- | --- | --- |
+| Tournaments discovered (`ingest_usa.tournament_targets`) | 12 | years: 2021 to 2026 |
+| Summaries fetched (`ingest_usa.summaries_raw`) | 12 | 0 pending |
+| Rosters fetched (`ingest_usa.rosters_raw`) | 12 | 0 pending |
+| Draws fetched (`ingest_usa.draws_raw`) | 48 / 48 | 5,832 raw match rows, 4 pending |
+
 ## Ingestion Run History (`ingest_wtt.ingest_runs`)
 
 | Endpoint | Total Runs | Succeeded | Failed | Last Run |
@@ -371,30 +389,46 @@
 | --- | --- | --- | --- | --- |
 | multisport_wiki_page | 27 | 27 (100.0%) | 0 (0.0%) | 2026-12-27 10:37 UTC |
 
+## German National Championships Ingestion Run History (`ingest_germany_dm.ingest_runs`)
+
+| Endpoint | Total Runs | Succeeded | Failed | Last Run |
+| --- | --- | --- | --- | --- |
+| germany_dm_draw | 60 | 60 (100.0%) | 0 (0.0%) | 2026-12-28 15:44 UTC |
+| germany_dm_schedule | 6 | 6 (100.0%) | 0 (0.0%) | 2026-12-28 15:44 UTC |
+| germany_dm_starters | 6 | 6 (100.0%) | 0 (0.0%) | 2026-12-28 15:44 UTC |
+
+## USA Nationals & US Open Ingestion Run History (`ingest_usa.ingest_runs`)
+
+| Endpoint | Total Runs | Succeeded | Failed | Last Run |
+| --- | --- | --- | --- | --- |
+| usa_draw | 50 | 50 (100.0%) | 0 (0.0%) | 2026-12-28 15:47 UTC |
+| usa_summary | 14 | 12 (85.7%) | 2 (14.3%) | 2026-12-28 15:46 UTC |
+| usa_roster | 12 | 12 (100.0%) | 0 (0.0%) | 2026-12-28 15:46 UTC |
+
 ## Unified Marts & Glicko-2 Ratings
 
-- **Unified `marts.dim_events`:** 3,221
-- **Unified `marts.dim_players`:** 15,079
-- **Unified `marts.dim_matches`:** 272,542
-- **Unified `marts.fct_senior_singles_matches`:** 92,563 (WTT: 36,114, TTBL: 2,425, TTBL Damen: 2,409, T.League: 2,392, ETTU: 2,086, PL Superliga: 4,292, MLTT: 856, JTTA: 756, UK: 2,186, China: 1,077, Sweden: 4,276, ITTF Results: 13,504, UTT: 184, Ukraine: 2,897, Russia: 6,751, Korea: 2,008, Spain: 6,112, Multi-Sport: 2,238)
-- **Unified `marts.fct_senior_singles_games`:** 336,016
-- **Latest Glicko-2 run (`run_id=53` at 2026-12-28 12:52 UTC):** 90,688 match ratings, 6,136 players rated (mode=`match`, rd_decay=`30.0 days`)
+- **Unified `marts.dim_events`:** 3,239
+- **Unified `marts.dim_players`:** 15,391
+- **Unified `marts.dim_matches`:** 274,378
+- **Unified `marts.fct_senior_singles_matches`:** 94,017 (WTT: 36,114, TTBL: 2,425, TTBL Damen: 2,409, T.League: 2,392, ETTU: 2,086, PL Superliga: 4,292, MLTT: 856, JTTA: 756, UK: 2,186, China: 1,077, Sweden: 4,276, ITTF Results: 13,504, UTT: 184, Ukraine: 2,897, Russia: 6,751, Korea: 2,008, Spain: 6,112, Multi-Sport: 2,238, Germany DM: 420, USA: 1,034)
+- **Unified `marts.fct_senior_singles_games`:** 341,876
+- **Latest Glicko-2 run (`run_id=54` at 2026-12-28 16:29 UTC):** 92,099 match ratings, 6,538 players rated (mode=`match`, rd_decay=`30.0 days`)
 
 ## Table Inventory (Row Counts & Disk Size)
 
 | Table | Rows | Total Size |
 | --- | --- | --- |
-| `analytics.fct_glicko_set_ratings` | 90,674 | 26 MB |
-| `analytics.fct_glicko_match_ratings` | 90,688 | 26 MB |
-| `analytics.fct_glicko_point_ratings` | 86,233 | 25 MB |
+| `analytics.fct_glicko_set_ratings` | 92,085 | 27 MB |
+| `analytics.fct_glicko_match_ratings` | 92,099 | 26 MB |
+| `analytics.fct_glicko_point_ratings` | 87,644 | 25 MB |
 | `analytics.fct_table_type_glicko_match_ratings` | 35,179 | 11 MB |
-| `analytics.glicko_run_metadata` | 53 | 72 kB |
+| `analytics.glicko_run_metadata` | 54 | 72 kB |
 | `analytics.dim_table_brands` | 13 | 32 kB |
-| `corrections.change_log` | 6,425 | 5120 kB |
-| `corrections.player_identity` | 5,667 | 1688 kB |
-| `corrections.league_match_score` | 314 | 184 kB |
+| `corrections.change_log` | 7,179 | 5680 kB |
+| `corrections.player_identity` | 6,414 | 1872 kB |
+| `corrections.league_match_score` | 320 | 184 kB |
 | `corrections.event_sponsor` | 251 | 88 kB |
-| `corrections.dismissal` | 59 | 80 kB |
+| `corrections.dismissal` | 60 | 80 kB |
 | `corrections.wtt_match_format` | 24 | 80 kB |
 | `corrections.wtt_match_score` | 45 | 80 kB |
 | `corrections.player_profile` | 13 | 64 kB |
@@ -410,6 +444,12 @@
 | `ingest_ettu.category_targets` | 19 | 544 kB |
 | `ingest_ettu.event_targets` | 12 | 200 kB |
 | `ingest_ettu.ingest_runs` | 69 | 88 kB |
+| `ingest_germany_dm.draws_raw` | 60 | 168 kB |
+| `ingest_germany_dm.starters_raw` | 6 | 96 kB |
+| `ingest_germany_dm.ingest_runs` | 72 | 88 kB |
+| `ingest_germany_dm.edition_targets` | 6 | 80 kB |
+| `ingest_germany_dm.schedules_raw` | 6 | 80 kB |
+| `ingest_germany_dm.draw_targets` | 60 | 64 kB |
 | `ingest_ittf.ittf_player_profiles` | 2,931 | 1752 kB |
 | `ingest_jtta.matches_raw` | 12 | 408 kB |
 | `ingest_jtta.timetables_raw` | 44 | 144 kB |
@@ -498,6 +538,12 @@
 | `ingest_ukraine.tournaments_raw` | 53 | 1152 kB |
 | `ingest_ukraine.ingest_runs` | 642 | 304 kB |
 | `ingest_ukraine.tournament_targets` | 55 | 32 kB |
+| `ingest_usa.rosters_raw` | 12 | 832 kB |
+| `ingest_usa.draws_raw` | 48 | 680 kB |
+| `ingest_usa.ingest_runs` | 76 | 96 kB |
+| `ingest_usa.tournament_targets` | 12 | 72 kB |
+| `ingest_usa.draw_targets` | 48 | 64 kB |
+| `ingest_usa.summaries_raw` | 12 | 64 kB |
 | `ingest_utt.matches_raw` | 47 | 200 kB |
 | `ingest_utt.ingest_runs` | 49 | 88 kB |
 | `ingest_utt.fixtures_raw` | 2 | 48 kB |
@@ -514,7 +560,7 @@
 | `ingest_wtt.events_unpacked` | 2,972 | 840 kB |
 | `ingest_wtt.events_by_year_raw` | 102 | 648 kB |
 | `ingest_wtt.archived_results_fetches` | 456 | 128 kB |
-| `intermediate.int_player_identity` | 9,250 | 2600 kB |
+| `intermediate.int_player_identity` | 11,152 | 2600 kB |
 | `intermediate.int_team_match_results` | 12,430 | 1064 kB |
 | `intermediate_china.int_china_senior_singles` | 1,077 | 1032 kB |
 | `intermediate_china.int_china_senior_singles_games` | 1,519 | 376 kB |
@@ -524,6 +570,10 @@
 | `intermediate_ettu.int_ettu_senior_singles` | 2,086 | 928 kB |
 | `intermediate_ettu.int_ettu_players` | 619 | 136 kB |
 | `intermediate_ettu.int_ettu_player_id_map` | 620 | 72 kB |
+| `intermediate_germany_dm.int_germany_dm_senior_singles` | 420 | 264 kB |
+| `intermediate_germany_dm.int_germany_dm_senior_singles_games` | 1,894 | 264 kB |
+| `intermediate_germany_dm.int_germany_dm_player_id_map` | 384 | 40 kB |
+| `intermediate_germany_dm.int_germany_dm_players` | 171 | 40 kB |
 | `intermediate_jtta.int_jtta_senior_singles_games` | 10,661 | 1264 kB |
 | `intermediate_jtta.int_jtta_senior_singles` | 2,681 | 1064 kB |
 | `intermediate_jtta.int_jtta_players` | 1,107 | 264 kB |
@@ -536,7 +586,7 @@
 | `intermediate_mltt.int_mltt_senior_singles_games` | 2,568 | 776 kB |
 | `intermediate_mltt.int_mltt_players` | 123 | 40 kB |
 | `intermediate_mltt.int_mltt_player_id_map` | 123 | 24 kB |
-| `intermediate_multisport.int_multisport_senior_singles` | 2,238 | 1208 kB |
+| `intermediate_multisport.int_multisport_senior_singles` | 2,238 | 1200 kB |
 | `intermediate_multisport.int_multisport_senior_singles_games` | 5,669 | 1080 kB |
 | `intermediate_multisport.int_multisport_player_id_map` | 1,057 | 136 kB |
 | `intermediate_multisport.int_multisport_players` | 876 | 136 kB |
@@ -545,8 +595,8 @@
 | `intermediate_pl_superliga.int_pl_superliga_player_id_map` | 1,236 | 136 kB |
 | `intermediate_pl_superliga.int_pl_superliga_players` | 595 | 136 kB |
 | `intermediate_results_ittf.int_results_ittf_senior_singles_games` | 49,971 | 8744 kB |
-| `intermediate_results_ittf.int_results_ittf_senior_singles` | 13,504 | 6216 kB |
-| `intermediate_results_ittf.int_results_ittf_players` | 2,027 | 224 kB |
+| `intermediate_results_ittf.int_results_ittf_senior_singles` | 13,504 | 6224 kB |
+| `intermediate_results_ittf.int_results_ittf_players` | 2,027 | 296 kB |
 | `intermediate_results_ittf.int_results_ittf_player_id_map` | 2,030 | 160 kB |
 | `intermediate_russia.int_russia_senior_singles_games` | 83,220 | 10 MB |
 | `intermediate_russia.int_russia_senior_singles` | 21,545 | 9768 kB |
@@ -556,7 +606,7 @@
 | `intermediate_spain.int_spain_senior_singles_games` | 22,505 | 3848 kB |
 | `intermediate_spain.int_spain_players` | 553 | 136 kB |
 | `intermediate_spain.int_spain_player_id_map` | 558 | 72 kB |
-| `intermediate_sweden.int_sweden_senior_singles` | 4,276 | 1928 kB |
+| `intermediate_sweden.int_sweden_senior_singles` | 4,276 | 1936 kB |
 | `intermediate_sweden.int_sweden_senior_singles_games` | 16,243 | 1880 kB |
 | `intermediate_sweden.int_sweden_players` | 302 | 72 kB |
 | `intermediate_sweden.int_sweden_player_id_map` | 378 | 40 kB |
@@ -564,7 +614,7 @@
 | `intermediate_tleague.int_tleague_senior_singles_games` | 8,713 | 968 kB |
 | `intermediate_tleague.int_tleague_players` | 258 | 136 kB |
 | `intermediate_tleague.int_tleague_player_id_map` | 259 | 24 kB |
-| `intermediate_ttbl.int_ttbl_senior_singles` | 2,425 | 1616 kB |
+| `intermediate_ttbl.int_ttbl_senior_singles` | 2,425 | 1632 kB |
 | `intermediate_ttbl.int_ttbl_senior_singles_games` | 9,404 | 1576 kB |
 | `intermediate_ttbl.int_ttbl_player_id_map` | 694 | 264 kB |
 | `intermediate_ttbl.int_ttbl_players` | 195 | 136 kB |
@@ -572,13 +622,17 @@
 | `intermediate_ttbl_damen.int_ttbl_damen_senior_singles` | 2,409 | 1112 kB |
 | `intermediate_ttbl_damen.int_ttbl_damen_players` | 188 | 40 kB |
 | `intermediate_ttbl_damen.int_ttbl_damen_player_id_map` | 188 | 24 kB |
-| `intermediate_uk.int_uk_senior_singles` | 2,186 | 1304 kB |
+| `intermediate_uk.int_uk_senior_singles` | 2,186 | 1320 kB |
 | `intermediate_uk.int_uk_senior_singles_games` | 8,233 | 1128 kB |
 | `intermediate_uk.int_uk_player_id_map` | 210 | 40 kB |
 | `intermediate_uk.int_uk_players` | 210 | 40 kB |
 | `intermediate_ukraine.int_ukraine_senior_singles` | 4,995 | 3112 kB |
 | `intermediate_ukraine.int_ukraine_players` | 489 | 136 kB |
 | `intermediate_ukraine.int_ukraine_player_id_map` | 489 | 72 kB |
+| `intermediate_usa.int_usa_senior_singles_games` | 16,049 | 2184 kB |
+| `intermediate_usa.int_usa_senior_singles` | 5,400 | 2168 kB |
+| `intermediate_usa.int_usa_players` | 1,731 | 272 kB |
+| `intermediate_usa.int_usa_player_id_map` | 1,731 | 144 kB |
 | `intermediate_utt.int_utt_senior_singles` | 184 | 136 kB |
 | `intermediate_utt.int_utt_senior_singles_games` | 547 | 136 kB |
 | `intermediate_utt.int_utt_players` | 61 | 24 kB |
@@ -599,6 +653,11 @@
 | `marts_ettu.fct_senior_singles_games` | 7,748 | 744 kB |
 | `marts_ettu.dim_players` | 619 | 136 kB |
 | `marts_ettu.dim_events` | 12 | 16 kB |
+| `marts_germany_dm.fct_senior_singles_matches` | 420 | 360 kB |
+| `marts_germany_dm.dim_matches` | 420 | 352 kB |
+| `marts_germany_dm.fct_senior_singles_games` | 1,894 | 224 kB |
+| `marts_germany_dm.dim_players` | 171 | 40 kB |
+| `marts_germany_dm.dim_events` | 6 | 16 kB |
 | `marts_jtta.fct_senior_singles_matches` | 2,681 | 1376 kB |
 | `marts_jtta.dim_matches` | 2,684 | 1088 kB |
 | `marts_jtta.fct_senior_singles_games` | 10,661 | 1008 kB |
@@ -668,9 +727,14 @@
 | `marts_uk.dim_players` | 210 | 72 kB |
 | `marts_uk.dim_events` | 6 | 16 kB |
 | `marts_ukraine.dim_matches` | 5,096 | 3248 kB |
-| `marts_ukraine.fct_senior_singles_matches` | 4,995 | 3216 kB |
+| `marts_ukraine.fct_senior_singles_matches` | 4,995 | 3232 kB |
 | `marts_ukraine.dim_players` | 489 | 136 kB |
 | `marts_ukraine.dim_events` | 18 | 16 kB |
+| `marts_usa.fct_senior_singles_matches` | 5,400 | 2768 kB |
+| `marts_usa.dim_matches` | 5,832 | 2592 kB |
+| `marts_usa.fct_senior_singles_games` | 16,049 | 1496 kB |
+| `marts_usa.dim_players` | 1,731 | 312 kB |
+| `marts_usa.dim_events` | 12 | 16 kB |
 | `marts_utt.fct_senior_singles_matches` | 184 | 216 kB |
 | `marts_utt.dim_matches` | 234 | 208 kB |
 | `marts_utt.fct_senior_singles_games` | 547 | 104 kB |
@@ -699,6 +763,11 @@
 | `staging_ettu.stg_ettu__players` | 620 | 136 kB |
 | `staging_ettu.stg_ettu__categories` | 19 | 16 kB |
 | `staging_ettu.stg_ettu__events` | 12 | 16 kB |
+| `staging_germany_dm.stg_germany_dm__rubbers` | 420 | 264 kB |
+| `staging_germany_dm.stg_germany_dm__games` | 1,906 | 208 kB |
+| `staging_germany_dm.stg_germany_dm__players` | 384 | 72 kB |
+| `staging_germany_dm.stg_germany_dm__schedule_slots` | 323 | 72 kB |
+| `staging_germany_dm.stg_germany_dm__events` | 6 | 16 kB |
 | `staging_jtta.stg_jtta__rubbers` | 2,684 | 1288 kB |
 | `staging_jtta.stg_jtta__games` | 10,661 | 920 kB |
 | `staging_jtta.stg_jtta__players` | 2,696 | 424 kB |
@@ -776,6 +845,10 @@
 | `staging_ukraine.stg_ukraine__players` | 489 | 136 kB |
 | `staging_ukraine.stg_ukraine__tournaments` | 53 | 24 kB |
 | `staging_ukraine.stg_ukraine__events` | 18 | 16 kB |
+| `staging_usa.stg_usa__rubbers` | 5,832 | 2600 kB |
+| `staging_usa.stg_usa__games` | 16,064 | 1576 kB |
+| `staging_usa.stg_usa__players` | 1,731 | 264 kB |
+| `staging_usa.stg_usa__events` | 12 | 16 kB |
 | `staging_utt.stg_utt__games` | 691 | 136 kB |
 | `staging_utt.stg_utt__rubbers` | 234 | 136 kB |
 | `staging_utt.stg_utt__ties` | 47 | 40 kB |

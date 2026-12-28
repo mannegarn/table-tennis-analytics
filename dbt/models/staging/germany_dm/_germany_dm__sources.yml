@@ -1,0 +1,19 @@
+version: 2
+
+sources:
+  - name: germany_dm
+    description: >
+      Raw German National Championships (Nationale Deutsche Meisterschaften,
+      tischtennis.de/fileadmin/mktt/) ingestion tables.
+    schema: ingest_germany_dm
+    tables:
+      - name: edition_targets
+        description: Discovered German National Championships editions (1 row per event_year).
+      - name: draw_targets
+        description: Discovered senior singles KO bracket and group detail HTML files per edition.
+      - name: starters_raw
+        description: Parsed starters.html senior singles entrant lists (starter number, name, club, QTTR).
+      - name: schedules_raw
+        description: Parsed zeitplan.html senior singles schedule slots (date, Berlin time, round, table).
+      - name: draws_raw
+        description: Parsed senior singles KO bracket and group detail match payloads per edition.

@@ -1,0 +1,293 @@
+version: 2
+
+models:
+  - name: stg_usa__events
+    description: >
+      Staged USA National Championships and US Open editions (1 row per
+      Omnipong tournament_id) with canonical naming, host city/state, and
+      IANA timezone.
+    columns:
+      - name: tournament_id
+        description: Omnipong tournament r= identifier (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Canonical natural event identifier (tournament_id cast to text).
+        data_tests:
+          - not_null
+          - unique
+      - name: event_family
+        description: Competition family ('us_nationals' or 'us_open').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["us_nationals", "us_open"]
+      - name: event_year
+        description: Calendar year of the edition.
+        data_tests:
+          - not_null
+      - name: event_name
+        description: Canonical display event name (e.g. 'US National Championships 2025' or 'US Open 2025').
+        data_tests:
+          - not_null
+      - name: event_type
+        description: Competition category ('National Championships' or 'National Open').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["National Championships", "National Open"]
+      - name: event_tier_name
+        description: Competition tier name ('US National Championships' or 'US Open').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["US National Championships", "US Open"]
+      - name: event_timezone
+        description: Host IANA timezone derived from US state code (defaults to America/New_York).
+        data_tests:
+          - not_null
+      - name: start_date
+        description: Normalized earliest calendar date of the tournament.
+        data_tests:
+          - not_null
+      - name: end_date
+        description: Normalized latest calendar date of the tournament.
+        data_tests:
+          - not_null
+
+  - name: stg_usa__rubbers
+    description: >
+      Staged USA National Championships and US Open senior singles matches
+      (1 row per tournament_id:match_key). Named stg_usa__rubbers for parity
+      with shared score-override validation and Review UI discovery across all
+      non-WTT sources.
+    columns:
+      - name: rubber_id
+        description: Canonical USA match key (tournament_id::text || ':' || match_key), primary key.
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Standalone match key (equals rubber_id for individual tournament matches).
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: Constant 1 for standalone individual matches.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1]
+                quote: false
+      - name: tournament_id
+        description: Omnipong tournament r= identifier referencing stg_usa__events.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_usa__events')
+                field: tournament_id
+      - name: source_event_id
+        description: Natural event identifier (tournament_id cast to text).
+        data_tests:
+          - not_null
+      - name: season
+        description: Calendar event_year as text for parity with shared generic tests.
+        data_tests:
+          - not_null
+      - name: category
+        description: Senior singles category code ('MS' or 'WS').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MS", "WS"]
+      - name: gender
+        description: Canonical player gender code ('M' or 'F').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: gender_category
+        description: Competition gender category ('men' or 'women').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: discipline
+        description: Constant 'singles'.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles"]
+      - name: game_state
+        description: Match state ('Finished', 'Scheduled', 'Bye', or 'Skipped').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Scheduled", "Bye", "Skipped"]
+      - name: round_code
+        description: Canonical round code ('QUAL' for Stage 1 RR, R256..F for Stage 2 KO).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - QUAL
+                  - R256
+                  - R128
+                  - R64
+                  - R32
+                  - R16
+                  - QF
+                  - SF
+                  - BRONZE
+                  - F
+      - name: round_stage
+        description: Canonical round stage ('qualifying' for Stage 1 RR, 'knockout' for Stage 2 KO).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["qualifying", "knockout"]
+      - name: match_format
+        description: Canonical best-of format ('best_of_5' or 'best_of_7').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5", "best_of_7"]
+      - name: best_of
+        description: Best-of game count (5 or 7; derived via strict majority mode across both Stage 1 RR and Stage 2 KO).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [5, 7]
+                quote: false
+      - name: decider_game_rule
+        description: Deciding-game rule (constant 'standard' 11-point win-by-2).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard"]
+      - name: is_bye
+        description: True for knockout Bye advancement slots.
+        data_tests:
+          - not_null
+      - name: is_skipped
+        description: True for unplayed Stage 1 RR 'Skipped Match' dead rubbers.
+        data_tests:
+          - not_null
+      - name: is_walkover
+        description: True for Default / walkover outcomes.
+        data_tests:
+          - not_null
+      - name: is_double_walkover
+        description: True for unresolved double defaults.
+        data_tests:
+          - not_null
+      - name: match_date_local
+        description: Estimated tournament-local calendar date (capped with fetched_at for finished matches).
+        data_tests:
+          - not_null
+      - name: start_date_utc
+        description: Match timestamp in UTC (preserves match_date_local calendar day).
+        data_tests:
+          - not_null
+
+  - name: stg_usa__games
+    description: >
+      Staged per-game scores (1 row per rubber_id, game_number) unpacked from
+      stg_usa__rubbers.results_game_scores_raw for Finished non-default matches.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_usa_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number) in stg_usa__games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent match key referencing stg_usa__rubbers.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_usa__rubbers')
+                field: rubber_id
+      - name: game_number
+        description: 1-based game number within the match.
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Official points won by player 1.
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Official points won by player 2.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Game winning side (1 or 2; NULL on tied game scores).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+              config:
+                where: "winner_side is not null"
+      - name: is_valid_11pt_game
+        description: True when game_number <= best_of and score satisfies standard 11-point win-by-2 rules.
+        data_tests:
+          - not_null
+
+  - name: stg_usa__players
+    description: >
+      Staged USA Omnipong senior singles players (1 row per persistent Omnipong
+      player_id). Keeps country_code strictly NULL while preserving raw state,
+      club, and USATT rating from t=100 rosters.
+    columns:
+      - name: player_id
+        description: Persistent Omnipong p= player ID cast to text (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: omnipong_player_id
+        description: Numeric Omnipong p= player identifier.
+        data_tests:
+          - not_null
+          - unique
+      - name: full_name
+        description: Display player name in Given Family order.
+        data_tests:
+          - not_null
+      - name: gender
+        description: Canonical player gender ('M' or 'F') from senior singles division.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: first_event_year
+        description: Earliest tournament year entered.
+        data_tests:
+          - not_null
+      - name: latest_event_year
+        description: Latest tournament year entered.
+        data_tests:
+          - not_null
+      - name: appearance_count
+        description: Total senior singles draw slot appearances.
+        data_tests:
+          - not_null

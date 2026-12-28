@@ -4,8 +4,10 @@
 -- Swedish competitions (Pingisligan & Bordtennis-SM), ITTF-hosted events
 -- (results.ittf.com), India Ultimate Table Tennis (UTT), Ukrainian senior
 -- competitions (ua-tabletennis.com), Russian competitions (PLNT & FNTR),
--- Korean competitions (KSOC & KTTP), Spanish leagues (Superdivisión), and
--- Multi-Sport Games / European continental events (multisport).
+-- Korean competitions (KSOC & KTTP), Spanish leagues (Superdivisión),
+-- Multi-Sport Games / European continental events (multisport), German
+-- National Championships (germany_dm), and USA National Championships & US
+-- Open (usa).
 -- Reconciled players strictly preserve WTT canonical names and metadata
 -- (required by WTT commentary attribution), backfill NULL bio/photo fields from
 -- any active aliased WTT ITTF IDs (corrections.wtt_player_alias), and then let
@@ -61,6 +63,12 @@ with all_keys as (
     select player_sk from {{ ref('spain__dim_players') }}
     union
     select player_sk from {{ ref('multisport__dim_players') }}
+    union
+    select player_sk from {{ ref('germany_dm__dim_players') }}
+    union
+    select player_sk
+    from {{ ref('usa__dim_players') }}
+    where not is_mart_excluded
 ),
 
 country_lookup as (
@@ -193,6 +201,12 @@ korea_players as (
     where not is_mart_excluded
 ),
 
+usa_players as (
+    select *
+    from {{ ref('usa__dim_players') }}
+    where not is_mart_excluded
+),
+
 merged as (
     select
         k.player_sk,
@@ -214,7 +228,9 @@ merged as (
             ru.ittf_id,
             ko.ittf_id,
             es.ittf_id,
-            ms.ittf_id
+            ms.ittf_id,
+            gdm.ittf_id,
+            us.ittf_id
         ) as ittf_id,
         coalesce(
             w.player_name,
@@ -234,7 +250,9 @@ merged as (
             ru.player_name,
             ko.player_name,
             es.player_name,
-            ms.player_name
+            ms.player_name,
+            gdm.player_name,
+            us.player_name
         ) as player_name,
         coalesce(
             w.player_given_name,
@@ -255,7 +273,9 @@ merged as (
             ru.player_given_name,
             ko.player_given_name,
             es.player_given_name,
-            ms.player_given_name
+            ms.player_given_name,
+            gdm.player_given_name,
+            us.player_given_name
         ) as player_given_name,
         coalesce(
             w.player_family_name,
@@ -276,7 +296,9 @@ merged as (
             ru.player_family_name,
             ko.player_family_name,
             es.player_family_name,
-            ms.player_family_name
+            ms.player_family_name,
+            gdm.player_family_name,
+            us.player_family_name
         ) as player_family_name,
         coalesce(
             w.country_code,
@@ -297,7 +319,9 @@ merged as (
             ru.country_code,
             ko.country_code,
             es.country_code,
-            ms.country_code
+            ms.country_code,
+            gdm.country_code,
+            us.country_code
         ) as country_code,
         coalesce(
             w.country_name,
@@ -318,7 +342,9 @@ merged as (
             ru.country_name,
             ko.country_name,
             es.country_name,
-            ms.country_name
+            ms.country_name,
+            gdm.country_name,
+            us.country_name
         ) as raw_country_name,
         coalesce(
             w.organization_code,
@@ -339,7 +365,9 @@ merged as (
             ru.organization_code,
             ko.organization_code,
             es.organization_code,
-            ms.organization_code
+            ms.organization_code,
+            gdm.organization_code,
+            us.organization_code
         ) as organization_code,
         coalesce(
             w.organization_name,
@@ -360,7 +388,9 @@ merged as (
             ru.organization_name,
             ko.organization_name,
             es.organization_name,
-            ms.organization_name
+            ms.organization_name,
+            gdm.organization_name,
+            us.organization_name
         ) as raw_organization_name,
         coalesce(
             w.dob,
@@ -381,7 +411,9 @@ merged as (
             ru.dob,
             ko.dob,
             es.dob,
-            ms.dob
+            ms.dob,
+            gdm.dob,
+            us.dob
         ) as dob,
         coalesce(
             w.gender,
@@ -402,7 +434,9 @@ merged as (
             ru.gender,
             ko.gender,
             es.gender,
-            ms.gender
+            ms.gender,
+            gdm.gender,
+            us.gender
         ) as gender,
         coalesce(
             w.hand,
@@ -423,7 +457,9 @@ merged as (
             ru.hand,
             ko.hand,
             es.hand,
-            ms.hand
+            ms.hand,
+            gdm.hand,
+            us.hand
         ) as hand,
         coalesce(
             w.grip,
@@ -444,7 +480,9 @@ merged as (
             ru.grip,
             ko.grip,
             es.grip,
-            ms.grip
+            ms.grip,
+            gdm.grip,
+            us.grip
         ) as grip,
         coalesce(
             w.style,
@@ -465,7 +503,9 @@ merged as (
             ru.style,
             ko.style,
             es.style,
-            ms.style
+            ms.style,
+            gdm.style,
+            us.style
         ) as style,
         coalesce(
             w.head_shot,
@@ -486,15 +526,19 @@ merged as (
             ru.head_shot,
             ko.head_shot,
             es.head_shot,
-            ms.head_shot
+            ms.head_shot,
+            gdm.head_shot,
+            us.head_shot
         ) as head_shot,
         coalesce(w.has_wtt_profile, false)
         or coalesce(wa.has_wtt_profile, false) as has_wtt_profile,
         coalesce(t.height_cm, tl.height_cm, ch.height_cm, ko.height_cm) as height_cm,
         t.weight_kg,
         t.latest_outfitter_company as equipment_sponsor,
-        coalesce(t.latest_team_name, td.latest_team_name) as ttbl_team_name,
-        coalesce(t.latest_qttr_value, td.latest_qttr_value) as ttbl_qttr_value
+        coalesce(t.latest_team_name, td.latest_team_name, gdm.latest_club)
+            as ttbl_team_name,
+        coalesce(t.latest_qttr_value, td.latest_qttr_value, gdm.latest_qttr_value)
+            as ttbl_qttr_value
     from all_keys as k
     left join {{ ref('int_wtt_player_catalog') }} as w
         on k.player_sk = w.player_sk
@@ -534,6 +578,10 @@ merged as (
         on k.player_sk = es.player_sk
     left join {{ ref('multisport__dim_players') }} as ms
         on k.player_sk = ms.player_sk
+    left join {{ ref('germany_dm__dim_players') }} as gdm
+        on k.player_sk = gdm.player_sk
+    left join usa_players as us
+        on k.player_sk = us.player_sk
 )
 
 select

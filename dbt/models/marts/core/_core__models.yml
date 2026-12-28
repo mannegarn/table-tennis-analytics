@@ -2,7 +2,7 @@ version: 2
 
 models:
   - name: dim_events
-    description: Unified events dimension view combining wtt__dim_events, ttbl__dim_events, ttbl_damen__dim_events, tleague__dim_events, ettu__dim_events, pl_superliga__dim_events, mltt__dim_events, jtta__dim_events, uk__dim_events, china__dim_events, sweden__dim_events, results_ittf__dim_events, utt__dim_events, ukraine__dim_events, russia__dim_events, korea__dim_events, spain__dim_events, and multisport__dim_events.
+    description: Unified events dimension view combining wtt__dim_events, ttbl__dim_events, ttbl_damen__dim_events, tleague__dim_events, ettu__dim_events, pl_superliga__dim_events, mltt__dim_events, jtta__dim_events, uk__dim_events, china__dim_events, sweden__dim_events, results_ittf__dim_events, utt__dim_events, ukraine__dim_events, russia__dim_events, korea__dim_events, spain__dim_events, multisport__dim_events, germany_dm__dim_events, and usa__dim_events.
     columns:
       - name: event_sk
         description: Deterministic 60-bit surrogate key unique across all source systems.
@@ -10,12 +10,12 @@ models:
           - unique
           - not_null
       - name: source_system
-        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, uk, china, sweden, results_ittf, utt, ukraine, russia, korea, spain, or multisport).
+        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, uk, china, sweden, results_ittf, utt, ukraine, russia, korea, spain, multisport, germany_dm, or usa).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden", "results_ittf", "utt", "ukraine", "russia", "korea", "spain", "multisport"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden", "results_ittf", "utt", "ukraine", "russia", "korea", "spain", "multisport", "germany_dm", "usa"]
       - name: source_event_id
         description: Natural event identifier cast to text across sources.
         data_tests:
@@ -46,8 +46,9 @@ models:
       tournament results (results.ittf.com), India Ultimate Table Tennis
       (UTT), Ukrainian senior competitions (ua-tabletennis.com), Russian
       competitions (PLNT & FNTR), Korean competitions (KSOC & KTTP),
-      Spanish leagues (Superdivisión), and Multi-Sport Games / European
-      continental events (multisport).
+      Spanish leagues (Superdivisión), Multi-Sport Games / European
+      continental events (multisport), German National Championships
+      (germany_dm), and USA National Championships & US Open (usa).
       Reconciled players retain WTT canonical names/metadata while backfilling
       NULL dob/hand/grip/style/head_shot and attaching league physical, sponsor,
       club, and QTTR attributes; league-only players appear with their
@@ -103,12 +104,12 @@ models:
       - name: equipment_sponsor
         description: Latest known player equipment sponsor brand (from TTBL profiles when available).
       - name: ttbl_team_name
-        description: Latest German Bundesliga club name for players with TTBL or 1. Bundesliga Damen history.
+        description: Latest German club name for players with TTBL, 1. Bundesliga Damen, or German National Championships history.
       - name: ttbl_qttr_value
-        description: Latest non-null German QTTR rating for players with TTBL or 1. Bundesliga Damen history.
+        description: Latest non-null German QTTR rating for players with TTBL, 1. Bundesliga Damen, or German National Championships history.
 
   - name: dim_matches
-    description: Unified match catalog dimension view combining wtt__dim_matches, ttbl__dim_matches, ttbl_damen__dim_matches, tleague__dim_matches, ettu__dim_matches, pl_superliga__dim_matches, same-gender mltt__dim_matches, jtta__dim_matches, same-gender uk__dim_matches, china__dim_matches, sweden__dim_matches, same-gender results_ittf__dim_matches, utt__dim_matches, same-gender ukraine__dim_matches, same-gender russia__dim_matches, same-gender korea__dim_matches, spain__dim_matches, and multisport__dim_matches.
+    description: Unified match catalog dimension view combining wtt__dim_matches, ttbl__dim_matches, ttbl_damen__dim_matches, tleague__dim_matches, ettu__dim_matches, pl_superliga__dim_matches, same-gender mltt__dim_matches, jtta__dim_matches, same-gender uk__dim_matches, china__dim_matches, sweden__dim_matches, same-gender results_ittf__dim_matches, utt__dim_matches, same-gender ukraine__dim_matches, same-gender russia__dim_matches, same-gender korea__dim_matches, spain__dim_matches, multisport__dim_matches, germany_dm__dim_matches, and usa__dim_matches.
     columns:
       - name: match_sk
         description: Deterministic 60-bit match surrogate key unique across all source systems.
@@ -124,12 +125,12 @@ models:
                 to: ref('dim_events')
                 field: event_sk
       - name: source_system
-        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, uk, china, sweden, results_ittf, utt, ukraine, russia, korea, spain, or multisport).
+        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, uk, china, sweden, results_ittf, utt, ukraine, russia, korea, spain, multisport, germany_dm, or usa).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden", "results_ittf", "utt", "ukraine", "russia", "korea", "spain", "multisport"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden", "results_ittf", "utt", "ukraine", "russia", "korea", "spain", "multisport", "germany_dm", "usa"]
       - name: document_code
         description: Natural match document code within the event.
         data_tests:
@@ -153,8 +154,10 @@ models:
       ukraine__fct_senior_singles_matches,
       russia__fct_senior_singles_matches,
       korea__fct_senior_singles_matches,
-      spain__fct_senior_singles_matches, and
-      multisport__fct_senior_singles_matches.
+      spain__fct_senior_singles_matches,
+      multisport__fct_senior_singles_matches,
+      germany_dm__fct_senior_singles_matches, and
+      usa__fct_senior_singles_matches.
     columns:
       - name: match_sk
         description: Foreign key referencing marts.dim_matches.match_sk (primary key).
@@ -174,12 +177,12 @@ models:
                 to: ref('dim_events')
                 field: event_sk
       - name: source_system
-        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, uk, china, sweden, results_ittf, utt, ukraine, russia, korea, spain, or multisport).
+        description: Source system identifier (wtt, ttbl, ttbl_damen, tleague, ettu, pl_superliga, mltt, jtta, uk, china, sweden, results_ittf, utt, ukraine, russia, korea, spain, multisport, germany_dm, or usa).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden", "results_ittf", "utt", "ukraine", "russia", "korea", "spain", "multisport"]
+                values: ["wtt", "ttbl", "ttbl_damen", "tleague", "ettu", "pl_superliga", "mltt", "jtta", "uk", "china", "sweden", "results_ittf", "utt", "ukraine", "russia", "korea", "spain", "multisport", "germany_dm", "usa"]
       - name: p1_player_sk
         description: Unified surrogate key for player 1 referencing marts.dim_players.player_sk.
         data_tests:
@@ -269,8 +272,10 @@ models:
       utt__fct_senior_singles_games,
       russia__fct_senior_singles_games,
       korea__fct_senior_singles_games,
-      spain__fct_senior_singles_games, and
-      multisport__fct_senior_singles_games. Retains official scoreboard scores
+      spain__fct_senior_singles_games,
+      multisport__fct_senior_singles_games,
+      germany_dm__fct_senior_singles_games, and
+      usa__fct_senior_singles_games. Retains official scoreboard scores
       in p1_points/p2_points alongside starting_points and actual points played
       (p1_points_played/p2_points_played) so game sums match
       fct_senior_singles_matches.points_won_p1/p2. Filter on

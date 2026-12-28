@@ -47,6 +47,7 @@ ARGS_slugs := $(if $(SLUGS),--slugs $(SLUGS))
 ARGS_players := $(if $(PLAYER_IDS),--player-ids $(PLAYER_IDS))
 ARGS_pages := $(if $(PAGES),--pages $(PAGES))
 ARGS_multisport_events := $(if $(EVENT_KEYS),--events $(EVENT_KEYS))
+ARGS_usa_tournaments := $(if $(EVENT_IDS),--tournaments $(EVENT_IDS))
 ARGS_select := $(if $(SELECT),--select $(SELECT))
 
 # WTT/ITTF collectors, in dependency order: calendars first, then sponsors and
@@ -56,7 +57,7 @@ ARGS_select := $(if $(SELECT),--select $(SELECT))
 COLLECT_WTT_PRE := events-collect event-sponsors-collect matches-collect
 COLLECT_WTT_PARALLEL := match-details-collect match-commentary-collect
 COLLECT_WTT_POST := match-details-archived-collect player-details-collect player-directory-collect ittf-players-seed event-sponsors-refresh
-COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen collect-tleague collect-ettu collect-pl-superliga collect-mltt collect-jtta collect-uk collect-china collect-sweden collect-results-ittf collect-utt collect-ukraine collect-russia collect-korea collect-spain collect-multisport
+COLLECT_SOURCES := collect-wtt collect-ttbl collect-ttbl-damen collect-tleague collect-ettu collect-pl-superliga collect-mltt collect-jtta collect-uk collect-china collect-sweden collect-results-ittf collect-utt collect-ukraine collect-russia collect-korea collect-spain collect-multisport collect-germany-dm collect-usa
 
 # Abort a recipe whose required variable is empty, instead of running it with a
 # blank argument. The value comes from .env or the command line.
@@ -82,7 +83,7 @@ endef
 # Collectors share one pending queue and one API; never run them side by side.
 .NOTPARALLEL:
 
-.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect player-directory-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-clicktt-fallback-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ettu-discover ettu-matches-collect ettu-participants-collect collect-ettu ettu-collect-all pl-superliga-discover pl-superliga-schedule-collect pl-superliga-matches-collect pl-superliga-teams-collect pl-superliga-players-collect collect-pl-superliga pl-superliga-collect-all mltt-discover mltt-schedule-collect mltt-matches-collect collect-mltt mltt-collect-all jtta-discover jtta-timetables-collect jtta-matches-collect collect-jtta jtta-collect-all uk-discover uk-divisions-collect uk-matches-collect collect-uk uk-collect-all china-discover china-events-collect china-players-collect collect-china china-collect-all sweden-discover sweden-schedule-collect sweden-matches-collect sweden-players-collect sweden-sm-matches-collect sweden-sm-participants-collect collect-sweden sweden-collect-all results-ittf-discover results-ittf-matches-collect collect-results-ittf results-ittf-collect-all utt-discover utt-schedule-collect utt-matches-collect collect-utt utt-collect-all ukraine-discover ukraine-tournaments-collect ukraine-players-collect collect-ukraine ukraine-collect-all russia-discover russia-plnt-collect russia-fntr-details-collect russia-fntr-participants-collect russia-fntr-schedules-collect russia-fntr-game-pages-collect russia-fntr-meetings-collect russia-fntr-players-collect collect-russia russia-collect-all korea-discover korea-ksoc-divisions-collect korea-ksoc-schedules-collect korea-ksoc-matches-collect korea-ksoc-rosters-collect korea-kttp-results-collect korea-kttp-players-collect collect-korea korea-collect-all spain-discover spain-jornadas-collect spain-teams-collect spain-rankings-collect spain-listapar-collect spain-player-histories-collect collect-spain spain-collect-all multisport-discover multisport-pages-collect multisport-reparse collect-multisport multisport-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run web-check rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-ettu dbt-pl-superliga dbt-mltt dbt-jtta dbt-uk dbt-china dbt-sweden dbt-results-ittf dbt-utt dbt-ukraine dbt-russia dbt-korea dbt-spain dbt-multisport dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
+.PHONY: help setup db-up db-down db-reset db-logs db-psql db-test-psql db-check db-test-check db-migrate events-collect events-unpack events-unpack-preview matches-collect matches-unpack matches-unpack-preview match-details-collect match-details-archived-collect match-details-seed match-commentary-collect event-sponsors-collect event-sponsors-identify event-sponsors-refresh player-details-collect player-directory-collect collect-wtt collect-ttbl collect-all ttbl-discover ttbl-schedule-collect ttbl-matches-collect ttbl-players-collect ttbl-clicktt-fallback-collect ttbl-collect-all ttbl-damen-discover ttbl-damen-schedule-collect ttbl-damen-matches-collect collect-ttbl-damen ttbl-damen-collect-all tleague-discover tleague-schedule-collect tleague-matches-collect tleague-players-collect collect-tleague tleague-collect-all ettu-discover ettu-matches-collect ettu-participants-collect collect-ettu ettu-collect-all pl-superliga-discover pl-superliga-schedule-collect pl-superliga-matches-collect pl-superliga-teams-collect pl-superliga-players-collect collect-pl-superliga pl-superliga-collect-all mltt-discover mltt-schedule-collect mltt-matches-collect collect-mltt mltt-collect-all jtta-discover jtta-timetables-collect jtta-matches-collect collect-jtta jtta-collect-all uk-discover uk-divisions-collect uk-matches-collect collect-uk uk-collect-all china-discover china-events-collect china-players-collect collect-china china-collect-all sweden-discover sweden-schedule-collect sweden-matches-collect sweden-players-collect sweden-sm-matches-collect sweden-sm-participants-collect collect-sweden sweden-collect-all results-ittf-discover results-ittf-matches-collect collect-results-ittf results-ittf-collect-all utt-discover utt-schedule-collect utt-matches-collect collect-utt utt-collect-all ukraine-discover ukraine-tournaments-collect ukraine-players-collect collect-ukraine ukraine-collect-all russia-discover russia-plnt-collect russia-fntr-details-collect russia-fntr-participants-collect russia-fntr-schedules-collect russia-fntr-game-pages-collect russia-fntr-meetings-collect russia-fntr-players-collect collect-russia russia-collect-all korea-discover korea-ksoc-divisions-collect korea-ksoc-schedules-collect korea-ksoc-matches-collect korea-ksoc-rosters-collect korea-kttp-results-collect korea-kttp-players-collect collect-korea korea-collect-all spain-discover spain-jornadas-collect spain-teams-collect spain-rankings-collect spain-listapar-collect spain-player-histories-collect collect-spain spain-collect-all multisport-discover multisport-pages-collect multisport-reparse collect-multisport multisport-collect-all germany-dm-discover germany-dm-starters-collect germany-dm-schedules-collect germany-dm-draws-collect collect-germany-dm germany-dm-collect-all usa-discover usa-summaries-collect usa-rosters-collect usa-draws-collect collect-usa usa-collect-all ittf-players-seed player-identity-review player-identity-apply corrections-export corrections-restore corrections-guard corrections-import-seeds corrections-sync-profile-keys review-ui update-summary health-report repo-status glicko-run app-refresh app-run web-data web-run web-check rebuild-all refresh-all notebook test test-cov test-integration api-smoke-test dbt-debug dbt-build dbt-run dbt-wtt dbt-ttbl dbt-ttbl-damen dbt-tleague dbt-ettu dbt-pl-superliga dbt-mltt dbt-jtta dbt-uk dbt-china dbt-sweden dbt-results-ittf dbt-utt dbt-ukraine dbt-russia dbt-korea dbt-spain dbt-multisport dbt-germany-dm dbt-usa dbt-test dbt-docs-serve dbt-clean lint lint-sql format typecheck check hooks-install hooks-run
 
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -564,7 +565,47 @@ collect-multisport: ## Run the Multisport Games Wikipedia ingestion pipeline (di
 
 multisport-collect-all: collect-multisport ## Alias for collect-multisport
 
-collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen + T.League + ETTU + PL Superliga + MLTT + JTTA + UK + China + Sweden + results.ittf.com + UTT + Ukraine + Russia + Korea + Spain + Multisport); report failures at the end
+germany-dm-discover: ## Discover German National Championships editions and singles draw files into ingest_germany_dm
+	uv run tt-germany-dm-discover $(ARGS_years)
+
+germany-dm-starters-collect: ## Collect pending German National Championships starters.html rosters into ingest_germany_dm.starters_raw
+	uv run tt-germany-dm-starters-collect $(strip $(ARGS_years) $(ARGS_limit))
+
+germany-dm-schedules-collect: ## Collect pending German National Championships zeitplan.html schedules into ingest_germany_dm.schedules_raw
+	uv run tt-germany-dm-schedules-collect $(strip $(ARGS_years) $(ARGS_limit))
+
+germany-dm-draws-collect: ## Collect pending German National Championships KO and group draw pages into ingest_germany_dm.draws_raw
+	uv run tt-germany-dm-draws-collect $(strip $(ARGS_years) $(ARGS_limit))
+
+collect-germany-dm: ## Run the German National Championships ingestion pipeline (discover -> starters -> schedules -> draws)
+	uv run tt-germany-dm-discover $(ARGS_years)
+	uv run tt-germany-dm-starters-collect $(strip $(ARGS_years) $(ARGS_limit))
+	uv run tt-germany-dm-schedules-collect $(strip $(ARGS_years) $(ARGS_limit))
+	uv run tt-germany-dm-draws-collect $(strip $(ARGS_years) $(ARGS_limit))
+
+germany-dm-collect-all: collect-germany-dm ## Alias for collect-germany-dm
+
+usa-discover: ## Discover USA National Championships & US Open editions from omnipong.com into ingest_usa.tournament_targets
+	uv run tt-usa-discover $(ARGS_years)
+
+usa-summaries-collect: ## Collect pending Omnipong t=103 summaries into ingest_usa.summaries_raw and seed draw_targets
+	uv run tt-usa-summaries-collect $(strip $(ARGS_usa_tournaments) $(ARGS_limit))
+
+usa-rosters-collect: ## Collect pending Omnipong t=100 player rosters into ingest_usa.rosters_raw
+	uv run tt-usa-rosters-collect $(strip $(ARGS_usa_tournaments) $(ARGS_limit))
+
+usa-draws-collect: ## Collect pending Omnipong t=112 senior singles draws (RR and KO) into ingest_usa.draws_raw
+	uv run tt-usa-draws-collect $(strip $(ARGS_usa_tournaments) $(ARGS_limit))
+
+collect-usa: ## Run the USA Omnipong ingestion pipeline (discover -> summaries -> rosters -> draws)
+	uv run tt-usa-discover $(ARGS_years)
+	uv run tt-usa-summaries-collect $(strip $(ARGS_usa_tournaments) $(ARGS_limit))
+	uv run tt-usa-rosters-collect $(strip $(ARGS_usa_tournaments) $(ARGS_limit))
+	uv run tt-usa-draws-collect $(strip $(ARGS_usa_tournaments) $(ARGS_limit))
+
+usa-collect-all: collect-usa ## Alias for collect-usa
+
+collect-all: ## Run collectors for all sources (WTT/ITTF + TTBL + TTBL Damen + T.League + ETTU + PL Superliga + MLTT + JTTA + UK + China + Sweden + results.ittf.com + UTT + Ukraine + Russia + Korea + Spain + Multisport + Germany DM + USA); report failures at the end
 	@failed=""; \
 	for source in $(COLLECT_SOURCES); do \
 		printf '\n================ %s ================\n' "$$source"; \
@@ -756,6 +797,16 @@ dbt-spain: ## Seed, build and test Spain models, shared player identity, and dow
 dbt-multisport: ## Seed, build and test Multisport models, shared player identity, and downstream unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
 	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/multisport+"
+	$(sync_profile_keys_and_refresh)
+
+dbt-germany-dm: ## Seed, build and test Germany DM models, shared player identity, and downstream unified marts (skips heavy WTT staging)
+	uv run tt-corrections-guard
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/germany_dm+"
+	$(sync_profile_keys_and_refresh)
+
+dbt-usa: ## Seed, build and test USA Omnipong models, shared player identity, and downstream unified marts (skips heavy WTT staging)
+	uv run tt-corrections-guard
+	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/usa+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-test: ## Run dbt data tests (optional: SELECT=model+)

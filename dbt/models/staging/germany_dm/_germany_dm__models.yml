@@ -1,0 +1,364 @@
+version: 2
+
+models:
+  - name: stg_germany_dm__events
+    description: Staged German National Championships editions (1 row per event_year).
+    columns:
+      - name: event_year
+        description: Calendar year of the championship (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: source_event_id
+        description: Canonical natural event identifier (event_year cast to text).
+        data_tests:
+          - not_null
+          - unique
+      - name: event_name
+        description: Display event name (e.g. German National Championships 2026).
+        data_tests:
+          - not_null
+      - name: mktt_id
+        description: Upstream MKTT tournament ID from tischtennis.de/fileadmin/mktt/index.php.
+        data_tests:
+          - not_null
+          - unique
+      - name: city
+        description: Host city from turnierinfo.xml / index.php.
+        data_tests:
+          - not_null
+      - name: start_date
+        description: Earliest normalized tournament date.
+        data_tests:
+          - not_null
+      - name: end_date
+        description: Latest normalized tournament date.
+        data_tests:
+          - not_null
+
+  - name: stg_germany_dm__schedule_slots
+    description: >
+      Staged German National Championships senior singles schedule slots
+      (1 row per event_year, category, round_code, group_label_key, player_pair_key),
+      preferring zeitplan.html over embedded group-page Zeitplan tables.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_germany_dm_schedule_slots_unique_pk
+          description: Ensure strictly 1 schedule slot per match key tuple.
+          arguments:
+            combination_of_columns:
+              - event_year
+              - category
+              - round_code
+              - group_label_key
+              - player_pair_key
+    columns:
+      - name: event_year
+        description: Calendar year referencing stg_germany_dm__events.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_germany_dm__events')
+                field: event_year
+      - name: category
+        description: Senior singles category code (MS or WS).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MS", "WS"]
+      - name: round_code
+        description: Normalized round code (GROUP, R64, R32, R16, QF, SF, BRONZE, F).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["GROUP", "R64", "R32", "R16", "QF", "SF", "BRONZE", "F"]
+      - name: group_label_key
+        description: Group letter/code for group slots or empty string for KO slots.
+        data_tests:
+          - not_null
+      - name: player_pair_key
+        description: Canonical sorted normalized player-name pair for symmetric schedule joins.
+        data_tests:
+          - not_null
+      - name: match_date_local
+        description: Local Europe/Berlin match date.
+        data_tests:
+          - not_null
+      - name: match_start_utc
+        description: UTC timestamp converted from Europe/Berlin local schedule time (12:00 anchor if time missing).
+        data_tests:
+          - not_null
+      - name: slot_source
+        description: Origin table (zeitplan or group_page).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["zeitplan", "group_page"]
+
+  - name: stg_germany_dm__rubbers
+    description: >
+      Staged German National Championships senior singles matches
+      (1 row per event_year:match_key). Named stg_germany_dm__rubbers for parity
+      with shared match_score_overrides_valid and Review UI score discovery.
+    columns:
+      - name: rubber_id
+        description: Canonical match key (event_year::text || ':' || match_key), primary key.
+        data_tests:
+          - not_null
+          - unique
+      - name: tie_id
+        description: Standalone match key (equals rubber_id).
+        data_tests:
+          - not_null
+      - name: rubber_number
+        description: Constant 1 for standalone individual matches.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1]
+                quote: false
+      - name: event_year
+        description: Championship calendar year referencing stg_germany_dm__events.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_germany_dm__events')
+                field: event_year
+      - name: source_event_id
+        description: Natural event identifier (event_year cast to text).
+        data_tests:
+          - not_null
+      - name: season
+        description: Edition calendar year as text for parity with shared generic tests.
+        data_tests:
+          - not_null
+      - name: category
+        description: Senior singles category code (MS or WS).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MS", "WS"]
+      - name: gender
+        description: Canonical player gender code (M or F).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: gender_category
+        description: Competition gender category (men or women).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["men", "women"]
+      - name: discipline
+        description: Constant 'singles' (doubles and mixed are excluded at collection).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["singles"]
+      - name: game_state
+        description: Match completion state ('Finished' or 'Scheduled').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Finished", "Scheduled"]
+      - name: stage
+        description: Draw stage ('group' or 'ko').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["group", "ko"]
+      - name: round_code
+        description: Normalized round code (GROUP, R64, R32, R16, QF, SF, BRONZE, F).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["GROUP", "R64", "R32", "R16", "QF", "SF", "BRONZE", "F"]
+      - name: round_stage
+        description: Canonical round stage ('group' or 'knockout').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["group", "knockout"]
+      - name: match_format
+        description: Best-of format ('best_of_5' for groups, 'best_of_7' for KO).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["best_of_5", "best_of_7"]
+      - name: best_of
+        description: Best-of game count (5 or 7).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [5, 7]
+                quote: false
+      - name: max_points_per_game
+        description: Target points per game (11).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [11]
+                quote: false
+      - name: advantage_per_game
+        description: Minimum win margin per game (2).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [2]
+                quote: false
+      - name: decider_game_rule
+        description: Deciding-game rule (always 'standard' 11-point win-by-2).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["standard"]
+      - name: is_bye
+        description: True for blank or Freilos KO bracket byes.
+        data_tests:
+          - not_null
+      - name: is_walkover
+        description: True for single or double walkovers.
+        data_tests:
+          - not_null
+      - name: is_double_walkover
+        description: True for unresolved double walkovers.
+        data_tests:
+          - not_null
+      - name: has_malformed_game_token
+        description: True when game_scores_raw contains a non-numeric unrecognized token.
+        data_tests:
+          - not_null
+      - name: has_schedule_slot
+        description: True when matched to a zeitplan.html or group-page schedule slot.
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Winning side (1 or 2; NULL for double walkovers or scheduled matches).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+              config:
+                where: "winner_side is not null"
+      - name: match_date_local
+        description: Local Europe/Berlin match date.
+        data_tests:
+          - not_null
+      - name: match_start_utc
+        description: UTC timestamp converted from Europe/Berlin local match time.
+        data_tests:
+          - not_null
+
+  - name: stg_germany_dm__games
+    description: >
+      Staged per-game scores (1 row per rubber_id, game_number) for played
+      German National Championships senior singles matches, unpacked directly
+      from stg_germany_dm__rubbers.results_game_scores_raw.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_germany_dm_games_unique_pk
+          description: Ensure strictly 1 row per (rubber_id, game_number) in stg_germany_dm__games.
+          arguments:
+            combination_of_columns:
+              - rubber_id
+              - game_number
+    columns:
+      - name: rubber_id
+        description: Parent match key referencing stg_germany_dm__rubbers.rubber_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_germany_dm__rubbers')
+                field: rubber_id
+      - name: game_number
+        description: 1-based ordinal among numeric games within the match.
+        data_tests:
+          - not_null
+      - name: home_points
+        description: Points won by player 1 (top bracket player in KO, Spieler 1 in group).
+        data_tests:
+          - not_null
+      - name: away_points
+        description: Points won by player 2 (bottom bracket player in KO, Spieler 2 in group).
+        data_tests:
+          - not_null
+      - name: winner_side
+        description: Game winning side (1 or 2; NULL on tied scores).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+              config:
+                where: "winner_side is not null"
+      - name: is_valid_11pt_game
+        description: True when game_number <= best_of and score satisfies standard 11-point win-by-2 rules.
+        data_tests:
+          - not_null
+
+  - name: stg_germany_dm__players
+    description: >
+      Staged German National Championships per-edition singles match participants
+      (1 row per event_year:gender:starter_no, or fallback name key if absent from starters.html).
+    columns:
+      - name: player_id
+        description: Per-edition entrant key (primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: event_year
+        description: Championship calendar year referencing stg_germany_dm__events.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_germany_dm__events')
+                field: event_year
+      - name: category
+        description: Senior singles category code (MS or WS).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MS", "WS"]
+      - name: gender
+        description: Canonical player gender code (M or F).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["M", "F"]
+      - name: full_name
+        description: Player display name in Given Family order.
+        data_tests:
+          - not_null
+      - name: appearance_count
+        description: Total staged singles match appearances in this edition.
+        data_tests:
+          - not_null
+      - name: has_starter_record
+        description: True when matched to a starters.html row with starter number, club, and QTTR.
+        data_tests:
+          - not_null
