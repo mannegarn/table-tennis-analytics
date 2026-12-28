@@ -177,6 +177,17 @@ export function styleBadge(player: Player): HTMLElement | null {
   return styleIcon(player.style);
 }
 
+/** L or R in a small box: the hand a player plays with. Null when it is unknown. */
+export function handMark({ hand }: Pick<Player, "hand">): HTMLElement | null {
+  if (hand !== "Left" && hand !== "Right") return null;
+  const label = `${hand}-handed`;
+  return el("span", {
+    className: "hand-mark",
+    text: hand.charAt(0),
+    attrs: { role: "img", "aria-label": label, title: label },
+  });
+}
+
 /** Swap placeholder photos inside root to the new theme's colours. */
 export function keepPlaceholdersInTheme(root: ParentNode): void {
   onThemeChange((theme) => {

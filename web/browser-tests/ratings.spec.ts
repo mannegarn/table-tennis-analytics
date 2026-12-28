@@ -1,4 +1,4 @@
-import { expect, first, test } from "./site";
+import { expect, first, leaderboard, test } from "./site";
 
 const rows = ".board-men .row";
 
@@ -333,4 +333,50 @@ test("the number beside a country is how many players it shows", async ({ page }
     .poll(async () => ((await summary.textContent())?.match(/\d+/g) ?? []).reduce((sum, n) => sum + Number(n), 0))
     .toBe(count);
   await expect(country.locator(".org-count")).toHaveText(String(count));
+});
+
+test("Show inactive marks who has not played for a year, and the text under the title says all players", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("?show=men&top=100");
+  const lead = page.locator(".table-hero .lead");
+  await expect(lead).toContainText(isMobile ? "| active within last year" : "| players active within last year");
+  await expect(page.locator(".is-inactive")).toHaveCount(0);
+  await page.goto("?show=men&top=100&inactive=show");
+  await expect(lead).toContainText("Min 5 matches | all players");
+  const row = page.locator(`${rows}.is-inactive`).first();
+  await expect(row.locator(".inactive-tag")).toHaveText("Inactive");
+  await expect(row.locator(".avatar")).toHaveCSS("opacity", "0.7");
+  const latest = Date.parse(leaderboard.men.latest_match_date ?? "");
+  const gone = leaderboard.men.players
+    .filter((p) => p.matches >= 5)
+    .slice(0, 100)
+    .filter((p) => latest - Date.parse(p.last_match_date ?? "") > 365 * 24 * 60 * 60 * 1000);
+  await expect(page.locator(`${rows}.is-inactive`)).toHaveCount(gone.length);
+});
+
+test("L or R beside a name is the hand of the player", async ({ page }) => {
+  await page.goto("?show=men&top=100&hand=Left");
+  const marks = page.locator(`${rows} .hand-mark`);
+  await expect(marks.first()).toHaveAttribute("title", "Left-handed");
+  await expect(page.locator(rows)).toHaveCount(100);
+  expect(new Set(await marks.allTextContents())).toEqual(new Set(["L"]));
+  await expect(marks).toHaveCount(100);
+});
+
+test("the text under the title is two lines on a phone", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Only on a phone.");
+  for (const width of [375, 390, 412]) {
+    await page.setViewportSize({ width, height: 740 });
+    for (const query of ["?min=150", "?min=150&month=2022-09"]) {
+      await page.goto(query);
+      const lead = page.locator(".table-hero .lead");
+      const [height, line] = await lead.evaluate((p) => [
+        p.clientHeight,
+        Number.parseFloat(getComputedStyle(p).lineHeight),
+      ]);
+      expect(height / (line ?? 1), `${query} at ${width}px`).toBeCloseTo(2, 1);
+    }
+  }
 });

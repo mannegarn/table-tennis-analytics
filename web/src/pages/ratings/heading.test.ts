@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { leadText, shortLead, titleText } from "./heading";
+import { leadText, titleText } from "./heading";
+import { noFilters } from "./view/board-view";
 
 const may = { month: "2023-05", end: "2023-05-31" };
 
@@ -13,19 +14,32 @@ describe("titleText", () => {
 });
 
 describe("leadText", () => {
-  it("says what the ratings are, and up to which day the matches count", () => {
-    expect(leadText("2026-12-20", null)).toBe(
-      "Our own ratings, not the official world ranking, from singles matches up to 20 December 2026. Men and women are rated separately.",
+  const usual = { filters: noFilters(), hideInactive: true };
+  const day = "2026-12-20";
+
+  it("says up to which day the matches count, and who is on the lists", () => {
+    expect(leadText(usual, day, null, false)).toBe(
+      " from singles matches up to 20\u00a0December\u00a02026\nMin 5 matches | players active within last year",
     );
-    expect(leadText(null, null)).toContain("from singles matches. Men");
-    expect(leadText("2026-12-20", may)).toBe(
-      "As they stood on 31 May 2023, from matches up to then. Men and women are rated separately.",
+    expect(leadText(usual, day, may, false)).toBe(
+      " from singles matches up to 31\u00a0May\u00a02023\nMin 5 matches | players active in the year before",
+    );
+    expect(leadText(usual, null, null, false)).toContain(" from singles matches\n");
+  });
+
+  it("follows the filter and the switch", () => {
+    const min = (minMatches: number) => ({ ...noFilters(), minMatches });
+    expect(leadText({ filters: min(1), hideInactive: false }, day, null, false)).toMatch(
+      /\nMin 1 match \| all players$/,
+    );
+    expect(leadText({ filters: min(50), hideInactive: false }, day, may, true)).toMatch(
+      /\nMin 50 matches \| all players$/,
     );
   });
 
-  it("is shorter on a phone, with the same day", () => {
-    expect(shortLead("2026-12-20", null)).toBe("Our own ratings, not the official ranking. Matches up to 20 Dec 2026.");
-    expect(shortLead(null, null)).toBe("Our own ratings, not the official ranking.");
-    expect(shortLead("2026-12-20", may)).toBe("As they stood on 31 May 2023.");
+  it("is shorter on a phone", () => {
+    expect(leadText(usual, day, null, true)).toBe(
+      ", singles up to 20\u00a0Dec\u00a02026\nMin 5 matches | active within last year",
+    );
   });
 });

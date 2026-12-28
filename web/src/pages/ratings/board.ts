@@ -78,7 +78,7 @@ export function drawBoard(board: Board, view: ViewState, context: RowContext, fi
     items: shown,
     chunkSize: view.limit === "all" ? CHUNK_SIZE : shown.length || 1,
     firstChunk,
-    renderItem: (item, index) => playerRow(item, index + 1, board.gender, view, context),
+    renderItem: (item, index) => playerRow(item, index + 1, board, view, context),
   });
   return players;
 }

@@ -155,17 +155,28 @@
   padding-block: 8px;
 }
 
+/* The marks go below a name that leaves no room for them, so they never cut it. */
 .name {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   min-width: 0;
   font-size: 18px;
   font-weight: var(--strong);
   letter-spacing: var(--track-strong);
 }
 
-/* A long name is cut with "…", but the style icon after it stays. */
+.name-link,
+.name-marks {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Only a name longer than the whole line is cut with "…". */
 .name a {
   min-width: 0;
   /* For a finger: higher than the letters, but hardly wider, and less below them, where the
@@ -184,6 +195,38 @@
   margin-block: -2px;
   padding-block: 2px;
   outline-offset: -3px;
+}
+
+.inactive-tag {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* No match for a year: the photo steps back, in a gray ring. The ring is on the button
+   around the photo, so it is not dimmed too. */
+.is-inactive .photo {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink) 45%, var(--surface));
+}
+
+.is-inactive .avatar {
+  opacity: 0.7;
+  box-shadow: none;
+}
+
+/* Two lines: from when the ratings are, and who is on the lists. */
+.table-hero .lead {
+  white-space: pre-line;
+}
+
+/* Small enough for the first one to stay on one line beside the controls. */
+@media (1020px <= width < 1360px) {
+  .table-hero .lead {
+    font-size: 16px;
+  }
 }
 
 .table-hero .lead a {
@@ -408,7 +451,7 @@
   }
 
   .boards[data-show="both"] .name {
-    gap: 6px;
+    column-gap: 6px;
     font-size: 16px;
   }
 
@@ -471,8 +514,10 @@
     padding-bottom: 12px;
   }
 
+  /* Each of its two lines fits on one line of a phone. */
   .table-hero .lead {
     margin-bottom: 10px;
+    font-size: 14px;
   }
 
   .table-hero .controls {
@@ -509,7 +554,7 @@
 
   .boards .name {
     grid-area: 1 / 3 / auto / -1;
-    gap: 6px;
+    column-gap: 6px;
     font-size: 15px;
   }
 

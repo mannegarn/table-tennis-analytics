@@ -47,9 +47,17 @@
 
 /* Beside the two switches, in one line. */
 @media (width >= 900px) {
+  .control-foot {
+    column-gap: 8px;
+  }
+
+  .switches {
+    column-gap: 12px;
+  }
+
   .filter-btn {
     gap: 6px;
-    padding: 7px 13px 7px 10px;
+    padding: 7px 12px 7px 10px;
     font-size: 13px;
   }
 }

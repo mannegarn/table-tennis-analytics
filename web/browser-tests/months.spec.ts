@@ -49,7 +49,7 @@ test("picking a month shows the lists of then, on a green table", async ({ page,
   await pick(page, "2023", "May");
   await expect(title(page)).toHaveText("Ratings in May 2023");
   await expect(page.locator(".table-hero .lead")).toContainText(
-    isMobile ? "As they stood on 31 May 2023." : "As they stood on 31 May 2023, from matches up to then.",
+    isMobile ? "Glicko-2 ratings, singles up to 31 May 2023" : "from singles matches up to 31 May 2023",
   );
   await expect(page.locator(".table-hero")).toHaveCSS("background-color", GREEN);
   await expect(page).toHaveURL(/\?(.*&)?month=2023-05$/);
