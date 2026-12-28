@@ -1,5 +1,5 @@
-/* Parts of a page that lists facts (info-panel.ts). Used by the player page, the
-   last 30 days and the records. */
+/* A panel with facts, small text below one, and numbers in the header (info-panel.ts). For a
+   men's and a women's list, see gender-section.css. */
 
 .info-panel {
   margin-top: 16px;

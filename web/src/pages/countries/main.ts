@@ -4,6 +4,7 @@
 import "@/styles/index.css";
 import { choiceGroup } from "@/components/choice-group";
 import { controlRow } from "@/components/control-row";
+import { genderSwitch } from "@/components/gender-columns";
 import { infoHint } from "@/components/info-panel";
 import { startPage } from "@/components/page";
 import { flag } from "@/components/player-ui";
@@ -28,7 +29,7 @@ startPage({
     const entries = allPlayers(data);
     const countries = { men: countryRows(entries, "men"), women: countryRows(entries, "women") };
     const item = (row: CountryRow, gender: Gender): RankedItem => ({
-      picture: flag(row),
+      picture: () => flag(row),
       name: row.name,
       href: countryUrl(row.org, { first: gender, inactive: false, fewMatches: false }),
       // The number on the right is not said twice.
@@ -40,7 +41,7 @@ startPage({
       range: row,
       value: formatWhole(row[sort]),
     });
-    const lists = rankedLists(bar, (gender) => ({
+    const lists = rankedLists(genderSwitch(bar), (gender) => ({
       count: countOf(countries[gender].rows.length, "country", "countries"),
       order: SORTS[sort].order,
       items: sortCountries(countries[gender].rows, sort).map((row) => item(row, gender)),

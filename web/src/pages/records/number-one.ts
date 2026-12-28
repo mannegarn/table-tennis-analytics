@@ -3,8 +3,7 @@
 
 import { factRow } from "@/components/fact-rows";
 import type { GenderSwitch } from "@/components/gender-columns";
-import { infoHint, infoPanel } from "@/components/info-panel";
-import { slidingPair } from "@/components/sliding-lists";
+import { genderSection } from "@/components/gender-section";
 import type { Gender, NumberOne, RecordsData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatLongDate, formatMonth, formatMonths } from "@/lib/format";
@@ -78,7 +77,7 @@ function list(data: RecordsData, gender: Gender): HTMLElement {
   );
   return el("div", {}, [
     // The list below says the same in words.
-    el("div", { attrs: { "aria-hidden": "true" } }, [bar, years]),
+    el("div", { className: "reign", attrs: { "aria-hidden": "true" } }, [bar, years]),
     el(
       "ol",
       { className: "link-list" },
@@ -101,14 +100,15 @@ function list(data: RecordsData, gender: Gender): HTMLElement {
 }
 
 export function numberOnes(data: RecordsData, columns: GenderSwitch): HTMLElement {
-  return infoPanel(
-    "Number one",
-    [
-      slidingPair(columns, (gender) => list(data, gender)),
-      infoHint(
+  return genderSection(
+    columns,
+    {
+      title: "Number one",
+      id: "number-one",
+      hints: [
         `First place on the Ratings page at the end of each month, from ${formatLongDate(data.number_one_since)}. Before that, too few matches had been played. This is not the official world ranking.`,
-      ),
-    ],
-    { id: "number-one" },
-  );
+      ],
+    },
+    (gender) => list(data, gender),
+  ).element;
 }

@@ -7,10 +7,9 @@ import { choiceGroup } from "@/components/choice-group";
 import { controlRow } from "@/components/control-row";
 import { beat, factParts, factRow, riseRow } from "@/components/fact-rows";
 import type { GenderSwitch } from "@/components/gender-columns";
-import { infoHint, infoPanel } from "@/components/info-panel";
+import { genderLists } from "@/components/gender-section";
 import { openLine } from "@/components/open-line";
 import { showMore } from "@/components/show-more";
-import { slidingLists } from "@/components/sliding-lists";
 import { thinLink } from "@/components/thin-link";
 import type { Gender, YearData, YearRecord, YearsData, YearTitles } from "@/data/types";
 import { readChoice, saveChoice } from "@/lib/address";
@@ -22,15 +21,8 @@ import { SHORT, usualYear } from "./usual-year";
 
 const winRate = ({ wins, losses }: YearRecord): string => formatPercent((100 * wins) / (wins + losses));
 
-/** One panel with a list for the men and one for the women. */
-interface List {
-  id: string;
-  title: string;
-  lists: HTMLElement;
-  hint: string;
-}
-
-function yearLists(data: YearsData, year: YearData, columns: GenderSwitch): List[] {
+/** opened: the lists that show every line, by their ID. */
+function yearLists(data: YearsData, year: YearData, columns: GenderSwitch, opened: Set<string>): HTMLElement[] {
   // The export gives every player on a list, so this is only for the types.
   const person = (sk: string) =>
     data.players[sk] ?? { player_sk: sk, name: "Unknown", flag_url: null, photo_url: null };
@@ -77,54 +69,63 @@ function yearLists(data: YearsData, year: YearData, columns: GenderSwitch): List
       yearMatchesUrl(row.player, year.year),
     );
 
+  /** A list for the men and one for the women, with a button for the rest. */
+  const lists = <T>(
+    id: string,
+    title: string,
+    hint: string,
+    pick: (gender: Gender) => T[],
+    row: (item: T, gender: Gender) => HTMLElement,
+    empty = "None yet.",
+  ): HTMLElement => {
+    const more = el("div");
+    const section = genderLists(columns, { title, id, more, hints: [hint] }, pick, row, empty);
+    const button = showMore(section, {
+      short: SHORT,
+      open: opened.has(id),
+      onToggle: (open) => (open ? opened.add(id) : opened.delete(id)),
+    });
+    if (button) more.append(button);
+    return section;
+  };
+
   return [
-    {
-      id: "titles",
-      title: "Most singles titles",
-      lists: slidingLists(columns, (gender) => year[gender].titles, titleRow, "None yet."),
-      hint: "Every won singles final counts as one title, whether it is a big event or a small one. Open a line to see them.",
-    },
-    {
-      id: "wins",
-      title: "Most wins",
-      lists: slidingLists(
-        columns,
-        (gender) => year[gender].wins,
-        (row, gender) =>
-          recordRow(row, gender, formatWhole(row.wins), "wins", `${recordText(row)}, ${winRate(row)} won`),
-        "None yet.",
-      ),
-      hint: "Open a line to see those matches.",
-    },
-    {
-      id: "win-rates",
-      title: "Highest win rates",
-      lists: slidingLists(
-        columns,
-        (gender) => year[gender].rates,
-        (row, gender) => recordRow(row, gender, winRate(row), "won", recordText(row)),
-        "None yet.",
-      ),
-      hint: `Players with ${data.min_matches} or more matches in the year. It does not say how strong the opponents were: some play only in one national league.`,
-    },
-    {
-      id: "rises",
-      title: "Biggest rating rises",
-      lists: slidingLists(
-        columns,
-        (gender) => year[gender].rises,
-        (row, gender) => riseRow({ ...row, player: person(row.player) }, gender, yearMatchesUrl(row.player, year.year)),
-        isFirst ? `The ratings start in ${year.year}, so nobody had a sure one before it.` : "None yet.",
-      ),
-      hint: `From the rating before the first match of the year to the one after the last. Players with ${data.min_matches} or more matches in the year, and a sure rating (± of ${data.max_rd} or less) before the first one.`,
-    },
+    lists(
+      "titles",
+      "Most singles titles",
+      "Every won singles final counts as one title, whether it is a big event or a small one. Open a line to see them.",
+      (gender) => year[gender].titles,
+      titleRow,
+    ),
+    lists(
+      "wins",
+      "Most wins",
+      "Open a line to see those matches.",
+      (gender) => year[gender].wins,
+      (row, gender) => recordRow(row, gender, formatWhole(row.wins), "wins", `${recordText(row)}, ${winRate(row)} won`),
+    ),
+    lists(
+      "win-rates",
+      "Highest win rates",
+      `Players with ${data.min_matches} or more matches in the year. It does not say how strong the opponents were: some play only in one national league.`,
+      (gender) => year[gender].rates,
+      (row, gender) => recordRow(row, gender, winRate(row), "won", recordText(row)),
+    ),
+    lists(
+      "rises",
+      "Biggest rating rises",
+      `From the rating before the first match of the year to the one after the last. Players with ${data.min_matches} or more matches in the year, and a sure rating (± of ${data.max_rd} or less) before the first one.`,
+      (gender) => year[gender].rises,
+      (row, gender) => riseRow({ ...row, player: person(row.player) }, gender, yearMatchesUrl(row.player, year.year)),
+      isFirst ? `The ratings start in ${year.year}, so nobody had a sure one before it.` : "None yet.",
+    ),
   ];
 }
 
 export function yearsPage(data: YearsData, columns: GenderSwitch): HTMLElement[] {
   const usual = usualYear(data.years);
   const names = data.years.map(({ year }) => year);
-  /** The panels that show every line. They stay so in another year. */
+  /** The lists that show every line. They stay so in another year. */
   const opened = new Set<string>();
   const title = el("h1");
   const lead = el("p", { className: "lead", attrs: { "aria-live": "polite" } });
@@ -137,22 +138,7 @@ export function yearsPage(data: YearsData, columns: GenderSwitch): HTMLElement[]
     document.title = `Best of ${year.year} · PingPongStats`;
     const until = year === data.years[0] ? `, up to ${formatLongDate(year.to)}` : "";
     lead.textContent = `${formatWhole(year.matches)} rated matches, ${formatWhole(year.players)} players and ${countOf(year.finals, "singles final", "singles finals")}${until}.`;
-    panels.replaceChildren(
-      ...yearLists(data, year, columns).map(({ id, title: heading, lists, hint }) =>
-        infoPanel(
-          heading,
-          [
-            showMore(lists, {
-              short: SHORT,
-              open: opened.has(id),
-              onToggle: (open) => (open ? opened.add(id) : opened.delete(id)),
-            }),
-            infoHint(hint),
-          ],
-          { id },
-        ),
-      ),
-    );
+    panels.replaceChildren(...yearLists(data, year, columns, opened));
   }
 
   const start = readChoice("year", names, usual);

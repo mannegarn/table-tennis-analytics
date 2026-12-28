@@ -1,4 +1,5 @@
 import type { BestData } from "@/data/types";
+import { formatSigned, formatWhole } from "@/lib/format";
 import { expect, readData, test } from "./site";
 
 const best = readData<BestData>("best.json");
@@ -9,7 +10,7 @@ test("Best against: a list is one tap away, stays in the address, and Back retur
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Win rates in finals");
   await expect(page).toHaveURL(/best\?list=finals$/);
   // Two groups of buttons, but one choice.
-  await expect(page.locator('.best-choice [aria-pressed="true"]')).toHaveText(["Finals"]);
+  await expect(page.locator('.best-choice:nth-child(-n + 2) [aria-pressed="true"]')).toHaveText(["Finals"]);
 
   const first = page.locator(".board-men .fact-row").first();
   const name = await first.locator(".flag-name").textContent();
@@ -19,19 +20,62 @@ test("Best against: a list is one tap away, stays in the address, and Back retur
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Win rates in finals");
 });
 
-test("Best against: only left-handers have the list of differences", async ({ page }) => {
-  await page.goto("best");
-  const differences = page.getByRole("heading", { name: "Much better against left-handers than right-handers" });
-  await expect(differences).toBeVisible();
+for (const { list, address, title } of [
+  { list: "left_handers", address: "left-handers", title: "Better against left-handers than right-handers" },
+  { list: "penholders", address: "penholders", title: "Better against penholders than shakehand players" },
+  { list: "choppers", address: "defenders", title: "Better against defenders than attackers" },
+  { list: "chinese", address: "chinese-players", title: "Smallest drop against Chinese players" },
+] as const) {
+  test(`Best against: the biggest differences, with the same choices (${address})`, async ({ page }) => {
+    await page.goto(`best?list=${address}&show=women`);
+    await expect(page.getByRole("heading", { name: title })).toBeAttached();
+    const { minimum, women } = best.lists[list];
+    const gap = (row: (typeof women)[number]): number => Math.round((row.rate - row.other_rate) * 10) / 10;
+    const expected = (hide: boolean) =>
+      women
+        .filter((row) => row.other_played >= minimum && (list === "chinese" || gap(row) > 0))
+        .filter((row) => !(hide && row.own_group));
+    const rows = page.locator("#differences .board-women .fact-row");
+    const count = page.locator("#differences .board-women .count");
+    const hide = page.getByRole("switch", { name: /^Hide / });
+    // "All" and "Hide ..." work for both sections.
+    await page.getByRole("button", { name: "All", exact: true }).click();
+    for (const hidden of [true, false]) {
+      await hide.setChecked(hidden, { force: true });
+      const all = expected(hidden);
+      await expect(rows).toHaveCount(all.length);
+      await expect(count).toContainText(`${formatWhole(all.length)} players`);
+      const shown = await rows.locator(".fact-value").allTextContents();
+      expect(shown).toEqual(
+        all
+          .map(gap)
+          .sort((a, b) => b - a)
+          .map(formatSigned),
+      );
+      await expect(page.locator("#win-rates .board-women .fact-row")).toHaveCount(
+        women.filter((row) => !(hidden && row.own_group)).length,
+      );
+    }
+    // The link at the top goes there, also when the first list is long.
+    await page.getByRole("link", { name: title }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeInViewport();
+    await rows.first().locator(".num").last().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });
+}
+
+test("Best against: no differences for finals, where they are mostly luck", async ({ page }) => {
+  await page.goto("best?list=finals");
+  await expect(page.locator("#win-rates")).toBeVisible();
+  await expect(page.locator("#differences")).toHaveCount(0);
   await page.getByRole("button", { name: "Defenders" }).click();
-  await expect(differences).toHaveCount(0);
-  await expect(page.locator(".info-hint").last()).toContainText("choppers");
+  await expect(page.locator("#win-rates .info-hint").last()).toContainText("choppers");
 });
 
 test("Best against: an old address with show= opens that list", async ({ page }) => {
   await page.goto("best?list=chinese-players&show=women");
-  await expect(page.locator(".board-women .fact-row")).toHaveCount(10);
-  await expect(page.locator(".board-men")).toHaveClass(/is-back/);
+  await expect(page.locator("#win-rates .board-women .fact-row")).toHaveCount(10);
+  await expect(page.locator("#win-rates .board-men")).toHaveClass(/is-back/);
   // Another list keeps the women.
   await page.getByRole("button", { name: "Finals", exact: true }).click();
   await expect(page).toHaveURL(/list=finals&show=women$/);
@@ -40,18 +84,18 @@ test("Best against: an old address with show= opens that list", async ({ page })
 
 test("Best against: 10, 20, 50 or all players, without left-handers, and the address keeps it", async ({ page }) => {
   await page.goto("best");
-  const men = page.locator(".board-men").first();
+  const men = page.locator("#win-rates .board-men");
   const rows = men.locator(".fact-row");
   const all = best.lists.left_handers.men;
   await expect(rows).toHaveCount(10);
-  await expect(men.getByRole("heading")).toHaveText(`Men, top 10 of ${all.length}`);
+  await expect(men.locator(".count")).toContainText(`Top 10 of ${all.length} players`);
 
   await page.getByRole("button", { name: "20", exact: true }).click();
   await expect(rows).toHaveCount(20);
   await page.locator(".switch", { hasText: "Hide left-handers" }).click();
   const others = all.filter((row) => !row.own_group);
   expect(others.length).toBeLessThan(all.length);
-  await expect(men.getByRole("heading")).toHaveText(`Men, top 20 of ${others.length}`);
+  await expect(men.locator(".count")).toContainText(`Top 20 of ${others.length} players`);
   await expect(rows.first()).toHaveAttribute("data-player", others[0]?.player ?? "");
   await expect(page).toHaveURL(/top=20&own=hide$/);
 
@@ -59,12 +103,9 @@ test("Best against: 10, 20, 50 or all players, without left-handers, and the add
   await expect(rows).toHaveCount(20);
   await expect(page.getByRole("switch", { name: "Hide left-handers" })).toBeChecked();
 
-  // The last player is there after scrolling, and another list starts with its own usual choice.
+  // Another list starts with its own usual choice.
   await page.getByRole("button", { name: "All", exact: true }).click();
-  await expect(async () => {
-    await page.mouse.wheel(0, 4000);
-    await expect(rows).toHaveCount(others.length, { timeout: 200 });
-  }).toPass();
+  await expect(rows).toHaveCount(others.length);
   await page.getByRole("button", { name: "Chinese players" }).click();
   await expect(page.getByRole("switch", { name: "Hide Chinese players" })).toBeChecked();
   await expect(page).toHaveURL(/list=chinese-players&top=all$|top=all&list=chinese-players$/);
@@ -78,7 +119,7 @@ for (const list of ["left_handers", "deciders", "deuce"] as const) {
     await page.goto(`best?list=${addresses[list]}`);
     const [row] = best.lists[list].men;
     if (!row) throw new Error("Nobody is on the list.");
-    await page.locator(".board-men .fact-row").first().locator(".num").click();
+    await page.locator(".board-men .fact-row").first().locator(".fact-value").click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { level: 2 })).toHaveText(best.players[row.player]?.name ?? "");
     await expect(dialog.getByRole("heading", { level: 3 })).toContainText(`${row.played} `);

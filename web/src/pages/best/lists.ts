@@ -26,6 +26,10 @@ interface ListText {
   mark: string;
   /** What a visitor may need to know to read the list. */
   note: string;
+  /** Title of the second list: the differences between the two win rates. */
+  difference?: string;
+  /** Nearly everyone does worse, so that list has those too. Without it, only who does better. */
+  drops?: boolean;
 }
 
 /** Opponents of one kind. */
@@ -40,6 +44,7 @@ export const AGAINST: readonly ListText[] = [
     other: "against right-handers",
     mark: "the win rate against right-handers",
     note: "",
+    difference: "Better against left-handers than right-handers",
   },
   {
     key: "penholders",
@@ -51,6 +56,7 @@ export const AGAINST: readonly ListText[] = [
     other: "against shakehand players",
     mark: "the win rate against shakehand players",
     note: "Penholders hold the bat like a pen. There are few of them, so these win rates come from only a few matches. Those met most often are strong players, so a lower win rate than usual is normal.",
+    difference: "Better against penholders than shakehand players",
   },
   {
     key: "choppers",
@@ -62,6 +68,7 @@ export const AGAINST: readonly ListText[] = [
     other: "against attackers",
     mark: "the win rate against attackers",
     note: "Defenders, also called choppers, return the ball with backspin from far behind the table. There are few of them, so these win rates come from only a few matches.",
+    difference: "Better against defenders than attackers",
   },
   {
     key: "chinese",
@@ -73,6 +80,8 @@ export const AGAINST: readonly ListText[] = [
     other: "against all others",
     mark: "the win rate against all others",
     note: "Chinese players are stronger than most opponents, so nearly everyone wins less often against them.",
+    difference: "Smallest drop against Chinese players",
+    drops: true,
   },
 ];
 
@@ -142,6 +151,19 @@ export const hidesOwn = (key: ListKey): boolean => readChoice("own", ["show", "h
 /** For another list: that one starts with what is usual for it. */
 export const forgetOwn = (): void => saveChoice("own", "", "");
 export const saveOwn = (key: ListKey, hide: boolean): void => saveChoice("own", hide ? "hide" : "show", usualOwn(key));
+
+/** In percentage points, with one decimal like the win rates themselves. */
+export const differenceOf = ({ rate, other_rate }: BestRow): number => Math.round((rate - other_rate) * 10) / 10;
+
+/**
+ * The players with the biggest difference first. fewest: matches needed against the others too, or
+ * the difference could come from there.
+ */
+export function byDifference(rows: readonly BestRow[], fewest: number, drops = false): BestRow[] {
+  return rows
+    .filter((row) => row.other_played >= fewest && (drops || differenceOf(row) > 0))
+    .sort((a, b) => differenceOf(b) - differenceOf(a) || b.played - a.played);
+}
 
 /** The players that show, and how many there are to choose from. */
 export function shownRows(rows: readonly BestRow[], top: Top, hideOwn: boolean): { rows: BestRow[]; of: number } {

@@ -14,7 +14,7 @@ const older = data.years.filter(({ year }) => year < thisYear)[1] as YearData;
 test("it opens with this year, short lists, and a button for the rest", async ({ page }) => {
   await page.goto("years?show=men");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Best of ${thisYear}`);
-  await expect(page.locator(".info-panel h2")).toHaveText([
+  await expect(page.locator(".gender-section > h2")).toHaveText([
     "Most singles titles",
     "Most wins",
     "Highest win rates",
@@ -102,9 +102,9 @@ test("nothing is cut or too wide, with every line open", async ({ page, isMobile
     await page.goto(`years?year=${older.year}`);
     await expect(page.locator("#titles summary").first()).toBeVisible();
     const wrong = await page.evaluate(() => {
-      for (const button of document.querySelectorAll<HTMLElement>(".show-more")) button.click();
+      for (const button of document.querySelectorAll<HTMLElement>(".more-btn")) button.click();
       for (const line of document.querySelectorAll("details")) line.open = true;
-      const cut = [...document.querySelectorAll(".info-panel li, .info-panel li *")]
+      const cut = [...document.querySelectorAll(".board li, .board li *")]
         .filter((part) => part.clientWidth > 0 && part.scrollWidth > part.clientWidth + 9) // A line's touch area is 8px wider.
         .map((part) => `${part.className}: ${part.textContent}`);
       return { cut, wide: document.documentElement.scrollWidth > document.documentElement.clientWidth };

@@ -45,10 +45,6 @@ MINIMUMS: dict[BestKind, int] = {
     "deciders": 30,
     "deuce": 100,
 }
-# "Much better than usual" is only listed for left-handers. Penholders and choppers are
-# too few and Chinese players are stronger than most, so a gap there says little.
-GAP_KIND: OpponentGroup = "left_handers"
-TOP_GAPS = 5
 
 
 def _active_players(ratings: pl.DataFrame) -> pl.DataFrame:
@@ -102,8 +98,9 @@ def qualified_players(
     One row per gender, kind and player. The order is that of the Streamlit page:
     win rate, then number of matches. ``baseline_win_pct`` is the rate to compare with:
     against the counterpart, or the expected one in finals, deciding sets and at deuce.
-    ``diff_pp`` is the gap between the two. ``is_same_group`` marks a left-hander on the
-    list against left-handers and so on. The page can hide them.
+    ``baseline_matches`` is how many matches that rate comes from. ``is_same_group``
+    marks a left-hander on the list against left-handers and so on. The page can hide
+    them.
     """
     active = _active_players(ratings)
     clutch = clutch_records(matches, games).join(
@@ -141,9 +138,6 @@ def qualified_players(
                     "baseline_matches",
                     "baseline_win_pct",
                     "is_same_group",
-                    (pl.col("vs_win_pct") - pl.col("baseline_win_pct"))
-                    .round(1)
-                    .alias("diff_pp"),
                 )
             )
     return pl.concat(tables)
@@ -189,26 +183,3 @@ def match_kinds(
         pl.col("won").alias("deuce_won"),
     )
     return kinds.join(deuce, on=["match_sk", "player_sk"], how="full", coalesce=True)
-
-
-def biggest_gaps(qualified: pl.DataFrame, *, top_n: int = TOP_GAPS) -> pl.DataFrame:
-    """Who does most better in ``GAP_KIND`` than against everyone else, per gender.
-
-    The other rate needs the same number of matches, or the gap could come from there.
-    """
-    return (
-        qualified.filter(
-            (pl.col("kind") == GAP_KIND)
-            & (pl.col("baseline_matches") >= MINIMUMS[GAP_KIND])
-            & (pl.col("diff_pp") > 0)
-        )
-        .sort(
-            "gender_category",
-            "diff_pp",
-            "vs_matches",
-            "player_sk",
-            descending=[False, True, True, False],
-        )
-        .group_by("gender_category", maintain_order=True)
-        .head(top_n)
-    )

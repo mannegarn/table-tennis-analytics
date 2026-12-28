@@ -6,7 +6,6 @@ import {
   type EventPlayer,
   finalRounds,
   hasTeamAndSingles,
-  inOneList,
   matchesOf,
   mostGained,
   mostLost,
@@ -196,22 +195,5 @@ describe("the final rounds", () => {
       ["Semi-finals", 3],
       ["Finals", 2],
     ]);
-  });
-});
-
-describe("the men and the women in one list", () => {
-  it("goes by date, with the men first on the same day", () => {
-    const on = (date: string) => match({ date });
-    const [first, second, third] = ["2026-01-01", "2026-01-02", "2026-01-03"] as const;
-    const men = { name: "men", matches: [on(second), on(third)] };
-    const women = { name: "women", matches: [on(first), on(second), on(second)] };
-    expect(inOneList([men, women]).map(([{ date }, { name }]) => [date, name])).toEqual([
-      [first, "women"],
-      [second, "men"],
-      [second, "women"],
-      [second, "women"],
-      [third, "men"],
-    ]);
-    expect(inOneList([women]).map(([m]) => m)).toEqual(women.matches);
   });
 });

@@ -2,9 +2,8 @@
 
 import { beat, factRow } from "@/components/fact-rows";
 import { type GenderSwitch, genderSwitch } from "@/components/gender-columns";
-import { infoHint, infoPanel } from "@/components/info-panel";
+import { genderLists, genderSection } from "@/components/gender-section";
 import { longLists } from "@/components/long-lists";
-import { slidingLists, slidingPair } from "@/components/sliding-lists";
 import type { Final, FinalsData, Gender } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatDate, formatMonth, formatPercent, formatWhole } from "@/lib/format";
@@ -32,18 +31,12 @@ function winners(data: FinalsData, columns: GenderSwitch): HTMLElement {
       finalsUrl(player_sk),
     );
   };
-  return infoPanel(
-    "Most finals won",
-    [
-      slidingLists(
-        columns,
-        (gender) => mostWon(data.finals.filter((final) => final.gender === gender)).slice(0, TOP_PLAYERS),
-        row,
-        "None yet.",
-      ),
-      infoHint(`Open a player to see their finals. ${NOT_COUNTED}`),
-    ],
-    { id: "most-won" },
+  return genderLists(
+    columns,
+    { title: "Most finals won", id: "most-won", hints: [`Open a player to see their finals. ${NOT_COUNTED}`] },
+    (gender) => mostWon(data.finals.filter((final) => final.gender === gender)).slice(0, TOP_PLAYERS),
+    row,
+    "None yet.",
   );
 }
 
@@ -71,10 +64,12 @@ function newest(data: FinalsData, columns: GenderSwitch): HTMLElement {
     first: FIRST_FINALS,
     lists,
     all: (gender) => all[gender],
-    row: (gender, index) => el("li", {}, [row(all[gender][index] as Final, gender)]),
+    row: (gender, index, added) =>
+      el("li", { attrs: { style: `--i: ${Math.min(added, 12)}` } }, [row(all[gender][index] as Final, gender)]),
   });
   rows.draw();
-  return infoPanel("Newest finals", [slidingPair(columns, (gender) => lists[gender]), rows.button], { id: "newest" });
+  return genderSection(columns, { title: "Newest finals", id: "newest", more: rows.button }, (gender) => lists[gender])
+    .element;
 }
 
 /** unknown: the address has a player without a final. */

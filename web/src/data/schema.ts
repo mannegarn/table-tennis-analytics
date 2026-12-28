@@ -447,6 +447,8 @@ export const bestRowSchema = z.strictObject({
   played: count,
   won: count,
   rate: percent,
+  /** Matches behind other_rate: against right-handers and so on. */
+  other_played: count,
   /** To compare with: against right-handers and so on. In finals, deciding sets and at deuce
       the expected one: the average for players with the same win chances before these matches. */
   other_rate: percent,
@@ -480,8 +482,6 @@ export const bestSchema = z.strictObject({
     /** Sets that reached 10-10. */
     deuce: bestListSchema,
   }),
-  /** Biggest gap between the win rates against left-handers and right-handers first. */
-  left_hander_gaps: z.strictObject({ men: z.array(bestRowSchema), women: z.array(bestRowSchema) }),
 });
 
 // ---------- finals.json ----------

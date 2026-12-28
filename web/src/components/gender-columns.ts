@@ -1,19 +1,17 @@
 // Men and women on one page: two lists side by side or, with room for one, two pages that slide
 // (deck.ts). Both / Men / Women in the top bar chooses, for every pair of lists on the page.
 //
-// How to use it:
-//   const columns = genderSwitch(bar);                 // one per page
-//   const men = genderPanel("men", list);              // a list that is a panel of its own, or
-//   const men = innerPanel("men", list);               // a smaller one, inside a panel
-//   const { element } = columns.add({ men, women });   // as often as you like, also later
-// Then put element on the page. To show other lines, fill the lists again or add a new pair: one
-// that is no longer on the page is forgotten. Give the page "lists: true" in site-map.ts, for the
-// room in the bar.
+// Every men's and women's pair on the site looks and moves like this. So a page does not build one
+// itself. It makes one switch, and the parts below make the pairs, as many as you like:
+//   const columns = genderSwitch(bar);
+//   genderSection(columns, ...)   // anything for the men and the women (gender-section.ts)
+//   genderLists(columns, ...)     // one line per item (gender-section.ts)
+//   rankedLists(columns, ...)     // place, picture, name and one number (ranked-lists.ts)
+// Only the Ratings page has rows of its own, so it uses genderPanel() and add() itself.
+// structure.test.ts and gender-columns.spec.ts check this.
 //
-// rankedLists() (ranked-lists.ts) and slidingLists() (sliding-lists.ts) do this for the usual lists.
-//
-// A page with one list for both can have the switch too, as a filter: call genderSwitch() without
-// add(), and draw the list again in onChange(). Then Both is there at every width.
+// To show other lines, fill the lists again or add a new pair: one that is no longer on the page is
+// forgotten. Give the page "lists: true" in site-map.ts, for the room in the bar.
 //
 // A swipe in one pair takes the others along. What you were reading stays where it is, also when
 // a list above it gets longer or shorter. The choice goes along to other pages (show-choice.ts).
@@ -36,6 +34,8 @@ export const hasRoomForBoth = (): boolean => matchMedia(TWO_LISTS).matches;
 export interface GenderPanel {
   section: HTMLElement;
   heading: HTMLElement;
+  /** Beside the title: how many are on the list, and in what order (setCount). */
+  count: HTMLElement;
   /** Slides to the other list. Only seen when one list shows at a time. */
   swap: HTMLButtonElement;
 }
@@ -48,29 +48,29 @@ function swapButton(gender: Gender): HTMLButtonElement {
   });
 }
 
-/** A list that is a panel of its own, with a large heading that stays in view. For long lists. */
-export function genderPanel(gender: Gender, list: HTMLElement): GenderPanel & { count: HTMLElement } {
+/** A panel with a heading that stays in view. of: the title above the pair, if it has one. */
+export function genderPanel(gender: Gender, content: HTMLElement, of?: string): GenderPanel {
   const title = GENDER_LABEL[gender];
-  const heading = el("h2", {}, [el("span", { text: title })]);
-  /** Beside the title: how many are on the list, and in what order. */
+  const heading = el(of ? "h3" : "h2", {}, [el("span", { text: title })]);
   const count = el("span", { className: "count", attrs: { "aria-live": "polite" } });
   const swap = swapButton(gender);
-  const section = el("section", { className: `board panel board-${gender}`, attrs: { "aria-label": title } }, [
-    el("header", { className: "board-head" }, [heading, count, swap]),
-    list,
-  ]);
+  const section = el(
+    "section",
+    { className: `board panel board-${gender}`, attrs: { "aria-label": of ? `${of}: ${title}` : title } },
+    [el("header", { className: "board-head" }, [heading, count, swap]), content],
+  );
   return { section, heading, count, swap };
 }
 
-/** A list inside a panel that has a title of its own, with a small heading. For short lists. */
-export function innerPanel(gender: Gender, content: HTMLElement, title = GENDER_LABEL[gender]): GenderPanel {
-  const heading = el("h3", { text: title });
-  const swap = swapButton(gender);
-  const section = el("div", { className: `board board-inner board-${gender}` }, [
-    el("div", { className: "board-head" }, [heading, swap]),
-    content,
-  ]);
-  return { section, heading, swap };
+/**
+ * Say how many are on a list, and in what order. The order is a piece of its own: with one list at
+ * a time it is always the second line. usual: only said there, so the heading keeps its height.
+ */
+export function setCount({ count }: GenderPanel, text: string, order = "", usual = false): void {
+  count.replaceChildren(
+    el("span", { text }),
+    ...(order ? [el("span", { className: `count-order${usual ? " is-usual" : ""}`, text: order })] : []),
+  );
 }
 
 export interface GenderPair {
@@ -81,8 +81,8 @@ export interface GenderPair {
 }
 
 export interface GenderSwitch {
-  /** Put two lists beside each other. */
-  add: (panels: Record<Gender, GenderPanel>) => GenderPair;
+  /** Put two lists beside each other. skipBack: see DeckOptions. */
+  add: (panels: Record<Gender, GenderPanel>, options?: { skipBack?: boolean }) => GenderPair;
   /** The lists you see now. */
   shown: () => readonly Gender[];
   /** Run this for every choice, also after a swipe, as the slide starts. */
@@ -123,10 +123,8 @@ export function genderSwitch(bar: HTMLElement, { start, save = saveShow, visit =
   const opened = location.search;
   let show = start ?? showInAddress();
   const wide = matchMedia(TWO_LISTS);
-  /** Two lists that need room beside each other. A filter without pairs always has Both. */
-  let paired = false;
   /** On a narrow screen Both is not there. Then show stays "both": the visitor did not choose the men. */
-  const onScreen = (): Show => (show === "both" && paired && !wide.matches ? "men" : show);
+  const onScreen = (): Show => (show === "both" && !wide.matches ? "men" : show);
 
   let told = onScreen();
   /** For the lists that are drawn by the choice: only when they really change, not at every new width. */
@@ -266,10 +264,9 @@ export function genderSwitch(bar: HTMLElement, { start, save = saveShow, visit =
   return {
     shown: () => GENDERS.filter((gender) => onScreen() === "both" || onScreen() === gender),
     onChange: (run) => listeners.push(run),
-    add({ men, women }) {
+    add({ men, women }, { skipBack = false } = {}) {
       const boards = el("div", { className: "boards" }, [men.section, women.section]);
-      const inner = men.section.classList.contains("board-inner");
-      const element = el("div", { className: inner ? "deck deck-inner" : "deck" }, [boards]);
+      const element = el("div", { className: "deck" }, [boards]);
       const deck = createDeck(element, boards, [men.section, women.section], {
         // Runs for every slide, also after a swipe.
         onChange: (front) => follow(front === 0 ? "men" : "women", pair),
@@ -279,7 +276,7 @@ export function genderSwitch(bar: HTMLElement, { start, save = saveShow, visit =
           if (from && to) movePill(from, to, part);
         },
         resize: hold,
-        skipBack: inner,
+        skipBack,
       });
       const pair: Pair = { element, boards, deck };
       // What you touch stays under your finger.
@@ -298,9 +295,6 @@ export function genderSwitch(bar: HTMLElement, { start, save = saveShow, visit =
       }
       dropOld();
       pairs.push(pair);
-      paired = true;
-      notify();
-      toggle.classList.add("is-paired");
       press();
       layOut(deck);
       return { element, boards };

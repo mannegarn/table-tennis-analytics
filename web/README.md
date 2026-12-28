@@ -49,6 +49,7 @@ Each rule has a check that fails if it is broken.
 | Build page parts with `el()`, and fixed icons with `svgIcon()`. Never use `innerHTML` anywhere else | Text from the data can then never run as code                                                       | `structure.test.ts`               |
 | Load the chart with `chartPanel()` or `lazyChart()`                                                 | It is over 500 kB, so pages must not wait for it                                                    | `structure.test.ts`               |
 | `main.ts` imports `@/styles/index.css` first and its own CSS last                                   | The order decides which style wins                                                                  | `structure.test.ts`               |
+| Men and women always stand in two columns that slide, made with the parts under "Men and women"     | They look and move the same on every page, and one change reaches them all                          | `structure.test.ts`               |
 | Every field in the JSON is in `data/schema.ts`                                                      | A change in the Python export fails a test, not the live page                                       | `real-data.test.ts`               |
 | A value that Python also has must be the same on both sides                                         | Both sites must show the same numbers                                                               | `tests/unit/test_web_contract.py` |
 
@@ -73,7 +74,19 @@ The build finds the HTML file by itself. It also writes the top bar, the small t
 
 `rally.html` is an easter egg behind the ball in the logo. It has no top bar and no data, so it is not in the site map.
 
-A page with a list for the men and one for the women uses the switch in `src/components/gender-columns.ts`; its header says how. `rankedLists()` makes full ranked lists (`src/pages/leagues/main.ts`). `slidingLists()` makes short lists inside a panel (`src/pages/records/`), as many per page as you like. `showMore()` adds a button for the rest of a longer list (`src/pages/years/`). A page with one list can use the switch as a filter (`src/pages/events/`). Give its line in `GROUPS` `lists: true`, which keeps the room for the switch while the data loads.
+### Men and women
+
+Make one switch per page with `genderSwitch(bar)`, and give the page's line in `GROUPS` `lists: true`, which keeps the room for the switch while the data loads. Then pick the part that fits. Each makes a panel for the men and one for the women, like on the Ratings page: beside each other, or with room for one, two pages that slide. A page only gives the words and what is in the columns; the look, the slide and the animations come along.
+
+| Part              | For                                                                    | Example              |
+| ----------------- | ---------------------------------------------------------------------- | -------------------- |
+| `rankedLists()`   | One long list: place, picture, name and a number                       | `src/pages/leagues/` |
+| `genderLists()`   | A title with one line per item, as many of these on a page as you like | `src/pages/records/` |
+| `genderSection()` | A title with anything else in the two columns                          | `src/pages/event/`   |
+| `showMore()`      | A button for the rest of a short list                                  | `src/pages/years/`   |
+| `longLists()`     | A button that adds rows step by step                                   | `src/pages/finals/`  |
+
+The only exceptions are lines that are about one thing with a number for both, not a list of men or women: the table on About, the summary of a country on Ratings, and the numbers in the header of a page. `gender-columns.spec.ts` opens every page and checks that all these panels look the same.
 
 Tabs inside a page: `pageTabs()` in `src/components/page-tabs.ts`. The player page uses it.
 

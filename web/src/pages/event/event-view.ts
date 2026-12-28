@@ -1,10 +1,10 @@
 // The page of one event: header, the podium of the singles (singles-view.ts) or who won the most
-// matches, then the biggest upsets, the rating gained and lost, and every match (match-table.ts).
+// matches, then the biggest upsets, the rating gained and lost, and every match (match-lists.ts).
 //
 // All of it comes from events/<event_sk>.json (app/lib/events.py).
 
 import { beat, factList, factRow } from "@/components/fact-rows";
-import { heroTile, infoHint, infoPanel } from "@/components/info-panel";
+import { heroTile } from "@/components/info-panel";
 import { countryFlag } from "@/components/player-ui";
 import type { EventData, Gender } from "@/data/types";
 import { el } from "@/lib/dom";
@@ -22,7 +22,7 @@ import { eventsUrl, h2hUrl, playerUrl } from "@/lib/links";
 import { leagueOf } from "@/stats/leagues";
 import { GENDER_OWN, GENDERS } from "@/stats/players";
 import { biggestUpsets, hasTeamAndSingles, matchesOf, mostWon, roundNote, tallies } from "./event-matches";
-import { matchTable } from "./match-table";
+import { matchLists } from "./match-lists";
 import { ratingChanges } from "./rating-changes";
 import { type Side, type SidePair, sidePair, sideSwitch } from "./sides";
 import { singlesPanel } from "./singles-view";
@@ -60,7 +60,7 @@ function hero(event: EventData, sides: Side[]): HTMLElement {
   ]);
 }
 
-/** A panel with a list for the men and one for the women. Nothing if both are empty. */
+/** A list for the men and one for the women. Nothing if both are empty. */
 function listPanel<T>(
   { title, id, hint }: { title: string; id: string; hint?: string },
   sides: Side[],
@@ -69,14 +69,9 @@ function listPanel<T>(
   row: (item: T, gender: Gender) => HTMLElement,
 ): HTMLElement | null {
   if (sides.every((side) => pick(side).length === 0)) return null;
-  return infoPanel(
-    title,
-    [
-      pair((side) => factList(pick(side), (item) => row(item, side.gender), "None at this event.")),
-      hint ? infoHint(hint) : null,
-    ],
-    { id },
-  );
+  return pair({ title, id, hints: hint ? [hint] : [] }, (side) =>
+    factList(pick(side), (item) => row(item, side.gender), "None at this event."),
+  ).element;
 }
 
 function wins(sides: Side[], pair: SidePair): HTMLElement | null {
@@ -143,7 +138,7 @@ export function eventPage(event: EventData, bar: HTMLElement): HTMLElement[] {
     hasTitle ? null : wins(sides, pair),
     upsets(event, sides, pair),
     ratingChanges(sides, pair, event.max_rd),
-    matchTable(sides, columns),
+    matchLists(sides, columns, pair),
     allEvents(),
   ].filter((part) => part !== null);
 }

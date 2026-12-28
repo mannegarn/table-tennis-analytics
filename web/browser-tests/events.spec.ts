@@ -1,36 +1,47 @@
-// The "Events" page: every event and league season.
+// The "Events" page: every event and league season of the men and of the women.
 
+import type { Page } from "@playwright/test";
+import { listEvents } from "@/stats/events-view";
 import { COMING_LEAGUES } from "@/stats/leagues";
-import { events, expect, scrollTable, tablePlace, test } from "./site";
+import { events, expect, test } from "./site";
+
+const list = listEvents(events);
+const rowsOf = (page: Page, gender: "men" | "women") => page.locator(`.board-${gender} .row`);
+const button = (page: Page, name: string) => page.locator(".show-toggle").getByRole("button", { name, exact: true });
 
 test("a search is kept in the address and after a reload", async ({ page }) => {
   await page.goto("events");
   await page.getByRole("searchbox").fill("Bundesliga 2024");
   await expect(page).toHaveURL(/q=Bundesliga\+2024/);
-  const summary = page.locator(".event-summary");
-  await expect(summary).toContainText("found, with");
-  const before = await summary.textContent();
+  const count = page.locator(".board-men .count");
+  const all = list.filter(({ men }) => men > 0).length;
+  await expect(count).toContainText(/^\d+ events? /);
+  await expect(count).not.toContainText(`${all} `);
+  const before = await count.textContent();
   await page.reload();
-  await expect(summary).toHaveText(before ?? "");
+  await expect(count).toHaveText(before ?? "");
 });
 
-test("the list loads more rows as you scroll and resets on search", async ({ page }) => {
+test("the men's and the women's list have their own events and numbers", async ({ page }) => {
   await page.goto("events");
-  const box = page.locator(".event-table .scroll-box");
-  const rows = box.locator("tbody tr");
-  await expect(rows).toHaveCount(40);
-  await expect(box.locator(".scroll-sentinel")).toHaveCount(1);
-  await scrollTable(box, "end");
-  await expect.poll(() => rows.count()).toBeGreaterThan(40);
+  for (const gender of ["men", "women"] as const) {
+    const played = list.filter((item) => item[gender] > 0);
+    await expect(page.locator(`.board-${gender} .count`)).toContainText(`${played.length} events and seasons`);
+    await expect(rowsOf(page, gender)).toHaveCount(20);
+  }
+  await page.getByRole("button", { name: "Show more" }).click();
+  await expect(rowsOf(page, "men")).toHaveCount(40);
   await page.getByRole("searchbox").fill("KTTP");
-  await expect(rows).toHaveCount(7);
-  await expect(box.locator(".scroll-sentinel")).toHaveCount(0);
+  const found = list.filter((item) => item.men > 0 && item.searchText.includes("kttp"));
+  await expect(rowsOf(page, "men").locator(".ranked-value strong")).toHaveText(
+    found.map(({ men }) => men.toLocaleString("en-US")),
+  );
 });
 
 test("what is still on comes first, but not from first to last", async ({ page }) => {
   await page.goto("events");
-  const rows = page.locator(".event-table tbody tr");
-  await expect(rows).toHaveCount(40);
+  const rows = rowsOf(page, "men");
+  await expect(rows).toHaveCount(20);
   const isOn = await rows.evaluateAll((all) => all.map((row) => row.textContent?.includes("In progress") ?? false));
   const count = isOn.filter(Boolean).length;
   expect(count).toBeGreaterThan(0);
@@ -60,33 +71,37 @@ test("the old addresses on About open this page with the same choice", async ({ 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("About PingPongStats");
 });
 
-test("Both, men or women filters the list, and Both is there at every width", async ({ page }) => {
+test("the choice of men or women goes along, also to the events of one league", async ({ page }) => {
   await page.goto("events");
-  const button = (name: string) => page.locator(".show-toggle").getByRole("button", { name, exact: true });
-  const summary = page.locator(".event-summary");
-  await expect(button("Both")).toBeVisible();
-  await expect(button("Both")).toHaveAttribute("aria-pressed", "true");
-  await expect(summary).toContainText(" found, with ");
-  const all = await summary.textContent();
-  await button("Women").click();
+  await button(page, "Women").click();
   await expect(page).toHaveURL(/events\?show=women$/);
-  await expect(summary).not.toHaveText(all ?? "");
-  await scrollTable(page.locator(".event-table .scroll-box"), 2000);
-  const none = page.locator(".event-table tbody tr td:nth-child(5)").filter({ hasText: /^(–|0)?$/ });
-  await expect(none).toHaveCount(0);
-
-  // Another page goes on with the women, but a link to one league or to all events shows everything.
   await page.goto("leagues");
-  await expect(button("Women")).toHaveAttribute("aria-pressed", "true");
+  await expect(button(page, "Women")).toHaveAttribute("aria-pressed", "true");
   await page.locator('main .board-women a[href*="events?league="]').first().click();
-  await expect(button("Both")).toHaveAttribute("aria-pressed", "true");
-  await page.goto("about");
-  await page.getByRole("link", { name: "All events and league seasons" }).click();
-  await expect(button("Both")).toHaveAttribute("aria-pressed", "true");
-  await expect(summary).toHaveText(all ?? "");
-  // The tab has no choice in its address.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Events");
+  await expect(button(page, "Women")).toHaveAttribute("aria-pressed", "true");
+  await expect(rowsOf(page, "women").first()).toBeVisible();
+});
+
+test("a league of only women: a phone starts with them, and the men's list says so", async ({ page, isMobile }) => {
+  const played = (gender: "men" | "women") =>
+    new Set(list.filter((item) => item[gender] > 0).map(({ league, competition }) => `${league}|${competition}`));
+  const [men, women] = [played("men"), played("women")];
+  const [league, competition] = ([...women].find((name) => !men.has(name)) ?? "").split("|");
+  test.skip(!competition, "Every competition has men.");
+  // Whatever was chosen before.
   await page.goto("events");
-  await expect(button("Women")).toHaveAttribute("aria-pressed", "true");
+  await button(page, "Men").click();
+  await page.goto(`events?${new URLSearchParams({ league: league ?? "", in: competition ?? "" })}`);
+  await expect(button(page, isMobile ? "Women" : "Both")).toHaveAttribute("aria-pressed", "true");
+  await expect(rowsOf(page, "women").first()).toBeVisible();
+  await expect(page.locator(".board-men .row-none")).toHaveText(/^None for the men\. The women's list has \d+\.$/);
+});
+
+test("a search without a result says so", async ({ page }) => {
+  await page.goto("events?q=no+such+event");
+  await expect(page.locator(".board-men .row-none")).toHaveText("Nothing found. Try a city, country or year.");
+  await expect(page.getByRole("button", { name: "Show more" })).toBeHidden();
 });
 
 test("a line on Leagues opens the events of that competition", async ({ page }) => {
@@ -99,43 +114,39 @@ test("a line on Leagues opens the events of that competition", async ({ page }) 
 });
 
 test("Back from an event keeps the place in the list", async ({ page }) => {
-  await page.goto("events");
-  const box = page.locator(".event-table .scroll-box");
-  await box.scrollIntoViewIfNeeded();
+  await page.goto("events?show=men");
+  const more = page.getByRole("button", { name: "Show more" });
+  await more.click();
+  await more.click();
+  const rows = rowsOf(page, "men");
+  await expect(rows).toHaveCount(80);
   // Far enough that the first rows alone could not hold it.
-  await scrollTable(box, "end");
-  await expect.poll(() => box.locator("tbody tr").count()).toBeGreaterThan(40);
-  await scrollTable(box, 3500);
-  const scrolled = await tablePlace(box);
-  const link = await box.evaluateHandle((el) => {
-    // Below the top bar, or below the headings in the box.
-    const top = Math.max(el.getBoundingClientRect().top, 140) + 60;
-    return [...el.querySelectorAll("tbody a")].find((a) => a.getBoundingClientRect().top > top);
-  });
-  await link.asElement()?.click();
+  await rows.nth(60).evaluate((row) => scrollTo(0, scrollY + row.getBoundingClientRect().top - 300));
+  const place = await page.evaluate(() => Math.round(scrollY));
+  await rows.nth(60).getByRole("link").click();
   await expect(page.locator(".hero-tile").first()).toBeVisible();
   await page.goBack();
-  await expect.poll(() => tablePlace(box)).toEqual(scrolled);
+  await expect(rows).toHaveCount(80);
+  await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(place);
 });
 
-test("another width of the window keeps your place in the list", async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 800 });
-  await page.goto("events");
-  const box = page.locator(".event-list .scroll-box");
-  await box.evaluate((node) => node.scrollTo(0, 900));
-  await page.setViewportSize({ width: 900, height: 800 });
-  await page.waitForTimeout(200);
-  expect(await box.evaluate((node) => node.scrollTop)).toBeGreaterThan(500);
-});
-
-test("on a phone the list scrolls with the page, and elsewhere in its own box", async ({ page, isMobile }) => {
-  await page.goto("events");
-  const box = page.locator(".event-table .scroll-box");
-  await expect(box.locator("tbody tr")).toHaveCount(40);
-  await expect(box).toHaveCSS("overflow-y", isMobile ? "visible" : "auto");
-  if (!isMobile) return;
-  // On its side too, where a box would leave no room beside it.
-  await page.setViewportSize({ width: 844, height: 390 });
-  await expect(box).toHaveCSS("overflow-y", "visible");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-});
+for (const width of [1440, 1019, 412, 320]) {
+  test(`names and numbers fit at ${width}px`, async ({ page, isMobile }) => {
+    test.skip(isMobile !== width < 600, "A phone has no scrollbar beside the page.");
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("events");
+    await expect(rowsOf(page, "men").first()).toBeVisible();
+    const names = await page.locator(".board-men .ranked-name").evaluateAll((all) =>
+      all.map((name) => {
+        const row = name.closest(".row") as HTMLElement;
+        return name.getBoundingClientRect().width / row.getBoundingClientRect().width;
+      }),
+    );
+    // A column that is too narrow puts one letter on each line.
+    expect(Math.min(...names)).toBeGreaterThan(0.15);
+    const heights = await rowsOf(page, "men").evaluateAll((all) =>
+      all.map((row) => row.getBoundingClientRect().height),
+    );
+    expect(Math.max(...heights)).toBeLessThan(230);
+  });
+}

@@ -1,7 +1,8 @@
-// Lists in a panel that start short, with one button under them for the rest.
+// Lists that start short, with one button under them for the rest. For the whole list at once. For a
+// list that grows step by step: long-lists.ts.
 
 import { el } from "@/lib/dom";
-import "./show-more.css";
+import "./long-lists.css"; // The same button.
 
 interface ShowMoreOptions {
   /** Lines shown at first. */
@@ -11,14 +12,14 @@ interface ShowMoreOptions {
   onToggle: (open: boolean) => void;
 }
 
-/** lists holds one or more lists (.link-list), such as one for the men and one for the women. */
-export function showMore(lists: HTMLElement, { short, open, onToggle }: ShowMoreOptions): HTMLElement {
-  const lines = [...lists.querySelectorAll(".link-list")].map((list) => [...list.children] as HTMLElement[]);
+/** part holds one or more lists (.link-list), such as one for the men and one for the women. Null: they are short. */
+export function showMore(part: HTMLElement, { short, open, onToggle }: ShowMoreOptions): HTMLElement | null {
+  const lines = [...part.querySelectorAll(".link-list")].map((list) => [...list.children] as HTMLElement[]);
   const longest = Math.max(0, ...lines.map((own) => own.length));
-  if (longest <= short) return lists;
+  if (longest <= short) return null;
 
   let isOpen = open;
-  const button = el("button", { className: "show-more", attrs: { type: "button" } });
+  const button = el("button", { className: "more-btn", attrs: { type: "button" } });
   const draw = (): void => {
     for (const own of lines) {
       for (const line of own.slice(short)) line.hidden = !isOpen;
@@ -33,5 +34,5 @@ export function showMore(lists: HTMLElement, { short, open, onToggle }: ShowMore
     if (!isOpen) button.scrollIntoView({ block: "nearest" });
   });
   draw();
-  return el("div", {}, [lists, button]);
+  return button;
 }

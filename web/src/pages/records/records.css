@@ -1,5 +1,5 @@
-/* The "Records" page (src/pages/records/). Panels, lists and the header tiles come from
-   src/components/info-panel.css and fact-rows.css. */
+/* The "Records" page (src/pages/records/). Its lists come from src/components/ (gender-section.css,
+   fact-rows.css), and the header tiles from info-panel.css. */
 
 .records-page .table-hero .controls.hero-tiles {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -23,11 +23,14 @@
   --player: var(--line-strong);
 }
 
+.reign {
+  padding: 16px var(--row-pad) 0;
+}
+
 .reign-bar {
   display: flex;
   gap: 2px;
   height: 22px;
-  margin-top: 8px;
   overflow: hidden;
   border-radius: var(--radius-s);
 }

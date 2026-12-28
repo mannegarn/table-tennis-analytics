@@ -5,6 +5,7 @@
 import "@/styles/index.css";
 import { choiceGroup } from "@/components/choice-group";
 import { controlRow } from "@/components/control-row";
+import { genderSwitch } from "@/components/gender-columns";
 import { infoHint } from "@/components/info-panel";
 import { startPage } from "@/components/page";
 import { leagueFlag } from "@/components/player-ui";
@@ -28,7 +29,7 @@ startPage({
     const item = (row: LeagueStrength): RankedItem => {
       const league = leagueOf(row.league);
       return {
-        picture: leagueFlag(league.flag, 32),
+        picture: () => leagueFlag(league.flag, 32),
         name: row.competition,
         href: eventsUrl(league.name, row.competition),
         // The number on the right is not said twice.
@@ -41,7 +42,7 @@ startPage({
         value: formatWhole(row[sort]),
       };
     };
-    const lists = rankedLists(bar, (gender) => ({
+    const lists = rankedLists(genderSwitch(bar), (gender) => ({
       count: countOf(data[gender].length, "competition", "competitions"),
       order: SORTS[sort].order,
       items: sortLeagues(data[gender], sort).map(item),

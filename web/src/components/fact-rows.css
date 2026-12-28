@@ -1,6 +1,7 @@
 /* Lines with a photo, a few words and one number (fact-rows.ts). */
 
 .link-list .fact-row {
+  display: grid;
   grid-template-columns: 44px minmax(0, 1fr) auto;
   gap: 0 14px;
   align-items: center;
@@ -18,6 +19,20 @@
 
 .fact-who .flag-name {
   font-weight: var(--strong);
+}
+
+/* A name that is a link of its own (nameLink). For a finger: higher than the letters. It moves nothing. */
+.fact-name {
+  margin: -8px -4px -4px;
+  padding: 8px 4px 4px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.fact-name:hover {
+  color: var(--focus);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .fact-value {

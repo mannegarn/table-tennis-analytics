@@ -11,7 +11,7 @@ from typing import Any
 import polars as pl
 import pytest
 from app.lib import best_against
-from app.lib.best_against import biggest_gaps, match_kinds, qualified_players
+from app.lib.best_against import match_kinds, qualified_players
 from app.lib.win_rates_against import (
     OPPONENT_GROUP_SPECS,
     build_win_rates_against_table,
@@ -174,20 +174,6 @@ def test_finals_are_compared_with_the_expected_win_rate(
     assert (right["vs_win_pct"], right["baseline_win_pct"]) == (50.0, 50.0)
 
 
-def test_biggest_gaps_leave_out_players_without_enough_other_matches() -> None:
-    rows = pl.DataFrame(
-        {
-            "gender_category": ["men"] * 4,
-            "kind": ["left_handers", "left_handers", "left_handers", "chinese"],
-            "player_sk": [1, 2, 3, 4],
-            "vs_matches": [30, 30, 30, 30],
-            "baseline_matches": [30, 29, 100, 100],
-            "diff_pp": [5.0, 40.0, 12.0, 50.0],
-        }
-    )
-    assert biggest_gaps(rows)["player_sk"].to_list() == [3, 1]
-
-
 @pytest.fixture(scope="module")
 def snapshot() -> dict[str, pl.DataFrame]:
     data = project_root() / "app" / "data"
@@ -229,6 +215,7 @@ def test_the_web_lists_show_the_same_numbers_as_streamlit(
                     "played": row["vs_matches"],
                     "won": row["vs_wins"],
                     "rate": row["vs_win_pct"],
+                    "other_played": row["baseline_matches"],
                     "other_rate": row["baseline_win_pct"],
                     **({"own_group": True} if row["is_same_group"] else {}),
                 }

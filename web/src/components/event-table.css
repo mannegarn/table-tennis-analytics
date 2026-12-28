@@ -1,4 +1,5 @@
-/* Tables and lists of leagues and events (event-table.ts): on the About and the Events page. */
+/* The table and the lists of leagues and events on About, and the search box and menu that the
+   Events page has too (event-table.ts). */
 
 /* Rows run to both edges of the panel, so a row can be one coloured band. The first and last cells hold the side space. */
 .covered-table {

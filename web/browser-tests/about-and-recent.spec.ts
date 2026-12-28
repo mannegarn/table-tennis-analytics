@@ -3,7 +3,9 @@ import type { RecentData } from "@/data/types";
 import { formatWhole } from "@/lib/format";
 import { countText, type LeagueCoverage, leagueCoverage, listEvents } from "@/stats/events-view";
 import { COMING_LEAGUES } from "@/stats/leagues";
-import { events, expect, first, test } from "./site";
+import { events, expect, first, readData, test } from "./site";
+
+const recent = readData<RecentData>("recent.json");
 
 test("About: Details opens the competitions of a league", async ({ page }) => {
   await page.goto("about");
@@ -220,41 +222,48 @@ test("Records: a streak opens below its line, and a match opens the two players"
   await expect(page.locator(".card")).toHaveCount(2);
 });
 
-test("Last 30 days: the titles stay in line, also with gaps and long names", async ({ page }) => {
+test("Last 30 days: a title is with the men or the women, with links to the winner, the event and the final", async ({
+  page,
+}) => {
+  await page.goto("recent");
+  const titles = page.locator("#titles");
+  for (const gender of ["men", "women"] as const) {
+    const won = recent.titles.filter((title) => title[gender]);
+    await expect(titles.locator(`.board-${gender} .fact-row`)).toHaveCount(won.length);
+    await expect(titles.locator(`.board-${gender} .fact-line`)).toHaveText(won.map(({ event }) => event));
+  }
+  const [title] = recent.titles.filter(({ men }) => men?.score);
+  if (!title?.men) throw new Error("No final with a score in recent.json");
+  const line = titles.locator(".board-men .fact-row").filter({ hasText: title.event });
+  await line.getByRole("link", { name: title.men.winner.name, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(title.men.winner.name);
+  await page.goBack();
+  await line.getByRole("link", { name: title.event }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(title.event);
+  await page.goBack();
+  await line.getByRole("link", { name: /^Compare / }).click();
+  await expect(page.locator(".card")).toHaveCount(2);
+});
+
+test("Last 30 days: a long name of an event or a player fits, also on a small phone", async ({ page, isMobile }) => {
   await page.route("**/data/recent.json", async (route) => {
     const response = await route.fetch();
     const data: RecentData = await response.json();
-    const title = data.titles.find((t) => t.men && t.women);
-    if (!title?.men) throw new Error("No event with both titles in recent.json");
-    const { winner } = title.men;
+    const title = data.titles.find((t) => t.men);
+    if (!title?.men) throw new Error("No men's title in recent.json");
+    const winner = { ...title.men.winner, photo_url: null, flag_url: null };
     data.titles = [
-      title,
-      { ...title, iso: null, event: "A very long name of an event that needs more than one line on every screen" },
-      { ...title, men: null },
-      { ...title, women: null },
-      { ...title, men: { ...title.men, winner: { ...winner, photo_url: null, flag_url: null } } },
+      { ...title, event: "A very long name of an event that needs more than one line on every screen" },
       { ...title, men: { ...title.men, winner: { ...winner, name: "Alexandre-Konstantinos VAN DER PAPADOPOULOS" } } },
     ];
     await route.fulfill({ json: data });
   });
-  await page.goto("recent");
-  await expect(page.locator(".title-list li")).toHaveCount(6);
-  /** The different left edges of all parts that match, in whole pixels. */
-  const edges = (selector: string): Promise<number[]> =>
-    page
-      .locator(`.title-list ${selector}`)
-      .evaluateAll((parts) => [...new Set(parts.map((part) => Math.round(part.getBoundingClientRect().x)))]);
-  for (const part of ["b", ".is-men .avatar", ".is-men .flag-name > span", ".is-women .avatar", ".is-women small"]) {
-    expect(await edges(part), part).toHaveLength(1);
-  }
-  // The name of the event and of both winners start at the same height, or each has its own line.
-  const wide = (page.viewportSize()?.width ?? 0) >= 1020;
-  const tops = await page
-    .locator(".title-list li")
-    .first()
-    .locator("b, .flag-name > span")
-    .evaluateAll((parts) => new Set(parts.map((part) => Math.round(part.getBoundingClientRect().y))).size);
-  expect(tops).toBe(wide ? 1 : 3);
+  if (isMobile) await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("recent?show=men");
+  const rows = page.locator("#titles .board-men .fact-row");
+  await expect(rows).toHaveCount(2);
+  const wide = await rows.evaluateAll((all) => all.map((row) => row.scrollWidth - row.clientWidth));
+  expect(Math.max(...wide)).toBeLessThanOrEqual(0);
 });
 
 test("Last 30 days: an upset opens the two players side by side", async ({ page }) => {

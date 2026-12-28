@@ -1,6 +1,6 @@
 // One list, men or women: its title, the line that counts it, and its rows.
 
-import { type GenderPanel, genderPanel } from "@/components/gender-columns";
+import { type GenderPanel, genderPanel, setCount } from "@/components/gender-columns";
 import type { Gender, GenderBoard, Player } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatMonth, formatWhole } from "@/lib/format";
@@ -15,7 +15,6 @@ export interface Board extends GenderPanel {
   list: HTMLOListElement;
   /** The month beside the title. Empty for today. */
   month: HTMLElement;
-  count: HTMLElement;
   stopScrolling: () => void;
 }
 
@@ -53,13 +52,7 @@ export function drawBoard(board: Board, view: ViewState, context: RowContext, fi
   else if (shown.length === poolSize) text = `${pool} ${label}`;
   else if (isRatingOrder(view)) text = `Top ${shown.length} of ${pool} ${label}`;
   else text = `${shown.length} of ${pool} ${label}`;
-  // The order is its own piece: with one list at a time it is always the second line
-  // (gender-columns.css). The usual order is only said there, so the heading keeps its height.
-  const usual = isRatingOrder(view) ? " is-usual" : "";
-  board.count.replaceChildren(
-    el("span", { text }),
-    ...(poolSize > 1 ? [el("span", { className: `count-order${usual}`, text: SORTS[view.sort][view.dir] })] : []),
-  );
+  setCount(board, text, poolSize > 1 ? SORTS[view.sort][view.dir] : "", isRatingOrder(view));
 
   if (shown.length === 0) {
     const clear = el("button", { className: "btn", text: "Clear filters", attrs: { type: "button" } });

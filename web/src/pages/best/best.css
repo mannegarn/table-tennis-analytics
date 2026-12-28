@@ -1,5 +1,5 @@
-/* The "Best against" page (src/pages/best/). Panels and lines come from
-   src/components/info-panel.css and fact-rows.css. */
+/* The "Best against" page (src/pages/best/). The columns and lines come from src/components/
+   (gender-columns.css, gender-section.css, fact-rows.css). */
 
 /* ---------- The choices in the header ---------- */
 
@@ -34,61 +34,30 @@
   font-weight: 400;
 }
 
-/* ---------- Lists: place, photo, words, win rate, with a bar below ---------- */
-
+/* How many, and who is left out. */
 .best-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 20px;
-  margin-bottom: 14px;
+  gap: 10px 16px;
 }
 
-.best-list {
-  counter-reset: place;
+/* ---------- Lists: place, photo, words, win rate, with a bar below ---------- */
+
+.best-jump {
+  margin: -8px 0 14px;
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .best-list .fact-row {
-  display: grid;
-  margin: 0 -8px;
-  padding: 9px 8px;
-  border-radius: var(--radius-s);
-}
-
-.best-list .fact-row:hover {
-  background: var(--sunken);
+  grid-template-columns: 2.4rem 44px minmax(0, 1fr) auto;
+  gap: 0 16px;
 }
 
 /* That tap opens the player's page, not the matches. */
 .best-list .fact-row:has(.fact-name:hover) {
-  background: none;
-}
-
-/* For a finger: higher than the letters. It moves nothing. */
-.best-list .fact-name {
-  margin: -8px -4px -4px;
-  padding: 8px 4px 4px;
-  color: inherit;
-  text-decoration: none;
-}
-
-.best-list .fact-name:hover {
-  color: var(--focus);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.best-list .fact-row {
-  grid-template-columns: 20px 44px minmax(0, 1fr) auto;
-}
-
-.best-list .fact-row::before {
-  content: counter(place);
-  counter-increment: place;
-  color: var(--muted);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
+  background-color: transparent;
 }
 
 .rate-bar {
@@ -148,9 +117,18 @@
     padding-inline: 6px;
   }
 
+  .best-tools .seg {
+    flex: 1 0 200px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
   .best-list .fact-row {
-    grid-template-columns: 16px 44px minmax(0, 1fr) auto;
+    grid-template-columns: 30px 44px minmax(0, 1fr) auto;
     column-gap: 10px;
+  }
+
+  .best-list .row:not(.podium) .rank {
+    font-size: 15px;
   }
 }
 
@@ -162,7 +140,7 @@
   }
 
   .best-list .fact-row {
-    grid-template-columns: 15px 36px minmax(0, 1fr) auto;
+    grid-template-columns: 28px 36px minmax(0, 1fr) auto;
     column-gap: 8px;
   }
 
@@ -171,15 +149,7 @@
     height: 36px;
   }
 
-  .best-list .fact-line {
-    font-size: 14px;
-  }
-
   .best-list small {
     letter-spacing: 0;
-  }
-
-  .best-list strong {
-    font-size: 16px;
   }
 }

@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
 import type { EventData } from "@/data/types";
 import { formatScore } from "@/lib/format";
-import { events, expect, first, readData, scrollTable, smash, tablePlace, test } from "./site";
+import { events, expect, first, readData, smash, test } from "./site";
 
 const open = (sk: string): EventData => readData<EventData>(`events/${sk}.json`);
 const smashData = open(smash.event_sk);
-/** The longest league season, so the match table has thousands of rows. */
+/** The longest league season, so the match lists have thousands of rows. */
 const season = [...events].sort((a, b) => b.men + b.women - a.men - a.women)[0] as (typeof events)[number];
 const seasonData = open(season.event_sk);
 
@@ -86,64 +86,49 @@ test("rating gained and lost: three of each, for the men and the women", async (
   for (const value of await values("lost")) expect(value).toMatch(/^−\d/);
 });
 
-test("the match table has its headings for a screen reader at every size", async ({ page }) => {
-  await page.goto(`event?id=${smash.event_sk}`);
-  await expect(page.locator("#matches").getByRole("columnheader")).toHaveText([
-    "Date",
-    "Winner",
-    "Loser",
-    "Sets",
-    "Winner's chance",
-  ]);
-});
+/** The matches of the men or the women, newest first. */
+const matchRows = (page: Page, gender: "men" | "women") => page.locator(`#matches .board-${gender} .row`);
 
-test("the match table adds rows as you scroll, and can start with the first match", async ({ page }) => {
-  await page.goto(`event?id=${season.event_sk}`);
-  const box = page.locator("#matches .scroll-box");
-  const rows = box.locator("tbody tr");
+test("Show more adds matches, and the order can start with the first one", async ({ page }) => {
+  await page.goto(`event?id=${season.event_sk}&show=men`);
+  const rows = matchRows(page, "men");
+  await expect(rows).toHaveCount(20);
+  await expect(page.locator("#matches .board-men .count")).toContainText(`${whole(season.men)} matches`);
+  await page.locator("#matches").getByRole("button", { name: "Show more" }).click();
   await expect(rows).toHaveCount(40);
-  await scrollTable(box, "end");
-  await expect.poll(() => rows.count()).toBeGreaterThan(40);
 
-  await choose(page, "Men").click();
   const list = seasonData.men;
   const winner = (match: (typeof list)[number] | undefined): string => seasonData.players[match?.[3] ?? -1]?.name ?? "";
   await expect(rows.first()).toContainText(winner(list.at(-1)));
-  await page.locator("#matches").getByRole("button", { name: /first/i }).click();
+  await page.locator("#matches").getByRole("button", { name: "Newest first" }).click();
   await expect(rows.first()).toContainText(winner(list[0]));
+  await expect(page.locator("#matches .board-men .count")).toContainText("oldest first");
   await expect(page).toHaveURL(/order=first/);
 });
 
-test("the switch in the top bar chooses for every list and for the matches", async ({ page, isMobile }) => {
+test("the switch in the top bar chooses for every pair, also the matches", async ({ page, isMobile }) => {
   await page.goto(`event?id=${smash.event_sk}`);
-  const summary = page.locator(".em-summary");
-  const notes = page.locator("#matches .em-when small");
-  if (isMobile) {
-    await expect(choose(page, "Both")).toBeHidden();
-    await expect(summary).toContainText(`${whole(smash.men)} men's matches`);
-  } else {
-    await expect(summary).toContainText(`${whole(smash.men)} men's and ${whole(smash.women)} women's matches`);
-    // Then each match says which it is.
-    for (const note of await notes.allTextContents()) expect(note).toMatch(/^(Men|Women) · /);
+  await expect(choose(page, "Both")).toBeVisible({ visible: !isMobile });
+  for (const gender of ["men", "women"] as const) {
+    await expect(page.locator(`#matches .board-${gender} .count`)).toContainText(`${whole(smash[gender])} matches`);
   }
   await choose(page, "Women").click();
-  await expect(summary).toContainText(`${whole(smash.women)} women's matches`);
-  await expect(notes.first()).toHaveText("Final");
-  // Singles, upsets, and rating gained and lost.
-  await expect(page.locator(".board-men.is-back")).toHaveCount(3);
+  await expect(matchRows(page, "women").first().locator(".em-when")).toContainText("Final");
+  // Singles, upsets, rating gained and lost, and the matches.
+  await expect(page.locator(".board-men.is-back")).toHaveCount(4);
   await expect(page.locator(".board-women.is-back")).toHaveCount(0);
 
   // A second choice in the address leaves the first one there, and a reload and Back keep both.
-  await page.locator("#matches").getByRole("button", { name: /first/i }).click();
+  await page.locator("#matches").getByRole("button", { name: "Newest first" }).click();
   await expect(page).toHaveURL(/show=women/);
   await expect(page).toHaveURL(/order=first/);
   const [match] = smashData.women;
   const winner = smashData.players[match?.[3] ?? -1]?.name ?? "";
-  const top = page.locator("#matches tbody tr").first();
+  const top = matchRows(page, "women").first();
   await expect(top).toContainText(winner);
   await page.reload();
   await expect(top).toContainText(winner);
-  await page.locator("#winners a").filter({ visible: true }).last().click();
+  await page.locator("#winners .board-women a").first().click();
   await expect(page).toHaveURL(/player/);
   await page.goBack();
   await expect(choose(page, "Women")).toHaveAttribute("aria-pressed", "true");
@@ -155,10 +140,8 @@ test("the choice made on Events goes along to an event, and an address with a ch
   await choose(page, "Women").click();
   await page.goto(`event?id=${smash.event_sk}`);
   await expect(choose(page, "Women")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".em-summary")).toContainText(`${whole(smash.women)} women's matches`);
   await page.goto(`event?id=${smash.event_sk}&show=men`);
   await expect(choose(page, "Men")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".em-summary")).toContainText(`${whole(smash.men)} men's matches`);
 });
 
 test("an event of only women has no switch, whatever was chosen, and says so", async ({ page }) => {
@@ -169,7 +152,13 @@ test("an event of only women has no switch, whatever was chosen, and says so", a
   await expect(bar).toHaveText("Women only");
   await expect(bar.getByRole("button")).toHaveCount(0);
   await expect(page.locator(".deck")).toHaveCount(0);
-  await expect(page.locator(".em-summary")).toContainText(`${whole(womenOnly.women)} women's matches`);
+  await expect(page.locator(".board-men")).toHaveCount(0);
+  await expect(page.locator("#matches .board-women .count")).toContainText(`${whole(womenOnly.women)} matches`);
+  // One list, as wide as one list is anywhere, and in the middle.
+  const box = await page.locator("#matches .board-women").boundingBox();
+  const width = page.viewportSize()?.width ?? 0;
+  expect(box?.width).toBeLessThanOrEqual(862);
+  expect(Math.abs((box?.x ?? 0) + (box?.width ?? 0) / 2 - width / 2)).toBeLessThan(12);
   await expect(page.locator("#wins a").first()).toBeVisible();
 });
 
@@ -202,28 +191,21 @@ for (const width of [1366, 1100, 760, 375]) {
   });
 }
 
-test("a match opens the two players, and Back keeps your place in the table", async ({ page }) => {
-  await page.goto(`event?id=${season.event_sk}`);
-  const box = page.locator("#matches .scroll-box");
-  await box.scrollIntoViewIfNeeded();
-  // Far enough that the first rows alone could not hold it.
-  for (let i = 0; i < 4; i++) {
-    const before = await box.locator("tbody tr").count();
-    await scrollTable(box, "end");
-    await expect.poll(() => box.locator("tbody tr").count()).toBeGreaterThan(before);
+test("a match opens the two players, and Back keeps your place in the list", async ({ page }) => {
+  await page.goto(`event?id=${season.event_sk}&show=men`);
+  const rows = matchRows(page, "men");
+  for (const count of [40, 80, 160]) {
+    await page.locator("#matches").getByRole("button", { name: "Show more" }).click();
+    await expect(rows).toHaveCount(count);
   }
-  await scrollTable(box, 6000);
-  const place = await tablePlace(box);
-  expect(Math.max(...place)).toBeGreaterThanOrEqual(6000);
-  // The first match that is fully in view.
-  const link = await box.evaluateHandle((el) => {
-    const top = Math.max(el.getBoundingClientRect().top, 140) + 60; // Below the top bar.
-    return [...el.querySelectorAll<HTMLElement>(".em-sets a")].find((a) => a.getBoundingClientRect().top > top);
-  });
-  await link.asElement()?.click();
+  // Far enough that the first rows alone could not hold it.
+  await rows.nth(100).evaluate((row) => scrollTo(0, scrollY + row.getBoundingClientRect().top - 300));
+  const place = await page.evaluate(() => Math.round(scrollY));
+  await rows.nth(100).locator(".em-sets a").click();
   await expect(page.locator(".card")).toHaveCount(2);
   await page.goBack();
-  await expect.poll(() => tablePlace(box)).toEqual(place);
+  await expect(rows).toHaveCount(160);
+  await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(place);
 });
 
 test("a player and an upset open their pages", async ({ page }) => {
@@ -240,22 +222,25 @@ test("a player and an upset open their pages", async ({ page }) => {
 test("the event opens from the list of events, and the link at the end goes back there", async ({ page }) => {
   await page.goto("events");
   await page.getByRole("searchbox").fill(smash.name);
-  await page.locator(".event-table").getByRole("link", { name: smash.name, exact: true }).click();
+  await page.locator(".board-men").getByRole("link", { name: smash.name, exact: true }).click();
   await expect(page.getByRole("heading", heading)).toHaveText(smash.name);
   await page.getByRole("link", { name: "All events and league seasons" }).click();
-  await expect(page.locator(".event-table")).toBeInViewport();
+  await expect(page.locator(".board-men")).toBeInViewport();
 });
 
-test("a season with a men's and a women's league has a link to both", async ({ page }) => {
-  await page.goto("events");
-  await page.getByRole("searchbox").fill("Bundesliga 2024");
-  const row = page
-    .locator(".event-table tbody tr")
-    .filter({ has: page.locator(".gender-links") })
-    .first();
-  await row.getByRole("link", { name: /Women$/ }).click();
-  await expect(page.locator(".hero-tile")).toHaveCount(1);
-  await expect(page.locator(".hero-tile")).toContainText("Women's matches");
+test("a season with a men's and a women's league: each list opens its own", async ({ page }) => {
+  for (const [gender, name] of [
+    ["women", "Women's matches"],
+    ["men", "Men's matches"],
+  ] as const) {
+    await page.goto(`events?q=Bundesliga+2024%2F25&show=${gender}`);
+    await page
+      .locator(`.board-${gender} a`)
+      .filter({ hasText: /^Bundesliga 2024\/25$/ })
+      .click();
+    await expect(page.locator(".hero-tile")).toHaveCount(1);
+    await expect(page.locator(".hero-tile")).toContainText(name);
+  }
 });
 
 test("the event opens from a match of a player, a title, and a streak", async ({ page }) => {
@@ -267,7 +252,7 @@ test("the event opens from a match of a player, a title, and a streak", async ({
   await expect(h1).toHaveText(event);
 
   await page.goto("recent");
-  const title = page.locator(".title-list b a").first();
+  const title = page.locator("#titles .fact-line a").first();
   const newest = (await title.textContent()) ?? "";
   await title.click();
   await expect(h1).toHaveText(newest);

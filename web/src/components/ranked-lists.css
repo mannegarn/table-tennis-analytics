@@ -3,6 +3,7 @@
 
 .ranked {
   --picture: 44px; /* The width of the picture. A page with wider ones sets its own. */
+  --who: 3; /* The column with the name. */
 }
 
 .ranked .row {
@@ -62,9 +63,34 @@
 }
 
 .ranked-value {
+  display: grid;
+  justify-items: end;
+  color: var(--muted);
+}
+
+.ranked-value strong {
+  color: var(--ink);
   font-size: 24px;
   font-weight: var(--strong);
   font-variant-numeric: tabular-nums;
+}
+
+.ranked-value small {
+  font-size: 13px;
+}
+
+/* A list that is no ranking. */
+.no-places {
+  --who: 2;
+}
+
+.no-places .row {
+  grid-template-columns: var(--picture) minmax(0, 1fr) auto;
+}
+
+.row-none {
+  padding: 18px var(--row-pad);
+  color: var(--muted);
 }
 
 /* A bar from the lowest to the highest, with a mark at the average and the numbers at its ends.
@@ -134,32 +160,36 @@
     font-size: 13px;
   }
 
-  .ranked-value {
+  .ranked-value strong {
     font-size: 19px;
   }
 
+  .no-places .row {
+    grid-template-columns: var(--picture) minmax(0, 1fr) auto;
+  }
+
   /* The number stands beside the first two lines, so the small one below has the whole width. */
-  .ranked .row:has(small) {
+  .ranked .row:has(.ranked-who small) {
     row-gap: 2px;
   }
 
-  .row:has(small) .ranked-who {
+  .row:has(.ranked-who small) .ranked-who {
     display: contents;
   }
 
-  .row:has(small) :is(.rank, .ranked-picture) {
+  .row:has(.ranked-who small) :is(.rank, .ranked-picture) {
     grid-row: 1 / span 4;
   }
 
-  .row:has(small) .ranked-line {
-    grid-area: 2 / 3;
+  .row:has(.ranked-who small) .ranked-line {
+    grid-area: 2 / var(--who);
   }
 
-  .row:has(small) .ranked-value {
-    grid-area: 1 / 4 / span 2;
+  .row:has(.ranked-who small) .ranked-value {
+    grid-area: 1 / calc(var(--who) + 1) / span 2;
   }
 
-  .row:has(small) :is(small, .rating-range) {
-    grid-column: 3 / -1;
+  .row:has(.ranked-who small) :is(.ranked-who small, .rating-range) {
+    grid-column: var(--who) / -1;
   }
 }

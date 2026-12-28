@@ -2,17 +2,14 @@
 //
 // All of it comes from recent.json (app/lib/recent.py).
 
-import { beat, factRow, riseRow, upsetRow } from "@/components/fact-rows";
+import { beat, factParts, nameLink, riseRow, upsetRow } from "@/components/fact-rows";
 import type { GenderSwitch } from "@/components/gender-columns";
-import { infoHint, infoPanel } from "@/components/info-panel";
-import { countryFlag } from "@/components/player-ui";
-import { slidingLists } from "@/components/sliding-lists";
+import { genderLists } from "@/components/gender-section";
 import { thinLink } from "@/components/thin-link";
 import type { Gender, RecentData, RecentRise, RecentTitle } from "@/data/types";
 import { el } from "@/lib/dom";
 import { capitalise, formatChance, formatDates, formatLongDates, formatWhole } from "@/lib/format";
-import { eventUrl, playerUrl } from "@/lib/links";
-import { GENDER_LABEL, GENDERS } from "@/stats/players";
+import { eventUrl, h2hUrl, playerUrl } from "@/lib/links";
 
 function hero(data: RecentData): HTMLElement {
   const tile = (label: string, value: number): HTMLElement =>
@@ -32,78 +29,75 @@ function hero(data: RecentData): HTMLElement {
   ]);
 }
 
-/** One title: the event, then the men's and the women's winner. */
-function titleRow(title: RecentTitle): HTMLElement {
-  const winner = (gender: Gender): HTMLElement => {
-    const final = title[gender];
-    // Not every event has a final for both.
-    if (!final) return el("span", { className: `title-none is-${gender}`, text: "–" });
-    const { winner: player, loser, score } = final;
-    const note = score ? capitalise(beat(loser.name, score)) : `${loser.name} could not play or finish the final`;
-    const row = factRow({ player, gender, notes: [note] }, playerUrl(player.player_sk), `is-${gender}`);
-    row.append(el("span", { className: "title-gender", text: GENDER_LABEL[gender] }));
-    return row;
-  };
-  return el("li", {}, [
-    el("div", { className: "title-event" }, [
-      title.iso ? countryFlag(title.iso, 36) : null,
-      el("b", {}, [thinLink(title.event, eventUrl(title.event_sk))]),
-      el("small", { text: formatDates(title.start, title.end) }),
-    ]),
-    ...GENDERS.map(winner),
-  ]);
+/** One title: the winner, the event and the final, each with a link of its own. */
+function titleRow({ event, event_sk, start, end, ...finals }: RecentTitle, gender: Gender): HTMLElement {
+  const final = finals[gender];
+  if (!final) return el("span"); // Only for the types: titles() leaves these out.
+  const { winner, loser, score } = final;
+  const result = score
+    ? thinLink(
+        capitalise(beat(loser.name, score)),
+        h2hUrl(winner.player_sk, loser.player_sk),
+        `Compare ${winner.name} and ${loser.name}`,
+      )
+    : `${loser.name} could not play or finish the final`;
+  return el(
+    "div",
+    { className: "fact-row" },
+    factParts({
+      player: winner,
+      gender,
+      name: nameLink(winner, playerUrl(winner.player_sk)),
+      line: thinLink(event, eventUrl(event_sk)),
+      notes: [result, formatDates(start, end)],
+    }),
+  );
 }
 
-function titles(data: RecentData): HTMLElement {
-  if (data.titles.length === 0) {
-    return infoPanel("Singles titles", [infoHint("No singles event finished in this period.")], { id: "titles" });
-  }
-  // Only on a wide screen, and each winner says it too, so a screen reader can skip it.
-  const headings = el(
-    "div",
-    { className: "title-headings", attrs: { "aria-hidden": "true" } },
-    ["Event", ...GENDERS.map((gender) => GENDER_LABEL[gender])].map((text) => el("h3", { text })),
-  );
-  return infoPanel(
-    "Singles titles",
-    [headings, el("ul", { className: "link-list title-list" }, data.titles.map(titleRow))],
-    { id: "titles" },
+function titles(data: RecentData, columns: GenderSwitch): HTMLElement {
+  return genderLists(
+    columns,
+    { title: "Singles titles", id: "titles" },
+    // Not every event has a final for both.
+    (gender) => data.titles.filter((title) => title[gender]),
+    titleRow,
+    "No singles event finished in this period.",
   );
 }
 
 function rises(data: RecentData, columns: GenderSwitch): HTMLElement {
   const row = (r: RecentRise, gender: Gender): HTMLElement => riseRow(r, gender, playerUrl(r.player.player_sk));
-  return infoPanel(
-    "Biggest rises",
-    [
-      slidingLists(columns, (gender) => data[gender].rises, row, "None in this period."),
-      infoHint(
+  return genderLists(
+    columns,
+    {
+      title: "Biggest rises",
+      id: "rises",
+      hints: [
         `Players with ${data.min_rise_matches} or more matches in this period, and a sure rating (± of ${data.max_rd} or less) before the first one.`,
-      ),
-    ],
-    { id: "rises" },
+      ],
+    },
+    (gender) => data[gender].rises,
+    row,
+    "None in this period.",
   );
 }
 
 function upsets(data: RecentData, columns: GenderSwitch): HTMLElement {
-  return infoPanel(
-    "Biggest upsets",
-    [
-      slidingLists(
-        columns,
-        (gender) => data[gender].upsets,
-        (upset, gender) => upsetRow(upset, gender, formatChance(upset.chance)),
-        "None in this period.",
-      ),
-      infoHint(
+  return genderLists(
+    columns,
+    {
+      title: "Biggest upsets",
+      id: "upsets",
+      hints: [
         `The percentage is the win chance the winner had before the match. Only matches where both ratings were sure (± of ${data.max_rd} or less) count. Open a match to compare the two players.`,
-      ),
-    ],
-    { id: "upsets" },
+      ],
+    },
+    (gender) => data[gender].upsets,
+    (upset, gender) => upsetRow(upset, gender, formatChance(upset.chance)),
+    "None in this period.",
   );
 }
 
-/** Both / Men / Women changes the rises and the upsets. A title is of an event, so it has both. */
 export function recentPage(data: RecentData, columns: GenderSwitch): HTMLElement[] {
-  return [hero(data), titles(data), rises(data, columns), upsets(data, columns)];
+  return [hero(data), titles(data, columns), rises(data, columns), upsets(data, columns)];
 }

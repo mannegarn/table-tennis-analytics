@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import polars as pl
-from lib.best_against import MINIMUMS, biggest_gaps, match_kinds, qualified_players
+from lib.best_against import MINIMUMS, match_kinds, qualified_players
 from lib.clutch import clutch_expected, clutch_records
 from lib.events import all_singles_titles, event_matches, sure_players
 from lib.finals import singles_finals
@@ -1021,7 +1021,6 @@ def build_best(
     """
     person = _person_lookup(players, listed)
     qualified = qualified_players(matches, games, players, ratings)
-    gaps = biggest_gaps(qualified)
     shown: set[int] = set()
 
     def rows(found: pl.DataFrame) -> list[dict[str, Any]]:
@@ -1032,6 +1031,7 @@ def build_best(
                 "played": row["vs_matches"],
                 "won": row["vs_wins"],
                 "rate": row["vs_win_pct"],
+                "other_played": row["baseline_matches"],
                 "other_rate": row["baseline_win_pct"],
                 **({"own_group": True} if row["is_same_group"] else {}),
             }
@@ -1047,17 +1047,12 @@ def build_best(
                     (pl.col("kind") == kind) & (pl.col("gender_category") == gender)
                 )
             )
-    gap_rows = {
-        gender: rows(gaps.filter(pl.col("gender_category") == gender))
-        for gender in GENDERS
-    }
     first = ratings["rating_date"].min()
     return {
         "from": _iso(first) if isinstance(first, date) else None,
         "active_days": ACTIVE_DAYS,
         "players": {str(sk): person(sk) for sk in sorted(shown)},
         "lists": lists,
-        "left_hander_gaps": gap_rows,
     }
 
 

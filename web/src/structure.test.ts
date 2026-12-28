@@ -99,6 +99,26 @@ describe("pages", () => {
   });
 });
 
+describe("men and women", () => {
+  // One look and one way to slide, everywhere. Use genderSection(), genderLists() or rankedLists().
+  const parts = ["components/gender-columns.ts", "components/gender-section.ts"];
+
+  it("only the shared parts and the Ratings page make the two columns", () => {
+    expect(filesWith(/\bgenderPanel\(/)).toEqual([...parts, "pages/ratings/board.ts"]);
+    expect(filesWith(/\bcolumns\.add\(/)).toEqual([...parts.slice(1), "pages/ratings/main.ts"]);
+    expect(filesWith(/\bcreateDeck\(/)).toEqual(["components/deck.ts", ...parts.slice(0, 1)]);
+    expect(filesWith(/"(boards?|deck|board-\w+)[" ]|`board[ -]/)).toEqual(parts);
+  });
+
+  it("no page changes how the columns and their headings look", () => {
+    const files = globSync("{pages,styles}/**/*.css", { cwd: SRC }).map((file) => file.replaceAll("\\", "/"));
+    const heads = /\.(board-head|board-swap|board-men|board-women|deck)\b|\.boards? *[{,]/;
+    const changed = files.filter((file) => heads.test(read(file)));
+    // The month stands beside "Men" and "Women" there.
+    expect(changed.filter((file) => !file.startsWith("pages/ratings/"))).toEqual([]);
+  });
+});
+
 describe("one place for each risky thing", () => {
   it("only lib/dom.ts uses innerHTML. Use el() for data and svgIcon() for a fixed icon", () => {
     expect(filesWith(/innerHTML|insertAdjacentHTML|outerHTML/)).toEqual(["lib/dom.ts"]);

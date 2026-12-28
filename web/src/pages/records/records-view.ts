@@ -3,9 +3,9 @@
 
 import { CHANCE_NOTE, factParts, upsetRow } from "@/components/fact-rows";
 import type { GenderSwitch } from "@/components/gender-columns";
-import { heroTile, infoHint, infoPanel } from "@/components/info-panel";
+import { genderLists } from "@/components/gender-section";
+import { heroTile } from "@/components/info-panel";
 import { openLine, smallChance, titleWins } from "@/components/open-line";
-import { slidingLists } from "@/components/sliding-lists";
 import { thinLink } from "@/components/thin-link";
 import type { Gender, RecordsData, RecordTitle } from "@/data/types";
 import { el } from "@/lib/dom";
@@ -54,39 +54,38 @@ function titleRow({ player, event, event_sk, date, chance, wins }: RecordTitle, 
 }
 
 function titles(data: RecordsData, columns: GenderSwitch): HTMLElement {
-  return infoPanel(
-    "Titles against the odds",
-    [
-      slidingLists(columns, (gender) => data[gender].titles, titleRow, "None yet."),
-      infoHint(
+  return genderLists(
+    columns,
+    {
+      title: "Titles against the odds",
+      id: "titles",
+      hints: [
         "The percentage is the chance the player had of winning every match on the way to the title. Open a title to see those matches.",
-      ),
-      infoHint(
         `It is the win chances of those matches, multiplied. Group matches do not count. The list covers the Olympic Games, World Championships, World Cup, Grand Smashes, WTT Finals and Champions events, and only titles where every rating on the way was sure (± of ${data.max_rd} or less).`,
-      ),
-      el("p", { className: "more-link" }, [
-        el("a", { text: "All singles finals, and who won the most", attrs: { href: finalsUrl() } }),
-      ]),
-    ],
-    { id: "titles" },
+        el("p", { className: "more-link" }, [
+          el("a", { text: "All singles finals, and who won the most", attrs: { href: finalsUrl() } }),
+        ]),
+      ],
+    },
+    (gender) => data[gender].titles,
+    titleRow,
+    "None yet.",
   );
 }
 
 function upsets(data: RecordsData, columns: GenderSwitch): HTMLElement {
-  return infoPanel(
-    "Biggest upsets",
-    [
-      slidingLists(
-        columns,
-        (gender) => data[gender].upsets,
-        (upset, gender) => upsetRow(upset, gender, smallChance(upset.chance)),
-        "None yet.",
-      ),
-      infoHint(
+  return genderLists(
+    columns,
+    {
+      title: "Biggest upsets",
+      id: "upsets",
+      hints: [
         `The percentage is the win chance the winner had before the match. Only matches where both ratings were sure (± of ${data.max_rd} or less) count. Open a match to compare the two players.`,
-      ),
-    ],
-    { id: "upsets" },
+      ],
+    },
+    (gender) => data[gender].upsets,
+    (upset, gender) => upsetRow(upset, gender, smallChance(upset.chance)),
+    "None yet.",
   );
 }
 

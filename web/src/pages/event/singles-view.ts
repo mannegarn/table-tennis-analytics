@@ -3,7 +3,7 @@
 // Then only the final rounds are there.
 
 import { beat, factRow } from "@/components/fact-rows";
-import { infoHint, infoPanel } from "@/components/info-panel";
+import { infoHint } from "@/components/info-panel";
 import { openLine, smallChance, titleWins } from "@/components/open-line";
 import { nameWithFlag } from "@/components/player-ui";
 import type { EventData, Gender } from "@/data/types";
@@ -90,9 +90,9 @@ function roundsPart(event: EventData, { matches }: Side): HTMLElement {
 export function singlesPanel(event: EventData, sides: Side[], pair: SidePair): HTMLElement | null {
   const hasTitle = sides.some(({ gender }) => event.titles[gender]);
   if (!hasTitle && sides.every(({ matches }) => finalRounds(matches).length === 0)) return null;
-  const lists = pair((side) => {
+  const text = hasTitle ? { title: "Singles", id: "winners" } : { title: "Final rounds", id: "rounds" };
+  return pair(text, (side) => {
     const title = event.titles[side.gender];
     return title ? podiumPart(event, side, title) : roundsPart(event, side);
-  });
-  return infoPanel(hasTitle ? "Singles" : "Final rounds", [lists], { id: hasTitle ? "winners" : "rounds" });
+  }).element;
 }

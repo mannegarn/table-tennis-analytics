@@ -130,13 +130,6 @@ export function roundNote({ round, team, draw }: EventMatch, showTeam: boolean):
   return [roundName(round), showTeam && team ? "Team match" : null, draw ? "Draw" : null].filter(Boolean).join(" · ");
 }
 
-/** All matches in one list, the first one first. On one day the men come before the women, as on the page. */
-export function inOneList<T extends { matches: readonly EventMatch[] }>(sides: readonly T[]): [EventMatch, T][] {
-  return sides
-    .flatMap((side) => side.matches.map((match): [EventMatch, T] => [match, side]))
-    .sort(([a], [b]) => a.date.localeCompare(b.date));
-}
-
 /** Wins with the lowest chance. Judged on the shown percentage, so "50%" is never called an upset. */
 export function biggestUpsets(matches: readonly EventMatch[]): EventMatch[] {
   return matches

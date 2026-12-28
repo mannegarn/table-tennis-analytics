@@ -1,9 +1,8 @@
 // The men and the women of one event. With both, their lists stand beside each other or slide, and
-// Both / Men / Women in the top bar chooses. With one of them there is nothing to choose.
+// Both / Men / Women in the top bar chooses. With one of them there is one list and nothing to choose.
 
 import { type GenderSwitch, genderSwitch } from "@/components/gender-columns";
-import { infoPair } from "@/components/info-panel";
-import { slidingPair } from "@/components/sliding-lists";
+import { type GenderSection, genderSection, type SectionText } from "@/components/gender-section";
 import type { Gender } from "@/data/types";
 import { el } from "@/lib/dom";
 import { GENDER_LABEL } from "@/stats/players";
@@ -16,8 +15,8 @@ export interface Side {
   players: PlayerTally[];
 }
 
-/** Puts something for each side on the page, under its own small heading. */
-export type SidePair = (content: (side: Side) => HTMLElement) => HTMLElement;
+/** Makes a part of the page, with something for each side in its own column. */
+export type SidePair = (text: SectionText, content: (side: Side) => HTMLElement) => GenderSection;
 
 /**
  * The switch in the top bar, or null for an event of only men or only women. Then the same place
@@ -34,13 +33,9 @@ export function sideSwitch(bar: HTMLElement, sides: Side[]): GenderSwitch | null
 }
 
 export function sidePair(sides: Side[], columns: GenderSwitch | null): SidePair {
-  if (!columns) {
-    return (content) =>
-      infoPair(sides.map((side) => el("div", {}, [el("h3", { text: GENDER_LABEL[side.gender] }), content(side)])));
-  }
-  return (content) =>
-    slidingPair(columns, (gender) => {
+  return (text, content) =>
+    genderSection(columns, text, (gender) => {
       const side = sides.find((each) => each.gender === gender);
-      return side ? content(side) : el("div");
+      return side ? content(side) : null;
     });
 }

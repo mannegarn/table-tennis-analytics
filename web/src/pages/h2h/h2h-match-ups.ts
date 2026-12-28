@@ -2,6 +2,7 @@
 // Each line is a link to that pair. The chosen list is in the address (?list=surprising).
 
 import { choiceGroup } from "@/components/choice-group";
+import { genderSwitch } from "@/components/gender-columns";
 import { infoHint } from "@/components/info-panel";
 import { avatar, nameWithFlag } from "@/components/player-ui";
 import { type RankedItem, rankedLists } from "@/components/ranked-lists";
@@ -63,11 +64,12 @@ const LISTS: Record<MatchUpList, ListText> = {
 function pairItem(pair: MatchUp, line: string, gender: Gender, players: Players): RankedItem {
   const [a, b] = [players.get(pair.a_sk), players.get(pair.b_sk)];
   return {
-    picture: el(
-      "span",
-      { className: "pair-photos" },
-      [a, b].map((player) => avatar(player ?? { photo_url: null }, gender, 44)),
-    ),
+    picture: () =>
+      el(
+        "span",
+        { className: "pair-photos" },
+        [a, b].map((player) => avatar(player ?? { photo_url: null }, gender, 44)),
+      ),
     name: el("span", { className: "pair-names" }, [
       nameWithFlag(pair.a_name, a),
       el("span", { className: "sr-only", text: " against " }),
@@ -90,7 +92,7 @@ export function matchUpLists(bar: HTMLElement, data: SurprisesData, players: Pla
   };
   describe();
 
-  const lists = rankedLists(bar, (gender) => {
+  const lists = rankedLists(genderSwitch(bar), (gender) => {
     const { line, order } = LISTS[list];
     const pairs = matchUps(list, data[gender]);
     const items = pairs.slice(0, SHOWN).map((pair) => pairItem(pair, line(pair), gender, players));

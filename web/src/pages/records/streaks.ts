@@ -3,11 +3,10 @@
 
 import { factParts } from "@/components/fact-rows";
 import type { GenderSwitch } from "@/components/gender-columns";
-import { infoHint, infoPanel } from "@/components/info-panel";
+import { genderLists } from "@/components/gender-section";
 import { matchLines, openLine } from "@/components/open-line";
 import { detailsLink } from "@/components/player-ui";
 import { scrollBox } from "@/components/scroll-table";
-import { slidingLists } from "@/components/sliding-lists";
 import { thinLink } from "@/components/thin-link";
 import type { Gender, RecordStreak, RecordsData, StreakMatch } from "@/data/types";
 import { el } from "@/lib/dom";
@@ -69,14 +68,17 @@ function streakLine({ player, wins, from, to, matches, ended_by }: RecordStreak,
 }
 
 export function streaks(data: RecordsData, columns: GenderSwitch): HTMLElement {
-  return infoPanel(
-    "Longest winning streaks",
-    [
-      slidingLists(columns, (gender) => data[gender].streaks, streakLine, "None yet."),
-      infoHint(
+  return genderLists(
+    columns,
+    {
+      title: "Longest winning streaks",
+      id: "streaks",
+      hints: [
         "Rated singles matches won in a row, over all events and leagues together. Each player is on the list once, with their longest streak. Open a streak to see its matches, with the player's win chance before each one.",
-      ),
-    ],
-    { id: "streaks" },
+      ],
+    },
+    (gender) => data[gender].streaks,
+    streakLine,
+    "None yet.",
   );
 }

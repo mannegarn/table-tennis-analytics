@@ -5,7 +5,7 @@ import { el } from "@/lib/dom";
 import { formatDate, formatScore, formatWhole } from "@/lib/format";
 import { h2hUrl } from "@/lib/links";
 import { infoHint } from "./info-panel";
-import { avatar, nameWithFlag } from "./player-ui";
+import { avatar, flagInList, nameWithFlag } from "./player-ui";
 import "./fact-rows.css";
 
 /** "beat Truls Möregårdh 4–1". \u2060 is an invisible joiner: it keeps "4–1" on one line. */
@@ -25,13 +25,17 @@ export interface Fact {
   /** Small, below the number: what it is. */
   valueNote?: string;
   /** Under the name. */
-  line?: string;
+  line?: string | Node;
   /** Small and grey, below that. */
-  notes: string[];
+  notes: (string | Node)[];
   /** Instead of the usual ones, e.g. a photo that is a button. */
   photo?: HTMLElement;
   name?: HTMLElement;
 }
+
+/** Text, or a link in its place. */
+const words = (tag: "span" | "small", className: string, content: string | Node): HTMLElement =>
+  typeof content === "string" ? el(tag, { className, text: content }) : el(tag, { className }, [content]);
 
 /** Photo, name with the lines under it, and the number: the inside of one line. */
 export function factParts({
@@ -48,8 +52,8 @@ export function factParts({
     photo ?? avatar(player, gender, PHOTO_SIZE),
     el("span", { className: "fact-who" }, [
       name ?? nameWithFlag(player.name, player),
-      line ? el("span", { className: "fact-line", text: line }) : null,
-      ...notes.map((text) => el("small", { text })),
+      line ? words("span", "fact-line", line) : null,
+      ...notes.map((note) => words("small", "", note)),
     ]),
     value
       ? el("span", { className: "fact-value" }, [
@@ -59,6 +63,13 @@ export function factParts({
       : null,
   ];
 }
+
+/** The name as a link of its own, for a line with more than one. */
+export const nameLink = (player: Fact["player"], href: string): HTMLElement =>
+  el("span", { className: "flag-name" }, [
+    flagInList(player),
+    el("a", { className: "fact-name", text: player.name, attrs: { href } }),
+  ]);
 
 /** One line that opens another page. */
 export function factRow(fact: Fact, href: string, className = ""): HTMLElement {
@@ -105,6 +116,7 @@ export function factList<T>(items: T[], row: (item: T) => HTMLElement, empty: st
   return el(
     "ol",
     { className: "link-list" },
-    items.map((item) => el("li", {}, [row(item)])),
+    // --i: they ripple in one after the other (gender-columns.css).
+    items.map((item, i) => el("li", { attrs: { style: `--i: ${Math.min(i, 12)}` } }, [row(item)])),
   );
 }

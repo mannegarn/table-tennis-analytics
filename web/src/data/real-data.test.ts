@@ -152,7 +152,7 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
   });
 
   it("best.json has ordered lists, each with enough matches and a player for every row", () => {
-    const { players, lists, left_hander_gaps } = read("best.json", bestSchema);
+    const { players, lists } = read("best.json", bestSchema);
     for (const gender of ["men", "women"] as const) {
       for (const list of Object.values(lists)) {
         const rows = list[gender];
@@ -164,11 +164,6 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
           expect(row.rate).toBeCloseTo((100 * row.won) / row.played, 0);
           expect(players[row.player]?.player_sk).toBe(row.player);
         }
-      }
-      expect(left_hander_gaps[gender].length).toBeGreaterThan(0);
-      for (const { player, rate, other_rate } of left_hander_gaps[gender]) {
-        expect(rate).toBeGreaterThan(other_rate);
-        expect(players[player]?.player_sk).toBe(player);
       }
     }
   });
