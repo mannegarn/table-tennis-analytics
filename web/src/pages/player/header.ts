@@ -12,7 +12,7 @@ export function playerHeader(player: PlayerEntry, data: LeaderboardData): HTMLEl
   const traits = traitsText(player);
   const rank =
     player.defaultRank != null
-      ? { value: `#${player.defaultRank}`, note: `${GENDER_LABEL[player.gender]}, active players` }
+      ? { value: `#${player.defaultRank}`, note: `Active ${GENDER_LABEL[player.gender].toLowerCase()}` }
       : { value: "None", note: noRankReason(player) };
 
   return el("section", { className: "table-hero" }, [

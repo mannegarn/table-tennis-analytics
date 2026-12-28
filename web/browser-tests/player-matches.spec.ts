@@ -104,7 +104,7 @@ test("nothing is cut or too wide, from the smallest phone to a computer", async 
     await page.setViewportSize({ width, height: 800 });
     await page.getByRole("tab", { name }).click();
     const wrong = await page.evaluate(() => {
-      const cut = [...document.querySelectorAll(".page-tabs, .m-fact, .m-chips .order-btn, .rate-list li")]
+      const cut = [...document.querySelectorAll(".page-tabs, .hero-tile, .m-fact, .m-chips .order-btn, .rate-list li")]
         .filter((part) => part.scrollWidth > part.clientWidth + 9) // A line's touch area is 8px wider.
         .map((part) => part.textContent);
       const wide = document.documentElement.scrollWidth > document.documentElement.clientWidth;

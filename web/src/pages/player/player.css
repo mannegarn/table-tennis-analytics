@@ -794,6 +794,18 @@
     padding-block: 8px;
   }
 
+  /* Three numbers beside each other, so the tabs come sooner. */
+  .player-page .table-hero .controls.hero-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 16px;
+    padding: 12px 14px;
+  }
+
+  .player-page .hero-tile-note {
+    line-height: 1.3;
+  }
+
   /* Photo beside the text. */
   .pl-id {
     display: grid;
@@ -814,5 +826,12 @@
 
   .pl-who > * {
     grid-column: 2;
+  }
+}
+
+/* No room for "Latest 13 Dec 2026" in a third of the board. */
+@media (width < 350px) {
+  .player-page .table-hero .controls.hero-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
