@@ -71,7 +71,11 @@ function show(app: HTMLElement, { leaderboard, surprises }: PageData, bar: HTMLE
   const unknown = playersInAddress().length > 0 ? "That player is not in the ratings. " : "";
   const help = el("p", { className: "lead", text: `${unknown}Pick two players, or open a match-up.` });
   // A new page, so Back returns to the lists.
-  const picker = createPicker(entries, help, (_, player) => location.assign(h2hUrl(player.player_sk) + PICK_OPPONENT));
+  const picker = createPicker({
+    players: entries,
+    beside: help,
+    onPick: (_, player) => location.assign(h2hUrl(player.player_sk) + PICK_OPPONENT),
+  });
   app.replaceChildren(
     picker.element,
     typeof surprises === "string"

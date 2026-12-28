@@ -1,8 +1,8 @@
-/* Head to head page: the header with the search boxes (h2h-picker.ts), the match-up lists
-   (h2h-match-ups.ts), and for picked players the cards (player-card.ts), most met opponents
-   (h2h-opponents.ts), win chance, wins and match list (h2h-view.ts). */
+/* Head to head page: the table with the two players or their search boxes (h2h-picker.ts,
+   player-card.ts), the match-up lists (h2h-match-ups.ts), and for picked players the most met
+   opponents (h2h-opponents.ts), win chance, wins and match list (h2h-view.ts). */
 
-/* ---------- Header with two search boxes ---------- */
+/* ---------- The table: a player or a search box on each side ---------- */
 
 /* Two classes: this has to win over the header of every page (styles/tt-theme.css). */
 .table-hero.picker {
@@ -19,11 +19,11 @@
 }
 
 .picker .lead,
-.picker-boxes {
+.sides {
   flex: 1 0 100%;
 }
 
-.table-hero .picker-boxes {
+.table-hero .sides {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
@@ -31,7 +31,7 @@
 }
 
 .table-hero.picker .search {
-  grid-area: auto;
+  grid-area: 1 / 1; /* Of a side. */
   max-width: none;
 }
 
@@ -86,9 +86,211 @@
     justify-self: start;
   }
 
-  .table-hero .picker-boxes {
+  .table-hero .sides {
     grid-area: boxes;
     gap: var(--hero-gap);
+  }
+}
+
+/* ---------- A player on the table ---------- */
+
+/* It only takes the focus so that the next Tab starts here. */
+.table-hero .sides:focus {
+  outline: none;
+}
+
+/* The card and the box are in the same place, so nothing moves when one comes for the other. */
+.side {
+  container-type: inline-size; /* How the card is laid out depends on its width. */
+  display: grid;
+  align-items: center;
+}
+
+.side > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.side:not(.is-searching) > .card + .search {
+  display: none;
+}
+
+.side.is-searching > .card {
+  visibility: hidden;
+}
+
+/* Dark, like the scoreboards on the other tables (styles/tt-theme.css). */
+.card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "photo body remove"
+    "photo body change";
+  gap: 0 16px;
+  align-items: center;
+  align-self: stretch;
+  padding: 12px 12px 12px 22px;
+  overflow: hidden;
+  background: var(--board);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  animation: rise-in 0.42s var(--ease-out) both;
+}
+
+/* The player's chart colour as a glowing bar on the left edge. */
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: var(--card-colour);
+  box-shadow: 0 0 14px var(--card-colour);
+}
+
+.card.series-1 {
+  --card-colour: var(--board-series-1);
+}
+
+.card.series-2 {
+  --card-colour: var(--board-series-2);
+}
+
+.card .avatar {
+  grid-area: photo;
+}
+
+.card-body {
+  grid-area: body;
+  min-width: 0;
+}
+
+.card-name {
+  font: var(--strong) 20px var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 14px;
+}
+
+.card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  margin-top: 4px;
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-rating {
+  font-size: 20px;
+  font-weight: var(--strong);
+  color: var(--card-colour);
+}
+
+.card-change {
+  grid-area: change;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+}
+
+.card-change:hover {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.card-remove {
+  grid-area: remove;
+  width: 40px;
+  height: 40px;
+  justify-self: end;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.card-remove:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+/* Half a small laptop: the buttons go above the text. */
+@container (max-width: 460px) {
+  .card {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "photo change remove"
+      "body  body   body";
+    row-gap: 4px;
+  }
+
+  .card-change {
+    justify-self: end;
+  }
+}
+
+/* Half a phone. The peak and the record are on the player's own page. */
+@container (max-width: 260px) {
+  .card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "photo  remove"
+      "body   body"
+      "change change";
+    gap: 6px;
+    padding: 12px 10px 12px 16px;
+  }
+
+  .card .avatar {
+    width: 44px;
+    height: 44px;
+  }
+
+  .card-body {
+    align-self: start;
+  }
+
+  .card-name {
+    font-size: 16px;
+  }
+
+  .card-meta span:last-child,
+  .card-stats span:nth-child(n + 3) {
+    display: none;
+  }
+
+  .card-change {
+    justify-self: stretch;
+    align-self: end;
+  }
+
+  .card-remove {
+    margin: -8px -6px -8px 0;
+  }
+}
+
+/* Half of the smallest phones: room for a long name. */
+@container (max-width: 130px) {
+  .card-name {
+    font-size: 14px;
   }
 }
 
@@ -184,120 +386,6 @@
 
 .chart-panel .part-title {
   margin: 0 calc(var(--pad) - 12px) 4px; /* The panel itself has 12px. */
-}
-
-/* ---------- Player cards ---------- */
-
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
-  gap: 16px;
-}
-
-/* It only takes the focus so that the next Tab starts here. */
-.cards:focus {
-  outline: none;
-}
-
-.card {
-  container-type: inline-size; /* The button's place depends on the card's width. */
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  align-items: center;
-  padding: 16px 48px 16px var(--pad);
-  background: var(--glass);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-  box-shadow:
-    inset 0 1px 0 var(--glass-edge),
-    var(--shadow);
-  overflow: hidden;
-  animation: rise-in 0.42s var(--ease-out) both;
-}
-
-/* The player's chart colour as a glowing bar on the left edge. */
-.card::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 5px;
-  background: var(--card-colour);
-  box-shadow: 0 0 14px var(--card-colour);
-}
-
-.card.series-1 {
-  --card-colour: var(--series-1);
-}
-
-.card.series-2 {
-  --card-colour: var(--series-2);
-}
-
-.card-body {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-/* Narrow card: the green button goes on its own line. */
-@container (max-width: 480px) {
-  .card > .details-link {
-    flex: 1 0 100%;
-    margin-right: -24px;
-  }
-}
-
-.card-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font: var(--strong) 20px var(--font-display);
-}
-
-.card-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.card-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 14px;
-  margin-top: 4px;
-  color: var(--soft);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-
-.card-rating {
-  font-size: 17px;
-  font-weight: var(--strong);
-  color: var(--card-colour);
-}
-
-.card-remove {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: var(--muted);
-  font-size: 22px;
-  line-height: 1;
-}
-
-.card-remove:hover {
-  background: var(--sunken);
-  color: var(--ink);
 }
 
 /* ---------- Most met opponents, with one player ---------- */
@@ -572,7 +660,7 @@
 }
 
 @media (max-width: 520px) {
-  /* With a player there, each box stands above a card. The suggestions take the whole width. */
+  /* With a player there, a box has half the width. Its suggestions take all of it. */
   .picker .search-input {
     padding-inline: 12px;
     font-size: 16px;
@@ -583,11 +671,11 @@
     display: none;
   }
 
-  .picker .lead ~ .picker-boxes {
+  .picker .lead ~ .sides {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .all-match-ups ~ .picker-boxes .search {
+  .all-match-ups ~ .sides .search {
     position: static;
   }
 
@@ -670,46 +758,6 @@
   .versus,
   .h2h-matches {
     padding: 16px;
-  }
-
-  /* Two players: small cards side by side, so the chart stays near the top. */
-  .cards.pair {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 10px;
-  }
-
-  .cards.pair .card {
-    flex-flow: column nowrap;
-    align-items: flex-start;
-    gap: 6px;
-    padding: 12px 36px 12px var(--pad);
-  }
-
-  .cards.pair .card-body {
-    flex: 1 0 auto;
-    max-width: 100%;
-  }
-
-  .cards.pair .details-link {
-    flex: none;
-    align-self: stretch;
-    padding-inline: 6px;
-    font-size: 14px;
-  }
-
-  .cards.pair .avatar {
-    width: 44px;
-    height: 44px;
-  }
-
-  .cards.pair .card-name {
-    font-size: 16px;
-  }
-
-  /* Keep the flag, rating and ±RD; peak and wins are on the ratings page. */
-  .cards.pair .card-meta span,
-  .cards.pair .card-stats span:nth-child(n + 3) {
-    display: none;
   }
 }
 

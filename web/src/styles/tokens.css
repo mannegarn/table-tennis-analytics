@@ -123,6 +123,10 @@
 /* Table tennis kit colours, the same in both themes (used by tt-theme.css). */
 :root {
   --table-top: #2e1760;
+  /* The dark scoreboard on the table, and the two players' chart colours on it. */
+  --board: #150e24;
+  --board-series-1: #a78bfa;
+  --board-series-2: #ff6b74;
   --table-line: rgba(255, 255, 255, 0.92);
   /* A past month: old tables were green (pages/ratings/months.css). White text on all three. */
   --table-past: #0c4a35;

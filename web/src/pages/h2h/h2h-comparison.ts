@@ -1,5 +1,6 @@
-// One or two players picked. One: their card, their most met opponents and the chart.
-// Two: the cards, the win chance and the score, the chart, and every match between them.
+// One or two players picked, on the table in the header (h2h-picker.ts). Under it, for one: their
+// most met opponents and the chart. For two: the win chance and the score, the chart, and every
+// match between them.
 // Another player takes the place of the old one without a new page.
 
 import { chartPanel } from "@/components/chart-panel";
@@ -14,7 +15,6 @@ import { opponentsPanel } from "./h2h-opponents";
 import { createPicker, type Slot } from "./h2h-picker";
 import { headToHead } from "./h2h-record";
 import { matchesPanel, versusPanel } from "./h2h-view";
-import { playerCard } from "./player-card";
 
 const LISTS_URL = `${import.meta.env.BASE_URL}h2h`;
 
@@ -37,8 +37,7 @@ export function comparison(
   let latest = 0;
 
   const back = el("a", { className: "all-match-ups", text: "‹ All match-ups", attrs: { href: LISTS_URL } });
-  const picker = createPicker(entries, back, (slot, player) => change(withPlayer(selected, slot, player)));
-  const cards = el("div", { className: "cards", attrs: { tabindex: "-1" } });
+  const picker = createPicker({ players: entries, beside: back, onPick: pick, onRemove: remove });
   /** Win chance and score of two players, or the most met opponents of one. */
   const versusSlot = el("div", { className: "slot" });
   const matchesSlot = el("div", { className: "slot" });
@@ -52,10 +51,9 @@ export function comparison(
     void draw();
   }
 
-  /** The button that was pressed is gone after this, so the next Tab starts at the result. */
-  function pickRival(player: PlayerEntry): void {
-    change(withPlayer(selected, 1, player));
-    cards.focus({ preventScroll: true });
+  function pick(slot: Slot, player: PlayerEntry): void {
+    change(withPlayer(selected, slot, player));
+    picker.focusPlayers();
   }
 
   function remove(player: PlayerEntry): void {
@@ -74,13 +72,11 @@ export function comparison(
     history.replaceState(null, "", h2hUrl(a.player_sk, b?.player_sk));
 
     picker.update(selected);
-    cards.replaceChildren(...selected.map((p, i) => playerCard(p, i + 1, () => remove(p))));
-    cards.classList.toggle("pair", b !== undefined);
     chartTitle.textContent = b ? "Ratings over time" : "Rating over time";
     // The win chance needs only the two ratings. The score and the matches come with the histories.
     const places = b && surprises ? listPlaces(surprises[a.gender], a.player_sk, b.player_sk, SHOWN) : [];
     const versus = b ? versusPanel(a, b, places) : null;
-    const rivals = b ? null : opponentsPanel(players, pickRival);
+    const rivals = b ? null : opponentsPanel(players, (player) => pick(1, player));
     versusSlot.replaceChildren(...[versus?.element, rivals?.element].filter((part) => part !== undefined));
     matchesSlot.replaceChildren();
 
@@ -118,7 +114,7 @@ export function comparison(
   void draw();
 
   return {
-    parts: [picker.element, el("div", { className: "comparison" }, [cards, versusSlot, chartBox, matchesSlot])],
+    parts: [picker.element, el("div", { className: "comparison" }, [versusSlot, chartBox, matchesSlot])],
     focusOpponent: () => picker.focus(1),
   };
 }

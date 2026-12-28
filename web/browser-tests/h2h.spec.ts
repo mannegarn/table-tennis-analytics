@@ -13,6 +13,8 @@ const box = (page: Page, name: "First player" | "Second player") => page.getByRo
 const card = (page: Page, index: number) => page.locator(".card").nth(index);
 const pairAddress = `h2h?player=${first.player_sk}&compare=${second.player_sk}`;
 
+const change = (page: Page, player: Player) => page.getByRole("button", { name: `Change ${player.name}` }).click();
+
 async function pick(page: Page, name: "First player" | "Second player", player: Player): Promise<void> {
   await box(page, name).fill(player.name);
   await page.getByRole("option", { name: player.name }).first().click();
@@ -40,6 +42,7 @@ test("one player: their card, opponents and chart, and no lists", async ({ page 
   // Straight on to the opponent.
   await expect(box(page, "Second player")).toBeFocused();
   await expect(card(page, 0)).toContainText(first.name);
+  await expect(box(page, "First player")).toBeHidden(); // The card is there now.
   await expect(page.locator(".rivals")).toBeVisible();
   await expect(page.locator(".chart canvas")).toBeVisible();
   await expect(page.locator(".match-ups, .show-toggle, .versus, .h2h-matches")).toHaveCount(0);
@@ -52,7 +55,8 @@ test("one player: their card, opponents and chart, and no lists", async ({ page 
 
 test("two players: the answer first, the matches last, and no lists", async ({ page }) => {
   await page.goto(pairAddress);
-  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".table-hero .card")).toHaveCount(2);
+  await expect(page.getByRole("combobox")).toHaveCount(0); // Each player is there once, not in a box too.
   await expect(page.locator(".versus")).toContainText("Win chance if they met now");
   await expect(page.locator(".record-waiting")).toHaveCount(0);
   await expect(page.locator(".record-score")).toBeInViewport();
@@ -149,14 +153,19 @@ test("each player can be swapped, and Back still leaves the comparison", async (
   await page.goto("h2h");
   await expect(page.locator(".board-men .row").first()).toBeVisible();
   await page.goto(pairAddress);
+  await change(page, second);
+  await expect(box(page, "Second player")).toBeFocused();
   await pick(page, "Second player", third);
   await expect(card(page, 1)).toContainText(third.name);
+  await expect(page.getByRole("combobox")).toHaveCount(0);
   expect(inAddress(page)).toEqual([first.player_sk, third.player_sk]);
+  await change(page, first);
   await pick(page, "First player", second);
   await expect(card(page, 0)).toContainText(second.name);
   expect(inAddress(page)).toEqual([second.player_sk, third.player_sk]);
 
   // Someone who is already there changes sides.
+  await change(page, second);
   await pick(page, "First player", third);
   await expect(card(page, 0)).toContainText(third.name);
   await expect(card(page, 1)).toContainText(second.name);
@@ -174,9 +183,45 @@ test("only players of the same gender are offered as an opponent", async ({ page
   await box(page, "Second player").fill(woman.name);
   await expect(page.locator(".no-match")).toBeVisible();
   // Instead of the only player there, anyone can come.
+  await change(page, first);
   await pick(page, "First player", woman);
   await expect(card(page, 0)).toContainText(woman.name);
   await expect(page.locator(".card")).toHaveCount(1);
+});
+
+test("Change without a pick brings the card back, and nothing moves", async ({ page }) => {
+  await page.goto(pairAddress);
+  await expect(page.locator(".record-waiting")).toHaveCount(0);
+  const top = () => page.locator(".versus").evaluate((node) => node.getBoundingClientRect().top);
+  const before = await top();
+  await change(page, first);
+  await expect(card(page, 0)).toBeHidden();
+  expect(await top()).toBeCloseTo(before, 0);
+  await page.keyboard.press("Escape");
+  await expect(card(page, 0)).toBeVisible();
+  await expect(page.getByRole("button", { name: `Change ${first.name}` })).toBeFocused();
+
+  await change(page, first);
+  await page.locator(".versus").click();
+  await expect(card(page, 0)).toBeVisible();
+  await expect(box(page, "First player")).toBeHidden();
+  expect(inAddress(page)).toEqual([first.player_sk, second.player_sk]);
+});
+
+test("the name on a card opens the player's page, and nothing on it is cut", async ({ page, isMobile }) => {
+  for (const width of isMobile ? [320, 360, 412] : [900, 1020, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(pairAddress);
+    await expect(page.locator(".card")).toHaveCount(2);
+    const cut = await page
+      .locator(".card, .card *")
+      .evaluateAll((all) =>
+        all.filter((node) => node.scrollWidth > node.clientWidth + 1 && node.clientWidth > 0).map((n) => n.className),
+      );
+    expect(cut, `at ${width}px`).toEqual([]);
+  }
+  await card(page, 0).getByRole("link", { name: first.name }).click();
+  await expect(page).toHaveURL(new RegExp(`player(\\.html)?\\?player=${first.player_sk}`));
 });
 
 test("removing players goes back to one player, then to the lists", async ({ page }) => {
@@ -220,8 +265,7 @@ test("it works with the keyboard alone", async ({ page, isMobile }) => {
   await page.keyboard.type(second.name);
   await page.keyboard.press("Enter");
   await expect(page.locator(".card")).toHaveCount(2);
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab"); // The focus is on the two players, right after the link.
   await expect(page.getByRole("link", { name: "All match-ups" })).toBeFocused();
   await page.keyboard.press("Enter");
 
