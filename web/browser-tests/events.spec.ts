@@ -37,7 +37,7 @@ test("what is still on comes first, but not from first to last", async ({ page }
   const count = isOn.filter(Boolean).length;
   expect(count).toBeGreaterThan(0);
   expect(isOn.lastIndexOf(true)).toBe(count - 1);
-  await page.getByRole("button", { name: "First to last" }).click();
+  await page.getByRole("button", { name: "Newest first" }).click();
   await expect(rows.first()).toContainText(events.map((e) => e.start.slice(0, 4)).sort()[0] ?? "");
 });
 

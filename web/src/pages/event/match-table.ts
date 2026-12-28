@@ -126,7 +126,7 @@ export function matchTable(sides: Side[], columns: GenderSwitch | null): HTMLEle
 
   return infoPanel(
     "All rated matches",
-    [all.length > 1 ? el("div", { className: "em-tools" }, [order]) : null, summary, box],
+    [all.length > 1 ? el("div", { className: "em-tools" }, [order.element]) : null, summary, box],
     { id: "matches", className: "event-matches" },
   );
 }

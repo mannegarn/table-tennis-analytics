@@ -221,10 +221,11 @@ test("the ± opens what it means", async ({ page }) => {
   await expect(page.locator("#plus-minus")).toBeInViewport();
 });
 
-test("First to last turns the list round", async ({ page }) => {
+test("the order button turns the list round, and says the order", async ({ page }) => {
   await page.goto(`player?player=${first.player_sk}&tab=matches`);
   const newest = await page.locator(rows).first().textContent();
-  await page.getByRole("button", { name: "First to last" }).click();
+  await page.getByRole("button", { name: "Newest first" }).click();
+  await expect(page.getByRole("button", { name: "Oldest first" })).toBeVisible();
   await page.keyboard.press("Control+f"); // Draws the rows down to the last.
   await expect(page.locator(rows).last()).toHaveText(newest ?? "");
   await expect(page).toHaveURL(/order=first/);

@@ -85,8 +85,8 @@ test("a round opens its matches, and finals open their own page", async ({ page 
   const semis = points.filter((p) => !p.team && p.round === "SF");
   await page.getByRole("button", { name: /^Semi-finals: / }).click();
   await expectMatches(page, semis.length);
-  // First to last works on what is shown.
-  await page.getByRole("button", { name: "First to last" }).click();
+  // The other order works on what is shown.
+  await page.getByRole("button", { name: "Newest first" }).click();
   await expectMatches(page, semis.length);
   await expect(page.locator(rows).first()).toContainText(semis[0]?.event ?? "no event");
 });

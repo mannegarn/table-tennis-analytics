@@ -173,7 +173,7 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], list: Listing
   changed();
 
   return el("section", { className: "event-list" }, [
-    el("div", { className: "event-tools" }, [search, menu, types.element, order]),
+    el("div", { className: "event-tools" }, [search, menu, types.element, order.element]),
     summary,
     panel,
   ]);

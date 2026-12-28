@@ -180,7 +180,7 @@ export function allMatches(players: Players, player: PlayerEntry, points: Histor
     save();
   });
   const element = el("section", { className: "info-panel panel pl-matches" }, [
-    el("div", { className: "pl-matches-head" }, [heading, chipBox, count > 1 ? order : null]),
+    el("div", { className: "pl-matches-head" }, [heading, chipBox, count > 1 ? order.element : null]),
     yearBox,
     factBox,
     box,
@@ -206,7 +206,7 @@ export function allMatches(players: Players, player: PlayerEntry, points: Histor
     readAddress() {
       filter = filterFromQuery(location.search, points);
       firstToLast = orderInAddress();
-      order.setAttribute("aria-pressed", String(firstToLast));
+      order.choose(firstToLast);
       if (isDrawn) show(filter);
     },
     toQuery,

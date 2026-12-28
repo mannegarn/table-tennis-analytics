@@ -30,20 +30,29 @@ export function scrollBox(table: HTMLElement, label: string): HTMLElement {
   return box;
 }
 
-/** "First to last" button. Off: newest on top. On: oldest on top. */
-export function orderButton(firstToLast: boolean, onChange: (firstToLast: boolean) => void): HTMLButtonElement {
-  const button = el(
-    "button",
-    {
-      className: "order-btn",
-      attrs: { type: "button", "aria-pressed": String(firstToLast), title: "Show the oldest at the top" },
-    },
-    [svgIcon("order-icon", ARROW_SVG), el("span", { text: "First to last" })],
-  );
-  button.addEventListener("click", () => {
-    const next = button.getAttribute("aria-pressed") !== "true";
-    button.setAttribute("aria-pressed", String(next));
-    onChange(next);
+export interface OrderButton {
+  element: HTMLButtonElement;
+  /** Show this order. Does not run onChange. */
+  choose: (firstToLast: boolean) => void;
+}
+
+/** It says the order the table has now, "Newest first" or "Oldest first". A tap turns it round. */
+export function orderButton(firstToLast: boolean, onChange: (firstToLast: boolean) => void): OrderButton {
+  const words = el("span");
+  const element = el("button", { className: "order-btn", attrs: { type: "button", title: "Turn the order round" } }, [
+    svgIcon("order-icon", ARROW_SVG),
+    words,
+  ]);
+  let oldestFirst = firstToLast;
+  const choose = (next: boolean): void => {
+    oldestFirst = next;
+    words.textContent = next ? "Oldest first" : "Newest first";
+    element.classList.toggle("is-turned", next);
+  };
+  choose(firstToLast);
+  element.addEventListener("click", () => {
+    choose(!oldestFirst);
+    onChange(oldestFirst);
   });
-  return button;
+  return { element, choose };
 }
