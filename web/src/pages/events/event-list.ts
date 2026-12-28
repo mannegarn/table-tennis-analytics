@@ -4,7 +4,7 @@
 import { choiceGroup } from "@/components/choice-group";
 import { aboutListing, eventName, genderLinks, matchCells, nameCell } from "@/components/event-table";
 import { genderSwitch } from "@/components/gender-columns";
-import { columnHeading, orderButton, scrollBox } from "@/components/scroll-table";
+import { columnHeading, orderButton, scrollBox, scrollerOf } from "@/components/scroll-table";
 import type { AboutData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDates, formatWhole } from "@/lib/format";
@@ -90,7 +90,8 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], list: Listing
   const summary = el("p", { className: "event-summary", attrs: { "aria-live": "polite" } });
   const body = el("tbody");
   let stopChunks = (): void => {};
-  let restoreBox = Boolean(savedPlace()?.box);
+  /** Back to a place far down: as many rows as before, for lib/place.ts to scroll there. */
+  let atLeast = savedPlace()?.tableRows ?? 0;
 
   function draw(): void {
     stopChunks();
@@ -106,15 +107,12 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], list: Listing
     body.replaceChildren();
     panel.hidden = found.length === 0;
     if (found.length > 0) {
-      // Returning to a saved scroll position in this box needs every row there so lib/place.ts can scroll to it.
-      const firstChunk = restoreBox ? found.length : 0;
-      restoreBox = false;
       stopChunks = renderInChunks({
         list: body,
         items: found,
         chunkSize: EVENT_CHUNK_SIZE,
-        firstChunk,
-        root: box,
+        firstChunk: atLeast,
+        root: scrollerOf(box),
         after: table,
         rootMargin: EVENT_ROOT_MARGIN,
         renderItem: (l) => listRow(l, data.latest_match_date),
@@ -122,6 +120,7 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], list: Listing
     } else {
       stopChunks = () => {};
     }
+    atLeast = 0;
     box.scrollTop = 0;
   }
 

@@ -99,6 +99,22 @@ export const topBar = (page: Page): Locator => page.getByRole("navigation", { na
 /** The small tabs under it. */
 export const smallTabs = (page: Page): Locator => page.getByRole("navigation", { name: / pages$/ });
 
+/**
+ * Scroll a long table to this far below its top, or to its end. On a phone the page scrolls, and
+ * elsewhere the table in its own box (src/components/scroll-table.ts).
+ */
+export const scrollTable = (box: Locator, to: number | "end"): Promise<void> =>
+  box.evaluate((node, place) => {
+    const inBox = getComputedStyle(node).overflowY === "auto";
+    const top = place === "end" ? node.scrollHeight : place;
+    if (inBox) node.scrollTop = top;
+    else window.scrollTo({ top: node.getBoundingClientRect().top + window.scrollY + top, behavior: "instant" });
+  }, to);
+
+/** How far the page and the table are scrolled. */
+export const tablePlace = (box: Locator): Promise<number[]> =>
+  box.evaluate((node) => [Math.round(window.scrollY), Math.round(node.scrollTop)]);
+
 /** Type a name in the player search box and take the first suggestion. */
 export async function pickPlayer(page: Page, player: Player): Promise<void> {
   await page.getByRole("combobox", { name: "Search for a player" }).fill(player.name);

@@ -15,6 +15,8 @@ export interface Place {
   y: number;
   /** How far the long table in its own box was scrolled (src/components/scroll-table.ts). */
   box: number;
+  /** Rows drawn in that table. It adds them while you scroll. */
+  tableRows: number;
   /** Rows drawn in each long list. "All" on the ratings adds them while you scroll, "Show more" elsewhere. */
   rows: number[];
 }
@@ -26,8 +28,9 @@ export function parsePlace(text: string | null): Place | null {
   if (!text) return null;
   try {
     const saved = JSON.parse(text) as Partial<Place> | null;
-    if (!saved || !isCount(saved.y) || !isCount(saved.box) || !Array.isArray(saved.rows)) return null;
-    return { y: saved.y, box: saved.box, rows: saved.rows.filter(isCount) };
+    const { y, box, tableRows, rows } = saved ?? {};
+    if (!isCount(y) || !isCount(box) || !isCount(tableRows) || !Array.isArray(rows)) return null;
+    return { y, box, tableRows, rows: rows.filter(isCount) };
   } catch {
     return null;
   }
@@ -62,6 +65,7 @@ function savePlace(): void {
   const now: Place = {
     y: Math.round(window.scrollY),
     box: Math.round(document.querySelector(".scroll-box")?.scrollTop ?? 0),
+    tableRows: document.querySelector(".scroll-box tbody")?.children.length ?? 0,
     rows: [...document.querySelectorAll(".rows")].map((list) => list.children.length),
   };
   try {

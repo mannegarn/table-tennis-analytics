@@ -1,7 +1,7 @@
 // The "Events" page: every event and league season.
 
 import { COMING_LEAGUES } from "@/stats/leagues";
-import { events, expect, test } from "./site";
+import { events, expect, scrollTable, tablePlace, test } from "./site";
 
 test("a search is kept in the address and after a reload", async ({ page }) => {
   await page.goto("events");
@@ -20,9 +20,7 @@ test("the list loads more rows as you scroll and resets on search", async ({ pag
   const rows = box.locator("tbody tr");
   await expect(rows).toHaveCount(40);
   await expect(box.locator(".scroll-sentinel")).toHaveCount(1);
-  await box.evaluate((el) => {
-    el.scrollTop = el.scrollHeight;
-  });
+  await scrollTable(box, "end");
   await expect.poll(() => rows.count()).toBeGreaterThan(40);
   await page.getByRole("searchbox").fill("KTTP");
   await expect(rows).toHaveCount(7);
@@ -73,7 +71,7 @@ test("Both, men or women filters the list, and Both is there at every width", as
   await button("Women").click();
   await expect(page).toHaveURL(/events\?show=women$/);
   await expect(summary).not.toHaveText(all ?? "");
-  await page.locator(".event-table .scroll-box").evaluate((box) => box.scrollTo(0, 2000));
+  await scrollTable(page.locator(".event-table .scroll-box"), 2000);
   const none = page.locator(".event-table tbody tr td:nth-child(5)").filter({ hasText: /^(–|0)?$/ });
   await expect(none).toHaveCount(0);
 
@@ -105,22 +103,19 @@ test("Back from an event keeps the place in the list", async ({ page }) => {
   const box = page.locator(".event-table .scroll-box");
   await box.scrollIntoViewIfNeeded();
   // Far enough that the first rows alone could not hold it.
-  await box.evaluate((el) => {
-    el.scrollTop = el.scrollHeight;
-  });
+  await scrollTable(box, "end");
   await expect.poll(() => box.locator("tbody tr").count()).toBeGreaterThan(40);
-  const scrolled = await box.evaluate((el) => {
-    el.scrollTop = Math.round(el.scrollHeight / 2);
-    return el.scrollTop;
-  });
+  await scrollTable(box, 3500);
+  const scrolled = await tablePlace(box);
   const link = await box.evaluateHandle((el) => {
-    const top = el.getBoundingClientRect().top + 60;
+    // Below the top bar, or below the headings in the box.
+    const top = Math.max(el.getBoundingClientRect().top, 140) + 60;
     return [...el.querySelectorAll("tbody a")].find((a) => a.getBoundingClientRect().top > top);
   });
   await link.asElement()?.click();
   await expect(page.locator(".hero-tile").first()).toBeVisible();
   await page.goBack();
-  await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBe(scrolled);
+  await expect.poll(() => tablePlace(box)).toEqual(scrolled);
 });
 
 test("another width of the window keeps your place in the list", async ({ page }) => {
@@ -131,4 +126,16 @@ test("another width of the window keeps your place in the list", async ({ page }
   await page.setViewportSize({ width: 900, height: 800 });
   await page.waitForTimeout(200);
   expect(await box.evaluate((node) => node.scrollTop)).toBeGreaterThan(500);
+});
+
+test("on a phone the list scrolls with the page, and elsewhere in its own box", async ({ page, isMobile }) => {
+  await page.goto("events");
+  const box = page.locator(".event-table .scroll-box");
+  await expect(box.locator("tbody tr")).toHaveCount(40);
+  await expect(box).toHaveCSS("overflow-y", isMobile ? "visible" : "auto");
+  if (!isMobile) return;
+  // On its side too, where a box would leave no room beside it.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(box).toHaveCSS("overflow-y", "visible");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

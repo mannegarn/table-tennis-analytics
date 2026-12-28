@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { EventData } from "@/data/types";
 import { formatScore } from "@/lib/format";
-import { events, expect, first, readData, smash, test } from "./site";
+import { events, expect, first, readData, scrollTable, smash, tablePlace, test } from "./site";
 
 const open = (sk: string): EventData => readData<EventData>(`events/${sk}.json`);
 const smashData = open(smash.event_sk);
@@ -102,9 +102,7 @@ test("the match table adds rows as you scroll, and can start with the first matc
   const box = page.locator("#matches .scroll-box");
   const rows = box.locator("tbody tr");
   await expect(rows).toHaveCount(40);
-  await box.evaluate((el) => {
-    el.scrollTop = el.scrollHeight;
-  });
+  await scrollTable(box, "end");
   await expect.poll(() => rows.count()).toBeGreaterThan(40);
 
   await choose(page, "Men").click();
@@ -211,25 +209,21 @@ test("a match opens the two players, and Back keeps your place in the table", as
   // Far enough that the first rows alone could not hold it.
   for (let i = 0; i < 4; i++) {
     const before = await box.locator("tbody tr").count();
-    await box.evaluate((el) => {
-      el.scrollTop = el.scrollHeight;
-    });
+    await scrollTable(box, "end");
     await expect.poll(() => box.locator("tbody tr").count()).toBeGreaterThan(before);
   }
-  const place = await box.evaluate((el) => {
-    el.scrollTop = 6000;
-    return el.scrollTop;
-  });
-  expect(place).toBe(6000);
+  await scrollTable(box, 6000);
+  const place = await tablePlace(box);
+  expect(Math.max(...place)).toBeGreaterThanOrEqual(6000);
   // The first match that is fully in view.
   const link = await box.evaluateHandle((el) => {
-    const top = el.getBoundingClientRect().top + 60;
+    const top = Math.max(el.getBoundingClientRect().top, 140) + 60; // Below the top bar.
     return [...el.querySelectorAll<HTMLElement>(".em-sets a")].find((a) => a.getBoundingClientRect().top > top);
   });
   await link.asElement()?.click();
   await expect(page.locator(".card")).toHaveCount(2);
   await page.goBack();
-  await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBe(6000);
+  await expect.poll(() => tablePlace(box)).toEqual(place);
 });
 
 test("a player and an upset open their pages", async ({ page }) => {

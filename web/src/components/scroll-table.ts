@@ -12,10 +12,17 @@ export function columnHeading(text: string, className = ""): HTMLElement {
   return el("th", { className, text, attrs: { scope: "col" } });
 }
 
+/** A phone, upright or on its side. The same as in scroll-table.css. */
+const PHONE = "(max-width: 640px), (height < 500px)";
+
+/** What the rows scroll in, for renderInChunks(): the box, or on a phone the page (null). */
+export const scrollerOf = (box: HTMLElement): HTMLElement | null => (matchMedia(PHONE).matches ? null : box);
+
 /**
  * Box that scrolls on its own, so a long table does not make the page long.
  * At its end the page does not scroll on. A table that fits is left alone:
  * there, the wheel has to keep moving the page.
+ * On a phone it does not scroll: a box as high as the screen holds on to the finger.
  */
 export function scrollBox(table: HTMLElement, label: string): HTMLElement {
   const box = el("div", { className: "scroll-box", attrs: { role: "region", "aria-label": label, tabindex: "0" } }, [

@@ -3,7 +3,7 @@
 
 import { choiceGroup } from "@/components/choice-group";
 import { fadeWhileMore } from "@/components/scroll-row";
-import { orderButton, scrollBox } from "@/components/scroll-table";
+import { orderButton, scrollBox, scrollerOf } from "@/components/scroll-table";
 import type { HistoryPoint, PlayerEntry, Players } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatChance, formatDate, formatPercent, formatScore, formatSigned } from "@/lib/format";
@@ -24,8 +24,6 @@ import { matchRow, matchTable } from "./match-row";
 
 /** Rows are added while you scroll: 400 at once stop a slow phone for a second. */
 const CHUNK_SIZE = 40;
-/** No row is lower than this, in px. */
-const MIN_ROW_HEIGHT = 40;
 
 /** One fact about the chosen matches: small label, number, small note. */
 function fact(label: string, value: (Node | string)[], note: string, className = ""): HTMLElement {
@@ -119,7 +117,7 @@ export function allMatches(players: Players, player: PlayerEntry, points: Histor
       items: firstToLast ? shown : shown.reverse(),
       chunkSize: CHUNK_SIZE,
       firstChunk: atLeast,
-      root: box,
+      root: scrollerOf(box),
       after: table,
       rootMargin: "600px 0px",
       renderItem: (point) => matchRow(players, player, point),
@@ -198,9 +196,8 @@ export function allMatches(players: Players, player: PlayerEntry, points: Histor
     element,
     draw() {
       isDrawn = true;
-      // Back to a place far down: enough rows for lib/place.ts to scroll there.
-      const scrolled = savedPlace()?.box ?? 0;
-      show(filter, scrolled > 0 ? Math.ceil(scrolled / MIN_ROW_HEIGHT) + CHUNK_SIZE : 0);
+      // Back to a place far down: as many rows as before, for lib/place.ts to scroll there.
+      show(filter, savedPlace()?.tableRows);
       return element;
     },
     readAddress() {

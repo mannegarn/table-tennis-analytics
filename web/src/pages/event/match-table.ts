@@ -6,7 +6,7 @@
 import type { GenderSwitch } from "@/components/gender-columns";
 import { infoPanel } from "@/components/info-panel";
 import { nameWithFlag } from "@/components/player-ui";
-import { columnHeading, orderButton, scrollBox } from "@/components/scroll-table";
+import { columnHeading, orderButton, scrollBox, scrollerOf } from "@/components/scroll-table";
 import { thinLink } from "@/components/thin-link";
 import { readChoice, saveChoice } from "@/lib/address";
 import { el } from "@/lib/dom";
@@ -20,8 +20,6 @@ import type { Side } from "./sides";
 
 /** A league season has over 2,000 matches, so rows are added while you scroll. */
 const CHUNK_SIZE = 40;
-/** No row is lower than this, in px. */
-const MIN_ROW_HEIGHT = 40;
 
 /** Newest first, or the other way round. */
 const ORDERS = ["last", "first"] as const;
@@ -85,7 +83,8 @@ export function matchTable(sides: Side[], columns: GenderSwitch | null): HTMLEle
   const summary = el("p", { className: "em-summary", attrs: { "aria-live": "polite" } });
 
   let stopChunks = (): void => {};
-  function show(scrolled = 0): void {
+  /** Draw at least this many rows. */
+  function show(atLeast = 0): void {
     stopChunks();
     forgetImagesIn(body);
     body.replaceChildren();
@@ -99,9 +98,8 @@ export function matchTable(sides: Side[], columns: GenderSwitch | null): HTMLEle
       list: body,
       items: firstToLast ? list : list.reverse(),
       chunkSize: CHUNK_SIZE,
-      // Back to a place far down: enough rows for lib/place.ts to scroll there.
-      firstChunk: scrolled > 0 ? Math.ceil(scrolled / MIN_ROW_HEIGHT) + CHUNK_SIZE : 0,
-      root: box,
+      firstChunk: atLeast,
+      root: scrollerOf(box),
       after: table,
       rootMargin: "600px 0px",
       renderItem: ([match, { gender }]) =>
@@ -122,7 +120,8 @@ export function matchTable(sides: Side[], columns: GenderSwitch | null): HTMLEle
     shown = inView();
     show();
   });
-  show(savedPlace()?.box);
+  // Back to a place far down: as many rows as before, for lib/place.ts to scroll there.
+  show(savedPlace()?.tableRows);
 
   return infoPanel(
     "All rated matches",

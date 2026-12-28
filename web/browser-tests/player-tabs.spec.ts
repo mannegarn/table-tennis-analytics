@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import type { HistoryFile } from "@/data/types";
-import { expect, first, leaderboard, readData, test } from "./site";
+import { expect, first, leaderboard, readData, scrollTable, tablePlace, test } from "./site";
 
 const address = `player?player=${first.player_sk}`;
 const tab = (page: Page, name: string): Locator => page.getByRole("tab", { name, exact: true });
@@ -108,9 +108,9 @@ test("Back from the two players returns to the same tab, choice and place", asyn
   const year = readData<HistoryFile>(`history/${first.player_sk}.json`).points.at(-1)?.date?.slice(0, 4);
   await openPlayer(page, `&tab=matches&year=${year}`);
   const box = page.locator(".scroll-box");
-  await box.evaluate((node) => node.scrollTo(0, 700));
   await scrollTo(page, 200);
-  const before = [await scrollTop(page), await box.evaluate((node) => Math.round(node.scrollTop))];
+  await scrollTable(box, 700);
+  const before = await tablePlace(box);
   await box
     .locator(".m-sets a")
     .nth(12)
@@ -119,9 +119,7 @@ test("Back from the two players returns to the same tab, choice and place", asyn
   await page.goBack();
   await expect(chosen(page)).toHaveText("Matches");
   await expect(heading(page, new RegExp(`of ${first.matches} rated matches`))).toBeVisible();
-  await expect
-    .poll(async () => [await scrollTop(page), await box.evaluate((node) => Math.round(node.scrollTop))])
-    .toEqual(before);
+  await expect.poll(() => tablePlace(box)).toEqual(before);
 });
 
 test("Back from an event returns to the last matches", async ({ page }) => {
@@ -163,7 +161,7 @@ test("matches are added while you scroll, and Ctrl+F finds them all", async ({ p
   await openPlayer(page, "&tab=matches");
   const rows = page.locator(".scroll-box tbody tr");
   await expect(rows).toHaveCount(40);
-  await page.locator(".scroll-box").evaluate((node) => node.scrollTo(0, node.scrollHeight));
+  await scrollTable(page.locator(".scroll-box"), "end");
   await expect.poll(() => rows.count()).toBeGreaterThan(40);
   await page.keyboard.press("Control+f");
   await expect(rows).toHaveCount(first.matches);
