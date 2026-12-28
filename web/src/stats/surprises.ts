@@ -1,9 +1,10 @@
 // The three lists of match-ups on the head to head page, made from surprises.json: the most
-// surprising, the most one-sided and the most played pairs. Tested in surprises.test.ts.
+// played, the most surprising and the most one-sided pairs. Tested in surprises.test.ts.
 
 import type { SurpriseRow } from "@/data/types";
 
-export const MATCH_UP_LISTS = ["surprising", "one-sided", "played"] as const;
+/** The most played pairs first: they are the best known players. */
+export const MATCH_UP_LISTS = ["played", "surprising", "one-sided"] as const;
 export type MatchUpList = (typeof MATCH_UP_LISTS)[number];
 
 /** A pair on one of the lists. Player A stands first. */

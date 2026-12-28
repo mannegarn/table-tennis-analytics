@@ -89,9 +89,9 @@ test("the page stays in place while the matches come in", async ({ page }) => {
 });
 
 for (const { list, label, value } of [
+  { list: "played", label: "Most played", value: /^\d+ matches, last on \d+ \w+ \d{4}$/ },
   { list: "surprising", label: "Most surprising", value: /^Expected [\d.]+–[\d.]+, / },
   { list: "one-sided", label: "Most one-sided", value: /^\d+ matches, (about|less than) 1 in / },
-  { list: "played", label: "Most played", value: /^\d+ matches, last on \d+ \w+ \d{4}$/ },
 ] as const) {
   test(`${label}: its own pairs in the right order, and a reload keeps it`, async ({ page }) => {
     await page.goto("h2h?show=women");
@@ -123,7 +123,7 @@ test("Most played: from many matches to few, with the player who won more first"
 });
 
 test("a row opens that pair, and Back returns to the same list and place", async ({ page }) => {
-  await page.goto("h2h?list=played&show=women");
+  await page.goto("h2h?list=one-sided&show=women");
   const row = page.locator(".board-women .row").nth(14);
   await row.scrollIntoViewIfNeeded();
   const place = await page.evaluate(() => Math.round(window.scrollY));
@@ -137,11 +137,11 @@ test("a row opens that pair, and Back returns to the same list and place", async
   await expect(card(page, 1)).toContainText(loser ?? "");
   await expect(page.locator(".record-waiting")).toHaveCount(0);
   await expect(page.locator(".record-score")).toHaveText(score);
-  await expect(page.locator(".record-place", { hasText: /most played match-up of the women/i })).toBeVisible();
+  await expect(page.locator(".record-place", { hasText: /most one-sided score of the women/i })).toBeVisible();
 
   await page.goBack();
-  await expect(page).toHaveURL(/list=played/);
-  await expect(page.getByRole("button", { name: "Most played" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/list=one-sided/);
+  await expect(page.getByRole("button", { name: "Most one-sided" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".show-toggle").getByRole("button", { name: "Women" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -269,10 +269,13 @@ test("it works with the keyboard alone", async ({ page, isMobile }) => {
   await expect(page.getByRole("link", { name: "All match-ups" })).toBeFocused();
   await page.keyboard.press("Enter");
 
-  const tab = page.getByRole("button", { name: "Most played" });
+  // The first of the three is chosen, so go one on.
+  await expect(page.getByRole("button", { name: "Most played" })).toHaveAttribute("aria-pressed", "true");
+  const tab = page.getByRole("button", { name: "Most surprising" });
   await tab.focus();
   await page.keyboard.press("Enter");
   await expect(tab).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Tab"); // Most one-sided.
   await page.keyboard.press("Tab");
   await expect(page.locator(".board-men .ranked-name").first()).toBeFocused();
   await page.keyboard.press("Enter");

@@ -108,9 +108,9 @@ describe("the places of one pair", () => {
 
   it("finds a pair on every list, whichever player comes first", () => {
     const places = [
+      { list: "played", place: 2 },
       { list: "surprising", place: 2 },
       { list: "one-sided", place: 1 },
-      { list: "played", place: 2 },
     ];
     expect(listPlaces(rows, "3", "4", 20)).toEqual(places);
     expect(listPlaces(rows, "4", "3", 20)).toEqual(places);

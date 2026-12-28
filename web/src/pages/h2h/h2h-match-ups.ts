@@ -1,5 +1,5 @@
 // Nobody picked: three lists of match-ups, for the men and the women side by side.
-// Each line is a link to that pair. The chosen list is in the address (?list=played).
+// Each line is a link to that pair. The chosen list is in the address (?list=surprising).
 
 import { choiceGroup } from "@/components/choice-group";
 import { infoHint } from "@/components/info-panel";
@@ -15,7 +15,7 @@ import { chanceText, MATCH_UP_LISTS, type MatchUp, type MatchUpList, matchUps } 
 /** Lines shown per list. */
 export const SHOWN = 20;
 
-const USUAL: MatchUpList = "surprising";
+const USUAL: MatchUpList = "played";
 
 interface ListText {
   label: string;
@@ -32,6 +32,13 @@ interface ListText {
 const matches = (pair: MatchUp): string => countOf(pair.meetings, "match", "matches");
 
 const LISTS: Record<MatchUpList, ListText> = {
+  played: {
+    label: "Most played",
+    intro: "The pairs with the most matches.",
+    order: "most matches first",
+    line: (pair) => `${matches(pair)}, last on ${formatDate(pair.last_meeting)}`,
+    note: "With as many matches, the pair who met last stands first.",
+  },
   surprising: {
     label: "Most surprising",
     intro: "One player wins more than the ratings say.",
@@ -50,13 +57,6 @@ const LISTS: Record<MatchUpList, ListText> = {
     note:
       "“About 1 in 1,000” means: if both players were equally good, the first one would do this well once in " +
       "1,000 such pairs. Many matches say more than a few, so 14–3 stands above 7–0.",
-  },
-  played: {
-    label: "Most played",
-    intro: "The pairs with the most matches.",
-    order: "most matches first",
-    line: (pair) => `${matches(pair)}, last on ${formatDate(pair.last_meeting)}`,
-    note: "With as many matches, the pair who met last stands first.",
   },
 };
 
