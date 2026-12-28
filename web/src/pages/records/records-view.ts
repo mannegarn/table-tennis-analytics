@@ -1,7 +1,7 @@
 // The records of all years: number ones, titles against the odds, biggest upsets and longest
 // winning streaks. All of it comes from records.json (app/lib/records.py).
 
-import { factParts, upsetRow } from "@/components/fact-rows";
+import { CHANCE_NOTE, factParts, upsetRow } from "@/components/fact-rows";
 import type { GenderSwitch } from "@/components/gender-columns";
 import { heroTile, infoHint, infoPanel } from "@/components/info-panel";
 import { openLine, smallChance, titleWins } from "@/components/open-line";
@@ -41,6 +41,7 @@ function titleRow({ player, event, event_sk, date, chance, wins }: RecordTitle, 
       player,
       gender,
       value: smallChance(chance),
+      valueNote: CHANCE_NOTE,
       line: event,
       notes: [`${formatDate(date)}, ${countOf(wins.length, "win", "wins")}`],
     }),

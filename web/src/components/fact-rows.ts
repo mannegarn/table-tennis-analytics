@@ -14,11 +14,16 @@ export const beat = (loser: string, score: string | null): string =>
 
 export const PHOTO_SIZE = 44;
 
+/** Below a win chance, which is a bare percentage without it. */
+export const CHANCE_NOTE = "chance before";
+
 export interface Fact {
   player: RecentUpset["winner"];
   gender: Gender;
   /** The number on the right. */
   value?: string;
+  /** Small, below the number: what it is. */
+  valueNote?: string;
   /** Under the name. */
   line?: string;
   /** Small and grey, below that. */
@@ -29,7 +34,16 @@ export interface Fact {
 }
 
 /** Photo, name with the lines under it, and the number: the inside of one line. */
-export function factParts({ player, gender, value, line, notes, photo, name }: Fact): (HTMLElement | null)[] {
+export function factParts({
+  player,
+  gender,
+  value,
+  valueNote,
+  line,
+  notes,
+  photo,
+  name,
+}: Fact): (HTMLElement | null)[] {
   return [
     photo ?? avatar(player, gender, PHOTO_SIZE),
     el("span", { className: "fact-who" }, [
@@ -37,7 +51,12 @@ export function factParts({ player, gender, value, line, notes, photo, name }: F
       line ? el("span", { className: "fact-line", text: line }) : null,
       ...notes.map((text) => el("small", { text })),
     ]),
-    value ? el("strong", { className: "num", text: value }) : null,
+    value
+      ? el("span", { className: "fact-value" }, [
+          el("strong", { className: "num", text: value }),
+          valueNote ? el("small", { text: valueNote }) : null,
+        ])
+      : null,
   ];
 }
 
@@ -54,6 +73,7 @@ export function upsetRow(upset: RecentUpset, gender: Gender, chance: string): HT
       player: winner,
       gender,
       value: chance,
+      valueNote: CHANCE_NOTE,
       line: beat(loser.name, score),
       notes: [`${formatDate(date)}, ${event}`],
     },

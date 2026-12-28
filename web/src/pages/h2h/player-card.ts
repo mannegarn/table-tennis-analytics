@@ -3,7 +3,7 @@
 import { avatar, detailsLink, flag, styleBadge } from "@/components/player-ui";
 import type { PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
-import { countOf, formatDate, formatDecimal, titleCase } from "@/lib/format";
+import { countOf, formatDate, formatWhole, titleCase } from "@/lib/format";
 import { playerUrl } from "@/lib/links";
 import { GENDER_LABEL, recordText } from "@/stats/players";
 
@@ -19,7 +19,7 @@ export function playerCard(player: PlayerEntry, series: number, onRemove: () => 
   const rank = player.defaultRank != null ? ` #${player.defaultRank}` : "";
   const facts = [
     `±${Math.round(player.rd)}`,
-    `Peak ${formatDecimal(player.peak_rating)} (${formatDate(player.peak_date)})`,
+    `Peak ${formatWhole(player.peak_rating)} (${formatDate(player.peak_date)})`,
     `${recordText(player)} (${countOf(player.matches, "match", "matches")})`,
   ];
   return el("article", { className: `card series-${series}` }, [
@@ -31,7 +31,7 @@ export function playerCard(player: PlayerEntry, series: number, onRemove: () => 
         el("span", { text: `${titleCase(player.country)} · ${GENDER_LABEL[player.gender]}${rank}` }),
       ]),
       el("div", { className: "card-stats" }, [
-        el("span", { className: "num card-rating", text: formatDecimal(player.rating) }),
+        el("span", { className: "num card-rating", text: formatWhole(player.rating) }),
         ...facts.map((text) => el("span", { text })),
       ]),
     ]),

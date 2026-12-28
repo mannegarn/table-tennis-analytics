@@ -7,12 +7,12 @@ const wholeFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 })
 const decimalFormat = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const percentFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
 
-/** 2430.7 -> "2,431". For counts, and for ratings that are read at a glance. */
+/** 2430.7 -> "2,431". For counts and ratings. */
 export function formatWhole(value: number): string {
   return wholeFormat.format(value);
 }
 
-/** Always one decimal: 2430.7 -> "2,430.7". For ratings and expected wins. */
+/** Always one decimal: 2430.7 -> "2,430.7". For changes in rating and expected wins. */
 export function formatDecimal(value: number): string {
   return decimalFormat.format(value);
 }

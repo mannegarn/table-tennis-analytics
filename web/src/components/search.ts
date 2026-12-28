@@ -4,7 +4,7 @@
 
 import type { Gender, PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatDecimal } from "@/lib/format";
+import { formatWhole } from "@/lib/format";
 import { GENDER_OWN } from "@/stats/players";
 import { findPlayers, indexPlayers } from "@/stats/site-search";
 import { avatar, flagInList } from "./player-ui";
@@ -214,7 +214,7 @@ export function playerParts(player: PlayerEntry): HTMLElement[] {
       flagInList(player),
       el("span", { text: `${player.org ? `${player.org} · ` : ""}${player.gender === "men" ? "M" : "W"}${rank}` }),
     ]),
-    el("span", { className: "s-rating num", text: formatDecimal(player.rating) }),
+    el("span", { className: "s-rating num", text: formatWhole(player.rating) }),
   ];
 }
 

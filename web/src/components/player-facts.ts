@@ -1,7 +1,7 @@
 // Facts about one player, worded the same in the pop-up and on the player's own page.
 
 import type { LeaderboardData, PlayerEntry } from "@/data/types";
-import { formatDate, formatDecimal, formatPercent, formatWhole, formText } from "@/lib/format";
+import { formatDate, formatPercent, formatWhole, formText } from "@/lib/format";
 import { plusMinusUrl } from "@/lib/links";
 import { daysWithoutMatch, recordText } from "@/stats/players";
 import { thinLink } from "./thin-link";
@@ -50,11 +50,11 @@ export function playerStats(
   const sure = `±${Math.round(player.rd)}`;
   return [
     {
-      ...stat("Rating", formatDecimal(player.rating), sure),
+      ...stat("Rating", formatWhole(player.rating), sure),
       explain: { url: plusMinusUrl(), label: `${sure}, how sure the rating is. What this means` },
     },
     stat("Rank", rank.value, rank.note),
-    stat("Peak", formatDecimal(player.peak_rating), formatDate(player.peak_date)),
+    stat("Peak", formatWhole(player.peak_rating), formatDate(player.peak_date)),
     stat("Win %", formatPercent(player.win_pct), recordText(player)),
     stat("Matches", formatWhole(player.matches), `Latest ${formatDate(player.last_match_date)}`),
     stat("Form", form.text, form.note, form.className),

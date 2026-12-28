@@ -25,7 +25,7 @@ import { CanvasRenderer } from "echarts/renderers";
 
 import type { HistoryPoint, PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatDate, formatDecimal, formatScore, formatSigned } from "@/lib/format";
+import { formatDate, formatScore, formatSigned, formatWhole } from "@/lib/format";
 import { eventWithRound, roundName } from "@/stats/rounds";
 import { monthlyTrend, smoothTrend } from "@/stats/trend";
 import "./chart.css";
@@ -125,7 +125,7 @@ function tooltipPart(player: PlayerEntry, matches: Matches, colour: string, most
     hidden > 0 ? el("div", { className: "tt-muted", text: `and ${hidden} more` }) : null,
     el("div", {}, [
       document.createTextNode("Rating "),
-      el("b", { text: formatDecimal(last.rating) }),
+      el("b", { text: formatWhole(last.rating) }),
       document.createTextNode(` (${formatSigned(change)}) ±${Math.round(last.rd)}`),
     ]),
   ]);

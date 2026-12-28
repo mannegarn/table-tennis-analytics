@@ -80,7 +80,7 @@ test.describe("with many matches on one date", () => {
     await expect(box.locator(".tt-match").first()).toContainText(/Won 4–1.*vs Opponent 1 \(SWE\)/);
     await expect(box).toContainText("and 4 more");
     // The rating after the last match, and the change over all 11.
-    await expect(box).toContainText("Rating 2,011.0 (+11.0) ±70");
+    await expect(box).toContainText("Rating 2,011 (+11.0) ±70");
   });
 
   test("the box in the chart names each event of the day, and the round", async ({ page }) => {
@@ -92,7 +92,7 @@ test.describe("with many matches on one date", () => {
     await expect(box.locator(".tt-muted")).toHaveText([`26 Jul 2024 · ${event}`, "Pacific Cup (Final)"]);
     await expect(box.getByText("Quarter-final")).toBeVisible();
     // Computers add these up to -0.0000000000002, which once read "−0.0".
-    await expect(box).toContainText("Rating 1,813.1 (+0.0) ±70");
+    await expect(box).toContainText("Rating 1,813 (+0.0) ±70");
   });
 
   test("the box in the chart shows a match, also with the mouse nearer to a month end", async ({ page }) => {

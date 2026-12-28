@@ -20,7 +20,13 @@
   font-weight: var(--strong);
 }
 
-.fact-who small {
+.fact-value {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+}
+
+.fact-row small {
   color: var(--muted);
   font-size: 13px;
 }
@@ -38,6 +44,11 @@
 @media (max-width: 520px) {
   .link-list .fact-row {
     column-gap: 10px;
+  }
+
+  /* "chance before" on two lines, so the names keep their room. */
+  .fact-value small {
+    width: min-content;
   }
 }
 

@@ -1,7 +1,7 @@
 // The rating chart, loaded only when it is needed: its code (ECharts) is over 500 kB.
 // Pages use this file and never import chart.ts themselves, or it would load at once.
 
-import { formatDate, formatDecimal } from "@/lib/format";
+import { formatDate, formatWhole } from "@/lib/format";
 import { onThemeChange } from "@/lib/theme";
 import type { ChartLine, RatingChart } from "./chart";
 import { NeedsReload } from "./notice";
@@ -35,7 +35,7 @@ function chartLabel(lines: ChartLine[], until?: string): string {
   const when = until ? `on ${formatDate(until)}` : "now";
   const parts = lines.map(({ player }) => {
     const peak = player.peak_date ? ` on ${formatDate(player.peak_date)}` : "";
-    return `${player.name} ${when} ${formatDecimal(player.rating)}, highest ${formatDecimal(player.peak_rating)}${peak}`;
+    return `${player.name} ${when} ${formatWhole(player.rating)}, highest ${formatWhole(player.peak_rating)}${peak}`;
   });
   return `Chart of the rating over time: ${parts.join("; ")}.`;
 }
