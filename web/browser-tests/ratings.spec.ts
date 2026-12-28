@@ -312,6 +312,14 @@ test("Show more goes on to the next Top", async ({ page }) => {
   await expect(more).toBeHidden();
 });
 
+test("a list with nobody left has a button that turns the filters off", async ({ page }) => {
+  await page.goto("?min=150&age=60-");
+  await expect(page.getByText("No players match these filters.").first()).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).first().click();
+  await expect(page.locator(".board-men .row")).toHaveCount(20);
+  await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeFocused();
+});
+
 test("the number beside a country is how many players it shows", async ({ page }) => {
   await page.goto("");
   await page.getByRole("button", { name: "Filters", exact: true }).click();

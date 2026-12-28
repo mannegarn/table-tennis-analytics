@@ -62,7 +62,14 @@ export function drawBoard(board: Board, view: ViewState, context: RowContext, fi
   );
 
   if (shown.length === 0) {
-    board.list.append(el("li", { className: "no-rows", text: "No players match these filters." }));
+    const clear = el("button", { className: "btn", text: "Clear filters", attrs: { type: "button" } });
+    clear.addEventListener("click", context.clearFilters);
+    board.list.append(
+      el("li", { className: "no-rows" }, [
+        el("p", { text: "No players match these filters." }),
+        filtered ? clear : null,
+      ]),
+    );
     board.stopScrolling = () => {};
     return players;
   }

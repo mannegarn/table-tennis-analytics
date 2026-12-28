@@ -109,6 +109,8 @@ export interface FilterSheet {
   toggle: (origin: HTMLElement) => void;
   /** Show the filters as they are now, after a change outside the menu. */
   sync: () => void;
+  /** Turn every filter off. */
+  clear: () => void;
   /** Another month, or today: only today has ages. */
   setSnapshot: (now: Snapshot) => void;
   /** The players to count per country: everyone the other choices would show. */
@@ -392,12 +394,13 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
     button?.setAttribute("aria-expanded", "false");
     for (const event of ["scroll", "resize"]) window.removeEventListener(event, underBar);
   });
-  clearButton.addEventListener("click", () => {
+  const clear = (): void => {
     Object.assign(filters, noFilters());
     orgSearch.value = "";
     orgSearch.dispatchEvent(new Event("input"));
     changed();
-  });
+  };
+  clearButton.addEventListener("click", clear);
 
   return {
     top,
@@ -415,6 +418,7 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
       morph.open(origin);
     },
     sync: syncAll,
+    clear,
     setSnapshot: ({ past }) => {
       ageSection.hidden = past !== null;
     },

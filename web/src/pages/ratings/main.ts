@@ -145,6 +145,10 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
   const popup = createPlayerPopup();
   const context: RowContext = {
     trendDays: today.trend_days,
+    clearFilters: () => {
+      sheet.clear();
+      filters.button.focus({ preventScroll: true }); // The button that was pressed is gone.
+    },
     openPlayer: (entry, photo) => {
       saveView.waiting(); // The pop-up adds its own step to the history.
       popup.open(entry, photo, now);

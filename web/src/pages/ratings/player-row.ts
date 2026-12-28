@@ -23,6 +23,8 @@ export interface RowContext {
   /** The form counts this many days back. */
   trendDays: number;
   openPlayer: OpenPlayer;
+  /** For a list where nobody is left. */
+  clearFilters: () => void;
 }
 
 function trendBadge(trend: number, trendDays: number): HTMLElement {

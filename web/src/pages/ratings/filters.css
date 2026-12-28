@@ -519,6 +519,10 @@ html:has(.filter-sheet:modal) {
 
 /* ---------- Empty board ---------- */
 
+.no-rows p {
+  margin: 0 0 14px;
+}
+
 .no-rows {
   padding: 28px var(--pad);
   color: var(--muted);
