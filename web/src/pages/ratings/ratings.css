@@ -186,6 +186,11 @@
   outline-offset: -3px;
 }
 
+.table-hero .lead a {
+  color: #fff;
+  text-underline-offset: 3px;
+}
+
 .name a:hover {
   color: var(--focus);
   text-decoration: underline;
@@ -458,9 +463,21 @@
   }
 }
 
+/* A little less room around the text and the controls, so the first two players
+   are still on the first screen of a small phone. */
 @media (max-width: 520px) {
+  .table-hero {
+    margin-bottom: 10px;
+    padding-bottom: 12px;
+  }
+
   .table-hero .lead {
-    margin-bottom: 12px;
+    margin-bottom: 10px;
+  }
+
+  .table-hero .controls {
+    gap: 8px;
+    padding-block: 8px;
   }
 }
 

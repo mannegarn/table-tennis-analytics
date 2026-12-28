@@ -53,7 +53,7 @@ export function playerRow(
   // The top 3 are on balls (ratings.css).
   const podium = ratingRank <= 3 ? ` podium rank-${ratingRank}` : "";
   const basePool = view.hideInactive ? "active players" : "all players";
-  // Not said for the usual number: that one is under the title of the page.
+  // Not said for the usual number: that one is in the text under the lists.
   const { minMatches } = view.filters;
   const poolText = minMatches === DEFAULT_MIN_MATCHES ? basePool : `${basePool}, ${minMatches}+ matches`;
   const photo = photoButton(player, gender, PHOTO_SIZE);

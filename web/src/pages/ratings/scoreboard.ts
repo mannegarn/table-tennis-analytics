@@ -20,7 +20,7 @@ export function createScoreboard({ limit, sort, switches, tools }: Controls, men
   const switchRow = el("div", { className: "switches" }, switches);
   const foot = el("div", { className: "control-foot" }, [el("div", { className: "filter-tools" }, tools)]);
   const board = el("div", { className: "controls" }, [sort, foot]);
-  // On a computer the line under the title says this.
+  // On a computer the text under the lists says this.
   const help = el("p", {
     className: "f-help",
     text: `Inactive: no match in the last ${INACTIVE_DAYS} days.`,

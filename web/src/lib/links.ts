@@ -33,6 +33,11 @@ export function eventsUrl(league?: string, competition?: string): string {
   return `${import.meta.env.BASE_URL}events?${params.toString()}`;
 }
 
+/** Link to the About page, which says how the ratings work. */
+export function aboutUrl(): string {
+  return `${import.meta.env.BASE_URL}about`;
+}
+
 /** Link to what the ± of a rating means, on the About page. */
 export function plusMinusUrl(): string {
   return `${import.meta.env.BASE_URL}about#plus-minus`;

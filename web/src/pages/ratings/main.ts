@@ -7,6 +7,7 @@
 
 import "@/styles/index.css";
 import { genderSwitch, hasRoomForBoth } from "@/components/gender-columns";
+import { infoHint } from "@/components/info-panel";
 import { startPage } from "@/components/page";
 import { loadLeaderboard, loadMonth } from "@/data/load";
 import type { LeaderboardData } from "@/data/types";
@@ -14,6 +15,7 @@ import { el } from "@/lib/dom";
 import { capitalise, countOf } from "@/lib/format";
 import { savedPlace } from "@/lib/place";
 import { savingData } from "@/lib/saving-data";
+import { DEFAULT_MIN_MATCHES, INACTIVE_DAYS } from "@/stats/players";
 import { neighbours, pastSnapshot, type Snapshot } from "@/stats/snapshot";
 import { createBoard, drawBoard, showMonth } from "./board";
 import { countryChip, detailsControl, filterButton, inactiveControl, limitControl, sortControl } from "./controls";
@@ -134,7 +136,7 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
     boardsBox.dataset.sort = shown.sort;
     boardsBox.toggleAttribute("data-rd", shown.filters.maxRd !== null);
     const only = onlyCountry(shown, options.orgs);
-    heading.update(shown, only, now);
+    heading.update(only, now);
     const menShown = drawBoard(men, shown, context, rows[0]);
     const womenShown = drawBoard(women, shown, context, rows[1]);
     // Per country, so as if none was chosen: the number is how many players a tick would show.
@@ -223,6 +225,9 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
     months.dock,
     summary.element,
     deckBox,
+    infoHint(
+      `Active players have a match in the last ${INACTIVE_DAYS} days. With no filter on, the lists have players with ${DEFAULT_MIN_MATCHES} or more matches.`,
+    ),
   );
   enterMonth();
   // Back on this page: as many rows as before, so the old place is there again.

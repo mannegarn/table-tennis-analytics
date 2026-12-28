@@ -134,7 +134,7 @@ export function countryChip(
 
 // ---------- Switches ----------
 
-/** Off by default: inactive players are left out unless you ask for them. The line under the title says who that is. */
+/** Off by default: inactive players are left out unless you ask for them. The text under the lists says who that is. */
 export function inactiveControl(view: ViewState, onChange: () => void): HTMLElement {
   return switchControl("Show inactive", !view.hideInactive, (on) => {
     view.hideInactive = !on;
