@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import type { HistoryFile, HistoryPoint } from "@/data/types";
-import { formatSigned } from "@/lib/format";
+import { formatScore, formatSigned } from "@/lib/format";
 import { expect, first, leaderboard, pickPlayer, readData, test } from "./site";
 
 const rows = ".scroll-box tbody tr";
@@ -187,8 +187,12 @@ test("a line of the match list has the change of the rating, and its set score o
   const last = points.at(-1) as HistoryFile["points"][number];
   const row = page.locator(".pl-matches tbody").getByRole("row").first();
   await expect(row.locator(".m-change")).toHaveText(formatSigned(last.delta));
+  // The opponent only: the player's own name is already on top of the page.
+  await expect(row.locator(".m-opponent")).toHaveText(last.opponent);
+  await expect(row).not.toContainText(first.name);
+  await expect(row.locator(".m-sets")).toHaveText(formatScore(last.score) || "–");
   // Also on a phone, where the headings are not on the screen.
-  await expect(page.locator(".pl-matches").getByRole("columnheader")).toHaveCount(7);
+  await expect(page.locator(".pl-matches").getByRole("columnheader")).toHaveCount(6);
   await row.locator(".m-sets a").click();
   await expect(page.locator(".card")).toHaveCount(2);
 });

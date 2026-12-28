@@ -571,36 +571,22 @@
   width: 116px;
 }
 
-.pl-table th:nth-child(3),
+.pl-table th:nth-child(3) {
+  width: 32%;
+}
+
 .pl-table th:nth-child(4) {
-  width: 23%;
+  width: 64px;
 }
 
 .pl-table th:nth-child(5) {
-  width: 56px;
-}
-
-.pl-table th:nth-child(6) {
-  width: 72px;
-}
-
-/* A small laptop: the names wrap a little earlier, so the event has room. */
-@media (max-width: 1100px) {
-  .pl-table th:nth-child(3),
-  .pl-table th:nth-child(4) {
-    width: 20%;
-  }
-
-  .pl-table th:nth-child(2) {
-    width: 104px;
-  }
+  width: 84px;
 }
 
 .pl-table tbody tr {
   border-top: 1px solid var(--row-line);
 }
 
-.pl-table b,
 .m-sets {
   font-weight: var(--strong);
 }
@@ -714,8 +700,8 @@
     font-size: 20px;
   }
 
-  /* No room for columns. Each match: badge, winner and sets, loser and change in
-     rating, then date and event. The headings are only for screen readers. */
+  /* No room for columns. Each match: badge, opponent and sets, date and change in
+     rating, then the event. The headings are only for screen readers. */
   .pl-table thead {
     position: absolute;
     width: 1px;
@@ -728,10 +714,9 @@
     display: grid;
     grid-template-columns: 26px minmax(0, 1fr) auto;
     grid-template-areas:
-      "result winner sets"
-      "result loser  change"
-      ".      date   date"
-      ".      event  event";
+      "result opponent sets"
+      ".      date     change"
+      ".      event    event";
     gap: 1px 12px;
     align-items: center;
     padding: 12px 0;
@@ -747,15 +732,10 @@
 
   .m-date {
     grid-area: date;
-    margin-top: 4px;
   }
 
-  .m-winner {
-    grid-area: winner;
-  }
-
-  .m-loser {
-    grid-area: loser;
+  .m-opponent {
+    grid-area: opponent;
   }
 
   .pl-table .m-sets {

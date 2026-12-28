@@ -11,17 +11,12 @@ import { eventUrl, h2hUrl, playerUrl } from "@/lib/links";
 import { roundName } from "@/stats/rounds";
 
 export function matchRow(players: Players, player: PlayerEntry, point: HistoryPoint): HTMLElement {
-  const own = el("b", { text: player.name });
-  const other = el("a", { attrs: { href: playerUrl(point.opponent_sk) } }, [
-    nameWithFlag(point.opponent, players.get(point.opponent_sk)),
-  ]);
-  const [winner, loser] = point.result === "L" ? [other, own] : [own, other];
   const outcome = { W: "Won", L: "Lost", D: "No winner recorded" }[point.result];
-  // Without a winner the two name columns say nothing about who won, so say it here.
+  // The badge has only a dash then, so say it here.
   const note = [roundName(point.round), point.result === "D" ? outcome : null].filter(Boolean).join(" · ");
   const cell = (className: string, children: (Node | null)[]): HTMLElement =>
     el("td", { className, attrs: { role: "cell" } }, children);
-  const score = formatScore(point.score, point.result === "L");
+  const score = formatScore(point.score);
   return el("tr", { attrs: { role: "row" } }, [
     cell("m-result", [
       el("span", {
@@ -31,9 +26,12 @@ export function matchRow(players: Players, player: PlayerEntry, point: HistoryPo
       }),
     ]),
     cell("m-date", [document.createTextNode(formatDate(point.date))]),
-    cell("m-winner", [winner]),
-    cell("m-loser", [loser]),
-    // The winner's sets come first. The history has the player's own first.
+    cell("m-opponent", [
+      el("a", { attrs: { href: playerUrl(point.opponent_sk) } }, [
+        nameWithFlag(point.opponent, players.get(point.opponent_sk)),
+      ]),
+    ]),
+    // The player's own sets come first, as in "Won 4–1" and "Lost 1–4".
     cell("m-sets num", [
       thinLink(
         score || "–",
@@ -49,7 +47,7 @@ export function matchRow(players: Players, player: PlayerEntry, point: HistoryPo
 /** A phone lays every match out as a small grid (player.css). Browsers then forget that this
     is a table, so its parts say so themselves. */
 export function matchTable(rows: HTMLElement[] = []): { table: HTMLElement; body: HTMLElement } {
-  const headings = ["Result", "Date", "Winner", "Loser", "Sets", "Change", "Event"].map((text) => {
+  const headings = ["Result", "Date", "Opponent", "Sets", "Change", "Event"].map((text) => {
     const heading = columnHeading(text);
     heading.setAttribute("role", "columnheader");
     if (text === "Change") heading.title = "Change in the rating of this player";
