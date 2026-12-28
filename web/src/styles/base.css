@@ -77,6 +77,30 @@ button:not(:disabled):active {
   transition-duration: 0.06s;
 }
 
+/* So does every link that looks like a button. scale, as some of them use transform for their place. */
+:is(.topnav a, .subnav a > span, .details-link, .all-match-ups) {
+  transition:
+    scale 0.12s var(--ease-out),
+    background 0.2s,
+    color 0.2s;
+}
+
+:is(.topnav a, .details-link, .all-match-ups):active,
+.subnav a:active > span {
+  scale: 0.96;
+  transition-duration: 0.06s;
+}
+
+/* A whole line gets darker. Smaller would look wrong, as wide as it is. */
+:is(.opens-pop, .ranked .row):active {
+  background-color: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.link-list a:where(:not(.details-link, .fact-name)):active,
+.open-line summary:active {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
 /* Fade and rise in: used by rows, boards and cards as they appear. */
 @keyframes rise-in {
   from {
@@ -320,7 +344,16 @@ html:active-view-transition-type(page) {
   height: 16px;
   border-radius: 50%;
   background: #fff;
-  transition: transform 0.2s var(--ease-out);
+  transition:
+    transform 0.2s var(--ease-out),
+    width 0.12s var(--ease-out),
+    border-radius 0.12s var(--ease-out);
+}
+
+/* Held down, the ball stretches towards the other side. */
+.switch:active .switch-track::after {
+  width: 21px;
+  border-radius: 9px;
 }
 
 .switch input:checked + .switch-track {
@@ -329,6 +362,10 @@ html:active-view-transition-type(page) {
 
 .switch input:checked + .switch-track::after {
   transform: translateX(18px);
+}
+
+.switch:active input:checked + .switch-track::after {
+  transform: translateX(13px);
 }
 
 .switch input:focus-visible + .switch-track {

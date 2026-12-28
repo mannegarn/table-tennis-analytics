@@ -300,7 +300,6 @@
   display: block;
   padding: 5px 14px;
   border-radius: 999px;
-  transition: background 0.2s;
 }
 
 .subnav a:hover > span {
