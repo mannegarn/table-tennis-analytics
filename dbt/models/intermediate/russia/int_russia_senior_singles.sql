@@ -26,8 +26,10 @@ base as (
         r.tie_id,
         r.parent_tie_id,
         r.source_event_id,
-        {{ is_excluded_mart_event_family('russia', 'e.event_family') }}
-            as is_mart_excluded,
+        (
+            {{ is_excluded_mart_event_family('russia', 'e.event_family') }}
+            or {{ is_excluded_mart_round_stage('russia', 'r.round_stage') }}
+        ) as is_mart_excluded,
         r.upstream_source,
         r.competition_type,
         r.season,

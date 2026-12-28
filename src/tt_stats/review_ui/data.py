@@ -2641,17 +2641,19 @@ def fetch_pending_dashboard(
             if _identity_has_mart_excluded(conn)
             else sql.SQL("")
         )
+        # Count distinct unmatched clusters with at least one active row so
+        # active lower-priority members (e.g. spain linked to a QUAL-only jtta
+        # anchor) stay counted.
         cnt = _run_readonly_query(
             conn,
             sql.SQL(
                 """
-                SELECT COUNT(*) AS n
+                SELECT COUNT(DISTINCT (anchor_source_system, anchor_source_player_id))
+                    AS n
                 FROM intermediate.int_player_identity
                 WHERE ittf_id IS NULL
                   AND NOT is_wtt_blocked
-                  {excl_filter}
-                  AND anchor_source_system = source_system
-                  AND anchor_source_player_id = canonical_source_player_id;
+                  {excl_filter};
                 """
             ).format(excl_filter=excl_filter),
         )

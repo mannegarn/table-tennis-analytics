@@ -20,7 +20,8 @@ select
     g.point_margin,
     g.winner_side,
     g.is_valid_game_score,
-    fm.is_rating_eligible
+    fm.is_rating_eligible,
+    fm.is_mart_excluded
 from {{ ref('int_korea_senior_singles_games') }} as g
 inner join {{ ref('korea__fct_senior_singles_matches') }} as fm
     on

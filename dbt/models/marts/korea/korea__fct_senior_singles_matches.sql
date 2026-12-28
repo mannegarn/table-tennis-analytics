@@ -119,7 +119,8 @@ select
     s.match_date_local,
     s.has_game_scores,
     s.home_team_name,
-    s.away_team_name
+    s.away_team_name,
+    dm.is_mart_excluded
 from {{ ref('int_korea_senior_singles') }} as s
 inner join {{ ref('korea__dim_matches') }} as dm
     on

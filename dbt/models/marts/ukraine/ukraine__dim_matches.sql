@@ -78,7 +78,11 @@ select
     r.home_team_name,
     r.away_team_name,
     r.home_player_1_id,
-    r.away_player_1_id
+    r.away_player_1_id,
+    (
+        ev.is_mart_excluded
+        or {{ is_excluded_mart_round_stage('ukraine', 'r.round_stage') }}
+    ) as is_mart_excluded
 from {{ ref('stg_ukraine__rubbers') }} as r
 inner join {{ ref('ukraine__dim_events') }} as ev
     on r.source_event_id = ev.source_event_id

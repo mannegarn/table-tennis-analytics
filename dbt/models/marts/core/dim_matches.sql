@@ -342,6 +342,7 @@ select
     has_match_details,
     has_commentary
 from {{ ref('jtta__dim_matches') }}
+where not is_mart_excluded
 
 union all
 
@@ -617,7 +618,8 @@ select
     has_commentary
 from {{ ref('ukraine__dim_matches') }}
 where
-    not is_cross_gender
+    not is_mart_excluded
+    and not is_cross_gender
     and not (
         discipline = 'singles'
         and (
@@ -724,7 +726,8 @@ select
     has_commentary
 from {{ ref('korea__dim_matches') }}
 where
-    not is_cross_gender
+    not is_mart_excluded
+    and not is_cross_gender
     and not (
         discipline = 'singles'
         and (

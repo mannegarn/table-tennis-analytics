@@ -66,5 +66,7 @@ select
     upstream_source,
     competition_family,
     season,
-    is_current_season
+    is_current_season,
+    {{ is_excluded_mart_event_family('korea', 'competition_family') }}
+        as is_mart_excluded
 from resolved

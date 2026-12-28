@@ -118,7 +118,8 @@ select
     s.round_label_ja,
     s.match_date_local,
     s.is_double_walkover,
-    s.table_number
+    s.table_number,
+    dm.is_mart_excluded
 from {{ ref('int_jtta_senior_singles') }} as s
 inner join {{ ref('jtta__dim_matches') }} as dm
     on

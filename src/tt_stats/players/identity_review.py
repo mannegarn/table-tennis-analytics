@@ -678,8 +678,23 @@ def _fetch_unmatched_lookup_rows(conn: Connection[Any]) -> list[dict[str, str]]:
         ).fetchone()
         if not reg or not bool(reg["ok"]):
             return []
+        has_excl = bool(
+            conn.execute(
+                """
+                select 1
+                from information_schema.columns
+                where
+                    table_schema = 'intermediate'
+                    and table_name = 'int_player_identity'
+                    and column_name = 'is_mart_excluded'
+                limit 1
+                """
+            ).fetchone()
+        )
+        excl_clause = "and not coalesce(is_mart_excluded, false)" if has_excl else ""
+        # excl_clause is strictly one of two hardcoded literals above.
         rows = conn.execute(
-            """
+            f"""
             select
                 source_system,
                 canonical_source_player_id,
@@ -693,10 +708,11 @@ def _fetch_unmatched_lookup_rows(conn: Connection[Any]) -> list[dict[str, str]]:
             where
                 not is_wtt_matched
                 and not is_wtt_blocked
+                {excl_clause}
                 and source_system = anchor_source_system
                 and canonical_source_player_id = anchor_source_player_id
             order by source_priority, source_full_name, canonical_source_player_id
-            """
+            """  # noqa: S608
         ).fetchall()
     result: list[dict[str, str]] = []
     for r in rows:

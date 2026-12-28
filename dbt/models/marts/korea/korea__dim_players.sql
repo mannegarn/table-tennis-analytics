@@ -60,7 +60,8 @@ select
     p.event_count,
     p.singles_matches_played,
     p.singles_matches_total,
-    p.source_id_count
+    p.source_id_count,
+    p.is_mart_excluded
 from {{ ref('int_korea_players') }} as p
 inner join {{ ref('int_player_identity') }} as i
     on

@@ -71,7 +71,8 @@ select
     r.is_double_walkover,
     r.match_date_local,
     r.has_timetable_slot,
-    r.timetable_slot_source
+    r.timetable_slot_source,
+    {{ is_excluded_mart_round_stage('jtta', 'r.round_stage') }} as is_mart_excluded
 from {{ ref('stg_jtta__rubbers') }} as r
 inner join {{ ref('jtta__dim_events') }} as ev
     on r.source_event_id = ev.source_event_id

@@ -1,47 +1,62 @@
-# Leagues and Events Excluded from Unified Marts
+# Leagues, Events, and Rounds Excluded from Unified Marts
 
-Raw data, source staging, source intermediate tables, source marts (`marts_<source>.*`), and saved `corrections.*` rows are **kept** for every competition listed below. Only the unified warehouse layer (`marts.*`, `intermediate.int_team_match_results`), Glicko-2 ratings, Review UI candidate queues, and app/web stats skip them.
+Raw data, source staging, source intermediate tables, source marts (`marts_<source>.*`), and saved `corrections.*` rows are **kept** for every item listed below. Only the unified warehouse layer (`marts.*`, `intermediate.int_team_match_results`), Glicko-2 ratings, Review UI candidate queues, manual lookup exports, and app/web stats skip them.
 
 ## Single Source of Truth
 
-The active exclusion list lives in [`dbt/dbt_project.yml`](../dbt/dbt_project.yml) under `vars.excluded_mart_event_families` and is read by [`dbt/macros/mart_exclusions.sql`](../dbt/macros/mart_exclusions.sql).
+Both exclusion lists live in [`dbt/dbt_project.yml`](../dbt/dbt_project.yml) and are read by [`dbt/macros/mart_exclusions.sql`](../dbt/macros/mart_exclusions.sql):
+
+- `vars.excluded_mart_event_families`: event families (or `event_tier_name` for `ukraine`, which has no `event_family` column) excluded from unified marts.
+- `vars.excluded_mart_round_stages`: round stages (e.g. `qualifying`) excluded from unified marts.
 
 How it propagates:
 
-1. Source models expose `is_mart_excluded` (events, matches, senior singles, games, players) derived from `is_excluded_mart_event_family(source_system, event_family)`.
-2. A player is marked `is_mart_excluded = true` only if they have **zero** Finished same-gender singles matches in non-excluded event families for that source.
+1. Source models expose `is_mart_excluded` (events where applicable, matches, senior singles, games, players) derived from `is_excluded_mart_event_family(...)` and `is_excluded_mart_round_stage(...)`.
+2. A player is marked `is_mart_excluded = true` only if they have **zero** Finished same-gender singles matches in non-excluded event families and round stages for that source.
 3. `intermediate.int_player_identity` keeps excluded-only rows (with `is_mart_excluded = true`) so existing `corrections.player_identity` links still pass `assert_int_player_overrides_valid`.
-4. Unified marts (`marts.dim_events`, `marts.dim_matches`, `marts.fct_senior_singles_matches`, `marts.fct_senior_singles_games`, `marts.dim_players`) filter `where not is_mart_excluded`. `intermediate.int_team_match_results` filters `and not is_excluded_mart_event_family(...)` directly on `stg_russia__events`.
-5. Review UI candidate warnings (`warn_int_player_identity_unmatched_candidates`, `warn_int_player_identity_cross_league_candidates`, `warn_int_russia_players_possible_duplicates`, `warn_int_russia_senior_singles_suspected_defaults`) and `src/tt_stats/review_ui/data.py` search/count queries skip `is_mart_excluded` rows so excluded-only players do not clutter triage.
+4. Unified marts (`marts.dim_events`, `marts.dim_matches`, `marts.fct_senior_singles_matches`, `marts.fct_senior_singles_games`, `marts.dim_players`) filter `where not is_mart_excluded`. `intermediate.int_team_match_results` filters `and not is_excluded_mart_event_family(...)` directly for `russia` and `ukraine`.
+5. Review UI candidate warnings (`warn_int_player_identity_unmatched_candidates`, `warn_int_player_identity_cross_league_candidates`, and the `review_ui:` tests on `jtta`, `korea`, `russia`, and `ukraine`), `src/tt_stats/review_ui/data.py`, and `src/tt_stats/players/identity_review.py` skip `is_mart_excluded` rows so excluded-only players do not clutter triage.
 
-To re-enable a competition later, remove its line from `vars.excluded_mart_event_families` in `dbt/dbt_project.yml` and rebuild dbt + ratings + snapshots.
+To re-enable any item later, remove its line from `dbt/dbt_project.yml` and rebuild dbt + ratings + snapshots.
 
-Adding a **new source** to `vars.excluded_mart_event_families` currently also requires wiring `is_mart_excluded` into that source's intermediate/mart models, `intermediate.int_player_identity`, `intermediate.int_team_match_results`, and the unified `marts/core/` models (today only `russia` is wired).
+Adding a **new source** to either list also requires wiring `is_mart_excluded` into that source's intermediate/mart models, `intermediate.int_player_identity`, `intermediate.int_team_match_results` (if it has team ties), and the unified `marts/core/` models (today `russia`, `ukraine`, `jtta`, and `korea` are wired).
 
-Residual edge case: if an excluded-only player from a higher-priority source (`russia`, priority 14) is ever linked as the anchor for a lower-priority source (`korea`, `spain`, `multisport`), Review UI counts/keys would omit the anchor row (`0` such links exist today).
+## Active Exclusions (2026-12-28)
 
-## Excluded Today
+### Excluded Event Families (`vars.excluded_mart_event_families`)
 
-### Russia (`russia`)
+| Source | Column checked | Excluded values | Kept in unified marts | Reason |
+|---|---|---|---|---|
+| `russia` | `event_family` | `plnt_super`, `russian_championships`, `russian_cup`, `zakharov_cup`, `spartakiad` | `plnt_premier` (top division), `top_16`, `supercup`, `top_24`, `sco_open` | In Russian PLNT (КЧ ФНТР), **Premier League (Премьер-лига)** is the top division and **Super League (Суперлига)** is the second tier. Broad domestic/open events with lower WTT link rates (`53.5%`-`68.5%`) are also held out to keep Russia scoped to its 5 elite events (`89.4%`-`100%` WTT-linked). |
+| `ukraine` | `event_tier_name` | `Ukrainian Championships`, `Ukrainian Cup`, `Ukrainian Super League Qualifiers` | `Ukrainian Super League`, `Ukrainian Super Cup` | Championships (`36.9%` WTT-linked), Cup (`32.0%` WTT-linked, `1,486` avg rating), and the `8`-match Super League Qualifiers carry `71%` of Ukraine's unlinked players (`229` of `321` never played in the Super League). |
+| `korea` | `competition_family` | `nationals` (`Korean National Championships`) | `kttp_series`, `kttp_finals`, `kttp_presidents_cup`, `trials`, `presidents_cup`, `jongbyeol`, `corporate`, `national_sports_festival` | Nationals held `187` of Korea's `277` unlinked players (`67%`) at `57.4%` WTT-linked (`133` with `<=3` matches). The remaining Korean competitions are `70%`-`100%` WTT-linked. |
 
-In the Russian Club Championship (PLNT / КЧ ФНТР), **Premier League (Премьер-лига)** is the **top division** (Fakel-Gazprom, UMMC, Kazan, Rodina, Sparta & K), and **Super League (Суперлига)** is the **second tier** directly beneath it (reserve teams such as UMMC-Junior, Rodina-2, MGFSO-Reserve, UOR 1).
+### Excluded Round Stages (`vars.excluded_mart_round_stages`)
 
-| Event family | Status | Events | Singles matches | Players | WTT-linked | Reason |
-|---|---|---:|---:|---:|---:|---|
-| `plnt_premier` | **Kept** | 6 | 6,192 | 237 | 89.5% | Top division club league |
-| `top_16` | **Kept** | 3 | 191 | 53 | 100.0% | Elite invitational |
-| `supercup` | **Kept** | 3 | 177 | 51 | 96.1% | Elite supercup |
-| `top_24` | **Kept** | 1 | 117 | 47 | 89.4% | Elite invitational |
-| `sco_open` | **Kept** | 1 | 74 | 31 | 96.8% | Elite international open |
-| `plnt_super` | **Excluded** | 6 | 10,232 | 468 | 58.3% | Second tier beneath PLNT Premier League |
-| `russian_championships` | **Excluded** | 6 | 2,364 | 362 | 63.5% | Broad national field; kept out for now to keep Russia scoped to elite events |
-| `zakharov_cup` | **Excluded** | 3 | 1,127 | 269 | 53.5% | Open tournament with lowest WTT link rate |
-| `russian_cup` | **Excluded** | 4 | 947 | 229 | 68.1% | Broad national field; kept out for now to keep Russia scoped to elite events |
-| `spartakiad` | **Excluded** | 1 | 124 | 111 | 68.5% | Regional games; kept out for now to keep Russia scoped to elite events |
+| Source | Excluded stage | Reason |
+|---|---|---|
+| `russia` | `qualifying` | Preventive (`0` matches in `marts_russia` today). |
+| `ukraine` | `qualifying` | Qualifying rounds (`157` matches today, all inside excluded Ukrainian Championships). |
+| `jtta` | `qualifying` | Removes `1,925` All-Japan qualifying matches (`13.4%`-`29.6%` WTT-linked) and `764` unlinked qualifying-only players while keeping the strong main draw (`R64`-`F`, `756` matches). |
+| `korea` | `qualifying` | Removes `1,016` Korean qualifying matches across KSOC events (`367` in excluded Nationals, `649` across kept KSOC tournaments). |
 
-Counts above are from `marts_russia` on 2026-12-28 (before filtering unified marts). Keeping only the 5 elite Russian competitions yields **6,751** senior singles matches and **263** players (**205** `RUS`, **28** unlinked), down from **21,545** matches and **809** players.
+### Verified Post-Exclusion Counts (2026-12-28)
+
+| Source | Active singles in `marts.*` | Rating-eligible | Active identity rows | Excluded-only identity rows |
+|---|---:|---:|---:|---:|
+| `jtta` | 756 | 732 | 306 | 801 |
+| `korea` | 2,008 | 1,923 | 287 | 372 |
+| `russia` | 6,751 | 6,729 | 263 | 545 |
+| `ukraine` | 2,897 | 2,856 | 206 | 283 |
+
+Across the full warehouse: `92,563` senior singles matches (`90,688` rated), `336,016` games, `3,221` events (`501` rated web events, `757` finals), `15,079` unified players, and `6,136` rated players across `196` associations (`3,392` Men / `49,443` matches, `2,744` Women / `41,245` matches).
+
+## Known Cross-League Anchor Note
+
+Two active Spanish players link to `jtta` qualifying-only anchors (`jtta:2020:WS:142` -> `spain:41879`, `jtta:2020:WS:44` -> `spain:39155`). Both stay in `marts.dim_players` via `spain__dim_players` and remain counted in Review UI (`COUNT(DISTINCT (anchor_source_system, anchor_source_player_id))`), though `warn_int_player_identity_unmatched_candidates` reports `jtta:2020:WS:142` / `jtta:2020:WS:44` while `warn_int_player_identity_cross_league_candidates` reports `spain:41879` / `spain:39155`.
 
 ## Reviewed and Kept for Now
 
-- **`ettu` Europe Cup** (658 matches across Men and Women): Europe's second-tier club cup alongside Champions League. Kept in unified marts for now.
-- **`ukraine` Super League Qualifiers** (2 events, 8 matches): tiny volume. Kept in unified marts for now.
+- **`ettu` Europe Cup** (`658` matches across Men and Women): Europe's second-tier club cup alongside Champions League. Kept in unified marts for now.
+- **`jtta` All-Japan Championships main draw** (`R64`-`F`, `756` matches): high playing level (`1,817`-`2,237` avg pre-match rating from `R64` to `F`).
+- **`2. Bundesliga` and `France Pro B`**: not added yet; `France Pro A` (top division) should come before any second-tier European leagues to keep the selection rule clear.

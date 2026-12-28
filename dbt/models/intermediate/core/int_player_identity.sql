@@ -1376,10 +1376,34 @@ resolved as (
 
 source_mart_exclusions as (
     select
+        'jtta'::text as source_system,
+        p.canonical_jtta_player_id as canonical_source_player_id,
+        p.is_mart_excluded
+    from {{ ref('int_jtta_players') }} as p
+
+    union all
+
+    select
+        'ukraine'::text as source_system,
+        p.canonical_ukraine_player_id as canonical_source_player_id,
+        p.is_mart_excluded
+    from {{ ref('int_ukraine_players') }} as p
+
+    union all
+
+    select
         'russia'::text as source_system,
         p.canonical_russia_player_id as canonical_source_player_id,
         p.is_mart_excluded
     from {{ ref('int_russia_players') }} as p
+
+    union all
+
+    select
+        'korea'::text as source_system,
+        p.canonical_korea_player_id as canonical_source_player_id,
+        p.is_mart_excluded
+    from {{ ref('int_korea_players') }} as p
 )
 
 select

@@ -18,6 +18,10 @@ with base as (
         r.parent_document_code,
         r.rubber_number,
         r.source_event_id,
+        (
+            {{ is_excluded_mart_event_family('ukraine', 'e.event_tier_name') }}
+            or {{ is_excluded_mart_round_stage('ukraine', 'r.round_stage') }}
+        ) as is_mart_excluded,
         r.tournament_slug,
         r.series_slug,
         r.season,
@@ -90,6 +94,8 @@ with base as (
         r.away_games_won,
         r.winner_side as upstream_winner_side
     from {{ ref('stg_ukraine__rubbers') }} as r
+    inner join {{ ref('stg_ukraine__events') }} as e
+        on r.source_event_id = e.source_event_id
     left join {{ ref('ukraine_match_score_overrides') }} as o
         on r.rubber_id = nullif(btrim(o.rubber_id), '')
     inner join {{ ref('int_ukraine_player_id_map') }} as p1m
@@ -236,5 +242,6 @@ select
     null::integer as points_won_p1,
     null::integer as points_won_p2,
     null::smallint as derived_games_p1,
-    null::smallint as derived_games_p2
+    null::smallint as derived_games_p2,
+    is_mart_excluded
 from classified

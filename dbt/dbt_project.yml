@@ -25,8 +25,9 @@ target-path: "target"
 clean-targets: ["target", "dbt_packages", "logs"]
 
 vars:
-  # Event families kept in raw/staging/source marts but excluded from unified
-  # marts (`marts.*`), team tie results, ratings, Review UI queues, and
+  # Event families (or event_tier_name for sources without an event_family
+  # column, such as ukraine) kept in raw/staging/source marts but excluded from
+  # unified marts (`marts.*`), team tie results, ratings, Review UI queues, and
   # app/web stats. See docs/mart-exclusions.md for the reasons.
   excluded_mart_event_families:
     russia:
@@ -35,6 +36,24 @@ vars:
       - russian_cup           # National Cup (68.1% WTT-linked)
       - zakharov_cup          # International open (53.5% WTT-linked)
       - spartakiad            # All-Russian Spartakiad (68.5% WTT-linked)
+    ukraine:
+      - Ukrainian Championships         # Broad national field (36.9% WTT-linked)
+      - Ukrainian Cup                   # Lowest avg rating (1,486) and 32.0% WTT-linked
+      - Ukrainian Super League Qualifiers # Qualifying playoff events (8 matches)
+    korea:
+      - nationals               # Korean National Championships (57.4% WTT-linked)
+
+  # Round stages kept in raw/staging/source marts but excluded from unified
+  # marts (`marts.*`), ratings, Review UI queues, and app/web stats.
+  excluded_mart_round_stages:
+    russia:
+      - qualifying            # Preventive (0 matches today)
+    ukraine:
+      - qualifying            # Qualifying rounds (157 matches today)
+    jtta:
+      - qualifying            # All-Japan qualifying (1,925 matches, 764 unlinked)
+    korea:
+      - qualifying            # Korean qualifying rounds (1,016 matches)
 
 models:
   tt_stats:

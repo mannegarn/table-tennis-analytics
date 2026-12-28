@@ -531,6 +531,7 @@ select
     p1_card_yr2,
     p2_card_yr2
 from {{ ref('jtta__fct_senior_singles_matches') }}
+where not is_mart_excluded
 
 union all
 
@@ -933,6 +934,7 @@ select
     p1_card_yr2,
     p2_card_yr2
 from {{ ref('ukraine__fct_senior_singles_matches') }}
+where not is_mart_excluded
 
 union all
 
@@ -1068,6 +1070,7 @@ select
     p1_card_yr2,
     p2_card_yr2
 from {{ ref('korea__fct_senior_singles_matches') }}
+where not is_mart_excluded
 
 union all
 

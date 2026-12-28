@@ -332,6 +332,7 @@ with all_events as (
         has_commentary,
         has_sponsors
     from {{ ref('ukraine__dim_events') }}
+    where not is_mart_excluded
 
     union all
 
@@ -381,6 +382,7 @@ with all_events as (
         has_commentary,
         has_sponsors
     from {{ ref('korea__dim_events') }}
+    where not is_mart_excluded
 
     union all
 

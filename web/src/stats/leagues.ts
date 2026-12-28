@@ -43,7 +43,7 @@ const LEAGUES: League[] = [
   {
     sources: ["tleague", "jtta"],
     name: "Japanese competitions",
-    about: "T.League and All-Japan Championships",
+    about: "T.League and All-Japan Championships (main draw)",
     flag: "jp",
     seasons: ["T.League"],
     gendersApart: false,
@@ -116,7 +116,7 @@ const LEAGUES: League[] = [
   {
     sources: ["ukraine"],
     name: "Ukrainian competitions",
-    about: "Ukrainian Super League, National Championships and Cup",
+    about: "Ukrainian Super League and Super Cup",
     flag: "ua",
     seasons: ["Ukrainian Super League"],
     gendersApart: false,
@@ -134,7 +134,7 @@ const LEAGUES: League[] = [
   {
     sources: ["korea"],
     name: "Korean competitions",
-    about: "KSOC national tournaments and KTTP Pro Table Tennis League",
+    about: "KSOC domestic tournaments (main draws, excluding Nationals) and KTTP Pro Table Tennis League",
     flag: "kr",
     seasons: [],
     gendersApart: false,

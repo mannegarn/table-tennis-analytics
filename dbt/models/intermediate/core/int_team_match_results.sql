@@ -246,21 +246,25 @@ where tie_state = 'Finished'
 
 union all
 
--- Official Ukrainian team tie results (Super League, Nationals Teams, Cup
--- Teams, Super Cup, and Super League Qualifiers; Bo5 singles-only ties).
+-- Official Ukrainian team tie results (active non-excluded competitions only;
+-- see vars.excluded_mart_event_families and docs/mart-exclusions.md).
 select
     'ukraine'::text as source_system,
-    source_event_id::text as source_event_id,
-    tie_id::text as parent_document_code,
+    t.source_event_id::text as source_event_id,
+    t.tie_id::text as parent_document_code,
     null::text as team_1_code,
     null::text as team_2_code,
-    case winner_side
+    case t.winner_side
         when 'Home' then '1'
         when 'Away' then '2'
         when 'Draw' then 'draw'
     end as winner_side
-from {{ ref('stg_ukraine__ties') }}
-where tie_state = 'Finished'
+from {{ ref('stg_ukraine__ties') }} as t
+inner join {{ ref('stg_ukraine__events') }} as e
+    on t.source_event_id = e.source_event_id
+where
+    t.tie_state = 'Finished'
+    and not {{ is_excluded_mart_event_family('ukraine', 'e.event_tier_name') }}
 
 union all
 

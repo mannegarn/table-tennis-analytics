@@ -66,7 +66,7 @@ models:
                 values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
                 quote: false
       - name: is_mart_excluded
-        description: True when this source player only appears in event families excluded via vars.excluded_mart_event_families (kept here so existing corrections stay valid, hidden from unified marts and Review UI queues).
+        description: True when this source player only appears in event families or round stages excluded via vars.excluded_mart_event_families or vars.excluded_mart_round_stages (kept here so existing corrections stay valid, hidden from unified marts and Review UI queues).
         data_tests:
           - not_null
       - name: canonical_source_player_id

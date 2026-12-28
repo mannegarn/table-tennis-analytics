@@ -58,7 +58,8 @@ select
     p.latest_match_date,
     p.event_count,
     p.singles_rubbers_played,
-    p.source_id_count
+    p.source_id_count,
+    p.is_mart_excluded
 from {{ ref('int_ukraine_players') }} as p
 inner join {{ ref('int_player_identity') }} as i
     on

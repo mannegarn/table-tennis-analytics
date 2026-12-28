@@ -43,6 +43,7 @@ models:
             normalized Latin name tokens for manual review in Review UI.
           config:
             severity: warn
+            where: "not is_mart_excluded"
             meta:
               review_ui:
                 tab: identity

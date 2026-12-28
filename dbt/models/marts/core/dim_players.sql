@@ -32,7 +32,9 @@ with all_keys as (
     union
     select player_sk from {{ ref('mltt__dim_players') }}
     union
-    select player_sk from {{ ref('jtta__dim_players') }}
+    select player_sk
+    from {{ ref('jtta__dim_players') }}
+    where not is_mart_excluded
     union
     select player_sk from {{ ref('uk__dim_players') }}
     union
@@ -44,13 +46,17 @@ with all_keys as (
     union
     select player_sk from {{ ref('utt__dim_players') }}
     union
-    select player_sk from {{ ref('ukraine__dim_players') }}
+    select player_sk
+    from {{ ref('ukraine__dim_players') }}
+    where not is_mart_excluded
     union
     select player_sk
     from {{ ref('russia__dim_players') }}
     where not is_mart_excluded
     union
-    select player_sk from {{ ref('korea__dim_players') }}
+    select player_sk
+    from {{ ref('korea__dim_players') }}
+    where not is_mart_excluded
     union
     select player_sk from {{ ref('spain__dim_players') }}
     union
@@ -163,9 +169,27 @@ wtt_alias_profiles as (
     group by wa.canonical_ittf_id
 ),
 
+jtta_players as (
+    select *
+    from {{ ref('jtta__dim_players') }}
+    where not is_mart_excluded
+),
+
+ukraine_players as (
+    select *
+    from {{ ref('ukraine__dim_players') }}
+    where not is_mart_excluded
+),
+
 russia_players as (
     select *
     from {{ ref('russia__dim_players') }}
+    where not is_mart_excluded
+),
+
+korea_players as (
+    select *
+    from {{ ref('korea__dim_players') }}
     where not is_mart_excluded
 ),
 
@@ -488,7 +512,7 @@ merged as (
         on k.player_sk = pl.player_sk
     left join {{ ref('mltt__dim_players') }} as ml
         on k.player_sk = ml.player_sk
-    left join {{ ref('jtta__dim_players') }} as jp
+    left join jtta_players as jp
         on k.player_sk = jp.player_sk
     left join {{ ref('uk__dim_players') }} as uk
         on k.player_sk = uk.player_sk
@@ -500,11 +524,11 @@ merged as (
         on k.player_sk = ri.player_sk
     left join {{ ref('utt__dim_players') }} as ut
         on k.player_sk = ut.player_sk
-    left join {{ ref('ukraine__dim_players') }} as ua
+    left join ukraine_players as ua
         on k.player_sk = ua.player_sk
     left join russia_players as ru
         on k.player_sk = ru.player_sk
-    left join {{ ref('korea__dim_players') }} as ko
+    left join korea_players as ko
         on k.player_sk = ko.player_sk
     left join {{ ref('spain__dim_players') }} as es
         on k.player_sk = es.player_sk

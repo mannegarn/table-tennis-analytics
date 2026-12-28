@@ -179,7 +179,8 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             full_name text,
             name_ja text,
             gender text,
-            country_code text
+            country_code text,
+            is_mart_excluded boolean default false
         );
         create temp table pg_temp.int_uk_players (
             canonical_uk_player_id text,
@@ -231,7 +232,8 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             country_code text,
             dob date,
             ittf_id text,
-            latest_team_name text
+            latest_team_name text,
+            is_mart_excluded boolean default false
         );
         create temp table pg_temp.int_russia_players (
             canonical_russia_player_id text,
@@ -262,7 +264,8 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             hand text,
             grip text,
             style text,
-            latest_team_name text
+            latest_team_name text,
+            is_mart_excluded boolean default false
         );
         create temp table pg_temp.int_spain_players (
             canonical_spain_player_id text,
@@ -6277,7 +6280,7 @@ def test_russia_staging_intermediate_marts_and_identity_sql(
             insert into pg_temp.stg_ttbl__players values ('TTBL-KOR');
             insert into pg_temp.int_ukraine_players values (
                 'UA-BRIDGE', 130001, 'Bridge Player', 'M', 1995,
-                null, null, null, null
+                null, null, null, null, false
             );
             insert into pg_temp.stg_ukraine__players values ('UA-BRIDGE', 'M');
             """
@@ -8322,7 +8325,7 @@ def test_spain_models_and_identity_priority_sql(
                  date '1998-03-16', 'ARG', 'ARG');
             insert into pg_temp.int_korea_players values (
                 'KO-BRIDGE', 150001, 'Korea Bridge', 'Bridge', 'Korea',
-                null, 'M', 'KOR', null, null, null, null, null, null, null
+                null, 'M', 'KOR', null, null, null, null, null, null, null, false
             );
             insert into pg_temp.stg_korea__players values ('KO-BRIDGE', 'M');
             """

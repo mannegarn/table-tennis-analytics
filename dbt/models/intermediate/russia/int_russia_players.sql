@@ -152,8 +152,10 @@ resolved_rubbers as (
         r.source_event_id,
         r.home_player_1_id,
         r.away_player_1_id,
-        {{ is_excluded_mart_event_family('russia', 'e.event_family') }}
-            as is_event_mart_excluded,
+        (
+            {{ is_excluded_mart_event_family('russia', 'e.event_family') }}
+            or {{ is_excluded_mart_round_stage('russia', 'r.round_stage') }}
+        ) as is_rubber_mart_excluded,
         upper(
             coalesce(
                 nullif(btrim(o.result_code), ''),
@@ -182,7 +184,7 @@ rubber_appearances as (
     select
         m.canonical_russia_player_id,
         r.source_event_id,
-        r.is_event_mart_excluded,
+        r.is_rubber_mart_excluded,
         r.effective_result_code
     from resolved_rubbers as r
     inner join {{ ref('int_russia_player_id_map') }} as m
@@ -193,7 +195,7 @@ rubber_appearances as (
     select
         m.canonical_russia_player_id,
         r.source_event_id,
-        r.is_event_mart_excluded,
+        r.is_rubber_mart_excluded,
         r.effective_result_code
     from resolved_rubbers as r
     inner join {{ ref('int_russia_player_id_map') }} as m
@@ -208,7 +210,7 @@ match_counts as (
             where effective_result_code in ('PLAYED', 'DRAW')
         )::integer as singles_matches_played,
         count(*)::integer as singles_matches_total,
-        not coalesce(bool_or(not is_event_mart_excluded), false)
+        not coalesce(bool_or(not is_rubber_mart_excluded), false)
             as is_mart_excluded
     from rubber_appearances
     group by canonical_russia_player_id

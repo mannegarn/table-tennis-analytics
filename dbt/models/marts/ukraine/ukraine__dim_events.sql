@@ -84,6 +84,8 @@ select
     has_ongoing_tournament,
     tie_count,
     finished_tie_count,
-    walkover_tie_count
+    walkover_tie_count,
+    {{ is_excluded_mart_event_family('ukraine', 'event_tier_name') }}
+        as is_mart_excluded
 from resolved
 where eff_start_date is not null
