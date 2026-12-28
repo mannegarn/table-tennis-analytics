@@ -71,6 +71,8 @@ function createSide(slot: Slot, { players, onPick, onRemove }: PickerOptions): S
       search.setGender(gender);
       if (player === shown) return; // The card stays as it is, also when the other side changes.
       shown = player;
+      // Said here too: not every browser reports that a box lost the focus when it moves in the page.
+      setSearching(false);
       const card = player ? playerCard(player, slot + 1, openSearch, () => onRemove?.(player)) : null;
       element.replaceChildren(...(card ? [card] : []), search.element);
     },
