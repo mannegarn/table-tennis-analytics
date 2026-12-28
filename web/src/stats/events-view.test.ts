@@ -839,6 +839,10 @@ describe("the list", () => {
       "China Smash 2026",
     ]);
     expect(firstAndLatest([], null)).toBeNull();
+    // A long event that began earlier can be the last to finish.
+    const long = event({ name: "Long", start: "2026-12-16", end: "2026-12-23" });
+    const short = event({ name: "Short", start: "2026-12-17", end: "2026-12-20" });
+    expect(firstAndLatest(listEvents([long, short]), "2026-12-27")?.map((l) => l.name)).toEqual(["Long", "Long"]);
   });
 
   it("puts what is still on first, and keeps the order of the rest", () => {

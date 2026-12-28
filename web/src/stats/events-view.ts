@@ -172,13 +172,11 @@ export function listEvents(events: readonly AboutEvent[]): Listing[] {
     .sort((a, b) => b.start.localeCompare(a.start) || a.name.localeCompare(b.name));
 }
 
-/** The first and the latest finished event. League seasons do not count. */
+/** The first event to start and the last one to finish. League seasons do not count. */
 export function firstAndLatest(list: readonly Listing[], latestMatch: string | null): [Listing, Listing] | null {
-  const done = list
-    .filter((l) => l.type === "event" && (latestMatch === null || l.end <= latestMatch))
-    .sort((a, b) => a.start.localeCompare(b.start));
-  const first = done[0];
-  const latest = done.at(-1);
+  const done = list.filter((l) => l.type === "event" && (latestMatch === null || l.end <= latestMatch));
+  const first = [...done].sort((a, b) => a.start.localeCompare(b.start))[0];
+  const latest = [...done].sort((a, b) => a.end.localeCompare(b.end)).at(-1);
   return first && latest ? [first, latest] : null;
 }
 
