@@ -66,13 +66,13 @@ startPage({
         el("h1", { text: "Leagues by strength" }),
         el("p", {
           className: "lead",
-          text: `Leagues and events, ${formatDates(data.from, data.to)}. The higher the match strength, the better the players who meet there.`,
+          text: `Leagues and events, ${formatDates(data.from, data.to)}. The higher the match strength, the better the players who meet there. The bars run from the lowest to the highest player, with a mark at the average.`,
         }),
         el("div", { className: "controls" }, [controlRow("Sort", sorts.element)]),
       ]),
       lists.element,
       infoHint(
-        'Match strength is the average rating of the two players, over all matches, so someone who plays more counts more. "Average player" is the average rating of everyone who played, each counted once. Each line runs from the lowest to the highest rated player, with a mark at the average player.',
+        'Match strength is the average rating of the two players, over all matches, so someone who plays more counts more. "Average player" is the average rating of everyone who played, each counted once.',
       ),
       infoHint(
         `Only matches where both ratings were sure (± of ${data.max_rd} or less) are counted, and a competition needs ${data.min_matches} of those.${example} Ratings are from before each match. Men and women are rated separately, so do not compare their numbers.`,

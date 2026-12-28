@@ -53,16 +53,16 @@ function scaleOf(lists: RankedList[]): Scale {
 function rangeLine({ lowest, average, highest }: RatingRange, [low, high]: Scale): HTMLElement {
   const place = (rating: number): string => `${((100 * (rating - low)) / (high - low || 1)).toFixed(1)}%`;
   const [fill, mark] = [el("i"), el("b")];
-  fill.style.left = place(lowest);
-  fill.style.right = `calc(100% - ${place(highest)})`;
-  mark.style.left = place(average);
   const end = (label: string, rating: number): HTMLElement =>
     el("span", { className: "num", text: formatWhole(rating), attrs: { title: `${label} rated player` } });
-  return el("div", { className: "rating-range" }, [
-    end("Lowest", lowest),
-    el("span", { className: "range-bar", attrs: { "aria-hidden": "true" } }, [fill, mark]),
-    end("Highest", highest),
-  ]);
+  const [from, to] = [end("Lowest", lowest), end("Highest", highest)];
+  // The two numbers stand at the ends of the bar, wherever those are.
+  fill.style.left = place(lowest);
+  from.style.right = `calc(100% - ${place(lowest)})`;
+  fill.style.right = `calc(100% - ${place(highest)})`;
+  to.style.left = place(highest);
+  mark.style.left = place(average);
+  return el("div", { className: "rating-range" }, [el("div", {}, [from, fill, mark, to])]);
 }
 
 /** added: how many new rows come before it. They ripple in one after the other. */

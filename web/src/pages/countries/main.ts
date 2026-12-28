@@ -60,14 +60,11 @@ startPage({
         el("h1", { text: "Countries by strength" }),
         el("p", {
           className: "lead",
-          text: "The average rating of the five best players of each country. Open a country to see its players.",
+          text: "The average rating of the five best players of each country. The bars run from the lowest to the highest player, with a mark at the average.",
         }),
         el("div", { className: "controls" }, [controlRow("Sort", sorts.element)]),
       ]),
       lists.element,
-      infoHint(
-        "Each line runs from the lowest to the highest rated player of a country. The mark on it is the average player: the average rating of all its players.",
-      ),
       infoHint(
         `Players count if they have ${DEFAULT_MIN_MATCHES} or more matches, and one in the last ${INACTIVE_DAYS} days. A country needs ${MIN_FOR_AVERAGE} such players to be on a list. That leaves out ${countries.men.small} countries for the men, and ${countries.women.small} for the women.`,
       ),

@@ -67,36 +67,39 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Lowest, a line to the highest with a mark at the average, highest. */
+/* A bar from the lowest to the highest, with a mark at the average and the numbers at its ends.
+   All bars are on one scale. The room at the sides is for the numbers. */
 .rating-range {
-  display: grid;
-  grid-template-columns: 2.8rem minmax(0, 1fr) 2.8rem;
-  align-items: center;
-  gap: 8px;
-  max-width: 340px;
+  max-width: 350px;
   margin-top: 4px;
+  padding-inline: 2.8rem;
+  line-height: 20px;
   color: var(--soft);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
-.range-bar {
+.rating-range > div {
   position: relative;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--sunken);
+  height: 20px;
 }
 
-.range-bar i {
+.rating-range > div > * {
   position: absolute;
-  inset-block: 0;
+}
+
+.rating-range .num {
+  margin-inline: 8px;
+}
+
+.rating-range i {
+  inset-block: 7px;
   border-radius: 999px;
   background: var(--accent);
 }
 
-.range-bar b {
-  position: absolute;
-  top: -4px;
+.rating-range b {
+  top: 3px;
   width: 4px;
   height: 14px;
   margin-left: -2px;
