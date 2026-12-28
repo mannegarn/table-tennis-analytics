@@ -37,6 +37,8 @@ test("one player: their card, opponents and chart, and no lists", async ({ page 
   await page.goto("h2h");
   await pick(page, "First player", first);
   await expect(page.locator(".card")).toHaveCount(1);
+  // Straight on to the opponent.
+  await expect(box(page, "Second player")).toBeFocused();
   await expect(card(page, 0)).toContainText(first.name);
   await expect(page.locator(".rivals")).toBeVisible();
   await expect(page.locator(".chart canvas")).toBeVisible();

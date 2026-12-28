@@ -31,7 +31,7 @@ export function comparison(
   players: Players,
   surprises: SurprisesData | null,
   start: PlayerEntry[],
-): HTMLElement[] {
+): { parts: HTMLElement[]; focusOpponent: () => void } {
   let selected = start;
   /** Counts the choices: a newer one may be ready first, and only the latest is drawn. */
   let latest = 0;
@@ -117,5 +117,8 @@ export function comparison(
   }
   void draw();
 
-  return [picker.element, el("div", { className: "comparison" }, [cards, versusSlot, chartBox, matchesSlot])];
+  return {
+    parts: [picker.element, el("div", { className: "comparison" }, [cards, versusSlot, chartBox, matchesSlot])],
+    focusOpponent: () => picker.focus(1),
+  };
 }

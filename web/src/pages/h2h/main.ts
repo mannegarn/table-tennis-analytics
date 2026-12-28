@@ -16,6 +16,9 @@ import { matchUpLists } from "./h2h-match-ups";
 import { createPicker } from "./h2h-picker";
 import "./h2h.css";
 
+/** At the end of the address after a pick on the lists: the visitor goes on to the second box. */
+const PICK_OPPONENT = "#opponent";
+
 interface PageData {
   leaderboard: LeaderboardData;
   /** Or why it did not load. Comparing players works without it. */
@@ -54,13 +57,21 @@ function show(app: HTMLElement, { leaderboard, surprises }: PageData, bar: HTMLE
   const players = new Map(entries.map((p) => [p.player_sk, p]));
   const start = picked(players);
   if (start.length > 0) {
-    app.replaceChildren(...comparison(entries, players, typeof surprises === "string" ? null : surprises, start));
+    const justPicked = location.hash === PICK_OPPONENT; // comparison() takes it out of the address.
+    const { parts, focusOpponent } = comparison(
+      entries,
+      players,
+      typeof surprises === "string" ? null : surprises,
+      start,
+    );
+    app.replaceChildren(...parts);
+    if (justPicked && start.length === 1) focusOpponent();
     return;
   }
   const unknown = playersInAddress().length > 0 ? "That player is not in the ratings. " : "";
   const help = el("p", { className: "lead", text: `${unknown}Pick two players, or open a match-up.` });
   // A new page, so Back returns to the lists.
-  const picker = createPicker(entries, help, (_, player) => location.assign(h2hUrl(player.player_sk)));
+  const picker = createPicker(entries, help, (_, player) => location.assign(h2hUrl(player.player_sk) + PICK_OPPONENT));
   app.replaceChildren(
     picker.element,
     typeof surprises === "string"
