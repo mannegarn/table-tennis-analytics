@@ -293,3 +293,17 @@ test("a latest match in the window opens the two players side by side, and Back 
   await expect(page.locator(".board-men .row")).toHaveCount(20);
   await expect(page.getByRole("dialog")).toBeHidden();
 });
+
+test("the number beside a country is how many players it shows", async ({ page }) => {
+  await page.goto("");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const country = page.locator(".org-row").first();
+  const count = Number(await country.locator(".org-count").textContent());
+  await country.click();
+  const summary = page.locator(".sheet-summary");
+  await expect(country.getByRole("checkbox")).toBeChecked();
+  await expect
+    .poll(async () => ((await summary.textContent())?.match(/\d+/g) ?? []).reduce((sum, n) => sum + Number(n), 0))
+    .toBe(count);
+  await expect(country.locator(".org-count")).toHaveText(String(count));
+});

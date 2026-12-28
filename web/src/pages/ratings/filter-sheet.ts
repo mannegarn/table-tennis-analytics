@@ -65,21 +65,26 @@ function choicesFor(players: Player[], field: "style" | "hand" | "grip" | "conti
     .map(([value, count]) => ({ value, label: field === "hand" ? (HAND_LABELS[value] ?? value) : value, count }));
 }
 
+function countPerOrg(players: readonly Player[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const { org } of players) if (org) counts.set(org, (counts.get(org) ?? 0) + 1);
+  return counts;
+}
+
 export function filterOptions({ men, women }: LeaderboardData): FilterOptions {
   const players = [...men.players, ...women.players];
-  // Only of who is on the usual lists: someone with a few matches long ago has ±350, and the
-  // slider would be mostly empty.
-  const rds = [men, women].flatMap((board) =>
-    board.players
-      .filter((p) => p.matches >= DEFAULT_MIN_MATCHES && isActive(p, board.latest_match_date))
-      .map((p) => p.rd),
+  /** Who is on the lists when no filter is on. */
+  const usual = [men, women].flatMap((board) =>
+    board.players.filter((p) => p.matches >= DEFAULT_MIN_MATCHES && isActive(p, board.latest_match_date)),
   );
+  // Only of them: someone with a few matches long ago has ±350, and the slider would be mostly empty.
+  const rds = usual.map((p) => p.rd);
+  const usualCounts = countPerOrg(usual);
   const orgs = new Map<string, OrgChoice>();
   for (const p of players) {
-    if (!p.org) continue;
-    const known = orgs.get(p.org);
-    if (known) known.count += 1;
-    else orgs.set(p.org, { value: p.org, label: titleCase(p.country), count: 1, flagUrl: p.flag_url });
+    if (!p.org || orgs.has(p.org)) continue;
+    const count = usualCounts.get(p.org) ?? 0;
+    orgs.set(p.org, { value: p.org, label: titleCase(p.country), count, flagUrl: p.flag_url });
   }
   const ages = players.map((p) => p.age).filter((a): a is number => a !== null);
   return {
@@ -104,8 +109,10 @@ export interface FilterSheet {
   toggle: (origin: HTMLElement) => void;
   /** Show the filters as they are now, after a change outside the menu. */
   sync: () => void;
-  /** Another month, or today: other players per country, and only today has ages. */
+  /** Another month, or today: only today has ages. */
   setSnapshot: (now: Snapshot) => void;
+  /** The players to count per country: everyone the other choices would show. */
+  setCounts: (players: readonly Player[]) => void;
   /** Update the "Showing ..." line at the bottom. */
   setSummary: (text: string) => void;
 }
@@ -408,12 +415,11 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
       morph.open(origin);
     },
     sync: syncAll,
-    setSnapshot: ({ data, past }) => {
+    setSnapshot: ({ past }) => {
       ageSection.hidden = past !== null;
-      const counts = new Map<string, number>();
-      for (const { org } of [...data.men.players, ...data.women.players]) {
-        if (org) counts.set(org, (counts.get(org) ?? 0) + 1);
-      }
+    },
+    setCounts: (players) => {
+      const counts = countPerOrg(players);
       for (const { org, count } of orgRows) count.textContent = String(counts.get(org.value) ?? 0);
     },
     setSummary: (text) => {

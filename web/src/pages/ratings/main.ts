@@ -26,7 +26,7 @@ import { createPlayerPopup } from "./player-popup";
 import type { RowContext } from "./player-row";
 import { rowMotion } from "./row-motion";
 import { createScoreboard } from "./scoreboard";
-import { dropUnknown, shownView, type ViewState } from "./view/board-view";
+import { boardView, dropUnknown, shownView, type ViewState } from "./view/board-view";
 import { viewSaver } from "./view/save-view";
 import { viewFromQuery } from "./view/view-url";
 import "./ratings.css";
@@ -137,6 +137,13 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
     heading.update(shown, only, now);
     const menShown = drawBoard(men, shown, context, rows[0]);
     const womenShown = drawBoard(women, shown, context, rows[1]);
+    // Per country, so as if none was chosen: the number is how many players a tick would show.
+    const anyCountry = { ...shown, filters: { ...shown.filters, orgs: [] } };
+    sheet.setCounts(
+      shown.filters.orgs.length === 0
+        ? [...menShown, ...womenShown]
+        : [men, women].flatMap(({ data }) => boardView(data, anyCountry).pool),
+    );
     summary.update(only, { men: menShown, women: womenShown }, now.past);
     filters.update();
     country.update();
