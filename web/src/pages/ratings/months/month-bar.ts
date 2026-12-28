@@ -96,11 +96,9 @@ export function createMonthControls(months: readonly string[], onPick: (month: s
         bar.hidden = month === null;
       });
       panel.choose(month);
-      buttonText.textContent = month ? formatMonth(month) : "Today";
-      button.setAttribute(
-        "aria-label",
-        month ? `${formatMonth(month)}, pick another month` : "Today, pick a past month",
-      );
+      buttonText.textContent = month ? formatMonth(month) : "Past months";
+      if (month) button.setAttribute("aria-label", `${formatMonth(month)}, pick another month`);
+      else button.removeAttribute("aria-label");
       if (month === null) return;
       ({ before, after } = neighbours(months, month));
       label(back, "Previous", before);

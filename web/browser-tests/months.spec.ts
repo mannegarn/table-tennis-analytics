@@ -45,7 +45,7 @@ async function pick(page: Page, year: string, month: string): Promise<void> {
 test("picking a month shows the lists of then, on a green table", async ({ page, isMobile }) => {
   await page.goto("");
   await expect(page.locator(".table-hero")).toHaveCSS("background-color", PURPLE);
-  await expect(calendar(page)).toHaveText("Today");
+  await expect(calendar(page)).toHaveText("Past months");
   await pick(page, "2023", "May");
   await expect(title(page)).toHaveText("Ratings in May 2023");
   await expect(page.locator(".table-hero .lead")).toContainText(

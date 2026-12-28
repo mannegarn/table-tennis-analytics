@@ -74,9 +74,9 @@
 
 /* ---------- The calendar button on the scoreboard ---------- */
 
-/* Always as wide as "Sept 2023", so nothing beside it moves. */
+/* Always as wide as "Past months", so nothing beside it moves. */
 .month-text {
-  min-width: 4.9em;
+  min-width: 6em;
   text-align: left;
   white-space: nowrap;
 }
