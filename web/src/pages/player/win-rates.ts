@@ -8,7 +8,17 @@ import { formatDates, formatPercent } from "@/lib/format";
 import { recordText } from "@/stats/players";
 import { finalsLink } from "./finals-link";
 import { matchesLink, type OpenMatches } from "./matches-link";
-import { byKind, byLeague, byRound, byTeam, FINALS_ROW, longestStreak, played, type RateRow } from "./player-record";
+import {
+  byKind,
+  byLeague,
+  byRound,
+  byTable,
+  byTeam,
+  FINALS_ROW,
+  longestStreak,
+  played,
+  type RateRow,
+} from "./player-record";
 
 /** record: how to show "20 W / 5 L / 1 D", for a row that opens its matches. */
 function rateList(rows: RateRow[], record = (_row: RateRow, text: string): Node => el("span", { text })): HTMLElement {
@@ -79,6 +89,42 @@ export function kindRates(points: HistoryPoint[], openMatches: OpenMatches): Pan
       rateList(rows, ({ label }, text) => matchesLink(label, text, () => openMatches({ kind: label }))),
       infoHint(
         "Open a line to see its matches. An opponent can count in more than one line. For many players it is not known how they play, and their matches are not in the first three lines.",
+      ),
+    ]);
+}
+
+/** Per brand of the table. The expected rate is beside it, as some brands are only at the strongest events. */
+export function tableRates(points: HistoryPoint[], openMatches: OpenMatches): Panel {
+  const rows = byTable(points);
+  if (rows.length < 2) return null; // One brand has nothing to compare with.
+  return () =>
+    infoPanel("Win rate by table brand", [
+      el(
+        "ul",
+        { className: "rate-list table-rates" },
+        rows.map((row) => {
+          const { label, wins, losses, percent, expected } = row;
+          const fill = el("i");
+          fill.style.width = `${percent ?? 0}%`;
+          const mark = el("i", { className: "compare-mark" });
+          mark.style.left = `${expected}%`;
+          const record = recordText({ matches: played(row), wins, losses });
+          return el("li", {}, [
+            el("span", { className: "rate-label" }, [
+              el("span", { text: label }),
+              el("small", { text: `Expected ${formatPercent(expected)}` }),
+            ]),
+            el("span", { className: "rate-pct num", text: formatPercent(percent ?? 0) }),
+            el("span", { className: "compare-bar", attrs: { "aria-hidden": "true" } }, [
+              el("span", { className: "rate-bar" }, [fill]),
+              mark,
+            ]),
+            el("span", { className: "rate-note" }, [matchesLink(label, record, () => openMatches({ table: label }))]),
+          ]);
+        }),
+      ),
+      infoHint(
+        "Only for WTT events: the table is not known for others. Expected (the thin line) follows from the win chances before these matches, because some brands are mostly at the strongest events. With few matches a difference is mostly luck.",
       ),
     ]);
 }

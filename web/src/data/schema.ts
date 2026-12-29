@@ -23,6 +23,8 @@ const chance = z.number().min(0).max(1);
 const percent = z.number().min(0).max(100);
 /** Text, not a number: the ID can be larger than JavaScript numbers hold exactly. */
 const playerSk = z.string().regex(/^\d+$/);
+/** The points of every set of a match, e.g. "11-8 9-11 11-5". */
+const setPoints = z.string().regex(/^\d+-\d+( \d+-\d+)*$/);
 /** flagcdn code of a country, e.g. "de" or "gb-eng". */
 const countryCode = z.string().regex(/^[a-z]{2}(-[a-z]+)?$/);
 
@@ -32,6 +34,8 @@ const eventSk = z.string().regex(/^\d+$/);
 export const genderSchema = z.enum(["men", "women"]);
 
 // ---------- leaderboard.json ----------
+// In the file each field of the players is a list of its own. This is the shape after
+// leaderboard-file.ts has put them together.
 
 export const playerSchema = z.strictObject({
   rank: count,
@@ -147,6 +151,10 @@ export const historyPointSchema = z.strictObject({
   kinds: z.array(z.enum(["left_handers", "penholders", "choppers", "chinese", "finals", "deciders"])).optional(),
   /** Sets that reached 10-10: how many this player won, and how many there were. Left out without any. */
   deuce: z.tuple([count, count.positive()]).optional(),
+  /** The points of every set, this player's first, e.g. "11-8 9-11 11-5 11-7". Left out when not known. */
+  sets: setPoints.optional(),
+  /** The brand of the table, e.g. "DHS". Only known for WTT events. */
+  table: z.string().min(1).optional(),
 });
 
 /** Finals, deciding sets or sets at deuce of one player (app/lib/clutch.py). */
@@ -160,6 +168,18 @@ export const clutchCountSchema = z.strictObject({
   other_won: count,
 });
 
+const wonOfPlayed = z.tuple([count, count.positive()]);
+
+/** Points on serve and when receiving, in the matches with a point-by-point record (app/lib/serve_points.py). */
+export const servePointsSchema = z.strictObject({
+  matches: count.positive(),
+  /** Points won, then points played. */
+  serve: wonOfPlayed,
+  receive: wonOfPlayed,
+  /** Percent of all points of the men or women that the one who serves wins. */
+  average: percent,
+});
+
 export const historySchema = z.strictObject({
   player_sk: playerSk,
   /** Oldest first. */
@@ -169,6 +189,10 @@ export const historySchema = z.strictObject({
     .strictObject({ finals: clutchCountSchema, deciders: clutchCountSchema, deuce: clutchCountSchema })
     .partial()
     .optional(),
+  /** Left out with too few points to say something. */
+  serves: servePointsSchema.optional(),
+  /** Place in the ratings by sets and by points, on the list the Ratings page starts with. */
+  ranks: z.strictObject({ sets: count.positive(), points: count.positive() }).partial().optional(),
 });
 
 // ---------- surprises.json ----------
@@ -435,7 +459,7 @@ export const guessSchema = z.strictObject({
 
 export const bestRowSchema = z.strictObject({
   player: playerSk,
-  /** Matches, or sets for deuce. */
+  /** Matches, sets for deuce, or points for serve and receive. */
   played: count,
   won: count,
   rate: percent,
@@ -449,7 +473,7 @@ export const bestRowSchema = z.strictObject({
 });
 
 export const bestListSchema = z.strictObject({
-  /** Fewest matches, or sets for deuce, for a place on the list. */
+  /** Fewest matches, sets or points for a place on the list. */
   minimum: count,
   /** Everyone with enough matches, highest win rate first. */
   men: z.array(bestRowSchema),
@@ -473,6 +497,9 @@ export const bestSchema = z.strictObject({
     deciders: bestListSchema,
     /** Sets that reached 10-10. */
     deuce: bestListSchema,
+    /** Points on the own serve, next to those when receiving, and the other way round. */
+    serve: bestListSchema,
+    receive: bestListSchema,
   }),
 });
 
@@ -593,6 +620,8 @@ export const eventMatchSchema = z.tuple([
   z.number(),
   /** 1: both ratings had a ± of max_rd or less before the match. */
   yesOrNo,
+  /** The points of every set, the winner's first. null when not known. */
+  setPoints.nullable(),
 ]);
 
 const eventTitleSchema = z.strictObject({

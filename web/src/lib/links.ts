@@ -12,6 +12,16 @@ export function yearMatchesUrl(playerSk: string, year: string): string {
   return `${import.meta.env.BASE_URL}player?${params.toString()}`;
 }
 
+/** Link to the Stats tab of a player. */
+export function playerStatsUrl(playerSk: string): string {
+  return `${import.meta.env.BASE_URL}player?${new URLSearchParams({ player: playerSk, tab: "stats" }).toString()}`;
+}
+
+/** Link to a list of the page "Best against", by its name in the address (pages/best/lists.ts). */
+export function bestUrl(list: string): string {
+  return `${import.meta.env.BASE_URL}best?${new URLSearchParams({ list }).toString()}`;
+}
+
 /** Link to the head to head page for one or two players. */
 export function h2hUrl(playerSk: string, compareSk?: string): string {
   const params = new URLSearchParams({ player: playerSk });

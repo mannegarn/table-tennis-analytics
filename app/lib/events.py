@@ -54,6 +54,7 @@ def event_matches(
         )
         .sort("rating_seq")
         .select(
+            "match_sk",
             "event_sk",
             "gender_category",
             "rating_date",

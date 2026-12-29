@@ -4,7 +4,14 @@
 
 import type { BestData, HistoryPoint } from "@/data/types";
 
-export type MatchKind = keyof BestData["lists"];
+/** Every list of that page. */
+export type BestKind = keyof BestData["lists"];
+/** The two lists that count points. Which points a player won in one match is not in the data. */
+export type ServeKind = Extract<BestKind, "serve" | "receive">;
+/** The lists that count matches or sets, so a match can belong to one. */
+export type MatchKind = Exclude<BestKind, ServeKind>;
+
+export const isServeKind = (kind: BestKind): kind is ServeKind => kind === "serve" || kind === "receive";
 
 /** The words for them, the same on every page. */
 export const KIND_NAMES: Readonly<Record<MatchKind, string>> = {
@@ -16,6 +23,8 @@ export const KIND_NAMES: Readonly<Record<MatchKind, string>> = {
   deciders: "Deciding sets",
   deuce: "Sets at deuce",
 };
+
+export const SERVE_NAMES: Readonly<Record<ServeKind, string>> = { serve: "Serving", receive: "Receiving" };
 
 /** The ones that say who the opponent is. */
 export const OPPONENT_KINDS = ["left_handers", "penholders", "choppers", "chinese"] as const;

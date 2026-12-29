@@ -579,6 +579,11 @@
   background: var(--pc, var(--muted));
 }
 
+/* Under the name, not under the dot. */
+.h2h-match .set-points {
+  padding-left: 18px;
+}
+
 .h2h-score {
   flex: none;
   font-size: 17px;

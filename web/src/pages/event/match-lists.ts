@@ -4,6 +4,7 @@
 import { lineList, type PageList, ripple } from "@/components/list-tabs";
 import { nameWithFlag } from "@/components/player-ui";
 import { orderButton } from "@/components/scroll-table";
+import { setPoints } from "@/components/set-points";
 import { thinLink } from "@/components/thin-link";
 import type { Gender } from "@/data/types";
 import { readChoice, saveChoice } from "@/lib/address";
@@ -18,7 +19,7 @@ const ORDERS = ["last", "first"] as const;
 
 /** note: what to say of the match after its date. added: how many rows ripple in before it. */
 function matchRow(match: EventMatch, note: string, added: number): HTMLElement {
-  const { date, winner, loser, draw, score, chance, winnerChange, loserChange } = match;
+  const { date, winner, loser, draw, score, sets, chance, winnerChange, loserChange } = match;
   const person = (player: EventMatch["winner"], change: number, className: string): HTMLElement =>
     el("div", { className: `em-player ${className}` }, [
       el("a", { attrs: { href: playerUrl(player.player_sk) } }, [nameWithFlag(player.name, player)]),
@@ -34,6 +35,7 @@ function matchRow(match: EventMatch, note: string, added: number): HTMLElement {
         `${formatScore(score)} Compare ${winner.name} and ${loser.name}`.trim(),
       ),
     ]),
+    setPoints(sets),
     el("small", { className: "em-when", text: [formatDate(date), note].filter(Boolean).join(" · ") }),
     // After a draw there is no winner to have a chance.
     draw ? null : el("small", { className: "em-chance num", text: `${formatChance(chance)} chance` }),

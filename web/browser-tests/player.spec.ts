@@ -165,7 +165,7 @@ test("Clutch shows a win rate, a few without one, and leaves out what was never 
   };
   await page.route(`**/data/history/${first.player_sk}.json*`, (route) => route.fulfill({ json: history }));
   await page.goto(`player?player=${first.player_sk}&tab=stats`);
-  const cards = page.locator(".clutch-list li");
+  const cards = page.locator(".compare-cards li");
   await expect(cards).toHaveCount(2);
   await expect(cards.first()).toContainText("2 of 3 won");
   await expect(cards.first()).not.toContainText("%");
@@ -188,7 +188,7 @@ test("a line of the match list has the change of the rating, and its set score o
   const row = page.locator(".pl-matches tbody").getByRole("row").first();
   await expect(row.locator(".m-change")).toHaveText(formatSigned(last.delta));
   // The opponent only: the player's own name is already on top of the page.
-  await expect(row.locator(".m-opponent")).toHaveText(last.opponent);
+  await expect(row.locator(".m-opponent").getByRole("link", { name: last.opponent, exact: true })).toBeVisible();
   await expect(row).not.toContainText(first.name);
   await expect(row.locator(".m-sets")).toHaveText(formatScore(last.score) || "–");
   // Also on a phone, where the headings are not on the screen.

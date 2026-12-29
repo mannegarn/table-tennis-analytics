@@ -8,7 +8,8 @@ import { el } from "@/lib/dom";
 import { formatChance, formatDate, formatExpected, formatScore } from "@/lib/format";
 import { h2hUrl } from "@/lib/links";
 import { type Opponent, topOpponents } from "@/stats/opponents";
-import { highlights, MAX_UPSET_RD, MIN_MEETINGS } from "./player-record";
+import { MAX_SURE_RD } from "@/stats/players";
+import { highlights, MIN_MEETINGS } from "./player-record";
 
 const TOP_OPPONENTS = 5;
 
@@ -68,7 +69,7 @@ export function matchups(players: Players, player: PlayerEntry, points: HistoryP
       good,
       bad,
       infoHint(
-        `Records are against opponents met ${MIN_MEETINGS} or more times. Expected is from the win chances before each match. For the surprising win and loss, both ratings had a ± of ${MAX_UPSET_RD} or less.`,
+        `Records are against opponents met ${MIN_MEETINGS} or more times. Expected is from the win chances before each match. For the surprising win and loss, both ratings had a ± of ${MAX_SURE_RD} or less.`,
       ),
     ]);
   };

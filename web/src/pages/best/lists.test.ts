@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 import type { BestRow } from "@/data/types";
-import { AGAINST, byDifference, differenceOf, listOf, listText, UNDER_PRESSURE, withoutOwn } from "./lists";
+import { byDifference, differenceOf, LIST_GROUPS, listOf, listText, withoutOwn } from "./lists";
 
 it("finds every list by its own address", () => {
-  for (const { key } of [...AGAINST, ...UNDER_PRESSURE]) expect(listOf(listText(key).address)).toBe(key);
+  for (const { key } of LIST_GROUPS.flatMap(({ lists }) => lists)) expect(listOf(listText(key).address)).toBe(key);
 });
 
 it("starts with the first list for an address it does not know", () => {

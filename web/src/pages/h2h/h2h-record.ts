@@ -10,6 +10,8 @@ export interface H2HMatch {
   round: string | null;
   /** Games, A's first, e.g. "4-2". null when the source has no score. */
   score: string | null;
+  /** The points of every set, A's first. */
+  sets: string | null;
   result: "W" | "L" | "D";
   /** A's win chance from Glicko-2 just before this match. */
   chanceA: number | null;
@@ -59,6 +61,7 @@ export function headToHead(pointsA: HistoryPoint[], skB: string): H2HRecord {
         event: p.event,
         round: p.round,
         score: p.score,
+        sets: p.sets ?? null,
         result: p.result,
         chanceA: p.expected_win,
       }),

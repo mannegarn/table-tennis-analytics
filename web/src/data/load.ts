@@ -3,6 +3,7 @@
 // lines in the HTML pages). Shapes: types.ts.
 
 import { formatLongMonth } from "@/lib/format";
+import { readLeaderboardFile } from "./leaderboard-file";
 import type {
   AboutData,
   BestData,
@@ -11,6 +12,7 @@ import type {
   GuessData,
   HistoryFile,
   LeaderboardData,
+  LeaderboardFile,
   LeaguesData,
   MonthData,
   RecentData,
@@ -75,12 +77,12 @@ export async function loadPageText(path: string): Promise<string> {
 }
 
 export async function loadLeaderboard(): Promise<LeaderboardData> {
-  const data = await fetchJson<LeaderboardData>(
+  const file = await fetchJson<LeaderboardFile>(
     dataUrl("leaderboard.json"),
     "Could not load the ratings right now. Please try again.",
   );
-  setDataVersion(data.snapshot?.exported_at_utc ?? null);
-  return data;
+  setDataVersion(file.snapshot?.exported_at_utc ?? null);
+  return readLeaderboardFile(file);
 }
 
 /** The ratings at the end of a past month, e.g. "2024-05". Each month is downloaded once per snapshot version. */

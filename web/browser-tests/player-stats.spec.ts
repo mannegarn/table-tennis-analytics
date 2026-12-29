@@ -1,0 +1,59 @@
+// The Stats tab: serve and receive, the ranks by sets and points, and the table brands.
+
+import type { HistoryFile } from "@/data/types";
+import { formatPercent, formatWhole } from "@/lib/format";
+import { expect, first, leaderboard, readData, test } from "./site";
+
+const history = readData<HistoryFile>(`history/${first.player_sk}.json`);
+
+test("serve and receive say how many points were won, next to the average", async ({ page }) => {
+  const { serves } = history;
+  if (!serves) throw new Error("No points on serve for one of the best players.");
+  await page.goto(`player?player=${first.player_sk}&tab=stats`);
+  const panel = page.locator(".info-panel", { hasText: "Serve and receive" });
+  const cards = panel.locator("li");
+  await expect(cards).toHaveCount(2);
+  for (const [at, [won, played]] of [serves.serve, serves.receive].entries()) {
+    await expect(cards.nth(at)).toContainText(formatPercent((100 * won) / played));
+    await expect(cards.nth(at)).toContainText(`${formatWhole(won)} of ${formatWhole(played)} points`);
+  }
+  await expect(cards.first()).toContainText(formatPercent(serves.average));
+  await panel.getByRole("link", { name: "The best servers" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Best servers");
+});
+
+test("the ranks by sets and by points stand beside the usual one", async ({ page }) => {
+  await page.goto(`player?player=${first.player_sk}&tab=stats`);
+  const panel = page.locator(".info-panel", { hasText: "Rank by matches, sets and points" });
+  const { ranks } = history;
+  await expect(panel.locator(".m-fact strong")).toHaveText([/^#\d+$/, `#${ranks?.sets}`, `#${ranks?.points}`]);
+});
+
+test("a table brand opens the matches on it, and Back returns", async ({ page }) => {
+  await page.goto(`player?player=${first.player_sk}&tab=stats`);
+  const line = page.locator(".table-rates li").first();
+  const brand = (await line.locator(".rate-label span").textContent()) ?? "";
+  const own = history.points.filter(({ table }) => table === brand);
+  await line.getByRole("button").click();
+  await expect(page).toHaveURL(new RegExp(`tab=matches.*table=${brand.replace(" ", "\\+")}`));
+  await expect(page.getByRole("heading", { level: 2 }).filter({ hasText: "rated matches" })).toHaveText(
+    `${own.length} of ${history.points.length} rated matches`,
+  );
+  await page.getByRole("button", { name: `Remove ${brand}` }).click();
+  await expect(page).not.toHaveURL(/table=/);
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Win rate by table brand" })).toBeVisible();
+});
+
+test("a player without those numbers has none of the panels", async ({ page }) => {
+  const bare = leaderboard.women.players.find((p) => {
+    if (p.matches < 10 || p.matches > 20) return false;
+    const { serves, points } = readData<HistoryFile>(`history/${p.player_sk}.json`);
+    return !serves && points.every(({ table }) => !table);
+  });
+  if (!bare) throw new Error("Every player has them now.");
+  await page.goto(`player?player=${bare.player_sk}&tab=stats`);
+  await expect(page.locator(".pl-matches, .info-panel").first()).toBeVisible();
+  await expect(page.getByText("Serve and receive")).toHaveCount(0);
+  await expect(page.getByText("Win rate by table brand")).toHaveCount(0);
+});

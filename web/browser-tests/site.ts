@@ -4,7 +4,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
-import type { AboutData, AboutEvent, LeaderboardData, Player, YearsData } from "@/data/types";
+import { readLeaderboardFile } from "@/data/leaderboard-file";
+import type { AboutData, AboutEvent, LeaderboardFile, Player, YearsData } from "@/data/types";
 import { usualYear } from "@/pages/years/usual-year";
 import { isActive } from "@/stats/players";
 
@@ -45,7 +46,7 @@ export const events = readData<AboutData>("about.json").events;
 /** The newest finished Grand Smash: singles of men and women, so no test names an event. */
 export const smash = events.find((e) => e.competition === "Grand Smash" && e.men > 100 && e.women > 100) as AboutEvent;
 
-export const leaderboard = readData<LeaderboardData>("leaderboard.json");
+export const leaderboard = readLeaderboardFile(readData<LeaderboardFile>("leaderboard.json"));
 
 /** The two highest rated active men with many matches, so no test names a player who may drop out. */
 export const [first, second] = leaderboard.men.players.filter(

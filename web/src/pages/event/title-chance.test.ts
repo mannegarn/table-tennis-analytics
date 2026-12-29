@@ -27,6 +27,7 @@ const match = (round: string, over: Partial<EventMatch> = {}): EventMatch => ({
   winnerChange: 10,
   loserChange: -10,
   sure: true,
+  sets: null,
   ...over,
 });
 const way = [match("QF"), match("SF"), match("F", { loser: bea, chance: 0.4 })];

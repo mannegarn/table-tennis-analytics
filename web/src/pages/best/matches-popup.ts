@@ -11,15 +11,15 @@ import { popWindow } from "@/components/pop-window";
 import { loadHistory, peekHistory } from "@/data/load";
 import type { BestData, BestRow, Gender, HistoryPoint } from "@/data/types";
 import { el } from "@/lib/dom";
-import { capitalise, countOf, formatDecimal, formatSigned } from "@/lib/format";
+import { capitalise, countOf, formatDecimal, formatSigned, formatWhole } from "@/lib/format";
 import { renderInChunks } from "@/lib/lazy";
-import { isKind } from "@/stats/match-kinds";
+import { isKind, isServeKind, type MatchKind } from "@/stats/match-kinds";
 import { GENDERS } from "@/stats/players";
 import { type ListKey, listText } from "./lists";
 
 /** What the window shows. It is kept in the history, so only plain values. */
 interface MatchesView {
-  list: ListKey;
+  list: MatchKind;
   player: string;
   /** How far it was scrolled. */
   y: number;
@@ -32,9 +32,10 @@ const MAX_PLACEHOLDERS = 12;
 /** Always one decimal, so the numbers in a list line up. */
 export const percent = (rate: number): string => `${formatDecimal(rate)}%`;
 
-/** "41 wins, 6 losses". At deuce it is sets that are won and lost. */
+/** "41 wins, 6 losses". At deuce it is sets that are won and lost, on serve it is points. */
 export function recordLine({ played, won }: Pick<BestRow, "played" | "won">, list: ListKey): string {
   const lost = played - won;
+  if (isServeKind(list)) return `${formatWhole(won)} of ${formatWhole(played)} points won`;
   if (list === "deuce") return `${won} sets won, ${lost} lost`;
   return `${countOf(won, "win", "wins")}, ${countOf(lost, "loss", "losses")}`;
 }
@@ -48,7 +49,7 @@ function rowOf(data: BestData, { list, player }: MatchesView): { gender: Gender;
 }
 
 export interface MatchesPopup {
-  open: (list: ListKey, player: string, photo: HTMLElement) => void;
+  open: (list: MatchKind, player: string, photo: HTMLElement) => void;
   /** Open the window again after a return to the page. */
   restore: () => void;
 }

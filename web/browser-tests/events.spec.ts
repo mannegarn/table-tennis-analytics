@@ -1,6 +1,6 @@
 // The "Events" page: every event and league season of the men and of the women.
 
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { listEvents } from "@/stats/events-view";
 import { COMING_LEAGUES } from "@/stats/leagues";
 import { events, expect, showTop, test } from "./site";
@@ -150,3 +150,28 @@ for (const width of [1440, 1019, 412, 320]) {
     expect(Math.max(...heights)).toBeLessThan(230);
   });
 }
+
+test("the search box and the menu beside it look alike, on the page and in the window on About", async ({ page }) => {
+  const looks = async (inside: Locator): Promise<void> => {
+    const styles = await inside.locator(".event-search, .choice-menu").evaluateAll((fields) =>
+      fields.map((field) => {
+        const { minHeight, borderRadius, backgroundColor, fontSize } = getComputedStyle(field);
+        return { minHeight, borderRadius, backgroundColor, fontSize };
+      }),
+    );
+    expect(styles).toHaveLength(2);
+    expect(styles[0]).toEqual(styles[1]);
+    expect(styles[0]?.minHeight).toBe("44px");
+  };
+  await page.goto("events");
+  await expect(page.locator(".event-search")).toBeVisible();
+  await looks(page.locator("main"));
+  await page.goto("about");
+  await page
+    .getByRole("button", { name: /: WTT \+ ITTF$/ })
+    .first()
+    .click();
+  const window = page.getByRole("dialog");
+  await expect(window.locator(".event-search")).toBeVisible();
+  await looks(window);
+});

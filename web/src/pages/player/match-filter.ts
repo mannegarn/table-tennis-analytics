@@ -1,5 +1,5 @@
 // Which of a player's matches the list shows: those of one competition, one round, one kind (such
-// as against left-handers), one year, or a mix. It is kept in the address bar: ?player=...&league=Bundesliga&year=2025
+// as against left-handers), one table brand, one year, or a mix. It is kept in the address bar: ?player=...&league=Bundesliga&year=2025
 // Pure functions, tested in match-filter.test.ts.
 
 import type { HistoryPoint } from "@/data/types";
@@ -13,10 +13,12 @@ export interface MatchFilter {
   round: string | null;
   /** Who the opponent is, or what sort of match: "Left-handers", "Deciding sets". */
   kind: string | null;
+  /** The brand of the table: "DHS". */
+  table: string | null;
   year: string | null;
 }
 
-export const ANY_MATCH: Readonly<MatchFilter> = { league: null, round: null, kind: null, year: null };
+export const ANY_MATCH: Readonly<MatchFilter> = { league: null, round: null, kind: null, table: null, year: null };
 
 const yearOf = (point: HistoryPoint): string | null => point.date?.slice(0, 4) ?? null;
 /** Does a match have this value? It can be of more than one kind. */
@@ -24,6 +26,7 @@ const HAS: Record<keyof MatchFilter, (point: HistoryPoint, value: string) => boo
   league: (point, value) => leagueOf(point.league).name === value,
   round: (point, value) => roundGroup(point) === value,
   kind: (point, value) => kindNames(point).includes(value),
+  table: (point, value) => point.table === value,
   year: (point, value) => yearOf(point) === value,
 };
 const KEYS = Object.keys(HAS) as (keyof MatchFilter)[];
@@ -52,6 +55,7 @@ export function filterFromQuery(search: string, points: HistoryPoint[]): MatchFi
     league: params.get("league"),
     round: params.get("round"),
     kind: params.get("kind"),
+    table: params.get("table"),
     year: params.get("year"),
   };
   return filterMatches(points, filter).length > 0 ? filter : { ...ANY_MATCH };

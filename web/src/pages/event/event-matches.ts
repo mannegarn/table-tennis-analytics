@@ -23,12 +23,14 @@ export interface EventMatch {
   loserChange: number;
   /** Both ratings were sure enough before the match to call it an upset. */
   sure: boolean;
+  /** The points of every set, the winner's first. */
+  sets: string | null;
 }
 
 /** The matches of the men or the women, the first one first. The order of the parts is that of eventMatchSchema. */
 export function matchesOf(data: EventData, gender: Gender): EventMatch[] {
   return data[gender].flatMap(
-    ([date, round, team, winnerAt, loserAt, draw, score, chance, winnerChange, loserChange, sure]) => {
+    ([date, round, team, winnerAt, loserAt, draw, score, chance, winnerChange, loserChange, sure, sets]) => {
       const [winner, loser] = [data.players[winnerAt], data.players[loserAt]];
       if (!winner || !loser) return [];
       return [
@@ -44,6 +46,7 @@ export function matchesOf(data: EventData, gender: Gender): EventMatch[] {
           winnerChange,
           loserChange,
           sure: sure === 1,
+          sets,
         },
       ];
     },

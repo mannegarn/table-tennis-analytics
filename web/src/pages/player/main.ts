@@ -25,8 +25,10 @@ import { allMatches, type MatchList } from "./match-table";
 import type { OpenMatches } from "./matches-link";
 import { matchups, opponentLists } from "./opponents";
 import { MIN_FOR_TABS, type PlayerTab, TABS, tabFromQuery, tabToQuery } from "./player-tabs";
+import { ranksPanel } from "./ranks";
 import { ratingChart } from "./rating-chart";
-import { kindRates, singlesRates, teamRates } from "./win-rates";
+import { servePanel } from "./serve";
+import { kindRates, singlesRates, tableRates, teamRates } from "./win-rates";
 import "./player.css";
 
 const playerInAddress = (): string | null => new URLSearchParams(location.search).get("player");
@@ -35,7 +37,7 @@ const playerInAddress = (): string | null => new URLSearchParams(location.search
 function panelsOf(
   players: Players,
   player: PlayerEntry,
-  { points, clutch }: HistoryFile,
+  { points, clutch, serves, ranks }: HistoryFile,
   matches: MatchList,
   openMatches: OpenMatches,
 ): Record<PlayerTab, Panel[]> {
@@ -52,7 +54,13 @@ function panelsOf(
       kindRates(points, openMatches),
       opponentLists(players, player, list),
     ],
-    stats: [clutchPanel(player.player_sk, clutch, openMatches), teamRates(points)],
+    stats: [
+      clutchPanel(player.player_sk, clutch, openMatches),
+      servePanel(serves, player.gender),
+      ranksPanel(player, ranks),
+      teamRates(points),
+      tableRates(points, openMatches),
+    ],
   };
 }
 

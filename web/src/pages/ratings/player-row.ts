@@ -3,11 +3,11 @@
 import { openOnTap, photoButton } from "@/components/player-pop";
 import { flagInList, handMark, styleBadge } from "@/components/player-ui";
 import { preloadOnHover } from "@/components/preload-player";
-import type { Gender, GenderBoard } from "@/data/types";
+import type { Gender, GenderBoard, Player } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatDate, formatPercent, formatWhole } from "@/lib/format";
 import { playerUrl } from "@/lib/links";
-import { DEFAULT_MIN_MATCHES, isActive, recordText, recordWords } from "@/stats/players";
+import { DEFAULT_MIN_MATCHES, isActive, MAX_SURE_RD, recordText, recordWords } from "@/stats/players";
 import type { PopupPlayer } from "./player-popup";
 import type { RankedPlayer, ViewState } from "./view/board-view";
 
@@ -41,6 +41,11 @@ function trendBadge(trend: number, trendDays: number): HTMLElement {
   });
 }
 
+/** Under a list with such a rating on it. */
+export const UNSURE_NOTE = "Less certain than most, after few matches or a long break.";
+/** Judged on the shown number. Someone above it shows their ± with Details off too. */
+export const isSure = ({ rd }: Player): boolean => Math.round(rd) <= MAX_SURE_RD;
+
 /** Beside the name of someone who is only on the list with "Show inactive" on. */
 function inactiveTag(lastMatch: string | null): HTMLElement {
   const last = lastMatch ? `. The last one was on ${formatDate(lastMatch)}` : "";
@@ -72,9 +77,13 @@ export function playerRow(
   // Every row holds all the details. With Details off, ratings.css hides most
   // of them, so the switch flips at once without redrawing the boards.
   const active = isActive(player, data.latest_match_date);
+  const sure = isSure(player);
   const row = el(
     "li",
-    { className: `row${podium}${active ? "" : " is-inactive"}`, attrs: { style: `--i: ${stagger}` } },
+    {
+      className: `row${podium}${active ? "" : " is-inactive"}${sure ? "" : " is-unsure"}`,
+      attrs: { style: `--i: ${stagger}` },
+    },
     [
       el("span", {
         className: podium ? "rank num ball" : "rank num",
@@ -131,7 +140,7 @@ export function playerRow(
           el("span", {
             className: "rd",
             text: `±${Math.round(player.rd)}`,
-            attrs: { title: "How sure the rating is. Lower is surer." },
+            attrs: { title: `${sure ? "" : `${UNSURE_NOTE} `}How sure the rating is. Lower is surer.` },
           }),
           trendBadge(player.trend, trendDays),
         ]),

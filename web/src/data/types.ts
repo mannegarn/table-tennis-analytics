@@ -8,6 +8,9 @@ export type Gender = z.infer<typeof schema.genderSchema>;
 export type Player = z.infer<typeof schema.playerSchema>;
 export type GenderBoard = z.infer<typeof schema.genderBoardSchema>;
 export type LeaderboardData = z.infer<typeof schema.leaderboardSchema>;
+/** The same as it is in the file: one list per field of a player. leaderboard-file.ts turns it into LeaderboardData. */
+export type LeaderboardFile = Omit<LeaderboardData, Gender> & Record<Gender, BoardFile>;
+type BoardFile = Omit<GenderBoard, "players"> & { players: { [Field in keyof Player]: Player[Field][] } };
 
 export type MonthBoard = z.infer<typeof schema.monthBoardSchema>;
 export type MonthData = z.infer<typeof schema.monthSchema>;
@@ -25,6 +28,7 @@ export type Players = ReadonlyMap<string, PlayerEntry>;
 export type HistoryPoint = z.infer<typeof schema.historyPointSchema>;
 export type HistoryFile = z.infer<typeof schema.historySchema>;
 export type ClutchCount = z.infer<typeof schema.clutchCountSchema>;
+export type ServePoints = z.infer<typeof schema.servePointsSchema>;
 
 export type SurpriseRow = z.infer<typeof schema.surpriseRowSchema>;
 export type SurprisesData = z.infer<typeof schema.surprisesSchema>;

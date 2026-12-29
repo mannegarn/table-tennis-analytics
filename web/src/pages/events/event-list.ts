@@ -2,6 +2,7 @@
 // filter. The choices are kept in the address bar (stats/events-view.ts reads and writes them).
 
 import { choiceGroup } from "@/components/choice-group";
+import { choiceMenu } from "@/components/choice-menu";
 import { aboutListing } from "@/components/event-table";
 import { genderSwitch, hasRoomForBoth } from "@/components/gender-columns";
 import { listTabs, type PageList } from "@/components/list-tabs";
@@ -48,7 +49,7 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], listings: Lis
   const view = viewFromQuery(location.search, listings);
 
   const search = el("input", {
-    className: "event-search",
+    className: "field event-search",
     attrs: {
       type: "search",
       placeholder: "Search by name, city, country or year",
@@ -74,23 +75,33 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], listings: Lis
 
   // One menu for the leagues and what is inside them.
   const choices: { league: string | null; competition: string | null }[] = [{ league: null, competition: null }];
-  const option = (text: string, league: string, competition: string | null): HTMLElement =>
-    el("option", { text, attrs: { value: String(choices.push({ league, competition }) - 1) } });
-  const menu = el("select", { className: "event-menu", attrs: { "aria-label": "Competition" } }, [
-    el("option", { text: "All competitions", attrs: { value: "0" } }),
+  const option = (text: string, league: string, competition: string | null): { text: string; value: string } => ({
+    text,
+    value: String(choices.push({ league, competition }) - 1),
+  });
+  const items = [
+    { text: "All competitions", value: "0" },
     ...rows.map(({ league, competitions }) => {
       if (competitions.length < 2) return option(league.name, league.name, null);
-      return el("optgroup", { attrs: { label: league.name } }, [
-        option(`All ${league.name}`, league.name, null),
-        ...competitions.map((c) => option(c.name, league.name, c.name)),
-      ]);
+      return {
+        label: league.name,
+        options: [
+          option(`All ${league.name}`, league.name, null),
+          ...competitions.map((c) => option(c.name, league.name, c.name)),
+        ],
+      };
     }),
-  ]);
+  ];
   // A league with one competition has one line in the menu, for both.
   const inLeague = (competition: string | null): number =>
     choices.findIndex((c) => c.league === view.league && c.competition === competition);
   const picked = inLeague(view.competition);
-  menu.value = String(Math.max(picked >= 0 ? picked : inLeague(null), 0));
+  const menu = choiceMenu("Competition", items, String(Math.max(picked >= 0 ? picked : inLeague(null), 0)), (value) => {
+    const choice = choices[Number(value)];
+    view.league = choice?.league ?? null;
+    view.competition = choice?.competition ?? null;
+    changed();
+  });
 
   const order = orderButton(view.firstToLast, (firstToLast) => {
     view.firstToLast = firstToLast;
@@ -148,12 +159,6 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], listings: Lis
   }
   search.addEventListener("input", () => {
     view.query = search.value;
-    changed();
-  });
-  menu.addEventListener("change", () => {
-    const choice = choices[Number(menu.value)];
-    view.league = choice?.league ?? null;
-    view.competition = choice?.competition ?? null;
     changed();
   });
 

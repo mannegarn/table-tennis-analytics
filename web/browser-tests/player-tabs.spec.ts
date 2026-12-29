@@ -188,7 +188,9 @@ for (const count of [1, 7]) {
 test("a tab without anything in it is not there, and its address opens Overview", async ({ page }) => {
   const history = readData<HistoryFile>(`history/${first.player_sk}.json`);
   delete history.clutch;
-  history.points = history.points.map((point) => ({ ...point, team: false }));
+  delete history.serves;
+  delete history.ranks;
+  history.points = history.points.map(({ table: _, ...point }) => ({ ...point, team: false }));
   await page.route(`**/data/history/${first.player_sk}.json*`, (route) => route.fulfill({ json: history }));
   await openPlayer(page, "&tab=stats");
   await expect(page.getByRole("tab")).toHaveText(["Overview", "Matches", "Opponents"]);

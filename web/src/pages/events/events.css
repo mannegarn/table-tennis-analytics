@@ -11,7 +11,7 @@
 
 @media (max-width: 640px) {
   .event-search,
-  .event-menu {
+  .choice-menu {
     flex: 1 0 100%;
   }
 }

@@ -47,7 +47,7 @@ MINIMUMS: dict[BestKind, int] = {
 }
 
 
-def _active_players(ratings: pl.DataFrame) -> pl.DataFrame:
+def active_players(ratings: pl.DataFrame) -> pl.DataFrame:
     """Who is on the default list of the Ratings page: a match in the last year."""
     last = pl.concat(
         [
@@ -102,7 +102,7 @@ def qualified_players(
     marks a left-hander on the list against left-handers and so on. The page can hide
     them.
     """
-    active = _active_players(ratings)
+    active = active_players(ratings)
     clutch = clutch_records(matches, games).join(
         clutch_expected(matches, games, ratings),
         on=["gender_category", "player_sk", "kind"],

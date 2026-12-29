@@ -211,11 +211,31 @@
   font-size: 14px;
 }
 
-/* ---------- Clutch: finals, deciding sets, sets at deuce ---------- */
+/* Per table brand: the expected rate under the name, and a line for it in the bar. */
+.table-rates {
+  --rate-note: 122px;
+}
+
+.table-rates small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.rate-list .compare-bar {
+  margin: 0;
+}
+
+.pl-more {
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+
+/* ---------- Win rates as cards: Clutch, Serve and receive (compare-card.ts) ---------- */
 
 /* One column each. The lines of all columns share their rows, so they stay level
    when a text wraps. */
-.clutch-list {
+.compare-cards {
   display: grid;
   grid-template-rows: repeat(7, auto);
   grid-auto-columns: minmax(0, 1fr);
@@ -226,71 +246,71 @@
   list-style: none;
 }
 
-.clutch-list li {
+.compare-cards li {
   display: grid;
   grid-row: 1 / -1;
   grid-template-rows: subgrid;
 }
 
-.clutch-list p {
+.compare-cards p {
   margin: 0;
 }
 
-.info-panel .clutch-list h3 {
+.info-panel .compare-cards h3 {
   margin: 0;
   color: var(--ink);
   font-size: 16px;
   font-weight: var(--strong);
 }
 
-.clutch-about,
-.clutch-few,
-.clutch-line {
+.compare-about,
+.compare-few,
+.compare-line {
   color: var(--soft);
   font-size: 14px;
 }
 
-.clutch-rate {
+.compare-rate {
   display: flex;
   gap: 12px;
   align-items: baseline;
   justify-content: space-between;
 }
 
-.clutch-list .clutch-rate {
+.compare-cards .compare-rate {
   margin-top: 10px;
 }
 
-.clutch-rate strong {
+.compare-rate strong {
   font-size: 24px;
   font-weight: var(--strong);
 }
 
-.clutch-bar {
+.compare-bar {
   position: relative;
   margin: 6px 0 10px;
 }
 
-.clutch-bar .rate-bar {
+.compare-bar .rate-bar {
   display: block;
 }
 
 /* The expected win rate: in the bar, and as its key beside the word. */
-.clutch-mark,
-.clutch-expected span::before {
+.compare-mark,
+.compare-line.is-mark span::before {
   width: 3px;
   height: 16px;
   border-radius: 2px;
   background: var(--ink);
 }
 
-.clutch-mark {
+.compare-mark {
   position: absolute;
   top: -4px;
   transform: translateX(-50%);
 }
 
-.clutch-expected span::before {
+.compare-line.is-mark span::before {
   display: inline-block;
   height: 12px;
   margin-right: 8px;
@@ -298,19 +318,19 @@
   content: "";
 }
 
-.clutch-verdict {
+.compare-verdict {
   font-weight: var(--strong);
 }
 
-.clutch-verdict.is-better {
+.compare-verdict.is-better {
   color: var(--good);
 }
 
-.clutch-verdict.is-worse {
+.compare-verdict.is-worse {
   color: var(--red-ink);
 }
 
-.clutch-line {
+.compare-line {
   display: flex;
   gap: 12px;
   align-items: baseline;
@@ -318,7 +338,7 @@
   padding-top: 4px;
 }
 
-.clutch-line b {
+.compare-line b {
   font-weight: var(--strong);
 }
 
@@ -663,12 +683,12 @@
 /* ---------- Smaller screens ---------- */
 
 @media (max-width: 860px) {
-  .clutch-list,
-  .clutch-list li {
+  .compare-cards,
+  .compare-cards li {
     display: block;
   }
 
-  .clutch-list li + li {
+  .compare-cards li + li {
     margin-top: 16px;
     padding-top: 14px;
     border-top: 1px solid var(--row-line);
@@ -715,6 +735,7 @@
     grid-template-columns: 26px minmax(0, 1fr) auto;
     grid-template-areas:
       "result opponent sets"
+      ".      points   points"
       ".      date     change"
       ".      event    event";
     gap: 1px 12px;
@@ -734,8 +755,17 @@
     grid-area: date;
   }
 
+  /* The name and the points of the sets each get a place of their own in the grid. */
   .m-opponent {
+    display: contents;
+  }
+
+  .m-opponent a {
     grid-area: opponent;
+  }
+
+  .m-opponent .set-points {
+    grid-area: points;
   }
 
   .pl-table .m-sets {
@@ -763,7 +793,7 @@
     padding: 7px 0;
   }
 
-  .rate-bar {
+  .rate-list li > :is(.rate-bar, .compare-bar) {
     order: 3;
     grid-column: 1 / -1;
   }

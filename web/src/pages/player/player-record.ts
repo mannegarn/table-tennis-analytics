@@ -5,15 +5,11 @@ import type { ClutchCount, HistoryPoint } from "@/data/types";
 import { leagueOf } from "@/stats/leagues";
 import { isKind, KIND_NAMES, OPPONENT_KINDS } from "@/stats/match-kinds";
 import { type Opponent, opponents } from "@/stats/opponents";
+import { MAX_SURE_RD } from "@/stats/players";
 import { fairCoinChance } from "@/stats/surprises";
 
 /** Fewest matches with a winner before a pair can be a stand-out match-up. */
 export const MIN_MEETINGS = 3;
-
-/** Highest RD, for both players before the match, for a surprising win or loss.
-    Above this a rating is still a rough guess, so its win chance is too. It
-    takes about 20 to 30 matches to get below it. */
-export const MAX_UPSET_RD = 100;
 
 /** Shorter winning streaks are not worth a line. */
 const MIN_STREAK = 5;
@@ -87,6 +83,28 @@ export function byKind(points: HistoryPoint[]): RateRow[] {
       points.filter((point) => isKind(point, kind)),
     ),
   ).filter((row) => played(row) > 0);
+}
+
+/** A row with the win rate that the win chances before its matches give. */
+export interface TableRow extends RateRow {
+  expected: number;
+}
+
+/** Fewest matches with a winner on a table brand before its win rate says something. */
+const MIN_ON_TABLE = 5;
+
+/** Per brand of the table, most matches first. Only WTT events say which table they use. */
+export function byTable(points: HistoryPoint[]): TableRow[] {
+  const brands = [...new Set(points.flatMap(({ table }) => (table ? [table] : [])))];
+  return brands
+    .map((brand): TableRow => {
+      const own = points.filter(({ table }) => table === brand);
+      const decided = own.filter(({ result }) => result !== "D");
+      const sum = decided.reduce((all, { expected_win }) => all + (expected_win ?? 0), 0);
+      return { ...rateRow(brand, own), expected: percentOf(sum, decided.length) ?? 0 };
+    })
+    .filter(({ wins, losses }) => wins + losses >= MIN_ON_TABLE)
+    .sort((a, b) => played(b) - played(a));
 }
 
 export const played = (row: RateRow): number => row.wins + row.losses + row.draws;
@@ -237,7 +255,7 @@ export function highlights(points: HistoryPoint[], list: Opponent[] = opponents(
   const shown = (p: HistoryPoint): number => Math.round(chance(p) * 100);
   const order = new Map(points.map((p, i) => [p, i]));
   const recency = (p: HistoryPoint): number => order.get(p) ?? 0;
-  const sure = points.filter((p) => p.match_rd !== null && p.match_rd <= MAX_UPSET_RD);
+  const sure = points.filter((p) => p.match_rd !== null && p.match_rd <= MAX_SURE_RD);
 
   const dominant = lowest(
     rivals.filter((o) => o.wins > o.losses),

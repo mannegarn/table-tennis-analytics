@@ -421,16 +421,33 @@
   display: none;
 }
 
-/* So does the ± when the list is filtered by it. */
-.boards.compact[data-rd] .score .sub {
+/* So does the ± when the list is filtered by it, and always beside a rating that is less certain
+   than most (isSure in player-row.ts). */
+.boards.compact[data-rd] .score .sub,
+.boards.compact .is-unsure .score .sub {
   display: flex;
 }
 
-.boards.compact[data-rd] .score .rd {
+.boards.compact[data-rd] .score .rd,
+.boards.compact .is-unsure .score .rd {
   display: inline;
 }
 
-.boards.compact[data-rd]:not([data-sort="trend"]) .trend {
+.boards.compact[data-rd]:not([data-sort="trend"]) .trend,
+.boards.compact:not([data-sort="trend"]) .is-unsure .trend {
+  display: none;
+}
+
+/* What that ± means, under the list. With Details on every row has one. */
+.unsure-note {
+  margin: 0;
+  padding: 10px var(--row-pad) 14px;
+  border-top: 1px solid var(--row-line);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.boards:not(.compact) .unsure-note {
   display: none;
 }
 
@@ -587,7 +604,8 @@
   }
 
   /* "±72 2,137" in one line, or the row would be higher. */
-  .boards.compact[data-rd]:not([data-sort="trend"]) .score {
+  .boards.compact[data-rd]:not([data-sort="trend"]) .score,
+  .boards.compact:not([data-sort="trend"]) .is-unsure .score {
     display: flex;
     flex-direction: row-reverse;
     align-items: baseline;

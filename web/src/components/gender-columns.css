@@ -321,6 +321,37 @@
   }
 }
 
+/* Other phones: the button beside the title too, and all of the count on one line under them. That
+   takes a line off the heading, so the list starts higher up. */
+@media (390px <= width <= 520px) {
+  .is-deck .board-head {
+    padding-block: 9px;
+  }
+
+  .is-deck .board-swap {
+    grid-area: 1 / 2;
+    padding-block: 5px;
+  }
+
+  .is-deck .count {
+    grid-column: 1 / -1;
+    min-height: 1lh;
+    font-size: 13px;
+  }
+
+  .is-deck .count > span {
+    display: inline;
+  }
+
+  .is-deck .count-order::before {
+    content: ", ";
+  }
+
+  .is-deck .count-order.is-usual {
+    display: none;
+  }
+}
+
 .rows {
   list-style: none;
   margin: 0;

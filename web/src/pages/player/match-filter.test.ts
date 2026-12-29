@@ -25,7 +25,7 @@ const point = (changes: Partial<HistoryPoint>): HistoryPoint => ({
 
 const points = [
   point({ date: "2024-02-01", round: "F", result: "L" }),
-  point({ date: "2025-02-01", round: "SF", kinds: ["left_handers", "choppers"], deuce: [1, 2] }),
+  point({ date: "2025-02-01", round: "SF", kinds: ["left_handers", "choppers"], deuce: [1, 2], table: "DHS" }),
   point({ date: "2025-03-01", league: "ttbl", team: true, round: null }),
   point({ date: "2026-03-01", league: "ttbl", team: true, round: "F", result: "L" }),
   point({ date: "2026-04-01", league: "results_ittf", round: "R64" }),
@@ -53,7 +53,7 @@ describe("the filter of the match list", () => {
   });
 
   it("goes into the address and comes back out of it", () => {
-    const filter = { league: "WTT + ITTF", round: "Semi-finals", kind: "Left-handers", year: "2025" };
+    const filter = { league: "WTT + ITTF", round: "Semi-finals", kind: "Left-handers", table: "DHS", year: "2025" };
     const params = new URLSearchParams("player=1&order=first&year=2021");
     filterToQuery(params, filter);
     expect(params.get("player")).toBe("1");

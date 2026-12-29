@@ -36,6 +36,7 @@ function match(over: Partial<EventMatch>): EventMatch {
     winnerChange: 10,
     loserChange: -10,
     sure: true,
+    sets: "11-8 9-11 11-5 11-7",
     ...over,
   };
 }
@@ -58,7 +59,7 @@ describe("the matches in the file", () => {
     players: [ann, bea],
     titles: { men: null, women: null },
     men: [],
-    women: [["2026-01-02", "F", 0, 1, 0, 0, "4-2", 0.25, 12.5, -11, 1]],
+    women: [["2026-01-02", "F", 0, 1, 0, 0, "4-2", 0.25, 12.5, -11, 1, null]],
   };
 
   it("get a name for each part", () => {
@@ -76,6 +77,7 @@ describe("the matches in the file", () => {
         winnerChange: 12.5,
         loserChange: -11,
         sure: true,
+        sets: null,
       },
     ]);
   });

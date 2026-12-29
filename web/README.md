@@ -94,6 +94,8 @@ To add a list to a page, add one of these to its array. Keep the name on the tab
 
 The only exceptions are lines that are about one thing with a number for both, not a list of men or women: the table on About, the summary of a country on Ratings, and the numbers in the header of a page. `gender-columns.spec.ts` opens every page and checks that all these panels look the same.
 
+A choice with more options than fit on two lines of a phone: `choiceMenu()` in `src/components/choice-menu.ts`. The page "Best vs" shows buttons on a wide screen and this menu on a phone.
+
 Tabs inside a page: `pageTabs()` in `src/components/page-tabs.ts`. The player page uses it.
 
 ## Add or change data
@@ -101,6 +103,8 @@ Tabs inside a page: `pageTabs()` in `src/components/page-tabs.ts`. The player pa
 1. Change `app/export_web_data.py`, then run `make web-data`.
 2. Change the shape in `src/data/schema.ts`. The TypeScript types follow from it.
 3. For a new file, also add its type to `src/data/types.ts`, a function to `src/data/load.ts` and a check to `src/data/real-data.test.ts`.
+
+`leaderboard.json`, which every page with a player needs, has one list per field instead of one object per player. That makes it about a quarter smaller to download. `src/data/leaderboard-file.ts` puts the players together again, so the rest of the code never sees it.
 
 ## Checks
 

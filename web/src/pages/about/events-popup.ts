@@ -3,6 +3,7 @@
 // page of that event.
 
 import { choiceGroup } from "@/components/choice-group";
+import { choiceMenu } from "@/components/choice-menu";
 import { aboutListing, genderLinks } from "@/components/event-table";
 import { leagueFlag } from "@/components/player-ui";
 import { popWindow } from "@/components/pop-window";
@@ -125,18 +126,16 @@ export function eventsPopup(data: AboutData, rows: LeagueCoverage[], list: Listi
         changed({ competition }),
       ).element;
     }
-    const menu = el("select", { className: "event-menu", attrs: { "aria-label": "Competition" } }, [
-      el("option", { text: `All ${league.name}`, attrs: { value: "" } }),
-      ...competitions.map(({ name }) => el("option", { text: name, attrs: { value: name } })),
-    ]);
-    menu.value = view.competition ?? "";
-    menu.addEventListener("change", () => changed({ competition: menu.value || null }));
-    return menu;
+    const items = [
+      { text: `All ${league.name}`, value: "" },
+      ...competitions.map(({ name }) => ({ text: name, value: name })),
+    ];
+    return choiceMenu("Competition", items, view.competition ?? "", (value) => changed({ competition: value || null }));
   }
 
   function searchBox(): HTMLElement {
     const search = el("input", {
-      className: "event-search",
+      className: "field event-search",
       attrs: {
         type: "search",
         placeholder: "Name, city, country or year",

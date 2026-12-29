@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
+import { readLeaderboardFile } from "./leaderboard-file";
 import {
   aboutSchema,
   bestSchema,
@@ -21,6 +22,7 @@ import {
   surprisesSchema,
   yearsSchema,
 } from "./schema";
+import type { LeaderboardData, LeaderboardFile } from "./types";
 
 const DATA = resolve(import.meta.dirname, "../../public/data");
 const present = existsSync(resolve(DATA, "leaderboard.json"));
@@ -33,9 +35,28 @@ function read<S extends z.ZodType>(file: string, schema: S): z.infer<S> {
   throw new Error(`${file} does not match src/data/schema.ts:\n  ${problems.join("\n  ")}`);
 }
 
+/** The players, put together from the lists in the file. A list with another length gives a player with a hole. */
+function readLeaderboard(): LeaderboardData {
+  const file = JSON.parse(readFileSync(resolve(DATA, "leaderboard.json"), "utf8")) as LeaderboardFile;
+  for (const gender of ["men", "women"] as const) {
+    const lengths = new Set(Object.values(file[gender].players).map((list) => list.length));
+    expect(lengths.size).toBe(1);
+  }
+  return leaderboardSchema.parse(readLeaderboardFile(file));
+}
+
+/** "11-8 9-11 11-5" gives [2, 1]. */
+function setsWon(sets: string): [number, number] {
+  const won = sets.split(" ").map((set) => {
+    const [own, other] = set.split("-").map(Number) as [number, number];
+    return own > other;
+  });
+  return [won.filter(Boolean).length, won.filter((own) => !own).length];
+}
+
 describe.skipIf(!present && !process.env.CI)("the files from make web-data", () => {
   it("leaderboard.json has the right shape, and lists players by rating", () => {
-    const data = read("leaderboard.json", leaderboardSchema);
+    const data = readLeaderboard();
     for (const gender of ["men", "women"] as const) {
       const ratings = data[gender].players.map((p) => p.rating);
       expect(ratings.length).toBeGreaterThan(0);
@@ -107,7 +128,7 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
 
   it("records.json runs to today, and the chances of a title fit its matches", () => {
     const records = read("records.json", recordsSchema);
-    const board = read("leaderboard.json", leaderboardSchema);
+    const board = readLeaderboard();
     for (const gender of ["men", "women"] as const) {
       const { number_ones, titles, highest } = records[gender];
       expect(number_ones.at(-1)?.to).toBe(records.to);
@@ -178,8 +199,9 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
       const { players, titles } = event;
       const used = new Set<number>();
       for (const gender of ["men", "women"] as const) {
-        for (const [date, round, team, winner, loser, , score] of event[gender]) {
+        for (const [date, round, team, winner, loser, , score, , , , , sets] of event[gender]) {
           used.add(winner).add(loser);
+          if (sets) expect(setsWon(sets).join("-"), facts.name).toBe(score);
           if (round !== "F" || team) continue;
           found.push([facts.event_sk, date, players[winner]?.player_sk, players[loser]?.player_sk, score].join());
           // One final gives one winner: the same as in the title.
@@ -215,7 +237,7 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
   });
 
   it("every past month has a file, with players of the list of today by rating", () => {
-    const board = read("leaderboard.json", leaderboardSchema);
+    const board = readLeaderboard();
     const { months } = board;
     expect(months.length).toBeGreaterThan(0);
     expect(months).toEqual([...new Set(months)].sort());
@@ -248,7 +270,7 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
 
   it("the number one of every past month is the number one on Records", () => {
     const records = read("records.json", recordsSchema);
-    const { months } = read("leaderboard.json", leaderboardSchema);
+    const { months } = readLeaderboard();
     for (const month of months) {
       const data = read(`months/${month}.json`, monthSchema);
       for (const gender of ["men", "women"] as const) {
@@ -263,7 +285,7 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
   }, 60_000);
 
   it("a past month says the same as the matches in the histories up to then", () => {
-    const { months } = read("leaderboard.json", leaderboardSchema);
+    const { months } = readLeaderboard();
     for (const month of [months[0], months[Math.floor(months.length / 2)], months.at(-1)]) {
       const data = read(`months/${month}.json`, monthSchema);
       for (const { player_sk, rating, peak_rating, matches, wins, last_match_date } of [data.men, data.women]) {
@@ -280,7 +302,7 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
   }, 60_000);
 
   it("every listed player has a history file with the right shape", () => {
-    const data = read("leaderboard.json", leaderboardSchema);
+    const data = readLeaderboard();
     const files = new Set(readdirSync(resolve(DATA, "history")));
     const allFinals = read("finals.json", finalsSchema).finals;
     const events = new Map(read("about.json", aboutSchema).events.map((e) => [e.event_sk, e.name]));
@@ -291,6 +313,11 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
       expect(history.player_sk).toBe(player.player_sk);
       // Drawn matches count as played, so this is the same sum as on the page.
       expect(history.points.length).toBe(player.matches);
+      const wrongSets = history.points.find((p) => p.sets && setsWon(p.sets).join("-") !== p.score);
+      expect(wrongSets, `sets of a match of ${player.name}`).toBeUndefined();
+      for (const [won, played] of [history.serves?.serve, history.serves?.receive].flatMap((c) => (c ? [c] : []))) {
+        expect(won).toBeLessThan(played);
+      }
       const wrongEvent = history.points.find((p) => events.get(p.event_sk) !== p.event);
       expect(wrongEvent, `event of a match of ${player.name}`).toBeUndefined();
       // Draws are left out of Win %, here and under "Singles win rate".

@@ -11,6 +11,7 @@ import { forgetImagesIn, renderInChunks } from "@/lib/lazy";
 import { h2hUrl } from "@/lib/links";
 import { savedPlace } from "@/lib/place";
 import { recordText } from "@/stats/players";
+import { fact } from "./fact";
 import {
   filterFromQuery,
   filterMatches,
@@ -24,19 +25,6 @@ import { matchRow, matchTable } from "./match-row";
 
 /** Rows are added while you scroll: 400 at once stop a slow phone for a second. */
 const CHUNK_SIZE = 40;
-
-/** One fact about the chosen matches: small label, number, small note. */
-function fact(label: string, value: (Node | string)[], note: string, className = ""): HTMLElement {
-  return el("div", { className: "m-fact" }, [
-    el("span", { className: "m-fact-label", text: label }),
-    el(
-      "strong",
-      { className: `num ${className}`.trim() },
-      value.map((part) => (typeof part === "string" ? document.createTextNode(part) : part)),
-    ),
-    el("small", { text: note }),
-  ]);
-}
 
 function facts(player: PlayerEntry, points: HistoryPoint[]): HTMLElement[] {
   const { wins, losses, change, surprise } = matchFacts(points);
@@ -133,9 +121,9 @@ export function allMatches(players: Players, player: PlayerEntry, points: Histor
     box.scrollTop = 0;
   }
 
-  /** The chosen competition, round or kind as "Bundesliga ×", and the years to choose from. */
+  /** The chosen competition, round and so on as "Bundesliga ×", and the years to choose from. */
   function drawChoices(): void {
-    const chips = (["league", "round", "kind"] as const).flatMap((key) => {
+    const chips = (["league", "round", "kind", "table"] as const).flatMap((key) => {
       const name = filter[key];
       if (name === null) return [];
       const chip = el("button", { className: "order-btn", attrs: { type: "button", "aria-label": `Remove ${name}` } }, [

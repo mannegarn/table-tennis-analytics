@@ -94,10 +94,21 @@ def test_leaderboard_rows_are_json_safe() -> None:
     json.dumps(rows)
 
 
+def test_player_lists_keep_the_order_of_the_rows() -> None:
+    export = _export_module()
+    rows = [{"name": "Alice", "age": 26}, {"name": "Cara", "age": None}]
+    assert export.player_lists(rows) == {"name": ["Alice", "Cara"], "age": [26, None]}
+    assert export.player_lists([]) == {}
+
+
 def test_build_histories_gives_each_player_their_matches() -> None:
     export = _export_module()
     events = pl.DataFrame(
-        {"event_sk": [10], "event_name": ["WTT Star Contender presented by X"]}
+        {
+            "event_sk": [10],
+            "event_name": ["WTT Star Contender presented by X"],
+            "table_sponsor": ["DHS"],
+        }
     )
     matches = pl.DataFrame(
         {
@@ -130,8 +141,18 @@ def test_build_histories_gives_each_player_their_matches() -> None:
             "deuce_won": [2],
         }
     )
+    sets = pl.DataFrame(
+        {"match_sk": [101], "player_sk": [BIG_SK], "sets": ["11-8 9-11 11-5 11-7"]}
+    )
     histories = export.build_histories(
-        ratings, _players(), events, matches, team_results.clear(), kinds, [BIG_SK, 2]
+        ratings,
+        _players(),
+        events,
+        matches,
+        team_results.clear(),
+        kinds,
+        sets,
+        [BIG_SK, 2],
     )
     in_team = export.build_histories(
         ratings,
@@ -140,6 +161,7 @@ def test_build_histories_gives_each_player_their_matches() -> None:
         matches.with_columns(is_team_rubber=pl.lit(True)),
         team_results,
         kinds,
+        sets,
         [BIG_SK, 2],
     )
     # Alice won her match, but her team lost. Each player gets their own side.
@@ -149,7 +171,8 @@ def test_build_histories_gives_each_player_their_matches() -> None:
     assert "team_match" not in histories["2"][0]
     first = in_team[str(BIG_SK)][0]
     assert (first["kinds"], first["deuce"]) == (["chinese"], [2, 3])
-    assert not {"kinds", "deuce"} & set(in_team["2"][0])
+    assert (first["sets"], first["table"]) == ("11-8 9-11 11-5 11-7", "DHS")
+    assert not {"kinds", "deuce", "sets"} & set(in_team["2"][0])
 
     assert set(histories) == {str(BIG_SK), "2"}
     (winner_point,) = histories[str(BIG_SK)]
@@ -408,11 +431,15 @@ def _event_matches(round_code: str = "F") -> pl.DataFrame:
     )
 
 
+def _event_sets() -> pl.DataFrame:
+    return pl.DataFrame({"match_sk": [101], "player_sk": [BIG_SK], "sets": ["11-8"]})
+
+
 def test_build_events_has_a_file_for_each_event_with_a_rated_match() -> None:
     module = _export_module()
 
     events = module.build_events(
-        _ratings(), _players(), _about_events(), _event_matches(), []
+        _ratings(), _players(), _about_events(), _event_matches(), _event_sets(), []
     )
 
     json.dumps(events)
@@ -424,7 +451,20 @@ def test_build_events_has_a_file_for_each_event_with_a_rated_match() -> None:
     assert event["men"] == []
     (match,) = event["women"]
     # The order is the one of eventMatchSchema in web/src/data/schema.ts.
-    assert match == ["2025-01-10", "F", 0, 0, 1, 0, "4-2", 0.5, 162.3, -162.3, 0]
+    assert match == [
+        "2025-01-10",
+        "F",
+        0,
+        0,
+        1,
+        0,
+        "4-2",
+        0.5,
+        162.3,
+        -162.3,
+        0,
+        "11-8",
+    ]
     assert [p["player_sk"] for p in event["players"]] == [str(BIG_SK), "2"]
     # Both were new, so their gain here says nothing yet.
     assert [p["sure"] for p in event["players"]] == [False, False]
@@ -437,7 +477,7 @@ def test_build_events_has_a_file_for_each_event_with_a_rated_match() -> None:
 def test_event_files_have_no_age_or_birth_date() -> None:
     module = _export_module()
     events = module.build_events(
-        _ratings(), _players(), _about_events(), _event_matches(), []
+        _ratings(), _players(), _about_events(), _event_matches(), _event_sets(), []
     )
     fields = {"player_sk", "name", "flag_url", "photo_url", "sure"}
     assert all(set(p) == fields for p in events["10"]["players"])
@@ -446,7 +486,7 @@ def test_event_files_have_no_age_or_birth_date() -> None:
 def test_build_events_has_no_winner_without_a_final() -> None:
     module = _export_module()
     events = module.build_events(
-        _ratings(), _players(), _about_events(), _event_matches("SF"), []
+        _ratings(), _players(), _about_events(), _event_matches("SF"), _event_sets(), []
     )
     assert events["10"]["titles"] == {"men": None, "women": None}
 

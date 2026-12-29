@@ -1,12 +1,13 @@
-// The seven lists: their words, and their place in the address (?list=finals).
+// The nine lists: their words, and their place in the address (?list=finals).
 //
-// Who is on a list, and the fewest matches for it, comes from app/lib/best_against.py.
+// Who is on a list, and the fewest matches for it, comes from app/lib/best_against.py
+// and app/lib/serve_points.py.
 
 import type { BestRow } from "@/data/types";
 import { readChoice, saveChoice } from "@/lib/address";
-import type { MatchKind } from "@/stats/match-kinds";
+import type { BestKind } from "@/stats/match-kinds";
 
-export type ListKey = MatchKind;
+export type ListKey = BestKind;
 
 interface ListText {
   key: ListKey;
@@ -26,6 +27,8 @@ interface ListText {
   mark: string;
   /** What a visitor may need to know to read the list. */
   note: string;
+  /** What is counted, if not matches. */
+  unit?: "sets" | "points";
   /** Title of the second list: the differences between the two win rates. */
   difference?: string;
   /** Nearly everyone does worse, so that list has those too. Without it, only who does better. */
@@ -33,7 +36,7 @@ interface ListText {
 }
 
 /** Opponents of one kind. */
-export const AGAINST: readonly ListText[] = [
+const AGAINST: readonly ListText[] = [
   {
     key: "left_handers",
     address: "left-handers",
@@ -93,7 +96,7 @@ const LUCK =
   "The expected win rate is what players with the same win chances would reach on average. A difference from it can easily be luck, so this list does not show who handles pressure best.";
 
 /** Where it matters most. */
-export const UNDER_PRESSURE: readonly ListText[] = [
+const UNDER_PRESSURE: readonly ListText[] = [
   {
     key: "finals",
     address: "finals",
@@ -123,10 +126,55 @@ export const UNDER_PRESSURE: readonly ListText[] = [
     other: expected,
     mark: "the expected win rate",
     note: `This list counts sets, not matches. ${LUCK}`,
+    unit: "sets",
   },
 ];
 
-const LISTS = [...AGAINST, ...UNDER_PRESSURE];
+const POINTS =
+  "This list counts points, in matches with a record of every point: most WTT matches, and many in the German Bundesliga of the men and the Japanese T.League.";
+
+/** Points won on the own serve, and on the serve of the opponent. */
+const PER_POINT: readonly ListText[] = [
+  {
+    key: "serve",
+    address: "serving",
+    when: "When serving",
+    title: "Best servers",
+    counted: "points on their own serve",
+    other: "when receiving",
+    mark: "the rate when receiving",
+    note: POINTS,
+    unit: "points",
+    difference: "Better when serving than when receiving",
+  },
+  {
+    key: "receive",
+    address: "receiving",
+    when: "When receiving",
+    title: "Best at receiving",
+    counted: "points on the serve of the opponent",
+    other: "when serving",
+    mark: "the rate when serving",
+    note: `The one who serves wins more often, so nearly everyone has a lower rate here. ${POINTS}`,
+    unit: "points",
+    difference: "Smallest drop when receiving",
+    drops: true,
+  },
+];
+
+export interface ListGroup {
+  label: string;
+  lists: readonly ListText[];
+}
+
+/** The choices of the page, in this order. */
+export const LIST_GROUPS: readonly ListGroup[] = [
+  { label: "Against", lists: AGAINST },
+  { label: "Under pressure", lists: UNDER_PRESSURE },
+  { label: "Per point", lists: PER_POINT },
+];
+
+const LISTS = LIST_GROUPS.flatMap(({ lists }) => lists);
 const [FIRST] = AGAINST as [ListText];
 
 export const listText = (key: ListKey): ListText => LISTS.find((list) => list.key === key) ?? FIRST;

@@ -5,7 +5,8 @@
 // All of it comes from best.json (app/lib/best_against.py).
 
 import { type ChoiceGroup, choiceGroup } from "@/components/choice-group";
-import { type Fact, factParts, nameLink, PHOTO_SIZE } from "@/components/fact-rows";
+import { choiceMenu } from "@/components/choice-menu";
+import { type Fact, factParts, factRow, nameLink, PHOTO_SIZE } from "@/components/fact-rows";
 import { genderSwitch } from "@/components/gender-columns";
 import { lineList, listTabs, type PageList, ripple } from "@/components/list-tabs";
 import { openOnTap, photoButton } from "@/components/player-pop";
@@ -15,29 +16,32 @@ import { switchControl } from "@/components/switch-control";
 import type { BestData, BestRow, Gender } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatMonth, formatSigned, formatWhole } from "@/lib/format";
-import { playerUrl } from "@/lib/links";
-import { KIND_NAMES } from "@/stats/match-kinds";
+import { playerStatsUrl, playerUrl } from "@/lib/links";
+import { isServeKind, KIND_NAMES, type MatchKind, SERVE_NAMES } from "@/stats/match-kinds";
 import {
-  AGAINST,
   byDifference,
   differenceOf,
   forgetOwn,
   hidesOwn,
+  LIST_GROUPS,
+  type ListGroup,
   type ListKey,
   listInAddress,
   listText,
   saveList,
   saveOwn,
-  UNDER_PRESSURE,
   withoutOwn,
 } from "./lists";
 import { matchesPopup, percent, recordLine } from "./matches-popup";
 
-/** Short enough for one line on a phone. */
-const versus = (text: string): string => text.replace(/^against/i, "vs");
-
 /** "Against left-handers" in the middle of a sentence. */
 const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
+
+/** The same, short enough for one line on a phone: "vs left-handers", "serving". */
+const versus = (text: string): string =>
+  lowerFirst(text)
+    .replace(/^against/, "vs")
+    .replace(/^when /, "");
 
 /** The win rate as a bar, with a line at the one to compare it with. The row says both in words. */
 function rateBar({ rate, other_rate }: BestRow): HTMLElement {
@@ -56,10 +60,11 @@ interface Choice {
   /** "Hide left-handers". */
   tools: HTMLElement | null;
   /** The matches behind a line. The window grows out of the photo. */
-  open: (list: ListKey, player: string, photo: HTMLElement) => void;
+  open: (list: MatchKind, player: string, photo: HTMLElement) => void;
 }
 
-/** One player: the name opens their page, the rest of the line their matches. */
+/** One player: the name opens their page, the rest of the line their matches. On the lists of points
+    there are no matches to show, so the whole line opens the Stats tab of the player. */
 function playerLine(
   { data, key, open }: Choice,
   { player: sk }: BestRow,
@@ -71,9 +76,15 @@ function playerLine(
 ): HTMLElement {
   const player = data.players[sk];
   if (!player) return el("li"); // The export has everyone who is on a list.
+  const place = index + 1;
+  if (isServeKind(key)) {
+    const line = factRow({ player, gender, place, ...words }, playerStatsUrl(sk));
+    if (bar) line.append(bar);
+    preloadOnHover(line, sk, { chart: false });
+    return el("li", { className: podiumClass(place), attrs: ripple(added) }, [line]);
+  }
   const photo = photoButton(player, gender, PHOTO_SIZE);
   const name = nameLink(player, playerUrl(sk));
-  const place = index + 1;
   const row = el("li", { className: `row fact-row ${podiumClass(place)}`.trim(), attrs: ripple(added) }, [
     ...factParts({ player, gender, place, photo, name, ...words }),
     bar,
@@ -85,6 +96,9 @@ function playerLine(
 }
 
 const PLAYERS = ["player", "players"] as const;
+
+/** The lines of the lists of points are links as a whole. */
+const listClass = (key: ListKey): string => (isServeKind(key) ? "best-list link-list" : "best-list");
 
 function highestRates(choice: Choice): PageList {
   const { data, key, hideOwn, tools } = choice;
@@ -98,11 +112,11 @@ function highestRates(choice: Choice): PageList {
     order: "highest win rate first",
     tools,
     hints: [
-      `The line in each bar is ${mark}. Players need ${list.minimum} or more ${counted}, and a match in the last ${data.active_days} days. Open a line to see the matches.`,
+      `The line in each bar is ${mark}. Players need ${formatWhole(list.minimum)} or more ${counted}, and a match in the last ${data.active_days} days. ${isServeKind(key) ? "Open a line to see more of the player." : "Open a line to see the matches."}`,
       note || null,
     ],
     pick: (gender) => withoutOwn(list[gender], hideOwn),
-    className: "best-list",
+    className: listClass(key),
     empty: "Nobody.",
     line: (row, gender, index, added) =>
       playerLine(
@@ -120,7 +134,7 @@ function highestRates(choice: Choice): PageList {
 /** The biggest differences between the two win rates. Null for finals and so on: there a difference is mostly luck. */
 function differences(choice: Choice): PageList | null {
   const { data, key, hideOwn, tools } = choice;
-  const { difference, drops, other, when } = listText(key);
+  const { difference, drops, other, when, unit = "matches" } = listText(key);
   if (!difference) return null;
   const list = data.lists[key];
   return lineList({
@@ -131,10 +145,10 @@ function differences(choice: Choice): PageList | null {
     order: drops ? "smallest drop first" : "biggest difference first",
     tools,
     hints: [
-      `The number is the win rate ${lowerFirst(when)} minus the one ${other}, in percentage points. "80% of 35" means 35 matches, 80% of them won. Players need ${list.minimum} or more matches against each, and a match in the last ${data.active_days} days. Part of a difference can be luck, the more so with few matches.`,
+      `The number is the win rate ${lowerFirst(when)} minus the one ${other}, in percentage points. "80% of 35" means 35 ${unit}, 80% of them won. Players need ${formatWhole(list.minimum)} or more ${unit} ${unit === "points" ? "of" : "against"} each, and a match in the last ${data.active_days} days. Part of a difference can be luck, the more so with few matches.`,
     ],
     pick: (gender) => byDifference(withoutOwn(list[gender], hideOwn), list.minimum, drops),
-    className: "best-list",
+    className: listClass(key),
     empty: "Nobody.",
     line: (row, gender, index, added) =>
       playerLine(choice, row, gender, index, added, {
@@ -175,29 +189,42 @@ export function bestPage(app: HTMLElement, data: BestData, bar: HTMLElement): vo
     return [highestRates(choice), differences(choice)].filter((list) => list !== null);
   };
 
-  const groups: ChoiceGroup<ListKey>[] = [];
-  const choices = (label: string, options: typeof AGAINST): HTMLElement => {
+  const buttons: ChoiceGroup<ListKey>[] = [];
+  const pick = (picked: ListKey): void => {
+    forgetOwn(); // That was about the list you leave.
+    key = picked;
+    hideOwn = hidesOwn(key);
+    saveList(key);
+    for (const group of buttons) group.choose(key); // Only one of the groups has a chosen button.
+    menu.value = key;
+    describe();
+    makeSwitch();
+    lists.redraw(pageLists());
+  };
+  /** One row of buttons with its name above it. */
+  const choices = ({ label, lists: options }: ListGroup): HTMLElement => {
     const group = choiceGroup(
       label,
-      options.map((option) => ({ value: option.key, label: KIND_NAMES[option.key] })),
+      options.map(({ key: value }) => ({ value, label: isServeKind(value) ? SERVE_NAMES[value] : KIND_NAMES[value] })),
       key,
-      (picked) => {
-        forgetOwn(); // That was about the list you leave.
-        key = picked;
-        hideOwn = hidesOwn(key);
-        saveList(key);
-        for (const each of groups) each.choose(key); // Only one of the two groups has a chosen button.
-        describe();
-        makeSwitch();
-        lists.redraw(pageLists());
-      },
+      pick,
     );
-    groups.push(group);
+    buttons.push(group);
     return el("div", { className: "best-choice" }, [
       el("span", { text: label, attrs: { "aria-hidden": "true" } }),
       group.element,
     ]);
   };
+  // Nine buttons fill a whole phone. There the same choice is a menu, so the list starts higher up.
+  const menu = choiceMenu(
+    "List",
+    LIST_GROUPS.map(({ label, lists: options }) => ({
+      label,
+      options: options.map(({ key: value, when }) => ({ value, text: when })),
+    })),
+    key,
+    (value) => pick(value as ListKey),
+  );
 
   describe();
   makeSwitch();
@@ -207,7 +234,7 @@ export function bestPage(app: HTMLElement, data: BestData, bar: HTMLElement): vo
     el("section", { className: "table-hero" }, [
       title,
       el("p", { className: "lead", text: `Rated singles matches since ${formatMonth(data.from)}.` }),
-      el("div", { className: "controls" }, [choices("Against", AGAINST), choices("Under pressure", UNDER_PRESSURE)]),
+      el("div", { className: "controls" }, [...LIST_GROUPS.map(choices), menu]),
     ]),
     lists.element,
   );

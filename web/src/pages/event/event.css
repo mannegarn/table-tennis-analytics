@@ -208,8 +208,12 @@
   font-weight: var(--strong);
 }
 
-.round-match .flag-name:last-child {
+.round-match strong + .flag-name {
   color: var(--soft);
+}
+
+.round-match .set-points {
+  grid-column: 1 / -1;
 }
 
 .round-match strong {
@@ -225,6 +229,7 @@
   grid-template-areas:
     "winner winner sets"
     "loser  loser  sets"
+    "points points points"
     "when   chance chance";
   gap: 0 12px;
   padding-block: 6px 10px;
@@ -291,6 +296,10 @@
   margin: 0 0 0 -8px;
   padding-right: 0;
   padding-left: 8px;
+}
+
+.match-row .set-points {
+  grid-area: points;
 }
 
 .em-when {

@@ -3,6 +3,7 @@
 
 import { nameWithFlag } from "@/components/player-ui";
 import { columnHeading } from "@/components/scroll-table";
+import { setPoints } from "@/components/set-points";
 import { thinLink } from "@/components/thin-link";
 import type { HistoryPoint, PlayerEntry, Players } from "@/data/types";
 import { el } from "@/lib/dom";
@@ -30,6 +31,7 @@ export function matchRow(players: Players, player: PlayerEntry, point: HistoryPo
       el("a", { attrs: { href: playerUrl(point.opponent_sk) } }, [
         nameWithFlag(point.opponent, players.get(point.opponent_sk)),
       ]),
+      setPoints(point.sets),
     ]),
     // The player's own sets come first, as in "Won 4–1" and "Lost 1–4".
     cell("m-sets num", [

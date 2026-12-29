@@ -2,6 +2,7 @@
 // the win chance bar with their record, and the list of matches between them.
 // Player A is series 1 (first card, first chart line), player B is series 2.
 
+import { setPoints } from "@/components/set-points";
 import type { Gender, PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
 import { capitalise, formatChance, formatDate, formatExpected, formatScore } from "@/lib/format";
@@ -137,18 +138,22 @@ function matchRow(a: PlayerEntry, b: PlayerEntry, match: H2HMatch): HTMLElement 
   const aWon = match.result === "W";
   const winner = match.result === "D" ? null : aWon ? a : b;
   const series = aWon ? "series-1" : "series-2";
-  // The winner's games come first.
-  const score = formatScore(match.score, match.result === "L");
+  // The winner's sets come first.
+  const flip = match.result === "L";
+  const score = formatScore(match.score, flip);
   const winnerChance = match.chanceA === null || winner === null ? null : aWon ? match.chanceA : 1 - match.chanceA;
   // Judged on the shown number, so "50%" is never called an upset.
   const upset = winnerChance !== null && Math.round(winnerChance * 100) < 50;
 
   const where = `${formatDate(match.date)} · ${eventWithRound(match)}`;
   return el("li", { className: `h2h-match${winner ? ` ${series}` : ""}` }, [
-    el("div", { className: "h2h-winner" }, [
-      el("span", { className: "h2h-dot", attrs: { "aria-hidden": "true" } }),
-      el("span", { className: "h2h-winner-name", text: winner ? `${winner.name} won` : "No winner recorded" }),
-      score ? el("span", { className: "h2h-score num", text: score }) : null,
+    el("div", {}, [
+      el("div", { className: "h2h-winner" }, [
+        el("span", { className: "h2h-dot", attrs: { "aria-hidden": "true" } }),
+        el("span", { className: "h2h-winner-name", text: winner ? `${winner.name} won` : "No winner recorded" }),
+        score ? el("span", { className: "h2h-score num", text: score }) : null,
+      ]),
+      setPoints(match.sets, flip),
     ]),
     el("span", { className: "h2h-event", text: where }),
     el("span", { className: "h2h-chance" }, [

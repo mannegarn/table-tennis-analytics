@@ -1,3 +1,4 @@
+import { isActive, MAX_SURE_RD } from "@/stats/players";
 import { expect, first, leaderboard, test } from "./site";
 
 const rows = ".board-men .row";
@@ -88,8 +89,14 @@ for (const details of ["on", "off"]) {
 }
 
 for (const query of ["top=100", "sort=peak_rating", "top=100&sort=win_pct&min=1&inactive=show", "sort=trend&dir=asc"]) {
-  test(`the line under Men and Women is always two lines on a phone: ${query}`, async ({ page }) => {
-    for (const width of [320, 360, 412]) {
+  test(`the text under Men and Women has the same height for both on a phone: ${query}`, async ({ page }) => {
+    // One line from 390px, under that two (gender-columns.css).
+    for (const [width, height] of [
+      [320, 2],
+      [360, 2],
+      [390, 1],
+      [412, 1],
+    ] as const) {
       await page.setViewportSize({ width, height: 740 });
       await page.goto(`?show=men&${query}`);
       await expect(page.locator(rows).first()).toBeVisible();
@@ -106,7 +113,7 @@ for (const query of ["top=100", "sort=peak_rating", "top=100&sort=win_pct&min=1&
           return tops.size;
         }),
       );
-      expect(lines, `at ${width}px`).toEqual([2, 2]);
+      expect(lines, `at ${width}px`).toEqual([height, height]);
     }
   });
 }
@@ -381,4 +388,21 @@ test("the text under the title is two lines on a phone", async ({ page, isMobile
       expect(height / (line ?? 1), `${query} at ${width}px`).toBeCloseTo(2, 1);
     }
   }
+});
+
+test("a rating that is less certain than most shows its ±, and the list says what that means", async ({ page }) => {
+  const { players, latest_match_date } = leaderboard.women;
+  const listed = players.filter((p) => p.matches >= 5 && isActive(p, latest_match_date)).slice(0, 100);
+  const at = listed.findIndex((p) => Math.round(p.rd) > MAX_SURE_RD);
+  expect(at).toBeGreaterThanOrEqual(0);
+  await page.goto("?top=100&show=women");
+  const rows = page.locator(".board-women .row");
+  await expect(rows).toHaveCount(100);
+  await expect(rows.nth(at).locator(".rd")).toBeVisible();
+  await expect(rows.nth(at).locator(".rd")).toHaveText(`±${Math.round(listed[at]?.rd ?? 0)}`);
+  await expect(rows.first().locator(".rd")).toBeHidden();
+  await expect(page.locator(".board-women .unsure-note")).toBeVisible();
+  await expect(page.locator(".board-women .is-unsure")).toHaveCount(
+    listed.filter((p) => Math.round(p.rd) > MAX_SURE_RD).length,
+  );
 });

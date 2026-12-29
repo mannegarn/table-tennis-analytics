@@ -33,6 +33,7 @@ const match = (round: string, winner: EventPlayer, loser: EventPlayer, over: Par
   winnerChange: 10,
   loserChange: -10,
   sure: true,
+  sets: null,
   ...over,
 });
 const semis = [match("SF", bea, dee), match("SF", ann, cat)];

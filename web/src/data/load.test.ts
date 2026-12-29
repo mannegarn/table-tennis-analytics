@@ -40,8 +40,8 @@ describe("data loaders and cache-busting", () => {
             min_matches: 5,
             trend_days: 90,
             months: [],
-            men: { latest_match_date: null, players: [] },
-            women: { latest_match_date: null, players: [] },
+            men: { latest_match_date: null, players: { player_sk: [] } },
+            women: { latest_match_date: null, players: { player_sk: [] } },
           }),
         );
       }

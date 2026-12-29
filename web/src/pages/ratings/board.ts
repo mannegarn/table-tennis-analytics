@@ -5,7 +5,7 @@ import type { Gender, GenderBoard, Player } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatMonth, formatWhole } from "@/lib/format";
 import { forgetImagesIn, renderInChunks } from "@/lib/lazy";
-import { CHUNK_SIZE, playerRow, type RowContext } from "./player-row";
+import { CHUNK_SIZE, isSure, playerRow, type RowContext, UNSURE_NOTE } from "./player-row";
 import { activeFilterCount, boardView, isRatingOrder, SORTS, type ViewState } from "./view/board-view";
 
 export interface Board extends GenderPanel {
@@ -15,15 +15,19 @@ export interface Board extends GenderPanel {
   list: HTMLOListElement;
   /** The month beside the title. Empty for today. */
   month: HTMLElement;
+  /** Under the list: what the ± beside some ratings means. */
+  note: HTMLElement;
   stopScrolling: () => void;
 }
 
 export function createBoard(gender: Gender, data: GenderBoard): Board {
   const list = el("ol", { className: "rows" });
   const { section, heading, count, swap } = genderPanel(gender, list);
+  const note = el("p", { className: "unsure-note", text: `±: ${UNSURE_NOTE}` });
+  section.append(note);
   const month = el("span", { className: "month-tag" });
   heading.append(month);
-  return { section, heading, gender, data, list, month, count, swap, stopScrolling: () => {} };
+  return { section, heading, gender, data, list, month, note, count, swap, stopScrolling: () => {} };
 }
 
 /** Give a board the players of a month, or of today (null). drawBoard() then draws them. */
@@ -54,6 +58,7 @@ export function drawBoard(board: Board, view: ViewState, context: RowContext, fi
   else text = `${shown.length} of ${pool} ${label}`;
   setCount(board, text, poolSize > 1 ? SORTS[view.sort][view.dir] : "", isRatingOrder(view));
 
+  board.note.hidden = shown.every(({ player }) => isSure(player));
   if (shown.length === 0) {
     const clear = el("button", { className: "btn", text: "Clear filters", attrs: { type: "button" } });
     clear.addEventListener("click", context.clearFilters);

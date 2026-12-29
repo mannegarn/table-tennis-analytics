@@ -438,7 +438,7 @@ a.pop-event:hover {
     padding-top: 24px; /* Below the grab handle. */
   }
 
-  .pop-events-tools :is(.event-menu, .event-search) {
+  .pop-events-tools :is(.choice-menu, .event-search) {
     flex: 1 0 100%;
   }
 
