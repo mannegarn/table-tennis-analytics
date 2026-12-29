@@ -77,6 +77,30 @@ button:not(:disabled):active {
   transition-duration: 0.06s;
 }
 
+/* So does every link that looks like a button. scale, as some of them use transform for their place. */
+:is(.topnav a, .subnav a > span, .details-link, .all-match-ups) {
+  transition:
+    scale 0.12s var(--ease-out),
+    background 0.2s,
+    color 0.2s;
+}
+
+:is(.topnav a, .details-link, .all-match-ups):active,
+.subnav a:active > span {
+  scale: 0.96;
+  transition-duration: 0.06s;
+}
+
+/* A whole line gets darker. Smaller would look wrong, as wide as it is. */
+:is(.opens-pop, .ranked .row):active {
+  background-color: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.link-list a:where(:not(.details-link, .fact-name)):active,
+.open-line summary:active {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
 /* Fade and rise in: used by rows, boards and cards as they appear. */
 @keyframes rise-in {
   from {
@@ -119,7 +143,7 @@ main {
   padding: 32px clamp(16px, 4vw, 48px) 64px;
   max-width: 1340px;
   /* On a short page the footer still sits at the bottom of the window. */
-  min-height: calc(100vh - var(--bar-h, var(--topbar-h)) - var(--footer-h));
+  min-height: calc(100vh - var(--bar-h, var(--topbar-h)) - var(--subnav-h, 0px) - var(--footer-h));
   margin: 0 auto;
 }
 
@@ -138,6 +162,37 @@ main:has(> .loading) {
   font-size: 18px;
   color: var(--soft);
   margin: 0 0 24px;
+}
+
+/* From page to page only what is under the top bar changes: the bar and the small tabs stay where
+   they are, and the rest fades over. Chrome, Edge and Safari do this. Elsewhere the next page just
+   shows. src/head.html turns it on. "page" keeps these rules away from the light switch, which
+   fades the whole page. */
+
+html:active-view-transition-type(page) {
+  .topbar {
+    view-transition-name: topbar;
+  }
+
+  .subnav {
+    view-transition-name: subnav;
+  }
+
+  &::view-transition-group(*) {
+    animation-duration: 0.18s;
+  }
+
+  &::view-transition-group(topbar),
+  &::view-transition-group(subnav),
+  &::view-transition-new(topbar),
+  &::view-transition-new(subnav) {
+    animation: none;
+  }
+
+  &::view-transition-old(topbar),
+  &::view-transition-old(subnav) {
+    display: none;
+  }
 }
 
 /* Glass panel. No backdrop blur here on purpose: behind a panel there is
@@ -289,7 +344,16 @@ main:has(> .loading) {
   height: 16px;
   border-radius: 50%;
   background: #fff;
-  transition: transform 0.2s var(--ease-out);
+  transition:
+    transform 0.2s var(--ease-out),
+    width 0.12s var(--ease-out),
+    border-radius 0.12s var(--ease-out);
+}
+
+/* Held down, the ball stretches towards the other side. */
+.switch:active .switch-track::after {
+  width: 21px;
+  border-radius: 9px;
 }
 
 .switch input:checked + .switch-track {
@@ -298,6 +362,10 @@ main:has(> .loading) {
 
 .switch input:checked + .switch-track::after {
   transform: translateX(18px);
+}
+
+.switch:active input:checked + .switch-track::after {
+  transform: translateX(13px);
 }
 
 .switch input:focus-visible + .switch-track {
@@ -313,4 +381,17 @@ main:has(> .loading) {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* ---------- A text box or a menu in a row of tools ---------- */
+
+.field {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
 }

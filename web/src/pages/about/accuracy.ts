@@ -53,7 +53,7 @@ export function accuracySection(accuracy: Accuracy): HTMLElement {
         el("ul", { className: "points" }, [
           point(
             "Expected and actual wins",
-            `Before every match, the ratings give each player a chance to win, based only on earlier matches. The favourite was expected to win ${percent(accuracy.expected)} of ${formatWhole(accuracy.matches)} matches, and won ${percent(accuracy.won)}.`,
+            `Before every match, the ratings give each player a win chance, based only on earlier matches. Over ${formatWhole(accuracy.matches)} matches, the favourite was expected to win ${percent(accuracy.expected)} of the time, and won ${percent(accuracy.won)}.`,
           ),
           point(
             "How to read the chart",
@@ -62,13 +62,13 @@ export function accuracySection(accuracy: Accuracy): HTMLElement {
           strong
             ? point(
                 "Upsets",
-                `Favourites with a chance of 80 to 90% still lost ${percent(100 - strong.won)} of their matches. The ratings only use results, so they do not know about injuries or how two playing styles match up.`,
+                `Favourites with a win chance of 80 to 90% still lost ${percent(100 - strong.won)} of their matches. The ratings only use results, so they do not know about injuries or how two playing styles match up.`,
               )
             : null,
         ]),
         el("p", {
           className: "fine",
-          text: `Not included: ${formatWhole(accuracy.left_out)} matches where both players had the same chance or nobody won.`,
+          text: `Not counted: ${formatWhole(accuracy.left_out)} matches that ended in a draw, or where both players had the same win chance.`,
         }),
       ]),
       accuracyChart(accuracy),

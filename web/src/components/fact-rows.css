@@ -1,9 +1,15 @@
 /* Lines with a photo, a few words and one number (fact-rows.ts). */
 
 .link-list .fact-row {
+  display: grid;
   grid-template-columns: 44px minmax(0, 1fr) auto;
   gap: 0 14px;
   align-items: center;
+}
+
+/* With a place in front. The same columns as on the Ratings page. */
+.fact-row:has(> .rank) {
+  grid-template-columns: 2.4rem 44px minmax(0, 1fr) auto;
 }
 
 .fact-row .avatar {
@@ -20,12 +26,27 @@
   font-weight: var(--strong);
 }
 
-/* Without a flag, or when it does not load, the name stays in line with the others. */
-.fact-who .flag-name:not(:has(.flag:not([hidden]))) {
-  padding-left: 28px;
+/* A name that is a link of its own (nameLink). For a finger: higher than the letters. It moves nothing. */
+.fact-name {
+  margin: -8px -4px -4px;
+  padding: 8px 4px 4px;
+  color: inherit;
+  text-decoration: none;
 }
 
-.fact-who small {
+.fact-name:hover {
+  color: var(--focus);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.fact-value {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+}
+
+.fact-row small {
   color: var(--muted);
   font-size: 13px;
 }
@@ -39,9 +60,52 @@
   color: var(--good);
 }
 
+/* Phones: most names fit on one line. */
+@media (max-width: 520px) {
+  .link-list .fact-row {
+    column-gap: 10px;
+  }
+
+  .fact-row:has(> .rank) {
+    grid-template-columns: 30px 44px minmax(0, 1fr) auto;
+  }
+
+  .fact-row .rank:not(.ball) {
+    font-size: 15px;
+  }
+
+  /* "chance before" on two lines, so the names keep their room. */
+  .fact-value small {
+    width: min-content;
+  }
+}
+
+/* Narrow phones: most names stay on one line, also with a place in front. */
+@media (max-width: 400px) {
+  .fact-row:has(> .rank) {
+    grid-template-columns: 28px 36px minmax(0, 1fr) auto;
+    column-gap: 8px;
+  }
+
+  .fact-row:has(> .rank) .avatar {
+    width: 36px;
+    height: 36px;
+  }
+}
+
 /* The smallest phones: room for a long name. */
 @media (max-width: 340px) {
   .link-list .fact-row {
     column-gap: 9px;
+  }
+
+  .link-list .fact-row:has(> .rank) {
+    grid-template-columns: 26px 32px minmax(0, 1fr) auto;
+    column-gap: 7px;
+  }
+
+  .fact-row:has(> .rank) .avatar {
+    width: 32px;
+    height: 32px;
   }
 }

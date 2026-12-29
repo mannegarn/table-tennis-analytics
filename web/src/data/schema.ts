@@ -23,6 +23,8 @@ const chance = z.number().min(0).max(1);
 const percent = z.number().min(0).max(100);
 /** Text, not a number: the ID can be larger than JavaScript numbers hold exactly. */
 const playerSk = z.string().regex(/^\d+$/);
+/** The points of every set of a match, e.g. "11-8 9-11 11-5". */
+const setPoints = z.string().regex(/^\d+-\d+( \d+-\d+)*$/);
 /** flagcdn code of a country, e.g. "de" or "gb-eng". */
 const countryCode = z.string().regex(/^[a-z]{2}(-[a-z]+)?$/);
 
@@ -32,6 +34,8 @@ const eventSk = z.string().regex(/^\d+$/);
 export const genderSchema = z.enum(["men", "women"]);
 
 // ---------- leaderboard.json ----------
+// In the file each field of the players is a list of its own. This is the shape after
+// leaderboard-file.ts has put them together.
 
 export const playerSchema = z.strictObject({
   rank: count,
@@ -143,6 +147,14 @@ export const historyPointSchema = z.strictObject({
   team_match: count.optional(),
   /** Did this player's team win that team match? D is a draw, null is not known. */
   team_result: z.enum(["W", "L", "D"]).nullable().optional(),
+  /** The lists of the page "Best against" that this match counts for. Left out without any. */
+  kinds: z.array(z.enum(["left_handers", "penholders", "choppers", "chinese", "finals", "deciders"])).optional(),
+  /** Sets that reached 10-10: how many this player won, and how many there were. Left out without any. */
+  deuce: z.tuple([count, count.positive()]).optional(),
+  /** The points of every set, this player's first, e.g. "11-8 9-11 11-5 11-7". Left out when not known. */
+  sets: setPoints.optional(),
+  /** The brand of the table, e.g. "DHS". Only known for WTT events. */
+  table: z.string().min(1).optional(),
 });
 
 /** Finals, deciding sets or sets at deuce of one player (app/lib/clutch.py). */
@@ -156,6 +168,18 @@ export const clutchCountSchema = z.strictObject({
   other_won: count,
 });
 
+const wonOfPlayed = z.tuple([count, count.positive()]);
+
+/** Points on serve and when receiving, in the matches with a point-by-point record (app/lib/serve_points.py). */
+export const servePointsSchema = z.strictObject({
+  matches: count.positive(),
+  /** Points won, then points played. */
+  serve: wonOfPlayed,
+  receive: wonOfPlayed,
+  /** Percent of all points of the men or women that the one who serves wins. */
+  average: percent,
+});
+
 export const historySchema = z.strictObject({
   player_sk: playerSk,
   /** Oldest first. */
@@ -165,6 +189,10 @@ export const historySchema = z.strictObject({
     .strictObject({ finals: clutchCountSchema, deciders: clutchCountSchema, deuce: clutchCountSchema })
     .partial()
     .optional(),
+  /** Left out with too few points to say something. */
+  serves: servePointsSchema.optional(),
+  /** Place in the ratings by sets and by points, on the list the Ratings page starts with. */
+  ranks: z.strictObject({ sets: count.positive(), points: count.positive() }).partial().optional(),
 });
 
 // ---------- surprises.json ----------
@@ -335,6 +363,8 @@ export const recentSchema = z.strictObject({
   days: count,
   max_rd: z.number(),
   min_rise_matches: count,
+  /** The highest win chance for a place under upsets. */
+  max_upset_chance: chance,
   matches: count,
   players: count,
   men: recentListsSchema,
@@ -365,28 +395,15 @@ export const recordTitleSchema = z.strictObject({
   wins: z.array(z.strictObject({ round: z.string(), loser: recentPlayerSchema, score: z.string().nullable(), chance })),
 });
 
-/** One match of a streak, seen from the player with the streak. */
-export const streakMatchSchema = z.strictObject({
-  opponent: playerSchema.pick({ player_sk: true, name: true }),
-  date: isoDate,
-  event: z.string(),
-  event_sk: eventSk,
-  /** This player's sets first, e.g. "3-1". */
-  score: z.string().nullable(),
-  /** This player's chance before the match. */
-  chance,
-});
-
+/** The matches of it are in the history of the player: longestStreak() in pages/records/streaks.ts. */
 export const recordStreakSchema = z.strictObject({
   player: recentPlayerSchema,
   /** Rated matches won in a row. */
   wins: count,
   from: isoDate,
   to: isoDate,
-  /** Every one of those wins, the first one first. */
-  matches: z.array(streakMatchSchema),
-  /** The first match after it that was not won. null while it still runs. */
-  ended_by: streakMatchSchema.extend({ result: z.enum(["L", "D"]) }).nullable(),
+  /** The opponent in the first match after it that was not won. null while it still runs. */
+  ended_by: playerSchema.pick({ player_sk: true, name: true }).nullable(),
 });
 
 const recordListsSchema = z.strictObject({
@@ -405,6 +422,9 @@ export const recordsSchema = z.strictObject({
   /** The first month end the number ones are worked out for. */
   number_one_since: isoDate,
   max_rd: z.number(),
+  /** The highest win chance for a place under upsets, and the fewest wins for one under streaks. */
+  max_upset_chance: chance,
+  min_streak: count,
   men: recordListsSchema,
   women: recordListsSchema,
 });
@@ -439,27 +459,25 @@ export const guessSchema = z.strictObject({
 
 export const bestRowSchema = z.strictObject({
   player: playerSk,
-  /** Matches, or sets for deuce. */
+  /** Matches, sets for deuce, or points for serve and receive. */
   played: count,
   won: count,
   rate: percent,
+  /** Matches behind other_rate: against right-handers and so on. */
+  other_played: count,
   /** To compare with: against right-handers and so on. In finals, deciding sets and at deuce
       the expected one: the average for players with the same win chances before these matches. */
   other_rate: percent,
-});
-
-const bestPlayersSchema = z.strictObject({
-  /** How many players have enough matches. Only the first ten are in rows. */
-  qualified: count,
-  /** Highest win rate first. */
-  rows: z.array(bestRowSchema),
+  /** A left-hander on the list against left-handers, and so on. */
+  own_group: z.literal(true).optional(),
 });
 
 export const bestListSchema = z.strictObject({
-  /** Fewest matches, or sets for deuce, for a place on the list. */
+  /** Fewest matches, sets or points for a place on the list. */
   minimum: count,
-  men: bestPlayersSchema,
-  women: bestPlayersSchema,
+  /** Everyone with enough matches, highest win rate first. */
+  men: z.array(bestRowSchema),
+  women: z.array(bestRowSchema),
 });
 
 export const bestSchema = z.strictObject({
@@ -474,15 +492,15 @@ export const bestSchema = z.strictObject({
     penholders: bestListSchema,
     /** Playing style "Defender". */
     choppers: bestListSchema,
-    /** Without the Chinese players themselves. */
     chinese: bestListSchema,
     finals: bestListSchema,
     deciders: bestListSchema,
     /** Sets that reached 10-10. */
     deuce: bestListSchema,
+    /** Points on the own serve, next to those when receiving, and the other way round. */
+    serve: bestListSchema,
+    receive: bestListSchema,
   }),
-  /** Biggest gap between the win rates against left-handers and right-handers first. */
-  left_hander_gaps: z.strictObject({ men: z.array(bestRowSchema), women: z.array(bestRowSchema) }),
 });
 
 // ---------- finals.json ----------
@@ -506,6 +524,68 @@ export const finalsSchema = z.strictObject({
   players: z.record(playerSk, recentPlayerSchema),
   /** Newest first. */
   finals: z.array(finalSchema),
+});
+
+// ---------- years.json ----------
+
+/** The numbers of one player in one year. The page makes the lists from these. */
+export const yearPlayerSchema = z.strictObject({
+  player: playerSk,
+  matches: count,
+  wins: count,
+  losses: count,
+  /** The rating before the first match of the year and after the last. Only if it went up, and was sure before. */
+  before: z.number().optional(),
+  after: z.number().optional(),
+});
+
+export const yearTitlesSchema = z.strictObject({
+  player: playerSk,
+  /** Finals played, won or lost. */
+  finals: count,
+  /** The won ones, newest first. Never empty. */
+  won: z
+    .array(
+      z.strictObject({
+        event: z.string(),
+        event_sk: eventSk,
+        date: isoDate,
+        loser: playerSk,
+        /** Winner's sets first. */
+        score: z.string().nullable(),
+      }),
+    )
+    .min(1),
+});
+
+const yearListsSchema = z.strictObject({
+  /** Everyone with a title, the most titles first. */
+  titles: z.array(yearTitlesSchema),
+  /** Everyone with min_matches or more. */
+  players: z.array(yearPlayerSchema),
+});
+
+export const yearSchema = z.strictObject({
+  year: z.string().regex(/^\d{4}$/),
+  /** The last rated match of the year so far. */
+  to: isoDate,
+  matches: count,
+  players: count,
+  /** Singles finals. */
+  finals: count,
+  men: yearListsSchema,
+  women: yearListsSchema,
+});
+
+export const yearsSchema = z.strictObject({
+  /** Fewest matches in the year, for every list but the titles. */
+  min_matches: count,
+  /** Highest ± before the first match of the year, for a rise. */
+  max_rd: z.number(),
+  /** Everyone on a list, and everyone they beat in a final, by player_sk. */
+  players: z.record(playerSk, recentPlayerSchema),
+  /** Newest first. */
+  years: z.array(yearSchema).min(1),
 });
 
 // ---------- events/<event_sk>.json ----------
@@ -540,6 +620,8 @@ export const eventMatchSchema = z.tuple([
   z.number(),
   /** 1: both ratings had a ± of max_rd or less before the match. */
   yesOrNo,
+  /** The points of every set, the winner's first. null when not known. */
+  setPoints.nullable(),
 ]);
 
 const eventTitleSchema = z.strictObject({

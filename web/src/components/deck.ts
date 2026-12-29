@@ -118,7 +118,7 @@ export function look(index: Side, progress: number, width: number, gap: number):
   };
 }
 
-export interface DeckEvents {
+export interface DeckOptions {
   /** Another page is chosen. Runs as the slide starts. */
   onChange: (front: Side) => void;
   /** The finger moves the pages (0 to 1), or null once it lets go. */
@@ -137,7 +137,7 @@ export function createDeck(
   outer: HTMLElement,
   stage: HTMLElement,
   cards: readonly [HTMLElement, HTMLElement],
-  { onChange, onDrag }: DeckEvents,
+  { onChange, onDrag }: DeckOptions,
 ): Deck {
   let on = false;
   let front: Side = 0;
@@ -414,8 +414,8 @@ export function createDeck(
 
   // ---------- Tap on the other card, or Tab into it ----------
 
-  // The other card is not "inert": switching that made the browser restyle
-  // every row, 85ms for 500 rows, right at the end of a slide.
+  // The other card is not "inert": switching that made the browser restyle every row, 85ms for
+  // 500 rows, right at the end of a slide.
   const onOther = (target: EventTarget | null): boolean =>
     on && target instanceof Node && cards[other()].contains(target);
 

@@ -11,7 +11,9 @@ from typing import Any
 import polars as pl
 import pytest
 from app.lib import best_against
-from app.lib.best_against import biggest_gaps, qualified_players
+from app.lib.best_against import match_kinds, qualified_players
+from app.lib.serve_points import serve_points
+from app.lib.serve_receive import enrich_serve_receive_stats
 from app.lib.win_rates_against import (
     OPPONENT_GROUP_SPECS,
     build_win_rates_against_table,
@@ -114,7 +116,7 @@ def test_lists_need_enough_matches_and_one_in_the_last_year(
     assert (row["vs_matches"], row["vs_wins"], row["vs_win_pct"]) == (3, 2, 66.7)
 
 
-def test_chinese_players_are_not_listed_against_each_other(
+def test_a_player_of_the_same_group_is_marked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setitem(best_against.MINIMUMS, "chinese", 1)
@@ -127,7 +129,37 @@ def test_chinese_players_are_not_listed_against_each_other(
     )
     matches, games, ratings = _tables([(RIGHT, CHINESE, day), (LEFT, CHINESE, day)])
     rows = qualified_players(matches, games, players, ratings)
-    assert _listed(rows, "chinese") == [LEFT]
+    marks = rows.filter(pl.col("kind") == "chinese").select(
+        "player_sk", "is_same_group"
+    )
+    assert dict(marks.iter_rows()) == {RIGHT: True, CHINESE: True, LEFT: False}
+
+
+def test_each_match_says_which_lists_it_counts_for() -> None:
+    day = date(2026, 6, 1)
+    matches, games, _ = _tables([(RIGHT, LEFT, day), (RIGHT, CHINESE, day)])
+    # The second one went to three sets of five, with two of them at deuce.
+    matches = matches.with_columns(
+        games_won_p2=pl.when(pl.col("match_sk") == 1).then(0).otherwise(2),
+        round_code=pl.when(pl.col("match_sk") == 1).then(pl.lit("SF")).otherwise(None),
+    )
+    games = pl.concat([games, games.filter(pl.col("match_sk") == 1)]).with_columns(
+        winner_side=pl.Series([1, 1, 2])
+    )
+    found = {
+        (row["match_sk"], row["player_sk"]): (
+            row["kinds"],
+            row["deuce_won"],
+            row["deuce_played"],
+        )
+        for row in match_kinds(matches, games, _players()).iter_rows(named=True)
+    }
+    assert found == {
+        (0, RIGHT): (["left_handers", "deciders"], 1, 1),
+        (0, LEFT): (["deciders"], 0, 1),
+        (1, RIGHT): (["left_handers", "chinese"], 1, 2),
+        (1, CHINESE): (None, 1, 2),
+    }
 
 
 def test_finals_are_compared_with_the_expected_win_rate(
@@ -144,20 +176,6 @@ def test_finals_are_compared_with_the_expected_win_rate(
     assert (right["vs_win_pct"], right["baseline_win_pct"]) == (50.0, 50.0)
 
 
-def test_biggest_gaps_leave_out_players_without_enough_other_matches() -> None:
-    rows = pl.DataFrame(
-        {
-            "gender_category": ["men"] * 4,
-            "kind": ["left_handers", "left_handers", "left_handers", "chinese"],
-            "player_sk": [1, 2, 3, 4],
-            "vs_matches": [30, 30, 30, 30],
-            "baseline_matches": [30, 29, 100, 100],
-            "diff_pp": [5.0, 40.0, 12.0, 50.0],
-        }
-    )
-    assert biggest_gaps(rows)["player_sk"].to_list() == [3, 1]
-
-
 @pytest.fixture(scope="module")
 def snapshot() -> dict[str, pl.DataFrame]:
     data = project_root() / "app" / "data"
@@ -172,11 +190,26 @@ def snapshot() -> dict[str, pl.DataFrame]:
     }
 
 
+@pytest.fixture(scope="module")
+def serves() -> pl.DataFrame:
+    data = project_root() / "app" / "data"
+    return pl.read_parquet(data / "player_serve_receive_stats.parquet")
+
+
+@pytest.fixture(scope="module")
+def best(snapshot: dict[str, pl.DataFrame], serves: pl.DataFrame) -> dict[str, Any]:
+    """The contents of best.json."""
+    module = _export_module()
+    payload: dict[str, Any] = module.build_best(
+        **snapshot, serves=serve_points(serves), listed=[]
+    )
+    return payload
+
+
 def test_the_web_lists_show_the_same_numbers_as_streamlit(
-    snapshot: dict[str, pl.DataFrame],
+    snapshot: dict[str, pl.DataFrame], best: dict[str, Any]
 ) -> None:
     """Same win rates, and in the same order, as the table on the Streamlit page."""
-    best = _export_module().build_best(**snapshot, listed=[])
     for spec in OPPONENT_GROUP_SPECS:
         listed = best["lists"][spec.key]
         for gender in ("men", "women"):
@@ -188,9 +221,8 @@ def test_the_web_lists_show_the_same_numbers_as_streamlit(
                     opponent_group=spec.key,
                 ),
                 min_matches=listed["minimum"],
-                exclude_same_group=spec.key == "chinese",
             )
-            rows = listed[gender]["rows"]
+            rows = listed[gender]
             shown = table.filter(
                 pl.col("player_sk").is_in([int(row["player"]) for row in rows])
             )
@@ -200,21 +232,73 @@ def test_the_web_lists_show_the_same_numbers_as_streamlit(
                     "played": row["vs_matches"],
                     "won": row["vs_wins"],
                     "rate": row["vs_win_pct"],
+                    "other_played": row["baseline_matches"],
                     "other_rate": row["baseline_win_pct"],
+                    **({"own_group": True} if row["is_same_group"] else {}),
                 }
                 for row in shown.iter_rows(named=True)
             ]
 
 
-def test_no_list_is_nearly_empty_in_the_snapshot(
-    snapshot: dict[str, pl.DataFrame],
+def test_the_lists_of_points_show_the_same_numbers_as_streamlit(
+    serves: pl.DataFrame, best: dict[str, Any]
 ) -> None:
+    """Same points as the page Service Win Rate, which rounds to two decimals."""
+    table = {
+        str(row["player_sk"]): row
+        for row in enrich_serve_receive_stats(serves).iter_rows(named=True)
+    }
+    for kind, name in (("serve", "Serve"), ("receive", "Receive")):
+        for gender in ("men", "women"):
+            rows = best["lists"][kind][gender]
+            assert [row["rate"] for row in rows] == sorted(
+                (row["rate"] for row in rows), reverse=True
+            )
+            for row in rows:
+                same = table[row["player"]]
+                assert same["Gender"] == gender.capitalize()
+                assert row["played"] == same[f"{name} Points"]
+                assert row["won"] == same[f"{name} Won"]
+                assert row["rate"] == pytest.approx(same[f"{name} Win %"], abs=0.06)
+
+
+def test_the_matches_of_a_player_add_up_to_their_place_on_the_list(
+    snapshot: dict[str, pl.DataFrame], best: dict[str, Any]
+) -> None:
+    """The pop-up shows the matches of the histories under the numbers of the list."""
+    tables = {key: snapshot[key] for key in ("matches", "games", "players")}
+    rows = match_kinds(**tables).join(
+        snapshot["matches"].select("match_sk", "p1_player_sk", "winner_side"),
+        on="match_sk",
+    )
+    side = (
+        pl.when(pl.col("player_sk") == pl.col("p1_player_sk"))
+        .then(pl.lit(1))
+        .otherwise(pl.lit(2))
+    )
+    counts = (
+        rows.explode("kinds")
+        .group_by("player_sk", "kinds")
+        .agg(pl.len(), (pl.col("winner_side") == side).sum().alias("won"))
+    )
+    found = {(sk, kind): (n, won) for sk, kind, n, won in counts.iter_rows()}
+    deuce = rows.group_by("player_sk").agg(
+        pl.col("deuce_played").sum(), pl.col("deuce_won").sum()
+    )
+    found |= {(sk, "deuce"): (n, won) for sk, n, won in deuce.iter_rows()}
+    for kind in best_against.MINIMUMS:  # The lists of points have no matches.
+        listed = best["lists"][kind]
+        for row in [*listed["men"], *listed["women"]]:
+            key = (int(row["player"]), kind)
+            assert found[key] == (row["played"], row["won"]), key
+
+
+def test_no_list_is_nearly_empty_in_the_snapshot(best: dict[str, Any]) -> None:
     """If this fails after a data refresh, look at the minimums again.
 
     Not ten: that is all there are for the men's finals, so one player who stops
     would fail this and keep the site from being published.
     """
-    best = _export_module().build_best(**snapshot, listed=[])
     for kind, listed in best["lists"].items():
         for gender in ("men", "women"):
-            assert len(listed[gender]["rows"]) >= 5, kind
+            assert len(listed[gender]) >= 5, kind

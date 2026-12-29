@@ -7,13 +7,18 @@ web/public/data/:
 - leaderboard.json: the men's and women's Glicko-2 leaderboards, built with
   ``build_glicko_leaderboard`` for all rated players (1+ matches) so the web
   page's Matches played slider can filter down to 1 (defaulting to 5 in UI).
+  One list per field, not one object per player: nearly every page needs this file,
+  and it is a quarter smaller to download this way.
   ``months`` lists the past months that have a file of their own.
 - months/<YYYY-MM>.json: the same lists as they stood at the end of a past
   month, with only what changes: ratings and match counts, no names and no ages
   (app/lib/months.py). A page downloads a month only when you pick it.
 - history/<player_sk>.json: one file per listed player with their rating
   after every match, built with ``build_player_rating_history``, and their record
-  in finals, deciding games and games at deuce (app/lib/clutch.py). A page
+  in finals, deciding games and games at deuce (app/lib/clutch.py). Each match
+  has the points of its sets (app/lib/set_scores.py), and says which lists of
+  best.json it counts for. Also their points on serve (app/lib/serve_points.py) and
+  their place in the ratings by sets and by points (app/lib/other_ranks.py). A page
   downloads a file only when you open or pick that player.
 - surprises.json: the pairs whose record is furthest from what Glicko-2
   expected, built with ``pair_surprises`` (app/lib/surprises.py).
@@ -24,10 +29,13 @@ web/public/data/:
 - records.json: the records of the whole data set: number ones, unlikely titles,
   biggest upsets and longest winning streaks (app/lib/records.py).
 - guess.json: the matches of the game "Guess the winner" (app/lib/guess.py).
-- best.json: the best win rates against left-handers, penholders, choppers and
-  Chinese players, and in finals, deciding sets and at deuce
-  (app/lib/best_against.py).
+- best.json: win rates against left-handers, penholders, choppers and Chinese
+  players, and in finals, deciding sets and at deuce, of everyone with enough
+  matches (app/lib/best_against.py), and the points won on serve and when receiving
+  (app/lib/serve_points.py).
 - finals.json: every singles final (app/lib/finals.py).
+- years.json: per year everyone with a singles title, and everyone with enough
+  matches for the lists of most wins, best win rate and so on (app/lib/years.py).
 - leagues.json: how strong each competition was in the last 365 days
   (app/lib/strength.py).
 - events/<event_sk>.json: one file per event in about.json with its players,
@@ -41,6 +49,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 from collections.abc import Callable
 from datetime import date
@@ -48,15 +57,17 @@ from pathlib import Path
 from typing import Any, Literal
 
 import polars as pl
-from lib.best_against import MINIMUMS, TOP_PLAYERS, biggest_gaps, qualified_players
+from lib.best_against import MINIMUMS, match_kinds, qualified_players
 from lib.clutch import clutch_expected, clutch_records
 from lib.events import all_singles_titles, event_matches, sure_players
 from lib.finals import singles_finals
 from lib.glicko import build_glicko_leaderboard, build_player_rating_history
 from lib.guess import guess_matches
 from lib.months import month_leaderboards, past_months
+from lib.other_ranks import Unit, other_ranks
 from lib.recent import (
     MAX_RD,
+    MAX_UPSET_CHANCE,
     MIN_RISE_MATCHES,
     PERIOD_DAYS,
     period,
@@ -66,20 +77,41 @@ from lib.recent import (
 )
 from lib.records import (
     ACTIVE_DAYS,
+    MIN_STREAK,
     NUMBER_ONE_SINCE,
-    TOP_UPSETS,
     highest_ratings,
     number_ones,
-    streak_matches,
     unlikely_titles,
     winning_streaks,
 )
+from lib.records import (
+    MAX_UPSET_CHANCE as MAX_RECORD_UPSET_CHANCE,
+)
+from lib.serve_points import (
+    MIN_LIST_POINTS,
+    MIN_PLAYER_POINTS,
+    SERVE_KINDS,
+    average_serve_rate,
+    qualified_servers,
+    serve_points,
+)
+from lib.set_scores import set_scores
 from lib.strength import (
     MIN_STRENGTH_MATCHES,
     competition_strength,
     strength_period,
 )
 from lib.surprises import MIN_MEETINGS, pair_surprises
+from lib.years import (
+    MIN_MATCHES as MIN_YEAR_MATCHES,
+)
+from lib.years import (
+    in_year,
+    match_counts,
+    most_titles,
+    player_years,
+    rated_years,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -237,6 +269,14 @@ def _month(value: date) -> str:
     return f"{value:%Y-%m}"
 
 
+def player_lists(rows: list[dict[str, Any]]) -> dict[str, list[Any]]:
+    """One list per field of ``leaderboard_rows``, all in rating order.
+
+    ``web/src/data/load.ts`` turns them back into one object per player.
+    """
+    return {name: [row[name] for row in rows] for name in rows[0]} if rows else {}
+
+
 def leaderboard_rows(leaderboard: pl.DataFrame) -> list[dict[str, Any]]:
     """Turn a leaderboard frame into small JSON-ready rows.
 
@@ -380,6 +420,8 @@ def build_histories(
     events: pl.DataFrame,
     matches: pl.DataFrame,
     team_results: pl.DataFrame,
+    kinds: pl.DataFrame,
+    sets: pl.DataFrame,
     player_sks: list[int],
 ) -> dict[str, list[dict[str, Any]]]:
     """Return each player's match-by-match rating history, keyed by player_sk text.
@@ -392,6 +434,11 @@ def build_histories(
     Singles inside a team match also get ``team_match`` (the same number for every
     singles match of one team match, so the page can count it once) and
     ``team_result`` (did this player's team win it: W, L, D or null).
+
+    ``kinds`` (``match_kinds``) says which lists of the page "Best against" a match
+    counts for. ``deuce`` is the games at deuce: won, then played. ``sets``
+    (``set_scores``) is the points of each set, and ``table`` the brand of the table,
+    known for WTT events. All four are left out where there is nothing to say.
     """
     match_rds = ratings.select(
         "match_sk", pl.max_horizontal("p1_pre_rd", "p2_pre_rd").alias("match_rd")
@@ -418,6 +465,14 @@ def build_histories(
         )
         .join(match_rds, on="match_sk", how="left", maintain_order="left")
         .join(team_sides, on="match_sk", how="left", maintain_order="left")
+        .join(kinds, on=["match_sk", "player_sk"], how="left", maintain_order="left")
+        .join(sets, on=["match_sk", "player_sk"], how="left", maintain_order="left")
+        .join(
+            events.select("event_sk", "table_sponsor"),
+            on="event_sk",
+            how="left",
+            maintain_order="left",
+        )
     )
     histories: dict[str, list[dict[str, Any]]] = {}
     for row in history.iter_rows(named=True):
@@ -443,6 +498,14 @@ def build_histories(
             is_p1 = row["player_sk"] == row["p1_player_sk"]
             point["team_match"] = row["team_match"]
             point["team_result"] = row["p1_team_result" if is_p1 else "p2_team_result"]
+        if row["kinds"]:
+            point["kinds"] = row["kinds"]
+        if row["deuce_played"]:
+            point["deuce"] = [row["deuce_won"], row["deuce_played"]]
+        if row["sets"]:
+            point["sets"] = row["sets"]
+        if row["table_sponsor"]:
+            point["table"] = row["table_sponsor"]
         histories.setdefault(str(row["player_sk"]), []).append(point)
     return histories
 
@@ -469,6 +532,27 @@ def build_clutch(
             "other_won": row["other_won"],
         }
     return clutch
+
+
+def build_serves(serves: pl.DataFrame) -> dict[str, dict[str, Any]]:
+    """Points on serve and when receiving, keyed by player_sk text.
+
+    Only of players with enough points of both. ``average`` is what the one who
+    serves wins of all points of the men or women, to compare with.
+    """
+    average = {gender: average_serve_rate(serves, gender) for gender in GENDERS}
+    enough = serves.filter(
+        pl.min_horizontal(f"{kind}_played" for kind in SERVE_KINDS) >= MIN_PLAYER_POINTS
+    )
+    return {
+        str(row["player_sk"]): {
+            "matches": row["matches"],
+            "serve": [row["serve_won"], row["serve_played"]],
+            "receive": [row["receive_won"], row["receive_played"]],
+            "average": average[row["gender_category"]],
+        }
+        for row in enough.iter_rows(named=True)
+    }
 
 
 def surprise_rows(
@@ -776,6 +860,7 @@ def build_recent(
         "days": PERIOD_DAYS,
         "max_rd": MAX_RD,
         "min_rise_matches": MIN_RISE_MATCHES,
+        "max_upset_chance": MAX_UPSET_CHANCE,
         "matches": recent.height,
         "players": pl.concat(
             [recent["p1_player_sk"], recent["p2_player_sk"]]
@@ -824,52 +909,6 @@ def build_recent(
     return payload
 
 
-def _streak_rows(
-    streaks: pl.DataFrame,
-    streak_wins: pl.DataFrame,
-    person: Callable[[int], dict[str, Any]],
-    event_names: dict[int, str],
-) -> list[dict[str, Any]]:
-    """Turn ``winning_streaks`` rows into JSON-ready rows, each with its matches.
-
-    Opponents have only an ID and a name: the photo and flag links of all of them
-    would make the file twice as big, and the page does not show them.
-    """
-
-    def match(row: dict[str, Any]) -> dict[str, Any]:
-        opponent = person(row["opponent_sk"])
-        sets = (row["own_sets"], row["other_sets"])
-        return {
-            "opponent": {key: opponent[key] for key in ("player_sk", "name")},
-            "date": _iso(row["rating_date"]),
-            "event": event_names[row["event_sk"]],
-            "event_sk": str(row["event_sk"]),
-            "score": None if None in sets else f"{sets[0]}-{sets[1]}",
-            # As in the histories, so the page of the player shows the same.
-            "chance": _round(row["chance"], 3),
-        }
-
-    rows: list[dict[str, Any]] = []
-    for streak in streaks.iter_rows(named=True):
-        own = streak_wins.filter(pl.col("player_sk") == streak["player_sk"])
-        played = list(own.iter_rows(named=True))
-        # The match that ended it, if any, is the last one.
-        end = played.pop() if streak["ended_by_sk"] is not None else None
-        rows.append(
-            {
-                "player": person(streak["player_sk"]),
-                "wins": streak["wins"],
-                "from": _iso(streak["start"]),
-                "to": _iso(streak["end"]),
-                "matches": [match(row) for row in played],
-                "ended_by": None
-                if end is None
-                else {**match(end), "result": "L" if end["score"] == 0 else "D"},
-            }
-        )
-    return rows
-
-
 def build_records(
     ratings: pl.DataFrame,
     players: pl.DataFrame,
@@ -887,15 +926,16 @@ def build_records(
     highest = highest_ratings(ratings)
     spells = number_ones(ratings)
     title_wins = unlikely_titles(matches, ratings, players, events)
-    upset_wins = upsets(ratings, matches, first, top_n=TOP_UPSETS)
+    upset_wins = upsets(ratings, matches, first, max_chance=MAX_RECORD_UPSET_CHANCE)
     streaks = winning_streaks(ratings)
-    streak_wins = streak_matches(ratings, matches, streaks)
 
     payload: dict[str, Any] = {
         "from": _iso(first),
         "to": _iso(last),
         "number_one_since": _iso(NUMBER_ONE_SINCE),
         "max_rd": MAX_RD,
+        "max_upset_chance": MAX_RECORD_UPSET_CHANCE,
+        "min_streak": MIN_STREAK,
     }
     for gender in GENDERS:
         own = pl.col("gender_category") == gender
@@ -908,7 +948,6 @@ def build_records(
                     "event": event_names[row["event_sk"]],
                     "event_sk": str(row["event_sk"]),
                     "date": _iso(row["final_date"]),
-                    "chance": _round(row["title_chance"], 5),
                     "wins": [],
                 },
             )
@@ -919,6 +958,11 @@ def build_records(
                     "score": _sets(row),
                     "chance": _round(row["chance"], 4),
                 }
+            )
+        for title in titles.values():
+            # From the rounded chances, as the page of the event does it: one number.
+            title["chance"] = _round(
+                math.prod(win["chance"] for win in title["wins"]), 8
             )
         best = highest.filter(own).row(0, named=True)
         payload[gender] = {
@@ -938,9 +982,21 @@ def build_records(
             ],
             "titles": list(titles.values()),
             "upsets": _upset_rows(upset_wins, gender, person, event_names),
-            "streaks": _streak_rows(
-                streaks.filter(own), streak_wins, person, event_names
-            ),
+            "streaks": [
+                {
+                    "player": person(row["player_sk"]),
+                    "wins": row["wins"],
+                    "from": _iso(row["start"]),
+                    "to": _iso(row["end"]),
+                    "ended_by": None
+                    if row["ended_by_sk"] is None
+                    else {
+                        key: person(row["ended_by_sk"])[key]
+                        for key in ("player_sk", "name")
+                    },
+                }
+                for row in streaks.filter(own).iter_rows(named=True)
+            ],
         }
     return payload
 
@@ -986,6 +1042,7 @@ def build_best(
     players: pl.DataFrame,
     matches: pl.DataFrame,
     games: pl.DataFrame,
+    serves: pl.DataFrame,
     listed: list[dict[str, Any]],
 ) -> dict[str, Any]:
     """Build the best.json payload. ``listed`` are the leaderboard rows.
@@ -994,8 +1051,16 @@ def build_best(
     their own.
     """
     person = _person_lookup(players, listed)
-    qualified = qualified_players(matches, games, players, ratings)
-    gaps = biggest_gaps(qualified)
+    qualified = pl.concat(
+        [
+            qualified_players(matches, games, players, ratings),
+            qualified_servers(serves, ratings),
+        ],
+        how="vertical_relaxed",
+    )
+    minimums: dict[str, int] = {}
+    minimums.update(MINIMUMS.items())
+    minimums.update((kind, MIN_LIST_POINTS) for kind in SERVE_KINDS)
     shown: set[int] = set()
 
     def rows(found: pl.DataFrame) -> list[dict[str, Any]]:
@@ -1006,33 +1071,28 @@ def build_best(
                 "played": row["vs_matches"],
                 "won": row["vs_wins"],
                 "rate": row["vs_win_pct"],
+                "other_played": row["baseline_matches"],
                 "other_rate": row["baseline_win_pct"],
+                **({"own_group": True} if row["is_same_group"] else {}),
             }
             for row in found.iter_rows(named=True)
         ]
 
     lists: dict[str, Any] = {}
-    for kind, minimum in MINIMUMS.items():
+    for kind, minimum in minimums.items():
         lists[kind] = {"minimum": minimum}
         for gender in GENDERS:
-            own = qualified.filter(
-                (pl.col("kind") == kind) & (pl.col("gender_category") == gender)
+            lists[kind][gender] = rows(
+                qualified.filter(
+                    (pl.col("kind") == kind) & (pl.col("gender_category") == gender)
+                )
             )
-            lists[kind][gender] = {
-                "qualified": own.height,
-                "rows": rows(own.head(TOP_PLAYERS)),
-            }
-    gap_rows = {
-        gender: rows(gaps.filter(pl.col("gender_category") == gender))
-        for gender in GENDERS
-    }
     first = ratings["rating_date"].min()
     return {
         "from": _iso(first) if isinstance(first, date) else None,
         "active_days": ACTIVE_DAYS,
         "players": {str(sk): person(sk) for sk in sorted(shown)},
         "lists": lists,
-        "left_hander_gaps": gap_rows,
     }
 
 
@@ -1070,11 +1130,96 @@ def build_finals(
     }
 
 
+def build_years(
+    ratings: pl.DataFrame,
+    players: pl.DataFrame,
+    events: pl.DataFrame,
+    matches: pl.DataFrame,
+    listed: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Build the years.json payload. ``listed`` are the leaderboard rows.
+
+    Many players are there in more than one year, so names and photos are in a list of
+    their own.
+    """
+    person = _person_lookup(players, listed)
+    event_names = _event_names(events)
+    all_finals = singles_finals(matches, ratings)
+    people: set[int] = set()
+
+    def rows(found: pl.DataFrame, gender: Gender) -> list[dict[str, Any]]:
+        own = found.filter(pl.col("gender_category") == gender).to_dicts()
+        people.update(row["player_sk"] for row in own)
+        return own
+
+    def record(row: dict[str, Any]) -> dict[str, Any]:
+        entry = {
+            "player": str(row["player_sk"]),
+            "matches": row["matches"],
+            "wins": row["wins"],
+            "losses": row["losses"],
+        }
+        if row["rating_before"] is not None:
+            entry["before"] = _round(row["rating_before"])
+            entry["after"] = _round(row["rating_after"])
+        return entry
+
+    def won_finals(finals: pl.DataFrame, player_sk: int) -> list[dict[str, Any]]:
+        won = finals.filter(pl.col("winner_sk") == player_sk).to_dicts()
+        people.update(row["loser_sk"] for row in won)
+        return [
+            {
+                "event": event_names[row["event_sk"]],
+                "event_sk": str(row["event_sk"]),
+                "date": _iso(row["rating_date"]),
+                "loser": str(row["loser_sk"]),
+                "score": _sets(row),
+            }
+            for row in won
+        ]
+
+    years = []
+    for year in rated_years(ratings):
+        played = in_year(ratings, year)
+        last_day = played["rating_date"].max()
+        finals = in_year(all_finals, year)
+        counts = match_counts(played)
+        titles = most_titles(finals, counts)
+        regulars = player_years(ratings, year)
+        entry: dict[str, Any] = {
+            "year": str(year),
+            "to": _iso(last_day) if isinstance(last_day, date) else None,
+            "matches": played.height,
+            "players": counts["player_sk"].n_unique(),
+            "finals": finals.height,
+        }
+        for gender in GENDERS:
+            entry[gender] = {
+                "titles": [
+                    {
+                        "player": str(row["player_sk"]),
+                        "finals": row["finals"],
+                        "won": won_finals(finals, row["player_sk"]),
+                    }
+                    for row in rows(titles, gender)
+                ],
+                "players": [record(row) for row in rows(regulars, gender)],
+            }
+        years.append(entry)
+    return {
+        "min_matches": MIN_YEAR_MATCHES,
+        "max_rd": MAX_RD,
+        "players": {str(sk): person(sk) for sk in sorted(people)},
+        "years": years,
+    }
+
+
 def build_events(
     ratings: pl.DataFrame,
     players: pl.DataFrame,
     events: pl.DataFrame,
     matches: pl.DataFrame,
+    sets: pl.DataFrame,
     listed: list[dict[str, Any]],
 ) -> dict[str, dict[str, Any]]:
     """Every event with a rated match, keyed by event_sk text.
@@ -1111,7 +1256,13 @@ def build_events(
             "titles": dict.fromkeys(GENDERS),
             **{gender: [] for gender in GENDERS},
         }
-    for row in event_matches(matches, ratings).iter_rows(named=True):
+    played = event_matches(matches, ratings).join(
+        sets.rename({"player_sk": "first_sk"}),
+        on=["match_sk", "first_sk"],
+        how="left",
+        maintain_order="left",
+    )
+    for row in played.iter_rows(named=True):
         event_sk = row["event_sk"]
         payload[event_sk][row["gender_category"]].append(
             [
@@ -1126,6 +1277,7 @@ def build_events(
                 _round(row["first_change"]),
                 _round(row["second_change"]),
                 int(row["is_sure"]),
+                row["sets"],
             ]
         )
     for row in all_singles_titles(matches, events).iter_rows(named=True):
@@ -1168,6 +1320,8 @@ def write_events(
 def write_histories(
     histories: dict[str, list[dict[str, Any]]],
     clutch: dict[str, dict[str, dict[str, Any]]] | None = None,
+    serves: dict[str, dict[str, Any]] | None = None,
+    ranks: dict[int, dict[str, Any]] | None = None,
     *,
     output_dir: Path | None = None,
 ) -> None:
@@ -1186,6 +1340,10 @@ def write_histories(
         history: dict[str, Any] = {"player_sk": player_sk, "points": points}
         if clutch and player_sk in clutch:
             history["clutch"] = clutch[player_sk]
+        if serves and player_sk in serves:
+            history["serves"] = serves[player_sk]
+        if ranks and int(player_sk) in ranks:
+            history["ranks"] = ranks[int(player_sk)]
         path.write_text(
             json.dumps(
                 history,
@@ -1214,6 +1372,14 @@ def main() -> None:
     matches = pl.read_parquet(DATA_DIR / "fct_senior_singles_matches.parquet")
     games = pl.read_parquet(DATA_DIR / "fct_senior_singles_games.parquet")
     team_results = pl.read_parquet(DATA_DIR / "fct_team_rubber_results.parquet")
+    serves = serve_points(
+        pl.read_parquet(DATA_DIR / "player_serve_receive_stats.parquet")
+    )
+    unit_ratings: dict[Unit, pl.DataFrame] = {
+        "sets": pl.read_parquet(DATA_DIR / "fct_glicko_set_ratings.parquet"),
+        "points": pl.read_parquet(DATA_DIR / "fct_glicko_point_ratings.parquet"),
+    }
+    sets = set_scores(matches, games)
     snapshot = json.loads(
         (DATA_DIR / "snapshot_metadata.json").read_text(encoding="utf-8")
     )
@@ -1227,16 +1393,31 @@ def main() -> None:
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     write_histories(
-        build_histories(ratings, players, events, matches, team_results, listed_sks),
+        build_histories(
+            ratings,
+            players,
+            events,
+            matches,
+            team_results,
+            match_kinds(matches, games, players),
+            sets,
+            listed_sks,
+        ),
         build_clutch(matches, games, ratings),
+        build_serves(serves),
+        other_ranks(unit_ratings, players),
     )
 
     # Before leaderboard.json, which says which months there are.
     write_months(ratings, players)
 
     out_path = OUTPUT_DIR / "leaderboard.json"
+    file = dict(payload)
+    for gender in GENDERS:
+        players_of = player_lists(payload[gender]["players"])
+        file[gender] = {**payload[gender], "players": players_of}
     out_path.write_text(
-        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+        json.dumps(file, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
     logger.info(
@@ -1329,7 +1510,7 @@ def main() -> None:
         guess_path.stat().st_size / 1024,
     )
 
-    best = build_best(ratings, players, matches, games, listed)
+    best = build_best(ratings, players, matches, games, serves, listed)
     best_path = OUTPUT_DIR / "best.json"
     best_path.write_text(
         json.dumps(best, ensure_ascii=False, separators=(",", ":")),
@@ -1355,7 +1536,21 @@ def main() -> None:
         finals_path.stat().st_size / 1024,
     )
 
-    write_events(build_events(ratings, players, events, matches, listed))
+    years = build_years(ratings, players, events, matches, listed)
+    years_path = OUTPUT_DIR / "years.json"
+    years_path.write_text(
+        json.dumps(years, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    logger.info(
+        "Wrote %s (%d years, %d players, %.0f KB)",
+        years_path.relative_to(APP_DIR.parent),
+        len(years["years"]),
+        len(years["players"]),
+        years_path.stat().st_size / 1024,
+    )
+
+    write_events(build_events(ratings, players, events, matches, sets, listed))
 
 
 if __name__ == "__main__":

@@ -42,15 +42,16 @@ Each file says at its top what it does. `@/` means `src/`, so `@/lib/dom` is `sr
 
 Each rule has a check that fails if it is broken.
 
-| Rule                                                                                                | Why                                                                                                 | Checked by                        |
-| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------- |
-| A page never uses another page. Code that two pages need moves to a shared folder                   | A change to one page cannot break another                                                           | Biome                             |
-| Only `data/load.ts` downloads data                                                                  | If the data moves to an API or another server, one file changes, plus the preload lines in the HTML | `structure.test.ts`               |
-| Build page parts with `el()`, and fixed icons with `svgIcon()`. Never use `innerHTML` anywhere else | Text from the data can then never run as code                                                       | `structure.test.ts`               |
-| Load the chart with `chartPanel()` or `lazyChart()`                                                 | It is over 500 kB, so pages must not wait for it                                                    | `structure.test.ts`               |
-| `main.ts` imports `@/styles/index.css` first and its own CSS last                                   | The order decides which style wins                                                                  | `structure.test.ts`               |
-| Every field in the JSON is in `data/schema.ts`                                                      | A change in the Python export fails a test, not the live page                                       | `real-data.test.ts`               |
-| A value that Python also has must be the same on both sides                                         | Both sites must show the same numbers                                                               | `tests/unit/test_web_contract.py` |
+| Rule                                                                                                  | Why                                                                                                 | Checked by                        |
+| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------- |
+| A page never uses another page. Code that two pages need moves to a shared folder                     | A change to one page cannot break another                                                           | Biome                             |
+| Only `data/load.ts` downloads data                                                                    | If the data moves to an API or another server, one file changes, plus the preload lines in the HTML | `structure.test.ts`               |
+| Build page parts with `el()`, and fixed icons with `svgIcon()`. Never use `innerHTML` anywhere else   | Text from the data can then never run as code                                                       | `structure.test.ts`               |
+| Load the chart with `chartPanel()` or `lazyChart()`                                                   | It is over 500 kB, so pages must not wait for it                                                    | `structure.test.ts`               |
+| `main.ts` imports `@/styles/index.css` first and its own CSS last                                     | The order decides which style wins                                                                  | `structure.test.ts`               |
+| Men and women always stand in two columns that slide, and more lists on a page are tabs: `listTabs()` | They look and move the same on every page, and every list starts at the same place                  | `structure.test.ts`               |
+| Every field in the JSON is in `data/schema.ts`                                                        | A change in the Python export fails a test, not the live page                                       | `real-data.test.ts`               |
+| A value that Python also has must be the same on both sides                                           | Both sites must show the same numbers                                                               | `tests/unit/test_web_contract.py` |
 
 ## Where does CSS go?
 
@@ -63,19 +64,47 @@ Never copy a style from another page. Move it to a component, or to `src/styles/
 ## Add a page
 
 1. Copy `html/recent.html` to `html/<name>.html`. Change the title, the description, the data file to fetch early and the script.
-2. Add `src/pages/<name>/main.ts`. Call `startPage()`, which does the top bar, the footer, "Loading" and errors. `src/pages/recent/main.ts` is the shortest example.
-3. Add the page to `PageId` and `PAGES` in `src/components/shell.ts`. A page that is not in the top bar goes in `PART_OF` there, with the page it belongs to.
-4. Add it to `PAGES` in `browser-tests/site.ts`. It is then tested at computer and phone size, in light and dark. A page that needs an ID in the address, such as `event`, also has a `query` there.
+2. Add `src/pages/<name>/main.ts`. Call `startPage()`, which does "Loading" and errors, and makes the top bar work. `src/pages/recent/main.ts` is the shortest example.
+3. Add one line to `GROUPS` in `src/components/site-map.ts`: its ID (the name of its HTML file), the name on its small tab, and its address. It then has a tab under the top bar, beside the other pages of its group.
+4. Add it to `PAGES` in `browser-tests/site.ts`, with its link in the top bar (`nav`) and its small tab (`tab`). It is then tested at computer and phone size, in light and dark. A page that needs an ID in the address, such as `event`, also has a `query` there.
 
-The build finds the HTML file by itself.
+The top bar has a few links, one per group, so it does not grow with every page. A group with one page, such as Game, has no small tabs. A second page in it makes them appear. A page about one thing, such as a player or an event, gets no tab: it goes in `PART_OF`, with the page it belongs to.
 
-A page with a list for the men and one for the women uses `rankedLists()` from `src/components/ranked-lists.ts`. It brings the sliding lists and Both / Men / Women in the top bar. `src/pages/leagues/main.ts` is an example.
+The build finds the HTML file by itself. It also writes the top bar, the small tabs and the footer into it (`src/components/shell-html.ts`), so they show before any code runs. Restart `make web-run` after a change to those two files.
+
+`rally.html` is an easter egg behind the ball in the logo. It has no top bar and no data, so it is not in the site map.
+
+### Men and women
+
+Make one switch per page with `genderSwitch(bar)`, and give the page's line in `GROUPS` `lists: true`, which keeps the room for the switch while the data loads. Then give all lists of the page to `listTabs(columns, lists)`. It makes everything around them, so a page only says which lists it has, what the words are and how one line looks:
+
+- One tab per list. With one list there are no tabs. The chosen one is in the address (`?list=wins`).
+- "Show 10 / 20 / 50 / All" above the lists and a button below them, also in the address (`?top=50`). "All" draws 50 lines at a time, as you scroll.
+- One panel for the men and one for the women, as on the Ratings page: beside each other, or with room for one, two pages that slide.
+- Everything in the middle, and the small print at the end.
+
+| Kind of list   | For                                                          | Example                           |
+| -------------- | ------------------------------------------------------------ | --------------------------------- |
+| `factLines()`  | A player per line, with a number and a few facts             | `src/pages/years/years-view.ts`   |
+| `rankedList()` | Anything else with a picture, a name and a number            | `src/pages/leagues/main.ts`       |
+| `lineList()`   | Lines with a look of their own. The two above are made of it | `src/pages/event/match-lists.ts`  |
+| `ownList()`    | Something that is not a list, such as a podium               | `src/pages/records/number-one.ts` |
+
+To add a list to a page, add one of these to its array. Keep the name on the tab short: `list-tabs.spec.ts` checks that all tabs fit on a phone. After another choice on the page, such as another year, call `redraw()` with the new lists: the tab and the number of lines stay.
+
+The only exceptions are lines that are about one thing with a number for both, not a list of men or women: the table on About, the summary of a country on Ratings, and the numbers in the header of a page. `gender-columns.spec.ts` opens every page and checks that all these panels look the same.
+
+A choice with more options than fit on two lines of a phone: `choiceMenu()` in `src/components/choice-menu.ts`. The page "Best vs" shows buttons on a wide screen and this menu on a phone.
+
+Tabs inside a page: `pageTabs()` in `src/components/page-tabs.ts`. The player page uses it.
 
 ## Add or change data
 
 1. Change `app/export_web_data.py`, then run `make web-data`.
 2. Change the shape in `src/data/schema.ts`. The TypeScript types follow from it.
 3. For a new file, also add its type to `src/data/types.ts`, a function to `src/data/load.ts` and a check to `src/data/real-data.test.ts`.
+
+`leaderboard.json`, which every page with a player needs, has one list per field instead of one object per player. That makes it about a quarter smaller to download. `src/data/leaderboard-file.ts` puts the players together again, so the rest of the code never sees it.
 
 ## Checks
 

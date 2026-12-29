@@ -140,6 +140,7 @@
 }
 
 .row .avatar {
+  display: block;
   width: 72px;
   height: 72px;
 }
@@ -149,21 +150,39 @@
   overflow: hidden; /* Long text never runs into the rating column. */
   display: grid;
   gap: 2px;
+  /* Room above the name for its larger tap area. The row keeps its height. */
+  margin-block: -8px;
+  padding-block: 8px;
 }
 
+/* The marks go below a name that leaves no room for them, so they never cut it. */
 .name {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   min-width: 0;
   font-size: 18px;
   font-weight: var(--strong);
   letter-spacing: var(--track-strong);
 }
 
-/* A long name is cut with "…", but the style icon after it stays. */
+.name-link,
+.name-marks {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Only a name longer than the whole line is cut with "…". */
 .name a {
   min-width: 0;
+  /* For a finger: higher than the letters, but hardly wider, and less below them, where the
+     row is for the pop-up. It moves nothing. */
+  margin: -8px -4px -4px;
+  padding: 8px 4px 4px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -171,10 +190,59 @@
   text-decoration: none;
 }
 
+/* The ring lies inside, as everything outside is cut off, and close around the letters. */
+.name a:focus-visible {
+  margin-block: -2px;
+  padding-block: 2px;
+  outline-offset: -3px;
+}
+
+.inactive-tag {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* No match for a year: the photo steps back, in a gray ring. The ring is on the button
+   around the photo, so it is not dimmed too. */
+.is-inactive .photo {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink) 45%, var(--surface));
+}
+
+.is-inactive .avatar {
+  opacity: 0.7;
+  box-shadow: none;
+}
+
+/* Two lines: from when the ratings are, and who is on the lists. */
+.table-hero .lead {
+  white-space: pre-line;
+}
+
+/* Small enough for the first one to stay on one line beside the controls. */
+@media (1020px <= width < 1360px) {
+  .table-hero .lead {
+    font-size: 16px;
+  }
+}
+
+.table-hero .lead a {
+  color: #fff;
+  text-underline-offset: 3px;
+}
+
 .name a:hover {
   color: var(--focus);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* On the name the row stays as it is: that tap opens the player's page, not the pop-up. */
+.row:has(.name a:hover) {
+  background-color: transparent;
 }
 
 .meta,
@@ -353,16 +421,33 @@
   display: none;
 }
 
-/* So does the ± when the list is filtered by it. */
-.boards.compact[data-rd] .score .sub {
+/* So does the ± when the list is filtered by it, and always beside a rating that is less certain
+   than most (isSure in player-row.ts). */
+.boards.compact[data-rd] .score .sub,
+.boards.compact .is-unsure .score .sub {
   display: flex;
 }
 
-.boards.compact[data-rd] .score .rd {
+.boards.compact[data-rd] .score .rd,
+.boards.compact .is-unsure .score .rd {
   display: inline;
 }
 
-.boards.compact[data-rd]:not([data-sort="trend"]) .trend {
+.boards.compact[data-rd]:not([data-sort="trend"]) .trend,
+.boards.compact:not([data-sort="trend"]) .is-unsure .trend {
+  display: none;
+}
+
+/* What that ± means, under the list. With Details on every row has one. */
+.unsure-note {
+  margin: 0;
+  padding: 10px var(--row-pad) 14px;
+  border-top: 1px solid var(--row-line);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.boards:not(.compact) .unsure-note {
   display: none;
 }
 
@@ -383,7 +468,7 @@
   }
 
   .boards[data-show="both"] .name {
-    gap: 6px;
+    column-gap: 6px;
     font-size: 16px;
   }
 
@@ -438,6 +523,26 @@
   }
 }
 
+/* A little less room around the text and the controls, so the first two players
+   are still on the first screen of a small phone. */
+@media (max-width: 520px) {
+  .table-hero {
+    margin-bottom: 10px;
+    padding-bottom: 12px;
+  }
+
+  /* Each of its two lines fits on one line of a phone. */
+  .table-hero .lead {
+    margin-bottom: 10px;
+    font-size: 14px;
+  }
+
+  .table-hero .controls {
+    gap: 8px;
+    padding-block: 8px;
+  }
+}
+
 /* Phones: the name gets the whole width on its own line, so it is not cut.
    The rating sits below it, beside the details. */
 @media (max-width: 520px) {
@@ -456,7 +561,7 @@
     height: 44px;
   }
 
-  .boards .row > :is(.rank, .avatar) {
+  .boards .row > :is(.rank, .photo) {
     grid-row: 1 / span 3;
   }
 
@@ -466,7 +571,7 @@
 
   .boards .name {
     grid-area: 1 / 3 / auto / -1;
-    gap: 6px;
+    column-gap: 6px;
     font-size: 15px;
   }
 
@@ -499,7 +604,8 @@
   }
 
   /* "±72 2,137" in one line, or the row would be higher. */
-  .boards.compact[data-rd]:not([data-sort="trend"]) .score {
+  .boards.compact[data-rd]:not([data-sort="trend"]) .score,
+  .boards.compact:not([data-sort="trend"]) .is-unsure .score {
     display: flex;
     flex-direction: row-reverse;
     align-items: baseline;

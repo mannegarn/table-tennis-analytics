@@ -5,10 +5,43 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <!-- Fetch the font early, so the text does not change after it shows (see styles/tokens.css). -->
 <link rel="preload" href="../src/fonts/google-sans-flex-latin.woff2" as="font" type="font/woff2" crossorigin />
+<style>
+  /* Fade from page to page (see styles/base.css). Here, not there: when the rule came with the
+     stylesheet it was sometimes too late, and the browser gave up on the fade. */
+  @media (prefers-reduced-motion: no-preference) {
+    @view-transition {
+      navigation: auto;
+      types: page;
+    }
+  }
+</style>
 <script>
   // Set the saved theme before the page draws (see lib/theme.ts).
   try {
     var saved = localStorage.getItem("pps-theme");
     if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
   } catch (e) {}
+  // If the code of the page does not arrive, say so. Else the page stays empty. Fixed words only.
+  addEventListener(
+    "error",
+    function (event) {
+      var app = document.getElementById("app");
+      if (!app || !(event.target instanceof HTMLScriptElement)) return;
+      var text = document.createElement("p");
+      text.textContent = "This page could not load. Check your connection.";
+      var button = document.createElement("button");
+      button.className = "btn";
+      button.type = "button";
+      button.textContent = "Reload";
+      button.onclick = function () {
+        location.reload();
+      };
+      var notice = document.createElement("div");
+      notice.className = "note error-notice";
+      notice.setAttribute("role", "alert");
+      notice.append(text, button);
+      app.replaceChildren(notice);
+    },
+    true,
+  );
 </script>

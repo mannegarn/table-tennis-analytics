@@ -1,9 +1,9 @@
 // What must be true on every page. A new page gets these tests by adding it to PAGES in site.ts.
 
-import { expect, PAGES, test } from "./site";
+import { expect, PAGES, smallTabs, test, topBar } from "./site";
 
-for (const { path, query = "", label, nav, heading, data, partOf } of PAGES) {
-  const name = label ?? (partOf ? heading : nav);
+for (const { path, query = "", label, nav, tab, heading, data } of PAGES) {
+  const name = label ?? tab ?? nav;
   for (const theme of ["dark", "light"]) {
     test(`${name} opens in ${theme} mode`, async ({ page }) => {
       await page.addInitScript((saved) => localStorage.setItem("pps-theme", saved), theme);
@@ -11,11 +11,19 @@ for (const { path, query = "", label, nav, heading, data, partOf } of PAGES) {
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       // A page about one thing has its name in the title.
-      await expect(page).toHaveTitle(query ? `${heading} · PingPongStats` : /^PingPongStats · /);
-      await expect(page.getByRole("link", { name: nav, exact: true })).toHaveAttribute(
-        "aria-current",
-        partOf ? "true" : "page",
-      );
+      await expect(page).toHaveTitle(path === "" ? /^PingPongStats · / : / · PingPongStats$/);
+      // Lit up in the bar and in the small tabs: this page, or the one it belongs to.
+      const isFirst = PAGES.find((each) => each.nav === nav)?.path === path;
+      const lit = topBar(page).locator("[aria-current]");
+      await expect(lit).toHaveAccessibleName(nav);
+      await expect(lit).toHaveAttribute("aria-current", isFirst ? "page" : "true");
+      const tabs = smallTabs(page);
+      await expect(tabs).toHaveCount(tab ? 1 : 0);
+      if (tab) {
+        await expect(tabs.locator("[aria-current]")).toHaveText(tab);
+        await expect(tabs.locator("[aria-current]")).toHaveAttribute("aria-current", query ? "true" : "page");
+        await expect(tabs.locator("[aria-current]")).toBeInViewport({ ratio: 1 });
+      }
       await expect(page.locator(".site-footer")).toBeAttached();
       // Nothing sticks out at the side. Not innerWidth: on a phone that grows with the page.
       const tooWide = await page.evaluate(() => {
@@ -40,13 +48,41 @@ for (const { path, query = "", label, nav, heading, data, partOf } of PAGES) {
   });
 }
 
-test("the links in the top bar work", async ({ page }) => {
+test("the links in the top bar and the small tabs work", async ({ page }) => {
+  test.slow(); // It opens every page, so it takes longer with each new one.
   await page.goto("about");
-  for (const { nav, heading } of PAGES.filter((page) => !page.partOf)) {
-    await page.getByRole("link", { name: nav, exact: true }).click();
+  for (const { nav, tab, heading } of PAGES.filter((page) => !page.query)) {
+    await topBar(page).getByRole("link", { name: nav, exact: true }).click();
+    if (tab) await smallTabs(page).getByRole("link", { name: tab, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
   }
 });
+
+for (const width of [1440, 1280, 1100, 900, 760, 412, 360]) {
+  test(`every link fits, and the tabs of a group are at the same place, at ${width}px`, async ({ page, isMobile }) => {
+    test.skip(isMobile !== width < 600, "A phone has no scrollbar beside the page.");
+    test.slow(); // This one opens every page too.
+    await page.setViewportSize({ width, height: 800 });
+    const places = new Map<string, number>();
+    for (const { path, nav, tab } of PAGES.filter((page) => !page.query)) {
+      await page.goto(path);
+      const row = page.locator(".subnav");
+      // Before the data is there, and after: nothing may move when it comes.
+      const early = tab ? (await row.boundingBox())?.y : 0;
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      const hidden = await page
+        .locator(".topnav, .subnav-row")
+        .evaluateAll((rows) => rows.map((each) => each.scrollWidth - each.clientWidth));
+      expect(Math.max(...hidden), path).toBeLessThanOrEqual(0);
+      if (!tab) continue;
+      const top = (await row.boundingBox())?.y ?? -1;
+      expect(early, path).toBe(top);
+      expect(top, path).toBe(places.get(nav) ?? top);
+      places.set(nav, top);
+    }
+    expect(places.size).toBe(2);
+  });
+}
 
 test("the first Tab offers to skip the top bar", async ({ page }) => {
   await page.goto("about");

@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryPoint } from "@/data/types";
-import { byLeague, byRound, byTeam, clutchRate, highlights, longestStreak, recordChance } from "./player-record";
+import {
+  byLeague,
+  byRound,
+  byTable,
+  byTeam,
+  clutchRate,
+  highlights,
+  longestStreak,
+  recordChance,
+} from "./player-record";
 
 function point(changes: Partial<HistoryPoint>): HistoryPoint {
   return {
@@ -79,6 +88,27 @@ describe("byLeague", () => {
       ["German competitions", 1, 1],
       ["WTT + ITTF", 1, 0],
     ]);
+  });
+});
+
+describe("byTable", () => {
+  it("compares each brand with the win chances there, most matches first", () => {
+    const on = (table: string, results: string, chance: number) =>
+      series("a", results, chance).map((p) => ({ ...p, table }));
+    const rows = byTable([...on("Stag", "WWLLL", 0.5), ...on("DHS", "WWWWLD", 0.9), ...series("b", "WWWWWW", 0.5)]);
+    expect(rows.map(({ label, wins, losses }) => [label, wins, losses])).toEqual([
+      ["DHS", 4, 1],
+      ["Stag", 2, 3],
+    ]);
+    // The draw is in neither of the two rates.
+    expect(rows.map(({ percent, expected }) => [percent, Math.round(expected)])).toEqual([
+      [80, 90],
+      [40, 50],
+    ]);
+  });
+
+  it("leaves out a brand with only a few matches", () => {
+    expect(byTable(series("a", "WWWW", 0.5).map((p) => ({ ...p, table: "Andro" })))).toEqual([]);
   });
 });
 

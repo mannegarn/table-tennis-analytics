@@ -30,6 +30,7 @@ def _sides(rows: pl.DataFrame) -> pl.DataFrame:
     return pl.concat(
         [
             rows.select(
+                "match_sk",
                 "gender_category",
                 pl.col(f"p{side}_player_sk").cast(pl.Int64).alias("player_sk"),
                 "is_clutch",
@@ -115,6 +116,25 @@ def clutch_records(matches: pl.DataFrame, games: pl.DataFrame) -> pl.DataFrame:
         )
         .filter(pl.col("played") > 0)
         .sort("gender_category", "kind", "player_sk")
+    )
+
+
+def clutch_matches(matches: pl.DataFrame, games: pl.DataFrame) -> pl.DataFrame:
+    """The matches behind ``clutch_records``: one row per match, player and kind.
+
+    ``played`` and ``won`` are the games at deuce in that match, or 1 and 0 or 1 for a
+    final and a decider.
+    """
+    return pl.concat(
+        _sides(rows)
+        .filter("is_clutch")
+        .group_by("match_sk", "player_sk")
+        .agg(
+            pl.len().cast(pl.Int64).alias("played"),
+            pl.col("won").sum().cast(pl.Int64).alias("won"),
+        )
+        .with_columns(pl.lit(kind).alias("kind"))
+        for kind, rows in _clutch_rows(matches, games).items()
     )
 
 

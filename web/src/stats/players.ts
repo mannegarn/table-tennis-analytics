@@ -16,6 +16,11 @@ export const GENDER_OWN: Record<Gender, string> = { men: "men's", women: "women'
 export const DEFAULT_MIN_MATCHES = 5;
 
 export const INACTIVE_DAYS = 365;
+
+/** Highest ± of a rating that counts as sure: for upsets, rises and records, and for the mark on the
+    Ratings page. Above it a rating is still a rough guess. It takes about 20 to 30 matches to get
+    below it. The same as MAX_RD in app/lib/recent.py. */
+export const MAX_SURE_RD = 100;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Days from a player's last match to the latest match in the data. */
@@ -52,7 +57,7 @@ export function allPlayers(data: LeaderboardData): PlayerEntry[] {
 
 type Results = Pick<Player, "matches" | "wins" | "losses">;
 
-/** Matches without a winner. They count as half a win in the win %, so the pages show them. */
+/** Matches without a winner. The win % leaves them out, so the pages show how many there are. */
 const draws = ({ matches, wins, losses }: Results): number => matches - wins - losses;
 
 /** "200 W / 29 L", with "/ 1 D" only for a player with a draw. */

@@ -1,4 +1,4 @@
-/* Top bar and footer (shell.ts). */
+/* Top bar, small tabs and footer (shell-html.ts). The search button: search-dialog.css. */
 
 /* ---------- Top bar ---------- */
 
@@ -47,10 +47,12 @@
   top: 0;
 }
 
-.brand {
+.brand-name {
   display: flex;
   align-items: center;
-  gap: 10px;
+}
+
+.brand {
   color: var(--on-bar);
   text-decoration: none;
   font: var(--strong) 20px var(--font-display);
@@ -75,7 +77,14 @@
   text-decoration: underline;
 }
 
-.brand i {
+/* Its own link, to the Rally page. The room around the ball makes it easier to hit. */
+.brand-ball {
+  margin: -10px 0 -10px -10px;
+  padding: 10px;
+}
+
+.brand-ball i {
+  display: block;
   width: 14px;
   height: 14px;
   border-radius: 50%;
@@ -105,13 +114,14 @@
 }
 
 /* With more links, or larger letters, than fit, the row scrolls sideways (scroll-row.ts). */
-.topnav:not(.topnav-about) {
+.topnav-main,
+.subnav-row {
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
 
-.topnav::-webkit-scrollbar {
+:is(.topnav, .subnav-row)::-webkit-scrollbar {
   display: none;
 }
 
@@ -126,7 +136,7 @@
   flex: none;
   color: var(--on-bar-soft);
   text-decoration: none;
-  padding: 5px 10px;
+  padding: 5px 12px;
   border-radius: 999px;
   font-size: 15px;
   white-space: nowrap;
@@ -166,8 +176,20 @@
   background: var(--red);
 }
 
-/* Light/dark switch (src/components/shell.ts). The white thumb slides under the
-   active icon: sun on the left for light, moon on the right for dark. */
+/* Only the narrowest phones have no room for the full names. */
+.nav-short {
+  display: none;
+}
+
+.bar-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Light/dark switch. The white thumb slides under the active icon: sun on the left for light,
+   moon on the right for dark. It follows the theme itself, so it is right before any code runs. */
 .theme-switch {
   position: relative;
   display: inline-flex;
@@ -198,7 +220,7 @@
   transition: transform 0.22s var(--ease-out);
 }
 
-.theme-switch[aria-checked="true"] .ts-thumb {
+[data-theme="dark"] .ts-thumb {
   transform: translateX(34px);
 }
 
@@ -226,18 +248,81 @@
   stroke: none;
 }
 
-.theme-switch[aria-checked="false"] .ts-sun {
+[data-theme="light"] .ts-sun {
   color: #e8671b; /* Sun orange, on the white thumb. */
   opacity: 1;
 }
 
-.theme-switch[aria-checked="true"] .ts-moon {
+[data-theme="dark"] .ts-moon {
   color: #4c1d95; /* Deep purple moon, on the white thumb. */
   opacity: 1;
 }
 
 .topbar :focus-visible {
   outline-color: #fff;
+}
+
+/* ---------- Small tabs: the pages of one group ---------- */
+
+/* Part of the page, not of the bar: it scrolls away. Quiet pills on the page itself, a level
+   below the links in the bar. */
+.subnav {
+  max-width: 1340px;
+  margin: 0 auto;
+  padding: 10px clamp(16px, 4vw, 48px) 0;
+}
+
+:root:has(.subnav) {
+  --subnav-h: 55px;
+}
+
+.subnav + main {
+  padding-top: 8px;
+}
+
+.subnav-row {
+  position: relative; /* shell.ts measures the place of the current tab from here. */
+  display: flex;
+  gap: 4px;
+}
+
+/* Higher than the pill inside it, so a finger does not miss it. */
+.subnav a {
+  flex: none;
+  padding: 6px 0;
+  color: var(--soft);
+  font-size: 15px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.subnav a > span {
+  display: block;
+  padding: 5px 14px;
+  border-radius: 999px;
+}
+
+.subnav a:hover > span {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.subnav a[aria-current] {
+  color: var(--ink);
+  font-weight: var(--strong);
+}
+
+.subnav a[aria-current] > span {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+/* On the pill, and inside, as the row would cut it off. */
+.subnav a:focus-visible {
+  outline: none;
+}
+
+.subnav a:focus-visible > span {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
 }
 
 /* ---------- Footer ---------- */
@@ -280,25 +365,26 @@
 
 /* ---------- Smaller screens ---------- */
 
-/* All links in view on a 1280px laptop, also beside the men and women switch. */
-@media (860px <= width < 1400px) {
-  .topnav a {
-    padding-inline: 6px;
+/* Below this width Both / Men / Women has a row of its own (gender-columns.css). It comes with the
+   data. Its room is there from the start, or the tabs and the page under the bar would move. */
+@media (width < 1280px) {
+  .topbar .topbar-inner.with-lists {
+    flex-wrap: wrap;
+    height: auto;
+  }
+
+  .topbar-inner.with-lists:not(:has(.show-toggle))::after {
+    order: 5;
+    flex: 1 0 100%;
+    height: calc(15px * 1.5 + 16px); /* One line of letters in its two borders. */
+    content: "";
   }
 }
 
-/* Room for the links: the name goes, the orange ball stays. The footer has the
-   GitHub link too. */
-@media (860px <= width < 1020px) {
-  .brand span,
-  .brand-link {
-    display: none;
-  }
-
-  /* Only the ball is left: a larger spot to click, in the same place. */
-  .brand {
-    padding: 10px;
-    margin: -10px;
+@media (860px <= width < 1280px) {
+  .topbar .topbar-inner.with-lists {
+    row-gap: 10px;
+    padding-block: 12px 10px;
   }
 }
 
@@ -311,7 +397,8 @@
   }
 
   .topbar-inner,
-  .topbar-inner:has(.show-toggle) {
+  .topbar .topbar-inner:has(.show-toggle),
+  .topbar .topbar-inner.with-lists {
     flex-wrap: wrap;
     gap: 0;
     height: auto;
@@ -335,52 +422,121 @@
     flex: 1 0 100%;
     min-width: 0;
     gap: 8px;
-    margin: 6px 0 0;
+    margin: 0;
   }
 
-  .topnav:not(.topnav-about) {
+  .topnav-main {
     flex: 1;
     min-width: 0;
-    justify-content: space-between;
   }
 
-  .topnav a {
-    padding-inline: 10px;
+  /* The links share the room, like the tabs under an app bar. */
+  .topnav-main a {
+    flex: 1 0 auto;
+    text-align: center;
   }
 
-  .show-toggle {
+  .show-toggle,
+  .topbar-inner.with-lists:not(:has(.show-toggle))::after {
     margin-top: 8px;
   }
 }
 
-/* Upright tablets have room for every link, but not much more. */
-@media (640px < width < 860px) {
-  .topnav a {
-    padding-inline: 7px;
-  }
-}
-
+/* Phones: every pixel above the first player counts. */
 @media (max-width: 520px) {
+  :root:has(.subnav) {
+    --subnav-h: 43px;
+  }
+
   .topnav a {
-    padding-inline: 9px;
+    padding-inline: 8px;
     font-size: 14px;
   }
+
+  .subnav {
+    padding-top: 0;
+  }
+
+  .subnav + main {
+    padding-top: 4px;
+  }
+
+  .subnav-row {
+    gap: 2px;
+  }
+
+  .subnav a {
+    font-size: 14px;
+  }
+
+  .subnav a > span {
+    padding: 5px 10px;
+  }
 }
 
-@media (max-width: 400px) {
+/* No room for all tabs of a group with their full names (short in site-map.ts). */
+@media (max-width: 440px) {
+  .subnav [data-short] > span {
+    display: none;
+  }
+
+  .subnav [data-short]::after {
+    content: attr(data-short);
+  }
+}
+
+/* Six tabs in a group (Records) only fit closer together. */
+@media (max-width: 440px) {
+  .subnav-row:has(> a:nth-child(6)) a > span {
+    padding-inline: 6px;
+  }
+}
+
+@media (max-width: 389px) {
+  .subnav-row:has(> a:nth-child(6)) a {
+    font-size: 13px;
+  }
+
+  .subnav-row:has(> a:nth-child(6)) a > span {
+    padding-inline: 5px;
+  }
+}
+
+/* In the top bar, phones of 360px and more have room for the full names. */
+@media (max-width: 420px) {
   .pages {
     gap: 6px;
   }
 
   .topnav a {
-    padding-inline: 7px;
+    padding-inline: 6px;
     font-size: 13px;
   }
 }
 
-/* The smallest phones. The footer has the GitHub link too. */
-@media (max-width: 340px) {
+/* The search button takes its place. The footer has the GitHub link too. */
+@media (max-width: 389px) {
   .brand-link {
     display: none;
+  }
+}
+
+@media (max-width: 374px) {
+  .topnav a {
+    padding-inline: 5px;
+  }
+
+  .subnav a > span {
+    padding-inline: 8px;
+  }
+}
+
+@media (max-width: 355px) {
+  .nav-full {
+    display: none;
+  }
+
+  .nav-short {
+    display: inline;
   }
 }

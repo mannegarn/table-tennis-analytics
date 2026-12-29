@@ -2,11 +2,12 @@
 //
 // Both keep the room of their longest text, so the lists below never move when you go to
 // another month. The longest texts are drawn unseen in the same place (months.css).
+// A phone gets shorter lines, so the first players are on the first screen.
 
 import type { LeaderboardData } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatLongDate, formatLongMonth } from "@/lib/format";
-import { INACTIVE_DAYS } from "@/stats/players";
+import { countOf, formatDate, formatLongDate, formatLongMonth } from "@/lib/format";
+import { aboutUrl } from "@/lib/links";
 import type { PastMonth, Snapshot } from "@/stats/snapshot";
 import type { ViewState } from "./view/board-view";
 
@@ -20,19 +21,27 @@ export function titleText(country: string | null, past: PastMonth | null): strin
   return past ? `Ratings${when}` : "Table tennis player ratings";
 }
 
-/** "Active" is explained here, so the switch can say just "Show inactive". */
+/** The text starts with these words. They are the link to how the ratings work. */
+const GLICKO = "Glicko-2 ratings";
+
+/**
+ * What comes after GLICKO, on two lines: from when the ratings are, and who is on the lists.
+ * "Active" is explained here, so the switch can say just "Show inactive".
+ */
 export function leadText(
   { filters, hideInactive }: Pick<ViewState, "filters" | "hideInactive">,
   latest: string | null,
   past: PastMonth | null,
+  short: boolean,
 ): string {
-  const upTo = latest ? ` up to ${formatLongDate(latest)}` : "";
-  const what = past
-    ? `As they stood on ${formatLongDate(past.end)}, from matches up to then.`
-    : `Glicko-2 ratings from singles matches${upTo}.`;
-  const who = filters.minMatches <= 1 ? "All rated players" : `Players with ${filters.minMatches} or more matches`;
-  const active = hideInactive ? `, the last one within ${INACTIVE_DAYS} days` : "";
-  return `${what} ${who}${active}.`;
+  const day = past?.end ?? latest;
+  // The date stays in one piece when the line is too long.
+  const upTo = day ? ` up to ${(short ? formatDate(day) : formatLongDate(day)).replaceAll(" ", "\u00a0")}` : "";
+  const active = `${short ? "" : "players "}active ${past ? "in the year before" : "within last year"}`;
+  return [
+    `${short ? ", singles" : " from singles matches"}${upTo}`,
+    `Min ${countOf(filters.minMatches, "match", "matches")} | ${hideInactive ? active : "all players"}`,
+  ].join("\n");
 }
 
 export interface Heading {
@@ -41,26 +50,34 @@ export interface Heading {
   update: (view: ViewState, country: string | null, now: Snapshot) => void;
 }
 
-export function createHeading(today: LeaderboardData): Heading {
+export function createHeading(today: LeaderboardData, phone: MediaQueryList): Heading {
   const latest =
     [today.men.latest_match_date, today.women.latest_match_date]
       .filter((d) => d !== null)
       .sort()
       .at(-1) ?? null;
   const titleNow = el("span");
-  const leadNow = el("span");
+  const words = document.createTextNode("");
+  const link = el("a", { text: GLICKO, attrs: { href: aboutUrl(), title: "How the ratings work" } });
+  const leadNow = el("span", {}, [link, words]);
   const title = el("h1", {}, [titleNow]);
   const lead = el("p", { className: "lead" }, [leadNow]);
+  let drawLead = (): void => {};
+  phone.addEventListener("change", () => drawLead());
   return {
     title,
     lead,
     update(view, country, { past }) {
       titleNow.textContent = titleText(country, past);
-      leadNow.textContent = leadText(view, latest, past);
       const titles = [titleText(country, null), titleText(country, LONGEST)];
       title.dataset.room = titles.sort((a, b) => b.length - a.length)[0];
-      lead.dataset.room = leadText(view, latest, null);
-      lead.dataset.roomPast = leadText(view, latest, LONGEST);
+      drawLead = () => {
+        const text = (when: PastMonth | null): string => leadText(view, latest, when, phone.matches);
+        words.data = text(past);
+        lead.dataset.room = GLICKO + text(null);
+        lead.dataset.roomPast = GLICKO + text(LONGEST);
+      };
+      drawLead();
     },
   };
 }

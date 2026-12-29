@@ -1,0 +1,210 @@
+/* The lists of a page (list-tabs.ts): tabs, one sentence, how many lines, two columns and small print.
+   All of it is centred, as the columns are, also when only one of them shows. The columns are in
+   gender-columns.css. At the end: lines from fact-rows.ts and open-line.ts, made the same as the
+   rows on the Ratings page. */
+
+.list-tabs {
+  margin-top: 24px;
+}
+
+.list-tabs-row {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.list-tabs-row::-webkit-scrollbar {
+  display: none;
+}
+
+.list-tabs-row:empty {
+  display: none;
+}
+
+/* Auto margins and not "center": if the tabs do not fit, the first one can still be reached. */
+.list-tabs-row .seg {
+  flex: none;
+  flex-wrap: nowrap;
+  margin-inline: auto;
+}
+
+.list-tabs-row .seg button {
+  min-height: 40px;
+  padding-inline: 18px;
+  white-space: nowrap;
+}
+
+.list-intro {
+  margin: 12px 0 0;
+  color: var(--soft);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.list-intro:empty {
+  display: none;
+}
+
+.list-tools,
+.list-tools-own {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 24px;
+}
+
+.list-tools {
+  margin: 12px 0 18px;
+}
+
+.list-tools-own:empty {
+  display: none;
+}
+
+.list-hints {
+  max-width: 860px; /* As wide as one list. */
+  margin: 18px auto 0;
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.list-hints .info-hint {
+  margin-top: 8px;
+}
+
+@media (max-width: 600px) {
+  .list-tabs {
+    margin-top: 16px;
+  }
+
+  .list-tabs-row .seg {
+    flex: 1 0 auto;
+    display: flex;
+    gap: 2px;
+  }
+
+  .list-tabs-row .seg button {
+    flex: 1 0 auto;
+    padding-inline: 8px;
+  }
+
+  .list-tools {
+    gap: 10px;
+    margin: 10px 0 14px;
+  }
+
+  /* As wide as the list. */
+  .list-tools > .control-row {
+    flex: 1 0 100%;
+  }
+}
+
+/* The narrowest phones: as many tabs as fit. */
+@media (max-width: 360px) {
+  .list-tabs-row .seg button {
+    padding-inline: 5px;
+    font-size: 14px;
+  }
+}
+
+/* ---------- Lines ---------- */
+
+.board .link-list > li {
+  border: 0;
+  /* The same divider as in .row (gender-columns.css). */
+  background: linear-gradient(var(--row-line), var(--row-line)) top / calc(100% - 2 * var(--row-pad)) 1px no-repeat;
+  animation: rise-in 0.42s var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+
+.board .link-list > li:first-child {
+  background-image: none;
+}
+
+.board .link-list > li > :is(a, .fact-row),
+.board .link-list > li > .open-line > summary {
+  margin: 0;
+  padding: 14px var(--row-pad);
+  border-radius: 0;
+}
+
+.board .link-list > li > :is(a, .fact-row):hover,
+.board .link-list > li > .open-line > summary:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+/* The panel has round corners, so the last line has them too. */
+.board > .link-list > li:last-child > :is(a, .fact-row),
+.board > .link-list > li:last-child > .open-line:not([open]) > summary {
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+/* What is in a line that is open starts below the name. */
+.board .link-list > li > .open-line > :not(summary) {
+  margin-right: var(--row-pad);
+  margin-left: calc(var(--row-pad) + 114px);
+}
+
+/* These have space of their own around the text in them. */
+.board .link-list > li > .open-line > .match-lines {
+  margin-left: calc(var(--row-pad) + 106px);
+}
+
+/* "None yet." */
+.row-none {
+  padding: 18px var(--row-pad);
+  color: var(--muted);
+}
+
+.board > .info-hint {
+  margin: 0;
+  padding: 18px var(--row-pad);
+}
+
+.board .fact-row {
+  gap: 0 16px;
+}
+
+.board .fact-who .flag-name {
+  font-size: 17px;
+  letter-spacing: var(--track-strong);
+}
+
+.board .fact-line {
+  font-size: 14px;
+}
+
+.board .fact-value strong {
+  font-size: 24px;
+  font-weight: var(--strong);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+@media (max-width: 520px) {
+  .board .link-list > li > :is(a, .fact-row),
+  .board .link-list > li > .open-line > summary {
+    padding-block: 12px;
+  }
+
+  .board .link-list > li > .open-line > :not(summary) {
+    margin-left: var(--row-pad);
+  }
+
+  .board .link-list > li > .open-line > .match-lines {
+    margin-inline: calc(var(--row-pad) - 8px);
+  }
+
+  .board .fact-row {
+    column-gap: 10px;
+  }
+
+  .board .fact-who .flag-name {
+    font-size: 15px;
+  }
+
+  .board .fact-value strong {
+    font-size: 19px;
+  }
+}

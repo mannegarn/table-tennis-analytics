@@ -1,5 +1,5 @@
 // A long table in its own scroll box, and the button that turns its order
-// round. Used by the event list (About) and the match list (player details).
+// round.
 
 import { el, svgIcon } from "@/lib/dom";
 import "./scroll-table.css";
@@ -12,10 +12,17 @@ export function columnHeading(text: string, className = ""): HTMLElement {
   return el("th", { className, text, attrs: { scope: "col" } });
 }
 
+/** A phone, upright or on its side. The same as in scroll-table.css. */
+const PHONE = "(max-width: 640px), (height < 500px)";
+
+/** What the rows scroll in, for renderInChunks(): the box, or on a phone the page (null). */
+export const scrollerOf = (box: HTMLElement): HTMLElement | null => (matchMedia(PHONE).matches ? null : box);
+
 /**
  * Box that scrolls on its own, so a long table does not make the page long.
  * At its end the page does not scroll on. A table that fits is left alone:
  * there, the wheel has to keep moving the page.
+ * On a phone it does not scroll: a box as high as the screen holds on to the finger.
  */
 export function scrollBox(table: HTMLElement, label: string): HTMLElement {
   const box = el("div", { className: "scroll-box", attrs: { role: "region", "aria-label": label, tabindex: "0" } }, [
@@ -30,20 +37,29 @@ export function scrollBox(table: HTMLElement, label: string): HTMLElement {
   return box;
 }
 
-/** "First to last" button. Off: newest on top. On: oldest on top. */
-export function orderButton(firstToLast: boolean, onChange: (firstToLast: boolean) => void): HTMLButtonElement {
-  const button = el(
-    "button",
-    {
-      className: "order-btn",
-      attrs: { type: "button", "aria-pressed": String(firstToLast), title: "Show the oldest at the top" },
-    },
-    [svgIcon("order-icon", ARROW_SVG), el("span", { text: "First to last" })],
-  );
-  button.addEventListener("click", () => {
-    const next = button.getAttribute("aria-pressed") !== "true";
-    button.setAttribute("aria-pressed", String(next));
-    onChange(next);
+export interface OrderButton {
+  element: HTMLButtonElement;
+  /** Show this order. Does not run onChange. */
+  choose: (firstToLast: boolean) => void;
+}
+
+/** It says the order the table has now, "Newest first" or "Oldest first". A tap turns it round. */
+export function orderButton(firstToLast: boolean, onChange: (firstToLast: boolean) => void): OrderButton {
+  const words = el("span");
+  const element = el("button", { className: "order-btn", attrs: { type: "button", title: "Turn the order round" } }, [
+    svgIcon("order-icon", ARROW_SVG),
+    words,
+  ]);
+  let oldestFirst = firstToLast;
+  const choose = (next: boolean): void => {
+    oldestFirst = next;
+    words.textContent = next ? "Oldest first" : "Newest first";
+    element.classList.toggle("is-turned", next);
+  };
+  choose(firstToLast);
+  element.addEventListener("click", () => {
+    choose(!oldestFirst);
+    onChange(oldestFirst);
   });
-  return button;
+  return { element, choose };
 }

@@ -1,5 +1,5 @@
-// From one month to the next the rows slide to their new places, so you can see who went
-// up and who went down. Someone who was not on the list fades in.
+// After another month or another choice the rows slide to their new places, so you can see who
+// went up and who went down. Someone who was not on the list fades in.
 //
 // The lists are drawn again from scratch (board.ts), so this looks where every player was
 // before, and starts their new row there. Only transform and opacity change, and only for

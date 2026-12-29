@@ -1,28 +1,222 @@
-// Player search box with a suggestion list (an ARIA combobox).
+// A search box with its results under it (an ARIA combobox). createSearchBox() is the box, for
+// any kind of result. createPlayerSearch() is the one that only finds players. What is found,
+// and in what order: stats/site-search.ts.
 
 import type { Gender, PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatDecimal, plainText } from "@/lib/format";
+import { formatWhole } from "@/lib/format";
 import { GENDER_OWN } from "@/stats/players";
-import { avatar, flag } from "./player-ui";
+import { findPlayers, indexPlayers } from "@/stats/site-search";
+import { avatar, flagInList } from "./player-ui";
 import "./search.css";
 
 const MAX_SUGGESTIONS = 8;
 
-interface IndexedPlayer {
-  player: PlayerEntry;
-  name: string;
-  haystack: string;
+const SEARCH_HINT = "Search by name or country";
+
+/** Results with a heading, or without one if there is only one kind. */
+export interface ResultGroup {
+  label?: string;
+  options: HTMLElement[];
 }
 
-/** Lower is better: full name starts with it, then a name word, then anywhere. */
-function matchScore(entry: IndexedPlayer, query: string): number {
-  if (entry.name.startsWith(query)) return 0;
-  if (entry.name.split(" ").some((word) => word.startsWith(query))) return 1;
-  return 2;
+interface SearchBoxOptions {
+  /** The name of the box for screen readers. */
+  label: string;
+  listLabel: string;
+  /** The grey text in the empty box. */
+  hint: string;
+  find: (text: string) => ResultGroup[];
+  /** Shown when nothing is found. Empty while it is too early to say. */
+  nothing: () => string;
+  /** The place of the picked result, from 0. If it is a link, the browser opens it. */
+  onPick: (place: number) => void;
+  /**
+   * The list also stays when the box loses the focus, as in the search window: there it covers
+   * nothing, and a phone takes the focus away with its keyboard.
+   */
+  stay?: boolean;
 }
 
-export const SEARCH_HINT = "Search by name or country";
+interface SearchBox {
+  element: HTMLElement;
+  setHint: (text: string) => void;
+  /** Look for the same text again, when there is more to search in. */
+  refresh: () => void;
+  /** Empty the box and close the list. */
+  clear: () => void;
+  /** Move keyboard focus to the search box. */
+  focus: () => void;
+}
+
+/** Search boxes made so far. A page can have more than one, and each list needs an ID of its own. */
+let boxes = 0;
+
+export function createSearchBox(from: SearchBoxOptions): SearchBox {
+  const { label, listLabel, hint, find, nothing, onPick, stay = false } = from;
+  boxes += 1;
+  const listId = `search-list-${boxes}`;
+  const input = el("input", {
+    className: "search-input",
+    attrs: {
+      type: "search",
+      role: "combobox",
+      "aria-label": label,
+      "aria-autocomplete": "list",
+      "aria-expanded": "false",
+      "aria-controls": listId,
+      autocomplete: "off",
+      spellcheck: "false",
+      placeholder: hint,
+    },
+  });
+  const list = el("div", {
+    className: "suggestions panel",
+    attrs: { id: listId, role: "listbox", "aria-label": listLabel },
+  });
+  list.hidden = true;
+  // A list without options is silent, so this says it to a screen reader.
+  const status = el("div", { className: "sr-only", attrs: { role: "status" } });
+
+  let options: HTMLElement[] = [];
+  let active = -1;
+  /** Chosen with the arrow keys, so results that come later do not take it away. */
+  let moved = false;
+
+  function close(): void {
+    list.hidden = true;
+    status.textContent = "";
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+    active = -1;
+    moved = false;
+  }
+
+  function setActive(next: number): void {
+    active = options.length === 0 ? -1 : (next + options.length) % options.length;
+    options.forEach((option, i) => {
+      option.setAttribute("aria-selected", String(i === active));
+    });
+    const current = options[active];
+    if (!current) {
+      input.removeAttribute("aria-activedescendant");
+      return;
+    }
+    input.setAttribute("aria-activedescendant", current.id);
+    if (active === 0) {
+      list.scrollTop = 0; // Its heading is then in view too.
+    } else {
+      current.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  function groupElement({ label: heading, options: own }: ResultGroup): HTMLElement[] {
+    if (!heading) return own;
+    const title = el("div", { className: "s-heading", text: heading, attrs: { "aria-hidden": "true" } });
+    return [el("div", { attrs: { role: "group", "aria-label": heading } }, [title, ...own])];
+  }
+
+  function update(): void {
+    const text = input.value.trim();
+    const groups = text ? find(text) : [];
+    options = groups.flatMap((group) => group.options);
+    const empty = text && options.length === 0 ? nothing() : "";
+    if (options.length === 0 && !empty) {
+      close();
+      return;
+    }
+    options.forEach((option, i) => {
+      option.id = `${listId}-${i}`;
+      option.classList.add("suggestion");
+      option.setAttribute("role", "option");
+    });
+    status.textContent = empty;
+    list.replaceChildren(
+      ...(empty ? [el("div", { className: "no-match", text: empty })] : groups.flatMap(groupElement)),
+    );
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    setActive(0);
+  }
+
+  function refresh(): void {
+    const kept = moved ? options[active]?.getAttribute("href") : null;
+    update();
+    if (!kept) return;
+    const place = options.findIndex((option) => option.getAttribute("href") === kept);
+    if (place < 0) return;
+    setActive(place);
+    moved = true;
+  }
+
+  function clear(): void {
+    input.value = "";
+    options = [];
+    list.replaceChildren();
+    close();
+  }
+
+  input.addEventListener("input", () => {
+    moved = false;
+    update();
+  });
+  input.addEventListener("focus", () => {
+    if (list.hidden) update();
+  });
+  if (!stay) input.addEventListener("blur", close);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (list.hidden) {
+        update();
+        return;
+      }
+      setActive(active + (event.key === "ArrowDown" ? 1 : -1));
+      moved = true;
+    } else if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      if (!list.hidden) options[active]?.click();
+    } else if (event.key === "Escape" && !stay) {
+      close();
+    }
+  });
+  // The focus stays in the box, or the list would close before the click.
+  list.addEventListener("mousedown", (event) => event.preventDefault());
+  list.addEventListener("click", (event) => {
+    const option = (event.target as Element).closest<HTMLElement>("[role=option]");
+    if (!option) return;
+    // Ctrl, Shift and the like open a link beside this page, so the list stays.
+    const beside = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+    if (beside && option.hasAttribute("href")) return;
+    onPick(options.indexOf(option));
+  });
+
+  return {
+    element: el("div", { className: "search" }, [input, list, status]),
+    setHint(text) {
+      input.placeholder = text;
+    },
+    refresh,
+    clear,
+    focus() {
+      input.focus();
+    },
+  };
+}
+
+/** What a result says about a player. */
+export function playerParts(player: PlayerEntry): HTMLElement[] {
+  const rank = player.defaultRank != null ? ` #${player.defaultRank}` : "";
+  return [
+    avatar(player, player.gender, 32),
+    el("span", { className: "s-name", text: player.name }),
+    el("span", { className: "s-meta" }, [
+      flagInList(player),
+      el("span", { text: `${player.org ? `${player.org} · ` : ""}${player.gender === "men" ? "M" : "W"}${rank}` }),
+    ]),
+    el("span", { className: "s-rating num", text: formatWhole(player.rating) }),
+  ];
+}
 
 export interface PlayerSearch {
   element: HTMLElement;
@@ -34,152 +228,40 @@ export interface PlayerSearch {
   focus: () => void;
 }
 
-export function createPlayerSearch(players: PlayerEntry[], onPick: (player: PlayerEntry) => void): PlayerSearch {
-  const index: IndexedPlayer[] = players.map((player) => ({
-    player,
-    name: plainText(player.name),
-    haystack: plainText(`${player.name} ${player.org ?? ""} ${player.country}`),
-  }));
-
-  const listId = "player-search-list";
-  const input = el("input", {
-    className: "search-input",
-    attrs: {
-      type: "search",
-      role: "combobox",
-      "aria-label": "Search for a player",
-      "aria-autocomplete": "list",
-      "aria-expanded": "false",
-      "aria-controls": listId,
-      autocomplete: "off",
-      spellcheck: "false",
-      placeholder: SEARCH_HINT,
-    },
-  });
-  const list = el("ul", {
-    className: "suggestions panel",
-    attrs: { id: listId, role: "listbox", "aria-label": "Matching players" },
-  });
-  list.hidden = true;
-  // Says "nothing found" to a screen reader: a list with no options is silent.
-  const status = el("div", { className: "sr-only", attrs: { role: "status" } });
-
+/** label is the name of the box for screen readers. */
+export function createPlayerSearch(
+  players: PlayerEntry[],
+  onPick: (player: PlayerEntry) => void,
+  label = "Search for a player",
+): PlayerSearch {
+  const index = indexPlayers(players);
   let results: PlayerEntry[] = [];
-  let active = -1;
   let onlyGender: Gender | null = null;
-
-  function close(): void {
-    list.hidden = true;
-    status.textContent = "";
-    input.setAttribute("aria-expanded", "false");
-    input.removeAttribute("aria-activedescendant");
-    active = -1;
-  }
-
-  function setActive(next: number): void {
-    const options = list.querySelectorAll<HTMLLIElement>("[role=option]");
-    active = results.length === 0 ? -1 : (next + results.length) % results.length;
-    options.forEach((option, i) => {
-      option.setAttribute("aria-selected", String(i === active));
-    });
-    const current = options[active];
-    if (current) {
-      input.setAttribute("aria-activedescendant", current.id);
-      current.scrollIntoView({ block: "nearest" });
-    }
-  }
-
-  function pick(player: PlayerEntry | undefined): void {
-    if (!player) return;
-    input.value = "";
-    close();
-    onPick(player);
-  }
-
-  function update(): void {
-    const words = plainText(input.value.trim()).split(/\s+/).filter(Boolean);
-    if (words.length === 0) {
-      close();
-      return;
-    }
-    const query = words.join(" ");
-    results = index
-      .filter((entry) => onlyGender === null || entry.player.gender === onlyGender)
-      .filter((entry) => words.every((word) => entry.haystack.includes(word)))
-      .sort((a, b) => matchScore(a, query) - matchScore(b, query) || b.player.rating - a.player.rating)
-      .slice(0, MAX_SUGGESTIONS)
-      .map((entry) => entry.player);
-
-    const nothing =
+  const { element, setHint, clear, focus } = createSearchBox({
+    label,
+    listLabel: "Matching players",
+    hint: SEARCH_HINT,
+    find(text) {
+      results = findPlayers(index, text, MAX_SUGGESTIONS, onlyGender);
+      return [{ options: results.map((player) => el("div", {}, playerParts(player))) }];
+    },
+    nothing: () =>
       onlyGender === null
         ? "No listed player matches that."
-        : `No player on the ${GENDER_OWN[onlyGender]} list matches that.`;
-    status.textContent = results.length === 0 ? nothing : "";
-    list.replaceChildren(
-      ...(results.length === 0
-        ? [el("li", { className: "no-match", text: nothing })]
-        : results.map((player, i) =>
-            el(
-              "li",
-              {
-                className: "suggestion",
-                attrs: { id: `${listId}-${i}`, role: "option", "aria-selected": "false" },
-              },
-              [
-                avatar(player, player.gender, 32),
-                el("span", { className: "s-name", text: player.name }),
-                el("span", { className: "s-meta" }, [
-                  flag(player),
-                  el("span", {
-                    text: `${player.org ?? ""} · ${player.gender === "men" ? "M" : "W"}${player.defaultRank != null ? ` #${player.defaultRank}` : ""}`,
-                  }),
-                ]),
-                el("span", { className: "s-rating num", text: formatDecimal(player.rating) }),
-              ],
-            ),
-          )),
-    );
-    list.hidden = false;
-    input.setAttribute("aria-expanded", "true");
-    setActive(0);
-  }
-
-  input.addEventListener("input", update);
-  input.addEventListener("focus", () => {
-    if (input.value.trim()) update();
+        : `No player on the ${GENDER_OWN[onlyGender]} list matches that.`,
+    onPick(place) {
+      const player = results[place];
+      if (!player) return;
+      clear();
+      onPick(player);
+    },
   });
-  input.addEventListener("blur", close);
-  input.addEventListener("keydown", (event) => {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      if (list.hidden) update();
-      else setActive(active + (event.key === "ArrowDown" ? 1 : -1));
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      pick(results[Math.max(active, 0)]);
-    } else if (event.key === "Escape") {
-      close();
-    }
-  });
-  // mousedown, not click: it runs before the input's blur closes the list.
-  list.addEventListener("mousedown", (event) => {
-    event.preventDefault();
-    const option = (event.target as Element).closest<HTMLElement>("[role=option]");
-    if (!option) return;
-    pick(results[Number(option.id.slice(listId.length + 1))]);
-  });
-
-  const element = el("div", { className: "search" }, [input, list, status]);
   return {
     element,
-    setHint(text) {
-      input.placeholder = text;
-    },
+    setHint,
     setGender(gender) {
       onlyGender = gender;
     },
-    focus() {
-      input.focus();
-    },
+    focus,
   };
 }

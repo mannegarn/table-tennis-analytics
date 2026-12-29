@@ -1,0 +1,10 @@
+/* A choice as a menu (choice-menu.ts). It looks like a text box: .field in base.css. */
+
+/* In the purple header: dark, as the search fields there. */
+.table-hero .choice-menu {
+  width: 100%;
+  border-color: rgba(255, 255, 255, 0.22);
+  background: #17101f;
+  color: #fff;
+  color-scheme: dark;
+}

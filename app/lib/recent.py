@@ -21,7 +21,8 @@ PERIOD_DAYS = 30
 MAX_RD = 100.0
 # One lucky win is not a rise in form.
 MIN_RISE_MATCHES = 5
-TOP_N = 5
+# Every win of an outsider would be a list of hundreds.
+MAX_UPSET_CHANCE = 0.25
 
 
 def period(ratings: pl.DataFrame, *, days: int = PERIOD_DAYS) -> tuple[date, date]:
@@ -38,9 +39,8 @@ def rating_rises(
     *,
     min_matches: int = MIN_RISE_MATCHES,
     max_rd: float = MAX_RD,
-    top_n: int = TOP_N,
 ) -> pl.DataFrame:
-    """Players whose rating rose most since ``start``, best first per gender.
+    """Everyone whose rating rose since ``start``, the biggest rise first per gender.
 
     The rise runs from the rating before the first match of the period to the
     rating after the last one. ``max_rd`` applies to the RD before that first
@@ -76,8 +76,6 @@ def rating_rises(
             & (pl.col("rise") > 0)
         )
         .sort(["gender_category", "rise", "player_sk"], descending=[False, True, False])
-        .group_by("gender_category", maintain_order=True)
-        .head(top_n)
     )
 
 
@@ -87,9 +85,9 @@ def upsets(
     start: date,
     *,
     max_rd: float = MAX_RD,
-    top_n: int = TOP_N,
+    max_chance: float = MAX_UPSET_CHANCE,
 ) -> pl.DataFrame:
-    """Wins with the lowest win chance since ``start``, lowest first per gender."""
+    """Wins with a chance of ``max_chance`` or less since ``start``, lowest first."""
     p1_won = pl.col("p1_actual_score") == 1.0
     chance = pl.col("p1_expected_win_prob")
     return (
@@ -122,10 +120,8 @@ def upsets(
             pl.max_horizontal("games_won_p1", "games_won_p2").alias("sets_won"),
             pl.min_horizontal("games_won_p1", "games_won_p2").alias("sets_lost"),
         )
-        .filter(pl.col("chance") < 0.5)
+        .filter(pl.col("chance") <= max_chance)
         .sort(["gender_category", "chance", "match_sk"])
-        .group_by("gender_category", maintain_order=True)
-        .head(top_n)
     )
 
 

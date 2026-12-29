@@ -1,0 +1,17 @@
+/* The "Events" page (src/pages/events/). The lists come from src/components/ranked-lists.css, and
+   the search box and the menu from event-table.css. */
+
+.event-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+@media (max-width: 640px) {
+  .event-search,
+  .choice-menu {
+    flex: 1 0 100%;
+  }
+}

@@ -7,7 +7,8 @@
 // Phone: a sheet at the bottom that covers the page, as there is no room
 // for both.
 //
-// It edits the Filters object it is given and then calls onChange().
+// It edits the Filters object it is given and then calls onChange(). On a phone it also has
+// some of the controls of the page at its top (scoreboard.ts).
 
 import { morphDialog } from "@/components/morph";
 import { styleIcon } from "@/components/player-ui";
@@ -44,7 +45,7 @@ export interface FilterOptions {
 }
 
 // The same width as the phone breakpoint in filters.css.
-const phone = matchMedia("(max-width: 600px)");
+export const phone = matchMedia("(max-width: 600px)");
 
 /** Steps of the ± slider. */
 const RD_STEP = 5;
@@ -64,21 +65,26 @@ function choicesFor(players: Player[], field: "style" | "hand" | "grip" | "conti
     .map(([value, count]) => ({ value, label: field === "hand" ? (HAND_LABELS[value] ?? value) : value, count }));
 }
 
+function countPerOrg(players: readonly Player[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const { org } of players) if (org) counts.set(org, (counts.get(org) ?? 0) + 1);
+  return counts;
+}
+
 export function filterOptions({ men, women }: LeaderboardData): FilterOptions {
   const players = [...men.players, ...women.players];
-  // Only of who is on the usual lists: someone with a few matches long ago has ±350, and the
-  // slider would be mostly empty.
-  const rds = [men, women].flatMap((board) =>
-    board.players
-      .filter((p) => p.matches >= DEFAULT_MIN_MATCHES && isActive(p, board.latest_match_date))
-      .map((p) => p.rd),
+  /** Who is on the lists when no filter is on. */
+  const usual = [men, women].flatMap((board) =>
+    board.players.filter((p) => p.matches >= DEFAULT_MIN_MATCHES && isActive(p, board.latest_match_date)),
   );
+  // Only of them: someone with a few matches long ago has ±350, and the slider would be mostly empty.
+  const rds = usual.map((p) => p.rd);
+  const usualCounts = countPerOrg(usual);
   const orgs = new Map<string, OrgChoice>();
   for (const p of players) {
-    if (!p.org) continue;
-    const known = orgs.get(p.org);
-    if (known) known.count += 1;
-    else orgs.set(p.org, { value: p.org, label: titleCase(p.country), count: 1, flagUrl: p.flag_url });
+    if (!p.org || orgs.has(p.org)) continue;
+    const count = usualCounts.get(p.org) ?? 0;
+    orgs.set(p.org, { value: p.org, label: titleCase(p.country), count, flagUrl: p.flag_url });
   }
   const ages = players.map((p) => p.age).filter((a): a is number => a !== null);
   return {
@@ -97,12 +103,18 @@ export function filterOptions({ men, women }: LeaderboardData): FilterOptions {
 }
 
 export interface FilterSheet {
+  /** A place above the filters, for controls that are on the page on a computer. */
+  top: HTMLElement;
   /** Open the menu, growing out of origin (the Filters button), or close it if open. */
   toggle: (origin: HTMLElement) => void;
   /** Show the filters as they are now, after a change outside the menu. */
   sync: () => void;
-  /** Another month, or today: other players per country, and only today has ages. */
+  /** Turn every filter off. */
+  clear: () => void;
+  /** Another month, or today: only today has ages. */
   setSnapshot: (now: Snapshot) => void;
+  /** The players to count per country: everyone the other choices would show. */
+  setCounts: (players: readonly Player[]) => void;
   /** Update the "Showing ..." line at the bottom. */
   setSummary: (text: string) => void;
 }
@@ -339,12 +351,14 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
   const doneButton = el("button", { className: "sheet-done", text: "Show results", attrs: { type: "button" } });
   const summary = el("p", { className: "sheet-summary", attrs: { "aria-live": "polite" } });
 
+  const top = el("section", { className: "f-group sheet-view" });
   const inner = el("div", { className: "sheet-inner" }, [
     el("header", { className: "sheet-head" }, [
       el("h2", { text: "Filters", attrs: { id: "filter-title" } }),
       closeButton,
     ]),
     el("div", { className: "sheet-body" }, [
+      top,
       chipSection("Playing style", options.styles, "styles", true),
       chipSection("Hand", options.hands, "hands"),
       chipSection("Grip", options.grips, "grips"),
@@ -371,17 +385,25 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
     if (event.target === dialog) close();
   });
   let button: HTMLElement | null = null;
+  // On a tablet the first row of the top bar scrolls away. The panel starts where the bar ends now.
+  const topBar = document.querySelector(".topbar");
+  const underBar = (): void => {
+    dialog.style.setProperty("--panel-top", `${topBar?.getBoundingClientRect().bottom ?? 0}px`);
+  };
   dialog.addEventListener("close", () => {
     button?.setAttribute("aria-expanded", "false");
+    for (const event of ["scroll", "resize"]) window.removeEventListener(event, underBar);
   });
-  clearButton.addEventListener("click", () => {
+  const clear = (): void => {
     Object.assign(filters, noFilters());
     orgSearch.value = "";
     orgSearch.dispatchEvent(new Event("input"));
     changed();
-  });
+  };
+  clearButton.addEventListener("click", clear);
 
   return {
+    top,
     toggle: (origin) => {
       if (dialog.open) {
         close();
@@ -391,15 +413,17 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
       button = origin;
       button.setAttribute("aria-expanded", "true");
       doneButton.textContent = phone.matches ? "Show results" : "Close";
+      underBar();
+      for (const event of ["scroll", "resize"]) window.addEventListener(event, underBar, { passive: true });
       morph.open(origin);
     },
     sync: syncAll,
-    setSnapshot: ({ data, past }) => {
+    clear,
+    setSnapshot: ({ past }) => {
       ageSection.hidden = past !== null;
-      const counts = new Map<string, number>();
-      for (const { org } of [...data.men.players, ...data.women.players]) {
-        if (org) counts.set(org, (counts.get(org) ?? 0) + 1);
-      }
+    },
+    setCounts: (players) => {
+      const counts = countPerOrg(players);
       for (const { org, count } of orgRows) count.textContent = String(counts.get(org.value) ?? 0);
     },
     setSummary: (text) => {

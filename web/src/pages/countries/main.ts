@@ -4,10 +4,11 @@
 import "@/styles/index.css";
 import { choiceGroup } from "@/components/choice-group";
 import { controlRow } from "@/components/control-row";
-import { infoHint } from "@/components/info-panel";
+import { genderSwitch } from "@/components/gender-columns";
+import { listTabs, type PageList } from "@/components/list-tabs";
 import { startPage } from "@/components/page";
 import { flag } from "@/components/player-ui";
-import { type RankedItem, rankedLists } from "@/components/ranked-lists";
+import { type RankedItem, rankedList } from "@/components/ranked-lists";
 import { loadLeaderboard } from "@/data/load";
 import type { Gender } from "@/data/types";
 import { readChoice, saveChoice } from "@/lib/address";
@@ -20,7 +21,6 @@ import { type CountryRow, countryRows, SORT_KEYS, SORTS, sortCountries } from ".
 import "./countries.css";
 
 startPage({
-  id: "countries",
   className: "countries-page",
   loading: "Loading countries…",
   load: loadLeaderboard,
@@ -29,9 +29,9 @@ startPage({
     const entries = allPlayers(data);
     const countries = { men: countryRows(entries, "men"), women: countryRows(entries, "women") };
     const item = (row: CountryRow, gender: Gender): RankedItem => ({
-      picture: flag(row),
+      picture: () => flag(row),
       name: row.name,
-      href: countryUrl(row.org, { womenFirst: gender === "women", inactive: false, fewMatches: false }),
+      href: countryUrl(row.org, { first: gender, inactive: false, fewMatches: false }),
       // The number on the right is not said twice.
       line:
         sort === "topAverage"
@@ -41,11 +41,18 @@ startPage({
       range: row,
       value: formatWhole(row[sort]),
     });
-    const lists = rankedLists(bar, (gender) => ({
-      count: countOf(countries[gender].rows.length, "country", "countries"),
-      order: SORTS[sort].order,
-      items: sortCountries(countries[gender].rows, sort).map((row) => item(row, gender)),
-    }));
+    const list = (): PageList =>
+      rankedList({
+        id: "countries",
+        tab: "Countries",
+        of: ["country", "countries"],
+        order: SORTS[sort].order,
+        hints: [
+          `Players count if they have ${DEFAULT_MIN_MATCHES} or more matches, and one in the last ${INACTIVE_DAYS} days. A country needs ${MIN_FOR_AVERAGE} such players to be on a list. That leaves out ${countries.men.small} countries for the men, and ${countries.women.small} for the women.`,
+        ],
+        pick: (gender) => sortCountries(countries[gender].rows, sort).map((row) => item(row, gender)),
+      });
+    const lists = listTabs(genderSwitch(bar), [list()], { usualTop: "20" });
     const sorts = choiceGroup(
       "Sort countries",
       SORT_KEYS.map((value) => ({ value, label: SORTS[value].label })),
@@ -53,7 +60,7 @@ startPage({
       (key) => {
         sort = key;
         saveChoice("sort", key, "topAverage");
-        lists.redraw();
+        lists.redraw([list()]);
       },
     );
     app.replaceChildren(
@@ -61,14 +68,11 @@ startPage({
         el("h1", { text: "Countries by strength" }),
         el("p", {
           className: "lead",
-          text: "The average rating of the five best players of each country. Open one to see its players.",
+          text: "The average rating of the five best players of each country. The bars run from the lowest to the highest player, with a mark at the average.",
         }),
         el("div", { className: "controls" }, [controlRow("Sort", sorts.element)]),
       ]),
       lists.element,
-      infoHint(
-        `Each line runs from the lowest to the highest rated player, with a mark at the average player. Players with ${DEFAULT_MIN_MATCHES} or more matches and one in the last ${INACTIVE_DAYS} days count. Left out are ${countries.men.small} countries with fewer than ${MIN_FOR_AVERAGE} such men, and ${countries.women.small} with fewer than ${MIN_FOR_AVERAGE} such women.`,
-      ),
     );
   },
 });

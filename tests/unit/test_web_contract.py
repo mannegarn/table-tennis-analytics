@@ -42,10 +42,8 @@ def test_every_host_country_is_on_the_globe() -> None:
     assert set(host_iso2.values()) - on_globe == set()
 
 
-def test_upsets_use_the_same_highest_rd() -> None:
-    assert _ts_number("pages/player/player-record.ts", "MAX_UPSET_RD") == pytest.approx(
-        recent.MAX_RD
-    )
+def test_a_sure_rating_has_the_same_highest_rd() -> None:
+    assert _ts_number("stats/players.ts", "MAX_SURE_RD") == recent.MAX_RD
 
 
 def test_number_one_uses_the_same_list_as_the_ratings_page() -> None:

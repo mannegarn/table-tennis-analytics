@@ -3,6 +3,7 @@
 // lines in the HTML pages). Shapes: types.ts.
 
 import { formatLongMonth } from "@/lib/format";
+import { readLeaderboardFile } from "./leaderboard-file";
 import type {
   AboutData,
   BestData,
@@ -11,11 +12,13 @@ import type {
   GuessData,
   HistoryFile,
   LeaderboardData,
+  LeaderboardFile,
   LeaguesData,
   MonthData,
   RecentData,
   RecordsData,
   SurprisesData,
+  YearsData,
 } from "./types";
 
 let dataVersion: string | null = null;
@@ -66,13 +69,20 @@ async function fetchJson<T>(url: string, errorMessage: string, ifMissing?: T): P
   return (await response.json()) as T;
 }
 
+/** The HTML of another page of this site, to get its files ready before the visitor goes there. */
+export async function loadPageText(path: string): Promise<string> {
+  const response = await fetch(`${import.meta.env.BASE_URL}${path}`);
+  if (!response.ok) throw new Error(`No page ${path}`);
+  return response.text();
+}
+
 export async function loadLeaderboard(): Promise<LeaderboardData> {
-  const data = await fetchJson<LeaderboardData>(
+  const file = await fetchJson<LeaderboardFile>(
     dataUrl("leaderboard.json"),
     "Could not load the ratings right now. Please try again.",
   );
-  setDataVersion(data.snapshot?.exported_at_utc ?? null);
-  return data;
+  setDataVersion(file.snapshot?.exported_at_utc ?? null);
+  return readLeaderboardFile(file);
 }
 
 /** The ratings at the end of a past month, e.g. "2024-05". Each month is downloaded once per snapshot version. */
@@ -94,11 +104,11 @@ export function loadMonth(month: string): Promise<MonthData> {
 export function loadSurprises(version: string | null = dataVersion): Promise<SurprisesData> {
   return fetchJson<SurprisesData>(
     versionedDataUrl("surprises.json", version),
-    "Could not load notable match-ups right now.",
+    "Could not load the match-ups right now.",
   );
 }
 
-/** Match counts per event (About page). */
+/** Every event and league season, with its number of matches. */
 export function loadAbout(): Promise<AboutData> {
   return fetchJson<AboutData>(dataUrl("about.json"), "Could not load the league list right now. Please try again.");
 }
@@ -131,6 +141,11 @@ export function loadBest(): Promise<BestData> {
 /** Every singles final. */
 export function loadFinals(): Promise<FinalsData> {
   return fetchJson<FinalsData>(dataUrl("finals.json"), "Could not load the finals right now. Please try again.");
+}
+
+/** The best of each year. */
+export function loadYears(): Promise<YearsData> {
+  return fetchJson<YearsData>(dataUrl("years.json"), "Could not load the years right now. Please try again.");
 }
 
 /** One event with its matches, or null if there is no event with this ID. */

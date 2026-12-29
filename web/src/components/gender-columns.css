@@ -1,11 +1,18 @@
 /* The men's and the women's list, side by side or as two pages that slide
-   (gender-columns.ts, deck.ts), and what a line of such a list has on every page. */
+   (gender-columns.ts, deck.ts), and what a line of such a list has on every page.
+   This is the one look for all of them: a page does not change it. */
 
 .boards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
   align-items: start;
+}
+
+/* A page about only the men or only the women: as wide as one list is with the other one. */
+.boards.is-alone {
+  grid-template-columns: minmax(0, 860px);
+  justify-content: center;
 }
 
 /* ---------- One list at a time: two pages that slide (deck.ts) ---------- */
@@ -39,6 +46,12 @@
   overflow: clip;
   /* Up and down is the browser's own scroll, sideways slides the lists. */
   touch-action: pan-y pinch-zoom;
+  /* Its space below lies over what comes next, such as "Show 20". That gets the clicks. */
+  pointer-events: none;
+}
+
+:is(.is-deck, .is-moving) .board {
+  pointer-events: auto;
 }
 
 /* Wide screens show a good part of the other list. It fades out at the side. */
@@ -150,6 +163,15 @@
   white-space: nowrap;
 }
 
+/* No count under the name: both on one line. */
+.is-deck .board-head:has(> .count:empty) {
+  align-items: center;
+}
+
+.is-deck .count:empty + .board-swap {
+  grid-row: 1;
+}
+
 .is-deck .board-swap:hover {
   border-color: var(--accent);
 }
@@ -218,6 +240,7 @@
 }
 
 .board {
+  --row-pad: var(--pad); /* The space at the sides of a line. */
   /* No overflow: hidden here, or the sticky header stops working. */
   min-width: 0;
   animation: rise-in 0.5s var(--ease-out) both;
@@ -243,7 +266,15 @@
   border-radius: var(--radius) var(--radius) 0 0;
 }
 
-.board-head h2 {
+/* A phone on its side, or a page at 200%: with the top bar it would take over half of the screen. */
+@media (height < 500px) {
+  .board-head {
+    position: relative;
+    top: 0;
+  }
+}
+
+.board-head :is(h2, h3) {
   margin: 0;
   font-size: 24px;
   font-weight: var(--strong);
@@ -254,8 +285,12 @@
   font-size: 14px;
 }
 
-/* Both lists: "20 of 1,464 active players, highest peak first" in one line. */
-.deck:not(.is-deck) .count-order::before {
+.count:empty {
+  display: none;
+}
+
+/* Both lists, or an event of only women: "20 of 1,464 active players, highest peak first" in one line. */
+:is(.deck:not(.is-deck), .is-alone) .count-order::before {
   content: ", ";
 }
 
@@ -286,6 +321,37 @@
   }
 }
 
+/* Other phones: the button beside the title too, and all of the count on one line under them. That
+   takes a line off the heading, so the list starts higher up. */
+@media (390px <= width <= 520px) {
+  .is-deck .board-head {
+    padding-block: 9px;
+  }
+
+  .is-deck .board-swap {
+    grid-area: 1 / 2;
+    padding-block: 5px;
+  }
+
+  .is-deck .count {
+    grid-column: 1 / -1;
+    min-height: 1lh;
+    font-size: 13px;
+  }
+
+  .is-deck .count > span {
+    display: inline;
+  }
+
+  .is-deck .count-order::before {
+    content: ", ";
+  }
+
+  .is-deck .count-order.is-usual {
+    display: none;
+  }
+}
+
 .rows {
   list-style: none;
   margin: 0;
@@ -296,10 +362,9 @@
   display: grid;
   align-items: center;
   gap: 16px;
-  padding: 14px var(--row-pad, var(--pad));
+  padding: 14px var(--row-pad);
   /* Faint divider, as wide as the text above and below it. */
-  background:
-    linear-gradient(var(--row-line), var(--row-line)) top / calc(100% - 2 * var(--row-pad, var(--pad))) 1px no-repeat;
+  background: linear-gradient(var(--row-line), var(--row-line)) top / calc(100% - 2 * var(--row-pad)) 1px no-repeat;
   /* Rows ripple in, each a little after the one above (--i). */
   animation: rise-in 0.42s var(--ease-out) both;
   animation-delay: calc(var(--i, 0) * 28ms);
@@ -328,7 +393,7 @@
 /* Top 3 ranks sit in balls: orange for #1, white for #2 and #3. The
    podium classes follow the rating rank, not the row position, so the balls
    stay with the right players in any sort. */
-.row.podium .rank {
+.rank.ball {
   position: relative;
   display: grid;
   place-items: center;
@@ -342,23 +407,26 @@
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
 }
 
-.row.rank-1 .rank {
+.rank-1 .rank.ball {
   color: #3d1700;
   background: var(--ball-orange-3d);
 }
 
 @media (max-width: 520px) {
+  .board {
+    --row-pad: 12px;
+  }
+
   .row {
     gap: 10px;
     padding-block: 12px;
-    --row-pad: 12px;
   }
 
   .rank {
     font-size: 18px;
   }
 
-  .row.podium .rank {
+  .rank.ball {
     width: 30px;
     height: 30px;
     font-size: 15px;

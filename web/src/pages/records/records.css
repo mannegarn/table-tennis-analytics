@@ -1,5 +1,5 @@
-/* The "Records" page (src/pages/records/). Panels, lists and the header tiles come from
-   src/components/info-panel.css and fact-rows.css. */
+/* The "Records" page (src/pages/records/). Its lists come from src/components/ (list-tabs.css,
+   fact-rows.css), and the header tiles from info-panel.css. */
 
 .records-page .table-hero .controls.hero-tiles {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -23,11 +23,14 @@
   --player: var(--line-strong);
 }
 
+.reign {
+  padding: 16px var(--row-pad) 0;
+}
+
 .reign-bar {
   display: flex;
   gap: 2px;
   height: 22px;
-  margin-top: 8px;
   overflow: hidden;
   border-radius: var(--radius-s);
 }
@@ -53,80 +56,13 @@
 }
 
 /* The photo has the colour of the player in the bar. */
-#number-one .avatar {
+.number-one .avatar {
   box-shadow: 0 0 0 3px var(--player);
 }
 
-/* ---------- A line that opens: titles and streaks (open-line.ts) ---------- */
-
-.open-line summary {
-  display: grid;
-  margin: 0 -8px;
-  padding: 9px 8px;
-  border-radius: var(--radius-s);
-  cursor: pointer;
-  list-style: none;
-}
-
-.open-line summary::-webkit-details-marker {
-  display: none;
-}
-
-.open-line summary:hover {
-  background: var(--sunken);
-}
-
-.open-line summary strong::after {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin: 0 2px 3px 12px;
-  border: solid var(--muted);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
-}
-
-.open-line[open] summary strong::after {
-  margin-bottom: -1px;
-  transform: rotate(225deg);
-}
-
-.match-lines {
-  --label: 84px;
-  margin: 0 0 12px 50px; /* The text in it starts below the name of the player. */
-  padding: 0;
-  list-style: none;
-  font-size: 15px;
-}
-
-.link-list .match-lines li {
-  border: 0;
-}
-
-/* Label, opponent, sets, chance. Fixed sizes, so all lines have the same columns. */
-.link-list .match-lines a {
-  grid-template-columns: var(--label) minmax(0, 1fr) 30px 38px;
-  gap: 0 10px;
-  margin: 0;
-  padding: 5px 8px;
-}
-
-.match-lines .num:last-child {
-  text-align: right;
-}
-
-.match-label {
-  color: var(--muted);
-  font-size: 13px;
-}
+/* ---------- Titles (the lines that open: src/components/open-line.css) ---------- */
 
 /* Below the matches of a title, in line with the text in them. */
-.title-link {
-  margin: 0 0 18px 58px;
-  font-size: 15px;
-}
-
 .more-link {
   margin: 10px 0 0;
   font-size: 15px;
@@ -139,13 +75,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 2px 0 8px 58px;
+  margin-block: 2px 8px;
   color: var(--muted);
   font-size: 13px;
 }
 
-.open-line .scroll-box {
-  margin: 0 0 12px 41px; /* The text in it starts below the name of the player. */
+.streak-matches .scroll-box {
+  margin: 0 0 12px -17px; /* The text in it starts below the name of the player. */
   border: 1px solid var(--row-line);
   border-radius: var(--radius-m);
 }
@@ -176,39 +112,18 @@
 /* ---------- Smaller screens ---------- */
 
 @media (max-width: 520px) {
-  .match-lines,
-  .streak-top,
-  .open-line .scroll-box {
+  .streak-matches .scroll-box {
     margin-left: 0;
-  }
-
-  .title-link {
-    margin-left: 8px;
   }
 
   .streak-events {
     padding: 0 0 4px;
   }
-
-  .link-list .match-lines a {
-    column-gap: 8px;
-  }
 }
 
 /* Room for a finger. */
 @media (pointer: coarse) {
-  .link-list .match-lines a {
-    align-content: center;
-    min-height: 44px;
-  }
-
   .streak-top .details-link {
     padding-block: 11px;
-  }
-}
-
-@media (max-width: 340px) {
-  .open-line summary strong::after {
-    margin-left: 6px;
   }
 }

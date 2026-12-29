@@ -1,0 +1,154 @@
+/* The table and the lists of leagues and events on About, and the search box and menu that the
+   Events page has too (event-table.ts). */
+
+/* Rows run to both edges of the panel, so a row can be one coloured band. The first and last cells hold the side space. */
+.covered-table {
+  overflow: hidden;
+}
+
+.covered-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.covered-table th,
+.covered-table td {
+  padding: 16px 0;
+  text-align: left;
+  font-family: var(--font-text);
+  font-weight: 400;
+}
+
+.covered-table tr > * + * {
+  padding-left: 24px;
+}
+
+.covered-table tr > :first-child {
+  padding-left: var(--pad);
+}
+
+.covered-table tr > :last-child {
+  padding-right: var(--pad);
+}
+
+.covered-table thead th {
+  padding-block: 14px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.covered-table tbody tr {
+  border-top: 1px solid var(--row-line);
+}
+
+.covered-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.covered-table .total {
+  font-weight: var(--strong);
+}
+
+.covered-table small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.league-name {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.league-text b {
+  font-size: 17px;
+  font-weight: var(--strong);
+}
+
+.league-name .flag {
+  flex: none;
+  width: 32px;
+  height: 24px;
+  object-fit: cover;
+}
+
+/* Small text, so more space around it for a finger. */
+.gender-links .thin-link {
+  padding-block: 12px;
+}
+
+.gender-links .thin-link + .thin-link {
+  margin-left: 24px;
+}
+
+/* ---------- Finding an event ---------- */
+
+.event-search {
+  flex: 1 1 260px;
+}
+
+/* ---------- Smaller screens ---------- */
+
+@media (max-width: 860px) {
+  /* No room for the columns: each row becomes a small block. Name on top,
+     then years and events, then the three match counts. */
+  .covered-table thead {
+    /* Out of sight, but there for a screen reader. */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .covered-table tbody tr:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 16px var(--pad);
+  }
+
+  .covered-table tbody:first-of-type tr:first-child {
+    border-top: 0;
+  }
+
+  .covered-table tbody tr > :nth-child(n) {
+    padding: 0;
+  }
+
+  .covered-table tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .league-text {
+    flex: 1;
+  }
+
+  .covered-table .covers {
+    grid-column: 1 / 3;
+  }
+
+  .covered-table .count {
+    justify-self: end;
+    white-space: nowrap;
+  }
+
+  .covered-table tbody .num {
+    text-align: left;
+  }
+
+  .covered-table tbody .num::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 400;
+  }
+
+  .covered-table tbody .total {
+    text-align: right;
+  }
+}

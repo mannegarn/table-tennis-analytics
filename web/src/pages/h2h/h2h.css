@@ -1,34 +1,141 @@
-/* Head to head page: player cards (player-card.ts), most met opponents (h2h-opponents.ts),
-   win chance, record and match list (h2h-view.ts), and the notable match-ups (h2h-surprises.ts). */
+/* Head to head page: the table with the two players or their search boxes (h2h-picker.ts,
+   player-card.ts), the match-up lists (h2h-match-ups.ts), and for picked players the most met
+   opponents (h2h-opponents.ts), win chance, wins and match list (h2h-view.ts). */
 
-/* ---------- Player cards ---------- */
+/* ---------- The table: a player or a search box on each side ---------- */
 
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
-  gap: 16px;
-  margin-bottom: 16px;
+/* Two classes: this has to win over the header of every page (styles/tt-theme.css). */
+.table-hero.picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.cards:empty {
+.picker h1,
+.table-hero.picker .lead {
+  margin: 0;
+}
+
+.picker .lead,
+.sides {
+  flex: 1 0 100%;
+}
+
+.table-hero .sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  z-index: 2; /* The suggestions lie over the headings of the lists. */
+}
+
+.table-hero.picker .search {
+  grid-area: 1 / 1; /* Of a side. */
+  max-width: none;
+}
+
+.picker .search-input {
+  text-overflow: ellipsis;
+}
+
+.all-match-ups {
+  padding: 7px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  color: #fff;
+  font-size: 15px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.all-match-ups:hover {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.picker :focus-visible {
+  outline-color: #fff;
+}
+
+/* One box on each side of the net. */
+@media (min-width: 900px) {
+  .table-hero.picker {
+    display: grid;
+    grid-template-areas:
+      "title beside"
+      "boxes boxes";
+    gap: 24px var(--hero-gap);
+  }
+
+  .table-hero.picker h1 {
+    align-self: center;
+  }
+
+  .picker h1::after {
+    bottom: -13px;
+  }
+
+  .table-hero.picker .lead,
+  .all-match-ups {
+    grid-area: beside;
+    align-self: center;
+  }
+
+  .all-match-ups {
+    justify-self: start;
+  }
+
+  .table-hero .sides {
+    grid-area: boxes;
+    gap: var(--hero-gap);
+  }
+}
+
+/* ---------- A player on the table ---------- */
+
+/* It only takes the focus so that the next Tab starts here. */
+.table-hero .sides:focus {
+  outline: none;
+}
+
+/* The card and the box are in the same place, so nothing moves when one comes for the other. */
+.side {
+  container-type: inline-size; /* How the card is laid out depends on its width. */
+  display: grid;
+  align-items: center;
+}
+
+.side > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.side:not(.is-searching) > .card + .search {
   display: none;
 }
 
+.side.is-searching > .card {
+  visibility: hidden;
+}
+
+/* Dark, like the scoreboards on the other tables (styles/tt-theme.css). */
 .card {
-  container-type: inline-size; /* The button's place depends on the card's width. */
   position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "photo body remove"
+    "photo body change";
+  gap: 0 16px;
   align-items: center;
-  padding: 16px 48px 16px var(--pad);
-  background: var(--glass);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-  box-shadow:
-    inset 0 1px 0 var(--glass-edge),
-    var(--shadow);
+  align-self: stretch;
+  padding: 12px 12px 12px 22px;
   overflow: hidden;
+  background: var(--board);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
   animation: rise-in 0.42s var(--ease-out) both;
 }
 
@@ -36,109 +143,239 @@
 .card::before {
   content: "";
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
+  inset: 0 auto 0 0;
   width: 5px;
   background: var(--card-colour);
   box-shadow: 0 0 14px var(--card-colour);
 }
 
 .card.series-1 {
-  --card-colour: var(--series-1);
+  --card-colour: var(--board-series-1);
 }
 
 .card.series-2 {
-  --card-colour: var(--series-2);
+  --card-colour: var(--board-series-2);
+}
+
+.card .avatar {
+  grid-area: photo;
 }
 
 .card-body {
-  flex: 1 1 0;
+  grid-area: body;
   min-width: 0;
 }
 
-/* Narrow card: the green button goes on its own line. */
-@container (max-width: 480px) {
-  .card > .details-link {
-    flex: 1 0 100%;
-    margin-right: -24px;
-  }
-}
-
 .card-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   font: var(--strong) 20px var(--font-display);
+  overflow-wrap: anywhere;
 }
 
 .card-meta {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--muted);
+  margin-top: 4px;
+  color: rgba(255, 255, 255, 0.72);
   font-size: 14px;
 }
 
 .card-stats {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 2px 14px;
   margin-top: 4px;
-  color: var(--soft);
+  color: rgba(255, 255, 255, 0.84);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 
 .card-rating {
-  font-size: 17px;
+  font-size: 20px;
   font-weight: var(--strong);
   color: var(--card-colour);
 }
 
+.card-change {
+  grid-area: change;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+}
+
+.card-change:hover {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
 .card-remove {
-  position: absolute;
-  top: 4px;
-  right: 4px;
+  grid-area: remove;
   width: 40px;
   height: 40px;
+  justify-self: end;
   border: 0;
   border-radius: 50%;
   background: none;
-  color: var(--muted);
+  color: rgba(255, 255, 255, 0.72);
   font-size: 22px;
   line-height: 1;
 }
 
 .card-remove:hover {
-  background: var(--sunken);
-  color: var(--ink);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
 }
 
-/* ---------- Empty state ---------- */
+/* Half a small laptop: the buttons go above the text. */
+@container (max-width: 460px) {
+  .card {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "photo change remove"
+      "body  body   body";
+    row-gap: 4px;
+  }
 
-.empty {
-  padding: var(--pad);
-  color: var(--soft);
+  .card-change {
+    justify-self: end;
+  }
 }
 
-.empty p {
-  margin: 0 0 14px;
-  font-size: 18px;
+/* Half a phone. The peak and the record are on the player's own page. */
+@container (max-width: 260px) {
+  .card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "photo  remove"
+      "body   body"
+      "change change";
+    gap: 6px;
+    padding: 12px 10px 12px 16px;
+  }
+
+  .card .avatar {
+    width: 44px;
+    height: 44px;
+  }
+
+  .card-body {
+    align-self: start;
+  }
+
+  .card-name {
+    font-size: 16px;
+  }
+
+  .card-meta span:last-child,
+  .card-stats span:nth-child(n + 3) {
+    display: none;
+  }
+
+  .card-change {
+    justify-self: stretch;
+    align-self: end;
+  }
+
+  .card-remove {
+    margin: -8px -6px -8px 0;
+  }
 }
 
-.quick {
+/* Half of the smallest phones: room for a long name. */
+@container (max-width: 130px) {
+  .card-name {
+    font-size: 14px;
+  }
+}
+
+/* ---------- Match-up lists ---------- */
+
+/* The photos of the two players, the second a little behind the first. */
+.pair-photos {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
+}
+
+.pair-photos .avatar:first-child {
+  position: relative;
+  z-index: 1;
+  margin-right: -16px;
+}
+
+.match-ups .ranked {
+  --picture: 72px;
+}
+
+/* The line of text goes on under the score, so it stays one line. */
+.match-ups .row {
+  grid-template-areas:
+    "rank picture names score"
+    "rank picture line line";
+  row-gap: 2px;
+}
+
+.match-ups .ranked-who {
+  display: contents;
+}
+
+.match-ups .rank {
+  grid-area: rank;
+}
+
+.match-ups .ranked-picture {
+  grid-area: picture;
+}
+
+.match-ups .ranked-name {
+  grid-area: names;
+}
+
+.match-ups .ranked-value {
+  grid-area: score;
+}
+
+.match-ups .ranked-line {
+  grid-area: line;
+}
+
+/* One name per line, so both can be read on a phone. */
+.pair-names {
+  display: grid;
+  gap: 2px;
+}
+
+/* ---------- One or two players: the parts under each other ---------- */
+
+.comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.slot:empty {
+  display: none;
+}
+
+/* What each part is. */
+.part-title {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: var(--strong);
+}
+
+.chart-panel .part-title {
+  margin: 0 calc(var(--pad) - 12px) 4px; /* The panel itself has 12px. */
 }
 
 /* ---------- Most met opponents, with one player ---------- */
 
 .rivals {
   padding: 16px var(--pad);
-  margin-bottom: 16px;
   animation: rise-in 0.42s var(--ease-out) both;
 }
 
@@ -189,11 +426,6 @@
 
 /* ---------- Win chance, record and matches ---------- */
 
-.versus-slot:empty,
-.matches-slot:empty {
-  display: none;
-}
-
 /* --pc is the player's chart colour: player A is series 1, player B series 2. */
 .versus .series-1,
 .h2h-match.series-1 {
@@ -203,23 +435,6 @@
 .versus .series-2,
 .h2h-match.series-2 {
   --pc: var(--series-2);
-}
-
-.versus-label {
-  margin: 0 0 10px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-/* The titles of the two lists, as in components/info-panel.css. */
-.h2h-matches h2,
-.surprises h2 {
-  margin: 0 0 6px;
-  font-size: 20px;
-  font-weight: var(--strong);
 }
 
 .versus-note {
@@ -235,7 +450,6 @@
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 20px 36px;
   padding: 20px var(--pad);
-  margin-bottom: 16px;
   animation: rise-in 0.42s var(--ease-out) both;
 }
 
@@ -310,27 +524,21 @@
   visibility: hidden;
 }
 
-.record-none {
-  margin: 0;
-  color: var(--soft);
-}
-
 /* The pair is on the match-up lists (src/pages/h2h/h2h-view.ts). */
-.record-surprise {
+.record-place {
   margin: 10px 0 0;
   font-size: 13px;
   font-weight: var(--strong);
   color: var(--accent);
 }
 
-.record-surprise + .record-surprise {
+.record-place + .record-place {
   margin-top: 4px;
 }
 
 /* ---------- Matches between them ---------- */
 
 .h2h-matches {
-  margin-top: 16px;
   padding: 20px var(--pad);
   animation: rise-in 0.5s var(--ease-out) both;
 }
@@ -371,6 +579,11 @@
   background: var(--pc, var(--muted));
 }
 
+/* Under the name, not under the dot. */
+.h2h-match .set-points {
+  padding-left: 18px;
+}
+
 .h2h-score {
   flex: none;
   font-size: 17px;
@@ -403,127 +616,15 @@
   font-weight: 600;
 }
 
-/* ---------- Notable match-ups (src/pages/h2h/h2h-surprises.ts) ---------- */
-
-.surprises {
-  margin-top: 16px;
-  padding: 20px var(--pad);
-  animation: rise-in 0.55s var(--ease-out) both;
-}
-
-.sp-head {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-
-.sp-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-}
-
-/* Two columns, read from top to bottom, where there is room. */
-.sp-list {
-  columns: 2;
-  column-gap: 36px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-/* The line is on the item, not on the button, so the button can have
-   round corners when it is hovered or chosen. */
-.sp-list li {
-  break-inside: avoid;
-  padding: 2px 0;
-  border-bottom: 1px solid var(--row-line);
-}
-
-/* Each row is a button that loads the pair. */
-.sp-row {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  align-items: baseline;
-  gap: 10px;
-  width: 100%;
-  padding: 10px 8px;
-  border: 0;
-  border-radius: var(--radius-s);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.15s var(--ease-out);
-}
-
-.sp-row:hover {
-  background: var(--sunken);
-}
-
-.sp-row:disabled {
-  cursor: default;
-  background: none;
-}
-
-/* The pair now shown at the top of the page. */
-.sp-row[aria-current] {
-  background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.sp-rank {
-  color: var(--muted);
-  font-weight: 600;
-  text-align: right;
-}
-
-.sp-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.sp-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  font-weight: var(--strong);
-}
-
-.sp-row .flag-name {
-  gap: 6px;
-}
-
-.sp-score {
-  font-size: 17px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.sp-detail {
-  color: var(--muted);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sp-row {
-    transition: none;
+/* The text beside the bar takes two lines here. Also a shorter one, so the chart stays in place
+   when the matches arrive. */
+@media (width < 1280px) {
+  .record .versus-note {
+    min-height: 2lh;
   }
 }
 
 @media (max-width: 900px) {
-  .sp-list {
-    columns: auto;
-  }
-
   /* One match per small card: winner and score, then event, then chance. */
   .h2h-match {
     grid-template-columns: minmax(0, 1fr);
@@ -541,13 +642,62 @@
 }
 
 @media (max-width: 520px) {
-  /* The answer first: the cards and the win chance need the room. */
-  .has-pair .table-hero .lead {
+  /* With a player there, a box has half the width. Its suggestions take all of it. */
+  .picker .search-input {
+    padding-inline: 12px;
+    font-size: 16px;
+  }
+
+  /* The empty box keeps room for its × otherwise, and the hint is cut. */
+  .picker .search-input:placeholder-shown::-webkit-search-cancel-button {
     display: none;
   }
 
-  .has-pair .table-hero h1 {
-    margin-bottom: 12px;
+  .picker .lead ~ .sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .all-match-ups ~ .sides .search {
+    position: static;
+  }
+
+  .all-match-ups {
+    padding: 5px 12px;
+    font-size: 14px;
+  }
+
+  /* One photo above the other, a step to the side. That leaves the room for the names. */
+  .match-ups .ranked {
+    --picture: 46px;
+  }
+
+  .pair-photos {
+    display: grid;
+    width: 46px;
+    height: 50px;
+  }
+
+  .pair-photos .avatar {
+    grid-area: 1 / 1;
+    width: 32px;
+    height: 32px;
+  }
+
+  .pair-photos .avatar:last-child {
+    place-self: end;
+  }
+
+  .match-ups .row {
+    column-gap: 8px;
+  }
+
+  .pair-names .flag-name {
+    gap: 6px;
+  }
+
+  .pair-names .flag {
+    width: 16px;
+    height: 12px;
   }
 
   /* The name under its percentage, so it is never cut. */
@@ -566,54 +716,18 @@
   }
 
   .versus,
-  .h2h-matches,
-  .surprises {
+  .h2h-matches {
     padding: 16px;
   }
+}
 
-  .sp-row {
-    grid-template-columns: 22px minmax(0, 1fr);
-    gap: 8px;
-    padding: 10px 4px;
+/* No room for photos beside the names. */
+@media (width < 350px) {
+  .match-ups .ranked {
+    --picture: 0;
   }
 
-  /* Two players: small cards side by side, so the chart stays near the top. */
-  .cards.pair {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 10px;
-  }
-
-  .cards.pair .card {
-    flex-flow: column nowrap;
-    align-items: flex-start;
-    gap: 6px;
-    padding: 12px 36px 12px var(--pad);
-  }
-
-  .cards.pair .card-body {
-    flex: 1 0 auto;
-    max-width: 100%;
-  }
-
-  .cards.pair .details-link {
-    flex: none;
-    align-self: stretch;
-    padding-inline: 6px;
-    font-size: 14px;
-  }
-
-  .cards.pair .avatar {
-    width: 44px;
-    height: 44px;
-  }
-
-  .cards.pair .card-name {
-    font-size: 16px;
-  }
-
-  /* Keep the flag, rating and ±RD; peak and wins are on the ratings page. */
-  .cards.pair .card-meta span,
-  .cards.pair .card-stats span:nth-child(n + 3) {
+  .match-ups .ranked-picture {
     display: none;
   }
 }

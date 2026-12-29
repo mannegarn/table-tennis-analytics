@@ -28,6 +28,12 @@
   flex: none;
 }
 
+/* The place of a flag that is not there (flagInList). */
+.flag-none {
+  display: inline-block;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
 /* Opens a player's own page (detailsLink in src/components/player-ui.ts). */
 .details-link {
   flex: none;
@@ -85,6 +91,20 @@
 
 .style-defender {
   --badge-ink: var(--accent);
+}
+
+/* L or R (handMark). Quiet, as nearly everyone has one. */
+.hand-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 /* Flag and name in one line (nameWithFlag). */

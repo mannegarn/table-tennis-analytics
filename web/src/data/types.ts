@@ -8,6 +8,9 @@ export type Gender = z.infer<typeof schema.genderSchema>;
 export type Player = z.infer<typeof schema.playerSchema>;
 export type GenderBoard = z.infer<typeof schema.genderBoardSchema>;
 export type LeaderboardData = z.infer<typeof schema.leaderboardSchema>;
+/** The same as it is in the file: one list per field of a player. leaderboard-file.ts turns it into LeaderboardData. */
+export type LeaderboardFile = Omit<LeaderboardData, Gender> & Record<Gender, BoardFile>;
+type BoardFile = Omit<GenderBoard, "players"> & { players: { [Field in keyof Player]: Player[Field][] } };
 
 export type MonthBoard = z.infer<typeof schema.monthBoardSchema>;
 export type MonthData = z.infer<typeof schema.monthSchema>;
@@ -25,6 +28,7 @@ export type Players = ReadonlyMap<string, PlayerEntry>;
 export type HistoryPoint = z.infer<typeof schema.historyPointSchema>;
 export type HistoryFile = z.infer<typeof schema.historySchema>;
 export type ClutchCount = z.infer<typeof schema.clutchCountSchema>;
+export type ServePoints = z.infer<typeof schema.servePointsSchema>;
 
 export type SurpriseRow = z.infer<typeof schema.surpriseRowSchema>;
 export type SurprisesData = z.infer<typeof schema.surprisesSchema>;
@@ -44,7 +48,6 @@ export type RecentData = z.infer<typeof schema.recentSchema>;
 export type NumberOne = z.infer<typeof schema.numberOneSchema>;
 export type RecordTitle = z.infer<typeof schema.recordTitleSchema>;
 export type RecordStreak = z.infer<typeof schema.recordStreakSchema>;
-export type StreakMatch = z.infer<typeof schema.streakMatchSchema>;
 export type RecordsData = z.infer<typeof schema.recordsSchema>;
 
 export type GuessMatch = z.infer<typeof schema.guessMatchSchema>;
@@ -56,6 +59,12 @@ export type BestData = z.infer<typeof schema.bestSchema>;
 
 export type Final = z.infer<typeof schema.finalSchema>;
 export type FinalsData = z.infer<typeof schema.finalsSchema>;
+
+/** Matches, wins and losses of a player in one year. */
+export type YearPlayer = z.infer<typeof schema.yearPlayerSchema>;
+export type YearTitles = z.infer<typeof schema.yearTitlesSchema>;
+export type YearData = z.infer<typeof schema.yearSchema>;
+export type YearsData = z.infer<typeof schema.yearsSchema>;
 
 /** One event with its matches. AboutEvent is one line of the list of all events. */
 export type EventData = z.infer<typeof schema.eventSchema>;

@@ -2,7 +2,7 @@
 
 import { nameWithFlag } from "@/components/player-ui";
 import { fadeWhileMore } from "@/components/scroll-row";
-import type { HistoryPoint, PlayerEntry } from "@/data/types";
+import type { HistoryPoint, PlayerEntry, Players } from "@/data/types";
 import { el } from "@/lib/dom";
 import { opponents, topOpponents } from "@/stats/opponents";
 
@@ -16,15 +16,12 @@ export interface OpponentsPanel {
 }
 
 /** It keeps its height while it waits for the matches, so the chart below stays in place. */
-export function opponentsPanel(
-  players: Map<string, PlayerEntry>,
-  onPick: (player: PlayerEntry) => void,
-): OpponentsPanel {
+export function opponentsPanel(players: Players, onPick: (player: PlayerEntry) => void): OpponentsPanel {
   const row = el("div", { className: "rival-row" });
   const updateFade = fadeWhileMore(row);
   return {
     element: el("section", { className: "rivals panel" }, [
-      el("h2", { className: "versus-label", text: "Most met opponents, with wins–losses" }),
+      el("h2", { className: "part-title", text: "Most met opponents" }),
       row,
     ]),
     show(points) {

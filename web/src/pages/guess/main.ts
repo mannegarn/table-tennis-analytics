@@ -8,7 +8,6 @@ import { guessPage } from "./guess-view";
 import "./guess.css";
 
 startPage({
-  id: "guess",
   className: "guess-page",
   loading: "Loading…",
   load: loadGuess,

@@ -1,29 +1,25 @@
-// Player pop-up: tap a row on the ratings page to see that player's stats,
+// Player pop-up: tap a photo or a row on the ratings page to see that player's stats,
 // rating history chart and latest matches in a glass window.
 //
-// The window grows out of the tapped player's photo and shrinks back into it
-// (src/components/morph.ts). The chart code (ECharts, over 500 kB) loads only the first
+// The window grows out of the tapped player's photo and shrinks back into it. Back closes it
+// instead of leaving the page (src/components/pop-window.ts). The chart code (ECharts, over 500 kB) loads only the first
 // time a pop-up opens, so the ratings page itself stays small and fast.
-//
-// Opening adds a history entry, so the phone's Back button closes the
-// pop-up instead of leaving the page.
 
-import { CHART_KEY, lazyChart } from "@/components/lazy-chart";
-import { morphDialog } from "@/components/morph";
+import { CHART_KEY, canZoom, lazyChart, MIN_FOR_CHART } from "@/components/lazy-chart";
 import { showErrorIn } from "@/components/notice";
-import { playerStats, traitsText } from "@/components/player-facts";
-import { avatar, detailsLink, keepPlaceholdersInTheme, styleBadge, whereLine } from "@/components/player-ui";
+import { playerStats, statNote, traitsText } from "@/components/player-facts";
+import { matchPlaceholders, popHead, popMatch, popStats } from "@/components/player-pop";
+import { keepPlaceholdersInTheme, styleBadge, whereLine } from "@/components/player-ui";
+import { popWindow } from "@/components/pop-window";
 import { loadHistory, peekHistory } from "@/data/load";
 import type { HistoryPoint, PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatDate, formatLongDate, formatScore, formatSigned } from "@/lib/format";
-import { h2hUrl, playerUrl } from "@/lib/links";
+import { formatLongDate } from "@/lib/format";
+import { h2hUrl } from "@/lib/links";
 import { GENDER_LABEL } from "@/stats/players";
-import { eventWithRound } from "@/stats/rounds";
 import { type PastMonth, pointsUntil, type Snapshot } from "@/stats/snapshot";
 
 const RECENT_MATCHES = 5;
-const HISTORY_STATE = "pps-player-popup";
 // With the history already here, the chart is drawn as soon as the window
 // lands (320ms). Say "Loading" only if it takes clearly longer than that.
 const PATIENCE_MS = 700;
@@ -37,90 +33,43 @@ export interface PopupPlayer {
 }
 
 export interface PlayerPopup {
-  /** Open for a player as they are now, or were in a past month. It grows out of origin (their photo on the row). */
-  open: (entry: PopupPlayer, origin: Element | null, now: Snapshot) => void;
+  /**
+   * Open for a player as they are now, or were in a past month. It grows out of photo, their
+   * button on the row, which has the focus again after closing.
+   */
+  open: (entry: PopupPlayer, photo: HTMLElement, now: Snapshot) => void;
 }
 
 function stats({ player, ratingRank, rankPool }: PopupPlayer, { data }: Snapshot): HTMLElement {
   const rank = { value: `#${ratingRank}`, note: `${GENDER_LABEL[player.gender]}, ${rankPool}` };
-  return el(
-    "div",
-    { className: "pop-stats" },
-    playerStats(player, rank, data).map(({ label, value, note, className }) =>
-      el("div", { className: "pop-stat" }, [
-        el("span", { className: "pop-stat-label", text: label }),
-        el("span", { className: `pop-stat-value num ${className}`.trim(), text: value }),
-        el("span", { className: "pop-stat-note", text: note }),
-      ]),
-    ),
-  );
-}
-
-/** One line per match, newest first. Each one opens all matches between the two. */
-function recentMatches(playerSk: string, points: HistoryPoint[]): HTMLElement[] {
-  return points
-    .slice(-RECENT_MATCHES)
-    .reverse()
-    .map((p) => {
-      const opponent = p.opponent_org ? `${p.opponent} (${p.opponent_org})` : p.opponent;
-      const line = el("a", { className: "pop-match", attrs: { href: h2hUrl(playerSk, p.opponent_sk) } }, [
-        el("span", { className: `pop-result result-${p.result}`, text: p.result }),
-        el("div", { className: "pop-match-main" }, [
-          el("span", { className: "pop-match-who", text: `${formatScore(p.score)} vs ${opponent}`.trim() }),
-          el("span", { className: "pop-match-event", text: `${formatDate(p.date)} · ${eventWithRound(p)}` }),
-        ]),
-        el("span", { className: `pop-delta num ${p.delta >= 0 ? "up" : "down"}`, text: formatSigned(p.delta) }),
-      ]);
-      return el("li", {}, [line]);
-    });
-}
-
-/** Empty lines that hold the room for matches still on their way, so the window does not grow. */
-function matchPlaceholders(count: number): HTMLElement[] {
-  return Array.from({ length: Math.min(count, RECENT_MATCHES) }, () =>
-    el("li", { attrs: { "aria-hidden": "true" } }, [
-      el("div", { className: "pop-match" }, [
-        el("span"),
-        el("div", { className: "pop-match-main" }, [
-          el("span", { className: "pop-match-who", text: "\u00a0" }),
-          el("span", { className: "pop-match-event", text: "\u00a0" }),
-        ]),
-      ]),
-    ]),
-  );
+  return popStats(playerStats(player, rank, data).map((stat) => ({ ...stat, note: statNote(stat) })));
 }
 
 export function createPlayerPopup(): PlayerPopup {
-  const closeButton = el("button", {
-    className: "sheet-close pop-close",
-    text: "×",
-    attrs: { type: "button", "aria-label": "Close" },
-  });
   const head = el("header", { className: "pop-head" });
   const pastNote = el("p", { className: "pop-past" });
   const statsBox = el("div");
   const chartCanvas = el("div", { className: "pop-chart" });
   const status = el("div", { className: "pop-status", attrs: { "aria-live": "polite" } });
+  const chartHint = el("p", { className: "chart-hint" });
+  const chartBox = el("div", { className: "pop-chart-box" }, [chartCanvas, status]);
+  const chartSection = el("section", { className: "pop-section" }, [
+    el("h3", { text: "Rating over time" }),
+    chartBox,
+    chartHint,
+  ]);
   const matchList = el("ol", { className: "pop-matches" });
   const matchesBox = el("section", { className: "pop-section" }, [el("h3", { text: "Latest matches" }), matchList]);
   const compareLink = el("a", { className: "pop-link", text: "Head to head with another player →" });
-  const scroller = el("div", { className: "pop-scroll" }, [
+  const content = el("div", { className: "player-pop" }, [
     head,
     pastNote,
     statsBox,
-    el("section", { className: "pop-section" }, [
-      el("h3", { text: "Rating over time" }),
-      el("div", { className: "pop-chart-box" }, [chartCanvas, status]),
-      el("p", { className: "chart-hint", text: `${CHART_KEY} To zoom, drag the slider under the chart.` }),
-    ]),
+    chartSection,
     matchesBox,
     el("footer", { className: "pop-foot" }, [compareLink]),
   ]);
-  const inner = el("div", { className: "pop-inner" }, [closeButton, scroller]);
-  const dialog = el("dialog", { className: "player-pop", attrs: { "aria-labelledby": "pop-name" } }, [inner]);
-  document.body.append(dialog);
-  keepPlaceholdersInTheme(dialog);
-  const morph = morphDialog(dialog, inner);
+  keepPlaceholdersInTheme(content);
 
   const chart = lazyChart(chartCanvas);
   let requestId = 0;
@@ -130,13 +79,17 @@ export function createPlayerPopup(): PlayerPopup {
     past ? pointsUntil(points, past.end) : points;
 
   function showMatches(playerSk: string, points: HistoryPoint[]): void {
-    matchList.replaceChildren(...recentMatches(playerSk, points));
+    const latest = points.slice(-RECENT_MATCHES).reverse();
+    matchList.replaceChildren(...latest.map((point) => popMatch(playerSk, point)));
     matchesBox.hidden = points.length === 0;
   }
 
   async function showHistory(player: PlayerEntry, past: PastMonth | null): Promise<void> {
     const id = ++requestId;
-    const sayLoading = (): void => status.replaceChildren(el("span", { text: "Loading rating history…" }));
+    const hasChart = player.matches >= MIN_FOR_CHART;
+    // Without a chart the empty lines are enough.
+    const sayLoading = (): void =>
+      status.replaceChildren(...(hasChart ? [el("span", { text: "Loading rating history…" })] : []));
     let patience: number | undefined;
     if (peekHistory(player.player_sk)) {
       status.replaceChildren();
@@ -152,17 +105,18 @@ export function createPlayerPopup(): PlayerPopup {
       const historyRequest = loadHistory(player.player_sk);
       // Closed before it landed: skip the chart, so it cannot make the
       // closing animation stutter. The next open starts a fresh request.
-      if (!(await morph.settled()) || id !== requestId) return;
-      const [history] = await Promise.all([historyRequest, chart.load()]);
+      if (!(await popup.settled()) || id !== requestId) return;
+      const [history] = await Promise.all([historyRequest, hasChart ? chart.load() : undefined]);
       if (id !== requestId) return; // A newer player was opened meanwhile.
       const points = upTo(history.points, past);
-      chart.show([{ player, points }], past?.end);
+      if (hasChart) chart.show([{ player, points }], { until: past?.end, zoom: canZoom(points.length) });
       showMatches(player.player_sk, points);
       status.replaceChildren();
     } catch (error) {
       if (id !== requestId) return;
       chart.clear();
-      matchesBox.hidden = true;
+      matchList.replaceChildren();
+      matchesBox.hidden = hasChart; // Without a chart the message is in here.
       showErrorIn(status, error, () => void showHistory(player, past));
     } finally {
       window.clearTimeout(patience); // Also when closed early or replaced.
@@ -175,16 +129,14 @@ export function createPlayerPopup(): PlayerPopup {
     const { data, past } = now;
     const traits = traitsText(player);
     head.replaceChildren(
-      avatar(player, player.gender, 88),
-      el("div", { className: "pop-who" }, [
-        el("h2", { className: "pop-name", attrs: { id: "pop-name" } }, [
-          document.createTextNode(player.name),
-          styleBadge(player),
-        ]),
-        el("div", { className: "pop-meta" }, [whereLine(player, data, past?.month)]),
-        traits ? el("div", { className: "pop-traits", text: traits }) : null,
-      ]),
-      detailsLink(player.name, playerUrl(player.player_sk)),
+      ...popHead(player, player.gender, {
+        id: "pop-name",
+        badge: styleBadge(player),
+        lines: [
+          el("div", { className: "pop-meta" }, [whereLine(player, data, past?.month)]),
+          traits ? el("div", { className: "pop-traits", text: traits }) : null,
+        ],
+      }),
     );
     pastNote.hidden = past === null;
     if (past)
@@ -196,60 +148,37 @@ export function createPlayerPopup(): PlayerPopup {
     // the loading indicator or a failed history fetch.
     chart.clear();
     chartCanvas.classList.add("is-loading");
+    const hasChart = player.matches >= MIN_FOR_CHART;
+    chartSection.hidden = !hasChart;
+    chartHint.textContent = canZoom(player.matches)
+      ? `${CHART_KEY} To zoom, drag the slider under the chart.`
+      : CHART_KEY;
+    (hasChart ? chartBox : matchesBox).append(status);
     matchesBox.hidden = false;
-    matchList.replaceChildren(...matchPlaceholders(player.matches));
-    // Preloaded on hover (src/pages/ratings/preload.ts): the matches can be there from the start.
+    matchList.replaceChildren(...matchPlaceholders(Math.min(player.matches, RECENT_MATCHES)));
+    // Preloaded on hover (src/components/preload-player.ts): the matches can be there from the start.
     const ready = peekHistory(player.player_sk);
     if (ready) showMatches(player.player_sk, upTo(ready.points, past));
-    scroller.scrollTop = 0;
+    content.scrollTop = 0;
   }
 
-  // ---------- Opening and closing ----------
-  //
-  // Open: push a history entry. Close by ×, Esc or a click outside: go back
-  // past that entry. Close by the Back button: the entry is already gone.
-
-  const onPopupEntry = (): boolean => (history.state as { popup?: string } | null)?.popup === HISTORY_STATE;
-  // Set while our own history.back() is on its way; open() waits for it.
-  let goingBack: Promise<void> | null = null;
-
-  const close = (): void => morph.close();
-  closeButton.addEventListener("click", close);
-  // A click on the dimmed page around the window lands on the dialog itself.
-  dialog.addEventListener("click", (event) => {
-    // Not the second click of a double click on a row: that one lands here too.
-    if (event.target === dialog && event.detail < 2) close();
+  /** What the next opening shows. It is too much for the history. */
+  let next: { entry: PopupPlayer; now: Snapshot } | null = null;
+  const popup = popWindow<string>({
+    name: "pps-player-popup",
+    labelledBy: "pop-name",
+    content,
+    fill: () => next && fill(next.entry, next.now),
+    // It has started to open, so showHistory can wait until it is there.
+    shown: () => next && void showHistory(next.entry.player, next.now.past),
   });
-  dialog.addEventListener("close", () => {
-    if (!onPopupEntry()) return; // Back button: nothing to undo.
-    goingBack = new Promise((resolve) => {
-      window.addEventListener("popstate", () => resolve(), { once: true });
-    });
-    history.back();
-  });
-  window.addEventListener("popstate", () => {
-    if (goingBack) {
-      goingBack = null; // Our own step back after closing.
-      return;
-    }
-    if (dialog.open) close();
-    // Forward button onto an old pop-up entry: skip past it.
-    else if (onPopupEntry()) history.back();
-  });
-  // Reload or return while on a pop-up entry: the pop-up is gone, so drop it.
-  if (onPopupEntry()) history.back();
+  // Reload or return while it was open: the pop-up is gone, so drop its history entry.
+  popup.restore();
 
   return {
-    open: (entry, origin, now) => {
-      fill(entry, now);
-      const alreadyOpen = dialog.open;
-      // Start the pop-out first, so showHistory waits for this opening.
-      if (!alreadyOpen) morph.open(origin);
-      void showHistory(entry.player, now.past);
-      if (alreadyOpen) return;
-      void (goingBack ?? Promise.resolve()).then(() => {
-        if (dialog.open) history.pushState({ popup: HISTORY_STATE }, "", location.href);
-      });
+    open: (entry, photo, now) => {
+      next = { entry, now };
+      popup.open(entry.player.player_sk, photo);
     },
   };
 }

@@ -1,36 +1,42 @@
 // "What is covered" on the About page: the globe and the table of leagues.
 
+import { eventName, matchCells, nameCell } from "@/components/event-table";
 import { columnHeading } from "@/components/scroll-table";
 import type { AboutData } from "@/data/types";
 import { el, svgIcon } from "@/lib/dom";
 import { formatDate, formatDates } from "@/lib/format";
-import { leagueOf } from "@/stats/leagues";
-import { type Coverage, countText, firstAndLatest, type LeagueCoverage, type Listing } from "./events-view";
+import { eventsUrl } from "@/lib/links";
+import { type Coverage, firstAndLatest, type LeagueCoverage, type Listing } from "@/stats/events-view";
+import { COMING_LEAGUES, leagueOf } from "@/stats/leagues";
+import type { EventsPopup } from "./events-popup";
 import { createGlobe } from "./globe";
-import { eventName, matchCells, nameCell } from "./parts";
 
 const ARROW_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 
-/** The cells after the name: years, events, then matches. */
-function cells(c: Coverage): HTMLElement[] {
+/** The cells after the name: years, the button with the number of events, then matches. */
+function cells(c: Coverage, count: HTMLElement): HTMLElement[] {
   return [
     el("td", { className: "covers" }, [
       el("span", { text: c.covers }),
       c.laterStart ? el("small", { text: c.laterStart }) : null,
     ]),
-    el("td", { className: "count", text: countText(c) }),
+    el("td", { className: "count" }, [count]),
     ...matchCells(c.men, c.women),
   ];
 }
 
 /** A league's row, with a button that opens a row for each of its competitions. */
-function leagueGroup(row: LeagueCoverage): HTMLElement {
+function leagueGroup(row: LeagueCoverage, popup: EventsPopup): HTMLElement {
   const { league, competitions } = row;
   const name = nameCell(league.flag, league.name, league.about);
   // One competition only: opening the row would just repeat it.
   if (competitions.length < 2) {
     return el("tbody", { className: "league-group" }, [
-      el("tr", { className: "league-row" }, [name, ...cells(row), el("td", { className: "open-cell" })]),
+      el("tr", { className: "league-row" }, [
+        name,
+        ...cells(row, popup.countButton(row, null)),
+        el("td", { className: "open-cell" }),
+      ]),
     ]);
   }
 
@@ -41,13 +47,13 @@ function leagueGroup(row: LeagueCoverage): HTMLElement {
   ]);
   const main = el("tr", { className: "league-row can-open" }, [
     name,
-    ...cells(row),
+    ...cells(row, popup.countButton(row, null)),
     el("td", { className: "open-cell" }, [button]),
   ]);
   const inner = competitions.map((c) =>
     el("tr", { className: "competition-row" }, [
       el("th", { text: c.name, attrs: { scope: "row" } }),
-      ...cells(c),
+      ...cells(c, popup.countButton(row, c)),
       el("td", { className: "open-cell" }),
     ]),
   );
@@ -66,6 +72,14 @@ function leagueGroup(row: LeagueCoverage): HTMLElement {
   return group;
 }
 
+/** A league without data yet. One cell for all columns, so a screen reader finds no empty ones. */
+function comingRow({ name, about, flag }: (typeof COMING_LEAGUES)[number]): HTMLElement {
+  return el("tr", { className: "coming-row" }, [
+    nameCell(flag, name, about),
+    el("td", { text: "Coming soon", attrs: { colspan: "6" } }),
+  ]);
+}
+
 /** Small box with the first and the latest event. */
 function eventRange(list: Listing[], latestMatch: string | null): HTMLElement | null {
   const range = firstAndLatest(list, latestMatch);
@@ -81,7 +95,12 @@ function eventRange(list: Listing[], latestMatch: string | null): HTMLElement | 
   return el("dl", { className: "panel event-range" }, [part("First event", range[0]), part("Latest event", range[1])]);
 }
 
-export function coveredSection(data: AboutData, rows: LeagueCoverage[], list: Listing[]): HTMLElement {
+export function coveredSection(
+  data: AboutData,
+  rows: LeagueCoverage[],
+  list: Listing[],
+  popup: EventsPopup,
+): HTMLElement {
   // Orange dots: host countries of tour events. Blue dots: national leagues.
   const hosts = new Map<string, number>();
   for (const e of data.events) {
@@ -96,7 +115,7 @@ export function coveredSection(data: AboutData, rows: LeagueCoverage[], list: Li
         el("h2", { text: "What is covered" }),
         el("p", {
           className: "fine",
-          text: `Rated singles matches${upTo}. Walkovers, unfinished matches and one-game matches are not rated. Open Details to see each competition.`,
+          text: `Rated singles matches${upTo}. Walkovers, unfinished matches and matches of one set are not rated. Tap a count to see its events, or Details to see each competition.`,
         }),
         el("p", { className: "globe-key" }, [
           el("span", { className: "key-event", text: "Events" }),
@@ -119,8 +138,12 @@ export function coveredSection(data: AboutData, rows: LeagueCoverage[], list: Li
             el("td", { className: "open-cell" }),
           ]),
         ]),
-        ...rows.map(leagueGroup),
+        ...rows.map((row) => leagueGroup(row, popup)),
+        el("tbody", {}, COMING_LEAGUES.map(comingRow)),
       ]),
+    ]),
+    el("p", { className: "all-events" }, [
+      el("a", { text: "All events and league seasons", attrs: { href: eventsUrl() } }),
     ]),
   ]);
 }

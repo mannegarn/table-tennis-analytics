@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <!-- shared head -->
+    <title>Best of each year · PingPongStats</title>
+    <meta name="description" content="The best table tennis players of each year since 2021: most singles titles, most wins, highest win rates and biggest rating rises." />
+    <!-- Open the connections to the photo and flag servers early, while the page loads. -->
+    <link rel="preconnect" href="https://wttsimfiles.blob.core.windows.net" crossorigin />
+    <link rel="preconnect" href="https://flagcdn.com" crossorigin />
+    <!-- Fetch the data at the same time as the code, not after it. -->
+    <link rel="preload" href="/data/years.json" as="fetch" crossorigin />
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/pages/years/main.ts"></script>
+  </body>
+</html>

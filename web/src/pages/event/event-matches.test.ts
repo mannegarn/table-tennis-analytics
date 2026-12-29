@@ -5,9 +5,12 @@ import {
   type EventMatch,
   type EventPlayer,
   finalRounds,
+  hasTeamAndSingles,
   matchesOf,
   mostGained,
+  mostLost,
   mostWon,
+  roundNote,
   tallies,
 } from "./event-matches";
 
@@ -33,6 +36,7 @@ function match(over: Partial<EventMatch>): EventMatch {
     winnerChange: 10,
     loserChange: -10,
     sure: true,
+    sets: "11-8 9-11 11-5 11-7",
     ...over,
   };
 }
@@ -55,7 +59,7 @@ describe("the matches in the file", () => {
     players: [ann, bea],
     titles: { men: null, women: null },
     men: [],
-    women: [["2026-01-02", "F", 0, 1, 0, 0, "4-2", 0.25, 12.5, -11, 1]],
+    women: [["2026-01-02", "F", 0, 1, 0, 0, "4-2", 0.25, 12.5, -11, 1, null]],
   };
 
   it("get a name for each part", () => {
@@ -73,6 +77,7 @@ describe("the matches in the file", () => {
         winnerChange: 12.5,
         loserChange: -11,
         sure: true,
+        sets: null,
       },
     ]);
   });
@@ -108,6 +113,35 @@ describe("per player", () => {
       ...times(3, { winner: cat, loser: dee, winnerChange: 0.1 }),
     ]);
     expect(mostGained(players).map((p) => [p.player.name, p.gained])).toEqual([["Ann", 15]]);
+  });
+
+  it("lists losses by the same rules, the largest first", () => {
+    const fresh = player("Eve", false);
+    const players = tallies([
+      ...times(3, { loser: bea, loserChange: -5 }),
+      ...times(3, { loser: cat, loserChange: -20 }),
+      ...times(3, { loser: fresh, loserChange: -90 }),
+      ...times(2, { loser: dee, loserChange: -40 }),
+    ]);
+    expect(mostLost(players).map((p) => [p.player.name, p.gained])).toEqual([
+      ["Cat", -60],
+      ["Bea", -15],
+    ]);
+  });
+});
+
+describe("the round of a match", () => {
+  const [single, team] = [match({ round: "F" }), match({ round: "F", team: true })];
+
+  it("says which final it is at an event with singles and team matches", () => {
+    const both = hasTeamAndSingles([single, team]);
+    expect(roundNote(single, both)).toBe("Final");
+    expect(roundNote(team, both)).toBe("Final · Team match");
+  });
+
+  it("does not say it where every match is a team match", () => {
+    expect(roundNote(team, hasTeamAndSingles([team, team]))).toBe("Final");
+    expect(roundNote(match({ round: "LEAGUE", team: true, draw: true }), false)).toBe("Draw");
   });
 });
 

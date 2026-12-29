@@ -1,0 +1,94 @@
+/* A window over the page (pop-window.ts), as the player pop-up on the Ratings page. The motion is in
+   morph.ts. */
+
+html:has(.pop-window[open]) {
+  overflow: hidden;
+}
+
+.pop-window {
+  width: min(760px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(880px, calc(100dvh - 48px));
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-l);
+  color: var(--ink);
+  /* No blur of its own: the page behind is already blurred (::backdrop). */
+  background: var(--glass-strong);
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    0 30px 80px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.pop-window[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* One strength: morph.ts fades the whole layer in and out. */
+.pop-window::backdrop {
+  background: rgba(8, 6, 12, 0.38);
+  -webkit-backdrop-filter: blur(10px) saturate(120%);
+  backdrop-filter: blur(10px) saturate(120%);
+}
+
+.pop-window-inner {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.pop-window-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.pop-window-close:hover {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+/* ---------- Phones: a sheet at the bottom ---------- */
+
+@media (max-width: 600px) {
+  .pop-window {
+    inset: auto 0 0 0;
+    width: 100vw;
+    max-height: 92dvh;
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: var(--radius-l) var(--radius-l) 0 0;
+    /* Solid: with no blur, the page would show through. */
+    background: color-mix(in srgb, var(--surface) 50%, var(--bg));
+  }
+
+  /* The sheet covers nearly all of the page, so a phone skips the blur. */
+  .pop-window::backdrop {
+    background: rgba(8, 6, 12, 0.55);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* Grab handle, like the filter sheet. */
+  .pop-window::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 40px;
+    height: 5px;
+    margin-left: -20px;
+    border-radius: 3px;
+    background: var(--line-strong);
+  }
+}

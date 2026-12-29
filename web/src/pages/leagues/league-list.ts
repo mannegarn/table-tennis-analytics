@@ -1,6 +1,7 @@
 // The order of the competitions on the Leagues page. Pure functions, so they can be tested.
 
 import type { LeagueStrength } from "@/data/types";
+import { formatWhole } from "@/lib/format";
 
 interface Sort {
   label: string;
@@ -23,5 +24,6 @@ export function sortLeagues(rows: readonly LeagueStrength[], key: SortKey): Leag
 
 /** "184 of 185 matches": how many had two sure ratings. "21 matches" if all of them did. */
 export function matchesText({ matches, played }: Pick<LeagueStrength, "matches" | "played">): string {
-  return matches === played ? `${matches} matches` : `${matches} of ${played} matches`;
+  const all = formatWhole(played);
+  return matches === played ? `${all} matches` : `${formatWhole(matches)} of ${all} matches`;
 }

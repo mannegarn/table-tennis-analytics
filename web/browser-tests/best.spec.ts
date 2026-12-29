@@ -1,43 +1,202 @@
-import { expect, test } from "./site";
+import type { Page } from "@playwright/test";
+import type { BestData } from "@/data/types";
+import { formatSigned, formatWhole } from "@/lib/format";
+import { expect, listTab, readData, showTop, test } from "./site";
+
+const best = readData<BestData>("best.json");
+
+/** Choose a list: a button, or on a phone a line of the menu. */
+async function pickList(page: Page, button: string, line: string): Promise<void> {
+  const menu = page.getByRole("combobox", { name: "List" });
+  if (await menu.isVisible()) await menu.selectOption(line);
+  else await page.getByRole("button", { name: button, exact: true }).click();
+}
 
 test("Best against: a list is one tap away, stays in the address, and Back returns to it", async ({ page }) => {
   await page.goto("best");
-  await page.getByRole("button", { name: "Finals" }).click();
+  await pickList(page, "Finals", "In finals");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Win rates in finals");
   await expect(page).toHaveURL(/best\?list=finals$/);
   // Two groups of buttons, but one choice.
-  await expect(page.locator('.best-choice [aria-pressed="true"]')).toHaveText(["Finals"]);
+  await expect(page.locator('.best-choice:nth-child(-n + 2) [aria-pressed="true"]')).toHaveText(["Finals"]);
 
-  const first = page.locator(".best-men .fact-row").first();
+  const first = page.locator(".board-men .fact-row").first();
   const name = await first.locator(".flag-name").textContent();
-  await first.click();
+  await first.locator(".fact-name").click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(name ?? "");
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Win rates in finals");
 });
 
-test("Best against: only left-handers have the list of differences", async ({ page }) => {
-  await page.goto("best");
-  const differences = page.getByRole("heading", { name: "Much better against left-handers than right-handers" });
-  await expect(differences).toBeVisible();
-  await page.getByRole("button", { name: "Defenders" }).click();
-  await expect(differences).toHaveCount(0);
-  await expect(page.locator(".info-hint")).toContainText("choppers");
+for (const { list, address, title } of [
+  { list: "left_handers", address: "left-handers", title: "Better against left-handers than right-handers" },
+  { list: "penholders", address: "penholders", title: "Better against penholders than shakehand players" },
+  { list: "choppers", address: "defenders", title: "Better against defenders than attackers" },
+  { list: "chinese", address: "chinese-players", title: "Smallest drop against Chinese players" },
+] as const) {
+  test(`Best against: the biggest differences, with the same choices (${address})`, async ({ page }) => {
+    await page.goto(`best?list=${address}&show=women`);
+    await listTab(page, list === "chinese" ? "Smallest drop" : "Biggest difference").click();
+    await expect(page).toHaveURL(/by=difference/);
+    await expect(page.locator(".list-intro")).toHaveText(`${title}.`);
+    const { minimum, women } = best.lists[list];
+    const gap = (row: (typeof women)[number]): number => Math.round((row.rate - row.other_rate) * 10) / 10;
+    const expected = (hide: boolean) =>
+      women
+        .filter((row) => row.other_played >= minimum && (list === "chinese" || gap(row) > 0))
+        .filter((row) => !(hide && row.own_group));
+    const rows = page.locator(".board-women .fact-row");
+    const count = page.locator(".board-women .count");
+    const hide = page.getByRole("switch", { name: /^Hide / });
+    await showTop(page, "All").click();
+    for (const hidden of [true, false]) {
+      await hide.setChecked(hidden, { force: true });
+      const all = expected(hidden);
+      // With "All", more lines come as you scroll.
+      await expect(async () => {
+        await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+        await expect(rows).toHaveCount(all.length, { timeout: 200 });
+      }).toPass();
+      await expect(count).toContainText(`${formatWhole(all.length)} players`);
+      const shown = await rows.locator(".fact-value").allTextContents();
+      expect(shown).toEqual(
+        all
+          .map(gap)
+          .sort((a, b) => b - a)
+          .map(formatSigned),
+      );
+    }
+    // The switch and how many show are the same behind the other tab.
+    await hide.setChecked(true, { force: true });
+    await listTab(page, "Highest win rate").click();
+    await expect(hide).toBeChecked();
+    await expect(count).toContainText(`${women.filter((row) => !row.own_group).length} players`);
+    await rows.first().locator(".num").last().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });
+}
+
+test("Best against: no differences for finals, where they are mostly luck", async ({ page }) => {
+  await page.goto("best?list=finals");
+  await expect(page.locator(".board-men .fact-row").first()).toBeVisible();
+  await expect(listTab(page, "Highest win rate")).toHaveCount(0);
+  await pickList(page, "Defenders", "Against defenders");
+  await expect(listTab(page, "Biggest difference")).toBeVisible();
+  await expect(page.locator(".info-hint").last()).toContainText("choppers");
 });
 
-test("Best against: a small screen shows the men or the women", async ({ page, isMobile }) => {
+test("Best against: an old address with show= opens that list", async ({ page }) => {
   await page.goto("best?list=chinese-players&show=women");
-  await expect(page.locator(".best-women .fact-row")).toHaveCount(10);
-  await expect(page.locator(".best-women")).toBeVisible();
-  await expect(page.locator(".best-men")).toBeVisible({ visible: !isMobile });
-  if (!isMobile) return;
-  await page.getByRole("button", { name: "Men", exact: true }).click();
-  await expect(page.locator(".best-men")).toBeVisible();
-  await expect(page.locator(".best-women")).toBeHidden();
-  await expect(page).toHaveURL(/best\?list=chinese-players$/);
+  await expect(page.locator(".board-women .fact-row")).toHaveCount(10);
+  await expect(page.locator(".board-men")).toHaveClass(/is-back/);
+  // Another list keeps the women.
+  await pickList(page, "Finals", "In finals");
+  await expect(page).toHaveURL(/list=finals&show=women$/);
+  await expect(page.locator(".board-men")).toHaveClass(/is-back/);
 });
 
-for (const width of [1280, 1024, 900, 768, 390, 360]) {
+test("Best against: 10, 20, 50 or all players, without left-handers, and the address keeps it", async ({ page }) => {
+  await page.goto("best");
+  const men = page.locator(".board-men");
+  const rows = men.locator(".fact-row");
+  const all = best.lists.left_handers.men;
+  await expect(rows).toHaveCount(10);
+  await expect(men.locator(".count")).toContainText(`Top 10 of ${all.length} players`);
+
+  await showTop(page, "20").click();
+  await expect(rows).toHaveCount(20);
+  await page.locator(".switch", { hasText: "Hide left-handers" }).click();
+  const others = all.filter((row) => !row.own_group);
+  expect(others.length).toBeLessThan(all.length);
+  await expect(men.locator(".count")).toContainText(`Top 20 of ${others.length} players`);
+  await expect(rows.first()).toHaveAttribute("data-player", others[0]?.player ?? "");
+  await expect(page).toHaveURL(/top=20&own=hide$/);
+
+  await page.reload();
+  await expect(rows).toHaveCount(20);
+  await expect(page.getByRole("switch", { name: "Hide left-handers" })).toBeChecked();
+
+  // Another list starts with its own usual choice.
+  await showTop(page, "All").click();
+  await expect(men.locator(".count")).toContainText(`${others.length} players`);
+  await pickList(page, "Chinese players", "Against Chinese players");
+  await expect(page.getByRole("switch", { name: "Hide Chinese players" })).toBeChecked();
+  await expect(page).toHaveURL(/list=chinese-players&top=all$|top=all&list=chinese-players$/);
+  await pickList(page, "Finals", "In finals");
+  await expect(page.getByRole("switch", { name: /^Hide/ })).toHaveCount(0);
+});
+
+for (const list of ["left_handers", "deciders", "deuce"] as const) {
+  test(`Best against: a line opens the matches behind it (${list})`, async ({ page }) => {
+    const addresses = { left_handers: "left-handers", deciders: "deciding-sets", deuce: "sets-at-deuce" };
+    await page.goto(`best?list=${addresses[list]}`);
+    const [row] = best.lists[list].men;
+    if (!row) throw new Error("Nobody is on the list.");
+    await page.locator(".board-men .fact-row").first().locator(".fact-value").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading", { level: 2 })).toHaveText(best.players[row.player]?.name ?? "");
+    await expect(dialog.getByRole("heading", { level: 3 })).toContainText(`${row.played} `);
+    const lines = dialog.locator("a.pop-match");
+    await expect(lines).not.toHaveCount(0);
+    if (list !== "deuce") {
+      // Every match is there after scrolling, with as many wins as the list says.
+      await expect(async () => {
+        await dialog.locator(".player-pop").evaluate((box) => box.scrollTo(0, box.scrollHeight));
+        await expect(lines).toHaveCount(row.played, { timeout: 200 });
+      }).toPass();
+      await expect(dialog.locator(".result-W")).toHaveCount(row.won);
+    } else {
+      await expect(lines.first()).toContainText(/Won \d of \d/);
+    }
+  });
+}
+
+test("Best against: Back from a match returns to the window at the same place, and closes it next", async ({
+  page,
+}) => {
+  await page.goto("best?top=20");
+  await page.locator(".board-men .fact-row").nth(12).locator(".photo").click();
+  const dialog = page.getByRole("dialog");
+  const box = dialog.locator(".player-pop");
+  await expect(dialog.locator("a.pop-match")).not.toHaveCount(0);
+  await box.evaluate((node) => node.scrollTo(0, 700));
+  const before = await box.evaluate((node) => node.scrollTop);
+  expect(before).toBeGreaterThan(300);
+  await dialog.locator("a.pop-match").nth(14).click();
+  await expect(page).toHaveURL(/h2h/);
+  await page.goBack();
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => box.evaluate((node) => node.scrollTop)).toBe(before);
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/best\?top=20$/);
+});
+
+test("Best against: Player details in the window opens their page", async ({ page }) => {
+  await page.goto("best");
+  await page.locator(".board-men .photo").first().click();
+  await page
+    .getByRole("dialog")
+    .getByRole("link", { name: /^Player details/ })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`player\\?player=${best.lists.left_handers.men[0]?.player}`));
+});
+
+test.describe("without the history of a player", () => {
+  test.use({ allowErrors: true });
+  test("Best against: the window says so and can try again", async ({ page }) => {
+    await page.route("**/data/history/**", (route) => route.abort());
+    await page.goto("best");
+    await page.locator(".board-men .photo").first().click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Could not load the rating history right now.")).toBeVisible();
+    await page.unroute("**/data/history/**");
+    await dialog.getByRole("button", { name: /again|retry/i }).click();
+    await expect(dialog.locator("a.pop-match")).not.toHaveCount(0);
+  });
+});
+
+for (const width of [1280, 1024, 900, 768]) {
   test(`Best against: another choice does not move the buttons at ${width}px`, async ({ page, isMobile }) => {
     test.skip(isMobile, "The computer test covers every width.");
     await page.setViewportSize({ width, height: 800 });
@@ -47,6 +206,21 @@ for (const width of [1280, 1024, 900, 768, 390, 360]) {
     for (const name of ["Chinese players", "Deciding sets", "Penholders"]) {
       await page.getByRole("button", { name }).click();
       expect(await button.boundingBox()).toEqual(before);
+    }
+  });
+}
+
+for (const width of [390, 360]) {
+  test(`Best against: another choice does not move the menu at ${width}px`, async ({ page, isMobile }) => {
+    test.skip(isMobile, "The computer test covers every width.");
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("best");
+    const menu = page.getByRole("combobox", { name: "List" });
+    const before = await menu.boundingBox();
+    const lists = await menu.locator("option").evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).value));
+    for (const value of lists) {
+      await menu.selectOption(value);
+      expect(await menu.boundingBox(), value).toEqual(before);
     }
   });
 }
@@ -61,3 +235,36 @@ for (const width of [1440, 1280, 1100, 1024, 900, 860, 768]) {
     expect(await links.evaluate((row) => row.scrollWidth - row.clientWidth)).toBeLessThanOrEqual(0);
   });
 }
+
+for (const [list, address, title] of [
+  ["serve", "serving", "Best servers"],
+  ["receive", "receiving", "Best at receiving"],
+] as const) {
+  test(`Best against: points when ${address}, and a line opens the Stats tab`, async ({ page }) => {
+    await page.goto(`best?list=${address}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    const [top] = best.lists[list].men;
+    if (!top) throw new Error("Nobody is on the list.");
+    const row = page.locator(".board-men .fact-row").first();
+    await expect(row).toContainText(`${formatWhole(top.won)} of ${formatWhole(top.played)} points won`);
+    await listTab(page, list === "serve" ? "Biggest difference" : "Smallest drop").click();
+    await expect(row.locator(".fact-value")).toHaveText(/^[+−]\d+\.\d$/);
+    await listTab(page, "Highest win rate").click();
+    await row.click();
+    await expect(page).toHaveURL(new RegExp(`player\\?player=${top.player}&tab=stats`));
+    await expect(page.getByRole("heading", { name: "Serve and receive" })).toBeVisible();
+  });
+}
+
+test("Best against: a phone has one menu with every list, and the first player on the first screen", async ({ page }, {
+  project,
+}) => {
+  test.skip(project.name !== "phone");
+  await page.goto("best?list=serving");
+  const menu = page.getByRole("combobox", { name: "List" });
+  await expect(menu.locator("option")).toHaveCount(Object.keys(best.lists).length);
+  await expect(menu).toHaveValue("serve");
+  const { height } = page.viewportSize() ?? { height: 0 };
+  const row = await page.locator(".board-men .fact-row").first().boundingBox();
+  expect((row?.y ?? 0) + (row?.height ?? 0)).toBeLessThan(height);
+});

@@ -60,6 +60,13 @@ export function avatar(player: Pick<Player, "photo_url">, gender: Gender, size =
   return img;
 }
 
+/** Holds the place of a flag in a list, so the names stay in line. */
+const noFlag = (): HTMLElement => el("i", { className: "flag flag-none", attrs: { "aria-hidden": "true" } });
+
+/** For a list: the flag, or an empty one if there is none. */
+export const flagInList = (player: Pick<Player, "flag_url"> | undefined): HTMLElement =>
+  (player && flag(player)) ?? noFlag();
+
 /** Small lazy-loaded country flag, or null if there is none. */
 export function flag(player: Pick<Player, "flag_url">): HTMLImageElement | null {
   if (!player.flag_url) return null;
@@ -71,15 +78,13 @@ export function flag(player: Pick<Player, "flag_url">): HTMLImageElement | null 
   if (player.flag_url.includes("/w40/")) {
     img.dataset.srcset = `${player.flag_url} 1x, ${player.flag_url.replace("/w40/", "/w80/")} 2x`;
   }
-  lazyImage(img, () => {
-    img.hidden = true;
-  });
+  lazyImage(img, () => img.replaceWith(noFlag()));
   return img;
 }
 
-/** Flag and name in one line. Without a player (not on the list) only the name. */
+/** Flag and name in one line. Someone without a flag, or who is not on the list, has an empty one. */
 export function nameWithFlag(name: string, player: Pick<Player, "flag_url"> | undefined): HTMLElement {
-  return el("span", { className: "flag-name" }, [player ? flag(player) : null, el("span", { text: name })]);
+  return el("span", { className: "flag-name" }, [flagInList(player), el("span", { text: name })]);
 }
 
 /**
@@ -101,7 +106,7 @@ export function whereLine(player: PlayerEntry, data: LeaderboardData, month?: st
             attrs: {
               "aria-label": `Players from ${name}`,
               href: countryUrl(org, {
-                womenFirst: gender === "women",
+                first: gender,
                 inactive: !isActive(player, data[gender].latest_match_date),
                 fewMatches: player.matches < DEFAULT_MIN_MATCHES,
                 month,
@@ -170,6 +175,17 @@ export function styleIcon(style: string): HTMLElement | null {
  */
 export function styleBadge(player: Player): HTMLElement | null {
   return styleIcon(player.style);
+}
+
+/** L or R in a small box: the hand a player plays with. Null when it is unknown. */
+export function handMark({ hand }: Pick<Player, "hand">): HTMLElement | null {
+  if (hand !== "Left" && hand !== "Right") return null;
+  const label = `${hand}-handed`;
+  return el("span", {
+    className: "hand-mark",
+    text: hand.charAt(0),
+    attrs: { role: "img", "aria-label": label, title: label },
+  });
 }
 
 /** Swap placeholder photos inside root to the new theme's colours. */

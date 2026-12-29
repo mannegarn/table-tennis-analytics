@@ -65,7 +65,7 @@ def test_rating_rises_leaves_out_unsure_ratings_and_few_matches() -> None:
 def test_upsets_follow_the_winner_on_either_side() -> None:
     ratings = pl.DataFrame(
         [
-            # Player 2 wins with a 10% chance, player 3 with 20%.
+            # Player 2 wins with a 10% chance, player 3 with 20%, player 7 with 40%.
             _match(1, START, 1, 2, p1_expected_win_prob=0.9, p1_actual_score=0.0),
             _match(2, START, 3, 4, p1_expected_win_prob=0.2),
             # A favourite who wins, an unsure rating, a match with no winner,
@@ -74,6 +74,7 @@ def test_upsets_follow_the_winner_on_either_side() -> None:
             _match(4, START, 5, 6, p1_expected_win_prob=0.1, p2_pre_rd=150.0),
             _match(5, START, 5, 6, p1_expected_win_prob=0.1, p1_actual_score=0.5),
             _match(6, date(2026, 11, 30), 5, 6, p1_expected_win_prob=0.1),
+            _match(7, START, 7, 8, p1_expected_win_prob=0.4),
         ]
     )
     matches = pl.DataFrame(
@@ -87,6 +88,8 @@ def test_upsets_follow_the_winner_on_either_side() -> None:
     assert found.select(
         "winner_sk", "loser_sk", pl.col("chance").round(2), "sets_won", "sets_lost"
     ).rows() == [(2, 1, 0.1, 3, 1), (3, 4, 0.2, 3, 2)]
+    more = upsets(ratings, matches, START, max_chance=0.5)
+    assert more["winner_sk"].to_list() == [2, 3, 7]
 
 
 def test_singles_titles_skips_team_finals_and_unclear_events() -> None:

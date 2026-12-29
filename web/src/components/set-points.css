@@ -1,0 +1,19 @@
+/* The points of every set of a match (set-points.ts). */
+
+.set-points {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  letter-spacing: 0;
+  word-spacing: 0.28em;
+}
+
+/* "11–8" never breaks at the dash. */
+.set-points span {
+  white-space: nowrap;
+}
+
+.set-points .is-won {
+  color: var(--ink);
+}

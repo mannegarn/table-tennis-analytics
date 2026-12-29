@@ -67,22 +67,6 @@
   font-size: 15px;
 }
 
-/* ---------- Everyone: more of the newest finals ---------- */
-
-.more-btn {
-  min-height: 44px;
-  margin-top: 14px;
-  padding: 0 20px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: transparent;
-  font-weight: var(--strong);
-}
-
-.more-btn:hover {
-  border-color: var(--accent);
-}
-
 @media (max-width: 520px) {
   /* The link below both, over the full width. */
   .finals-name {

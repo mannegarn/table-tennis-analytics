@@ -1,17 +1,44 @@
 import { expect, it } from "vitest";
-import { AGAINST, UNDER_PRESSURE, viewFromQuery, viewToQuery } from "./lists";
+import type { BestRow } from "@/data/types";
+import { byDifference, differenceOf, LIST_GROUPS, listOf, listText, withoutOwn } from "./lists";
 
-it("keeps every list and both genders in the address", () => {
-  for (const { key } of [...AGAINST, ...UNDER_PRESSURE]) {
-    for (const show of ["men", "women"] as const) {
-      const view = { list: key, show };
-      expect(viewFromQuery(`?${viewToQuery(view)}`)).toEqual(view);
-    }
-  }
+it("finds every list by its own address", () => {
+  for (const { key } of LIST_GROUPS.flatMap(({ lists }) => lists)) expect(listOf(listText(key).address)).toBe(key);
 });
 
-it("starts with a plain address, and ignores what it does not know", () => {
-  expect(viewToQuery({ list: "left_handers", show: "men" })).toBe("");
-  expect(viewToQuery({ list: "choppers", show: "women" })).toBe("list=defenders&show=women");
-  expect(viewFromQuery("?list=robots&show=all")).toEqual({ list: "left_handers", show: "men" });
+it("starts with the first list for an address it does not know", () => {
+  expect(listOf("robots")).toBe("left_handers");
+  expect(listOf(null)).toBe("left_handers");
+});
+
+it("can leave out the players of the group itself", () => {
+  const rows = ["1", "2", "3"].map((player, i): BestRow => {
+    const row = { player, played: 30, won: 20, rate: 66.7, other_played: 90, other_rate: 60 };
+    return i === 0 ? { ...row, own_group: true } : row;
+  });
+  expect(withoutOwn(rows, false)).toEqual(rows);
+  expect(withoutOwn(rows, true).map(({ player }) => player)).toEqual(["2", "3"]);
+});
+
+it("puts the biggest difference first, without players who met too few others", () => {
+  const row = (player: string, rate: number, other_rate: number, other_played = 50, played = 10): BestRow => ({
+    player,
+    played,
+    won: 5,
+    rate,
+    other_played,
+    other_rate,
+  });
+  const rows = [
+    row("worse", 50, 60),
+    row("same", 55.5, 55.5),
+    row("few others", 90, 40, 7),
+    row("better", 60.3, 60),
+    row("much better", 70, 50),
+    row("as much, more matches", 80, 60, 50, 20),
+  ];
+  const names = (drops: boolean): string[] => byDifference(rows, 8, drops).map(({ player }) => player);
+  expect(names(false)).toEqual(["as much, more matches", "much better", "better"]);
+  expect(names(true)).toEqual(["as much, more matches", "much better", "better", "same", "worse"]);
+  expect(differenceOf(row("", 60.3, 60))).toBe(0.3);
 });

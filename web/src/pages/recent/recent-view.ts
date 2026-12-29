@@ -1,20 +1,15 @@
-// The last 30 days: singles titles, biggest rating rises and biggest upsets.
+// The last 30 days, a tab each: singles titles, biggest rating rises and biggest upsets.
 //
 // All of it comes from recent.json (app/lib/recent.py).
 
-import { beat, factRow, genderLists, upsetRow } from "@/components/fact-rows";
-import { infoHint, infoPanel } from "@/components/info-panel";
-import { countryFlag } from "@/components/player-ui";
+import { beat, factLines, factParts, hasRise, nameLink, riseRow, upsetRow } from "@/components/fact-rows";
+import type { GenderSwitch } from "@/components/gender-columns";
+import { listTabs, type PageList } from "@/components/list-tabs";
 import { thinLink } from "@/components/thin-link";
-import type { Gender, RecentData, RecentRise, RecentTitle } from "@/data/types";
+import type { Gender, RecentData, RecentTitle } from "@/data/types";
 import { el } from "@/lib/dom";
 import { capitalise, formatChance, formatDates, formatLongDates, formatWhole } from "@/lib/format";
-import { eventUrl, playerUrl } from "@/lib/links";
-import { GENDER_LABEL, GENDERS } from "@/stats/players";
-
-/** From the two rounded ratings shown beside it, so the sum always adds up. */
-export const rise = (r: Pick<RecentRise, "before" | "after">): string =>
-  `+${Math.round(r.after) - Math.round(r.before)}`;
+import { eventUrl, h2hUrl, playerUrl } from "@/lib/links";
 
 function hero(data: RecentData): HTMLElement {
   const tile = (label: string, value: number): HTMLElement =>
@@ -34,86 +29,75 @@ function hero(data: RecentData): HTMLElement {
   ]);
 }
 
-/** One title: the event, then the men's and the women's winner. */
-function titleRow(title: RecentTitle): HTMLElement {
-  const winner = (gender: Gender): HTMLElement => {
-    const final = title[gender];
-    // Not every event has a final for both.
-    if (!final) return el("span", { className: `title-none is-${gender}`, text: "–" });
-    const { winner: player, loser, score } = final;
-    const note = score ? capitalise(beat(loser.name, score)) : `${loser.name} could not play or finish the final`;
-    const row = factRow({ player, gender, notes: [note] }, playerUrl(player.player_sk), `is-${gender}`);
-    row.append(el("span", { className: "title-gender", text: GENDER_LABEL[gender] }));
-    return row;
-  };
-  return el("li", {}, [
-    el("div", { className: "title-event" }, [
-      title.iso ? countryFlag(title.iso, 36) : null,
-      el("b", {}, [thinLink(title.event, eventUrl(title.event_sk))]),
-      el("small", { text: formatDates(title.start, title.end) }),
-    ]),
-    ...GENDERS.map(winner),
-  ]);
-}
-
-function titles(data: RecentData): HTMLElement {
-  if (data.titles.length === 0) {
-    return infoPanel("Singles titles", [infoHint("No singles event finished in this period.")], { id: "titles" });
-  }
-  // Only on a wide screen, and each winner says it too, so a screen reader can skip it.
-  const headings = el(
+/** One title: the winner, the event and the final, each with a link of its own. */
+function titleRow({ event, event_sk, start, end, ...finals }: RecentTitle, gender: Gender): HTMLElement {
+  const final = finals[gender];
+  if (!final) return el("span"); // Only for the types: titles() leaves these out.
+  const { winner, loser, score } = final;
+  const result = score
+    ? thinLink(
+        capitalise(beat(loser.name, score)),
+        h2hUrl(winner.player_sk, loser.player_sk),
+        `Compare ${winner.name} and ${loser.name}`,
+      )
+    : `${loser.name} could not play or finish the final`;
+  return el(
     "div",
-    { className: "title-headings", attrs: { "aria-hidden": "true" } },
-    ["Event", ...GENDERS.map((gender) => GENDER_LABEL[gender])].map((text) => el("h3", { text })),
-  );
-  return infoPanel(
-    "Singles titles",
-    [headings, el("ul", { className: "link-list title-list" }, data.titles.map(titleRow))],
-    { id: "titles" },
+    { className: "fact-row" },
+    factParts({
+      player: winner,
+      gender,
+      name: nameLink(winner, playerUrl(winner.player_sk)),
+      line: thinLink(event, eventUrl(event_sk)),
+      notes: [result, formatDates(start, end)],
+    }),
   );
 }
 
-function rises(data: RecentData): HTMLElement {
-  const row = (r: RecentRise, gender: Gender): HTMLElement =>
-    factRow(
-      {
-        player: r.player,
-        gender,
-        value: rise(r),
-        notes: [`From ${formatWhole(r.before)} to ${formatWhole(r.after)}, ${r.matches} matches`],
-      },
-      playerUrl(r.player.player_sk),
-      "is-rise",
-    );
-  return infoPanel(
-    "Biggest rises",
-    [
-      genderLists((gender) => data[gender].rises, row, "None in this period."),
-      infoHint(
-        `Players with ${data.min_rise_matches} or more matches in this period, and a rating with a ± of ${data.max_rd} or less before it.`,
-      ),
+const titles = (data: RecentData): PageList =>
+  factLines({
+    id: "titles",
+    tab: "Titles",
+    intro: "Who won the singles events that ended in this period.",
+    of: ["title", "titles"],
+    order: "newest first",
+    places: false,
+    // Not every event has a final for both.
+    pick: (gender) => data.titles.filter((title) => title[gender]),
+    row: titleRow,
+    empty: "No singles event finished in this period.",
+  });
+
+const risers = (data: RecentData): PageList =>
+  factLines({
+    id: "risers",
+    tab: "Risers",
+    intro: "Whose rating rose the most in this period.",
+    of: ["player", "players"],
+    order: "biggest rise first",
+    hints: [
+      `Players with ${data.min_rise_matches} or more matches in this period, and a sure rating (± of ${data.max_rd} or less) before the first one.`,
     ],
-    { id: "rises" },
-  );
-}
+    pick: (gender) => data[gender].rises.filter(hasRise),
+    row: (rise, gender, place) => riseRow(rise, gender, playerUrl(rise.player.player_sk), place),
+    empty: "None in this period.",
+  });
 
-function upsets(data: RecentData): HTMLElement {
-  return infoPanel(
-    "Biggest upsets",
-    [
-      genderLists(
-        (gender) => data[gender].upsets,
-        (upset, gender) => upsetRow(upset, gender, formatChance(upset.chance)),
-        "None in this period.",
-      ),
-      infoHint(
-        `The percentage is the winner's chance before the match. Both ratings had a ± of ${data.max_rd} or less. Open one to compare the two.`,
-      ),
+const upsets = (data: RecentData): PageList =>
+  factLines({
+    id: "upsets",
+    tab: "Upsets",
+    intro: `Matches won with a chance of ${formatChance(data.max_upset_chance)} or less.`,
+    of: ["upset", "upsets"],
+    order: "biggest upset first",
+    hints: [
+      `The percentage is the win chance the winner had before the match. Only matches where both ratings were sure (± of ${data.max_rd} or less) count. Open a match to compare the two players.`,
     ],
-    { id: "upsets" },
-  );
-}
+    pick: (gender) => data[gender].upsets,
+    row: (upset, gender, place) => upsetRow(upset, gender, formatChance(upset.chance), place),
+    empty: "None in this period.",
+  });
 
-export function recentPage(data: RecentData): HTMLElement[] {
-  return [hero(data), titles(data), rises(data), upsets(data)];
+export function recentPage(data: RecentData, columns: GenderSwitch): HTMLElement[] {
+  return [hero(data), listTabs(columns, [titles(data), risers(data), upsets(data)]).element];
 }

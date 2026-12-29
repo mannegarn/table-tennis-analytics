@@ -1,5 +1,19 @@
-/* The page of one event (src/pages/event/). Panels, lists and the header tiles come from
-   src/components/info-panel.css and fact-rows.css, the scroll box from scroll-table.css. */
+/* The page of one event (src/pages/event/). Its columns and lists come from src/components/
+   (list-tabs.css, fact-rows.css), and the header tiles from info-panel.css. */
+
+/* ---------- Top bar ---------- */
+
+/* "Women only", in the place of the switch and as high (the same sum as in shell.css). Only text:
+   it must not look like a button. */
+.only-side {
+  display: grid;
+  place-items: center;
+  height: calc(15px * 1.5 + 16px);
+  margin: 0;
+  padding-inline: 16px;
+  color: var(--on-bar-soft);
+  font-size: 15px;
+}
 
 /* ---------- Header ---------- */
 
@@ -27,54 +41,163 @@
   height: 18px;
 }
 
-/* ---------- Lists ---------- */
+/* ---------- Podium ---------- */
 
-/* Only men or only women: no half of the panel stays empty. */
-.event-page .info-pair > :only-child {
-  grid-column: 1 / -1;
-}
-
-@media (min-width: 861px) {
-  .event-page .info-pair > :only-child .link-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 48px;
-  }
-
-  /* It is in the first row now, so no line above it. */
-  .event-page .info-pair > :only-child li:nth-child(2) {
-    border-top: 0;
-  }
-}
-
-/* The winner stands out from the lists below. */
-#winners .fact-row {
+/* Every name starts at the same place, below the larger photo of the winner. Not called "podium":
+   that is the first three of any ranking (rank-mark.ts). */
+.finishers .fact-row {
   grid-template-columns: 72px minmax(0, 1fr);
+  padding-block: 7px;
 }
 
-#winners .avatar {
+.finishers .avatar {
+  justify-self: center;
+}
+
+.finishers .is-winner .avatar {
   width: 72px;
   height: 72px;
 }
 
-#winners .flag-name {
+.finishers .is-winner .flag-name {
   font-size: 19px;
+}
+
+/* The medal stays right behind the name, also behind a long one. */
+.medal-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.medal {
+  flex: none;
+  display: flex;
+  width: 20px;
+}
+
+.finishers .is-winner .medal {
+  width: 24px;
+}
+
+.medal svg {
+  width: 100%;
+}
+
+.medal-ribbon {
+  fill: #6d2a9e;
+}
+
+.medal-ribbon.is-front {
+  fill: #8f45c7;
+}
+
+.medal-edge {
+  fill: var(--medal-edge);
+}
+
+.medal-disc {
+  fill: var(--medal);
+}
+
+.medal-shine {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.75);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.medal.is-gold {
+  --medal: #f6c632;
+  --medal-edge: #c98f0a;
+}
+
+.medal.is-silver {
+  --medal: #cfd4dc;
+  --medal-edge: #8f97a5;
+}
+
+.medal.is-bronze {
+  --medal: #d98d52;
+  --medal-edge: #a25a24;
+}
+
+/* ---------- Below the podium: two lines that open ---------- */
+
+.podium-more {
+  border-top: 1px solid var(--row-line);
+}
+
+.podium-more :is(.open-line, .no-chance) + .open-line {
+  border-top: 1px solid var(--row-line);
+}
+
+.podium-more .text-line {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  align-items: center;
+  min-height: 44px; /* For a finger. */
+  margin: 0;
+  padding: 12px var(--row-pad);
+  border-radius: 0;
+}
+
+.podium-more .text-line:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.podium-more .text-line strong {
+  font-size: 20px;
+}
+
+.podium-more .open-line > :is(.info-hint, .round-name) {
+  margin-inline: var(--row-pad);
+}
+
+/* Links in these have 8px of space of their own around the text. */
+.podium-more .open-line > :is(.match-lines, .link-list) {
+  margin: 4px calc(var(--row-pad) - 8px) 0;
+}
+
+.podium-more .open-line > .link-list > li {
+  --row-pad: 8px;
+}
+
+.podium-more .open-line > .link-list > li > a {
+  padding-block: 9px;
+}
+
+.podium-more .open-line > :last-child {
+  margin-bottom: 14px;
+}
+
+/* "Quarter-final" stays on one line. */
+.podium-more .match-lines {
+  --label: 96px;
+}
+
+.no-chance {
+  margin: 0;
+  padding: 11px var(--row-pad);
+  color: var(--muted);
+  font-size: 14px;
 }
 
 /* ---------- Final rounds: winner, sets, loser ---------- */
 
-#rounds h4 {
+.round-name {
   margin: 14px 0 2px;
   color: var(--muted);
   font-size: 13px;
   font-weight: 400;
 }
 
-#rounds h3 {
-  margin: 0;
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: var(--strong);
+.open-line .round-name {
+  margin-top: 8px;
+}
+
+.board .round-name {
+  margin-inline: var(--row-pad);
 }
 
 .round-match .flag-name {
@@ -85,8 +208,12 @@
   font-weight: var(--strong);
 }
 
-.round-match .flag-name:last-child {
+.round-match strong + .flag-name {
   color: var(--soft);
+}
+
+.round-match .set-points {
+  grid-column: 1 / -1;
 }
 
 .round-match strong {
@@ -94,88 +221,26 @@
   align-self: center;
 }
 
-/* ---------- All matches ---------- */
+/* ---------- All matches: winner and sets, loser, then date, round and chance ---------- */
 
-.em-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-  align-items: center;
+.match-row {
+  /* The sets need less room than "59% chance". The names get the rest. */
+  grid-template-columns: minmax(0, 1fr) 40px 40px;
+  grid-template-areas:
+    "winner winner sets"
+    "loser  loser  sets"
+    "points points points"
+    "when   chance chance";
+  gap: 0 12px;
+  padding-block: 6px 10px;
 }
 
-.em-tools .seg button {
-  min-height: 40px; /* For a finger. */
-}
-
-.em-summary {
-  margin: 12px 0 10px;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-/* Out to the panel's edges, so the scroll bar sits at the side. */
-.event-matches .scroll-box {
-  margin: 0 calc(-1 * var(--pad)) -20px;
-  padding: 0 var(--pad);
-  border-radius: 0 0 var(--radius) var(--radius);
-}
-
-/* Set widths, so long names cannot push the other columns away. */
-.event-matches table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-}
-
-.event-matches :is(th, td) {
-  padding: 4px 12px 4px 0;
-  text-align: left;
-}
-
-.event-matches th {
-  padding-block: 10px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 400;
-}
-
-.event-matches th:nth-child(1) {
-  width: 170px;
-}
-
-.event-matches th:nth-child(4) {
-  width: 62px;
-}
-
-.event-matches th:nth-child(5) {
-  width: 122px;
-}
-
-.event-matches :is(th, td):last-child {
-  padding-right: 0;
-  text-align: right;
-}
-
-.event-matches tbody tr {
-  border-top: 1px solid var(--row-line);
-}
-
-.em-when {
-  color: var(--soft);
-  font-size: 14px;
-}
-
-.em-when small {
-  display: block;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-/* The name can wrap. The number beside it stays whole. */
+/* The two numbers below each other, also next to a name of two lines. */
 .em-player {
   display: flex;
   gap: 10px;
   align-items: center;
+  justify-content: space-between;
 }
 
 .em-player a {
@@ -191,10 +256,18 @@
   text-decoration: underline;
 }
 
+/* The name can wrap. The number beside it stays whole. */
 .em-player small {
   flex: none;
+}
+
+.match-row small {
   color: var(--muted);
   font-size: 13px;
+}
+
+.em-winner {
+  grid-area: winner;
 }
 
 .em-winner a {
@@ -206,24 +279,41 @@
   font-weight: 400;
 }
 
+.em-loser {
+  grid-area: loser;
+}
+
 .em-sets {
+  grid-area: sets;
+  font-size: 19px;
   font-weight: var(--strong);
+  text-align: right;
   white-space: nowrap;
 }
 
-/* "3–1" is narrow, so it gets room at its sides too. */
+/* "3–1" is narrow, so it gets room at its side too. */
 .em-sets .thin-link.thin-link {
-  margin-inline: -8px;
-  padding-inline: 8px;
+  margin: 0 0 0 -8px;
+  padding-right: 0;
+  padding-left: 8px;
 }
 
-/* The heading says it, but on a phone there is none. */
-.em-chance small {
-  display: none;
+.match-row .set-points {
+  grid-area: points;
+}
+
+.em-when {
+  grid-area: when;
+}
+
+.em-chance {
+  grid-area: chance;
+  text-align: right;
 }
 
 .event-all {
   margin: 10px 0 0;
+  text-align: center;
 }
 
 .event-all a {
@@ -231,97 +321,8 @@
   padding: 10px 0; /* For a finger. */
 }
 
-/* ---------- Smaller screens ---------- */
-
-/* No room for columns. Each match: winner and sets, loser, then date, round and chance. */
-@media (max-width: 860px) {
-  .event-matches thead {
-    display: none;
-  }
-
-  .event-matches tbody tr {
-    display: grid;
-    /* The sets need less room than "59% chance". The names get the rest. */
-    grid-template-columns: minmax(0, 1fr) 36px 36px;
-    grid-template-areas:
-      "winner winner sets"
-      "loser  loser  sets"
-      "when   chance chance";
-    gap: 0 12px;
-    align-items: center;
-    padding: 6px 0 10px;
-  }
-
-  .event-matches td {
-    padding: 0;
-  }
-
-  /* The two numbers below each other, also next to a name of two lines. */
-  .em-player {
-    justify-content: space-between;
-  }
-
-  .em-winner {
-    grid-area: winner;
-  }
-
-  .em-loser {
-    grid-area: loser;
-  }
-
-  .event-matches .em-sets {
-    grid-area: sets;
-    font-size: 18px;
-    text-align: right;
-  }
-
-  .em-sets .thin-link.thin-link {
-    margin-right: 0;
-    padding-right: 0;
-  }
-
-  .em-when {
-    grid-area: when;
-  }
-
-  /* On the same line, or as a whole on the next one. */
-  .em-when small {
-    display: inline-block;
-    margin-left: 4px;
-  }
-
-  .em-when small::before {
-    content: "· ";
-  }
-
-  .em-chance {
-    grid-area: chance;
-    align-self: start;
-    color: var(--soft);
-    font-size: 14px;
-  }
-
-  .em-chance small {
-    display: inline;
-    font-size: 13px;
-  }
-}
-
 /* The smallest phones: room for a long name, so no word is split. */
 @media (max-width: 340px) {
-  .event-page .flag-name {
-    font-size: 15px;
-  }
-
-  .event-page .link-list .fact-row {
-    grid-template-columns: 34px minmax(0, 1fr) auto;
-  }
-
-  .event-page .fact-row .avatar {
-    width: 34px;
-    height: 34px;
-  }
-
   .em-player {
     gap: 6px;
   }

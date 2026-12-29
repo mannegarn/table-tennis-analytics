@@ -3,7 +3,6 @@ import { leadText, titleText } from "./heading";
 import { noFilters } from "./view/board-view";
 
 const may = { month: "2023-05", end: "2023-05-31" };
-const usual = { filters: noFilters(), hideInactive: true };
 
 describe("titleText", () => {
   it("names the country and the month, if there are any", () => {
@@ -15,17 +14,32 @@ describe("titleText", () => {
 });
 
 describe("leadText", () => {
-  it("says up to which day the matches count", () => {
-    expect(leadText(usual, "2026-12-20", null)).toBe(
-      "Glicko-2 ratings from singles matches up to 20 December 2026. Players with 5 or more matches, the last one within 365 days.",
+  const usual = { filters: noFilters(), hideInactive: true };
+  const day = "2026-12-20";
+
+  it("says up to which day the matches count, and who is on the lists", () => {
+    expect(leadText(usual, day, null, false)).toBe(
+      " from singles matches up to 20\u00a0December\u00a02026\nMin 5 matches | players active within last year",
     );
-    expect(leadText(usual, "2026-12-20", may)).toBe(
-      "As they stood on 31 May 2023, from matches up to then. Players with 5 or more matches, the last one within 365 days.",
+    expect(leadText(usual, day, may, false)).toBe(
+      " from singles matches up to 31\u00a0May\u00a02023\nMin 5 matches | players active in the year before",
+    );
+    expect(leadText(usual, null, null, false)).toContain(" from singles matches\n");
+  });
+
+  it("follows the filter and the switch", () => {
+    const min = (minMatches: number) => ({ ...noFilters(), minMatches });
+    expect(leadText({ filters: min(1), hideInactive: false }, day, null, false)).toMatch(
+      /\nMin 1 match \| all players$/,
+    );
+    expect(leadText({ filters: min(50), hideInactive: false }, day, may, true)).toMatch(
+      /\nMin 50 matches \| all players$/,
     );
   });
 
-  it("follows the switches", () => {
-    const everyone = { filters: { ...noFilters(), minMatches: 1 }, hideInactive: false };
-    expect(leadText(everyone, null, null)).toBe("Glicko-2 ratings from singles matches. All rated players.");
+  it("is shorter on a phone", () => {
+    expect(leadText(usual, day, null, true)).toBe(
+      ", singles up to 20\u00a0Dec\u00a02026\nMin 5 matches | active within last year",
+    );
   });
 });

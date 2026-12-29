@@ -1,14 +1,17 @@
-// How every page starts: top bar and footer, "Loading…", then the page, or an
-// error with "Try again". A page only says what to load and how to show it.
+// How every page starts: "Loading…", then the page, or an error with "Try again". A page only says what to load and how to show it.
 
 import { errorNotice, loadingMessage } from "./notice";
 import { keepPlaceholdersInTheme } from "./player-ui";
-import { mountShell, type PageId } from "./shell";
+import { startShell } from "./shell";
 
 interface PageStart<T> {
-  id: PageId;
   /** Class on <main>, for CSS that is only for this page. */
   className?: string;
+  /**
+   * Both / Men / Women comes into the top bar with the data, so keep its room. Pages that always
+   * have it say so in site-map.ts.
+   */
+  lists?: boolean;
   /** Shown while the data is on its way. */
   loading: string;
   load: () => Promise<T>;
@@ -16,8 +19,9 @@ interface PageStart<T> {
   show: (app: HTMLElement, data: T, bar: HTMLElement) => void;
 }
 
-export function startPage<T>({ id, className, loading, load, show }: PageStart<T>): void {
-  const bar = mountShell(id);
+export function startPage<T>({ className, lists, loading, load, show }: PageStart<T>): void {
+  const bar = startShell();
+  if (lists) bar.classList.add("with-lists");
   const found = document.querySelector<HTMLElement>("#app");
   if (!found) return;
   const app = found;

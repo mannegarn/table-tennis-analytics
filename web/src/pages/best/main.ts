@@ -8,7 +8,6 @@ import { bestPage } from "./best-view";
 import "./best.css";
 
 startPage({
-  id: "best",
   className: "best-page",
   loading: "Loading…",
   load: loadBest,

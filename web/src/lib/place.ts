@@ -15,7 +15,9 @@ export interface Place {
   y: number;
   /** How far the long table in its own box was scrolled (src/components/scroll-table.ts). */
   box: number;
-  /** Rows drawn in each ratings list, as "All" adds them while you scroll. */
+  /** Rows drawn in that table. It adds them while you scroll. */
+  tableRows: number;
+  /** Rows drawn in each long list. "All" adds them while you scroll. */
   rows: number[];
 }
 
@@ -26,8 +28,9 @@ export function parsePlace(text: string | null): Place | null {
   if (!text) return null;
   try {
     const saved = JSON.parse(text) as Partial<Place> | null;
-    if (!saved || !isCount(saved.y) || !isCount(saved.box) || !Array.isArray(saved.rows)) return null;
-    return { y: saved.y, box: saved.box, rows: saved.rows.filter(isCount) };
+    const { y, box, tableRows, rows } = saved ?? {};
+    if (!isCount(y) || !isCount(box) || !isCount(tableRows) || !Array.isArray(rows)) return null;
+    return { y, box, tableRows, rows: rows.filter(isCount) };
   } catch {
     return null;
   }
@@ -35,10 +38,14 @@ export function parsePlace(text: string | null): Place | null {
 
 const storageKey = (): string => KEY_PREFIX + location.pathname + location.search;
 
-function findPlace(): Place | null {
+/** This page was opened by Back, Forward or Reload, not by a click on a link. */
+export function cameBack(): boolean {
   const [visit] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
-  // A normal click on a link starts at the top.
-  if (visit?.type !== "back_forward" && visit?.type !== "reload") return null;
+  return visit?.type === "back_forward" || visit?.type === "reload";
+}
+
+function findPlace(): Place | null {
+  if (!cameBack()) return null; // A click starts at the top.
   try {
     return parsePlace(sessionStorage.getItem(storageKey()));
   } catch {
@@ -58,6 +65,7 @@ function savePlace(): void {
   const now: Place = {
     y: Math.round(window.scrollY),
     box: Math.round(document.querySelector(".scroll-box")?.scrollTop ?? 0),
+    tableRows: document.querySelector(".scroll-box tbody")?.children.length ?? 0,
     rows: [...document.querySelectorAll(".rows")].map((list) => list.children.length),
   };
   try {
@@ -80,8 +88,8 @@ function goTo({ y, box }: Place): void {
       window.scrollTo({ top: y, behavior: "instant" });
     }
   });
-  // Never fight the visitor: the first touch, key or wheel ends it.
-  const inputs = ["wheel", "touchstart", "pointerdown", "keydown"];
+  // Never fight the visitor: the first touch, key or wheel ends it, and so does another Back.
+  const inputs = ["wheel", "touchstart", "pointerdown", "keydown", "popstate"];
   const stop = (): void => {
     observer.disconnect();
     window.clearTimeout(timer);

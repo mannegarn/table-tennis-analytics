@@ -1,7 +1,7 @@
 /* ---------- Long tables (src/components/scroll-table.ts) ---------- */
 
-/* Low enough that the page still shows above or below it on a phone, so
-   there is always somewhere to scroll the page itself. */
+/* Low enough that the page still shows above or below it, so there is always
+   somewhere to scroll the page itself. */
 .scroll-box {
   max-height: min(640px, 68vh);
   overflow-y: auto;
@@ -26,6 +26,18 @@
   box-shadow: inset 0 -1px 0 var(--line);
 }
 
+/* A phone, upright or on its side: the page scrolls, not the box. */
+@media (max-width: 640px), (height < 500px) {
+  .scroll-box {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .scroll-box thead th {
+    position: static;
+  }
+}
+
 .order-btn {
   display: inline-flex;
   align-items: center;
@@ -44,16 +56,6 @@
   border-color: var(--accent);
 }
 
-.order-btn[aria-pressed="true"] {
-  border-color: transparent;
-  background: var(--accent);
-  color: #fff;
-}
-
-[data-theme="dark"] .order-btn[aria-pressed="true"] {
-  color: #140e1e;
-}
-
 .order-icon svg {
   display: block;
   width: 16px;
@@ -66,6 +68,6 @@
   transition: transform 0.2s var(--ease-out);
 }
 
-.order-btn[aria-pressed="true"] .order-icon svg {
+.order-btn.is-turned .order-icon svg {
   transform: rotate(180deg);
 }

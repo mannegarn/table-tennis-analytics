@@ -15,7 +15,8 @@ export interface ChartPanel {
   status: HTMLElement;
 }
 
-export function chartPanel(): ChartPanel {
+/** zoom: say how to zoom. The same as in chart.show(). */
+export function chartPanel(zoom = true): ChartPanel {
   const canvas = el("div", { className: "chart" });
   const status = el("div", { className: "status", attrs: { "aria-live": "polite" } });
   const element = el("section", { className: "chart-panel panel", attrs: { "aria-label": "Rating over time" } }, [
@@ -23,7 +24,7 @@ export function chartPanel(): ChartPanel {
     status,
     el("p", {
       className: "chart-hint",
-      text: `${CHART_KEY} To zoom, drag the slider under the chart or ${ZOOM}.`,
+      text: zoom ? `${CHART_KEY} To zoom, drag the slider under the chart or ${ZOOM}.` : CHART_KEY,
     }),
   ]);
   return { element, chart: lazyChart(canvas), status };

@@ -224,7 +224,7 @@ export function guessPage(app: HTMLElement, data: GuessData): void {
         el("div", { className: "guess-again" }, [button("Ten new matches", "btn", start), shareButton()]),
         el("ol", { className: "link-list" }, matches.map(row)),
         infoHint(
-          `The game picks from ${countOf(data.matches.length, "match", "matches")}: semi-finals and finals of the biggest events since ${data.matches[0]?.date.slice(0, 4)}, where both ratings had a ± of 100 or less and the favourite had a chance of 51% to 80%. Over all of them the ratings are right ${formatChance(ratingsShare(data.matches))} of the time.`,
+          `Over all ${countOf(data.matches.length, "match", "matches")} in this game, the ratings are right ${formatChance(ratingsShare(data.matches))} of the time. They are semi-finals and finals of the biggest events since ${data.matches[0]?.date.slice(0, 4)}. Both ratings were sure (± of 100 or less), and the favourite had a win chance of 51% to 80%.`,
         ),
       ],
       { className: "guess-result" },
@@ -238,7 +238,7 @@ export function guessPage(app: HTMLElement, data: GuessData): void {
       el("h1", { text: "Guess the winner" }),
       el("p", {
         className: "lead",
-        text: "Ten big matches against the ratings.",
+        text: "Pick more winners than the ratings.",
       }),
       board,
     ]),

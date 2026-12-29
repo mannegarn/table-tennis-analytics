@@ -1,43 +1,63 @@
-// Which of a player's matches the list shows: those of one competition, one round, one
-// year, or a mix. It is kept in the address bar: ?player=...&league=Bundesliga&year=2025
+// Which of a player's matches the list shows: those of one competition, one round, one kind (such
+// as against left-handers), one table brand, one year, or a mix. It is kept in the address bar: ?player=...&league=Bundesliga&year=2025
 // Pure functions, tested in match-filter.test.ts.
 
 import type { HistoryPoint } from "@/data/types";
 import { leagueOf } from "@/stats/leagues";
+import { kindNames } from "@/stats/match-kinds";
 import { highlights, roundGroup } from "./player-record";
 
 /** Null means any. The values are the words on the page. */
 export interface MatchFilter {
   league: string | null;
   round: string | null;
+  /** Who the opponent is, or what sort of match: "Left-handers", "Deciding sets". */
+  kind: string | null;
+  /** The brand of the table: "DHS". */
+  table: string | null;
   year: string | null;
 }
 
-export const ANY_MATCH: Readonly<MatchFilter> = { league: null, round: null, year: null };
+export const ANY_MATCH: Readonly<MatchFilter> = { league: null, round: null, kind: null, table: null, year: null };
 
-const VALUE: Record<keyof MatchFilter, (point: HistoryPoint) => string | null> = {
-  league: (point) => leagueOf(point.league).name,
-  round: roundGroup,
-  year: (point) => point.date?.slice(0, 4) ?? null,
+const yearOf = (point: HistoryPoint): string | null => point.date?.slice(0, 4) ?? null;
+/** Does a match have this value? It can be of more than one kind. */
+const HAS: Record<keyof MatchFilter, (point: HistoryPoint, value: string) => boolean> = {
+  league: (point, value) => leagueOf(point.league).name === value,
+  round: (point, value) => roundGroup(point) === value,
+  kind: (point, value) => kindNames(point).includes(value),
+  table: (point, value) => point.table === value,
+  year: (point, value) => yearOf(point) === value,
 };
-const KEYS = Object.keys(VALUE) as (keyof MatchFilter)[];
+const KEYS = Object.keys(HAS) as (keyof MatchFilter)[];
 
 export const isFiltered = (filter: MatchFilter): boolean => KEYS.some((key) => filter[key] !== null);
 
 export function filterMatches(points: HistoryPoint[], filter: MatchFilter): HistoryPoint[] {
-  return points.filter((point) => KEYS.every((key) => filter[key] === null || VALUE[key](point) === filter[key]));
+  return points.filter((point) =>
+    KEYS.every((key) => {
+      const value = filter[key];
+      return value === null || HAS[key](point, value);
+    }),
+  );
 }
 
 /** The years with a match, newest first. */
 export function yearsOf(points: HistoryPoint[]): string[] {
-  const years = new Set(points.map(VALUE.year).filter((year) => year !== null));
+  const years = new Set(points.map(yearOf).filter((year) => year !== null));
   return [...years].sort().reverse();
 }
 
 /** Read the filter from the address bar. A mix without a match, e.g. from a mistyped address, counts as none. */
 export function filterFromQuery(search: string, points: HistoryPoint[]): MatchFilter {
   const params = new URLSearchParams(search);
-  const filter: MatchFilter = { league: params.get("league"), round: params.get("round"), year: params.get("year") };
+  const filter: MatchFilter = {
+    league: params.get("league"),
+    round: params.get("round"),
+    kind: params.get("kind"),
+    table: params.get("table"),
+    year: params.get("year"),
+  };
   return filterMatches(points, filter).length > 0 ? filter : { ...ANY_MATCH };
 }
 

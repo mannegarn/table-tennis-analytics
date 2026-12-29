@@ -45,7 +45,6 @@
   --on-bar-soft: #cbbfe0;
   /* Purple is the main accent; red is for highlights and losses. */
   --accent: #6d28d9;
-  --accent-soft: #efe7fd;
   --red: #d62839;
   --red-ink: #b81d2e;
   --focus: #6d28d9;
@@ -94,7 +93,6 @@
   --on-bar: #ffffff;
   --on-bar-soft: #b9acd0;
   --accent: #a78bfa;
-  --accent-soft: #241a3a;
   --red: #f0444f;
   --red-ink: #ff6b74;
   --focus: #b79cff;
@@ -125,6 +123,10 @@
 /* Table tennis kit colours, the same in both themes (used by tt-theme.css). */
 :root {
   --table-top: #2e1760;
+  /* The dark scoreboard on the table, and the two players' chart colours on it. */
+  --board: #150e24;
+  --board-series-1: #a78bfa;
+  --board-series-2: #ff6b74;
   --table-line: rgba(255, 255, 255, 0.92);
   /* A past month: old tables were green (pages/ratings/months.css). White text on all three. */
   --table-past: #0c4a35;

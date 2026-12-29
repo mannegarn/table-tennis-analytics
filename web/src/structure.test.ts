@@ -86,14 +86,42 @@ describe("values written in two places", () => {
 });
 
 describe("pages", () => {
-  it("every HTML page but the old graphs address is in the browser tests", () => {
+  it("every HTML page is in the browser tests", () => {
     const tests = read("../browser-tests/site.ts");
     const pages = globSync("*.html", { cwd: resolve(SRC, "../html") }).map((file) => basename(file, ".html"));
     expect(pages.length).toBeGreaterThan(1);
-    for (const page of pages.filter((name) => name !== "graphs")) {
+    // graphs is an old address that forwards. rally has its own tests, and 404 is in shell.spec.ts.
+    const elsewhere = new Set(["graphs", "rally", "404"]);
+    for (const page of pages.filter((name) => !elsewhere.has(name))) {
       const path = page === "index" ? "" : page;
       expect(tests, `add ${page} to PAGES in browser-tests/site.ts`).toContain(`{ path: "${path}",`);
     }
+  });
+});
+
+describe("men and women", () => {
+  // One look and one way to slide, everywhere. A page passes its lists to listTabs().
+  const parts = ["components/gender-columns.ts", "components/list-tabs.ts"];
+
+  it("only the shared parts and the Ratings page make the two columns", () => {
+    expect(filesWith(/\bgenderPanel\(/)).toEqual([...parts, "pages/ratings/board.ts"]);
+    expect(filesWith(/\bcolumns\.add\(/)).toEqual(["components/list-tabs.ts", "pages/ratings/main.ts"]);
+    expect(filesWith(/\bcreateDeck\(/)).toEqual(["components/deck.ts", "components/gender-columns.ts"]);
+    expect(filesWith(/"(boards?|deck|board-\w+)[" ]|`board[ -]/)).toEqual(parts);
+  });
+
+  it("a page has one pair of lists, with tabs for more, and no lists under each other", () => {
+    const pages = filesWith(/\blistTabs\(/).filter((file) => file.startsWith("pages/"));
+    expect(pages.length).toBeGreaterThan(5);
+    for (const file of pages) expect(read(file).match(/\blistTabs\(/g), file).toHaveLength(1);
+  });
+
+  it("no page changes how the columns and their headings look", () => {
+    const files = globSync("{pages,styles}/**/*.css", { cwd: SRC }).map((file) => file.replaceAll("\\", "/"));
+    const heads = /\.(board-head|board-swap|board-men|board-women|deck)\b|\.boards? *[{,]/;
+    const changed = files.filter((file) => heads.test(read(file)));
+    // The month stands beside "Men" and "Women" there.
+    expect(changed.filter((file) => !file.startsWith("pages/ratings/"))).toEqual([]);
   });
 });
 

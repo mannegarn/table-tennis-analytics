@@ -74,9 +74,9 @@
 
 /* ---------- The calendar button on the scoreboard ---------- */
 
-/* Always as wide as "Sept 2023", so nothing beside it moves. */
+/* Always as wide as "Past months", so nothing beside it moves. */
 .month-text {
-  min-width: 4.9em;
+  min-width: 6em;
   text-align: left;
   white-space: nowrap;
 }
@@ -157,7 +157,7 @@
   transition-delay: 0.12s;
 }
 
-/* From month to month the rows slide to their new place (row-motion.ts), without the ripple. */
+/* After a choice the rows slide to their new place (row-motion.ts), without the ripple. */
 .is-stepping .row {
   animation: none;
 }
