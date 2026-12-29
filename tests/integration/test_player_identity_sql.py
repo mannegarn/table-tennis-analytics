@@ -17,6 +17,7 @@ from typing import Any
 
 import jinja2
 import pytest
+import yaml  # type: ignore[import-untyped]
 from psycopg import Connection
 
 from tt_stats.core.config import Settings, project_root
@@ -33,6 +34,13 @@ _MACRO_FILES = (
     "jsonb_field.sql",
     "transliterate_cyrillic.sql",
     "transliterate_hangul.sql",
+    "mart_exclusions.sql",
+)
+_DBT_VARS: dict[str, Any] = (
+    yaml.safe_load((_DBT_DIR / "dbt_project.yml").read_text(encoding="utf-8")).get(
+        "vars"
+    )
+    or {}
 )
 _MACRO_BLOCK_RE = re.compile(r"\{%-?\s*macro\b.*?\{%-?\s*endmacro\s*-?%\}", re.DOTALL)
 
@@ -67,6 +75,7 @@ def _render_dbt_sql(relative_path: str) -> str:
     env.globals["config"] = lambda **kwargs: ""
     env.globals["ref"] = lambda name: f"pg_temp.{name}"
     env.globals["source"] = lambda schema, table: f"pg_temp.src_{schema}__{table}"
+    env.globals["var"] = lambda name, default=None: _DBT_VARS.get(name, default)
 
     for macro_file in _MACRO_FILES:
         macro_text = (_DBT_DIR / "macros" / macro_file).read_text(encoding="utf-8")
@@ -170,7 +179,8 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             full_name text,
             name_ja text,
             gender text,
-            country_code text
+            country_code text,
+            is_mart_excluded boolean default false
         );
         create temp table pg_temp.int_uk_players (
             canonical_uk_player_id text,
@@ -222,7 +232,8 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             country_code text,
             dob date,
             ittf_id text,
-            latest_team_name text
+            latest_team_name text,
+            is_mart_excluded boolean default false
         );
         create temp table pg_temp.int_russia_players (
             canonical_russia_player_id text,
@@ -235,7 +246,8 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             country_code text,
             dob date,
             birth_year smallint,
-            latest_team_name text
+            latest_team_name text,
+            is_mart_excluded boolean default false
         );
         create temp table pg_temp.int_korea_players (
             canonical_korea_player_id text,
@@ -252,7 +264,8 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             hand text,
             grip text,
             style text,
-            latest_team_name text
+            latest_team_name text,
+            is_mart_excluded boolean default false
         );
         create temp table pg_temp.int_spain_players (
             canonical_spain_player_id text,
@@ -280,6 +293,39 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             singles_matches_played integer,
             singles_matches_total integer,
             source_id_count integer
+        );
+        create temp table pg_temp.int_germany_dm_players (
+            canonical_germany_dm_player_id text,
+            germany_dm_player_sk bigint,
+            full_name text,
+            gender text,
+            country_code text,
+            latest_club text,
+            latest_qttr_value integer,
+            first_event_year smallint,
+            latest_event_year smallint,
+            editions_played integer,
+            singles_matches_played integer,
+            singles_matches_total integer,
+            source_id_count integer
+        );
+        create temp table pg_temp.int_usa_players (
+            canonical_usa_player_id text,
+            usa_player_sk bigint,
+            full_name text,
+            name_raw text,
+            gender text,
+            country_code text,
+            latest_state_code_raw text,
+            latest_club_name text,
+            latest_usatt_rating integer,
+            first_event_year smallint,
+            latest_event_year smallint,
+            editions_played integer,
+            singles_matches_played integer,
+            singles_matches_total integer,
+            source_id_count integer,
+            is_mart_excluded boolean
         );
         create temp table pg_temp.stg_ttbl__players (
             permanent_player_id text
@@ -370,6 +416,14 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             gender text
         );
         create temp table pg_temp.stg_multisport__players (
+            player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_germany_dm__players (
+            player_id text,
+            gender text
+        );
+        create temp table pg_temp.stg_usa__players (
             player_id text,
             gender text
         );
@@ -6267,7 +6321,7 @@ def test_russia_staging_intermediate_marts_and_identity_sql(
             insert into pg_temp.stg_ttbl__players values ('TTBL-KOR');
             insert into pg_temp.int_ukraine_players values (
                 'UA-BRIDGE', 130001, 'Bridge Player', 'M', 1995,
-                null, null, null, null
+                null, null, null, null, false
             );
             insert into pg_temp.stg_ukraine__players values ('UA-BRIDGE', 'M');
             """
@@ -7538,7 +7592,7 @@ def test_korea_models_and_identity_priority_sql(
                  date '2005-03-11', 'KOR', 'KOR');
             insert into pg_temp.int_russia_players values (
                 'RU-BRIDGE', 140001, 'Bridge Player', 'Bridge', 'Player',
-                null, 'M', null, null, null, null
+                null, 'M', null, null, null, null, false
             );
             insert into pg_temp.stg_russia__players values ('RU-BRIDGE', 'M');
             """
@@ -8312,7 +8366,7 @@ def test_spain_models_and_identity_priority_sql(
                  date '1998-03-16', 'ARG', 'ARG');
             insert into pg_temp.int_korea_players values (
                 'KO-BRIDGE', 150001, 'Korea Bridge', 'Bridge', 'Korea',
-                null, 'M', 'KOR', null, null, null, null, null, null, null
+                null, 'M', 'KOR', null, null, null, null, null, null, null, false
             );
             insert into pg_temp.stg_korea__players values ('KO-BRIDGE', 'M');
             """

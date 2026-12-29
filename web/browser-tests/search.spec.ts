@@ -40,7 +40,7 @@ test("a country opens its players on the Ratings page", async ({ page }) => {
 test("a league opens its events", async ({ page }) => {
   await search(page, "bundesliga");
   await group(page, "Leagues").getByRole("option", { name: "Bundesliga" }).first().click();
-  await expect(page).toHaveURL(/events\?league=Bundesliga(&in=Bundesliga)?$/);
+  await expect(page).toHaveURL(/events\?league=German\+competitions&in=Bundesliga$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Events");
 });
 

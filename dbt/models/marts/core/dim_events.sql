@@ -332,6 +332,7 @@ with all_events as (
         has_commentary,
         has_sponsors
     from {{ ref('ukraine__dim_events') }}
+    where not is_mart_excluded
 
     union all
 
@@ -356,6 +357,7 @@ with all_events as (
         has_commentary,
         has_sponsors
     from {{ ref('russia__dim_events') }}
+    where not is_mart_excluded
 
     union all
 
@@ -380,6 +382,7 @@ with all_events as (
         has_commentary,
         has_sponsors
     from {{ ref('korea__dim_events') }}
+    where not is_mart_excluded
 
     union all
 
@@ -428,6 +431,54 @@ with all_events as (
         has_commentary,
         has_sponsors
     from {{ ref('multisport__dim_events') }}
+
+    union all
+
+    select
+        event_sk,
+        source_system,
+        source_event_id::text as source_event_id,
+        event_name,
+        event_type,
+        event_tier_name,
+        event_year,
+        start_date,
+        end_date,
+        duration_days,
+        country,
+        city,
+        continent_code,
+        ball_sponsor,
+        table_sponsor,
+        has_matches,
+        has_match_details,
+        has_commentary,
+        has_sponsors
+    from {{ ref('germany_dm__dim_events') }}
+
+    union all
+
+    select
+        event_sk,
+        source_system,
+        source_event_id::text as source_event_id,
+        event_name,
+        event_type,
+        event_tier_name,
+        event_year,
+        start_date,
+        end_date,
+        duration_days,
+        country,
+        city,
+        continent_code,
+        ball_sponsor,
+        table_sponsor,
+        has_matches,
+        has_match_details,
+        has_commentary,
+        has_sponsors
+    from {{ ref('usa__dim_events') }}
 ),
 
 catalog_match_counts as (

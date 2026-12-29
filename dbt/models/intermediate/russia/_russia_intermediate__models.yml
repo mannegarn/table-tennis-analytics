@@ -44,6 +44,7 @@ models:
             Review UI.
           config:
             severity: warn
+            where: "not is_mart_excluded"
             meta:
               review_ui:
                 tab: identity
@@ -191,6 +192,7 @@ models:
             retirement review in staging_corrections.russia_match_score_overrides.
           config:
             severity: warn
+            where: "not is_mart_excluded"
             meta:
               review_ui:
                 tab: scores

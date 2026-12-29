@@ -118,7 +118,8 @@ select
     s.season,
     s.match_date_local,
     s.home_team_name,
-    s.away_team_name
+    s.away_team_name,
+    dm.is_mart_excluded
 from {{ ref('int_ukraine_senior_singles') }} as s
 inner join {{ ref('ukraine__dim_matches') }} as dm
     on

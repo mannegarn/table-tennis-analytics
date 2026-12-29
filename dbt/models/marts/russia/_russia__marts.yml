@@ -74,6 +74,10 @@ models:
         description: Constant false.
         data_tests:
           - not_null
+      - name: is_mart_excluded
+        description: True when this event's event_family is listed in vars.excluded_mart_event_families.russia.
+        data_tests:
+          - not_null
 
   - name: russia__dim_players
     description: >

@@ -26,6 +26,8 @@
 --   15. korea
 --   16. spain
 --   17. multisport
+--   18. germany_dm
+--   19. usa
 --
 -- Resolution order per player:
 --   A. Explicit/direct links from staging_corrections.player_identity_overrides & upstream IDs:
@@ -348,6 +350,40 @@ league_players_raw as (
         p.country_code as source_country_code_ioc,
         null::text as direct_wtt_id
     from {{ ref('int_multisport_players') }} as p
+
+    union all
+
+    select
+        'germany_dm'::text as source_system,
+        p.canonical_germany_dm_player_id as canonical_source_player_id,
+        p.germany_dm_player_sk as source_player_sk,
+        p.full_name as source_full_name,
+        p.full_name as source_match_name,
+        null::text as source_name_ja,
+        p.gender,
+        null::date as source_dob,
+        null::smallint as source_birth_year,
+        null::text as source_nationality_raw,
+        null::text as source_country_code_ioc,
+        null::text as direct_wtt_id
+    from {{ ref('int_germany_dm_players') }} as p
+
+    union all
+
+    select
+        'usa'::text as source_system,
+        p.canonical_usa_player_id as canonical_source_player_id,
+        p.usa_player_sk as source_player_sk,
+        p.full_name as source_full_name,
+        p.full_name as source_match_name,
+        null::text as source_name_ja,
+        p.gender,
+        null::date as source_dob,
+        null::smallint as source_birth_year,
+        null::text as source_nationality_raw,
+        null::text as source_country_code_ioc,
+        null::text as direct_wtt_id
+    from {{ ref('int_usa_players') }} as p
 ),
 
 league_players as materialized (
@@ -1372,6 +1408,46 @@ resolved as (
             partition by rc.anchor_source_system, rc.anchor_source_player_id
         ) as cluster_is_cross_league_blocked
     from resolved_layer_{{ identity_sources | length }} as rc
+),
+
+source_mart_exclusions as (
+    select
+        'jtta'::text as source_system,
+        p.canonical_jtta_player_id as canonical_source_player_id,
+        p.is_mart_excluded
+    from {{ ref('int_jtta_players') }} as p
+
+    union all
+
+    select
+        'ukraine'::text as source_system,
+        p.canonical_ukraine_player_id as canonical_source_player_id,
+        p.is_mart_excluded
+    from {{ ref('int_ukraine_players') }} as p
+
+    union all
+
+    select
+        'russia'::text as source_system,
+        p.canonical_russia_player_id as canonical_source_player_id,
+        p.is_mart_excluded
+    from {{ ref('int_russia_players') }} as p
+
+    union all
+
+    select
+        'korea'::text as source_system,
+        p.canonical_korea_player_id as canonical_source_player_id,
+        p.is_mart_excluded
+    from {{ ref('int_korea_players') }} as p
+
+    union all
+
+    select
+        'usa'::text as source_system,
+        p.canonical_usa_player_id as canonical_source_player_id,
+        p.is_mart_excluded
+    from {{ ref('int_usa_players') }} as p
 )
 
 select
@@ -1405,7 +1481,12 @@ select
     w.player_name as wtt_player_name,
     w.dob as wtt_dob,
     w.country_code as wtt_country_code,
-    w.organization_code as wtt_organization_code
+    w.organization_code as wtt_organization_code,
+    coalesce(me.is_mart_excluded, false) as is_mart_excluded
 from resolved as r
 left join {{ ref('int_wtt_player_catalog') }} as w
     on r.ittf_id = w.ittf_id
+left join source_mart_exclusions as me
+    on
+        r.source_system = me.source_system
+        and r.canonical_source_player_id = me.canonical_source_player_id

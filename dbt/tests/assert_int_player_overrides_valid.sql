@@ -238,6 +238,22 @@ known_raw_ids as (
         player_id as raw_player_id,
         gender
     from {{ ref('stg_multisport__players') }}
+
+    union all
+
+    select
+        'germany_dm'::text as source_system,
+        player_id as raw_player_id,
+        gender
+    from {{ ref('stg_germany_dm__players') }}
+
+    union all
+
+    select
+        'usa'::text as source_system,
+        player_id as raw_player_id,
+        gender
+    from {{ ref('stg_usa__players') }}
 ),
 
 known_canonical_ids as (
@@ -374,6 +390,22 @@ known_canonical_ids as (
         canonical_multisport_player_id as canonical_player_id,
         gender
     from {{ ref('int_multisport_players') }}
+
+    union all
+
+    select
+        'germany_dm'::text as source_system,
+        canonical_germany_dm_player_id as canonical_player_id,
+        gender
+    from {{ ref('int_germany_dm_players') }}
+
+    union all
+
+    select
+        'usa'::text as source_system,
+        canonical_usa_player_id as canonical_player_id,
+        gender
+    from {{ ref('int_usa_players') }}
 ),
 
 known_wtt_ids as (

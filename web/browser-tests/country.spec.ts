@@ -107,8 +107,11 @@ test("a man's country has him on the list, also after a choice of Women", async 
   const href = await man.locator("a").first().getAttribute("href");
   await page.goto(href ?? "");
   const name = (await page.getByRole("heading", { level: 1 }).textContent()) ?? "";
-  await page.locator(".country-link").click();
-  await expect(page).toHaveURL(/first=men/);
+  const country = page.locator(".country-link");
+  // On the link, not in the address after the tap: the page writes its own as soon as it is drawn.
+  await expect(country).toHaveAttribute("href", /first=men/);
+  await country.click();
+  await expect(page.locator(".country-summary")).toBeVisible();
   const chosen = page.getByRole("button", { name: isMobile ? "Men" : "Both", exact: true }).first();
   await expect(chosen).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".board-men").getByText(name, { exact: true })).toBeVisible();

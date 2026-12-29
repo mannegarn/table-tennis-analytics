@@ -26,6 +26,8 @@ base as (
         r.rubber_id,
         r.tie_id,
         r.source_event_id,
+        {{ is_excluded_mart_round_stage('jtta', 'r.round_stage') }}
+            as is_mart_excluded,
         r.fiscal_year,
         r.event_year,
         r.season,
@@ -276,5 +278,6 @@ select
         when result_type = 'played' then points_won_p2
     end as points_won_p2,
     derived_games_p1,
-    derived_games_p2
+    derived_games_p2,
+    is_mart_excluded
 from classified

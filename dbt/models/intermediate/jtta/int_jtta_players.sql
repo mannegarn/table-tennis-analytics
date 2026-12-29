@@ -76,6 +76,8 @@ resolved_rubbers as (
         r.rubber_id,
         r.home_player_1_id,
         r.away_player_1_id,
+        {{ is_excluded_mart_round_stage('jtta', 'r.round_stage') }}
+            as is_rubber_mart_excluded,
         upper(
             coalesce(
                 nullif(btrim(o.result_code), ''),
@@ -99,6 +101,7 @@ rubber_appearances as (
     select
         m.canonical_jtta_player_id,
         r.rubber_id,
+        r.is_rubber_mart_excluded,
         r.effective_result_code
     from resolved_rubbers as r
     inner join {{ ref('int_jtta_player_id_map') }} as m
@@ -109,6 +112,7 @@ rubber_appearances as (
     select
         m.canonical_jtta_player_id,
         r.rubber_id,
+        r.is_rubber_mart_excluded,
         r.effective_result_code
     from resolved_rubbers as r
     inner join {{ ref('int_jtta_player_id_map') }} as m
@@ -120,7 +124,9 @@ match_counts as (
         canonical_jtta_player_id,
         count(*) filter (where effective_result_code = 'PLAYED')::integer
             as singles_matches_played,
-        count(*)::integer as singles_matches_total
+        count(*)::integer as singles_matches_total,
+        not coalesce(bool_or(not is_rubber_mart_excluded), false)
+            as is_mart_excluded
     from rubber_appearances
     group by canonical_jtta_player_id
 )
@@ -140,7 +146,8 @@ select
     ss.editions_played,
     coalesce(mc.singles_matches_played, 0)::integer as singles_matches_played,
     coalesce(mc.singles_matches_total, 0)::integer as singles_matches_total,
-    ss.source_id_count
+    ss.source_id_count,
+    coalesce(mc.is_mart_excluded, true) as is_mart_excluded
 from best_identity as bi
 left join latest_affiliation as la
     on bi.canonical_jtta_player_id = la.canonical_jtta_player_id

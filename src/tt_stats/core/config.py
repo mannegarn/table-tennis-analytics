@@ -9,6 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from tt_stats.core.clients.china_routes import DEFAULT_CHINA_USER_AGENT
 from tt_stats.core.clients.ettu_routes import DEFAULT_ETTU_USER_AGENT
+from tt_stats.core.clients.germany_dm_routes import DEFAULT_GERMANY_DM_USER_AGENT
 from tt_stats.core.clients.jtta_routes import DEFAULT_JTTA_USER_AGENT
 from tt_stats.core.clients.korea_routes import DEFAULT_KOREA_USER_AGENT
 from tt_stats.core.clients.mltt_routes import DEFAULT_MLTT_USER_AGENT
@@ -23,6 +24,7 @@ from tt_stats.core.clients.ttbl_damen_routes import DEFAULT_TTBL_DAMEN_USER_AGEN
 from tt_stats.core.clients.ttbl_routes import DEFAULT_TTBL_USER_AGENT
 from tt_stats.core.clients.uk_routes import DEFAULT_UK_USER_AGENT
 from tt_stats.core.clients.ukraine_routes import DEFAULT_UKRAINE_USER_AGENT
+from tt_stats.core.clients.usa_routes import DEFAULT_USA_USER_AGENT
 from tt_stats.core.clients.utt_routes import DEFAULT_UTT_USER_AGENT
 from tt_stats.core.clients.wtt_routes import (
     DEFAULT_WTT_API_KEY,
@@ -116,6 +118,10 @@ class Settings(BaseSettings):
     spain_min_request_interval_seconds: float = 0.3
     multisport_max_concurrent_requests: int = Field(default=1, ge=1, le=2)
     multisport_min_request_interval_seconds: float = Field(default=0.7, ge=0.5, le=10.0)
+    germany_dm_max_concurrent_requests: int = 1
+    germany_dm_min_request_interval_seconds: float = 0.5
+    usa_max_concurrent_requests: int = 2
+    usa_min_request_interval_seconds: float = 0.5
     request_timeout_seconds: float = 40.0
     chunk_size: int = 50
     max_retry_attempts: int = 6
@@ -155,6 +161,10 @@ class Settings(BaseSettings):
     korea_include_kttp: bool = True
     # First season start year for Spanish RFETM Superdivision (2021-2022 onward).
     spain_start_season: int = 2021
+    # First calendar year for German National Championships (MKTT archive).
+    germany_dm_start_year: int = 2021
+    # First calendar year for USA National Championships & US Open (Omnipong).
+    usa_start_year: int = 2021
 
     # Upstream HTTP client defaults. ``user_agent`` overrides all sources when
     # explicitly set; otherwise each client uses its own upstream default.
@@ -178,6 +188,8 @@ class Settings(BaseSettings):
     korea_user_agent: str = DEFAULT_KOREA_USER_AGENT
     spain_user_agent: str = DEFAULT_SPAIN_USER_AGENT
     multisport_user_agent: str = DEFAULT_MULTISPORT_USER_AGENT
+    germany_dm_user_agent: str = DEFAULT_GERMANY_DM_USER_AGENT
+    usa_user_agent: str = DEFAULT_USA_USER_AGENT
     user_agent: str | None = None
     verify_ssl: bool = True
 

@@ -444,6 +444,14 @@ FROM (
     SELECT finished_at
     FROM ingest_multisport.ingest_runs
     WHERE status = 'succeeded'
+    UNION ALL
+    SELECT finished_at
+    FROM ingest_germany_dm.ingest_runs
+    WHERE status = 'succeeded'
+    UNION ALL
+    SELECT finished_at
+    FROM ingest_usa.ingest_runs
+    WHERE status = 'succeeded'
 ) AS runs
 """
 

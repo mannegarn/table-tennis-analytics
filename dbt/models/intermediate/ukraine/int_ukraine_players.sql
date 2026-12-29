@@ -48,8 +48,14 @@ latest_team as (
 finished_appearances as (
     select
         m.canonical_ukraine_player_id,
-        r.source_event_id
+        r.source_event_id,
+        (
+            {{ is_excluded_mart_event_family('ukraine', 'e.event_tier_name') }}
+            or {{ is_excluded_mart_round_stage('ukraine', 'r.round_stage') }}
+        ) as is_rubber_mart_excluded
     from {{ ref('stg_ukraine__rubbers') }} as r
+    inner join {{ ref('stg_ukraine__events') }} as e
+        on r.source_event_id = e.source_event_id
     inner join {{ ref('int_ukraine_player_id_map') }} as m
         on r.home_player_1_id = m.player_id
     where
@@ -61,8 +67,14 @@ finished_appearances as (
 
     select
         m.canonical_ukraine_player_id,
-        r.source_event_id
+        r.source_event_id,
+        (
+            {{ is_excluded_mart_event_family('ukraine', 'e.event_tier_name') }}
+            or {{ is_excluded_mart_round_stage('ukraine', 'r.round_stage') }}
+        ) as is_rubber_mart_excluded
     from {{ ref('stg_ukraine__rubbers') }} as r
+    inner join {{ ref('stg_ukraine__events') }} as e
+        on r.source_event_id = e.source_event_id
     inner join {{ ref('int_ukraine_player_id_map') }} as m
         on r.away_player_1_id = m.player_id
     where
@@ -75,7 +87,9 @@ appearance_counts as (
     select
         canonical_ukraine_player_id,
         count(distinct source_event_id)::integer as event_count,
-        count(*)::integer as singles_rubbers_played
+        count(*)::integer as singles_rubbers_played,
+        not coalesce(bool_or(not is_rubber_mart_excluded), false)
+            as is_mart_excluded
     from finished_appearances
     group by canonical_ukraine_player_id
 ),
@@ -197,7 +211,8 @@ select
     c.latest_match_date,
     coalesce(ac.event_count, 0)::integer as event_count,
     coalesce(ac.singles_rubbers_played, 0)::integer as singles_rubbers_played,
-    c.source_id_count
+    c.source_id_count,
+    coalesce(ac.is_mart_excluded, true) as is_mart_excluded
 from compiled as c
 left join latest_team as lt
     on c.canonical_ukraine_player_id = lt.canonical_ukraine_player_id

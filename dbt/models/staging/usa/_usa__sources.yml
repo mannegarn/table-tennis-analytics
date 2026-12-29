@@ -1,0 +1,17 @@
+version: 2
+
+sources:
+  - name: usa
+    description: Raw USA National Championships and US Open (www.omnipong.com) ingestion tables.
+    schema: ingest_usa
+    tables:
+      - name: tournament_targets
+        description: Discovered US National Championships and US Open editions (1 row per Omnipong r= tournament_id).
+      - name: draw_targets
+        description: Senior singles (MS and WS) draw pages discovered from t=103 summaries and t=112 stage buttons.
+      - name: summaries_raw
+        description: Parsed t=103 event summary and medalist payloads per tournament.
+      - name: rosters_raw
+        description: Parsed t=100 players-by-name roster payloads per tournament.
+      - name: draws_raw
+        description: Parsed t=112 Stage 1 RR and Stage 2 KO senior singles draw payloads.

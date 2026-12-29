@@ -84,6 +84,7 @@ def test_migrations_create_the_raw_table(
         WHERE schema_name IN (
             'ingest_china',
             'ingest_ettu',
+            'ingest_germany_dm',
             'ingest_ittf',
             'ingest_jtta',
             'ingest_korea',
@@ -99,6 +100,7 @@ def test_migrations_create_the_raw_table(
             'ingest_ttbl_damen',
             'ingest_uk',
             'ingest_ukraine',
+            'ingest_usa',
             'ingest_utt',
             'ingest_wtt'
         )
@@ -170,10 +172,13 @@ def test_migrations_create_the_raw_table(
         "055_wtt_player_alias",
         "056_wtt_player_alias_change_log",
         "057_wtt_player_alias_pending",
+        "058_ingest_germany_dm",
+        "059_ingest_usa",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_china",
         "ingest_ettu",
+        "ingest_germany_dm",
         "ingest_ittf",
         "ingest_jtta",
         "ingest_korea",
@@ -189,6 +194,7 @@ def test_migrations_create_the_raw_table(
         "ingest_ttbl_damen",
         "ingest_uk",
         "ingest_ukraine",
+        "ingest_usa",
         "ingest_utt",
         "ingest_wtt",
     ]
@@ -3484,3 +3490,143 @@ def test_wtt_player_alias_queues_both_ids_for_scraping(
     assert 990004 not in wtt_pending
     assert 990003 not in ittf_pending
     assert 990004 not in ittf_pending
+
+
+def test_migrations_create_the_germany_dm_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 058 creates ``ingest_germany_dm`` tables, constraints, and views."""
+    editions = _columns(db_connection, "edition_targets", schema="ingest_germany_dm")
+    draws = _columns(db_connection, "draw_targets", schema="ingest_germany_dm")
+    starters = _columns(db_connection, "starters_raw", schema="ingest_germany_dm")
+    schedules = _columns(db_connection, "schedules_raw", schema="ingest_germany_dm")
+    draws_raw = _columns(db_connection, "draws_raw", schema="ingest_germany_dm")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_germany_dm")
+
+    assert {"event_year", "mktt_id", "subdir", "city", "start_date", "end_date"} <= set(
+        editions
+    )
+    assert {"event_year", "draw_file", "category", "stage", "group_label"} <= set(draws)
+    assert {"event_year", "payload", "received_count", "payload_sha256"} <= set(
+        starters
+    )
+    assert {"event_year", "payload", "received_count", "payload_sha256"} <= set(
+        schedules
+    )
+    assert {
+        "event_year",
+        "draw_file",
+        "category",
+        "stage",
+        "payload",
+        "received_count",
+        "payload_sha256",
+    } <= set(draws_raw)
+    assert {"run_id", "endpoint", "entity_key", "status"} <= set(runs)
+
+    assert _primary_key(db_connection, "ingest_germany_dm", "edition_targets") == [
+        "event_year"
+    ]
+    assert _primary_key(db_connection, "ingest_germany_dm", "draw_targets") == [
+        "event_year",
+        "draw_file",
+    ]
+    assert _primary_key(db_connection, "ingest_germany_dm", "starters_raw") == [
+        "event_year"
+    ]
+    assert _primary_key(db_connection, "ingest_germany_dm", "schedules_raw") == [
+        "event_year"
+    ]
+    assert _primary_key(db_connection, "ingest_germany_dm", "draws_raw") == [
+        "event_year",
+        "draw_file",
+    ]
+    assert _primary_key(db_connection, "ingest_germany_dm", "ingest_runs") == ["run_id"]
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_germany_dm'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "draws_pending",
+        "ingest_run_cooldowns",
+        "schedules_pending",
+        "starters_pending",
+    ]
+
+
+def test_migrations_create_the_usa_tables(
+    db_connection: Connection[Any],
+) -> None:
+    """Migration 059 creates ``ingest_usa`` tables, constraints, and views."""
+    tournaments = _columns(db_connection, "tournament_targets", schema="ingest_usa")
+    draw_targets = _columns(db_connection, "draw_targets", schema="ingest_usa")
+    summaries = _columns(db_connection, "summaries_raw", schema="ingest_usa")
+    rosters = _columns(db_connection, "rosters_raw", schema="ingest_usa")
+    draws_raw = _columns(db_connection, "draws_raw", schema="ingest_usa")
+    runs = _columns(db_connection, "ingest_runs", schema="ingest_usa")
+
+    assert {
+        "tournament_id",
+        "event_family",
+        "event_year",
+        "tournament_name",
+        "start_date",
+        "end_date",
+    } <= set(tournaments)
+    assert {"tournament_id", "ev", "st", "category", "stage_order"} <= set(draw_targets)
+    assert {"tournament_id", "payload", "received_count", "payload_sha256"} <= set(
+        summaries
+    )
+    assert {"tournament_id", "payload", "received_count", "payload_sha256"} <= set(
+        rosters
+    )
+    assert {
+        "tournament_id",
+        "ev",
+        "st",
+        "category",
+        "payload",
+        "received_count",
+        "finished_matches_count",
+        "payload_sha256",
+    } <= set(draws_raw)
+    assert {"run_id", "endpoint", "entity_key", "status"} <= set(runs)
+
+    assert _primary_key(db_connection, "ingest_usa", "tournament_targets") == [
+        "tournament_id"
+    ]
+    assert _primary_key(db_connection, "ingest_usa", "draw_targets") == [
+        "tournament_id",
+        "ev",
+        "st",
+    ]
+    assert _primary_key(db_connection, "ingest_usa", "summaries_raw") == [
+        "tournament_id"
+    ]
+    assert _primary_key(db_connection, "ingest_usa", "rosters_raw") == ["tournament_id"]
+    assert _primary_key(db_connection, "ingest_usa", "draws_raw") == [
+        "tournament_id",
+        "ev",
+        "st",
+    ]
+    assert _primary_key(db_connection, "ingest_usa", "ingest_runs") == ["run_id"]
+
+    views = db_connection.execute(
+        """
+        SELECT table_name
+        FROM information_schema.views
+        WHERE table_schema = 'ingest_usa'
+        ORDER BY table_name;
+        """
+    ).fetchall()
+    assert [row["table_name"] for row in views] == [
+        "draws_pending",
+        "ingest_run_cooldowns",
+        "rosters_pending",
+        "summaries_pending",
+    ]

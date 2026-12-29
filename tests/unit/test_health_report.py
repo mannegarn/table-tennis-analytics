@@ -226,6 +226,8 @@ def test_render_health_report_clean_state() -> None:
             "Korea": 0,
             "Spain": 0,
             "Multi-Sport": 0,
+            "Germany DM": 0,
+            "USA": 0,
         },
         live_matches=(),
         dbt_summary=DbtRunSummary(state="ok", generated_at="2026-12-05T09:50:00Z"),
@@ -249,13 +251,14 @@ def test_render_health_report_clean_state() -> None:
         "Active failed fetches "
         "(WTT / TTBL / TTBL Damen / T.League / ETTU / PL Superliga / "
         "MLTT / JTTA / UK / China / Sweden / ITTF Results / UTT / "
-        "Ukraine / Russia / Korea / Spain / Multi-Sport)" in rendered
+        "Ukraine / Russia / Korea / Spain / Multi-Sport / Germany DM / "
+        "USA)" in rendered
     )
     assert (
         "WTT 0, TTBL 0, TTBL Damen 0, T.League 0, ETTU 0, "
         "PL Superliga 0, MLTT 0, JTTA 0, UK 0, China 0, Sweden 0, "
         "ITTF Results 0, UTT 0, Ukraine 0, Russia 0, Korea 0, Spain 0, "
-        "Multi-Sport 0." in rendered
+        "Multi-Sport 0, Germany DM 0, USA 0." in rendered
     )
     assert "All dbt tests passed with zero warnings." in rendered
     assert "0 blank `table_sponsor` rows (out of 10 total)." in rendered
@@ -426,6 +429,26 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
             retry_after=datetime(2026, 12, 5, 11, 59, tzinfo=UTC),
             error="HTTP 503",
         ),
+        FailedFetch(
+            source="Germany DM",
+            endpoint="germany_dm_draw",
+            entity_key="2026:ko_type_1_0_0.html",
+            http_status=503,
+            failure_count_7d=1,
+            last_failed_at=datetime(2026, 12, 5, 5, 30, tzinfo=UTC),
+            retry_after=datetime(2026, 12, 5, 11, 59, tzinfo=UTC),
+            error="HTTP 503",
+        ),
+        FailedFetch(
+            source="USA",
+            endpoint="usa_draw",
+            entity_key="4625:1:1001",
+            http_status=503,
+            failure_count_7d=1,
+            last_failed_at=datetime(2026, 12, 5, 5, 25, tzinfo=UTC),
+            retry_after=datetime(2026, 12, 5, 11, 59, tzinfo=UTC),
+            error="HTTP 503",
+        ),
     )
     live = (
         LiveMatch(
@@ -502,6 +525,8 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
             "Korea": 2,
             "Spain": 1,
             "Multi-Sport": 2,
+            "Germany DM": 1,
+            "USA": 3,
         },
         live_matches=live,
         dbt_summary=DbtRunSummary(
@@ -535,8 +560,8 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
     assert r"HTTP 500 Internal \| Error See docs" in rendered
     assert "**Summary by issue:**" in rendered
     assert (
-        "16 (1 / 1 / 0 / 1 / 0 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1)"
-        in rendered
+        "18 (1 / 1 / 0 / 1 / 0 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / 1 / "
+        "1 / 1 / 1 / 1)" in rendered
     )
     assert "1 x WTT `wtt_getofficialresult`" in rendered
     assert "1 x T.League `tleague_match`" in rendered
@@ -553,18 +578,20 @@ def test_render_health_report_populated_truncates_and_hides_dob() -> None:
     assert "1 x Korea `korea_ksoc_match`" in rendered
     assert "1 x Spain `spain_jornada`" in rendered
     assert "1 x Multi-Sport `multisport_wiki_page`" in rendered
+    assert "1 x Germany DM `germany_dm_draw`" in rendered
+    assert "1 x USA `usa_draw`" in rendered
     assert (
         "WTT 208, TTBL 2, TTBL Damen 0, T.League 4, ETTU 1, "
         "PL Superliga 3, MLTT 2, JTTA 1, UK 4, China 1, Sweden 2, "
         "ITTF Results 3, UTT 1, Ukraine 2, Russia 1, Korea 2, Spain 1, "
-        "Multi-Sport 2." in rendered
+        "Multi-Sport 2, Germany DM 1, USA 3." in rendered
     )
     assert "### Details: `not_null_id` (fail, 2 rows)" in rendered
     assert "`test.tt_stats.not_null_id.0123456789`" in rendered
     assert "`dbt/target/compiled/tt_stats/not_null_id.sql`" in rendered
     assert "_Showing 1 of 2 matching rows._" in rendered
     assert "1 stuck (not queued)" in rendered
-    assert "_Showing 1 of 16 active failures._" in rendered
+    assert "_Showing 1 of 18 active failures._" in rendered
     assert "_Showing 1 of 2 LIVE matches._" in rendered
     assert "_Showing 1 of 2 dbt warnings/failures._" in rendered
     assert "_Showing 1 of 2 events missing table sponsors._" in rendered

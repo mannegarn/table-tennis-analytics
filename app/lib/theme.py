@@ -979,14 +979,16 @@ def render_sidebar_footer(snapshot_timestamp: str | None) -> None:
             st.caption(f"Data collected: `{snapshot_timestamp}`")
         st.caption(
             "Disclaimer: Independent, non-commercial analytics project using "
-            "publicly available WTT, ITTF, TTBL, DTTB, T.League, ETTU, PZTS, "
-            "MLTT, JTTA, Table Tennis England (British Clubs League), "
+            "publicly available WTT, ITTF, TTBL, DTTB (Bundesliga & German "
+            "National Championships), T.League, ETTU, PZTS, "
+            "MLTT, USATT (US National Championships & US Open via Omnipong), "
+            "JTTA, Table Tennis England (British Clubs League), "
             "Chinese domestic (CTTSL, National Games, All-China Championships), "
             "Swedish (Pingisligan, Bordtennis-SM), Indian (Ultimate Table "
-            "Tennis), Ukrainian (Super League, National Championships, "
-            "Ukrainian Cup), Russian (PLNT Premier & Super League, FNTR "
-            "senior national events), Korean (KSOC national events, "
-            "KTTP Pro Table Tennis League), and Spanish (RFETM Superdivisión "
+            "Tennis), Ukrainian (Super League, Super Cup), Russian (PLNT "
+            "Premier League, Top-16, Top-24, FNTR Supercup, SCO Open), Korean "
+            "(KSOC domestic events excluding Nationals, KTTP Pro Table Tennis "
+            "League), and Spanish (RFETM Superdivisión "
             "Masculina & Femenina / Liga Iberdrola) match records. Not "
             "affiliated with or endorsed by any of these organizations."
         )

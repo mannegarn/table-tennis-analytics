@@ -152,6 +152,10 @@ resolved_rubbers as (
         r.source_event_id,
         r.home_player_1_id,
         r.away_player_1_id,
+        (
+            {{ is_excluded_mart_event_family('russia', 'e.event_family') }}
+            or {{ is_excluded_mart_round_stage('russia', 'r.round_stage') }}
+        ) as is_rubber_mart_excluded,
         upper(
             coalesce(
                 nullif(btrim(o.result_code), ''),
@@ -163,6 +167,8 @@ resolved_rubbers as (
             )
         ) as effective_result_code
     from {{ ref('stg_russia__rubbers') }} as r
+    inner join {{ ref('stg_russia__events') }} as e
+        on r.source_event_id = e.source_event_id
     left join {{ ref('russia_match_score_overrides') }} as o
         on r.rubber_id = nullif(btrim(o.rubber_id), '')
     where
@@ -178,6 +184,7 @@ rubber_appearances as (
     select
         m.canonical_russia_player_id,
         r.source_event_id,
+        r.is_rubber_mart_excluded,
         r.effective_result_code
     from resolved_rubbers as r
     inner join {{ ref('int_russia_player_id_map') }} as m
@@ -188,6 +195,7 @@ rubber_appearances as (
     select
         m.canonical_russia_player_id,
         r.source_event_id,
+        r.is_rubber_mart_excluded,
         r.effective_result_code
     from resolved_rubbers as r
     inner join {{ ref('int_russia_player_id_map') }} as m
@@ -201,7 +209,9 @@ match_counts as (
         count(*) filter (
             where effective_result_code in ('PLAYED', 'DRAW')
         )::integer as singles_matches_played,
-        count(*)::integer as singles_matches_total
+        count(*)::integer as singles_matches_total,
+        not coalesce(bool_or(not is_rubber_mart_excluded), false)
+            as is_mart_excluded
     from rubber_appearances
     group by canonical_russia_player_id
 )
@@ -227,7 +237,8 @@ select
     coalesce(mc.event_count, 0)::integer as event_count,
     coalesce(mc.singles_matches_played, 0)::integer as singles_matches_played,
     coalesce(mc.singles_matches_total, 0)::integer as singles_matches_total,
-    pm.source_id_count
+    pm.source_id_count,
+    coalesce(mc.is_mart_excluded, true) as is_mart_excluded
 from best_identity as bi
 left join best_dob as bd
     on bi.canonical_russia_player_id = bd.canonical_russia_player_id

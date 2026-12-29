@@ -275,7 +275,73 @@ describe("leagueCoverage", () => {
     expect(filterList(listEvents(polish), { ...search, query: "polish" })).toHaveLength(3);
   });
 
-  it("puts men's and women's Bundesliga in one row and counts each season once", () => {
+  it("puts men's and women's Bundesliga and German National Championships in one German competitions row", () => {
+    const withDm = [
+      ...german,
+      event({
+        name: "German National Championships 2021",
+        league: "germany_dm",
+        competition: "German National Championships",
+        start: "2021-08-28",
+        end: "2021-08-29",
+        city: "Bremen",
+        country: "Germany",
+        iso: "de",
+        men: 31,
+        women: 31,
+      }),
+      event({
+        name: "German National Championships 2022",
+        league: "germany_dm",
+        competition: "German National Championships",
+        start: "2022-06-25",
+        end: "2022-06-26",
+        city: "Saarbrücken",
+        country: "Germany",
+        iso: "de",
+        men: 31,
+        women: 31,
+      }),
+    ];
+    const [row, ...rest] = leagueCoverage(withDm);
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({ covers: "2021/22 to 2022/23", laterStart: null, seasons: 2, events: 4 });
+    expect(row).toMatchObject({ men: 587, women: 1032, total: 1619 });
+    expect(row?.league).toMatchObject({ name: "German competitions", flag: "de" });
+    expect(row && countText(row)).toBe("2 seasons, 4 events");
+    expect(row?.competitions.map((c) => [c.name, countText(c)])).toEqual([
+      ["Bundesliga", "2 seasons"],
+      ["German National Championships", "2 events"],
+      ["German Cup", "2 events"],
+    ]);
+    // 2021 (Aug 2021) and 2022 (Jun 2022) both fall inside 2021/22 but must stay two distinct events.
+    const dmListed = listEvents(withDm).filter((l) => l.competition === "German National Championships");
+    expect(dmListed.map((l) => [l.type, l.name, l.place])).toEqual([
+      ["event", "German National Championships 2022", "Saarbrücken, Germany"],
+      ["event", "German National Championships 2021", "Bremen, Germany"],
+    ]);
+
+    // A live Germany DM edition that momentarily has only men's matches keeps its own title and count.
+    const liveDm = [
+      ...withDm,
+      event({
+        name: "German National Championships 2027",
+        league: "germany_dm",
+        competition: "German National Championships",
+        start: "2027-06-04",
+        end: "2027-06-06",
+        city: "Erfurt",
+        country: "Germany",
+        iso: "de",
+        men: 12,
+        women: 0,
+      }),
+    ];
+    const liveListed = listEvents(liveDm).filter((l) => l.competition === "German National Championships");
+    expect(liveListed[0]?.name).toBe("German National Championships 2027");
+  });
+
+  it("keeps laterStart when only Bundesliga/German Cup events are present", () => {
     const [row, ...rest] = leagueCoverage(german);
     expect(rest).toEqual([]);
     expect(row).toMatchObject({ covers: "2021/22 to 2022/23", laterStart: "men from 2022/23", seasons: 2, events: 2 });
@@ -299,36 +365,69 @@ describe("leagueCoverage", () => {
     expect(row && countText(row)).toBe("4 events");
   });
 
-  it("counts MLTT as one co-ed league with US seasons", () => {
-    const [row, ...rest] = leagueCoverage(mltt);
+  it("groups MLTT, US National Championships and US Open into one US competitions row", () => {
+    const usAll = [
+      ...mltt,
+      event({
+        name: "US National Championships 2025",
+        league: "usa",
+        competition: "US National Championships",
+        start: "2025-07-02",
+        end: "2025-07-07",
+        city: "Ontario",
+        country: "USA",
+        iso: "us",
+        men: 63,
+        women: 31,
+      }),
+      event({
+        name: "US Open 2025",
+        league: "usa",
+        competition: "US Open",
+        start: "2025-12-16",
+        end: "2025-12-21",
+        city: "Las Vegas",
+        country: "USA",
+        iso: "us",
+        men: 127,
+        women: 63,
+      }),
+    ];
+    const [row, ...rest] = leagueCoverage(usAll);
     expect(rest).toEqual([]);
     expect(row).toMatchObject({
       covers: "2024/25 to 2026/27",
       laterStart: null,
       seasons: 3,
-      events: 0,
-      men: 646,
-      women: 210,
-      total: 856,
+      events: 2,
+      men: 836,
+      women: 304,
+      total: 1140,
     });
-    expect(row?.league).toMatchObject({ name: "MLTT", flag: "us" });
-    expect(row && countText(row)).toBe("3 seasons");
-    expect(row?.competitions).toHaveLength(1);
-    const listed = listEvents(mltt);
+    expect(row?.league).toMatchObject({ name: "US competitions", flag: "us" });
+    expect(row && countText(row)).toBe("3 seasons, 2 events");
+    expect(row?.competitions.map((c) => [c.name, countText(c)])).toEqual([
+      ["MLTT", "3 seasons"],
+      ["US Open", "1 event"],
+      ["US National Championships", "1 event"],
+    ]);
+    const listed = listEvents(usAll);
     expect(listed.map((l) => [l.type, l.name, l.flag, l.place])).toEqual([
       ["season", "MLTT 2026/27", "us", "USA"],
+      ["event", "US Open 2025", "us", "Las Vegas, USA"],
       ["season", "MLTT 2025/26", "us", "USA"],
+      ["event", "US National Championships 2025", "us", "Ontario, USA"],
       ["season", "MLTT 2024/25", "us", "USA"],
     ]);
     const search = {
-      query: "major league",
+      query: "us open",
       type: null,
       league: null,
       competition: null,
       firstToLast: false,
       show: "both",
     } as const;
-    expect(filterList(listed, search)).toHaveLength(3);
+    expect(filterList(listed, search).map((l) => l.name)).toEqual(["US Open 2025"]);
     expect(filterList(listed, { ...search, query: "season 3" }).map((l) => l.name)).toEqual(["MLTT 2025/26"]);
     expect(filterList(listed, { ...search, query: "2024/25" }).map((l) => l.name)).toEqual(["MLTT 2024/25"]);
   });
@@ -577,7 +676,7 @@ describe("leagueCoverage", () => {
     ]);
   });
 
-  it("groups PLNT Premier and Super League as seasons and FNTR flagships as events", () => {
+  it("groups PLNT Premier League as seasons and elite FNTR competitions as events", () => {
     const russia = [
       event({
         name: "PLNT Premier League 2025-2026",
@@ -591,56 +690,44 @@ describe("leagueCoverage", () => {
         women: 500,
       }),
       event({
-        name: "PLNT Super League 2025-2026",
+        name: "Russian Top-16 2026",
         league: "russia",
-        competition: "PLNT Super League",
-        start: "2025-10-05",
-        end: "2026-05-15",
-        country: "Russia",
-        iso: "ru",
-        men: 920,
-        women: 860,
-      }),
-      event({
-        name: "Russian Championships 2026",
-        league: "russia",
-        competition: "Russian Championships",
-        start: "2026-04-27",
-        end: "2026-05-03",
-        city: "Kazan",
-        country: "Russia",
-        iso: "ru",
-        men: 210,
-        women: 195,
-      }),
-      event({
-        name: "Russian Cup 2025",
-        league: "russia",
-        competition: "Russian Cup",
-        start: "2025-10-23",
-        end: "2025-10-26",
+        competition: "Russian Top-16",
+        start: "2026-04-11",
+        end: "2026-04-16",
         city: "Moscow",
         country: "Russia",
         iso: "ru",
-        men: 130,
-        women: 120,
+        men: 32,
+        women: 31,
+      }),
+      event({
+        name: "FNTR Supercup 2025",
+        league: "russia",
+        competition: "FNTR Supercup",
+        start: "2025-12-20",
+        end: "2025-12-21",
+        city: "Moscow",
+        country: "Russia",
+        iso: "ru",
+        men: 28,
+        women: 30,
       }),
     ];
     const [row] = leagueCoverage(russia);
     expect(row).toMatchObject({
-      seasons: 2,
+      seasons: 1,
       events: 2,
-      men: 1800,
-      women: 1675,
-      total: 3475,
+      men: 600,
+      women: 561,
+      total: 1161,
     });
     expect(row?.league).toMatchObject({ name: "Russian competitions", flag: "ru" });
-    expect(row && countText(row)).toBe("2 seasons, 2 events");
+    expect(row && countText(row)).toBe("1 season, 2 events");
     const listed = listEvents(russia);
     expect(listed.map((l) => [l.type, l.name, l.flag, l.place])).toEqual([
-      ["event", "Russian Championships 2026", "ru", "Kazan, Russia"],
-      ["event", "Russian Cup 2025", "ru", "Moscow, Russia"],
-      ["season", "PLNT Super League 2025/26", "ru", "Russia"],
+      ["event", "Russian Top-16 2026", "ru", "Moscow, Russia"],
+      ["event", "FNTR Supercup 2025", "ru", "Moscow, Russia"],
       ["season", "PLNT Premier League 2025/26", "ru", "Russia"],
     ]);
     const search = {
@@ -651,9 +738,8 @@ describe("leagueCoverage", () => {
       firstToLast: false,
       show: "both",
     } as const;
-    expect(filterList(listed, search)).toHaveLength(4);
+    expect(filterList(listed, search)).toHaveLength(3);
     expect(filterList(listed, { ...search, type: "season" }).map((l) => l.name)).toEqual([
-      "PLNT Super League 2025/26",
       "PLNT Premier League 2025/26",
     ]);
   });
@@ -782,7 +868,7 @@ describe("leagueCoverage", () => {
 
   it("loses no match, sorts by size, and still shows a league with no entry in leagues.ts", () => {
     const rows = leagueCoverage([...german, event({}), event({ league: "new_league", men: 1, women: 0 })]);
-    expect(rows.map((r) => r.league.name)).toEqual(["Bundesliga", "WTT + ITTF", "new_league"]);
+    expect(rows.map((r) => r.league.name)).toEqual(["German competitions", "WTT + ITTF", "new_league"]);
     expect(rows.reduce((sum, r) => sum + r.total, 0)).toBe(1495 + 20 + 1);
     expect(rows[2] && countText(rows[2])).toBe("1 event");
   });
@@ -829,7 +915,10 @@ describe("the list", () => {
   it("searches without accents or word order, and tells seasons from events", () => {
     expect(names({ query: "2023 DUSSELDORF" })).toEqual(["WTT Feeder Düsseldorf 2023"]);
     expect(names({ type: "season" })).toEqual(["Bundesliga 2022/23", "Bundesliga 2021/22"]);
-    expect(names({ type: "event", league: "Bundesliga" })).toEqual(["German Cup 2022/23", "German Cup 2021/22"]);
+    expect(names({ type: "event", league: "German competitions" })).toEqual([
+      "German Cup 2022/23",
+      "German Cup 2021/22",
+    ]);
     expect(names({ query: "null" })).toEqual([]);
   });
 
@@ -877,7 +966,7 @@ describe("the list", () => {
       show: "women" as const,
       query: "2022",
       type: "event" as const,
-      league: "Bundesliga",
+      league: "German competitions",
       competition: "German Cup",
       firstToLast: true,
     };

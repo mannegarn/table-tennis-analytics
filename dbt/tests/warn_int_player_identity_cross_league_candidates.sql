@@ -31,6 +31,7 @@ with identity_rows as materialized (
         source_country_code_ioc,
         sorted_tokens
     from {{ ref('int_player_identity') }}
+    where not is_mart_excluded
 ),
 
 clusters as materialized (

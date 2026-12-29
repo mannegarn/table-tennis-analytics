@@ -58,9 +58,9 @@ test("a league still to come is not in the menu", async ({ page }) => {
 });
 
 test("the old addresses on About open this page with the same choice", async ({ page }) => {
-  await page.goto("about?league=Bundesliga&in=German+Cup#events");
+  await page.goto("about?league=German+competitions&in=German+Cup#events");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Events");
-  await expect(page).toHaveURL(/\/events\?league=Bundesliga&in=German\+Cup$/);
+  await expect(page).toHaveURL(/\/events\?league=German\+competitions&in=German\+Cup$/);
   await expect(page.getByLabel("Competition").locator("option:checked")).toHaveText("German Cup");
   await page.goto("about#events");
   await expect(page).toHaveURL(/\/events$/);

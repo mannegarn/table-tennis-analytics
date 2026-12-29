@@ -32,12 +32,29 @@ export function seasonOf(date: string): string {
   return `${first}/${String((first + 1) % 100).padStart(2, "0")}`;
 }
 
+function isSplitGenderEvent(e: AboutEvent, league: League): boolean {
+  if (!league.gendersApart) return false;
+  if (league.combinedSources?.includes(e.league)) return false;
+  return e.men === 0 || e.women === 0;
+}
+
 function coverageOf(events: readonly AboutEvent[], league: League): Coverage {
   const period = (e: AboutEvent): string => (league.seasons.length > 0 ? seasonOf(e.start) : e.start.slice(0, 4));
   const first = (list: readonly AboutEvent[]): string | undefined => list.map(period).sort()[0];
-  /** Men's and women's Bundesliga 2025/26 are two events in the data, but one season. */
-  const count = (list: readonly AboutEvent[]): number =>
-    league.gendersApart ? new Set(list.map((e) => `${e.competition} ${seasonOf(e.start)}`)).size : list.length;
+  /** Men's and women's Bundesliga 2025/26 are two events in the data, but one season.
+   *  Combined-gender events inside a gendersApart league (e.g. German National Championships)
+   *  already hold both genders in one event, so each stays distinct even if two editions fall in the same season
+   *  or only one gender has finished matches while an edition is live. */
+  const count = (list: readonly AboutEvent[]): number => {
+    if (!league.gendersApart) return list.length;
+    const keys = new Set<string>();
+    let combined = 0;
+    for (const e of list) {
+      if (isSplitGenderEvent(e, league)) keys.add(`${e.competition} ${seasonOf(e.start)}`);
+      else combined += 1;
+    }
+    return keys.size + combined;
+  };
 
   const periods = events.map(period).sort();
   const from = periods[0] ?? "";
@@ -127,8 +144,8 @@ export function listEvents(events: readonly AboutEvent[]): Listing[] {
   let single = 0;
   const groups = groupBy(events, (e) => {
     const league = leagueOf(e.league);
-    // Everything else stands alone, so it gets a key of its own.
-    return league.gendersApart ? `${league.name} ${e.competition} ${seasonOf(e.start)}` : `#${single++}`;
+    // Single-gender splits collapse into one line per season; combined-gender events stand alone.
+    return isSplitGenderEvent(e, league) ? `${league.name} ${e.competition} ${seasonOf(e.start)}` : `#${single++}`;
   });
   return [...groups.values()]
     .flatMap((group): Listing[] => {
@@ -136,7 +153,7 @@ export function listEvents(events: readonly AboutEvent[]): Listing[] {
       if (!e) return [];
       const league = leagueOf(e.league);
       const type = league.seasons.includes(e.competition) ? "season" : "event";
-      const oneGender = league.gendersApart && group.every((g) => g.men === 0 || g.women === 0);
+      const oneGender = group.every((g) => isSplitGenderEvent(g, league));
       const name = type === "season" || oneGender ? `${e.competition} ${seasonOf(e.start)}` : e.name;
       const start = group.map((g) => g.start).sort()[0] ?? e.start;
       const end =

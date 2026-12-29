@@ -26,6 +26,10 @@ base as (
         r.tie_id,
         r.parent_tie_id,
         r.source_event_id,
+        (
+            {{ is_excluded_mart_event_family('russia', 'e.event_family') }}
+            or {{ is_excluded_mart_round_stage('russia', 'r.round_stage') }}
+        ) as is_mart_excluded,
         r.upstream_source,
         r.competition_type,
         r.season,
@@ -115,6 +119,8 @@ base as (
         gt.points_won_p2,
         coalesce(gt.invalid_game_count, 0) as invalid_game_count
     from {{ ref('stg_russia__rubbers') }} as r
+    inner join {{ ref('stg_russia__events') }} as e
+        on r.source_event_id = e.source_event_id
     left join {{ ref('russia_match_score_overrides') }} as o
         on r.rubber_id = nullif(btrim(o.rubber_id), '')
     inner join {{ ref('int_russia_player_id_map') }} as p1m
@@ -295,5 +301,6 @@ select
         when result_type = 'played' then points_won_p2
     end as points_won_p2,
     derived_games_p1,
-    derived_games_p2
+    derived_games_p2,
+    is_mart_excluded
 from classified

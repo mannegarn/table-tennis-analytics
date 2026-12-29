@@ -1,7 +1,7 @@
-"""Read-only API smoke test for all 18 PingPongStats upstream sources.
+"""Read-only API smoke test for all 20 PingPongStats upstream sources.
 
 Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
-``.env`` file. Makes 3 polite read-only checks per source (54 total):
+``.env`` file. Makes 3 polite read-only checks per source (60 total):
 
 * WTT: calendar (current year), match entries, and TTU Connect player details.
 * TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
@@ -44,6 +44,10 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
 * Multi-Sport & Euro Majors (Wikipedia MediaWiki API): ``en.wikipedia.org``
   ``action=parse``, ``de.wikipedia.org`` ``action=parse``, and
   ``en.wikipedia.org`` ``action=query`` title/redirect resolution.
+* Germany DM (DTTB MKTT archive): ``www.tischtennis.de`` ``/fileadmin/mktt/``
+  ``index.php``, ``getSubdir.php``, and ``turnierinfo.xml``.
+* USA (US Nationals & US Open on Omnipong): ``www.omnipong.com``
+  ``T-tourney.asp`` index, ``t=103`` summary, and ``t=100`` roster.
 
 Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
 and exits non-zero if any check fails.
@@ -78,7 +82,14 @@ from tt_stats.core.clients.ettu_api import (
     classify_ettu_competition,
 )
 from tt_stats.core.clients.ettu_routes import ETTU_EVENTS_URL
-from tt_stats.core.clients.http import ApiError, ApiRequestError, ApiResponse
+from tt_stats.core.clients.germany_dm_api import GermanyDmClient
+from tt_stats.core.clients.germany_dm_routes import GERMANY_DM_HOST
+from tt_stats.core.clients.http import (
+    ApiError,
+    ApiPayloadError,
+    ApiRequestError,
+    ApiResponse,
+)
 from tt_stats.core.clients.jtta_api import JttaClient
 from tt_stats.core.clients.jtta_routes import JTTA_ARCHIVE_INDEX_URL
 from tt_stats.core.clients.mltt_api import MlttClient, parse_mltt_season_number
@@ -131,6 +142,8 @@ from tt_stats.core.clients.ukraine_routes import (
     get_ukraine_tournaments_sitemap_route,
     validate_ukraine_slug,
 )
+from tt_stats.core.clients.usa_api import UsaClient
+from tt_stats.core.clients.usa_routes import USA_HOST
 from tt_stats.core.clients.utt_api import UttClient, parse_utt_season_title
 from tt_stats.core.clients.utt_routes import UTT_SEASONS_URL, validate_utt_slug
 from tt_stats.core.clients.wtt_api import WttClient
@@ -140,6 +153,15 @@ from tt_stats.core.clients.wtt_routes import (
     WTT_PLAYER_DETAILS_URL,
 )
 from tt_stats.core.config import Settings, project_root
+from tt_stats.germany_dm.parse import (
+    parse_archive_index as parse_germany_dm_archive_index,
+)
+from tt_stats.germany_dm.parse import (
+    parse_subdir_response as parse_germany_dm_subdir,
+)
+from tt_stats.germany_dm.parse import (
+    parse_turnierinfo_xml as parse_germany_dm_turnierinfo,
+)
 from tt_stats.jtta.parse import (
     parse_archive_index,
     parse_edition_index,
@@ -160,6 +182,15 @@ from tt_stats.sweden.parse_ttstat import (
     parse_ttstat_season_page_html,
 )
 from tt_stats.tleague.parse import parse_schedule_html
+from tt_stats.usa.parse import (
+    parse_listing_years as parse_usa_listing_years,
+)
+from tt_stats.usa.parse import (
+    parse_roster_page as parse_usa_roster_page,
+)
+from tt_stats.usa.parse import (
+    parse_summary_page as parse_usa_summary_page,
+)
 
 _WTT_CALENDAR_HOST = urlparse(WTT_CALENDAR_URL).hostname or "wtt-calendar"
 _WTT_MATCH_ENTRIES_HOST = urlparse(WTT_MATCH_ENTRIES_URL).hostname or "wtt-liveevents"
@@ -270,6 +301,9 @@ FALLBACK_MULTISPORT_QUERY_TITLES: tuple[str, ...] = (
     "Wang Chuqin",
     "Fan Zhendong",
 )
+
+FALLBACK_GERMANY_DM_MKTT_ID = "9bcfb68a"  # 94th Deutsche Meisterschaften 2026 Erfurt
+FALLBACK_USA_TOURNAMENT_ID = 4625  # 2025 US National Championships
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -2849,12 +2883,199 @@ def _validate_multisport_query(resp: ApiResponse) -> str:
     )
 
 
+async def run_germany_dm_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only MKTT archive checks for German National Championships."""
+    results: list[CheckResult] = []
+    resolved_subdir: str | None = None
+    async with GermanyDmClient(
+        settings=settings,
+        transport=transport,
+        min_request_interval_seconds=0.0,
+    ) as client:
+        r1, _ = await _run_check(
+            source="Germany DM",
+            check="mktt_index",
+            host=GERMANY_DM_HOST,
+            call=client.fetch_archive_index,
+            validate=_validate_germany_dm_index,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        r2, subdir_resp = await _run_check(
+            source="Germany DM",
+            check="mktt_subdir",
+            host=GERMANY_DM_HOST,
+            call=lambda: client.fetch_subdir(FALLBACK_GERMANY_DM_MKTT_ID),
+            validate=_validate_germany_dm_subdir,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+        if subdir_resp is not None and isinstance(subdir_resp.data, str):
+            try:
+                resolved_subdir = parse_germany_dm_subdir(
+                    subdir_resp.data, mktt_id=FALLBACK_GERMANY_DM_MKTT_ID
+                )
+            except (ApiPayloadError, ValueError):
+                resolved_subdir = None
+
+        if resolved_subdir is not None:
+            r3, _ = await _run_check(
+                source="Germany DM",
+                check="mktt_turnierinfo",
+                host=GERMANY_DM_HOST,
+                call=lambda: client.fetch_turnierinfo(resolved_subdir),
+                validate=_validate_germany_dm_turnierinfo,
+                pause_seconds=0.0,
+            )
+            results.append(r3)
+        else:
+            results.append(
+                CheckResult(
+                    source="Germany DM",
+                    check="mktt_turnierinfo",
+                    host=GERMANY_DM_HOST,
+                    ok=False,
+                    status_code=None,
+                    response_bytes=0,
+                    elapsed_ms=0,
+                    detail="skipped: getSubdir did not resolve a subdir",
+                )
+            )
+    return results
+
+
+def _validate_germany_dm_index(resp: ApiResponse) -> str:
+    html = resp.data
+    if not isinstance(html, str):
+        raise ValueError("unexpected MKTT archive index HTML")
+    try:
+        editions = parse_germany_dm_archive_index(html)
+    except ApiPayloadError as exc:
+        raise ValueError(f"unexpected MKTT archive index HTML: {exc}") from exc
+    return f"editions={len(editions)}, chars={len(html)}"
+
+
+def _validate_germany_dm_subdir(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, str):
+        raise ValueError("unexpected MKTT subdir reply: non-string payload")
+    try:
+        subdir = parse_germany_dm_subdir(resp.data, mktt_id=FALLBACK_GERMANY_DM_MKTT_ID)
+    except (ApiPayloadError, ValueError) as exc:
+        raise ValueError(f"unexpected MKTT subdir reply: {exc}") from exc
+    return f"id={FALLBACK_GERMANY_DM_MKTT_ID}, subdir={subdir}"
+
+
+def _validate_germany_dm_turnierinfo(resp: ApiResponse) -> str:
+    xml_text = resp.data
+    if not isinstance(xml_text, str):
+        raise ValueError("unexpected MKTT turnierinfo.xml payload")
+    try:
+        info = parse_germany_dm_turnierinfo(xml_text)
+    except ApiPayloadError as exc:
+        raise ValueError(f"unexpected MKTT turnierinfo.xml payload: {exc}") from exc
+    if not info.get("edition_label") or not info.get("start_date"):
+        raise ValueError("MKTT turnierinfo.xml missing edition_label or start_date")
+    return f"start={info['start_date']}, chars={len(xml_text)}"
+
+
+async def run_usa_checks(
+    settings: Settings,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only Omnipong HTML checks for USA Nationals & US Open."""
+    results: list[CheckResult] = []
+    async with UsaClient(
+        settings=settings,
+        transport=transport,
+        min_request_interval_seconds=0.0,
+    ) as client:
+        r1, _ = await _run_check(
+            source="USA",
+            check="omnipong_index",
+            host=USA_HOST,
+            call=client.fetch_listing_index,
+            validate=_validate_usa_index,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r1)
+
+        r2, _ = await _run_check(
+            source="USA",
+            check="omnipong_summary",
+            host=USA_HOST,
+            call=lambda: client.fetch_summary(FALLBACK_USA_TOURNAMENT_ID),
+            validate=_validate_usa_summary,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r2)
+
+        r3, _ = await _run_check(
+            source="USA",
+            check="omnipong_roster",
+            host=USA_HOST,
+            call=lambda: client.fetch_roster(FALLBACK_USA_TOURNAMENT_ID),
+            validate=_validate_usa_roster,
+            pause_seconds=0.0,
+        )
+        results.append(r3)
+    return results
+
+
+def _validate_usa_index(resp: ApiResponse) -> str:
+    html = resp.data
+    if not isinstance(html, str):
+        raise ValueError("unexpected Omnipong listing index HTML")
+    try:
+        years = parse_usa_listing_years(html)
+    except ApiPayloadError as exc:
+        raise ValueError(f"unexpected Omnipong listing index HTML: {exc}") from exc
+    if not years:
+        raise ValueError("Omnipong listing index returned 0 years")
+    return f"years={len(years)}, chars={len(html)}"
+
+
+def _validate_usa_summary(resp: ApiResponse) -> str:
+    html = resp.data
+    if not isinstance(html, str):
+        raise ValueError("unexpected Omnipong t=103 summary HTML")
+    try:
+        parsed = parse_usa_summary_page(html, tournament_id=FALLBACK_USA_TOURNAMENT_ID)
+    except ApiPayloadError as exc:
+        raise ValueError(f"unexpected Omnipong t=103 summary HTML: {exc}") from exc
+    events = parsed.get("senior_singles_events", [])
+    if not events:
+        raise ValueError("Omnipong t=103 summary returned 0 senior singles events")
+    return f"r={FALLBACK_USA_TOURNAMENT_ID}, events={len(events)}, chars={len(html)}"
+
+
+def _validate_usa_roster(resp: ApiResponse) -> str:
+    html = resp.data
+    if not isinstance(html, str):
+        raise ValueError("unexpected Omnipong t=100 roster HTML")
+    try:
+        parsed = parse_usa_roster_page(html, tournament_id=FALLBACK_USA_TOURNAMENT_ID)
+    except ApiPayloadError as exc:
+        raise ValueError(f"unexpected Omnipong t=100 roster HTML: {exc}") from exc
+    players = parsed.get("players", [])
+    if not players:
+        raise ValueError("Omnipong t=100 roster returned 0 players")
+    return f"r={FALLBACK_USA_TOURNAMENT_ID}, players={len(players)}, chars={len(html)}"
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 54 read-only smoke checks sequentially across all 18 sources."""
+    """Run all 60 read-only smoke checks sequentially across all 20 sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
@@ -2875,6 +3096,8 @@ async def run_all_checks(
     results.extend(await run_korea_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_spain_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_multisport_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_germany_dm_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(await run_usa_checks(resolved, pause_seconds=pause_seconds))
     return results
 
 

@@ -19,6 +19,10 @@ models:
           - accepted_values:
               arguments:
                 values: ["plnt", "fntr"]
+      - name: event_family
+        description: Event family used by vars.excluded_mart_event_families.
+        data_tests:
+          - not_null
       - name: event_name
         description: Canonical English display event name.
         data_tests:

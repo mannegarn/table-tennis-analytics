@@ -17,6 +17,8 @@ export interface League {
   seasons: readonly string[];
   /** True if men and women are separate events in the data. Each season is then counted once. */
   gendersApart: boolean;
+  /** Optional subset of sources in a gendersApart row whose events already hold both genders. */
+  combinedSources?: readonly string[];
   /** Where the blue dot on the globe goes: [latitude, longitude]. Null for no dot. */
   place: readonly [number, number] | null;
 }
@@ -32,18 +34,19 @@ const LEAGUES: League[] = [
     place: null,
   },
   {
-    sources: ["ttbl", "ttbl_damen"],
-    name: "Bundesliga",
-    about: "German league and German Cup",
+    sources: ["ttbl", "ttbl_damen", "germany_dm"],
+    name: "German competitions",
+    about: "German Bundesliga, German Cup and German National Championships",
     flag: "de",
     seasons: ["Bundesliga"],
     gendersApart: true,
+    combinedSources: ["germany_dm"],
     place: [50, 9],
   },
   {
     sources: ["tleague", "jtta"],
     name: "Japanese competitions",
-    about: "T.League and All-Japan Championships",
+    about: "T.League and All-Japan Championships (main draw)",
     flag: "jp",
     seasons: ["T.League"],
     gendersApart: false,
@@ -69,9 +72,9 @@ const LEAGUES: League[] = [
     place: null,
   },
   {
-    sources: ["mltt"],
-    name: "MLTT",
-    about: "Major League Table Tennis, United States",
+    sources: ["mltt", "usa"],
+    name: "US competitions",
+    about: "Major League Table Tennis, US National Championships and US Open (main draw)",
     flag: "us",
     seasons: ["MLTT"],
     gendersApart: false,
@@ -116,7 +119,7 @@ const LEAGUES: League[] = [
   {
     sources: ["ukraine"],
     name: "Ukrainian competitions",
-    about: "Ukrainian Super League, National Championships and Cup",
+    about: "Ukrainian Super League and Super Cup",
     flag: "ua",
     seasons: ["Ukrainian Super League"],
     gendersApart: false,
@@ -125,16 +128,16 @@ const LEAGUES: League[] = [
   {
     sources: ["russia"],
     name: "Russian competitions",
-    about: "PLNT Premier League, PLNT Super League and national events",
+    about: "PLNT Premier League and elite FNTR events (Top-16, Top-24, Supercup, SCO Open)",
     flag: "ru",
-    seasons: ["PLNT Premier League", "PLNT Super League"],
+    seasons: ["PLNT Premier League"],
     gendersApart: false,
     place: [56, 38],
   },
   {
     sources: ["korea"],
     name: "Korean competitions",
-    about: "National tournaments and KTTP Pro League",
+    about: "KSOC domestic tournaments (main draws, excluding Nationals) and KTTP Pro Table Tennis League",
     flag: "kr",
     seasons: [],
     gendersApart: false,

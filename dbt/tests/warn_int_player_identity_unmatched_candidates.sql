@@ -28,6 +28,7 @@ with identity_source as materialized (
         source_country_code_ioc,
         sorted_tokens
     from {{ ref('int_player_identity') }}
+    where not is_mart_excluded
 ),
 
 claimed_ittf_by_source as materialized (

@@ -143,6 +143,8 @@ _SOURCE_LABELS: dict[str, str] = {
     "korea": "Korea",
     "spain": "Spain",
     "multisport": "Multi-Sport & Euro Majors",
+    "germany_dm": "Germany DM",
+    "usa": "USA",
 }
 
 
@@ -1194,6 +1196,8 @@ def fetch_build_freshness(
         "korea",
         "spain",
         "multisport",
+        "germany_dm",
+        "usa",
     )
     source_states: list[SourceFreshness] = []
     any_partial = False
@@ -2027,6 +2031,22 @@ def _profile_key_query(rec: Mapping[str, Any]) -> str:
     return f"{src}:{spid}" if src and spid else spid
 
 
+def _identity_has_mart_excluded(conn: Connection[Any]) -> bool:
+    """Return True when intermediate.int_player_identity exposes is_mart_excluded."""
+    rows = _run_readonly_query(
+        conn,
+        """
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = 'intermediate'
+          AND table_name = 'int_player_identity'
+          AND column_name = 'is_mart_excluded'
+        LIMIT 1;
+        """,
+    )
+    return bool(rows)
+
+
 def _fetch_player_identity_keys(
     conn: Connection[Any],
     player_sks: Sequence[int],
@@ -2620,16 +2640,26 @@ def fetch_pending_dashboard(
 
     unmatched_anchors_count = 0
     if _regclass_exists(conn, "intermediate.int_player_identity"):
+        excl_filter = (
+            sql.SQL("AND NOT COALESCE(is_mart_excluded, FALSE)")
+            if _identity_has_mart_excluded(conn)
+            else sql.SQL("")
+        )
+        # Count distinct unmatched clusters with at least one active row so
+        # active lower-priority members (e.g. spain linked to a QUAL-only jtta
+        # anchor) stay counted.
         cnt = _run_readonly_query(
             conn,
-            """
-            SELECT COUNT(*) AS n
-            FROM intermediate.int_player_identity
-            WHERE ittf_id IS NULL
-              AND NOT is_wtt_blocked
-              AND anchor_source_system = source_system
-              AND anchor_source_player_id = canonical_source_player_id;
-            """,
+            sql.SQL(
+                """
+                SELECT COUNT(DISTINCT (anchor_source_system, anchor_source_player_id))
+                    AS n
+                FROM intermediate.int_player_identity
+                WHERE ittf_id IS NULL
+                  AND NOT is_wtt_blocked
+                  {excl_filter};
+                """
+            ).format(excl_filter=excl_filter),
         )
         unmatched_anchors_count = int(cnt[0]["n"]) if cnt else 0
 
@@ -3893,6 +3923,8 @@ def search_warehouse(
         "korea",
         "spain",
         "multisport",
+        "germany_dm",
+        "usa",
     )
     selected_source = source if source in available_sources else "all"
     only_unmatched = bool(unmatched_only) and selected_scope == "players"
@@ -4093,6 +4125,17 @@ def search_warehouse(
                 ),
             )
         has_identity = _regclass_exists(conn, "intermediate.int_player_identity")
+        has_excl_col = has_identity and _identity_has_mart_excluded(conn)
+        id_excl_where = (
+            sql.SQL("WHERE NOT COALESCE(is_mart_excluded, FALSE)")
+            if has_excl_col
+            else sql.SQL("")
+        )
+        i2_excl_and = (
+            sql.SQL("AND NOT COALESCE(i2.is_mart_excluded, FALSE)")
+            if has_excl_col
+            else sql.SQL("")
+        )
         has_prof_corr = _regclass_exists(conn, "corrections.player_profile")
         has_id_corr = _regclass_exists(conn, "corrections.player_identity")
         has_matches = _regclass_exists(conn, "marts.fct_senior_singles_matches")
@@ -4160,8 +4203,9 @@ def search_warehouse(
                 where_clauses.append(
                     sql.SQL(
                         "EXISTS (SELECT 1 FROM intermediate.int_player_identity AS i2 "
-                        "WHERE i2.player_sk = p.player_sk AND i2.source_system = %s)"
-                    )
+                        "WHERE i2.player_sk = p.player_sk AND i2.source_system = %s "
+                        "{i2_excl_and})"
+                    ).format(i2_excl_and=i2_excl_and)
                 )
                 params.append(selected_source)
 
@@ -4214,6 +4258,7 @@ def search_warehouse(
                             ) AS source_keys,
                             bool_or(is_wtt_blocked) AS is_wtt_blocked
                         FROM intermediate.int_player_identity
+                        {id_excl_where}
                         GROUP BY player_sk
                     ),
                     anchors AS (
@@ -4222,6 +4267,7 @@ def search_warehouse(
                             anchor_source_system,
                             anchor_source_player_id
                         FROM intermediate.int_player_identity
+                        {id_excl_where}
                         ORDER BY
                             player_sk,
                             source_priority ASC,
@@ -4262,7 +4308,12 @@ def search_warehouse(
                         p.player_name ASC
                     LIMIT %s;
                     """
-                ).format(ov_cte=ov_cte, mc_cte=mc_cte, where_sql=where_sql),
+                ).format(
+                    id_excl_where=id_excl_where,
+                    ov_cte=ov_cte,
+                    mc_cte=mc_cte,
+                    where_sql=where_sql,
+                ),
                 params,
                 timeout_ms=_SEARCH_TIMEOUT_MS,
             )

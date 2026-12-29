@@ -6,12 +6,13 @@ describe("roundName", () => {
     expect(roundName("SF")).toBe("Semi-final");
     expect(roundName("PLAYOFF")).toBe("Play-off");
     expect(roundName("QUAL")).toBe("Qualifying");
+    expect(roundName("R256")).toBe("Round of 256");
     expect(roundName("LEAGUE")).toBeNull();
     expect(roundName(null)).toBeNull();
   });
 
   it("shows a code it does not know as it is", () => {
-    expect(roundName("R256")).toBe("R256");
+    expect(roundName("R512")).toBe("R512");
   });
 });
 
