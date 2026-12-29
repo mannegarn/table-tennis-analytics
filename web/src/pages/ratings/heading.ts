@@ -1,4 +1,4 @@
-// The title on the table and the line below it: what is on the lists, and from when.
+// The title in the header and the line below it: what is on the lists, and from when.
 //
 // Both keep the room of their longest text, so the lists below never move when you go to
 // another month. The longest texts are drawn unseen in the same place (months.css).
@@ -69,8 +69,9 @@ export function createHeading(today: LeaderboardData, phone: MediaQueryList): He
     lead,
     update(view, country, { past }) {
       titleNow.textContent = titleText(country, past);
-      const titles = [titleText(country, null), titleText(country, LONGEST)];
-      title.dataset.room = titles.sort((a, b) => b.length - a.length)[0];
+      // Both, as the one with more letters is not always the wider one.
+      title.dataset.room = titleText(country, null);
+      title.dataset.roomPast = titleText(country, LONGEST);
       drawLead = () => {
         const text = (when: PastMonth | null): string => leadText(view, latest, when, phone.matches);
         words.data = text(past);

@@ -230,14 +230,17 @@ test("on a phone, how many players and the two switches are in the filter menu",
   );
 });
 
-for (const width of [640, 768]) {
-  test(`the filter panel starts under the top bar at ${width}px, also after scrolling`, async ({ page, isMobile }) => {
+for (const width of [640, 768, 1100]) {
+  test(`the filter panel starts below Both / Men / Women at ${width}px, also after scrolling`, async ({
+    page,
+    isMobile,
+  }) => {
     test.skip(isMobile, "A tablet, which the computer test covers.");
     await page.setViewportSize({ width, height: 900 });
     await page.goto("");
     await page.getByRole("button", { name: /^Filters/ }).click();
     const panel = page.getByRole("dialog", { name: "Filters" });
-    const bottom = () => page.locator(".topbar").evaluate((bar) => bar.getBoundingClientRect().bottom);
+    const bottom = () => page.locator(".show-row").evaluate((row) => row.getBoundingClientRect().bottom);
     const top = async () => (await panel.boundingBox())?.y ?? 0;
     const atTop = await bottom();
     expect(await top()).toBeCloseTo(atTop, 0);
@@ -349,7 +352,7 @@ test("Show inactive marks who has not played for a year, and the text under the 
   isMobile,
 }) => {
   await page.goto("?show=men&top=100");
-  const lead = page.locator(".table-hero .lead");
+  const lead = page.locator(".page-head .lead");
   await expect(lead).toContainText(isMobile ? "| active within last year" : "| players active within last year");
   await expect(page.locator(".is-inactive")).toHaveCount(0);
   await page.goto("?show=men&top=100&inactive=show");
@@ -380,7 +383,7 @@ test("the text under the title is two lines on a phone", async ({ page, isMobile
     await page.setViewportSize({ width, height: 740 });
     for (const query of ["?min=150", "?min=150&month=2022-09"]) {
       await page.goto(query);
-      const lead = page.locator(".table-hero .lead");
+      const lead = page.locator(".page-head .lead");
       const [height, line] = await lead.evaluate((p) => [
         p.clientHeight,
         Number.parseFloat(getComputedStyle(p).lineHeight),

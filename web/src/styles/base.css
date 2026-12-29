@@ -78,14 +78,14 @@ button:not(:disabled):active {
 }
 
 /* So does every link that looks like a button. scale, as some of them use transform for their place. */
-:is(.topnav a, .subnav a > span, .details-link, .all-match-ups) {
+:is(.topnav a, .topnav button, .subnav a > span, .details-link, .all-match-ups) {
   transition:
     scale 0.12s var(--ease-out),
     background 0.2s,
     color 0.2s;
 }
 
-:is(.topnav a, .details-link, .all-match-ups):active,
+:is(.topnav a, .topnav button, .details-link, .all-match-ups):active,
 .subnav a:active > span {
   scale: 0.96;
   transition-duration: 0.06s;
@@ -143,7 +143,7 @@ main {
   padding: 32px clamp(16px, 4vw, 48px) 64px;
   max-width: 1340px;
   /* On a short page the footer still sits at the bottom of the window. */
-  min-height: calc(100vh - var(--bar-h, var(--topbar-h)) - var(--subnav-h, 0px) - var(--footer-h));
+  min-height: calc(100vh - var(--top-h) - var(--subnav-h, 0px) - var(--footer-h));
   margin: 0 auto;
 }
 
@@ -165,7 +165,7 @@ main:has(> .loading) {
 }
 
 /* From page to page only what is under the top bar changes: the bar and the small tabs stay where
-   they are, and the rest fades over. Chrome, Edge and Safari do this. Elsewhere the next page just
+   they are, and so does Both / Men / Women. The rest fades over. Chrome, Edge and Safari do this. Elsewhere the next page just
    shows. src/head.html turns it on. "page" keeps these rules away from the light switch, which
    fades the whole page. */
 
@@ -178,20 +178,36 @@ html:active-view-transition-type(page) {
     view-transition-name: subnav;
   }
 
+  .show-row {
+    view-transition-name: show;
+  }
+
   &::view-transition-group(*) {
     animation-duration: 0.18s;
   }
 
   &::view-transition-group(topbar),
   &::view-transition-group(subnav),
+  &::view-transition-group(show),
   &::view-transition-new(topbar),
-  &::view-transition-new(subnav) {
+  &::view-transition-new(subnav),
+  &::view-transition-new(show) {
     animation: none;
   }
 
   &::view-transition-old(topbar),
-  &::view-transition-old(subnav) {
+  &::view-transition-old(subnav),
+  &::view-transition-old(show) {
     display: none;
+  }
+
+  /* The tray with the small tabs comes out from under the bar. */
+  &::view-transition-group(topbar) {
+    z-index: 1;
+  }
+
+  &::view-transition-group(show) {
+    z-index: 2;
   }
 }
 
@@ -199,22 +215,23 @@ html:active-view-transition-type(page) {
    gets smaller towards the horizon of that page. src/head.html turns this on and says where that is. */
 html:active-view-transition-type(table) {
   &::view-transition-group(root) {
-    animation-duration: 0.7s;
+    animation-duration: 0.5s;
   }
 
   &::view-transition-new(topbar),
-  &::view-transition-new(subnav) {
-    animation: table-page 0.7s ease-out;
+  &::view-transition-new(subnav),
+  &::view-transition-new(show) {
+    animation: table-page 0.5s ease-out;
   }
 
   &::view-transition-group(table) {
-    z-index: 1;
-    animation-duration: 0.95s;
+    z-index: 3;
+    animation-duration: 0.7s;
   }
 
   &::view-transition-old(table) {
     transform-origin: 50% var(--table-horizon, 10%);
-    animation: table-away 0.95s cubic-bezier(0.25, 0.55, 0.6, 1) both;
+    animation: table-away 0.7s cubic-bezier(0.25, 0.55, 0.6, 1) both;
   }
 }
 
@@ -243,6 +260,7 @@ html:active-view-transition-type(table) {
   background: var(--glass);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius);
+  corner-shape: var(--corner);
   box-shadow:
     inset 0 1px 0 var(--glass-edge),
     var(--shadow);
@@ -253,6 +271,7 @@ html:active-view-transition-type(table) {
   border: 1px solid var(--warn-line);
   color: var(--warn-ink);
   border-radius: var(--radius-m);
+  corner-shape: var(--corner);
   padding: 14px 18px;
   max-width: 78ch;
 }
@@ -293,6 +312,7 @@ html:active-view-transition-type(table) {
   background: var(--sunken);
   padding: 4px;
   border-radius: var(--radius-m);
+  corner-shape: var(--corner);
 }
 
 /* Sliding pill (src/components/sliding-pill.ts): sits behind the chosen button and
@@ -307,7 +327,8 @@ html:active-view-transition-type(table) {
   width: var(--pill-w);
   height: var(--pill-h);
   transform: translate(var(--pill-x), var(--pill-y));
-  border-radius: 7px;
+  border-radius: calc(var(--radius-m) - 5px); /* The bar's corner less its edge. */
+  corner-shape: var(--corner);
   background: var(--surface);
   box-shadow: var(--shadow);
   /* Width and height animate too, as choices differ in size. That is cheap
@@ -332,7 +353,8 @@ html:active-view-transition-type(table) {
   border: 0;
   background: none;
   padding: 6px 14px;
-  border-radius: 7px;
+  border-radius: calc(var(--radius-m) - 5px); /* The bar's corner less its edge. */
+  corner-shape: var(--corner);
   font-size: 15px;
   color: var(--soft);
 }
@@ -431,6 +453,7 @@ html:active-view-transition-type(table) {
   padding: 0 14px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-m);
+  corner-shape: var(--corner);
   background: var(--surface);
   color: var(--ink);
   font: inherit;

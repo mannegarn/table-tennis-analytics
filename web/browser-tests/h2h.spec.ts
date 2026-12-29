@@ -55,7 +55,7 @@ test("one player: their card, opponents and chart, and no lists", async ({ page 
 
 test("two players: the answer first, the matches last, and no lists", async ({ page }) => {
   await page.goto(pairAddress);
-  await expect(page.locator(".table-hero .card")).toHaveCount(2);
+  await expect(page.locator(".page-head .card")).toHaveCount(2);
   await expect(page.getByRole("combobox")).toHaveCount(0); // Each player is there once, not in a box too.
   await expect(page.locator(".versus")).toContainText("Win chance if they met now");
   await expect(page.locator(".record-waiting")).toHaveCount(0);
@@ -95,7 +95,7 @@ for (const { list, label, value } of [
 ] as const) {
   test(`${label}: its own pairs in the right order, and a reload keeps it`, async ({ page }) => {
     await page.goto("h2h?show=women");
-    const tab = page.getByRole("button", { name: label });
+    const tab = page.getByRole("button", { name: label, exact: true });
     await tab.click();
     const names = matchUps(list, surprises.women)
       .slice(0, 10)
@@ -141,7 +141,7 @@ test("a row opens that pair, and Back returns to the same list and place", async
 
   await page.goBack();
   await expect(page).toHaveURL(/list=one-sided/);
-  await expect(page.getByRole("button", { name: "One-sided" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "One-sided", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".show-toggle").getByRole("button", { name: "Women" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -275,8 +275,8 @@ test("it works with the keyboard alone", async ({ page, isMobile }) => {
   await tab.focus();
   await page.keyboard.press("Enter");
   await expect(tab).toHaveAttribute("aria-pressed", "true");
-  // One-sided, the four choices of how many, and on the first line.
-  for (let presses = 0; presses < 6; presses++) await page.keyboard.press("Tab");
+  // One-sided, the four choices of how many, the order, and on the first line.
+  for (let presses = 0; presses < 7; presses++) await page.keyboard.press("Tab");
   await expect(page.locator(".board-men .ranked-name").first()).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator(".card")).toHaveCount(2);

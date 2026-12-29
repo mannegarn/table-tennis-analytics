@@ -1,7 +1,7 @@
 /* The "Records" page (src/pages/records/). Its lists come from src/components/ (list-tabs.css,
    fact-rows.css), and the header tiles from info-panel.css. */
 
-.records-page .table-hero .controls.hero-tiles {
+.records-page .page-head .controls.hero-tiles {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -33,6 +33,7 @@
   height: 22px;
   overflow: hidden;
   border-radius: var(--radius-s);
+  corner-shape: var(--corner);
 }
 
 .reign-bar span {
@@ -84,6 +85,7 @@
   margin: 0 0 12px -17px; /* The text in it starts below the name of the player. */
   border: 1px solid var(--row-line);
   border-radius: var(--radius-m);
+  corner-shape: var(--corner);
 }
 
 .streak-events {

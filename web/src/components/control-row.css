@@ -1,4 +1,4 @@
-/* A button group on the scoreboard with a label in front of it (control-row.ts). */
+/* A button group with a label in front of it (control-row.ts). */
 
 .control-row {
   display: flex;
@@ -15,16 +15,15 @@
   color: var(--muted);
 }
 
-.table-hero .control-label {
+.page-head .control-label {
   color: rgba(255, 255, 255, 0.55);
 }
 
 /* Phones: the buttons stay on one line that scrolls sideways, like chip rows in
    phone apps. Everything is close together, so the first players are on the screen. */
 @media (max-width: 520px) {
-  .table-hero .controls {
+  .page-head .controls {
     gap: 10px;
-    padding: 12px;
   }
 
   .control-row {

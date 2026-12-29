@@ -2,7 +2,7 @@
    (list-tabs.css, fact-rows.css), and the header tiles from info-panel.css. */
 
 /* Three short numbers fit side by side, also on a phone. */
-.recent-page .table-hero .controls.hero-tiles {
+.recent-page .page-head .controls.hero-tiles {
   grid-template-columns: repeat(3, auto);
   justify-content: space-between;
 }

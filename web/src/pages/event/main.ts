@@ -15,8 +15,8 @@ startPage({
   className: "event-page",
   loading: "Loading event…",
   load: () => loadEvent(id),
-  show: (app, event, bar) => {
+  show: (app, event) => {
     document.title = `${event?.name ?? "Event not found"} · PingPongStats`;
-    app.replaceChildren(...(event ? eventPage(event, bar) : unknownEvent()));
+    app.replaceChildren(...(event ? eventPage(event) : unknownEvent()));
   },
 });

@@ -131,12 +131,12 @@
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
 }
 
-.topnav a {
+.topnav :is(a, button) {
   position: relative;
   flex: none;
   color: var(--on-bar-soft);
   text-decoration: none;
-  padding: 5px 12px;
+  padding: 5px 18px;
   border-radius: 999px;
   font-size: 15px;
   white-space: nowrap;
@@ -145,17 +145,47 @@
     color 0.2s;
 }
 
+/* A group with more pages: a button with a small arrow. */
+.topnav button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  line-height: inherit;
+}
+
+.nav-chevron {
+  flex: none;
+  width: 9px;
+  height: 6px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.8;
+}
+
+/* Its tray is open, but this page is in another group. */
+.topnav button[aria-expanded="true"]:not([aria-current]) {
+  color: var(--on-bar);
+  background: rgba(255, 255, 255, 0.1);
+}
+
 /* Inside, as the row would cut it off. */
-.topnav a:focus-visible {
+.topnav :is(a, button):focus-visible {
   outline-offset: -3px;
 }
 
-.topnav a:hover {
+.topnav :is(a, button):hover {
   color: var(--on-bar);
   background: rgba(255, 255, 255, 0.07);
 }
 
-.topnav a[aria-current] {
+.topnav :is(a, button)[aria-current] {
   color: var(--on-bar);
   font-weight: var(--strong);
   background: rgba(255, 255, 255, 0.16);
@@ -164,7 +194,7 @@
     0 2px 8px rgba(0, 0, 0, 0.25);
 }
 
-.topnav a[aria-current]::after {
+.topnav :is(a, button)[aria-current]::after {
   content: "";
   position: absolute;
   left: 50%;
@@ -181,7 +211,12 @@
   display: none;
 }
 
+:root {
+  --tools-w: 112px; /* The search and the light switch. */
+}
+
 .bar-tools {
+  width: var(--tools-w);
   display: flex;
   flex: none;
   align-items: center;
@@ -264,20 +299,150 @@
 
 /* ---------- Small tabs: the pages of one group ---------- */
 
-/* Part of the page, not of the bar: it scrolls away. Quiet pills on the page itself, a level
-   below the links in the bar. */
+/* They are in trays that hang from the bar, one for each button there (tabs-tray.ts). From the sides of the
+   button two gray lines flow into the edge of its tray. The tray of the group of this page is part of the
+   page, not of the bar: it scrolls away. */
+:root {
+  --tray-line: #77707f; /* Not see-through: the fan and the edge overlap a little. */
+  --tray-gap: 8px; /* Between the bar and the tray. */
+}
+
+:root:has(.subnav:not(.is-empty)) {
+  --subnav-h: 63px;
+}
+
 .subnav {
   max-width: 1340px;
+  height: var(--subnav-h, 0);
   margin: 0 auto;
-  padding: 10px clamp(16px, 4vw, 48px) 0;
+  padding: 0 clamp(16px, 4vw, 48px);
+  /* While it opens, the tray comes out from under the bar. That one is glass, so cut off what is above. */
+  clip-path: inset(0 0 -100px);
 }
 
-:root:has(.subnav) {
-  --subnav-h: 55px;
+/* Opened with a click: below the bar, wherever the page is, and over it. */
+.subnav.is-open {
+  position: sticky;
+  top: var(--bar-h, var(--topbar-h));
+  z-index: 9; /* Under the bar. */
 }
 
-.subnav + main {
-  padding-top: 8px;
+.subnav:not(.is-empty) ~ main {
+  padding-top: 10px;
+}
+
+.subnav-tray {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  top: var(--tray-gap);
+  margin-left: var(--tray-from, 0);
+  padding: 0 8px;
+  border-radius: var(--radius);
+  corner-shape: var(--corner);
+  background: var(--tray-bg);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
+}
+
+.is-open .subnav-tray {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+/* The edge, one line with the fan. The mask takes out the piece of the top that is under the fan. */
+.subnav-tray::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1.5px var(--tray-line); /* A border of 1.5px is often drawn as 1px. */
+  border-radius: inherit;
+  corner-shape: inherit;
+  mask:
+    linear-gradient(#000 0 0) subtract,
+    linear-gradient(#000 0 0) calc(var(--fan-in-tray, 0px) + 1px) 0 / calc(var(--fan-w, 0px) - 2px) 2px border-box
+    no-repeat;
+  pointer-events: none;
+}
+
+/* Behind everything else in the bar. It ends in the middle of the edge of the tray, so the two are one line. */
+.tray-fan {
+  position: absolute;
+  z-index: -1;
+  bottom: calc(-1px - var(--tray-gap));
+  left: var(--fan-from, -999px);
+  box-sizing: content-box;
+  width: var(--fan-w, 0);
+  height: calc(var(--fan-h, 0px) + var(--tray-gap));
+  padding-bottom: 1px; /* Half of the line is below the drawing, and a mask cuts off what is outside. */
+  overflow: visible;
+  /* Not in its place or size: browsers draw an SVG on whole pixels, and the line would miss the edge. */
+  transform: translateY(0.75px);
+  pointer-events: none;
+}
+
+.tray-fan path:first-of-type {
+  fill: url("#tray-fan-fill");
+}
+
+.tray-fan path:last-of-type {
+  fill: none;
+  stroke: url("#tray-fan-line");
+  stroke-width: 1.5px;
+}
+
+/* The line fades in beside the button. */
+#tray-fan-line stop {
+  stop-color: var(--tray-line);
+}
+
+#tray-fan-line stop:first-child {
+  stop-opacity: 0;
+}
+
+/* The fill: a little light that comes up beside the button, and in the gap below the bar the colour of the tray. */
+#tray-fan-fill stop {
+  stop-color: #fff;
+  stop-opacity: 0;
+}
+
+#tray-fan-fill stop:nth-child(2) {
+  stop-opacity: 0.06;
+}
+
+#tray-fan-fill stop:nth-child(3) {
+  stop-opacity: 0.02;
+}
+
+#tray-fan-fill stop:nth-child(n + 4) {
+  stop-color: var(--tray-bg);
+}
+
+#tray-fan-fill stop:is(:nth-child(4), :nth-child(5)) {
+  stop-opacity: 1;
+}
+
+/* First the fan, then the tray. */
+.subnav.opens .subnav-tray {
+  animation: tray-drops 0.36s 0.1s var(--ease-out) backwards;
+}
+
+:root:has(.subnav.opens) .tray-fan {
+  animation: fan-opens 0.24s ease-in backwards;
+}
+
+@keyframes tray-drops {
+  from {
+    transform: translateY(calc(-100% - var(--tray-gap)));
+  }
+}
+
+@keyframes fan-opens {
+  from {
+    clip-path: inset(-2px -2px 100%);
+  }
+
+  to {
+    clip-path: inset(-2px -2px -2px);
+  }
 }
 
 .subnav-row {
@@ -290,7 +455,7 @@
 .subnav a {
   flex: none;
   padding: 6px 0;
-  color: var(--soft);
+  color: var(--on-bar-soft);
   font-size: 15px;
   text-decoration: none;
   white-space: nowrap;
@@ -302,17 +467,21 @@
   border-radius: 999px;
 }
 
+.subnav a:hover {
+  color: var(--on-bar);
+}
+
 .subnav a:hover > span {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  background: rgba(255, 255, 255, 0.07);
 }
 
 .subnav a[aria-current] {
-  color: var(--ink);
+  color: var(--on-bar);
   font-weight: var(--strong);
 }
 
 .subnav a[aria-current] > span {
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  background: rgba(255, 255, 255, 0.16);
 }
 
 /* On the pill, and inside, as the row would cut it off. */
@@ -321,7 +490,7 @@
 }
 
 .subnav a:focus-visible > span {
-  outline: 3px solid var(--focus);
+  outline: 3px solid #fff;
   outline-offset: -3px;
 }
 
@@ -363,30 +532,86 @@
   text-decoration: underline;
 }
 
-/* ---------- Smaller screens ---------- */
+/* ---------- Both / Men / Women (its look: gender-columns.css) ---------- */
 
-/* Below this width Both / Men / Women has a row of its own (gender-columns.css). It comes with the
-   data. Its room is there from the start, or the tabs and the page under the bar would move. */
+/* Where everything that stays at the top ends: the bar (--bar-h, measured in shell.ts), and on smaller
+   screens the row with this switch. Declared as a length, so code can read it in px. */
+@property --top-h {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root {
+  --show-h: 0px;
+  --top-h: calc(var(--bar-h, var(--topbar-h)) + var(--show-h));
+}
+
+/* In the bar, beside the search. */
+.show-row {
+  position: fixed;
+  z-index: 11; /* On the bar. */
+  top: 0;
+  right: calc(max(0px, (100% - 1340px) / 2) + clamp(16px, 4vw, 48px) + var(--tools-w) + 16px);
+  display: flex;
+  align-items: center;
+  height: var(--topbar-h);
+  color: var(--on-bar);
+}
+
+.show-row :focus-visible {
+  outline-color: #fff;
+}
+
+/* Not enough room there: a row below the small tabs. The tabs scroll away, and it stays under the bar. */
 @media (width < 1280px) {
-  .topbar .topbar-inner.with-lists {
-    flex-wrap: wrap;
-    height: auto;
+  :root:has(.show-row) {
+    --show-h: 52px;
   }
 
-  .topbar-inner.with-lists:not(:has(.show-toggle))::after {
-    order: 5;
-    flex: 1 0 100%;
-    height: calc(15px * 1.5 + 16px); /* One line of letters in its two borders. */
+  .show-row {
+    position: sticky;
+    z-index: 3; /* Over the headings of the lists (1 and 2), under everything that opens over the page (4 and up). */
+    top: var(--bar-h, var(--topbar-h));
+    right: auto;
+    max-width: 1340px;
+    height: var(--show-h);
+    margin: 0 auto;
+    padding: 0 clamp(16px, 4vw, 48px);
+    container-type: scroll-state;
+  }
+
+  .show-toggle {
+    flex: 1;
+    border-radius: 999px;
+    corner-shape: round;
+    background: var(--tray-bg);
+  }
+
+  .show-row ~ main {
+    padding-top: 10px;
+  }
+
+  /* Once it stays, the bar goes on behind it, so no lines show around it. */
+  .show-row::before {
     content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--tray-bg);
+    box-shadow: 0 0 0 100vmax var(--tray-bg);
+    clip-path: inset(0 -100vmax);
+    opacity: 0;
+  }
+
+  @container scroll-state(stuck: top) {
+    .show-row::before {
+      opacity: 1;
+    }
   }
 }
 
-@media (860px <= width < 1280px) {
-  .topbar .topbar-inner.with-lists {
-    row-gap: 10px;
-    padding-block: 12px 10px;
-  }
-}
+/* ---------- Smaller screens ---------- */
 
 /* Phones and upright tablets: the name and the light switch on one row, the links on the next.
    The first row scrolls away, so the bar takes no more room than before. */
@@ -396,9 +621,7 @@
     top: calc(-1 * var(--name-row));
   }
 
-  .topbar-inner,
-  .topbar .topbar-inner:has(.show-toggle),
-  .topbar .topbar-inner.with-lists {
+  .topbar-inner {
     flex-wrap: wrap;
     gap: 0;
     height: auto;
@@ -431,34 +654,43 @@
   }
 
   /* The links share the room, like the tabs under an app bar. */
-  .topnav-main a {
+  .topnav-main :is(a, button) {
     flex: 1 0 auto;
     text-align: center;
-  }
-
-  .show-toggle,
-  .topbar-inner.with-lists:not(:has(.show-toggle))::after {
-    margin-top: 8px;
   }
 }
 
 /* Phones: every pixel above the first player counts. */
 @media (max-width: 520px) {
-  :root:has(.subnav) {
-    --subnav-h: 43px;
+  :root {
+    --tray-gap: 6px;
   }
 
-  .topnav a {
+  :root:has(.subnav:not(.is-empty)) {
+    --subnav-h: 53px;
+  }
+
+  :root:has(.show-row) {
+    --show-h: 46px;
+  }
+
+  .topnav :is(a, button) {
     padding-inline: 8px;
     font-size: 14px;
   }
 
-  .subnav {
-    padding-top: 0;
+  /* It does not grow into free room, as the others do. */
+  .topnav.topnav-about a {
+    padding-inline: 11px;
   }
 
-  .subnav + main {
+  .subnav:not(.is-empty) ~ main,
+  .show-row ~ main {
     padding-top: 4px;
+  }
+
+  .subnav-tray {
+    padding-inline: 4px;
   }
 
   .subnav-row {
@@ -485,7 +717,7 @@
   }
 }
 
-/* Six tabs in a group (Records) only fit closer together. */
+/* Six tabs in a group (Stats) only fit closer together. */
 @media (max-width: 440px) {
   .subnav-row:has(> a:nth-child(6)) a > span {
     padding-inline: 6px;
@@ -508,7 +740,7 @@
     gap: 6px;
   }
 
-  .topnav a {
+  .topnav :is(a, button) {
     padding-inline: 6px;
     font-size: 13px;
   }
@@ -522,7 +754,7 @@
 }
 
 @media (max-width: 374px) {
-  .topnav a {
+  .topnav :is(a, button) {
     padding-inline: 5px;
   }
 

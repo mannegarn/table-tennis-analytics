@@ -1,6 +1,7 @@
 // The records of all years, a tab each: number ones, titles against the odds, biggest upsets and
 // longest winning streaks. All of it comes from records.json (app/lib/records.py).
 
+import { choiceGroup } from "@/components/choice-group";
 import { CHANCE_NOTE, factLines, factParts, upsetRow } from "@/components/fact-rows";
 import type { GenderSwitch } from "@/components/gender-columns";
 import { heroTile } from "@/components/info-panel";
@@ -8,6 +9,7 @@ import { listTabs, type PageList } from "@/components/list-tabs";
 import { openLine, smallChance, titleWins } from "@/components/open-line";
 import { thinLink } from "@/components/thin-link";
 import type { Gender, RecordsData, RecordTitle } from "@/data/types";
+import { readChoice, saveChoice } from "@/lib/address";
 import { el } from "@/lib/dom";
 import { countOf, formatChance, formatDate, formatDates, formatWhole } from "@/lib/format";
 import { eventUrl, finalsUrl } from "@/lib/links";
@@ -16,7 +18,7 @@ import { numberOnes } from "./number-one";
 import { streaks } from "./streaks";
 
 function hero(data: RecordsData): HTMLElement {
-  return el("section", { className: "table-hero" }, [
+  return el("section", { className: "page-head" }, [
     el("h1", { text: "Records" }),
     el("p", { className: "lead", text: `${formatDates(data.from, data.to)}.` }),
     el(
@@ -56,21 +58,43 @@ function titleRow(title: RecordTitle, gender: Gender, place?: number): HTMLEleme
   );
 }
 
-const titles = (data: RecordsData): PageList =>
+/** Which titles the list has (?titles=major). */
+const TITLE_GROUPS = [
+  { value: "all", label: "All titles", intro: "Singles titles that were won against the odds.", has: () => true },
+  {
+    value: "wtt",
+    label: "WTT only",
+    intro: "WTT titles that were won against the odds.",
+    has: (title: RecordTitle) => title.wtt,
+  },
+  {
+    value: "major",
+    label: "Major titles",
+    intro: "The biggest singles titles that were won against the odds.",
+    has: (title: RecordTitle) => title.major,
+  },
+] as const;
+const TITLE_VALUES = TITLE_GROUPS.map(({ value }) => value);
+type TitleGroup = (typeof TITLE_GROUPS)[number];
+const titleGroup = (value: string): TitleGroup =>
+  TITLE_GROUPS.find((group) => group.value === value) ?? TITLE_GROUPS[0];
+
+const titles = (data: RecordsData, group: TitleGroup, tools: HTMLElement): PageList =>
   factLines({
     id: "titles",
     tab: "Unlikely titles",
-    intro: "Big singles titles that were won against the odds.",
+    intro: group.intro,
+    tools,
     of: ["title", "titles"],
     order: "lowest chance first",
     hints: [
       `The percentage is the chance the player had of winning every match on the way: the win chances of those matches, multiplied. Open a title to see them. Group matches do not count.`,
-      `The list covers the Olympic Games, World Championships, World Cup, Grand Smashes, WTT Finals and Champions events, and only titles where every rating on the way was sure (± of ${data.max_rd} or less).`,
+      `Only titles where every rating on the way was sure (± of ${data.max_rd} or less) are listed. Major titles are the Olympic Games, World Championships, World Cup, Grand Smashes, WTT Finals, and the European and Asian Championships.`,
       el("p", { className: "more-link" }, [
         el("a", { text: "All singles finals, and who won the most", attrs: { href: finalsUrl() } }),
       ]),
     ],
-    pick: (gender) => data[gender].titles,
+    pick: (gender) => data[gender].titles.filter(group.has),
     row: titleRow,
   });
 
@@ -89,5 +113,18 @@ const upsets = (data: RecordsData): PageList =>
   });
 
 export function recordsPage(data: RecordsData, columns: GenderSwitch): HTMLElement[] {
-  return [hero(data), listTabs(columns, [numberOnes(data), titles(data), upsets(data), streaks(data)]).element];
+  let group = titleGroup(readChoice("titles", TITLE_VALUES, "all"));
+  const groups = choiceGroup("Which titles", TITLE_GROUPS, group.value, (value) => {
+    group = titleGroup(value);
+    saveChoice("titles", value, "all");
+    lists.redraw(pageLists());
+  });
+  const pageLists = (): PageList[] => [
+    numberOnes(data),
+    titles(data, group, groups.element),
+    upsets(data),
+    streaks(data),
+  ];
+  const lists = listTabs(columns, pageLists());
+  return [hero(data), lists.element];
 }

@@ -1,4 +1,4 @@
-// One or two players picked, on the table in the header (h2h-picker.ts). Under it, for one: their
+// One or two players picked, in the header (h2h-picker.ts). Under it, for one: their
 // most met opponents and the chart. For two: the win chance and the score, the chart, and every
 // match between them.
 // Another player takes the place of the old one without a new page.

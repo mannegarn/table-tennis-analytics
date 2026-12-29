@@ -44,8 +44,7 @@ function listItem(item: Listing, gender: Gender, latestMatch: string | null): Ra
   };
 }
 
-/** bar is the row in the top bar, for Both / Men / Women. */
-export function eventList(data: AboutData, rows: LeagueCoverage[], listings: Listing[], bar: HTMLElement): HTMLElement {
+export function eventList(data: AboutData, rows: LeagueCoverage[], listings: Listing[]): HTMLElement {
   const view = viewFromQuery(location.search, listings);
 
   const search = el("input", {
@@ -120,7 +119,7 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], listings: Lis
   const [only, ...more] = GENDERS.filter((gender) => count(gender) > 0);
   const isOne = view.show === "both" && only !== undefined && more.length === 0;
   if (isOne && !hasRoomForBoth()) view.show = only;
-  const columns = genderSwitch(bar, {
+  const columns = genderSwitch({
     start: view.show,
     visit: !isOne,
     save: (show) => {
@@ -142,6 +141,7 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], listings: Lis
       tab: "Events",
       of: view.type ? words[view.type] : ["event or season", "events and seasons"],
       order: view.firstToLast ? "oldest first" : "newest first",
+      turns: false,
       places: false,
       pick(gender) {
         const matching = filterList(listings, { ...view, show: gender });

@@ -6,33 +6,37 @@
 import "@/styles/index.css";
 import { startPage } from "@/components/page";
 import { loadAbout } from "@/data/load";
-import type { AboutData } from "@/data/types";
+import type { AboutData, Gender } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatWhole } from "@/lib/format";
-import { type LeagueCoverage, leagueCoverage, listEvents } from "@/stats/events-view";
+import { type Listing, leagueCoverage, listEvents } from "@/stats/events-view";
 import { accuracySection } from "./accuracy";
 import { coveredSection } from "./coverage";
 import { eventsPopup } from "./events-popup";
 import { howItWorks } from "./how-it-works";
 import "./about.css";
 
-const sum = (rows: LeagueCoverage[], pick: (row: LeagueCoverage) => number): number =>
-  rows.reduce((total, row) => total + pick(row), 0);
-
-function hero(data: AboutData, rows: LeagueCoverage[]): HTMLElement {
-  const tile = (value: string, label: string): HTMLElement =>
+function hero(data: AboutData, list: Listing[]): HTMLElement {
+  /** The total, with the men and the women under it. An event can have both, so those two can add up to more. */
+  const tile = (label: string, total: number, men: number, women: number): HTMLElement =>
     el("div", { className: "score-tile" }, [
-      el("strong", { className: "num", text: value }),
       el("span", { text: label }),
+      el("strong", { className: "num", text: formatWhole(total) }),
+      ...[`${formatWhole(men)} men`, `${formatWhole(women)} women`].map((text) =>
+        el("small", { className: "num", text }),
+      ),
     ]);
+  const matches = (gender: Gender): number => data.events.reduce((total, event) => total + event[gender], 0);
+  const listings = (gender: Gender): number => list.filter((item) => item[gender] > 0).length;
+  const { men, women } = data.rated_players;
   const years = data.events.map((e) => e.start.slice(0, 4)).sort();
-  return el("section", { className: "table-hero" }, [
+  return el("section", { className: "page-head" }, [
     el("h1", { text: "About PingPongStats" }),
+    el("p", { className: "lead", text: `Senior singles from ${years[0] ?? ""} to ${years.at(-1) ?? ""}.` }),
     el("div", { className: "controls about-score" }, [
-      tile(formatWhole(sum(rows, (r) => r.total)), "rated matches"),
-      tile(formatWhole(data.rated_players), "rated players"),
-      tile(formatWhole(sum(rows, (r) => r.events + r.seasons)), "events and seasons"),
-      tile(`${years[0] ?? ""}–${years.at(-1) ?? ""}`, "years covered"),
+      tile("Rated matches", matches("men") + matches("women"), matches("men"), matches("women")),
+      tile("Rated players", men + women, men, women),
+      tile("Events and seasons", list.length, listings("men"), listings("women")),
     ]),
   ]);
 }
@@ -54,7 +58,7 @@ if (isOldList) {
       const list = listEvents(data.events);
       const popup = eventsPopup(data, rows, list);
       app.replaceChildren(
-        hero(data, rows),
+        hero(data, list),
         howItWorks(),
         accuracySection(data.accuracy),
         coveredSection(data, rows, list, popup),

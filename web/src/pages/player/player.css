@@ -28,11 +28,6 @@
   font-size: clamp(24px, 2.6vw, 34px);
 }
 
-/* The centre line of the table would run through the photo. */
-.table-hero .pl-who h1::after {
-  content: none;
-}
-
 .pl-who p {
   margin: 0;
   color: rgba(255, 255, 255, 0.84);
@@ -67,7 +62,7 @@
 }
 
 @media (min-width: 900px) {
-  .player-page .table-hero {
+  .player-page .page-head {
     grid-template-areas: "title tools";
   }
 
@@ -171,6 +166,7 @@
   position: absolute;
   inset: 0 -8px;
   border-radius: var(--radius-s);
+  corner-shape: var(--corner);
   content: "";
 }
 
@@ -363,6 +359,7 @@
   padding: 14px 16px;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-m);
+  corner-shape: var(--corner);
   background:
     linear-gradient(var(--side), var(--side)) left / 4px 100% no-repeat,
     color-mix(in srgb, var(--surface) 45%, transparent);
@@ -441,7 +438,7 @@
 
 /* Opened from a win rate on a page without tabs: the heading goes under the top bar, not behind it. */
 .pl-matches {
-  scroll-margin-top: calc(var(--bar-h, 0px) + 12px);
+  scroll-margin-top: calc(var(--top-h) + 12px);
 }
 
 /* The focus comes here after a tap, only to say what the list shows now. */
@@ -554,6 +551,7 @@
   margin: 0 calc(-1 * var(--pad)) -20px;
   padding: 0 var(--pad);
   border-radius: 0 0 var(--radius) var(--radius);
+  corner-shape: var(--corner);
 }
 
 /* "All 351 matches" under the last five. */
@@ -805,7 +803,7 @@
   }
 
   /* Three numbers beside each other, so the tabs come sooner. */
-  .player-page .table-hero .controls.hero-tiles {
+  .player-page .page-head .controls.hero-tiles {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
     margin-top: 16px;
@@ -841,7 +839,7 @@
 
 /* No room for "Latest 13 Dec 2026" in a third of the board. */
 @media (width < 350px) {
-  .player-page .table-hero .controls.hero-tiles {
+  .player-page .page-head .controls.hero-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

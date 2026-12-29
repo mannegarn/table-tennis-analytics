@@ -4,12 +4,14 @@
 // away, and the page you came from is behind it.
 //
 // The sums are in physics.ts, shot.ts (your shot) and serve.ts, the picture in camera.ts and draw.ts,
-// the ball in the hand in hand.ts, the table on its wheels in table-trip.ts, the sound in sound.ts.
+// the ball in the hand in hand.ts, the table on its wheels in table-trip.ts, how it gets here and away
+// in arrive.ts and leave.ts, the sound in sound.ts.
 // This file follows the pointer and the keys, and plays the film.
 
 import "@/styles/index.css";
 import { el } from "@/lib/dom";
 import { lessMotion } from "@/lib/motion";
+import { changeOfPage } from "./arrive";
 import { type Camera, cameraFor, raised, scaleAt, wheeled } from "./camera";
 import { ballOnScreen, Stage } from "./draw";
 import { Catch, heldAt, home, RollBack } from "./hand";
@@ -19,8 +21,8 @@ import { type Flight, positionAt, STEP, type Vec } from "./physics";
 import { type Serve, serve, serveSpin } from "./serve";
 import { type Aim, aimOf, flightTime, landingDepth, shoot, spinOf } from "./shot";
 import { Sound } from "./sound";
-import { ARRIVE, arriving, goingAway, PULL_OUT, WHOLE_WAY } from "./table-trip";
-import { rolled, type Turn, turned } from "./turn";
+import { arriving, goingAway, PULL_OUT, ROLL_OVER, WHOLE_WAY } from "./table-trip";
+import { rolled, STRAIGHT, type Turn, towards, turned } from "./turn";
 import "./rally.css";
 
 /** Speed of the film. 1 is real life. A little slower is easier to follow. */
@@ -62,11 +64,15 @@ type State =
   | { is: "held"; hold: Hold }
   | ({ is: "flying" } & Film);
 
-/** What the table does, since when, and how many metres from its place it was then. */
+/**
+ * What the table does, and since when. On its way in, way is how many seconds that takes, and since can
+ * be still to come. On its way out, from is how many metres from its place it was then.
+ */
 interface Table {
   is: "arriving" | "here" | "leaving";
   since: number;
   from: number;
+  way: number;
 }
 
 const app = document.getElementById("app") as HTMLElement;
@@ -91,22 +97,11 @@ const still = lessMotion();
 const lookout = new Lookout();
 let camera: Camera;
 let state: State = { is: "away" };
-let table: Table = { is: "here", since: 0, from: 0 };
+let table: Table = { is: "here", since: 0, from: 0, way: 0 };
 let ball: Vec = home();
-/** How the ball lies at the start: the seam runs over it at a slant, and the dots are on the other side. */
-let turn: Turn = turned(
-  turned(
-    [
-      { x: 1, y: 0, z: 0 },
-      { x: 0, y: 1, z: 0 },
-      { x: 0, y: 0, z: 1 },
-    ],
-    { x: 0.5, y: 0, z: 2.6 },
-    1,
-  ),
-  { x: 0, y: 0.45, z: 0 },
-  1,
-);
+/** How the ball lies in its place: you can read what is on it, at a slant and a little from above. */
+const READABLE = turned(turned(STRAIGHT, { x: 0, y: 0.2, z: 0 }, 1), { x: -0.14, y: 0, z: 0 }, 1);
+let turn: Turn = READABLE;
 let trail: Vec[] = [];
 
 function lookoutGoal(): number {
@@ -118,7 +113,7 @@ function lookoutGoal(): number {
 /** How far the table is from its place, in metres. */
 function distance(now: number): number {
   const seconds = (now - table.since) / 1000;
-  if (table.is === "arriving") return arriving(seconds);
+  if (table.is === "arriving") return arriving(seconds, table.way);
   return table.is === "leaving" ? table.from + goingAway(seconds) : 0;
 }
 
@@ -136,15 +131,16 @@ function show(next: State): void {
   app.dataset.state = next.is;
 }
 
-function setTable(is: Table["is"]): void {
-  const since = performance.now();
-  table = { is, since, from: distance(since) };
+function setTable(is: Table["is"], { wait = 0, way = 0 } = {}): void {
+  const now = performance.now();
+  table = { is, since: now + wait * 1000, from: distance(now), way };
   app.dataset.table = is;
 }
 
 /** Fit the camera to the window, and put the ball's button and the hint in their places. */
 function fitWindow(): void {
   camera = cameraFor(app.clientWidth, app.clientHeight);
+  document.documentElement.style.setProperty("--table-horizon", `${(100 * camera.horizon) / camera.height}%`);
   stage.resize(camera);
   const { x, y, size } = ballOnScreen(camera, home());
   app.style.setProperty("--ball-x", `${x}px`);
@@ -168,11 +164,19 @@ function begin(): void {
     return;
   }
   show({ is: "away" });
-  setTable("arriving");
-  // Most browsers allow sound here after a click on the page before. Else it starts with the first touch.
-  sound.wake();
-  sound.roll(ARRIVE, (part) => (1 - part) ** 1.4);
-  play();
+  // Far away, until the browser starts to change pages: it takes its picture of the table before that.
+  setTable("arriving", { wait: Number.POSITIVE_INFINITY, way: PULL_OUT });
+  draw();
+  changeOfPage((rollsOver) => {
+    if (table.is !== "arriving" || still.matches) return;
+    const trip = rollsOver ? { wait: ROLL_OVER, way: PULL_OUT } : { wait: 0, way: WHOLE_WAY };
+    setTable("arriving", trip);
+    app.classList.toggle("from-dark", !rollsOver);
+    // Most browsers allow sound here after a click on the page before. Else it starts with the first touch.
+    sound.wake();
+    sound.roll(trip.wait + trip.way, (part) => (1 - part) ** 1.4);
+    play();
+  });
 }
 
 function leave(): void {
@@ -182,7 +186,7 @@ function leave(): void {
   dropBall();
   const seconds = still.matches ? FADE : rollsOverNextPage() ? PULL_OUT : WHOLE_WAY;
   if (!still.matches) {
-    sound.roll(seconds + 0.3, (part) => part);
+    sound.roll(seconds + 0.2, (part) => part);
     play();
   }
   if (still.matches || !rollsOverNextPage()) {
@@ -254,14 +258,22 @@ function tick(now: number): void {
   if (state.is === "rolling") rollOn(state, now);
   else if (state.is === "coming") comeOn(state, now);
   else if (state.is === "flying") flyOn(state, now);
-  if (table.is === "arriving" && now - table.since >= ARRIVE * 1000) {
+  if (table.is === "arriving" && now - table.since >= table.way * 1000) {
     setTable("here");
     comeAgain();
   }
-  const turning = lookout.step(lookoutGoal(), dt);
+  const rising = lookout.step(lookoutGoal(), dt);
+  const turning = showName(dt);
   draw(now);
   const moving = state.is === "rolling" || state.is === "coming" || state.is === "flying";
-  frame = moving || turning || table.is !== "here" ? requestAnimationFrame(tick) : 0;
+  frame = moving || rising || turning || table.is !== "here" ? requestAnimationFrame(tick) : 0;
+}
+
+/** On the table the ball turns until you can read it. Returns false once it is there. */
+function showName(dt: number): boolean {
+  if (state.is !== "rolling" && state.is !== "resting") return false;
+  turn = towards(turn, READABLE, 1 - Math.exp(-7 * dt));
+  return turn !== READABLE;
 }
 
 function rollOn(rolling: State & { is: "rolling" }, now: number): void {

@@ -272,7 +272,7 @@ export const accuracySchema = z.strictObject({
 
 export const aboutSchema = z.strictObject({
   latest_match_date: isoDate.nullable(),
-  rated_players: count,
+  rated_players: z.strictObject({ men: count, women: count }),
   accuracy: accuracySchema,
   /** Newest first. */
   events: z.array(aboutEventSchema),
@@ -391,6 +391,9 @@ export const recordTitleSchema = z.strictObject({
   date: isoDate,
   /** The chances of all wins below times each other. */
   chance,
+  /** One of the biggest titles, and one of the WTT series. A Grand Smash is both. */
+  major: z.boolean(),
+  wtt: z.boolean(),
   /** Every knock-out and qualifying match, the final last. */
   wins: z.array(z.strictObject({ round: z.string(), loser: recentPlayerSchema, score: z.string().nullable(), chance })),
 });
@@ -470,11 +473,13 @@ export const bestRowSchema = z.strictObject({
   other_rate: percent,
   /** A left-hander on the list against left-handers, and so on. */
   own_group: z.literal(true).optional(),
-  /** In finals, deciding sets and at deuce: the rating by only those, and its ±. */
+  /** Serve, receive, finals, deciding sets and deuce: the rating by only those, and its ±.
+      Against left-handers and so on: the normal rating plus the change below. */
   rating: z.number().optional(),
   rd: z.number().optional(),
-  /** Serve and receive: percent of points won against an average player of the top 100, by rating. */
-  against_top: percent.optional(),
+  /** How far that is above or below the other rating, and its ± (app/lib/rating_change.py). */
+  change: z.number().optional(),
+  change_rd: z.number().optional(),
 });
 
 /** One of the best by sets or by points. */

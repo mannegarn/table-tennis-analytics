@@ -1,7 +1,7 @@
 /* The "Guess the winner" page (src/pages/guess/). The result list comes from
    src/components/info-panel.css. */
 
-.guess-page .table-hero .controls.hero-tiles {
+.guess-page .page-head .controls.hero-tiles {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 

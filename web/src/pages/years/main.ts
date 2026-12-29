@@ -11,5 +11,5 @@ startPage({
   className: "years-page",
   loading: "Loading…",
   load: loadYears,
-  show: (app, data, bar) => app.replaceChildren(...yearsPage(data, genderSwitch(bar))),
+  show: (app, data) => app.replaceChildren(...yearsPage(data, genderSwitch())),
 });

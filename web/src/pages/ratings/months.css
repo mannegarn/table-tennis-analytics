@@ -1,28 +1,23 @@
 /* The ratings of a past month (months/). <html> has the class "is-past"
-   then, and the purple table turns into an old green one. */
+   then, and the purple header turns green. */
 
-/* ---------- The green table ---------- */
+/* ---------- The green header ---------- */
 
 .is-past {
-  --table-top: var(--table-past);
+  --head-bg: var(--head-bg-past);
   --glow-1: var(--glow-past);
   --glow-3: var(--glow-past);
 }
 
-.table-hero,
-.table-hero .controls {
+.page-head {
   transition: background-color 0.35s var(--ease-out);
-}
-
-.is-past .table-hero .controls {
-  background-color: var(--scoreboard-past);
 }
 
 /* ---------- Title and text: the room of the longest month ---------- */
 
 /* heading.ts puts the longest texts in data-room. They lie unseen under the real one, so
    the lists do not move when "May 2023" becomes "September 2023". */
-.table-hero :is(h1, .lead) {
+.page-head :is(h1, .lead) {
   display: grid;
 }
 
@@ -31,26 +26,26 @@
 }
 
 .country-summary .info-hint::before,
-.table-hero :is(h1, .lead)::before,
-.table-hero .lead::after {
+.page-head :is(h1, .lead)::before,
+.page-head :is(h1, .lead)::after {
   content: attr(data-room);
   visibility: hidden;
 }
 
-.table-hero .lead::after {
+.page-head :is(h1, .lead)::after {
   content: attr(data-room-past);
 }
 
 .country-summary .info-hint::before,
 .country-summary .info-hint > span,
-.table-hero :is(h1, .lead)::before,
-.table-hero .lead::after,
-.table-hero :is(h1, .lead) > span {
+.page-head :is(h1, .lead)::before,
+.page-head :is(h1, .lead)::after,
+.page-head :is(h1, .lead) > span {
   grid-area: 1 / 1;
 }
 
 /* Spare room is above the title and below the text, so the two stay together. */
-.table-hero h1 > span {
+.page-head h1 > span {
   align-self: end;
   text-wrap: balance; /* "Players from China / in May 2023", with no year on its own. */
 }
@@ -72,7 +67,7 @@
   order: 1;
 }
 
-/* ---------- The calendar button on the scoreboard ---------- */
+/* ---------- The calendar button in the header ---------- */
 
 /* Always as wide as "Past months", so nothing beside it moves. */
 .month-text {
@@ -188,7 +183,7 @@
   padding: 5px;
   border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 999px;
-  background: var(--table-past);
+  background: var(--head-bg-past);
   color: #fff;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
   animation: rise-in 0.25s var(--ease-out);
@@ -306,6 +301,7 @@
   padding: 0;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius);
+  corner-shape: var(--corner);
   overflow: auto;
   color: var(--ink);
   background: linear-gradient(var(--head-glass), var(--head-glass)), var(--bg);
@@ -367,6 +363,7 @@ html:has(.month-sheet:modal) {
   height: 40px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-m);
+  corner-shape: var(--corner);
   background: none;
   font-size: 15px;
 }
@@ -402,7 +399,8 @@ html:has(.month-sheet:modal) {
   margin: 16px 0 0;
   padding: 8px 14px;
   border-radius: var(--radius-m);
-  background: var(--table-past);
+  corner-shape: var(--corner);
+  background: var(--head-bg-past);
   color: #fff;
   font-size: 14px;
 }
@@ -421,6 +419,7 @@ html:has(.month-sheet:modal) {
     max-height: 88dvh;
     border-width: 1px 0 0;
     border-radius: var(--radius-l) var(--radius-l) 0 0;
+    corner-shape: var(--corner);
   }
 
   .month-body {

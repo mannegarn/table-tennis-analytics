@@ -1,0 +1,154 @@
+/* The header of every page: the title and a few words on the left, the choices or the main numbers
+   on the right, on one calm purple panel. tt-theme.css has the balls and the rubber on it. */
+
+.page-head {
+  --head-pad: clamp(18px, 3.4vw, 40px);
+  --head-gap: clamp(24px, 4vw, 56px);
+  position: relative;
+  margin: 0 0 24px;
+  padding: 26px var(--head-pad);
+  color: #fff;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(255, 255, 255, 0.1), transparent 55%),
+    linear-gradient(100deg, transparent 25%, rgba(8, 6, 12, 0.5)), var(--head-bg);
+  border-radius: var(--radius);
+  corner-shape: var(--corner);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    var(--shadow);
+}
+
+.page-head h1 {
+  color: #fff;
+}
+
+.page-head .lead {
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.page-head .controls,
+.page-head .search {
+  margin-bottom: 0;
+}
+
+.page-head .style-badge {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+}
+
+.page-head .controls {
+  flex-direction: column;
+  /* Rows never grow past the panel, so rows of buttons scroll on a phone. */
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 12px;
+}
+
+/* The search boxes of the head to head page. */
+.page-head .search-input {
+  color: #fff;
+  background: #120d1a;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.page-head .search-input::placeholder {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* The suggestions hang below, off the panel: normal page colours. */
+.page-head .suggestions {
+  color: var(--ink);
+}
+
+/* On the panel the rubber bar needs no wooden frame. */
+.page-head .seg {
+  border-color: rgba(255, 255, 255, 0.1);
+  border-width: 1px;
+}
+
+.page-head .switch {
+  gap: 8px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* Switch off: dim track. On: red rubber, like the chosen Top N button. */
+.page-head .switch-track {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.page-head .switch input:checked + .switch-track {
+  background-color: var(--rubber-red);
+  background-image: var(--pimples-light);
+  background-size: 5px 5px;
+}
+
+.page-head .switch input:checked + .switch-track::after {
+  background: var(--ball-white-3d);
+}
+
+/* Wide screens: the controls are as wide as they need to be, and the words get the rest. */
+@media (min-width: 900px) {
+  .page-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "title tools"
+      "lead tools";
+    column-gap: var(--head-gap);
+    row-gap: 6px;
+    align-items: center;
+  }
+
+  .page-head h1 {
+    grid-area: title;
+    align-self: end;
+    margin: 0;
+  }
+
+  .page-head .lead {
+    grid-area: lead;
+    align-self: start;
+    margin: 0;
+  }
+
+  .page-head .controls,
+  .page-head .search {
+    grid-area: tools;
+  }
+
+  /* Slim enough for each row of buttons to stay on one line. */
+  .page-head .control-row .seg button {
+    padding-inline: 10px;
+  }
+
+  .page-head .switch {
+    font-size: 13px;
+  }
+}
+
+/* Phones: a smaller panel, so the page itself starts on the first screen. */
+@media (max-width: 520px) {
+  .page-head {
+    margin-bottom: 16px;
+    padding-block: 18px;
+  }
+
+  .page-head h1 {
+    margin-bottom: 4px;
+    font-size: 24px;
+  }
+
+  .page-head .lead {
+    margin-bottom: 14px;
+    font-size: 15px;
+  }
+}
+
+/* Narrow phones: "Ratings in September 2022" stays on one line. */
+@media (max-width: 400px) {
+  .page-head h1 {
+    font-size: 22px;
+  }
+}

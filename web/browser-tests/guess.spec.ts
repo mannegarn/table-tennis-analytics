@@ -1,4 +1,11 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test } from "./site";
+
+test.skip(
+  !existsSync(resolve(import.meta.dirname, "../html/guess.html")),
+  "The game is off the site for now (web/README.md).",
+);
 
 test("Guess the winner: ten guesses give a result, which a reload keeps", async ({ page }) => {
   await page.goto("guess?game=test1");

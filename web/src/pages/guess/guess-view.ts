@@ -234,7 +234,7 @@ export function guessPage(app: HTMLElement, data: GuessData): void {
   }
 
   app.replaceChildren(
-    el("section", { className: "table-hero" }, [
+    el("section", { className: "page-head" }, [
       el("h1", { text: "Guess the winner" }),
       el("p", {
         className: "lead",

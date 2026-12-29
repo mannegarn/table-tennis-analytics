@@ -191,22 +191,32 @@ test.describe("with motion", () => {
         });
       });
     });
-    await page.goto("records");
+    await page.goto("years");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.locator(".board").first()).toBeVisible(); // Before the lists there is nothing to scroll.
     await page.evaluate(() => scrollTo(0, 200));
     const place = await page.evaluate(() => scrollY);
     expect(place).toBeGreaterThan(0);
     // Not click(): on a phone the logo scrolls away with the page, and click() scrolls up to it first.
     await page.locator(".brand-ball").evaluate((link: HTMLAnchorElement) => link.click());
     await expect(picture(page)).toHaveAttribute("data-table", "arriving");
+    // In over the last page, which only then fades. Not out of the dark once more after that.
+    await expect(page.locator("html")).toHaveAttribute("data-parts", /view-transition-new\(table\)/);
+    await expect(picture(page)).not.toHaveClass(/from-dark/);
     await expect(picture(page)).toHaveAttribute("data-state", "away");
     await expect(picture(page)).toHaveAttribute("data-state", "coming", RESTING);
     await exit(page).click();
     await expect(picture(page)).toHaveAttribute("data-table", "leaving");
-    await expect(page).toHaveURL(/\/records$/);
+    await expect(page).toHaveURL(/\/years$/);
     await expect(page.locator("html")).toHaveAttribute("data-parts", /view-transition-old\(table\)/);
     // lib/place.ts puts it back once the page is tall enough.
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(place);
+  });
+
+  test("with no page before it, the table comes out of the dark", async ({ page }) => {
+    await page.goto("rally");
+    await expect(picture(page)).toHaveClass(/from-dark/);
+    await expect(picture(page)).toHaveAttribute("data-state", "resting", RESTING);
   });
 
   test("a browser that cannot do that fades instead", async ({ page }) => {

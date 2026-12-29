@@ -15,6 +15,7 @@ import {
   formatScore,
   formatSigned,
   formatWhole,
+  formatWholeSigned,
   formText,
   plainText,
   titleCase,
@@ -32,6 +33,8 @@ describe("numbers", () => {
   it("uses a real minus sign", () => {
     expect(formatSigned(12.34)).toBe("+12.3");
     expect(formatSigned(-4)).toBe("−4.0");
+    expect(formatWholeSigned(207)).toBe("+207");
+    expect(formatWholeSigned(-104)).toBe("−104");
   });
 
   it("writes expected wins that add up to the number of matches", () => {

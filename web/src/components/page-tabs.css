@@ -3,7 +3,7 @@
 .page-tabs {
   --tabs-gap: 8px;
   position: sticky;
-  top: calc(var(--bar-h, var(--topbar-h)) + var(--tabs-gap));
+  top: calc(var(--top-h) + var(--tabs-gap));
   z-index: 2; /* Over the headings of a table. The chart's box comes later, so it lies on top. */
   flex-wrap: nowrap;
   margin-top: 16px;
@@ -21,7 +21,7 @@
 
 /* At least so high that the row can stay where it is when a short tab opens. */
 .page-tabs-body {
-  --tabs-end: calc(var(--bar-h, var(--topbar-h)) + 70px); /* The row, with 8px above it and 12px below. */
+  --tabs-end: calc(var(--top-h) + 70px); /* The row, with 8px above it and 12px below. */
   margin-top: 12px;
   min-height: calc(100vh - var(--tabs-end) - 64px - var(--footer-h)); /* 64px: the space under main. */
   scroll-margin-top: var(--tabs-end);

@@ -106,6 +106,18 @@ export default defineConfig({
       },
     },
     {
+      // The table of the ball game has to be drawn when its page first shows (src/pages/rally/arrive.ts).
+      // Here, as the build writes the script tag anew.
+      name: "rally-waits",
+      transformIndexHtml: {
+        order: "post",
+        handler: (page, { filename }) =>
+          basename(filename) === "rally.html"
+            ? page.replaceAll('<script type="module"', '<script type="module" blocking="render"')
+            : page,
+      },
+    },
+    {
       // The font licence must travel with the font files, so the built site gets it too.
       name: "font-licence",
       generateBundle() {

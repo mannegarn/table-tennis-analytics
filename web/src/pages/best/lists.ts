@@ -1,7 +1,8 @@
 // The lists: their words, and their place in the address (?list=finals).
 //
 // Who is on a list, and the fewest matches for it, comes from app/lib/best_against.py
-// and app/lib/serve_points.py, who is strongest from app/lib/strongest.py.
+// and app/lib/serve_points.py, who is strongest from app/lib/strongest.py,
+// app/lib/matchup_ratings.py and app/lib/serve_ratings.py.
 
 import type { BestRow } from "@/data/types";
 import { readChoice, saveChoice } from "@/lib/address";
@@ -51,6 +52,14 @@ interface UnitText extends ListName {
   note: string;
 }
 
+/** The normal rating, moved up or down by the results against these opponents. trust: how much the
+    change is worth. It predicted later matches better against defenders. For the others the gain was
+    small enough to be chance (tried on the newest fifth of the data, December 2026). */
+const adjusted = (opponents: string, trust: string): ListText["strongest"] => ({
+  intro: `The normal rating, adjusted for results against ${opponents}.`,
+  note: `The small number is the change from the normal rating, and the ± shows how unsure it is. Winning more often than the win chances said moves a player up, and a strong opponent counts for more than a weak one. ${trust}`,
+});
+
 /** Opponents of one kind. */
 const AGAINST: readonly ListText[] = [
   {
@@ -64,6 +73,10 @@ const AGAINST: readonly ListText[] = [
     mark: "the win rate against right-handers",
     note: "",
     difference: "Better against left-handers than right-handers",
+    strongest: adjusted(
+      "left-handers",
+      "Most changes are small and can be luck, so this list is close to the normal ranking.",
+    ),
   },
   {
     key: "penholders",
@@ -76,6 +89,7 @@ const AGAINST: readonly ListText[] = [
     mark: "the win rate against shakehand players",
     note: "Penholders hold the bat like a pen. There are few of them, so these win rates come from only a few matches. Those met most often are strong players, so a lower win rate than usual is normal.",
     difference: "Better against penholders than shakehand players",
+    strongest: adjusted("penholders", "These changes come from only a few matches and can easily be luck."),
   },
   {
     key: "choppers",
@@ -88,6 +102,10 @@ const AGAINST: readonly ListText[] = [
     mark: "the win rate against attackers",
     note: "Defenders, also called choppers, return the ball with backspin from far behind the table. There are few of them, so these win rates come from only a few matches.",
     difference: "Better against defenders than attackers",
+    strongest: adjusted(
+      "defenders",
+      "We tested it on later matches: here the change made the win chances better, so some players really are better or worse against defenders.",
+    ),
   },
   {
     key: "chinese",
@@ -100,6 +118,7 @@ const AGAINST: readonly ListText[] = [
     mark: "the win rate against all others",
     note: "Chinese players are stronger than most opponents, so nearly everyone wins less often against them.",
     difference: "Smallest drop against Chinese players",
+    strongest: adjusted("Chinese players", "Most changes can be luck. The biggest ones are more likely to be real."),
     drops: true,
   },
 ];
@@ -163,9 +182,12 @@ const UNDER_PRESSURE: readonly ListText[] = [
 const POINTS =
   "This list counts points, in matches with a record of every point: most WTT matches, and many in the German Bundesliga of the men and the Japanese T.League.";
 
-/** Why the number is higher than the win rate of the best: they mostly meet each other. */
-const versusTop = (what: string, against: string): string =>
-  `The percentage comes from a rating of points won ${what}. It counts how good each opponent is at ${against}, which a win rate does not. The best players mostly meet opponents better than that, so their real rate is often lower.`;
+/** The rating by points, moved up or down by the points of one kind. On later matches that said more
+    than a rating from only these points (tried on the newest fifth of the data, December 2026). */
+const pointRating = (what: string, better: string): ListText["strongest"] => ({
+  intro: `The rating by points won, adjusted for points ${what}.`,
+  note: `The small number is the change from the rating by points won, and the ± shows how unsure it is. A plus means ${better} than the player's level. The changes are small: a strong player is usually strong both when serving and when receiving. These ratings are closer together than the normal ones and cannot be compared with them.`,
+});
 
 /** Points won on the own serve, and on the serve of the opponent. */
 const PER_POINT: readonly ListText[] = [
@@ -180,10 +202,7 @@ const PER_POINT: readonly ListText[] = [
     note: POINTS,
     unit: "points",
     difference: "Better when serving than when receiving",
-    strongest: {
-      intro: "Points a player would win on serve against an average top 100 player.",
-      note: versusTop("on their own serve", "receiving"),
-    },
+    strongest: pointRating("on their own serve", "a better serve"),
   },
   {
     key: "receive",
@@ -197,10 +216,7 @@ const PER_POINT: readonly ListText[] = [
     unit: "points",
     difference: "Smallest drop when receiving",
     drops: true,
-    strongest: {
-      intro: "Points a player would win when receiving against an average top 100 player.",
-      note: versusTop("when receiving", "serving"),
-    },
+    strongest: pointRating("when receiving", "better receiving"),
   },
 ];
 
@@ -266,6 +282,9 @@ export const hidesOwn = (key: ListKey): boolean => readChoice("own", ["show", "h
 export const forgetOwn = (): void => saveChoice("own", "", "");
 export const saveOwn = (key: ListKey, hide: boolean): void => saveChoice("own", hide ? "hide" : "show", usualOwn(key));
 
+/** A line of the tab "Strongest". */
+export type RatedRow = BestRow & { rating: number };
+
 /** In percentage points, with one decimal like the win rates themselves. */
 export const differenceOf = ({ rate, other_rate }: BestRow): number => Math.round((rate - other_rate) * 10) / 10;
 
@@ -279,16 +298,13 @@ export function byDifference(rows: readonly BestRow[], fewest: number, drops = f
     .sort((a, b) => differenceOf(b) - differenceOf(a) || b.played - a.played);
 }
 
-/** What the tab "Strongest" sorts by. Undefined where there is no rating. */
-export const strengthOf = ({ against_top, rating }: BestRow): number | undefined => against_top ?? rating;
-
 /** The highest rating first. Without ratings the list is empty, and the page leaves the tab out. */
-export function byStrength(rows: readonly BestRow[]): BestRow[] {
+export function byStrength(rows: readonly BestRow[]): RatedRow[] {
   return rows
-    .filter((row) => strengthOf(row) !== undefined)
-    .sort((a, b) => (strengthOf(b) ?? 0) - (strengthOf(a) ?? 0) || b.played - a.played);
+    .filter((row): row is RatedRow => row.rating !== undefined)
+    .sort((a, b) => b.rating - a.rating || b.played - a.played);
 }
 
 /** Without the players of the group itself, such as left-handers on the list against left-handers. */
-export const withoutOwn = (rows: readonly BestRow[], hide: boolean): readonly BestRow[] =>
+export const withoutOwn = <T extends BestRow>(rows: readonly T[], hide: boolean): readonly T[] =>
   hide ? rows.filter((row) => !row.own_group) : rows;

@@ -11,5 +11,5 @@ startPage({
   className: "recent-page",
   loading: "Loading…",
   load: loadRecent,
-  show: (app, data, bar) => app.replaceChildren(...recentPage(data, genderSwitch(bar))),
+  show: (app, data) => app.replaceChildren(...recentPage(data, genderSwitch())),
 });

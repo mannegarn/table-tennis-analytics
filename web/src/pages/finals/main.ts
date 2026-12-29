@@ -11,23 +11,18 @@ import { playerFinals } from "./player-finals";
 import { finalsOf } from "./tally";
 import "./finals.css";
 
-// The finals of one player are one list, so the bar needs no room for Both / Men / Women.
-if (new URLSearchParams(location.search).has("player")) {
-  document.querySelector(".topbar-inner")?.classList.remove("with-lists");
-}
-
 startPage({
   className: "finals-page",
   loading: "Loading finals…",
   load: loadFinals,
-  show: (app, data, bar) => {
+  show: (app, data) => {
     const sk = new URLSearchParams(location.search).get("player");
     const player = sk && Object.hasOwn(data.players, sk) ? data.players[sk] : undefined;
     if (player) {
       document.title = `Finals of ${player.name} · PingPongStats`;
       app.replaceChildren(...playerFinals(data, player, finalsOf(data.finals, player.player_sk)));
     } else {
-      app.replaceChildren(...allFinals(data, sk !== null, bar));
+      app.replaceChildren(...allFinals(data, sk !== null));
     }
   },
 });

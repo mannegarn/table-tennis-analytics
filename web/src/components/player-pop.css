@@ -89,6 +89,7 @@
   padding: 12px 14px;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-m);
+  corner-shape: var(--corner);
   background: color-mix(in srgb, var(--surface) 45%, transparent);
   box-shadow: inset 0 1px 0 var(--glass-edge);
   /* No rise-in here: the window already fades its content in, and a second
@@ -187,6 +188,7 @@
   margin: 0 -8px;
   padding: 10px 8px;
   border-radius: var(--radius-s);
+  corner-shape: var(--corner);
   color: inherit;
   text-decoration: none;
 }

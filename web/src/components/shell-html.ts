@@ -4,7 +4,9 @@
 //
 // All text here is fixed. Nothing from the data may go in: it would run as HTML.
 
+import { pressShow } from "./show-early";
 import { ABOUT, GROUPS, type Group, placeOf } from "./site-map";
+import { hangTrays } from "./tabs-tray";
 
 const GITHUB_URL = "https://github.com/mannegarn/table-tennis-analytics";
 const STREAMLIT_URL = "https://pingpongstats.streamlit.app/";
@@ -33,30 +35,59 @@ function current(isHere: boolean, isPartOf: boolean): string {
   return isPartOf ? ' aria-current="true"' : "";
 }
 
-function groupLink({ label, short, pages }: Group, { active, home, base }: Here): string {
+/** The tray of a group, for its button. */
+const trayId = ({ label }: Group): string => `tabs-${label.toLowerCase()}`;
+const isMenu = ({ pages }: Group): boolean => pages.length > 1;
+
+const CHEVRON = '<svg class="nav-chevron" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4"/></svg>';
+
+/** A group in the top bar: a link to its only page, or a button that opens its tray (tabs-tray.ts). */
+function groupLink(group: Group, { active, home, base }: Here): string {
+  const { label, short, pages } = group;
+  const isPartOf = pages.some(({ id }) => id === home);
+  if (isMenu(group)) {
+    const lit = current(false, isPartOf);
+    return `<button type="button" aria-expanded="${isPartOf}" aria-controls="${trayId(group)}"${lit}><span>${label}</span>${CHEVRON}</button>`;
+  }
   const [first] = pages;
-  const lit = current(
-    first?.id === active,
-    pages.some(({ id }) => id === home),
-  );
   const text = short
     ? `<span class="nav-full">${label}</span><span class="nav-short">${short}</span>`
     : `<span>${label}</span>`;
-  return `<a href="${base}${first?.path ?? ""}"${lit}${short ? ` aria-label="${label}"` : ""}>${text}</a>`;
+  return `<a href="${base}${first?.path ?? ""}"${current(first?.id === active, isPartOf)}${short ? ` aria-label="${label}"` : ""}>${text}</a>`;
 }
 
-/** The small tabs of a group with more than one page. They scroll away with the page. */
-function groupTabs({ label, pages }: Group, { active, home, base }: Here): string {
-  if (pages.length < 2) return "";
-  const links = pages.map(({ id, label: name, short, path }) => {
+/** The small tabs of a group. Only those of the group of this page show from the start. */
+function groupTray(group: Group, { active, home, base }: Here): string {
+  const links = group.pages.map(({ id, label: name, short, path }) => {
     const lit = current(id === active, id === home);
     // shell.css shows data-short in place of the name on phones.
     return short
       ? `<a href="${base}${path}"${lit} aria-label="${name}"><span data-short="${short}"><span>${name}</span></span></a>`
       : `<a href="${base}${path}"${lit}><span>${name}</span></a>`;
   });
-  return `<nav class="subnav" aria-label="${label} pages"><div class="subnav-row">${links.join("")}</div></nav>`;
+  const hidden = group.pages.some(({ id }) => id === home) ? "" : " hidden";
+  return (
+    `<nav class="subnav-tray" id="${trayId(group)}" aria-label="${group.label} pages"${hidden}>` +
+    `<div class="subnav-row">${links.join("")}</div></nav>`
+  );
 }
+
+/** The trays of all groups, below the bar. A page that is in none of them keeps no room for them. */
+function trays(here: Here): string {
+  const groups = GROUPS.filter(isMenu);
+  const hasOwn = groups.some(({ pages }) => pages.some(({ id }) => id === here.home));
+  return (
+    `<div class="subnav${hasOwn ? "" : " is-empty"}">${groups.map((group) => groupTray(group, here)).join("")}</div>` +
+    `<script>(${hangTrays})();</script>`
+  );
+}
+
+/** Two lines from the sides of a button into the top edge of its tray. tabs-tray.ts draws them (shell.css). */
+const TRAY_FAN =
+  '<svg class="tray-fan" aria-hidden="true">' +
+  '<linearGradient id="tray-fan-fill" gradientUnits="userSpaceOnUse" x2="0"><stop/><stop/><stop/><stop/><stop/><stop/></linearGradient>' +
+  '<linearGradient id="tray-fan-line" gradientUnits="userSpaceOnUse" x2="0"><stop/><stop/></linearGradient>' +
+  "<path/><path/></svg>";
 
 /** Link to another site, in a new tab. */
 function outsideLink(text: string, href: string, className = ""): string {
@@ -74,6 +105,25 @@ const THEME_SWITCH =
   '<span class="ts-thumb ball"></span>' +
   `<span class="ts-icon ts-sun">${SUN_SVG}</span><span class="ts-icon ts-moon">${MOON_SVG}</span></button>`;
 
+/**
+ * Both / Men / Women, the same as gender-columns.ts makes. show-early.ts presses the right one. It comes
+ * after the small tabs, as it does on smaller screens. On a wide one shell.css puts it in the top bar.
+ */
+function showRow(unless: readonly string[]): string {
+  const buttons = [
+    ["both", "Both"],
+    ["men", "Men"],
+    ["women", "Women"],
+  ].map(
+    ([key, label]) => `<button class="show-${key}" type="button" aria-pressed="${key === "both"}">${label}</button>`,
+  );
+  return (
+    `<div class="show-row"${unless.length > 0 ? ` data-unless="${unless.join(" ")}"` : ""}><div class="show-toggle">` +
+    `<div class="seg" role="group" aria-label="Which list">${buttons.join("")}</div></div></div>` +
+    `<script>(${pressShow})();</script>`
+  );
+}
+
 const FOOTER =
   '<footer class="site-footer"><div class="footer-inner">' +
   "<div><div>Made by Marcus Annegarn</div><div>Not affiliated with WTT, ITTF or any league</div></div>" +
@@ -89,13 +139,13 @@ export function shellHtml(active: string, base: string): { before: string; after
   const ball = `<a class="brand-ball" href="${base}rally" aria-label="Play a ball"><i aria-hidden="true"></i></a>`;
   const before =
     '<header class="topbar"><a class="skip-link" href="#app">Skip to content</a>' +
-    `<div class="topbar-inner${place.lists ? " with-lists" : ""}">` +
+    '<div class="topbar-inner">' +
     `<div class="brand-box"><div class="brand-name">${ball}<a class="brand" href="${base}">PingPongStats</a></div>` +
     `${outsideLink("GitHub", GITHUB_URL, "brand-link")}</div>` +
     `<nav class="pages" aria-label="Pages"><div class="topnav topnav-about">${groupLink(ABOUT, here)}</div>` +
     `<div class="topnav topnav-main">${GROUPS.map((group) => groupLink(group, here)).join("")}</div></nav>` +
-    // One box, as a page puts its control before the last part of the bar (gender-columns.ts).
-    `<div class="bar-tools">${SEARCH_BUTTON}${THEME_SWITCH}</div></div></header>${place.group ? groupTabs(place.group, here) : ""}`;
+    `<div class="bar-tools">${SEARCH_BUTTON}${THEME_SWITCH}</div></div>${TRAY_FAN}</header>` +
+    `${trays(here)}${place.lists ? showRow(place.listsUnless) : ""}`;
   return { before, after: FOOTER };
 }
 

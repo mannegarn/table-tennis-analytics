@@ -5,6 +5,7 @@
   margin: 0 -8px;
   padding: 9px 8px;
   border-radius: var(--radius-s);
+  corner-shape: var(--corner);
   cursor: pointer;
   list-style: none;
 }

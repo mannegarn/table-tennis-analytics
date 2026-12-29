@@ -1,4 +1,4 @@
-// The controls on the purple table: how many, sort, details, inactive and filters.
+// The controls in the header: how many, sort, details, inactive and filters.
 // Each one changes the view it is given and then calls onChange().
 
 import { choiceGroup } from "@/components/choice-group";
@@ -52,7 +52,7 @@ export function sortControl(view: ViewState, onChange: () => void): { element: H
   const update = (): void => {
     const { sort, dir } = shownView(view);
     for (const { key, label, button } of entries) {
-      // Only unseen: the buttons keep their room, or the whole scoreboard would get narrower.
+      // Only unseen: the buttons keep their room, or the whole block would get narrower.
       if (key === "age") button.classList.toggle("is-off", view.month !== null);
       const chosen = key === sort;
       const order = SORTS[key][chosen ? dir : SORTS[key].first];

@@ -8,7 +8,7 @@ import { readChoice, saveChoice } from "@/lib/address";
 import { cameBack } from "@/lib/place";
 import { SHOWS, type Show } from "@/stats/players";
 
-const STORAGE_KEY = "pps-show";
+const STORAGE_KEY = "pps-show"; // Also in show-early.ts.
 const USUAL: Show = "both";
 
 export const showInAddress = (): Show => readChoice("show", SHOWS, USUAL);
@@ -42,6 +42,22 @@ export function choiceOfVisit(opened: string): Show | null {
     return visitChoice(opened, sessionStorage.getItem(STORAGE_KEY), cameBack());
   } catch {
     return null;
+  }
+}
+
+/**
+ * The switch is there before the data is (shell-html.ts), and already works: the page then starts
+ * with that choice.
+ */
+export function chooseEarly(): void {
+  const buttons = document.querySelectorAll<HTMLButtonElement>(".show-toggle button");
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const show = SHOWS.find((key) => button.classList.contains(`show-${key}`)) ?? USUAL;
+      for (const each of buttons) each.setAttribute("aria-pressed", String(each === button));
+      rememberShow(show);
+      saveShow(show);
+    });
   }
 }
 

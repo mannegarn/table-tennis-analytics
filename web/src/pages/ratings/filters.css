@@ -1,6 +1,6 @@
 /* Filter button and the filter menu (src/pages/ratings/filter-sheet.ts). */
 
-/* ---------- Button on the scoreboard ---------- */
+/* ---------- Button in the header ---------- */
 
 .control-foot {
   display: flex;
@@ -191,7 +191,7 @@ html:has(.filter-sheet:modal) {
 /* Computer and tablet: floats over the page, under the top bar. The page
    behind it does not move or make room, and still scrolls and takes clicks. */
 .filter-sheet:not(:modal) {
-  top: var(--panel-top, var(--bar-h, var(--topbar-h))); /* filter-sheet.ts sets it. */
+  top: var(--panel-top, var(--top-h)); /* filter-sheet.ts sets it. */
   z-index: 5; /* Over the sticky board headers, under the top bar. */
   width: 340px;
   height: auto;
@@ -477,6 +477,7 @@ html:has(.filter-sheet:modal) {
   padding: 10px 14px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-m);
+  corner-shape: var(--corner);
   background: color-mix(in srgb, var(--surface) 70%, transparent);
   color: var(--ink);
   font: inherit;
@@ -489,6 +490,7 @@ html:has(.filter-sheet:modal) {
   overflow-y: auto;
   overscroll-behavior: contain;
   border-radius: var(--radius-m);
+  corner-shape: var(--corner);
 }
 
 .org-row {
@@ -497,6 +499,7 @@ html:has(.filter-sheet:modal) {
   gap: 10px;
   padding: 8px;
   border-radius: var(--radius-s);
+  corner-shape: var(--corner);
   cursor: pointer;
 }
 
@@ -548,6 +551,7 @@ html:has(.filter-sheet:modal) {
     border-left: 0;
     border-top: 1px solid var(--glass-border);
     border-radius: var(--radius-l) var(--radius-l) 0 0;
+    corner-shape: var(--corner);
     box-shadow:
       inset 0 1px 0 var(--glass-edge),
       0 -18px 50px rgba(0, 0, 0, 0.3);

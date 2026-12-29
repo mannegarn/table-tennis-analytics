@@ -104,6 +104,7 @@
   inset: -1px;
   z-index: 2; /* Over the sticky heading. */
   border-radius: var(--radius);
+  corner-shape: var(--corner);
   background:
     linear-gradient(var(--shade-soft), transparent 36px),
     linear-gradient(var(--shade-to), var(--shade-deep), var(--shade-soft) 110px);
@@ -176,53 +177,42 @@
   border-color: var(--accent);
 }
 
-/* ---------- Both / Men / Women in the top bar (gender-columns.ts) ---------- */
+/* ---------- Both / Men / Women (gender-columns.ts). Its place: shell.css ---------- */
 
-/* Same glass pill as the page links next to it. The chosen option is the
+/* Same glass pill as the page links. The chosen option is the
    red rubber pill that slides, like the other toggles. */
-.topbar .seg {
+.show-toggle .seg {
   flex-wrap: nowrap;
   gap: 2px;
   padding: 3px;
   border: 0;
   border-radius: 999px;
+  corner-shape: round;
   background: rgba(255, 255, 255, 0.07);
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.1),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-.topbar .seg button {
+.show-toggle .seg button {
   padding: 5px 16px;
   border-radius: 999px;
+  corner-shape: round;
   color: var(--on-bar-soft);
 }
 
-.topbar .seg button:hover,
-.topbar .seg button[aria-pressed="true"] {
+.show-toggle .seg button:hover,
+.show-toggle .seg button[aria-pressed="true"] {
   color: #fff;
 }
 
-.topbar .seg.has-pill::before {
+.show-toggle .seg.has-pill::before {
   border-radius: 999px;
+  corner-shape: round;
 }
 
-/* Narrow screens: the toggle gets its own full-width row under the links,
-   like tabs under an app bar. */
+/* Its own row, as wide as the page (shell.css). */
 @media (width < 1280px) {
-  .topbar-inner:has(.show-toggle) {
-    flex-wrap: wrap;
-    row-gap: 10px;
-    height: auto;
-    padding-top: 12px;
-    padding-bottom: 10px;
-  }
-
-  .show-toggle {
-    order: 5;
-    flex: 1 0 100%;
-  }
-
   .show-toggle .seg {
     display: flex;
   }
@@ -252,7 +242,7 @@
 
 .board-head {
   position: sticky;
-  top: var(--bar-h, var(--topbar-h)); /* --bar-h: measured in shell.ts. */
+  top: var(--top-h); /* shell.css */
   z-index: 1;
   display: flex;
   align-items: baseline;
@@ -264,6 +254,7 @@
   background: var(--head-glass);
   border-bottom: 1px solid var(--row-line);
   border-radius: var(--radius) var(--radius) 0 0;
+  corner-shape: var(--corner);
 }
 
 /* A phone on its side, or a page at 200%: with the top bar it would take over half of the screen. */
@@ -380,6 +371,7 @@
 
 .row:last-child {
   border-radius: 0 0 var(--radius) var(--radius);
+  corner-shape: var(--corner);
 }
 
 .rank {

@@ -52,7 +52,7 @@ function picked(players: Map<string, PlayerEntry>): PlayerEntry[] {
   return found.filter((player) => player.gender === found[0]?.gender);
 }
 
-function show(app: HTMLElement, { leaderboard, surprises }: PageData, bar: HTMLElement): void {
+function show(app: HTMLElement, { leaderboard, surprises }: PageData): void {
   const entries = allPlayers(leaderboard);
   const players = new Map(entries.map((p) => [p.player_sk, p]));
   const start = picked(players);
@@ -78,10 +78,8 @@ function show(app: HTMLElement, { leaderboard, surprises }: PageData, bar: HTMLE
   });
   app.replaceChildren(
     picker.element,
-    typeof surprises === "string"
-      ? el("p", { className: "note", text: surprises })
-      : matchUpLists(bar, surprises, players),
+    typeof surprises === "string" ? el("p", { className: "note", text: surprises }) : matchUpLists(surprises, players),
   );
 }
 
-startPage({ lists: playersInAddress().length === 0, loading: "Loading players…", load, show });
+startPage({ loading: "Loading players…", load, show });

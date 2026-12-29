@@ -18,7 +18,7 @@ function hero(data: RecentData): HTMLElement {
       el("span", { className: "hero-tile-label", text: label }),
     ]);
   const titles = data.titles.reduce((n, t) => n + (t.men ? 1 : 0) + (t.women ? 1 : 0), 0);
-  return el("section", { className: "table-hero" }, [
+  return el("section", { className: "page-head" }, [
     el("h1", { text: `Last ${data.days} days` }),
     el("p", { className: "lead", text: `${formatLongDates(data.from, data.to)}.` }),
     el("div", { className: "controls hero-tiles" }, [

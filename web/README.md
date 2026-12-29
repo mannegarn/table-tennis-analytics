@@ -59,6 +59,8 @@ Each rule has a check that fails if it is broken.
 - One component uses it: the CSS file next to that component. The component imports it, so it comes along by itself.
 - Every page uses it: `src/styles/`. Colours, sizes and fonts are variables in `tokens.css`.
 
+A box writes its corner in two lines: `border-radius: var(--radius)` (or `-s`, `-m`, `-l`) and `corner-shape: var(--corner)`. Pills (`999px`) and circles need only the first.
+
 Never copy a style from another page. Move it to a component, or to `src/styles/`.
 
 ## Add a page
@@ -66,20 +68,25 @@ Never copy a style from another page. Move it to a component, or to `src/styles/
 1. Copy `html/recent.html` to `html/<name>.html`. Change the title, the description, the data file to fetch early and the script.
 2. Add `src/pages/<name>/main.ts`. Call `startPage()`, which does "Loading" and errors, and makes the top bar work. `src/pages/recent/main.ts` is the shortest example.
 3. Add one line to `GROUPS` in `src/components/site-map.ts`: its ID (the name of its HTML file), the name on its small tab, and its address. It then has a tab under the top bar, beside the other pages of its group.
-4. Add it to `PAGES` in `browser-tests/site.ts`, with its link in the top bar (`nav`) and its small tab (`tab`). It is then tested at computer and phone size, in light and dark. A page that needs an ID in the address, such as `event`, also has a `query` there.
+4. Add it to `PAGES` in `browser-tests/site.ts`, with its link or drop-down in the top bar (`nav`) and its small tab (`tab`). It is then tested at computer and phone size, in light and dark. A page that needs an ID in the address, such as `event`, also has a `query` there.
 
-The top bar has a few links, one per group, so it does not grow with every page. A group with one page, such as Game, has no small tabs. A second page in it makes them appear. A page about one thing, such as a player or an event, gets no tab: it goes in `PART_OF`, with the page it belongs to.
+The top bar has one part per group, so it does not grow with every page. A group with one page, such as Head to head, is a link. A second page in it makes it a drop-down. A page about one thing, such as a player or an event, gets no tab: it goes in `PART_OF`, with the page it belongs to.
 
-The build finds the HTML file by itself. It also writes the top bar, the small tabs and the footer into it (`src/components/shell-html.ts`), so they show before any code runs. Restart `make web-run` after a change to those two files.
+The build finds the HTML file by itself. It also writes the top bar, the small tabs and the footer into it (`src/components/shell-html.ts`), so they show before any code runs. Restart `make web-run` after a change to those two files, `tabs-tray.ts` or `show-early.ts`.
+
+The small tabs of each group are in a tray below its button (`src/components/tabs-tray.ts` opens and places it, `shell.css` draws it). A page shows the tray of its own group, and a click on another button opens that one over the page. The build writes that function into the page, so it can use nothing from outside itself.
+
+The game "Guess the winner" is off the site for now, but its code stays in `src/pages/guess/`. To bring it back: move `guess.html` from there to `html/`, add its line to `GROUPS` and to `PAGES`, set `WITH_GUESS_GAME = True` in `app/export_web_data.py`, and run `make web-data`. Its tests then run again by themselves.
 
 `rally.html` is an easter egg behind the ball in the logo. It has no top bar and no data, so it is not in the site map.
 
 ### Men and women
 
-Make one switch per page with `genderSwitch(bar)`, and give the page's line in `GROUPS` `lists: true`, which keeps the room for the switch while the data loads. Then give all lists of the page to `listTabs(columns, lists)`. It makes everything around them, so a page only says which lists it has, what the words are and how one line looks:
+Make one switch per page with `genderSwitch()`, and give the page's line in `GROUPS` `lists: true`, which puts the switch in the HTML, so it stays while the page and its data load (`src/components/show-early.ts` presses the right button). `listsUnless` names the addresses without lists, such as `finals?player=`. Then give all lists of the page to `listTabs(columns, lists)`. It makes everything around them, so a page only says which lists it has, what the words are and how one line looks:
 
 - One tab per list. With one list there are no tabs. The chosen one is in the address (`?list=wins`).
 - "Show 10 / 20 / 50 / All" above the lists and a button below them, also in the address (`?top=50`). "All" draws 50 lines at a time, as you scroll.
+- A button that turns the list round, from best first to lowest first (`?dir=up`). It needs the `order` of the list in words: "highest … first" becomes "lowest … first" (`src/components/list-order.ts`, a new word goes there). `turns: false` leaves it out.
 - One panel for the men and one for the women, as on the Ratings page: beside each other, or with room for one, two pages that slide.
 - Everything in the middle, and the small print at the end.
 
@@ -94,7 +101,7 @@ To add a list to a page, add one of these to its array. Keep the name on the tab
 
 The only exceptions are lines that are about one thing with a number for both, not a list of men or women: the table on About, the summary of a country on Ratings, and the numbers in the header of a page. `gender-columns.spec.ts` opens every page and checks that all these panels look the same.
 
-A choice with more options than fit on two lines of a phone: `choiceMenu()` in `src/components/choice-menu.ts`. The page "Best vs" shows buttons on a wide screen and this menu on a phone.
+A choice with more options than fit on two lines of a phone: `choiceMenu()` in `src/components/choice-menu.ts`. The page "Best vs" shows buttons on a wide screen and this menu on a phone. It is a real `<select>`. Chrome and Edge open our own list, on a phone as a sheet at the bottom; other browsers may show theirs.
 
 Tabs inside a page: `pageTabs()` in `src/components/page-tabs.ts`. The player page uses it.
 

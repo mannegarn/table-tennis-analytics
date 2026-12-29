@@ -12,6 +12,7 @@
 
 import { morphDialog } from "@/components/morph";
 import { styleIcon } from "@/components/player-ui";
+import { topEnd } from "@/components/top-end";
 import type { LeaderboardData, Player } from "@/data/types";
 import { el } from "@/lib/dom";
 import { plainText, titleCase } from "@/lib/format";
@@ -385,10 +386,9 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
     if (event.target === dialog) close();
   });
   let button: HTMLElement | null = null;
-  // On a tablet the first row of the top bar scrolls away. The panel starts where the bar ends now.
-  const topBar = document.querySelector(".topbar");
+  // On a tablet the first row of the bar and the small tabs scroll away. The panel starts where the rest ends now.
   const underBar = (): void => {
-    dialog.style.setProperty("--panel-top", `${topBar?.getBoundingClientRect().bottom ?? 0}px`);
+    dialog.style.setProperty("--panel-top", `${topEnd()}px`);
   };
   dialog.addEventListener("close", () => {
     button?.setAttribute("aria-expanded", "false");

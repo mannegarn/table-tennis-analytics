@@ -1,4 +1,4 @@
-// The dark board on the purple table that holds the controls. A phone has room there for the
+// The part of the header that holds the controls. A phone has room there for the
 // order, the filters and the month. How many players, Details and Show inactive then go to the
 // top of the filter menu, so the first players are on the first screen. The controls
 // themselves move: there is only one of each.

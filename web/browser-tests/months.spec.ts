@@ -44,14 +44,14 @@ async function pick(page: Page, year: string, month: string): Promise<void> {
 
 test("picking a month shows the lists of then, on a green table", async ({ page, isMobile }) => {
   await page.goto("");
-  await expect(page.locator(".table-hero")).toHaveCSS("background-color", PURPLE);
+  await expect(page.locator(".page-head")).toHaveCSS("background-color", PURPLE);
   await expect(calendar(page)).toHaveText("Past months");
   await pick(page, "2023", "May");
   await expect(title(page)).toHaveText("Ratings in May 2023");
-  await expect(page.locator(".table-hero .lead")).toContainText(
+  await expect(page.locator(".page-head .lead")).toContainText(
     isMobile ? "Glicko-2 ratings, singles up to 31 May 2023" : "from singles matches up to 31 May 2023",
   );
-  await expect(page.locator(".table-hero")).toHaveCSS("background-color", GREEN);
+  await expect(page.locator(".page-head")).toHaveCSS("background-color", GREEN);
   await expect(page).toHaveURL(/\?(.*&)?month=2023-05$/);
   await expect(calendar(page)).toHaveText("May 2023");
   await expect(page.getByText("Ratings at the end of May 2023.")).toBeAttached();
@@ -82,7 +82,7 @@ test("the arrows go from month to month, and Back to today goes back", async ({ 
   await expect(page).toHaveURL(/month=2023-04/);
   await bar(page).getByRole("button", { name: "Back to today" }).click();
   await expect(title(page)).toHaveText("Table tennis player ratings");
-  await expect(page.locator(".table-hero")).toHaveCSS("background-color", PURPLE);
+  await expect(page.locator(".page-head")).toHaveCSS("background-color", PURPLE);
   await expect(page).not.toHaveURL(/month=/);
   await expect(bar(page)).toBeHidden();
   await expect(calendar(page)).toBeFocused(); // The button that had the focus is gone.
@@ -220,7 +220,7 @@ for (const query of ["", "?org=CHN"]) {
   test(`nothing on the page moves from month to month ${query}`, async ({ page, isMobile }) => {
     const places = () =>
       page.evaluate(() =>
-        [".table-hero", ".controls", ".filter-btn", ".month-btn", ".board-men .board-head", ".board-men .rows"].map(
+        [".page-head", ".controls", ".filter-btn", ".month-btn", ".board-men .board-head", ".board-men .rows"].map(
           (part) => {
             const { left, top, width } = document.querySelector(part)?.getBoundingClientRect() ?? new DOMRect();
             return [part, left, top + scrollY, width].map((n) => (typeof n === "number" ? Math.round(n) : n)).join(" ");

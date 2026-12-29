@@ -61,10 +61,12 @@
      dark border, as a white one does not show on a pale page. */
   /* The dark top bar over a pale page: less see-through, or it turns grey. */
   --bar-glass: rgba(22, 15, 34, 0.9);
+  --tray-bg: #2a2334; /* As the bar looks over the page, but not see-through: it can lie over a list. */
   --glass: rgba(250, 248, 245, 0.82);
   --glass-strong: rgba(248, 246, 242, 0.88);
   /* The filter panel: a shade darker than the boards it floats over. */
   --filter-glass: rgba(234, 230, 224, 0.72);
+  --menu-glass: rgba(248, 246, 242, 0.78);
   --head-glass: rgba(245, 242, 238, 0.97);
   --glass-border: rgba(52, 36, 82, 0.2);
   --glass-edge: rgba(255, 255, 255, 0.9);
@@ -105,9 +107,11 @@
   --shade-deep: rgba(0, 0, 0, 0.72);
   --shade-soft: rgba(0, 0, 0, 0.48);
   --bar-glass: rgba(8, 6, 12, 0.7);
+  --tray-bg: #0a070f;
   --glass: rgba(26, 20, 36, 0.62);
   --glass-strong: rgba(24, 18, 33, 0.74);
   --filter-glass: rgba(24, 18, 33, 0.58);
+  --menu-glass: rgba(30, 23, 42, 0.68);
   --head-glass: rgba(25, 18, 34, 0.97);
   --glass-border: rgba(255, 255, 255, 0.08);
   --glass-edge: rgba(255, 255, 255, 0.1);
@@ -120,17 +124,15 @@
   --series-2: #f0444f;
 }
 
-/* Table tennis kit colours, the same in both themes (used by tt-theme.css). */
+/* Table tennis kit colours, the same in both themes (used by tt-theme.css and page-head.css). */
 :root {
-  --table-top: #2e1760;
-  /* The dark scoreboard on the table, and the two players' chart colours on it. */
+  --head-bg: #2e1760; /* The header of every page (page-head.css). */
+  /* The dark cards in it, and the two players' chart colours on them. */
   --board: #150e24;
   --board-series-1: #a78bfa;
   --board-series-2: #ff6b74;
-  --table-line: rgba(255, 255, 255, 0.92);
-  /* A past month: old tables were green (pages/ratings/months.css). White text on all three. */
-  --table-past: #0c4a35;
-  --scoreboard-past: #06231a;
+  /* A past month: old tables were green (pages/ratings/months.css). White text on both. */
+  --head-bg-past: #0c4a35;
   --past: #146a4b;
   --rubber-red: #c8102e;
   --rubber-black: #141016;
@@ -144,7 +146,10 @@
   --footer-h: 77px;
   /* Corners: windows, panels, boxes and fields, small parts. Buttons and
      chips are full pills (999px). A box inside another gets a smaller
-     corner, so the two curves run side by side. */
+     corner, so the two curves run side by side. Always write both lines:
+     border-radius: var(--radius); corner-shape: var(--corner); */
+  corner-shape: var(--corner);
+  --corner: round;
   --radius-l: 24px;
   --radius: 20px;
   --radius-m: 12px;
@@ -173,5 +178,18 @@
 @media (max-width: 520px) {
   :root {
     --pad: 16px;
+  }
+}
+
+/* The curve of Apple's corners: it starts 1.5 times as far from the corner, and bends slowly. The
+   middle of it lies where it does with the round corners above, so nothing seems to get rounder.
+   A browser that cannot draw it keeps those. */
+@supports (corner-shape: squircle) {
+  :root {
+    --corner: superellipse(1.7);
+    --radius-l: 36px;
+    --radius: 30px;
+    --radius-m: 18px;
+    --radius-s: 12px;
   }
 }

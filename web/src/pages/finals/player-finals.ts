@@ -50,7 +50,7 @@ export function playerFinals(data: FinalsData, player: Person, finals: Final[]):
   };
 
   return [
-    el("section", { className: "table-hero" }, [
+    el("section", { className: "page-head" }, [
       el("div", { className: "finals-who" }, [
         avatar(player, finals[0]?.gender ?? "men", 76),
         el("div", { className: "finals-name" }, [

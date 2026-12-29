@@ -51,8 +51,7 @@ function wireRow(row: HTMLElement): void {
   if (current) row.scrollLeft = current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2;
 }
 
-/** Returns the bar's inner row, so a page can add its own control to it. */
-export function startShell(): HTMLElement {
+export function startShell(): void {
   registerImageCache();
   followTheme();
   keepPlace();
@@ -62,7 +61,7 @@ export function startShell(): HTMLElement {
   wireSearchButton(part(".find-button"));
   wireThemeSwitch(part(".theme-switch"));
   for (const row of document.querySelectorAll<HTMLElement>(".topnav-main, .subnav-row")) wireRow(row);
-  // The bar can grow (a page control may wrap to a second row on a phone).
+  // The bar is higher on phones, or with larger letters.
   // --bar-h tells sticky parts of the page where the bar ends. On phones the row
   // with the name scrolls away (a negative top in shell.css), so it does not count.
   new ResizeObserver(() => {
@@ -71,5 +70,4 @@ export function startShell(): HTMLElement {
       `${header.offsetHeight + Math.min(0, Number.parseFloat(getComputedStyle(header).top) || 0)}px`,
     );
   }).observe(header);
-  return part(".topbar-inner");
 }

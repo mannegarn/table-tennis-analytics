@@ -41,25 +41,42 @@ export interface OrderButton {
   element: HTMLButtonElement;
   /** Show this order. Does not run onChange. */
   choose: (firstToLast: boolean) => void;
+  /** Other words for the two orders. */
+  say: (words: OrderWords) => void;
 }
 
-/** It says the order the table has now, "Newest first" or "Oldest first". A tap turns it round. */
-export function orderButton(firstToLast: boolean, onChange: (firstToLast: boolean) => void): OrderButton {
+/** On the button in the usual order, and when it is turned round. */
+export type OrderWords = readonly [usual: string, turned: string];
+
+/** It says the order the table or list has now, such as "Newest first". A tap turns it round. */
+export function orderButton(
+  firstToLast: boolean,
+  onChange: (firstToLast: boolean) => void,
+  texts: OrderWords = ["Newest first", "Oldest first"],
+): OrderButton {
   const words = el("span");
   const element = el("button", { className: "order-btn", attrs: { type: "button", title: "Turn the order round" } }, [
     svgIcon("order-icon", ARROW_SVG),
     words,
   ]);
-  let oldestFirst = firstToLast;
+  let turned = firstToLast;
+  let [usual, other] = texts;
   const choose = (next: boolean): void => {
-    oldestFirst = next;
-    words.textContent = next ? "Oldest first" : "Newest first";
+    turned = next;
+    words.textContent = next ? other : usual;
     element.classList.toggle("is-turned", next);
   };
   choose(firstToLast);
   element.addEventListener("click", () => {
-    choose(!oldestFirst);
-    onChange(oldestFirst);
+    choose(!turned);
+    onChange(turned);
   });
-  return { element, choose };
+  return {
+    element,
+    choose,
+    say(next) {
+      [usual, other] = next;
+      choose(turned);
+    },
+  };
 }

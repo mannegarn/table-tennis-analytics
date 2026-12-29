@@ -205,7 +205,7 @@ const withMatches = (from: number, to: number) => {
 
 test("with a few matches there is no chart, and the matches come first", async ({ page }) => {
   await page.goto(withMatches(1, 4));
-  await expect(page.locator(".table-hero + * > .pl-matches:first-child")).toBeVisible();
+  await expect(page.locator(".page-head + * > .pl-matches:first-child")).toBeVisible();
   await expect(page.locator("canvas")).toHaveCount(0);
   await expect(page.locator(".status")).toHaveCount(0);
 });

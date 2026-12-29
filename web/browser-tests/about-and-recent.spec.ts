@@ -25,6 +25,10 @@ test("About: a league still to come has no numbers and no button", async ({ page
   // The totals in the header are those of the data.
   const matches = events.reduce((sum, e) => sum + e.men + e.women, 0);
   await expect(page.locator(".score-tile strong").first()).toHaveText(formatWhole(matches));
+  // And under it the men and the women.
+  const numbers = page.locator(".score-tile").first().locator("small");
+  const of = (gender: "men" | "women"): number => events.reduce((sum, e) => sum + e[gender], 0);
+  await expect(numbers).toHaveText([`${formatWhole(of("men"))} men`, `${formatWhole(of("women"))} women`]);
 });
 
 test("About: the link under the table opens the Events page", async ({ page }) => {

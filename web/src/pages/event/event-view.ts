@@ -40,7 +40,7 @@ function hero(event: EventData, sides: Side[]): HTMLElement {
   // Some league seasons have no place at all.
   const place = formatPlace(event.city, event.country) || league.name;
   const flag = event.iso ?? league.flag;
-  return el("section", { className: "table-hero" }, [
+  return el("section", { className: "page-head" }, [
     el("h1", { text: event.name }),
     el("p", { className: "lead event-lead" }, [
       competition ? el("span", { text: competition }) : null,
@@ -116,12 +116,12 @@ function upsets(event: EventData, sides: Side[], sideOf: SideOf): PageList {
   });
 }
 
-/** bar is the row in the top bar, for Both / Men / Women. */
-export function eventPage(event: EventData, bar: HTMLElement): HTMLElement[] {
+export function eventPage(event: EventData): HTMLElement[] {
   const sides = GENDERS.map((gender): Side => {
     const matches = matchesOf(event, gender);
     return { gender, matches, players: tallies(matches) };
   }).filter(({ matches }) => matches.length > 0);
+  const columns = sideSwitch(sides);
   if (sides.length === 0) return [hero(event, sides), allEvents()];
   const genders = sides.map(({ gender }) => gender);
   const sideOf = sideFinder(sides);
@@ -136,13 +136,13 @@ export function eventPage(event: EventData, bar: HTMLElement): HTMLElement[] {
       ...ratingChanges(sideOf, event.max_rd),
       matches(),
     ].filter((list) => list !== null);
-  const lists = listTabs(sideSwitch(bar, sides), pageLists(), { genders });
+  const lists = listTabs(columns, pageLists(), { genders });
   return [hero(event, sides), lists.element, allEvents()];
 }
 
 export function unknownEvent(): HTMLElement[] {
   return [
-    el("section", { className: "table-hero" }, [
+    el("section", { className: "page-head" }, [
       el("h1", { text: "Event not found" }),
       el("p", { className: "lead", text: "There is no event with this address." }),
     ]),

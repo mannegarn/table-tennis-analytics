@@ -28,6 +28,7 @@ import { el } from "@/lib/dom";
 import { formatDate, formatScore, formatSigned, formatWhole } from "@/lib/format";
 import { eventWithRound, roundName } from "@/stats/rounds";
 import { monthlyTrend, smoothTrend } from "@/stats/trend";
+import { topEnd } from "./top-end";
 import "./chart.css";
 
 use([LineChart, GridComponent, TooltipComponent, DataZoomComponent, LegendComponent, CanvasRenderer]);
@@ -133,8 +134,7 @@ function tooltipPart(player: PlayerEntry, matches: Matches, colour: string, most
 
 /** Top and bottom of what you can see: the window below the top bar, or the part of the pop-up that scrolls. */
 function visibleRange(container: HTMLElement): { top: number; bottom: number } {
-  const topBar = container.closest("dialog") ? null : document.querySelector(".topbar"); // A dialog lies over the bar.
-  let top = topBar?.getBoundingClientRect().bottom ?? 0;
+  let top = container.closest("dialog") ? 0 : topEnd(); // A dialog lies over the bar.
   let bottom = document.documentElement.clientHeight;
   for (let part = container.parentElement; part && part !== document.body; part = part.parentElement) {
     if (getComputedStyle(part).overflowY === "visible") continue;
@@ -300,7 +300,7 @@ function buildOption(lines: ChartLine[], container: HTMLElement, zoom: boolean):
       textStyle: { color: ink, fontSize: 13 },
       // z-index: over the text of the page header (1) and under the top bar (10). ECharts sets 9999999.
       extraCssText:
-        "box-shadow: var(--shadow); border-radius: 10px; max-width: min(440px, 100%); white-space: normal; z-index: 2;",
+        "box-shadow: var(--shadow); border-radius: var(--radius-s); corner-shape: var(--corner); max-width: min(440px, 100%); white-space: normal; z-index: 2;",
       position: (mouse, _params, _box, _rect, size) => boxPlace(container, mouse, size.contentSize),
       formatter: (raw) => {
         // Every match on the date nearest to the mouse, of every line in the chart.

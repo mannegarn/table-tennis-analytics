@@ -76,6 +76,21 @@ describe.skipIf(!present && !process.env.CI)("real events", () => {
     }
   });
 
+  it("have a chance only if Records has the title too", () => {
+    const records = read<RecordsData>("records.json");
+    for (const gender of GENDERS) {
+      const listed = new Set(records[gender].titles.map((title) => `${title.event_sk}.json`));
+      for (const file of readdirSync(resolve(DATA, "events"))) {
+        const event = read<EventData>(`events/${file}`);
+        const title = event.titles[gender];
+        // A win in a qualification is a place in another event, and no title on Records.
+        if (!title || event.name.includes("Qualification")) continue;
+        const known = !("missing" in titleChance(event.players, title, matchesOf(event, gender)));
+        expect(known, `${event.name}, ${gender}`).toBe(listed.has(file));
+      }
+    }
+  });
+
   it("say it for each upset in a team match, if there are singles too", () => {
     let found = 0;
     for (const file of readdirSync(resolve(DATA, "events"))) {

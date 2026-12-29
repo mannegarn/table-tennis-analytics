@@ -22,6 +22,16 @@ function filesWith(pattern: RegExp): string[] {
 }
 
 describe("stylesheets", () => {
+  it("draws every corner of a box with the curve of the site", () => {
+    const rules = globSync("**/*.css", { cwd: SRC }).flatMap((file) =>
+      [...read(file).matchAll(/[^{}]*\{[^{}]*\}/g)].map(([rule]) => ({ file, rule })),
+    );
+    const without = rules.filter(
+      ({ rule }) => /border-radius:[^;]*var\(--radius/.test(rule) && !rule.includes("corner-shape:"),
+    );
+    expect(without, "Write corner-shape: var(--corner) below border-radius").toEqual([]);
+  });
+
   const pages = code.filter((file) => /pages[\\/][^\\/]+[\\/]main\.ts$/.test(file) && !file.includes("graphs"));
 
   it.each(pages)("%s loads the shared look first and its own CSS last", (file) => {
@@ -56,6 +66,15 @@ describe("values written in two places", () => {
     const key = /STORAGE_KEY = "([^"]+)"/.exec(read("lib/theme.ts"))?.[1];
     expect(key).toBeTruthy();
     expect(read("head.html")).toContain(`localStorage.getItem("${key}")`);
+  });
+
+  it("the switch in the HTML starts with the choice, and at the width, of the working one", () => {
+    const early = read("components/show-early.ts");
+    const key = /STORAGE_KEY = "([^"]+)"/.exec(read("components/show-choice.ts"))?.[1];
+    const width = /TWO_LISTS = "([^"]+)"/.exec(read("components/gender-columns.ts"))?.[1];
+    expect(key && width).toBeTruthy();
+    expect(early).toContain(`getItem("${key}")`);
+    expect(early).toContain(`matchMedia("${width}")`);
   });
 
   it.each([

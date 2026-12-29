@@ -24,7 +24,7 @@ startPage({
   className: "countries-page",
   loading: "Loading countries…",
   load: loadLeaderboard,
-  show: (app, data, bar) => {
+  show: (app, data) => {
     let sort = readChoice("sort", SORT_KEYS, "topAverage");
     const entries = allPlayers(data);
     const countries = { men: countryRows(entries, "men"), women: countryRows(entries, "women") };
@@ -52,7 +52,7 @@ startPage({
         ],
         pick: (gender) => sortCountries(countries[gender].rows, sort).map((row) => item(row, gender)),
       });
-    const lists = listTabs(genderSwitch(bar), [list()], { usualTop: "20" });
+    const lists = listTabs(genderSwitch(), [list()], { usualTop: "20" });
     const sorts = choiceGroup(
       "Sort countries",
       SORT_KEYS.map((value) => ({ value, label: SORTS[value].label })),
@@ -64,7 +64,7 @@ startPage({
       },
     );
     app.replaceChildren(
-      el("section", { className: "table-hero" }, [
+      el("section", { className: "page-head" }, [
         el("h1", { text: "Countries by strength" }),
         el("p", {
           className: "lead",

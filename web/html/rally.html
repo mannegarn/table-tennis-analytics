@@ -6,13 +6,23 @@
       // This page is dark in both themes. The page after it is not: src/pages/rally/leave.ts fades to its colour.
       document.documentElement.dataset.nextTheme = document.documentElement.dataset.theme;
       document.documentElement.dataset.theme = "dark";
+      // With the table drawn in time, it rolls in over the last page (src/pages/rally/arrive.ts).
+      addEventListener("pagereveal", function (event) {
+        document.documentElement.dataset.revealed = "";
+        var change = event.viewTransition;
+        if (change && document.querySelector(".rally-stage")) change.types.add("table-in");
+      });
+      addEventListener("pagehide", function () {
+        delete document.documentElement.dataset.revealed;
+      });
     </script>
     <title>Rally · PingPongStats</title>
     <meta name="description" content="A ball, a table and a serve that keeps coming." />
     <meta name="robots" content="noindex" />
+    <!-- Here, not in the body: only in the head can the page wait for it (vite.config.ts). -->
+    <script type="module" src="/src/pages/rally/main.ts"></script>
   </head>
   <body>
     <main id="app"></main>
-    <script type="module" src="/src/pages/rally/main.ts"></script>
   </body>
 </html>

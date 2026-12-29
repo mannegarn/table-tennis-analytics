@@ -11,20 +11,22 @@ export interface PageLink {
   short?: string;
   /** The address, after the address of the site. */
   path: string;
-  /** Both / Men / Women comes into the top bar with the data. Its room is kept, so nothing moves then. */
+  /** Has lists of men and women, so it has Both / Men / Women. */
   lists?: true;
+  /** Not with one of these in the address: then the page is about one player, or two. */
+  listsUnless?: readonly string[];
 }
 
 export interface Group {
-  /** On the link in the top bar. It opens the first page. */
+  /** In the top bar. */
   label: string;
   /** Shown on the narrowest phones instead. */
   short?: string;
-  /** With more than one, each has a small tab above the page. */
+  /** One page: a link. More: a button that opens a tray with a small tab for each. */
   pages: readonly PageLink[];
 }
 
-/** The links in the top bar, and the pages behind each. A new page is one line here. */
+/** The links and drop-downs in the top bar, and the pages behind each. A new page is one line here. */
 export const GROUPS: readonly Group[] = [
   {
     label: "Ratings",
@@ -34,19 +36,22 @@ export const GROUPS: readonly Group[] = [
       { id: "leagues", label: "Leagues", path: "leagues", lists: true },
     ],
   },
-  { label: "Head to head", short: "H2H", pages: [{ id: "h2h", label: "Head to head", path: "h2h" }] },
   {
-    label: "Records",
+    label: "Stats",
     pages: [
       { id: "records", label: "All time", path: "records", lists: true },
       { id: "years", label: "By year", short: "Years", path: "years", lists: true },
       { id: "recent", label: "Last 30 days", short: "30 days", path: "recent", lists: true },
       { id: "best", label: "Best against", short: "Best vs", path: "best", lists: true },
-      { id: "finals", label: "Finals", path: "finals", lists: true },
+      { id: "finals", label: "Finals", path: "finals", lists: true, listsUnless: ["player"] },
       { id: "events", label: "Events", path: "events", lists: true },
     ],
   },
-  { label: "Game", pages: [{ id: "guess", label: "Game", path: "guess" }] },
+  {
+    label: "Head to head",
+    short: "H2H",
+    pages: [{ id: "h2h", label: "Head to head", path: "h2h", lists: true, listsUnless: ["player", "compare"] }],
+  },
 ];
 
 /** About has no data to look up, so it sits apart, on the left. */
@@ -66,18 +71,22 @@ interface Place {
   home: string;
   /** The group of that page. */
   group: Group | null;
-  /** Both / Men / Women comes into the bar, so keep its room. */
+  /** It has Both / Men / Women. */
   lists: boolean;
+  listsUnless: readonly string[];
 }
 
 /** Where a page belongs. Null for a page without a top bar. */
 export function placeOf(id: string): Place | null {
-  if (id === NOT_FOUND) return { home: id, group: null, lists: false };
+  if (id === NOT_FOUND) return { home: id, group: null, lists: false, listsUnless: [] };
   const part = PART_OF[id];
   const home = part?.home ?? id;
   for (const group of [...GROUPS, ABOUT]) {
     const page = group.pages.find((each) => each.id === home);
-    if (page) return { home, group, lists: Boolean((part ?? page).lists) };
+    if (!page) continue;
+    // A page about one thing has its own address, so the words of its home page say nothing there.
+    const listsUnless = part ? [] : (page.listsUnless ?? []);
+    return { home, group, lists: Boolean((part ?? page).lists), listsUnless };
   }
   return null;
 }

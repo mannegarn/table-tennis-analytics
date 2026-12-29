@@ -1,7 +1,7 @@
 // The tabs, "Show 10 / 20 / 50 / All" and the place of everything around the lists, on every page
 // that has them (src/components/list-tabs.ts).
 
-import type { EventData } from "@/data/types";
+import type { EventData, RecordsData } from "@/data/types";
 import { events, expect, listTab, readData, showTop, smash, test } from "./site";
 
 /** A team event with a final but without one winner has the most tabs of all events. */
@@ -82,7 +82,7 @@ test("all tabs of a page fit on a phone", async ({ page, isMobile }) => {
   test.skip(!isMobile, "A computer has room.");
   for (const width of [412, 390, 360]) {
     await page.setViewportSize({ width, height: 780 });
-    for (const path of [...TABBED, `event?id=${teams.event_sk}`]) {
+    for (const path of [...TABBED, "best?list=serving", `event?id=${teams.event_sk}`]) {
       await page.goto(path);
       const row = page.locator(".list-tabs-row");
       await expect(row.getByRole("button").first()).toBeVisible();
@@ -135,4 +135,52 @@ test("an open line below the fold stays open and in place when more lines come",
   await showTop(page, "50").click();
   await expect(page.locator(".board-men .open-line")).not.toHaveCount(10);
   await expect(line).toHaveAttribute("open");
+});
+
+test("the order of a list turns round, with its places, and goes along to the next tab", async ({ page }) => {
+  const upsets = readData<RecordsData>("records.json").men.upsets;
+  await page.goto("records?list=upsets&show=men");
+  const names = page.locator(".board-men .fact-who .flag-name");
+  await expect(names).toHaveText(upsets.slice(0, 10).map(({ winner }) => winner.name));
+  await page.getByRole("button", { name: "Biggest upset first" }).click();
+  await expect(names).toHaveText(
+    upsets
+      .slice(-10)
+      .reverse()
+      .map(({ winner }) => winner.name),
+  );
+  await expect(page.locator(".board-men .rank").first()).toHaveText(String(upsets.length));
+  await expect(page.locator(".board-men .count")).toHaveText(/^Last 10 of \d+ upsets.*smallest upset first$/);
+  await listTab(page, "Streaks").click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Shortest streak first" })).toBeVisible();
+  await page.getByRole("button", { name: "Shortest streak first" }).click();
+  await expect(page).not.toHaveURL(/dir=/);
+  // Number one is no list, and Events has a button of its own.
+  await listTab(page, "Number one").click();
+  await expect(page.locator(".list-tabs .order-btn")).toBeHidden();
+  await page.goto("events");
+  await expect(page.locator(".board").first()).toBeVisible();
+  await expect(page.locator(".order-btn").filter({ visible: true })).toHaveCount(1);
+});
+
+test("unlikely titles: all, only WTT or only the major ones", async ({ page }) => {
+  const { titles } = readData<RecordsData>("records.json").men;
+  const counts = {
+    all: titles.length,
+    wtt: titles.filter((t) => t.wtt).length,
+    major: titles.filter((t) => t.major).length,
+  };
+  expect(counts.major).toBeLessThan(counts.wtt);
+  const count = page.locator(".board-men .count");
+  const choice = page.getByRole("group", { name: "Which titles" });
+  await page.goto("records?list=titles&show=men");
+  await expect(count).toContainText(`of ${counts.all} titles`);
+  await choice.getByRole("button", { name: "WTT only" }).click();
+  await expect(count).toContainText(`of ${counts.wtt} titles`);
+  await choice.getByRole("button", { name: "Major titles" }).click();
+  await expect(count).toContainText(`of ${counts.major} titles`);
+  await page.reload();
+  await expect(count).toContainText(`of ${counts.major} titles`);
+  await expect(choice.getByRole("button", { name: "Major titles" })).toHaveAttribute("aria-pressed", "true");
 });

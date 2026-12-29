@@ -11,5 +11,5 @@ startPage({
   className: "records-page",
   loading: "Loading…",
   load: loadRecords,
-  show: (app, data, bar) => app.replaceChildren(...recordsPage(data, genderSwitch(bar))),
+  show: (app, data) => app.replaceChildren(...recordsPage(data, genderSwitch())),
 });

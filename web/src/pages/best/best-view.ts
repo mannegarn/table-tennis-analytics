@@ -3,7 +3,8 @@
 // than against other opponents.
 // A line opens the matches behind it.
 //
-// All of it comes from best.json (app/lib/best_against.py, serve_points.py and strongest.py).
+// All of it comes from best.json (app/lib/best_against.py, serve_points.py, strongest.py and
+// matchup_ratings.py).
 
 import { type ChoiceGroup, choiceGroup } from "@/components/choice-group";
 import { choiceMenu } from "@/components/choice-menu";
@@ -59,7 +60,7 @@ function highestRates(choice: Choice): PageList {
   const list = data.lists[key];
   return lineList({
     id: "win-rate",
-    tab: "Highest win rate",
+    tab: "Win rate", // Short, so three tabs fit on a phone.
     intro: `The highest win rates ${lowerFirst(when)}.`,
     of: PLAYERS,
     order: "highest win rate first",
@@ -112,7 +113,7 @@ function differences(choice: Choice): PageList | null {
   });
 }
 
-export function bestPage(app: HTMLElement, data: BestData, bar: HTMLElement): void {
+export function bestPage(app: HTMLElement, data: BestData): void {
   let key = listInAddress();
   let hideOwn = hidesOwn(key);
   const popup = matchesPopup(data, (player) =>
@@ -125,7 +126,7 @@ export function bestPage(app: HTMLElement, data: BestData, bar: HTMLElement): vo
     title.textContent = listTitle(key);
     document.title = `${title.textContent} · PingPongStats`;
   };
-  /** For both tabs, so it is one switch that goes along. */
+  /** For all tabs, so it is one switch that goes along. */
   let hideSwitch: HTMLElement | null = null;
   const makeSwitch = (): void => {
     const own = isUnitKind(key) ? undefined : listText(key).own;
@@ -183,9 +184,9 @@ export function bestPage(app: HTMLElement, data: BestData, bar: HTMLElement): vo
   describe();
   makeSwitch();
   // "list" in the address is the choice in the header here.
-  const lists = listTabs(genderSwitch(bar), pageLists(), { key: "by" });
+  const lists = listTabs(genderSwitch(), pageLists(), { key: "by" });
   app.replaceChildren(
-    el("section", { className: "table-hero" }, [
+    el("section", { className: "page-head" }, [
       title,
       el("p", { className: "lead", text: `Rated singles matches since ${formatMonth(data.from)}.` }),
       el("div", { className: "controls" }, [...LIST_GROUPS.map(choices), menu]),

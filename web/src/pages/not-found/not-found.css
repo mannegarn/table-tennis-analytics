@@ -1,12 +1,12 @@
 /* The page for a wrong address (404.html). */
 
-.table-hero {
+.page-head {
   margin-bottom: 40px;
 }
 
-.controls {
+.page-head .controls {
   display: flex;
-  flex-wrap: wrap;
+  flex-flow: row wrap;
   gap: 12px;
 }
 

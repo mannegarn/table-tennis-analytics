@@ -23,7 +23,7 @@
 
 /* Photo and name take the place of the title, and there is no text below it. */
 @media (min-width: 900px) {
-  .table-hero:has(.finals-who) {
+  .page-head:has(.finals-who) {
     grid-template-areas: "title tools";
   }
 
@@ -38,7 +38,7 @@
 }
 
 /* Three short numbers fit side by side, also on a phone. */
-.finals-page .table-hero .controls.hero-tiles {
+.finals-page .page-head .controls.hero-tiles {
   grid-template-columns: repeat(3, auto);
   justify-content: space-between;
 }

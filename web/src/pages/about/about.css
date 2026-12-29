@@ -4,7 +4,7 @@
 .about-section {
   margin-top: clamp(44px, 6vw, 76px);
   /* Jump links stop below the sticky top bar. */
-  scroll-margin-top: calc(var(--bar-h, var(--topbar-h)) + 20px);
+  scroll-margin-top: calc(var(--top-h) + 20px);
 }
 
 .about-section h2 {
@@ -22,29 +22,16 @@
 
 /* ---------- Numbers in the header ---------- */
 
-/* No text under the title on this page, so the title takes the full height. */
-@media (min-width: 900px) {
-  .about .table-hero {
-    grid-template-areas: "title tools";
-  }
-
-  .about .table-hero h1 {
-    align-self: center;
-  }
-}
-
-/* .controls too, so this wins over tt-theme.css. */
-.table-hero .controls.about-score {
+/* .controls too, so this wins over styles/page-head.css. */
+.page-head .controls.about-score {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 24px;
-  padding: 12px 20px;
-  justify-self: stretch;
+  grid-template-columns: repeat(3, auto);
+  gap: 2px clamp(12px, 3vw, 44px);
 }
 
 .score-tile {
   display: grid;
-  padding: 4px 0;
+  align-content: start;
 }
 
 .score-tile strong {
@@ -54,17 +41,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-.score-tile span {
-  color: rgba(255, 255, 255, 0.72);
+.score-tile :is(span, small) {
+  color: rgba(255, 255, 255, 0.76);
   font-size: 13px;
-}
-
-/* Room for all four in one row. */
-@media (min-width: 1200px) {
-  .table-hero .controls.about-score {
-    grid-template-columns: repeat(4, auto);
-    justify-content: space-between;
-  }
 }
 
 /* ---------- Ratings ---------- */
@@ -86,7 +65,7 @@
 
 /* A link to one of them stops below the sticky top bar. */
 .points li[id] {
-  scroll-margin-top: calc(var(--bar-h, var(--topbar-h)) + 20px);
+  scroll-margin-top: calc(var(--top-h) + 20px);
 }
 
 .points h3 {
@@ -741,11 +720,5 @@ a.pop-event:hover {
 @media (max-width: 640px) {
   .event-range {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .table-hero .controls.about-score {
-    gap: 2px 16px;
-    margin-top: 14px;
-    padding: 10px 16px;
   }
 }

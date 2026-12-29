@@ -60,6 +60,7 @@ export function matchList(sideOf: SideOf, genders: readonly Gender[], redraw: ()
       intro: "Every rated match, with the winner on top.",
       of: ["match", "matches"],
       order: firstToLast ? "oldest first" : "newest first",
+      turns: false,
       places: false,
       tools: all.length > 1 ? order.element : null,
       hints: [

@@ -1,16 +1,16 @@
 // Men and women on one page: two lists side by side or, with room for one, two pages that slide
-// (deck.ts). Both / Men / Women in the top bar chooses.
+// (deck.ts). Both / Men / Women chooses: in the top bar, or on smaller screens under the small tabs.
 //
 // Every men's and women's pair on the site looks and moves like this, and a page has one pair. So a
 // page does not build it itself. It makes the switch, and listTabs() (list-tabs.ts) makes the rest,
 // with a tab for each list if there are more:
-//   const columns = genderSwitch(bar);
+//   const columns = genderSwitch();
 //   listTabs(columns, [...]).element
 // Only the Ratings page has rows of its own, so it uses genderPanel() and add() itself.
 // structure.test.ts and gender-columns.spec.ts check this.
 //
-// Give the page "lists: true" in site-map.ts, for the room in the bar. The choice goes along to
-// other pages (show-choice.ts).
+// Give the page "lists: true" in site-map.ts: then the switch is in its HTML from the start, and this
+// file puts the working one in its place. The choice goes along to other pages (show-choice.ts).
 
 import type { Gender } from "@/data/types";
 import { el } from "@/lib/dom";
@@ -94,8 +94,17 @@ interface Options {
   visit?: boolean;
 }
 
-/** Both / Men / Women in the top bar (bar), for the pair of lists on the page. */
-export function genderSwitch(bar: HTMLElement, { start, save = saveShow, visit = true }: Options = {}): GenderSwitch {
+/** Puts something in the place of the switch, which is in the HTML of the page (shell-html.ts). Null: nothing. */
+export function replaceSwitch(content: HTMLElement | null): void {
+  const row = document.querySelector<HTMLElement>(".show-row");
+  const focused = row?.contains(document.activeElement) ? document.activeElement?.className : "";
+  const next = content && el("div", { className: "show-toggle" }, [content]);
+  row?.replaceChildren(...(next ? [next] : []));
+  if (focused) next?.querySelector<HTMLElement>(`.${focused}`)?.focus({ preventScroll: true });
+}
+
+/** Both / Men / Women, for the pair of lists on the page. */
+export function genderSwitch({ start, save = saveShow, visit = true }: Options = {}): GenderSwitch {
   let pair: { boards: HTMLElement; deck: Deck } | null = null;
   const listeners: (() => void)[] = [];
   const opened = location.search;
@@ -178,8 +187,7 @@ export function genderSwitch(bar: HTMLElement, { start, save = saveShow, visit =
   askVisit();
   onShown(askVisit);
 
-  const toggle = el("div", { className: "show-toggle" }, [group]);
-  bar.insertBefore(toggle, bar.lastElementChild);
+  replaceSwitch(group);
 
   return {
     shown: () => GENDERS.filter((gender) => onScreen() === "both" || onScreen() === gender),
@@ -190,7 +198,7 @@ export function genderSwitch(bar: HTMLElement, { start, save = saveShow, visit =
       const deck = createDeck(element, boards, [men.section, women.section], {
         // Runs for every slide, also after a swipe.
         onChange: (front) => chosen(front === 0 ? "men" : "women"),
-        // The red pill in the top bar moves along with the finger.
+        // The red pill of the switch moves along with the finger.
         onDrag: (part) => {
           const [from, to] = GENDERS.map((key) => buttons.find((b) => b.key === key)?.button);
           if (from && to) movePill(from, to, part);

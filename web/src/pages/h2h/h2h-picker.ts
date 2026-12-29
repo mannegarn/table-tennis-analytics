@@ -1,4 +1,4 @@
-// The purple header is the table: the first player left of the net, the second on the right.
+// The header: the first player on the left, the second on the right.
 // A side without a player has a search box. "Change" on a card brings that box back in its place.
 
 import { createPlayerSearch } from "@/components/search";
@@ -95,7 +95,7 @@ export function createPicker(options: PickerOptions): Picker {
   };
   update([]);
   return {
-    element: el("section", { className: "table-hero picker" }, [
+    element: el("section", { className: "page-head picker" }, [
       el("h1", { text: "Head to head" }),
       options.beside,
       table,

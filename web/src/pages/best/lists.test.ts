@@ -20,7 +20,6 @@ it("puts the strongest first, and leaves out who has no rating", () => {
       row("no rating", 90, {}),
     ]),
   ).toEqual(["strong, more matches", "strong", "weak"]);
-  expect(names([row("a", 10, { against_top: 52.1 }), row("b", 10, { against_top: 61.8 })])).toEqual(["b", "a"]);
 });
 
 it("starts with the first list for an address it does not know", () => {

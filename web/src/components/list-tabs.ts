@@ -4,6 +4,7 @@
 //        [ Titles | Wins | Matches ]        tabs, if there is more than one list (?list=wins)
 //             What the list is
 //          SHOW [ 10 20 50 All ]            how many lines (top-choice.ts, ?top=50)
+//            ( v Most wins first )          the order, and a tap turns it round (?dir=up)
 //        [ Men        ] [ Women      ]      the columns of the Ratings page (gender-columns.ts)
 //               [ Show 20 ]
 //             Small print
@@ -29,7 +30,9 @@ import { GENDER_LABEL, GENDERS } from "@/stats/players";
 import { type ChoiceGroup, choiceGroup } from "./choice-group";
 import { type GenderPanel, type GenderSwitch, genderPanel, setCount } from "./gender-columns";
 import { infoHint } from "./info-panel";
+import { turnedOrder } from "./list-order";
 import { fadeWhileMore } from "./scroll-row";
+import { type OrderWords, orderButton } from "./scroll-table";
 import { type Top, topChoice } from "./top-choice";
 import "./list-tabs.css";
 
@@ -64,14 +67,19 @@ interface Column {
 
 /** One list of a page. Made with one of the functions above. */
 export interface PageList extends ListText {
-  column: (gender: Gender) => Column;
+  /** The two orders, for a list that can be turned round. */
+  orders?: OrderWords | null;
+  /** turned: the last line first. */
+  column: (gender: Gender, turned: boolean) => Column;
 }
 
 export interface Lines<T> extends ListText {
   /** What is counted: "title", "titles". */
   of: readonly [one: string, more: string];
-  /** "most wins first". */
+  /** "most wins first". A button turns it round, with the words of list-order.ts. */
   order: string;
+  /** False for a list with a button of its own for that. */
+  turns?: boolean;
   pick: (gender: Gender) => readonly T[];
   /** False for a list that is no ranking, such as the newest matches. */
   places?: boolean;
@@ -91,11 +99,17 @@ export const ripple = (added: number): Record<string, string> => ({ style: `--i:
 
 /** A list with one <li> per item. For the usual ones there are factLines() and rankedList(). */
 export function lineList<T>(list: LineList<T>): PageList {
-  const { of, order, pick, line, places = true, empty = "None yet.", className = "", ...text } = list;
+  const { of, order, turns = true, pick, line, places = true, empty = "None yet.", className = "", ...text } = list;
+  const other = turns ? turnedOrder(order) : null;
   return {
     ...text,
-    column(gender) {
-      const items = pick(gender);
+    orders: other ? [order, other] : null,
+    column(gender, turned) {
+      const best = pick(gender);
+      const back = turned && other !== null;
+      const items = back ? [...best].reverse() : best;
+      /** Turned round, a line keeps its place: the first one is then number 45 of 45. */
+      const placeOf = (i: number): number => (back ? items.length - 1 - i : i);
       // place.ts counts the lines of every ".rows", to draw as many after Back.
       const element = el("ol", { className: `rows ${className}`.trim() });
       if (items.length === 0) {
@@ -121,12 +135,16 @@ export function lineList<T>(list: LineList<T>): PageList {
             items: items.slice(from, end),
             chunkSize: CHUNK,
             firstChunk: atOnce - from,
-            renderItem: (item, i) => line(item, gender, from + i, i % CHUNK),
+            renderItem: (item, i) => line(item, gender, placeOf(from + i), i % CHUNK),
           });
         },
         count: (limit) => [
-          items.length === 0 ? `No ${of[1]}` : places && limit < items.length ? `Top ${limit} of ${all}` : all,
-          items.length === 0 ? "" : order,
+          items.length === 0
+            ? `No ${of[1]}`
+            : places && limit < items.length
+              ? `${back ? "Last" : "Top"} ${limit} of ${all}`
+              : all,
+          items.length === 0 ? "" : back ? other : order,
         ],
         leave: () => {
           leave();
@@ -156,6 +174,8 @@ export function ownList({ content, count, ...text }: OwnList): PageList {
     }),
   };
 }
+
+const firstUpper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 export interface ListTabs {
   element: HTMLElement;
@@ -190,6 +210,13 @@ export function listTabs(
   const toolsBox = el("div", { className: "list-tools-own" });
   const hintsBox = el("div", { className: "list-hints" });
   const top = topChoice(usualTop, () => resize(true));
+  /** Goes along to the other tabs, as the number of lines does. */
+  let turned = readChoice("dir", ["down", "up"], "down") === "up";
+  const order = orderButton(turned, (next) => {
+    turned = next;
+    saveChoice("dir", next ? "up" : "down", "down");
+    draw();
+  });
 
   /** Only new buttons if there are other tabs, so the pill of the same ones can slide. */
   let names = "";
@@ -229,6 +256,7 @@ export function listTabs(
 
   /** How many lines the lists have that you see now, and those of both. */
   function fitTop(): void {
+    order.element.hidden = !listNow()?.orders || boards.every(({ column }) => (column?.length ?? 0) < 2);
     const lengths = (seen: readonly Gender[]): number[] =>
       boards.map(({ gender, column }) => (seen.includes(gender) ? (column?.length ?? 0) : 0));
     top.fit(Math.max(...lengths(columns?.shown() ?? genders)), Math.max(...lengths(genders)));
@@ -253,12 +281,13 @@ export function listTabs(
     drawTabs();
     intro.textContent = list.intro ?? "";
     toolsBox.replaceChildren(...(list.tools ? [list.tools] : []));
+    if (list.orders) order.say([firstUpper(list.orders[0]), firstUpper(list.orders[1])]);
     hintsBox.replaceChildren(
       ...(list.hints ?? []).flatMap((hint) => (typeof hint === "string" ? infoHint(hint) : (hint ?? []))),
     );
     for (const board of boards) {
       board.column?.leave();
-      const column = list.column(board.gender);
+      const column = list.column(board.gender, turned);
       board.element.replaceWith(column.element);
       board.element = column.element;
       board.column = column;
@@ -284,7 +313,7 @@ export function listTabs(
     element: el("div", { className: "list-tabs" }, [
       tabsBox,
       intro,
-      el("div", { className: "list-tools" }, [top.control, toolsBox]),
+      el("div", { className: "list-tools" }, [top.control, order.element, toolsBox]),
       pair,
       top.button,
       hintsBox,

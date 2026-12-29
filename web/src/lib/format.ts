@@ -31,6 +31,11 @@ export function formatSigned(value: number): string {
   return `${value >= 0 ? "+" : "−"}${formatDecimal(Math.abs(value))}`;
 }
 
+/** 207 -> "+207", -104 -> "−104". */
+export function formatWholeSigned(value: number): string {
+  return `${value >= 0 ? "+" : "−"}${formatWhole(Math.abs(value))}`;
+}
+
 /** 87.23 -> "87.2%", 50 -> "50%". */
 export function formatPercent(value: number): string {
   return `${percentFormat.format(value)}%`;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { follow, look, settle, springPath } from "./deck";
+import { catchUp, direction, follow, look, settle, springPath } from "./deck";
 
 describe("follow", () => {
   it("is one to one between the pages, and resists past the ends", () => {
@@ -67,5 +67,35 @@ describe("springPath", () => {
     const most = Math.max(...springPath(0.3, 1, 0.008, 0.8));
     expect(most).toBeGreaterThan(1);
     expect(most).toBeLessThan(1.12);
+  });
+});
+
+describe("direction", () => {
+  it("a thumb that starts a little downwards can still swipe", () => {
+    expect(direction(-5, 6)).toBeNull();
+    expect(direction(-14, 9)).toBe("across");
+  });
+
+  it("up and down scrolls the page", () => {
+    expect(direction(3, 15)).toBe("scroll");
+    expect(direction(-12, -20)).toBe("scroll");
+  });
+
+  it("waits for the first pixels", () => {
+    expect(direction(4, 0)).toBeNull();
+    expect(direction(6, 0)).toBe("across");
+  });
+});
+
+describe("catchUp", () => {
+  it("starts without a jump, and is under the finger soon", () => {
+    expect(catchUp(0, -15)).toBeCloseTo(0);
+    expect(catchUp(-80, -15)).toBe(-95);
+    expect(catchUp(-200, -15)).toBe(-215);
+  });
+
+  it("only ever goes the way of the finger", () => {
+    const way = Array.from({ length: 30 }, (_, i) => catchUp(-10 * i, -15));
+    for (let i = 1; i < way.length; i++) expect(way[i]!).toBeLessThan(way[i - 1]!);
   });
 });

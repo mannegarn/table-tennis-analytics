@@ -70,7 +70,7 @@ const onePlayer = {
 };
 
 /**
- * The pages, with the file each one cannot do without. nav is the link in the top bar, and tab
+ * The pages, with the file each one cannot do without. nav is the link or drop-down in the top bar, and tab
  * the small tab under it, for a group with more than one page. A page about one thing has
  * neither of its own: it has its ID in query, a name for its tests in label, and nav and tab
  * are those of the page it belongs to.
@@ -89,14 +89,13 @@ export const PAGES: {
   { path: "leagues", nav: "Ratings", tab: "Leagues", heading: "Leagues by strength", data: "leagues.json" },
   { path: "player", nav: "Ratings", tab: "Players", ...onePlayer },
   { path: "h2h", nav: "Head to head", heading: "Head to head", data: "leaderboard.json" },
-  { path: "records", nav: "Records", tab: "All time", heading: "Records", data: "records.json" },
-  { path: "years", nav: "Records", tab: "By year", heading: `Best of ${thisYear}`, data: "years.json" },
-  { path: "recent", nav: "Records", tab: "Last 30 days", heading: "Last 30 days", data: "recent.json" },
-  { path: "best", nav: "Records", tab: "Best against", heading: "Best against left-handers", data: "best.json" },
-  { path: "finals", nav: "Records", tab: "Finals", heading: "Finals", data: "finals.json" },
-  { path: "events", nav: "Records", tab: "Events", heading: "Events", data: "about.json" },
-  { path: "event", nav: "Records", tab: "Events", ...oneEvent },
-  { path: "guess", nav: "Game", heading: "Guess the winner", data: "guess.json" },
+  { path: "records", nav: "Stats", tab: "All time", heading: "Records", data: "records.json" },
+  { path: "years", nav: "Stats", tab: "By year", heading: `Best of ${thisYear}`, data: "years.json" },
+  { path: "recent", nav: "Stats", tab: "Last 30 days", heading: "Last 30 days", data: "recent.json" },
+  { path: "best", nav: "Stats", tab: "Best against", heading: "Best against left-handers", data: "best.json" },
+  { path: "finals", nav: "Stats", tab: "Finals", heading: "Finals", data: "finals.json" },
+  { path: "events", nav: "Stats", tab: "Events", heading: "Events", data: "about.json" },
+  { path: "event", nav: "Stats", tab: "Events", ...oneEvent },
   { path: "about", nav: "About", heading: "About PingPongStats", data: "about.json" },
 ];
 
@@ -108,6 +107,11 @@ export const listTab = (page: Page, name: string): Locator =>
 /** "10", "20", "50" or "All" above the lists. */
 export const showTop = (page: Page, top: string): Locator =>
   page.getByRole("group", { name: "How many lines" }).getByRole("button", { name: top, exact: true });
+/** Open a drop-down of the top bar, if its small tabs do not show yet. */
+export async function openMenu(page: Page, name: string): Promise<void> {
+  const button = topBar(page).getByRole("button", { name, exact: true });
+  if ((await button.getAttribute("aria-expanded")) === "false") await button.click();
+}
 /** The small tabs under the top bar. */
 export const smallTabs = (page: Page): Locator => page.getByRole("navigation", { name: / pages$/ });
 

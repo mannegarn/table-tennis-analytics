@@ -14,7 +14,7 @@ startPage({
   load: () => Promise.resolve(),
   show: (app) =>
     app.replaceChildren(
-      el("section", { className: "table-hero" }, [
+      el("section", { className: "page-head" }, [
         el("h1", { text: "Out!" }),
         el("p", {
           className: "lead",

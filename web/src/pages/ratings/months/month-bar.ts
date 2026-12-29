@@ -1,4 +1,4 @@
-// Everything to go through the months: the calendar button on the table, the panel it opens
+// Everything to go through the months: the calendar button in the header, the panel it opens
 // (month-panel.ts), and a bar at the bottom of the screen while a past month is shown.
 //
 // The bar floats, so it moves nothing on the page and is still there far down a list: step

@@ -1,4 +1,4 @@
-// The card of a picked player, on their side of the table.
+// The card of a picked player, on their side of the header.
 
 import { avatar, flag, styleBadge } from "@/components/player-ui";
 import { thinLink } from "@/components/thin-link";

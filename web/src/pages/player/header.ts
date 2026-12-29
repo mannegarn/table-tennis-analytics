@@ -15,7 +15,7 @@ export function playerHeader(player: PlayerEntry, data: LeaderboardData): HTMLEl
       ? { value: `#${player.defaultRank}`, note: `Active ${GENDER_LABEL[player.gender].toLowerCase()}` }
       : { value: "None", note: noRankReason(player) };
 
-  return el("section", { className: "table-hero" }, [
+  return el("section", { className: "page-head" }, [
     el("div", { className: "pl-id" }, [
       avatar(player, player.gender, 112),
       el("div", { className: "pl-who" }, [

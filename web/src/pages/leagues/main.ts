@@ -24,7 +24,7 @@ startPage({
   className: "leagues-page",
   loading: "Loading leagues…",
   load: loadLeagues,
-  show: (app, data, bar) => {
+  show: (app, data) => {
     let sort = readChoice("sort", SORT_KEYS, "match_average");
     const item = (row: LeagueStrength): RankedItem => {
       const league = leagueOf(row.league);
@@ -59,7 +59,7 @@ startPage({
         ],
         pick: (gender) => sortLeagues(data[gender], sort).map(item),
       });
-    const lists = listTabs(genderSwitch(bar), [list()], { usualTop: "20" });
+    const lists = listTabs(genderSwitch(), [list()], { usualTop: "20" });
     const sorts = choiceGroup(
       "Sort competitions",
       SORT_KEYS.map((value) => ({ value, label: SORTS[value].label })),
@@ -71,7 +71,7 @@ startPage({
       },
     );
     app.replaceChildren(
-      el("section", { className: "table-hero" }, [
+      el("section", { className: "page-head" }, [
         el("h1", { text: "Leagues by strength" }),
         el("p", {
           className: "lead",

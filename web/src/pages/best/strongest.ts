@@ -2,17 +2,22 @@
 // points. A win rate does not know who the opponents were. A rating does.
 
 import { lineList, type PageList } from "@/components/list-tabs";
-import { formatWhole } from "@/lib/format";
-import { isServeKind, type UnitKind } from "@/stats/match-kinds";
-import { byStrength, listText, strengthOf, unitText } from "./lists";
+import type { BestRow } from "@/data/types";
+import { formatWhole, formatWholeSigned } from "@/lib/format";
+import type { UnitKind } from "@/stats/match-kinds";
+import { byStrength, listText, unitText, withoutOwn } from "./lists";
 import { percent, recordLine } from "./matches-popup";
 import { type Choice, listClass, PLAYERS, playerLine } from "./player-line";
 
 const ORDER = "strongest first";
 
-/** Null for a list without ratings, such as against left-handers. */
+/** Below the rating: how unsure it is, or how far it is from the normal one. */
+const ratingNote = ({ rd = 0, change, change_rd = 0 }: BestRow): string =>
+  change === undefined ? `±${formatWhole(rd)}` : `${formatWholeSigned(change)} ±${formatWhole(change_rd)}`;
+
+/** Null for a list without ratings: some need a file that may not be there yet. */
 export function strongest(choice: Choice): PageList | null {
-  const { data, key } = choice;
+  const { data, key, hideOwn, tools } = choice;
   const { strongest: words, counted } = listText(key);
   const list = data.lists[key];
   const rows = { men: byStrength(list.men), women: byStrength(list.women) };
@@ -23,18 +28,17 @@ export function strongest(choice: Choice): PageList | null {
     intro: words.intro,
     of: PLAYERS,
     order: ORDER,
+    tools,
     hints: [
       words.note,
       `Players need ${formatWhole(list.minimum)} or more ${counted}, and a match in the last ${data.active_days} days.`,
     ],
-    pick: (gender) => rows[gender],
+    pick: (gender) => withoutOwn(rows[gender], hideOwn),
     className: listClass(key),
     line: (row, gender, index, added) => {
-      const strength = strengthOf(row) ?? 0;
       return playerLine(choice, row.player, gender, index, added, {
-        ...(isServeKind(key)
-          ? { value: percent(strength) }
-          : { value: formatWhole(strength), valueNote: `±${formatWhole(row.rd ?? 0)}` }),
+        value: formatWhole(row.rating),
+        valueNote: ratingNote(row),
         line: recordLine(row, key),
         notes: [`${percent(row.rate)} won`],
       });

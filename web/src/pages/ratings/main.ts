@@ -60,7 +60,7 @@ async function loadStart(): Promise<Start> {
 
 /** Scrolled down into a list: go back to the top of the boards. */
 function backToBoardsTop(boards: HTMLElement, behavior: ScrollBehavior): void {
-  const barHeight = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar-h")) || 0;
+  const barHeight = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--top-h")) || 0;
   const boardsTop = boards.getBoundingClientRect().top + window.scrollY - barHeight - 12;
   if (window.scrollY > boardsTop) window.scrollTo({ top: boardsTop, behavior });
 }
@@ -71,7 +71,7 @@ function onlyCountry({ filters }: ViewState, orgs: OrgChoice[]): string | null {
   return orgs.find((org) => org.value === filters.orgs[0])?.label ?? null;
 }
 
-function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLElement): void {
+function show(app: HTMLElement, { today, now: start, failed }: Start): void {
   let now = start;
   // The view starts from the address bar, so shared links open as they were.
   const view = viewFromQuery(location.search, !hasRoomForBoth());
@@ -84,7 +84,7 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
   const lists = [men.list, women.list];
   /** How many players pass the filters. */
   const pools = { men: 0, women: 0 };
-  const columns = genderSwitch(bar, {
+  const columns = genderSwitch({
     start: view.show,
     save: (show) => {
       view.show = show;
@@ -248,8 +248,8 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
   });
 
   app.replaceChildren(
-    // The table-hero wrapper draws the header as a table (tt-theme.css part 3).
-    el("section", { className: "table-hero" }, [
+    // The page-head wrapper draws the header as a table (tt-theme.css part 3).
+    el("section", { className: "page-head" }, [
       heading.title,
       heading.lead,
       createScoreboard(

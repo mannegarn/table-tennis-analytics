@@ -81,12 +81,8 @@
 }
 
 @media (max-width: 520px) {
-  .best-page .controls {
-    padding: 12px;
-  }
-
   /* Every title fits on one line, so another choice does not move the menu. */
-  .best-page .table-hero h1 {
+  .best-page .page-head h1 {
     font-size: 20px;
   }
 
@@ -95,7 +91,7 @@
   }
 
   .best-page .controls .choice-menu {
-    display: block;
+    display: flex;
   }
 }
 

@@ -1,4 +1,4 @@
-// A small label in front of a button group on the scoreboard, e.g. "Sort".
+// A small label in front of a button group, e.g. "Sort".
 
 import { el } from "@/lib/dom";
 import { fadeWhileMore } from "./scroll-row";

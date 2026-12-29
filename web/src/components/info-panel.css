@@ -8,7 +8,7 @@
 
 /* A link to a panel (#id) stops below the sticky top bar. */
 .info-panel[id] {
-  scroll-margin-top: calc(var(--bar-h, var(--topbar-h)) + 16px);
+  scroll-margin-top: calc(var(--top-h) + 16px);
 }
 
 .info-panel h2 {
@@ -57,6 +57,7 @@
   margin: 0 -8px;
   padding: 9px 8px;
   border-radius: var(--radius-s);
+  corner-shape: var(--corner);
   color: var(--ink);
   text-decoration: none;
 }
@@ -71,14 +72,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- Numbers in the purple header ---------- */
+/* ---------- Numbers in the header ---------- */
 
 /* .controls too, so this wins over tt-theme.css. */
-.table-hero .controls.hero-tiles {
+.page-head .controls.hero-tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px 20px;
-  padding: 18px 20px;
+  gap: 16px 28px;
 }
 
 .hero-tile {
@@ -99,16 +99,10 @@
   font-size: 13px;
 }
 
-@media (min-width: 900px) {
-  .table-hero .controls.hero-tiles {
-    justify-self: stretch;
-  }
-}
-
 /* ---------- Smaller screens ---------- */
 
 @media (max-width: 899px) {
-  .table-hero .controls.hero-tiles {
+  .page-head .controls.hero-tiles {
     margin-top: 20px;
   }
 }
@@ -124,10 +118,9 @@
     padding-block: 16px;
   }
 
-  .table-hero .controls.hero-tiles {
+  .page-head .controls.hero-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px 16px;
-    padding: 14px 16px;
   }
 
   .hero-tile strong {

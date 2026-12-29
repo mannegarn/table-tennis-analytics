@@ -177,7 +177,7 @@ export function yearsPage(data: YearsData, columns: GenderSwitch): HTMLElement[]
     },
   );
   return [
-    el("section", { className: "table-hero" }, [
+    el("section", { className: "page-head" }, [
       title,
       lead,
       el("div", { className: "controls" }, [controlRow("Year", choice.element)]),

@@ -10,7 +10,7 @@ const group = (page: Page, name: string): Locator => findWindow(page).getByRole(
 
 /** Open the search on a page that needs neither file itself. */
 async function search(page: Page, text: string): Promise<void> {
-  await page.goto("guess");
+  await page.goto("finals");
   await findButton(page).click();
   await box(page).fill(text);
 }
@@ -85,7 +85,7 @@ test("Ctrl+click opens a result in a new tab, and the results stay", async ({ pa
     .click({ modifiers: ["Control"] });
   await expect((await newTab).getByRole("heading", { level: 1 })).toHaveText(first.name);
   await expect(findWindow(page).getByRole("option").first()).toBeVisible();
-  expect(page.url()).toMatch(/guess(\?|$)/);
+  expect(page.url()).toMatch(/finals(\?|$)/);
 });
 
 test("the search says when nothing is found", async ({ page }) => {
@@ -117,7 +117,7 @@ test("the / key is a normal letter in a field", async ({ page }) => {
 });
 
 test("Esc, Close and a tap outside close the search, and the focus is back on the button", async ({ page }) => {
-  await page.goto("guess");
+  await page.goto("finals");
   const size = page.viewportSize() ?? { width: 0, height: 0 };
   const ways = [
     () => page.keyboard.press("Escape"),
@@ -148,7 +148,7 @@ test("the players are only downloaded for a search, and the events do not wait f
     await sent;
     await route.continue();
   });
-  await page.goto("guess");
+  await page.goto("finals");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   expect(asked).toBe(0);
   await findButton(page).click();
@@ -170,7 +170,7 @@ test("the players are only downloaded for a search, and the events do not wait f
 
 test("the results end above the keyboard of a phone and scroll", async ({ page, isMobile }) => {
   test.skip(!isMobile, "Only with a keyboard on the screen.");
-  await page.goto("guess");
+  await page.goto("finals");
   await findButton(page).click();
   // The keyboard takes about half of the screen.
   await page.setViewportSize({ width: 375, height: 380 });

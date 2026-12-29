@@ -68,7 +68,7 @@ for (const { list, address, title } of [
     }
     // The switch and how many show are the same behind the other tab.
     await hide.setChecked(true, { force: true });
-    await listTab(page, "Highest win rate").click();
+    await listTab(page, "Win rate").click();
     await expect(hide).toBeChecked();
     await expect(count).toContainText(`${women.filter((row) => !row.own_group).length} players`);
     await rows.first().locator(".num").last().click();
@@ -249,7 +249,7 @@ for (const [list, address, title] of [
     await expect(row).toContainText(`${formatWhole(top.won)} of ${formatWhole(top.played)} points won`);
     await listTab(page, list === "serve" ? "Biggest difference" : "Smallest drop").click();
     await expect(row.locator(".fact-value")).toHaveText(/^[+−]\d+\.\d$/);
-    await listTab(page, "Highest win rate").click();
+    await listTab(page, "Win rate").click();
     await row.click();
     await expect(page).toHaveURL(new RegExp(`player\\?player=${top.player}&tab=stats`));
     await expect(page.getByRole("heading", { name: "Serve and receive" })).toBeVisible();
@@ -257,10 +257,10 @@ for (const [list, address, title] of [
 }
 
 /** Only there once make app-refresh has made player_category_ratings.parquet. */
-const hasRatings = best.lists.serve.men.some((row) => row.against_top !== undefined);
+const hasRatings = best.lists.deciders.men.some((row) => row.rating !== undefined);
 
 for (const { list, address, value } of [
-  { list: "serve", address: "serving", value: /^\d+\.\d%$/ },
+  { list: "serve", address: "serving", value: /^\d,\d{3}[+−]?\d+ ±\d+$/ },
   { list: "deciders", address: "deciding-sets", value: /^\d,\d{3}±\d+$/ },
 ] as const) {
   test(`Best against: the strongest, with the opponents counted (${address})`, async ({ page }) => {
@@ -268,7 +268,7 @@ for (const { list, address, value } of [
     await page.goto(`best?list=${address}`);
     await listTab(page, "Strongest").click();
     await expect(page).toHaveURL(/by=strongest/);
-    const strength = (row: (typeof best.lists.serve.men)[number]): number => row.against_top ?? row.rating ?? 0;
+    const strength = (row: (typeof best.lists.serve.men)[number]): number => row.rating ?? 0;
     const [top] = [...best.lists[list].men].sort((a, b) => strength(b) - strength(a) || b.played - a.played);
     if (!top) throw new Error("Nobody is on the list.");
     const row = page.locator(".board-men .fact-row").first();
@@ -281,12 +281,31 @@ for (const { list, address, value } of [
       await expect(page.getByRole("dialog").getByRole("heading", { level: 3 })).toContainText(`${top.played} `);
       await page.keyboard.press("Escape");
     }
-    // A list without ratings starts with its first tab.
-    await pickList(page, "Penholders", "Against penholders");
-    await expect(listTab(page, "Highest win rate")).toHaveAttribute("aria-pressed", "true");
-    await expect(listTab(page, "Strongest")).toHaveCount(0);
   });
 }
+
+test("Best against: the strongest against defenders, with the change from the normal rating", async ({ page }) => {
+  await page.goto("best?list=defenders&by=strongest&show=women");
+  await expect(page.locator(".list-intro")).toHaveText("The normal rating, adjusted for results against defenders.");
+  const women = [...best.lists.choppers.women].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.played - a.played);
+  const value = ({ rating = 0, change = 0, change_rd }: (typeof women)[number]): string =>
+    `${formatWhole(rating)}${change < 0 ? "−" : "+"}${Math.abs(change)} ±${change_rd}`;
+  const values = page.locator(".board-women .fact-value");
+  await expect(values).toHaveText(women.slice(0, 10).map(value));
+  // The switch works here as on the other tabs.
+  await page.getByRole("switch", { name: "Hide defenders" }).setChecked(true, { force: true });
+  await expect(values).toHaveText(
+    women
+      .filter((row) => !row.own_group)
+      .slice(0, 10)
+      .map(value),
+  );
+  // The tab stays with another kind of opponent, and a line opens the matches.
+  await pickList(page, "Penholders", "Against penholders");
+  await expect(listTab(page, "Strongest")).toHaveAttribute("aria-pressed", "true");
+  await values.first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
 
 for (const [unit, button, line] of [
   ["sets", "Sets won", "By sets won"],
@@ -306,6 +325,41 @@ for (const [unit, button, line] of [
     await expect(page).toHaveURL(new RegExp(`player\\?player=${top.player}&tab=stats`));
   });
 }
+
+test("Best against: the list of the menu is a sheet with room above it, and a tap there only closes it", async ({
+  page,
+}, { project }) => {
+  test.skip(project.name !== "phone");
+  await page.goto("best");
+  const menu = page.getByRole("combobox", { name: "List" });
+  const isOpen = (): Promise<boolean> => menu.evaluate((each) => each.matches(":open"));
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const address = page.url();
+
+  const line = page.locator(".board-men .fact-row").first();
+  await menu.tap();
+  expect(await isOpen()).toBe(true);
+  const top = await menu.locator("optgroup").first().boundingBox();
+  expect(top?.y ?? 0).toBeGreaterThan(height * 0.25);
+  await expect(menu.locator("option:checked")).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => {
+    document.addEventListener("click", () => {
+      document.documentElement.dataset.clicked = "";
+    });
+  });
+  await page.touchscreen.tap(width / 2, height * 0.2);
+  await expect.poll(isOpen).toBe(false);
+  await expect(page.locator("html")).not.toHaveAttribute("data-clicked");
+  expect(page.url()).toBe(address);
+
+  // The next tap counts again, and so does one in the list.
+  await menu.tap();
+  await menu.locator("option", { hasText: "In finals" }).tap();
+  await expect(page).toHaveURL(/list=finals/);
+  await expect.poll(isOpen).toBe(false);
+  await line.tap();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
 
 test("Best against: a phone has one menu with every list, and the first player on the first screen", async ({ page }, {
   project,

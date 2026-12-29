@@ -60,6 +60,7 @@ html:has(.find-player[open]) {
   padding: 0;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-l);
+  corner-shape: var(--corner);
   background: var(--surface);
   color: var(--ink);
   box-shadow:
@@ -177,5 +178,6 @@ html:has(.find-player[open]) {
     --space: 12px;
     width: calc(100vw - 16px);
     border-radius: var(--radius);
+    corner-shape: var(--corner);
   }
 }

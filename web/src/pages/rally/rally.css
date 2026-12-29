@@ -114,20 +114,72 @@ body::before {
 
 /* ---------- The table comes and goes ---------- */
 
-/* It comes out of the dark. */
-.rally[data-table="arriving"] .rally-stage {
-  animation: rally-appear 0.5s ease-out;
+/* On its way in and out the table is a picture of its own, so it can roll over the last page and the next. */
+.rally:is([data-table="arriving"], [data-table="leaving"]) .rally-stage {
+  view-transition-name: table;
+}
+
+/* In: it comes from the horizon, over the page you came from. Only once it is near does that page fade
+   into this one, while the table (drawn live) rolls the last metres. The curve mirrors that of the way
+   out in styles/base.css. */
+html:active-view-transition-type(table-in) {
+  &::view-transition-group(*) {
+    animation-duration: 1.2s; /* All of it: 0.7s over the page, 0.5s to its place. */
+  }
+
+  /* The browser keeps the frosted glass of the bar after the bar itself has faded. */
+  &::view-transition-group(topbar) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  &::view-transition-old(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
+  &::view-transition-new(root) {
+    animation: table-page 0.5s 0.7s ease-in-out both;
+    mix-blend-mode: normal;
+  }
+
+  &::view-transition-old(topbar),
+  &::view-transition-old(subnav),
+  &::view-transition-old(show) {
+    display: block;
+    animation: table-page 0.5s 0.7s ease-in-out reverse both;
+  }
+
+  &::view-transition-group(table) {
+    z-index: 3;
+  }
+
+  &::view-transition-new(table) {
+    transform-origin: 50% var(--table-horizon);
+    animation: table-near 0.7s cubic-bezier(0.4, 0, 0.75, 0.45) both;
+  }
+}
+
+@keyframes table-near {
+  from {
+    opacity: 0;
+    transform: scale(0.36);
+  }
+
+  30% {
+    opacity: 1;
+  }
+}
+
+/* With no page before it, it comes out of the dark. */
+.rally.from-dark[data-table="arriving"] .rally-stage {
+  animation: rally-appear 0.35s ease-out;
 }
 
 @keyframes rally-appear {
   from {
     opacity: 0;
   }
-}
-
-/* On its way out the table is a picture of its own, so it can roll over the next page (styles/base.css). */
-.rally[data-table="leaving"] .rally-stage {
-  view-transition-name: table;
 }
 
 /* The words make room for it. */

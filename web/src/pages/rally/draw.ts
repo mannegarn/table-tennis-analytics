@@ -1,13 +1,12 @@
 // Draws the table, the net and the ball, with the colours of the link preview picture
 // (design/share-image.html). They are the same in both themes, because the picture is.
 
+import { drawPrint } from "./ball-print";
 import { type Camera, project, scaleAt, uprightness } from "./camera";
 import { BALL, NET, TABLE, type Vec } from "./physics";
-import { pointOn, type Turn } from "./turn";
+import type { Turn } from "./turn";
 
 const LINE = "#fbfaf7";
-const SEAM = "rgba(122, 48, 0, 0.5)";
-const MARK = "rgba(74, 26, 0, 0.72)";
 
 export interface Scene {
   /** Nothing while there is no ball yet. */
@@ -249,12 +248,6 @@ function drawTrail(context: CanvasRenderingContext2D, camera: Camera, trail: rea
   });
 }
 
-/** Three printed dots, beside the seam. */
-const DOTS = [-0.3, 0, 0.3].map((side) => {
-  const size = Math.hypot(side, 0.62, 0.78);
-  return { x: side / size, y: -0.78 / size, z: -0.62 / size };
-});
-
 function drawBall(context: CanvasRenderingContext2D, camera: Camera, position: Vec, turn: Turn): void {
   const { x, y, size } = middle(camera, position);
   context.save();
@@ -274,40 +267,6 @@ function drawBall(context: CanvasRenderingContext2D, camera: Camera, position: V
   context.fillStyle = paint;
   context.fill();
   context.clip();
-
-  // The seam, where the two halves of the ball meet: only the part on our side. y points away.
-  context.beginPath();
-  let drawing = false;
-  for (let i = 0; i <= 48; i++) {
-    const angle = (i * 2 * Math.PI) / 48;
-    const p = pointOn(turn, Math.cos(angle), Math.sin(angle), 0);
-    if (p.y < 0.05) {
-      if (drawing) context.lineTo(x + p.x * size, y - p.z * size);
-      else context.moveTo(x + p.x * size, y - p.z * size);
-    }
-    drawing = p.y < 0.05;
-  }
-  context.strokeStyle = SEAM;
-  context.lineWidth = Math.max(size * 0.045, 0.8);
-  context.stroke();
-
-  context.fillStyle = MARK;
-  for (const dot of DOTS) {
-    const p = pointOn(turn, dot.x, dot.y, dot.z);
-    if (p.y > -0.08) continue;
-    // Round on the ball, so flatter towards its edge.
-    const out = Math.hypot(p.x, p.z);
-    context.beginPath();
-    context.ellipse(
-      x + p.x * size,
-      y - p.z * size,
-      Math.max(0.085 * size * Math.sqrt(1 - out * out), 0.2),
-      0.085 * size,
-      Math.atan2(-p.z, p.x),
-      0,
-      2 * Math.PI,
-    );
-    context.fill();
-  }
+  drawPrint(context, { x, y, size }, turn);
   context.restore();
 }

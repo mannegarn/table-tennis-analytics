@@ -1,8 +1,9 @@
 // Two pages side by side that slide: the men's and the women's list (gender-columns.ts).
 //
-// The page follows the finger one to one. Let go and a spring takes it the rest
-// of the way, at the speed the finger had. Pulling past the end stretches the
-// page and it springs back, as lists do on Android and iPhone.
+// The page follows the finger one to one, once it has made up for the first
+// pixels. Let go and a spring takes it the rest of the way, at the speed the
+// finger had. Pulling past the end stretches the page and it springs back, as
+// lists do on Android and iPhone.
 //
 // Both lists are part of the page itself, so scrolling down moves both, and the
 // other list is at the same place when it slides in.
@@ -20,11 +21,17 @@ import { lessMotion } from "@/lib/motion";
 /** 0 is the first page (men), 1 the second (women). */
 export type Side = 0 | 1;
 
-/** Finger travel before we know which way it goes. */
-const DECIDE_PX = 8;
-/** Let go past this part of the way, or with a quick flick, and it goes on. */
-const PASS_AT = 0.3;
-const FLICK_PX_PER_MS = 0.35;
+/** Finger travel to the side before the page follows. */
+const DECIDE_PX = 5;
+/** The browser keeps the first 15 pixels or so to itself. The page makes up for them within this distance. */
+const CATCH_UP_PX = 80;
+/** This far up or down is a scroll. Before that it can still become a swipe: a thumb moves in an arc. */
+const SCROLL_PX = 14;
+/** Let go past this part of the way, or with a light flick, and it goes on. */
+const PASS_AT = 0.22;
+const FLICK_PX_PER_MS = 0.15;
+/** A finger that lay still this long before it let go did not flick. */
+const REST_MS = 100;
 const WHEEL_PX = 40;
 /** A trackpad keeps sending events for a while after the fingers left it. */
 const WHEEL_REST_MS = 140;
@@ -39,9 +46,9 @@ const STRETCH_PART = 0.45;
 const BUMP = 0.0035;
 
 /** Spring: how fast it is (per ms), and how much it damps. 1 never overshoots. */
-const SPRING_SPEED = 0.016;
+const SPRING_SPEED = 0.021;
 const DAMP_TAP = 1;
-const DAMP_SWIPE = 0.8;
+const DAMP_SWIPE = 0.86;
 const FRAME_MS = 1000 / 60;
 const MAX_SPRING_MS = 700;
 
@@ -58,6 +65,15 @@ export function follow(raw: number): number {
   if (raw < 0) return pull(raw);
   return raw > 1 ? 1 + pull(raw - 1) : raw;
 }
+
+/** Which way a finger goes that has moved this far. Null: too early to say. */
+export function direction(dx: number, dy: number): "across" | "scroll" | null {
+  if (Math.abs(dx) > Math.abs(dy)) return Math.abs(dx) >= DECIDE_PX ? "across" : null;
+  return Math.abs(dy) >= SCROLL_PX ? "scroll" : null;
+}
+
+/** How far the page goes for a finger at dx. lost: what the finger had moved before the page followed. */
+export const catchUp = (dx: number, lost: number): number => dx + lost * Math.min(Math.abs(dx) / CATCH_UP_PX, 1);
 
 /** Which page a let-go swipe ends on. speed is px per ms, left is negative. */
 export function settle(from: Side, progress: number, speed: number): Side {
@@ -345,6 +361,8 @@ export function createDeck(
     y: number;
     start: number;
     active: boolean;
+    /** Finger travel before the page followed, in px. */
+    lost: number;
     /** Letting go now would change the page. */
     passed: boolean;
     lastX: number;
@@ -359,17 +377,16 @@ export function createDeck(
     // A mouse selects text and clicks. It has the buttons and the other card.
     if (!on || event.pointerType === "mouse" || !event.isPrimary) return;
     const { pointerId: id, clientX: x, clientY: y, timeStamp } = event;
-    drag = { id, x, y, start: progress, active: false, passed: false, lastX: x, lastT: timeStamp, speed: 0 };
+    drag = { id, x, y, start: progress, active: false, lost: 0, passed: false, lastX: x, lastT: timeStamp, speed: 0 };
   });
 
   outer.addEventListener("pointermove", (event) => {
     if (!drag || event.pointerId !== drag.id) return;
     const dx = event.clientX - drag.x;
     if (!drag.active) {
-      const dy = event.clientY - drag.y;
-      if (Math.hypot(dx, dy) < DECIDE_PX) return;
-      if (Math.abs(dx) <= Math.abs(dy)) {
-        drag = null; // Scrolling the page.
+      const way = direction(dx, event.clientY - drag.y);
+      if (way !== "across") {
+        if (way === "scroll") drag = null;
         return;
       }
       if (run) halt();
@@ -377,6 +394,7 @@ export function createDeck(
       drag.active = true;
       // Caught while stretched: carry on from the nearest end.
       drag.start = clamp(progress, 0, 1);
+      drag.lost = dx;
       drag.x = event.clientX; // From here, so the page does not jump.
       drag.lastX = event.clientX;
       drag.lastT = event.timeStamp;
@@ -388,7 +406,7 @@ export function createDeck(
     if (dt > 0) drag.speed = 0.6 * ((event.clientX - drag.lastX) / dt) + 0.4 * drag.speed;
     drag.lastX = event.clientX;
     drag.lastT = event.timeStamp;
-    const raw = drag.start - dx / (width + gap);
+    const raw = drag.start - catchUp(dx, drag.lost) / (width + gap);
     draw(calm.matches ? clamp(raw, 0, 1) : follow(raw));
     onDrag(clamp(progress, 0, 1));
     const passed = settle(front, progress, 0) !== front;
@@ -403,7 +421,7 @@ export function createDeck(
     if (!active) return;
     onDrag(null);
     // A finger that rested before letting go is not a flick.
-    const flick = event.type === "pointerup" && event.timeStamp - lastT < 80 ? clamp(speed, -3, 3) : 0;
+    const flick = event.type === "pointerup" && event.timeStamp - lastT < REST_MS ? clamp(speed, -3, 3) : 0;
     const to = settle(front, progress, flick);
     // Past the end the page moves less than the finger did.
     const past = progress < 0 || progress > 1;

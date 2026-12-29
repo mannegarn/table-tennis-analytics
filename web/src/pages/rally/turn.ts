@@ -27,6 +27,33 @@ export function turned(turn: Turn, spin: Vec, seconds: number): Turn {
   return [around(a, axis, angle), around(b, axis, angle), around(c, axis, angle)];
 }
 
+/** Not turned at all. */
+export const STRAIGHT: Turn = [
+  { x: 1, y: 0, z: 0 },
+  { x: 0, y: 1, z: 0 },
+  { x: 0, y: 0, z: 1 },
+];
+
+/** Turned some part of the way to another turn, by the shortest way. A part of 1 is all of it. */
+export function towards(turn: Turn, goal: Turn, part: number): Turn {
+  // Where each axis has to go. Together they give the one axis and the angle for all three.
+  let [x, y, z, along] = [0, 0, 0, 0];
+  for (const [i, from] of turn.entries()) {
+    const to = goal[i]!;
+    const side = cross(from, to);
+    x += side.x / 2;
+    y += side.y / 2;
+    z += side.z / 2;
+    along += from.x * to.x + from.y * to.y + from.z * to.z;
+  }
+  const sin = Math.hypot(x, y, z);
+  const angle = Math.atan2(sin, (along - 1) / 2);
+  if (angle < 0.002) return goal;
+  // Half a turn away, every way is the shortest one.
+  const axis = sin < 1e-6 ? { x: 0, y: 0, z: 1 } : { x: x / sin, y: y / sin, z: z / sin };
+  return turned(turn, { x: axis.x * angle, y: axis.y * angle, z: axis.z * angle }, part);
+}
+
 /** Rolled over the table by this much, without sliding. */
 export const rolled = (turn: Turn, dx: number, dy: number, radius: number): Turn =>
   turned(turn, { x: -dy / radius, y: dx / radius, z: 0 }, 1);

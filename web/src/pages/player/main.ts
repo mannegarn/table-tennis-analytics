@@ -135,7 +135,7 @@ function showPlayer(app: HTMLElement, data: LeaderboardData, players: Players, p
 
 /** The address has a player who is not listed. */
 function notListed(entries: PlayerEntry[]): HTMLElement {
-  return el("section", { className: "table-hero" }, [
+  return el("section", { className: "page-head" }, [
     el("h1", { text: "Player not found" }),
     el("p", { className: "lead", text: "That player is not on the list." }),
     createPlayerSearch(entries, (player) => location.assign(playerUrl(player.player_sk))).element,

@@ -144,17 +144,21 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
     }
   });
 
-  it("guess.json has enough matches for a game, and every player in them", () => {
-    const { players, matches } = read("guess.json", guessSchema);
-    for (const gender of ["men", "women"]) {
-      expect(matches.filter((m) => m.gender === gender).length).toBeGreaterThan(50);
-    }
-    for (const { a, b, chance_a } of matches) {
-      expect(players[a]?.player_sk).toBe(a);
-      expect(players[b]?.player_sk).toBe(b);
-      expect(Math.round(chance_a * 100)).not.toBe(50);
-    }
-  });
+  // The game is off the site for now, and so is its data (web/README.md).
+  it.skipIf(!existsSync(resolve(DATA, "../../html/guess.html")))(
+    "guess.json has enough matches for a game, and every player in them",
+    () => {
+      const { players, matches } = read("guess.json", guessSchema);
+      for (const gender of ["men", "women"]) {
+        expect(matches.filter((m) => m.gender === gender).length).toBeGreaterThan(50);
+      }
+      for (const { a, b, chance_a } of matches) {
+        expect(players[a]?.player_sk).toBe(a);
+        expect(players[b]?.player_sk).toBe(b);
+        expect(Math.round(chance_a * 100)).not.toBe(50);
+      }
+    },
+  );
 
   it("best.json has ordered lists, each with enough matches and a player for every row", () => {
     const { players, lists } = read("best.json", bestSchema);

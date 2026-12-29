@@ -1,11 +1,11 @@
-/* Head to head page: the table with the two players or their search boxes (h2h-picker.ts,
+/* Head to head page: the header with the two players or their search boxes (h2h-picker.ts,
    player-card.ts), the match-up lists (h2h-match-ups.ts), and for picked players the most met
    opponents (h2h-opponents.ts), win chance, wins and match list (h2h-view.ts). */
 
-/* ---------- The table: a player or a search box on each side ---------- */
+/* ---------- The header: a player or a search box on each side ---------- */
 
-/* Two classes: this has to win over the header of every page (styles/tt-theme.css). */
-.table-hero.picker {
+/* Two classes: this has to win over the header of every page (styles/page-head.css). */
+.page-head.picker {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -14,7 +14,7 @@
 }
 
 .picker h1,
-.table-hero.picker .lead {
+.page-head.picker .lead {
   margin: 0;
 }
 
@@ -23,14 +23,14 @@
   flex: 1 0 100%;
 }
 
-.table-hero .sides {
+.page-head .sides {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   z-index: 2; /* The suggestions lie over the headings of the lists. */
 }
 
-.table-hero.picker .search {
+.page-head.picker .search {
   grid-area: 1 / 1; /* Of a side. */
   max-width: none;
 }
@@ -58,25 +58,21 @@
   outline-color: #fff;
 }
 
-/* One box on each side of the net. */
+/* One box on each side. */
 @media (min-width: 900px) {
-  .table-hero.picker {
+  .page-head.picker {
     display: grid;
     grid-template-areas:
       "title beside"
       "boxes boxes";
-    gap: 24px var(--hero-gap);
+    gap: 24px var(--head-gap);
   }
 
-  .table-hero.picker h1 {
+  .page-head.picker h1 {
     align-self: center;
   }
 
-  .picker h1::after {
-    bottom: -13px;
-  }
-
-  .table-hero.picker .lead,
+  .page-head.picker .lead,
   .all-match-ups {
     grid-area: beside;
     align-self: center;
@@ -86,16 +82,16 @@
     justify-self: start;
   }
 
-  .table-hero .sides {
+  .page-head .sides {
     grid-area: boxes;
-    gap: var(--hero-gap);
+    gap: var(--head-gap);
   }
 }
 
-/* ---------- A player on the table ---------- */
+/* ---------- A player in the header ---------- */
 
 /* It only takes the focus so that the next Tab starts here. */
-.table-hero .sides:focus {
+.page-head .sides:focus {
   outline: none;
 }
 
@@ -119,7 +115,7 @@
   visibility: hidden;
 }
 
-/* Dark, like the scoreboards on the other tables (styles/tt-theme.css). */
+/* A dark card on the purple. */
 .card {
   position: relative;
   display: grid;
@@ -134,7 +130,8 @@
   overflow: hidden;
   background: var(--board);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 16px;
+  border-radius: var(--radius-m);
+  corner-shape: var(--corner);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
   animation: rise-in 0.42s var(--ease-out) both;
 }

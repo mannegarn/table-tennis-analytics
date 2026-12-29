@@ -13,16 +13,16 @@ startPage({
   className: "events-page",
   loading: "Loading events…",
   load: loadAbout,
-  show: (app, data, bar) => {
+  show: (app, data) => {
     app.replaceChildren(
-      el("section", { className: "table-hero" }, [
+      el("section", { className: "page-head" }, [
         el("h1", { text: "Events" }),
         el("p", {
           className: "lead",
           text: "Every event and league season with rated singles matches. Open one for its winners, upsets and matches.",
         }),
       ]),
-      eventList(data, leagueCoverage(data.events), listEvents(data.events), bar),
+      eventList(data, leagueCoverage(data.events), listEvents(data.events)),
     );
   },
 });

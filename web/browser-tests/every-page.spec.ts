@@ -1,6 +1,6 @@
 // What must be true on every page. A new page gets these tests by adding it to PAGES in site.ts.
 
-import { expect, PAGES, smallTabs, test, topBar } from "./site";
+import { expect, openMenu, PAGES, smallTabs, test, topBar } from "./site";
 
 for (const { path, query = "", label, nav, tab, heading, data } of PAGES) {
   const name = label ?? tab ?? nav;
@@ -13,10 +13,9 @@ for (const { path, query = "", label, nav, tab, heading, data } of PAGES) {
       // A page about one thing has its name in the title.
       await expect(page).toHaveTitle(path === "" ? /^PingPongStats · / : / · PingPongStats$/);
       // Lit up in the bar and in the small tabs: this page, or the one it belongs to.
-      const isFirst = PAGES.find((each) => each.nav === nav)?.path === path;
       const lit = topBar(page).locator("[aria-current]");
       await expect(lit).toHaveAccessibleName(nav);
-      await expect(lit).toHaveAttribute("aria-current", isFirst ? "page" : "true");
+      await expect(lit).toHaveAttribute("aria-current", tab ? "true" : "page"); // A drop-down is not the page itself.
       const tabs = smallTabs(page);
       await expect(tabs).toHaveCount(tab ? 1 : 0);
       if (tab) {
@@ -52,8 +51,9 @@ test("the links in the top bar and the small tabs work", async ({ page }) => {
   test.slow(); // It opens every page, so it takes longer with each new one.
   await page.goto("about");
   for (const { nav, tab, heading } of PAGES.filter((page) => !page.query)) {
-    await topBar(page).getByRole("link", { name: nav, exact: true }).click();
-    if (tab) await smallTabs(page).getByRole("link", { name: tab, exact: true }).click();
+    // A group with more pages is a drop-down, which can be open already.
+    if (tab) await openMenu(page, nav);
+    await (tab ? smallTabs(page) : topBar(page)).getByRole("link", { name: tab ?? nav, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
   }
 });
@@ -83,6 +83,23 @@ for (const width of [1440, 1280, 1100, 900, 760, 412, 360]) {
     expect(places.size).toBe(2);
   });
 }
+
+test("boxes have the curve of the site, and pills and circles stay round", async ({ page }) => {
+  for (const { path, query } of PAGES) {
+    await page.goto(path + (query ?? ""));
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const { boxes, pills } = await page.evaluate(() => {
+      const curved = [...document.querySelectorAll("*")]
+        .flatMap((part) => [getComputedStyle(part), getComputedStyle(part, "::before")])
+        .filter((style) => !/^(round|superellipse\(1\))$/.test(style.getPropertyValue("corner-top-left-shape")))
+        .map((style) => style.borderTopLeftRadius);
+      const isPill = (radius: string) => radius.includes("%") || Number.parseFloat(radius) > 100;
+      return { boxes: curved.length, pills: curved.filter(isPill) };
+    });
+    expect(boxes, path).toBeGreaterThan(0);
+    expect(pills, `${path}: write corner-shape: round where a box becomes a pill`).toEqual([]);
+  }
+});
 
 test("the first Tab offers to skip the top bar", async ({ page }) => {
   await page.goto("about");

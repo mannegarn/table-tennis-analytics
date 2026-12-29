@@ -41,6 +41,31 @@ test("Records: another tab keeps the women in front", async ({ page }) => {
 test.describe("with motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
+  for (const [name, steps] of [
+    ["a soft flick", Array.from({ length: 6 }, () => [7, 0])],
+    [
+      "a thumb that starts a little downwards",
+      [...Array.from({ length: 3 }, () => [5, 4]), ...Array.from({ length: 10 }, () => [9, 0])],
+    ],
+  ] as const) {
+    test(`${name} is enough to change the list`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, "Only a finger swipes.");
+      await page.goto("records");
+      await expect(page.locator(".board-men")).toBeVisible();
+      const finger = await page.context().newCDPSession(page);
+      let [x, y] = [330, 600];
+      await finger.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      for (const [left = 0, down = 0] of steps) {
+        x -= left;
+        y += down;
+        await finger.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
+        await page.waitForTimeout(16);
+      }
+      await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await expect(page.locator(".board-men")).toHaveClass(/is-back/);
+    });
+  }
+
   test("Records: a swipe slides to the women, and the page does not jump", async ({ page, isMobile }) => {
     test.skip(!isMobile, "Only with a finger.");
     await page.goto("records?list=streaks");
