@@ -42,6 +42,7 @@ function titleRow(title: RecordTitle, gender: Gender, place?: number): HTMLEleme
       player,
       gender,
       place,
+      medal: "gold",
       value: smallChance(chance),
       valueNote: CHANCE_NOTE,
       line: event,

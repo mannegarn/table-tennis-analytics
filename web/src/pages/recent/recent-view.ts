@@ -48,6 +48,7 @@ function titleRow({ event, event_sk, start, end, ...finals }: RecentTitle, gende
       player: winner,
       gender,
       name: nameLink(winner, playerUrl(winner.player_sk)),
+      medal: "gold",
       line: thinLink(event, eventUrl(event_sk)),
       notes: [result, formatDates(start, end)],
     }),

@@ -2,6 +2,7 @@
 
 import { factRow } from "@/components/fact-rows";
 import { heroTile, infoHint, infoPanel } from "@/components/info-panel";
+import { withMedal } from "@/components/medal";
 import { avatar, detailsLink } from "@/components/player-ui";
 import type { Final, FinalsData } from "@/data/types";
 import { el } from "@/lib/dom";
@@ -27,7 +28,8 @@ export function playerFinals(data: FinalsData, player: Person, finals: Final[]):
         player: opponent,
         gender,
         value: `${isWon ? "Won" : "Lost"} ${formatScore(score, !isWon)}`.trim(),
-        line: event,
+        // Behind the event: the name on the line is the opponent.
+        line: withMedal(el("span", {}, [el("span", { text: event })]), isWon ? "gold" : "silver"),
         notes: [formatDay(date)],
       },
       h2hUrl(sk, opponent.player_sk),

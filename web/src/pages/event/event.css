@@ -63,63 +63,8 @@
   font-size: 19px;
 }
 
-/* The medal stays right behind the name, also behind a long one. */
-.medal-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.medal {
-  flex: none;
-  display: flex;
-  width: 20px;
-}
-
 .finishers .is-winner .medal {
   width: 24px;
-}
-
-.medal svg {
-  width: 100%;
-}
-
-.medal-ribbon {
-  fill: #6d2a9e;
-}
-
-.medal-ribbon.is-front {
-  fill: #8f45c7;
-}
-
-.medal-edge {
-  fill: var(--medal-edge);
-}
-
-.medal-disc {
-  fill: var(--medal);
-}
-
-.medal-shine {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.75);
-  stroke-width: 1.6;
-  stroke-linecap: round;
-}
-
-.medal.is-gold {
-  --medal: #f6c632;
-  --medal-edge: #c98f0a;
-}
-
-.medal.is-silver {
-  --medal: #cfd4dc;
-  --medal-edge: #8f97a5;
-}
-
-.medal.is-bronze {
-  --medal: #d98d52;
-  --medal-edge: #a25a24;
 }
 
 /* ---------- Below the podium: two lines that open ---------- */

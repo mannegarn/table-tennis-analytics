@@ -6,6 +6,7 @@ import { formatDate, formatScore, formatWhole } from "@/lib/format";
 import { h2hUrl } from "@/lib/links";
 import { infoHint } from "./info-panel";
 import { type Lines, lineList, type PageList, ripple } from "./list-tabs";
+import { type Medal, withMedal } from "./medal";
 import { avatar, flagInList, nameWithFlag } from "./player-ui";
 import { podiumClass, rankMark } from "./rank-mark";
 import "./fact-rows.css";
@@ -35,6 +36,8 @@ export interface Fact {
   /** Instead of the usual ones, e.g. a photo that is a button. */
   photo?: HTMLElement;
   name?: HTMLElement;
+  /** Behind the name, for who won a title. */
+  medal?: Medal | undefined;
 }
 
 /** Text, or a link in its place. */
@@ -51,13 +54,14 @@ export function factParts({
   line,
   notes,
   photo,
-  name,
+  name = nameWithFlag(player.name, player),
+  medal,
 }: Fact): (HTMLElement | null)[] {
   return [
     place === undefined ? null : rankMark(place),
     photo ?? avatar(player, gender, PHOTO_SIZE),
     el("span", { className: "fact-who" }, [
-      name ?? nameWithFlag(player.name, player),
+      medal ? withMedal(name, medal) : name,
       line ? words("span", "fact-line", line) : null,
       ...notes.map((note) => words("small", "", note)),
     ]),

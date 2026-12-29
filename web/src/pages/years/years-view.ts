@@ -8,6 +8,7 @@ import { controlRow } from "@/components/control-row";
 import { beat, factLines, factParts, factRow, riseRow } from "@/components/fact-rows";
 import type { GenderSwitch } from "@/components/gender-columns";
 import { listTabs, type PageList } from "@/components/list-tabs";
+import { withMedal } from "@/components/medal";
 import { openLine } from "@/components/open-line";
 import { thinLink } from "@/components/thin-link";
 import type { Gender, YearData, YearPlayer, YearsData, YearTitles } from "@/data/types";
@@ -47,7 +48,7 @@ function yearLists(data: YearsData, year: YearData): PageList[] {
           { className: "won-finals" },
           won.map(({ event, event_sk, date, loser, score }) =>
             el("li", {}, [
-              thinLink(event, eventUrl(event_sk)),
+              withMedal(el("span", {}, [thinLink(event, eventUrl(event_sk))]), "gold"),
               el("small", {}, [
                 thinLink(
                   capitalise(beat(person(loser).name, score)),

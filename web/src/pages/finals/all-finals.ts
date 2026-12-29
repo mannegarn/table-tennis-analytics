@@ -42,7 +42,10 @@ const newest = (data: FinalsData): PageList =>
       const player = data.players[winner];
       if (!player) return el("span");
       const line = beat(data.players[loser]?.name ?? "", score);
-      return factRow({ player, gender, line, notes: [`${formatDate(date)}, ${event}`] }, h2hUrl(winner, loser));
+      return factRow(
+        { player, gender, medal: "gold", line, notes: [`${formatDate(date)}, ${event}`] },
+        h2hUrl(winner, loser),
+      );
     },
   });
 

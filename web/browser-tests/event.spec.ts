@@ -43,6 +43,8 @@ test("a singles event shows both podiums, and the rounds up to the final on a ta
     await expect(each.locator("h4")).toHaveText(["Quarter-finals", "Semi-finals", "Final"]);
     await expect(each.locator("li")).toHaveCount(7);
   }
+  // Of the final rounds, only the winner of the final has one.
+  await expect(page.locator(".round-match .medal")).toHaveCount(2);
   await expect(listTab(page, "Wins")).toHaveCount(0);
   await expect(page.locator(".hero-tile")).toContainText([whole(smash.men), whole(smash.women)]);
 });

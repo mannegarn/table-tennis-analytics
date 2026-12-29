@@ -5,25 +5,33 @@
 import { beat, factRow } from "@/components/fact-rows";
 import { infoHint } from "@/components/info-panel";
 import { ownList, type PageList } from "@/components/list-tabs";
+import type { Medal } from "@/components/medal";
 import { openLine, smallChance, titleWins } from "@/components/open-line";
-import { nameWithFlag } from "@/components/player-ui";
 import type { EventData, Gender } from "@/data/types";
 import { el } from "@/lib/dom";
 import { capitalise, countOf } from "@/lib/format";
 import { playerUrl } from "@/lib/links";
 import { type EventMatch, finalRounds } from "./event-matches";
-import { medal } from "./medal";
 import { type Finisher, podium, type Title } from "./podium";
 import { roundLists } from "./rounds-view";
 import type { Side, SideOf } from "./sides";
 import { oneIn, titleChance } from "./title-chance";
 
+/** Both losing semi-finalists get bronze, as table tennis usually does without a match for third place. */
+const MEDALS: Record<Finisher["place"], Medal | undefined> = {
+  Winner: "gold",
+  "Runner-up": "silver",
+  "Third place": "bronze",
+  "Semi-finalist": "bronze",
+  "Fourth place": undefined,
+};
+
 function finisherRow({ player, place }: Finisher, title: Title, loser: string, gender: Gender): HTMLElement {
   const url = playerUrl(player.player_sk);
-  const name = el("span", { className: "medal-name" }, [nameWithFlag(player.name, player), medal(place)]);
-  if (place !== "Winner") return factRow({ player, gender, name, notes: [place] }, url);
+  const medal = MEDALS[place];
+  if (place !== "Winner") return factRow({ player, gender, medal, notes: [place] }, url);
   const line = title.score ? capitalise(beat(loser, title.score)) : `${loser} could not play or finish the final`;
-  return factRow({ player, gender, name, line, notes: ["Winner"] }, url, "is-winner");
+  return factRow({ player, gender, medal, line, notes: ["Winner"] }, url, "is-winner");
 }
 
 /** Text, a number and the arrow, for a line that opens. */
