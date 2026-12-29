@@ -44,7 +44,6 @@ export type RecentData = z.infer<typeof schema.recentSchema>;
 export type NumberOne = z.infer<typeof schema.numberOneSchema>;
 export type RecordTitle = z.infer<typeof schema.recordTitleSchema>;
 export type RecordStreak = z.infer<typeof schema.recordStreakSchema>;
-export type StreakMatch = z.infer<typeof schema.streakMatchSchema>;
 export type RecordsData = z.infer<typeof schema.recordsSchema>;
 
 export type GuessMatch = z.infer<typeof schema.guessMatchSchema>;
@@ -58,7 +57,7 @@ export type Final = z.infer<typeof schema.finalSchema>;
 export type FinalsData = z.infer<typeof schema.finalsSchema>;
 
 /** Matches, wins and losses of a player in one year. */
-export type YearRecord = z.infer<typeof schema.yearRecordSchema>;
+export type YearPlayer = z.infer<typeof schema.yearPlayerSchema>;
 export type YearTitles = z.infer<typeof schema.yearTitlesSchema>;
 export type YearData = z.infer<typeof schema.yearSchema>;
 export type YearsData = z.infer<typeof schema.yearsSchema>;

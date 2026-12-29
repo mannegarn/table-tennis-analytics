@@ -1,45 +1,47 @@
-// The best of one year: most singles titles, most wins, highest win rates and biggest rating
-// rises. The chosen year is in the address (?year=2024).
+// The best of one year, a tab each: singles titles, wins, matches, win rate and rating rises. The
+// chosen year is in the address (?year=2024), and stays when you go to another tab.
 //
-// All of it comes from years.json (app/lib/years.py).
+// All of it comes from years.json (app/lib/years.py). The order of the lists: year-lists.ts.
 
 import { choiceGroup } from "@/components/choice-group";
 import { controlRow } from "@/components/control-row";
-import { beat, factParts, factRow, riseRow } from "@/components/fact-rows";
+import { beat, factLines, factParts, factRow, riseRow } from "@/components/fact-rows";
 import type { GenderSwitch } from "@/components/gender-columns";
-import { genderLists } from "@/components/gender-section";
+import { listTabs, type PageList } from "@/components/list-tabs";
 import { openLine } from "@/components/open-line";
-import { showMore } from "@/components/show-more";
 import { thinLink } from "@/components/thin-link";
-import type { Gender, YearData, YearRecord, YearsData, YearTitles } from "@/data/types";
+import type { Gender, YearData, YearPlayer, YearsData, YearTitles } from "@/data/types";
 import { readChoice, saveChoice } from "@/lib/address";
 import { el } from "@/lib/dom";
 import { capitalise, countOf, formatDate, formatLongDate, formatPercent, formatWhole } from "@/lib/format";
 import { eventUrl, finalsUrl, h2hUrl, yearMatchesUrl } from "@/lib/links";
 import { recordText } from "@/stats/players";
-import { SHORT, usualYear } from "./usual-year";
+import { usualYear } from "./usual-year";
+import { bestRates, biggestRises, mostMatches, mostWins, winShare } from "./year-lists";
 
-const winRate = ({ wins, losses }: YearRecord): string => formatPercent((100 * wins) / (wins + losses));
+const winRate = (player: YearPlayer): string => formatPercent(100 * winShare(player));
 
-/** opened: the lists that show every line, by their ID. */
-function yearLists(data: YearsData, year: YearData, columns: GenderSwitch, opened: Set<string>): HTMLElement[] {
+function yearLists(data: YearsData, year: YearData): PageList[] {
   // The export gives every player on a list, so this is only for the types.
   const person = (sk: string) =>
     data.players[sk] ?? { player_sk: sk, name: "Unknown", flag_url: null, photo_url: null };
   const isFirst = year === data.years.at(-1);
+  const regulars = `Players with ${data.min_matches} or more matches in the year.`;
+  const of = ["player", "players"] as const;
 
   /** A line that opens to show the won finals. */
-  const titleRow = ({ player, finals, won }: YearTitles, gender: Gender): HTMLElement => {
+  const titleRow = ({ player, finals, won }: YearTitles, gender: Gender, place?: number): HTMLElement => {
     const { name } = person(player);
     return openLine(
       factParts({
         player: person(player),
         gender,
+        place,
         value: String(won.length),
         valueNote: won.length === 1 ? "title" : "titles",
         notes: [`${countOf(finals, "final", "finals")} played`],
       }),
-      [
+      () => [
         el(
           "ul",
           { className: "won-finals" },
@@ -62,102 +64,123 @@ function yearLists(data: YearsData, year: YearData, columns: GenderSwitch, opene
     );
   };
 
-  /** It opens the matches of that year, where the same numbers stand on top. */
-  const recordRow = (row: YearRecord, gender: Gender, value: string, valueNote: string, note: string): HTMLElement =>
-    factRow(
-      { player: person(row.player), gender, value, valueNote, notes: [note] },
-      yearMatchesUrl(row.player, year.year),
-    );
-
-  /** A list for the men and one for the women, with a button for the rest. */
-  const lists = <T>(
-    id: string,
-    title: string,
-    hint: string,
-    pick: (gender: Gender) => T[],
-    row: (item: T, gender: Gender) => HTMLElement,
-    empty = "None yet.",
-  ): HTMLElement => {
-    const more = el("div");
-    const section = genderLists(columns, { title, id, more, hints: [hint] }, pick, row, empty);
-    const button = showMore(section, {
-      short: SHORT,
-      open: opened.has(id),
-      onToggle: (open) => (open ? opened.add(id) : opened.delete(id)),
-    });
-    if (button) more.append(button);
-    return section;
-  };
+  /** One number of a player. The line opens the matches of that year, where the same numbers stand on top. */
+  const numberRow =
+    (words: (player: YearPlayer) => { value: string; valueNote: string; note: string }) =>
+    (row: YearPlayer, gender: Gender, place?: number): HTMLElement => {
+      const { value, valueNote, note } = words(row);
+      const player = person(row.player);
+      return factRow({ player, gender, place, value, valueNote, notes: [note] }, yearMatchesUrl(row.player, year.year));
+    };
 
   return [
-    lists(
-      "titles",
-      "Most singles titles",
-      "Every won singles final counts as one title, whether it is a big event or a small one. Open a line to see them.",
-      (gender) => year[gender].titles,
-      titleRow,
-    ),
-    lists(
-      "wins",
-      "Most wins",
-      "Open a line to see those matches.",
-      (gender) => year[gender].wins,
-      (row, gender) => recordRow(row, gender, formatWhole(row.wins), "wins", `${recordText(row)}, ${winRate(row)} won`),
-    ),
-    lists(
-      "win-rates",
-      "Highest win rates",
-      `Players with ${data.min_matches} or more matches in the year. It does not say how strong the opponents were: some play only in one national league.`,
-      (gender) => year[gender].rates,
-      (row, gender) => recordRow(row, gender, winRate(row), "won", recordText(row)),
-    ),
-    lists(
-      "rises",
-      "Biggest rating rises",
-      `From the rating before the first match of the year to the one after the last. Players with ${data.min_matches} or more matches in the year, and a sure rating (± of ${data.max_rd} or less) before the first one.`,
-      (gender) => year[gender].rises,
-      (row, gender) => riseRow({ ...row, player: person(row.player) }, gender, yearMatchesUrl(row.player, year.year)),
-      isFirst ? `The ratings start in ${year.year}, so nobody had a sure one before it.` : "None yet.",
-    ),
+    factLines({
+      id: "titles",
+      tab: "Titles",
+      intro: `The most singles titles in ${year.year}.`,
+      of,
+      order: "most titles first",
+      hints: [
+        "Every won singles final counts as one title, whether it is a big event or a small one. Open a line to see them.",
+      ],
+      pick: (gender) => year[gender].titles,
+      row: titleRow,
+    }),
+    factLines({
+      id: "wins",
+      tab: "Wins",
+      intro: `The most won matches in ${year.year}.`,
+      of,
+      order: "most wins first",
+      hints: [`${regulars} Open a line to see the matches.`],
+      pick: (gender) => mostWins(year[gender].players),
+      row: numberRow((row) => ({
+        value: formatWhole(row.wins),
+        valueNote: "wins",
+        note: `${recordText(row)}, ${winRate(row)} won`,
+      })),
+    }),
+    factLines({
+      id: "matches",
+      tab: "Matches",
+      intro: `The most rated matches in ${year.year}.`,
+      of,
+      order: "most matches first",
+      hints: [`${regulars} Open a line to see the matches.`],
+      pick: (gender) => mostMatches(year[gender].players),
+      row: numberRow((row) => ({
+        value: formatWhole(row.matches),
+        valueNote: "matches",
+        note: `${recordText(row)}, ${winRate(row)} won`,
+      })),
+    }),
+    factLines({
+      id: "win-rate",
+      tab: "Win rate",
+      intro: `The highest win rates in ${year.year}.`,
+      of,
+      order: "highest win rate first",
+      hints: [
+        `${regulars} It does not say how strong the opponents were: some play only in one national league. Open a line to see the matches.`,
+      ],
+      pick: (gender) => bestRates(year[gender].players),
+      row: numberRow((row) => ({ value: winRate(row), valueNote: "won", note: recordText(row) })),
+    }),
+    factLines({
+      id: "risers",
+      tab: "Risers",
+      intro: `Whose rating rose the most in ${year.year}.`,
+      of,
+      order: "biggest rise first",
+      hints: [
+        `From the rating before the first match of the year to the one after the last. ${regulars} Their rating had to be sure (± of ${data.max_rd} or less) before the first one.`,
+      ],
+      pick: (gender) => biggestRises(year[gender].players),
+      row: (row, gender, place) =>
+        riseRow({ ...row, player: person(row.player) }, gender, yearMatchesUrl(row.player, year.year), place),
+      empty: isFirst ? `The ratings start in ${year.year}, so nobody had a sure one before it.` : "None yet.",
+    }),
   ];
 }
 
 export function yearsPage(data: YearsData, columns: GenderSwitch): HTMLElement[] {
   const usual = usualYear(data.years);
   const names = data.years.map(({ year }) => year);
-  /** The lists that show every line. They stay so in another year. */
-  const opened = new Set<string>();
+  const start = readChoice("year", names, usual);
+  const yearOf = (name: string): YearData | undefined => data.years.find(({ year }) => year === name);
+  const listsOf = (name: string): PageList[] => {
+    const year = yearOf(name);
+    return year ? yearLists(data, year) : [];
+  };
+
   const title = el("h1");
   const lead = el("p", { className: "lead", attrs: { "aria-live": "polite" } });
-  const panels = el("div");
-
-  function draw(chosen: string): void {
-    const year = data.years.find((each) => each.year === chosen);
+  const describe = (name: string): void => {
+    const year = yearOf(name);
     if (!year) return;
-    title.textContent = `Best of ${year.year}`;
-    document.title = `Best of ${year.year} · PingPongStats`;
+    title.textContent = `Best of ${name}`;
+    document.title = `Best of ${name} · PingPongStats`;
     const until = year === data.years[0] ? `, up to ${formatLongDate(year.to)}` : "";
     lead.textContent = `${formatWhole(year.matches)} rated matches, ${formatWhole(year.players)} players and ${countOf(year.finals, "singles final", "singles finals")}${until}.`;
-    panels.replaceChildren(...yearLists(data, year, columns, opened));
-  }
-
-  const start = readChoice("year", names, usual);
+  };
+  describe(start);
+  const lists = listTabs(columns, listsOf(start));
   const choice = choiceGroup(
     "Year",
     names.map((year) => ({ value: year, label: year })),
     start,
     (year) => {
       saveChoice("year", year, usual);
-      draw(year);
+      describe(year);
+      lists.redraw(listsOf(year));
     },
   );
-  draw(start);
   return [
     el("section", { className: "table-hero" }, [
       title,
       lead,
       el("div", { className: "controls" }, [controlRow("Year", choice.element)]),
     ]),
-    panels,
+    lists.element,
   ];
 }

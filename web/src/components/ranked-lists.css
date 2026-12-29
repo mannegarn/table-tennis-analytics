@@ -88,11 +88,6 @@
   grid-template-columns: var(--picture) minmax(0, 1fr) auto;
 }
 
-.row-none {
-  padding: 18px var(--row-pad);
-  color: var(--muted);
-}
-
 /* A bar from the lowest to the highest, with a mark at the average and the numbers at its ends.
    All bars are on one scale. The room at the sides is for the numbers. */
 .rating-range {
@@ -143,7 +138,7 @@
     grid-template-columns: 30px var(--picture) minmax(0, 1fr) auto;
   }
 
-  .ranked .row:not(.podium) .rank {
+  .ranked .rank:not(.ball) {
     font-size: 15px;
   }
 

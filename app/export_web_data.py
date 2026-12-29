@@ -30,8 +30,8 @@ web/public/data/:
   matches
   (app/lib/best_against.py).
 - finals.json: every singles final (app/lib/finals.py).
-- years.json: the best of each year: most singles titles, most wins, highest win
-  rates and biggest rating rises (app/lib/years.py).
+- years.json: per year everyone with a singles title, and everyone with enough
+  matches for the lists of most wins, best win rate and so on (app/lib/years.py).
 - leagues.json: how strong each competition was in the last 365 days
   (app/lib/strength.py).
 - events/<event_sk>.json: one file per event in about.json with its players,
@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 from collections.abc import Callable
 from datetime import date
@@ -61,6 +62,7 @@ from lib.guess import guess_matches
 from lib.months import month_leaderboards, past_months
 from lib.recent import (
     MAX_RD,
+    MAX_UPSET_CHANCE,
     MIN_RISE_MATCHES,
     PERIOD_DAYS,
     period,
@@ -70,13 +72,15 @@ from lib.recent import (
 )
 from lib.records import (
     ACTIVE_DAYS,
+    MIN_STREAK,
     NUMBER_ONE_SINCE,
-    TOP_UPSETS,
     highest_ratings,
     number_ones,
-    streak_matches,
     unlikely_titles,
     winning_streaks,
+)
+from lib.records import (
+    MAX_UPSET_CHANCE as MAX_RECORD_UPSET_CHANCE,
 )
 from lib.strength import (
     MIN_STRENGTH_MATCHES,
@@ -88,12 +92,10 @@ from lib.years import (
     MIN_MATCHES as MIN_YEAR_MATCHES,
 )
 from lib.years import (
-    best_win_rates,
-    biggest_rises,
     in_year,
     match_counts,
     most_titles,
-    most_wins,
+    player_years,
     rated_years,
 )
 
@@ -802,6 +804,7 @@ def build_recent(
         "days": PERIOD_DAYS,
         "max_rd": MAX_RD,
         "min_rise_matches": MIN_RISE_MATCHES,
+        "max_upset_chance": MAX_UPSET_CHANCE,
         "matches": recent.height,
         "players": pl.concat(
             [recent["p1_player_sk"], recent["p2_player_sk"]]
@@ -850,52 +853,6 @@ def build_recent(
     return payload
 
 
-def _streak_rows(
-    streaks: pl.DataFrame,
-    streak_wins: pl.DataFrame,
-    person: Callable[[int], dict[str, Any]],
-    event_names: dict[int, str],
-) -> list[dict[str, Any]]:
-    """Turn ``winning_streaks`` rows into JSON-ready rows, each with its matches.
-
-    Opponents have only an ID and a name: the photo and flag links of all of them
-    would make the file twice as big, and the page does not show them.
-    """
-
-    def match(row: dict[str, Any]) -> dict[str, Any]:
-        opponent = person(row["opponent_sk"])
-        sets = (row["own_sets"], row["other_sets"])
-        return {
-            "opponent": {key: opponent[key] for key in ("player_sk", "name")},
-            "date": _iso(row["rating_date"]),
-            "event": event_names[row["event_sk"]],
-            "event_sk": str(row["event_sk"]),
-            "score": None if None in sets else f"{sets[0]}-{sets[1]}",
-            # As in the histories, so the page of the player shows the same.
-            "chance": _round(row["chance"], 3),
-        }
-
-    rows: list[dict[str, Any]] = []
-    for streak in streaks.iter_rows(named=True):
-        own = streak_wins.filter(pl.col("player_sk") == streak["player_sk"])
-        played = list(own.iter_rows(named=True))
-        # The match that ended it, if any, is the last one.
-        end = played.pop() if streak["ended_by_sk"] is not None else None
-        rows.append(
-            {
-                "player": person(streak["player_sk"]),
-                "wins": streak["wins"],
-                "from": _iso(streak["start"]),
-                "to": _iso(streak["end"]),
-                "matches": [match(row) for row in played],
-                "ended_by": None
-                if end is None
-                else {**match(end), "result": "L" if end["score"] == 0 else "D"},
-            }
-        )
-    return rows
-
-
 def build_records(
     ratings: pl.DataFrame,
     players: pl.DataFrame,
@@ -913,15 +870,16 @@ def build_records(
     highest = highest_ratings(ratings)
     spells = number_ones(ratings)
     title_wins = unlikely_titles(matches, ratings, players, events)
-    upset_wins = upsets(ratings, matches, first, top_n=TOP_UPSETS)
+    upset_wins = upsets(ratings, matches, first, max_chance=MAX_RECORD_UPSET_CHANCE)
     streaks = winning_streaks(ratings)
-    streak_wins = streak_matches(ratings, matches, streaks)
 
     payload: dict[str, Any] = {
         "from": _iso(first),
         "to": _iso(last),
         "number_one_since": _iso(NUMBER_ONE_SINCE),
         "max_rd": MAX_RD,
+        "max_upset_chance": MAX_RECORD_UPSET_CHANCE,
+        "min_streak": MIN_STREAK,
     }
     for gender in GENDERS:
         own = pl.col("gender_category") == gender
@@ -934,7 +892,6 @@ def build_records(
                     "event": event_names[row["event_sk"]],
                     "event_sk": str(row["event_sk"]),
                     "date": _iso(row["final_date"]),
-                    "chance": _round(row["title_chance"], 5),
                     "wins": [],
                 },
             )
@@ -945,6 +902,11 @@ def build_records(
                     "score": _sets(row),
                     "chance": _round(row["chance"], 4),
                 }
+            )
+        for title in titles.values():
+            # From the rounded chances, as the page of the event does it: one number.
+            title["chance"] = _round(
+                math.prod(win["chance"] for win in title["wins"]), 8
             )
         best = highest.filter(own).row(0, named=True)
         payload[gender] = {
@@ -964,9 +926,21 @@ def build_records(
             ],
             "titles": list(titles.values()),
             "upsets": _upset_rows(upset_wins, gender, person, event_names),
-            "streaks": _streak_rows(
-                streaks.filter(own), streak_wins, person, event_names
-            ),
+            "streaks": [
+                {
+                    "player": person(row["player_sk"]),
+                    "wins": row["wins"],
+                    "from": _iso(row["start"]),
+                    "to": _iso(row["end"]),
+                    "ended_by": None
+                    if row["ended_by_sk"] is None
+                    else {
+                        key: person(row["ended_by_sk"])[key]
+                        for key in ("player_sk", "name")
+                    },
+                }
+                for row in streaks.filter(own).iter_rows(named=True)
+            ],
         }
     return payload
 
@@ -1099,7 +1073,7 @@ def build_years(
 ) -> dict[str, Any]:
     """Build the years.json payload. ``listed`` are the leaderboard rows.
 
-    Many players are on more than one list, so names and photos are in a list of
+    Many players are there in more than one year, so names and photos are in a list of
     their own.
     """
     person = _person_lookup(players, listed)
@@ -1113,12 +1087,16 @@ def build_years(
         return own
 
     def record(row: dict[str, Any]) -> dict[str, Any]:
-        return {
+        entry = {
             "player": str(row["player_sk"]),
             "matches": row["matches"],
             "wins": row["wins"],
             "losses": row["losses"],
         }
+        if row["rating_before"] is not None:
+            entry["before"] = _round(row["rating_before"])
+            entry["after"] = _round(row["rating_after"])
+        return entry
 
     def won_finals(finals: pl.DataFrame, player_sk: int) -> list[dict[str, Any]]:
         won = finals.filter(pl.col("winner_sk") == player_sk).to_dicts()
@@ -1140,10 +1118,8 @@ def build_years(
         last_day = played["rating_date"].max()
         finals = in_year(all_finals, year)
         counts = match_counts(played)
-        wins = most_wins(counts)
-        rates = best_win_rates(counts)
-        rises = biggest_rises(ratings, year)
         titles = most_titles(finals, counts)
+        regulars = player_years(ratings, year)
         entry: dict[str, Any] = {
             "year": str(year),
             "to": _iso(last_day) if isinstance(last_day, date) else None,
@@ -1161,17 +1137,7 @@ def build_years(
                     }
                     for row in rows(titles, gender)
                 ],
-                "wins": [record(row) for row in rows(wins, gender)],
-                "rates": [record(row) for row in rows(rates, gender)],
-                "rises": [
-                    {
-                        "player": str(row["player_sk"]),
-                        "before": _round(row["rating_before"]),
-                        "after": _round(row["rating_after"]),
-                        "matches": row["matches"],
-                    }
-                    for row in rows(rises, gender)
-                ],
+                "players": [record(row) for row in rows(regulars, gender)],
             }
         years.append(entry)
     return {

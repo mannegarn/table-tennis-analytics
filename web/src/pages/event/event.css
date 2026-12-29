@@ -1,5 +1,5 @@
 /* The page of one event (src/pages/event/). Its columns and lists come from src/components/
-   (gender-section.css, fact-rows.css), and the header tiles from info-panel.css. */
+   (list-tabs.css, fact-rows.css), and the header tiles from info-panel.css. */
 
 /* ---------- Top bar ---------- */
 
@@ -43,22 +43,23 @@
 
 /* ---------- Podium ---------- */
 
-/* Every name starts at the same place, below the larger photo of the winner. */
-.podium .fact-row {
+/* Every name starts at the same place, below the larger photo of the winner. Not called "podium":
+   that is the first three of any ranking (rank-mark.ts). */
+.finishers .fact-row {
   grid-template-columns: 72px minmax(0, 1fr);
   padding-block: 7px;
 }
 
-.podium .avatar {
+.finishers .avatar {
   justify-self: center;
 }
 
-.podium .is-winner .avatar {
+.finishers .is-winner .avatar {
   width: 72px;
   height: 72px;
 }
 
-.podium .is-winner .flag-name {
+.finishers .is-winner .flag-name {
   font-size: 19px;
 }
 
@@ -75,7 +76,7 @@
   width: 20px;
 }
 
-.podium .is-winner .medal {
+.finishers .is-winner .medal {
   width: 24px;
 }
 
@@ -216,22 +217,7 @@
   align-self: center;
 }
 
-/* ---------- Rating gained and lost ---------- */
-
-/* With one list on a wide screen the two stand beside each other. */
-@media (width >= 700px) {
-  :is(.is-deck, .is-alone) .change-lists {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 /* ---------- All matches: winner and sets, loser, then date, round and chance ---------- */
-
-.em-tools {
-  display: flex;
-  margin-bottom: 14px;
-}
 
 .match-row {
   /* The sets need less room than "59% chance". The names get the rest. */
@@ -318,6 +304,7 @@
 
 .event-all {
   margin: 10px 0 0;
+  text-align: center;
 }
 
 .event-all a {
@@ -327,15 +314,6 @@
 
 /* The smallest phones: room for a long name, so no word is split. */
 @media (max-width: 340px) {
-  .event-page .fact-row {
-    grid-template-columns: 34px minmax(0, 1fr) auto;
-  }
-
-  .event-page .fact-row .avatar {
-    width: 34px;
-    height: 34px;
-  }
-
   .em-player {
     gap: 6px;
   }

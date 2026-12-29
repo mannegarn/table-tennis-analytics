@@ -2,7 +2,6 @@
 // Both / Men / Women in the top bar chooses. With one of them there is one list and nothing to choose.
 
 import { type GenderSwitch, genderSwitch } from "@/components/gender-columns";
-import { type GenderSection, genderSection, type SectionText } from "@/components/gender-section";
 import type { Gender } from "@/data/types";
 import { el } from "@/lib/dom";
 import { GENDER_LABEL } from "@/stats/players";
@@ -15,8 +14,13 @@ export interface Side {
   players: PlayerTally[];
 }
 
-/** Makes a part of the page, with something for each side in its own column. */
-export type SidePair = (text: SectionText, content: (side: Side) => HTMLElement) => GenderSection;
+/** Looks up a side. An empty one for those who did not play. */
+export type SideOf = (gender: Gender) => Side;
+
+export const sideFinder =
+  (sides: Side[]): SideOf =>
+  (gender) =>
+    sides.find((side) => side.gender === gender) ?? { gender, matches: [], players: [] };
 
 /**
  * The switch in the top bar, or null for an event of only men or only women. Then the same place
@@ -30,12 +34,4 @@ export function sideSwitch(bar: HTMLElement, sides: Side[]): GenderSwitch | null
     bar.insertBefore(el("div", { className: "show-toggle" }, [label]), bar.lastElementChild);
   }
   return null;
-}
-
-export function sidePair(sides: Side[], columns: GenderSwitch | null): SidePair {
-  return (text, content) =>
-    genderSection(columns, text, (gender) => {
-      const side = sides.find((each) => each.gender === gender);
-      return side ? content(side) : null;
-    });
 }

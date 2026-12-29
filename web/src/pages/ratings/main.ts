@@ -9,6 +9,7 @@ import "@/styles/index.css";
 import { genderSwitch, hasRoomForBoth } from "@/components/gender-columns";
 import { infoHint } from "@/components/info-panel";
 import { startPage } from "@/components/page";
+import { moreText } from "@/components/top-choice";
 import { loadLeaderboard, loadMonth } from "@/data/load";
 import type { LeaderboardData } from "@/data/types";
 import { el } from "@/lib/dom";
@@ -30,7 +31,6 @@ import { createScoreboard } from "./scoreboard";
 import { boardView, dropUnknown, moreThan, shownView, type ViewState } from "./view/board-view";
 import { viewSaver } from "./view/save-view";
 import { viewFromQuery } from "./view/view-url";
-import "@/components/long-lists.css";
 import "./ratings.css";
 import "./filters.css";
 import "./popup.css";
@@ -120,11 +120,13 @@ function show(app: HTMLElement, { today, now: start, failed }: Start, bar: HTMLE
   const sort = sortControl(view, () => change());
   const limit = limitControl(view, () => change());
 
-  const more = el("button", { className: "more-btn", text: "Show more", attrs: { type: "button" } });
+  const more = el("button", { className: "more-btn", attrs: { type: "button" } });
   /** No button when the list you see has everybody. */
   const checkMore = (): void => {
     const { limit: most } = view;
-    more.hidden = most === "all" || columns.shown().every((gender) => pools[gender] <= most);
+    const longest = Math.max(...columns.shown().map((gender) => pools[gender]));
+    more.hidden = most === "all" || longest <= most;
+    more.textContent = moreText(moreThan(most), longest);
   };
   columns.onChange(checkMore);
   more.addEventListener("click", () => {

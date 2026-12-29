@@ -1,5 +1,23 @@
 /* The "By year" page (src/pages/years/years-view.ts). Panels and lists come from
-   src/components/info-panel.css, fact-rows.css and open-line.css. */
+   src/components/list-tabs.css, fact-rows.css and open-line.css. */
+
+/* Phones: all years at once, without scrolling sideways. The title says that they are years. */
+@media (max-width: 520px) {
+  .years-page .table-hero .control-label {
+    display: none;
+  }
+
+  .years-page .table-hero .seg button {
+    padding-inline: 4px;
+  }
+}
+
+@media (max-width: 370px) {
+  .years-page .table-hero .seg button {
+    padding-inline: 1px;
+    font-size: 13px;
+  }
+}
 
 /* The finals in a line that is open. The text starts below the name of the player. */
 .won-finals {

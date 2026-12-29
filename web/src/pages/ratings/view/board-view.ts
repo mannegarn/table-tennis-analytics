@@ -14,7 +14,7 @@ import { DEFAULT_MIN_MATCHES, isActive, type Show } from "@/stats/players";
 export const LIMITS = [10, 20, 50, 100, "all"] as const;
 export type Limit = (typeof LIMITS)[number];
 
-/** What "Show more" goes on to. */
+/** What the button under the lists goes on to. */
 export const moreThan = (limit: Limit): Limit => LIMITS[LIMITS.indexOf(limit) + 1] ?? "all";
 
 export type SortDir = "asc" | "desc";

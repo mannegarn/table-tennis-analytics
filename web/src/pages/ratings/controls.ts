@@ -11,7 +11,7 @@ import { capitalise } from "@/lib/format";
 import type { OrgChoice } from "./filter-sheet";
 import { activeFilterCount, LIMITS, type Limit, SORT_KEYS, SORTS, shownView, type ViewState } from "./view/board-view";
 
-/** choose() shows another choice, after "Show more" under the lists. */
+/** choose() shows another choice, after the button under the lists. */
 export function limitControl(
   view: ViewState,
   onChange: () => void,

@@ -1,22 +1,15 @@
-// Nobody picked: three lists of match-ups, for the men and the women side by side.
+// Nobody picked: three lists of match-ups, a tab each.
 // Each line is a link to that pair. The chosen list is in the address (?list=surprising).
 
-import { choiceGroup } from "@/components/choice-group";
 import { genderSwitch } from "@/components/gender-columns";
-import { infoHint } from "@/components/info-panel";
+import { listTabs } from "@/components/list-tabs";
 import { avatar, nameWithFlag } from "@/components/player-ui";
-import { type RankedItem, rankedLists } from "@/components/ranked-lists";
+import { type RankedItem, rankedList } from "@/components/ranked-lists";
 import type { Gender, Players, SurprisesData } from "@/data/types";
-import { readChoice, saveChoice } from "@/lib/address";
 import { el } from "@/lib/dom";
-import { countOf, formatDate, formatExpected, formatWhole } from "@/lib/format";
+import { countOf, formatDate, formatExpected } from "@/lib/format";
 import { h2hUrl } from "@/lib/links";
 import { chanceText, MATCH_UP_LISTS, type MatchUp, type MatchUpList, matchUps } from "@/stats/surprises";
-
-/** Lines shown per list. */
-export const SHOWN = 20;
-
-const USUAL: MatchUpList = "played";
 
 interface ListText {
   label: string;
@@ -41,7 +34,7 @@ const LISTS: Record<MatchUpList, ListText> = {
     note: "With as many matches, the pair who met last stands first.",
   },
   surprising: {
-    label: "Most surprising",
+    label: "Surprises",
     intro: "One player wins more than the ratings say.",
     order: "biggest surprise first",
     line: (pair) => `Expected ${formatExpected(pair.expected_a, pair.expected_b)}, ${chanceText(pair.chance ?? 1)}`,
@@ -51,7 +44,7 @@ const LISTS: Record<MatchUpList, ListText> = {
       "With so many pairs, a few are on this list by luck.",
   },
   "one-sided": {
-    label: "Most one-sided",
+    label: "One-sided",
     intro: "The same player wins nearly every time.",
     order: "most one-sided first",
     line: (pair) => `${matches(pair)}, ${chanceText(pair.chance ?? 1)}`,
@@ -83,35 +76,17 @@ function pairItem(pair: MatchUp, line: string, gender: Gender, players: Players)
 
 /** bar is the row in the top bar, for Both / Men / Women. */
 export function matchUpLists(bar: HTMLElement, data: SurprisesData, players: Players): HTMLElement {
-  let list = readChoice("list", MATCH_UP_LISTS, USUAL);
-  const intro = el("p", { className: "match-up-intro" });
-  const note = infoHint("");
-  const describe = (): void => {
-    intro.textContent = LISTS[list].intro;
-    note.textContent = `${LISTS[list].note} Only pairs with ${data.min_meetings} or more matches are counted.`;
-  };
-  describe();
-
-  const lists = rankedLists(genderSwitch(bar), (gender) => {
-    const { line, order } = LISTS[list];
-    const pairs = matchUps(list, data[gender]);
-    const items = pairs.slice(0, SHOWN).map((pair) => pairItem(pair, line(pair), gender, players));
-    return { count: `Top ${items.length} of ${formatWhole(pairs.length)} pairs`, order, items };
+  const lists = MATCH_UP_LISTS.map((id) => {
+    const { label, intro, line, order, note } = LISTS[id];
+    return rankedList({
+      id,
+      tab: label,
+      intro,
+      of: ["pair", "pairs"],
+      order,
+      hints: [`${note} Only pairs with ${data.min_meetings} or more matches are counted.`],
+      pick: (gender) => matchUps(id, data[gender]).map((pair) => pairItem(pair, line(pair), gender, players)),
+    });
   });
-  const tabs = choiceGroup(
-    "Which match-ups",
-    MATCH_UP_LISTS.map((value) => ({ value, label: LISTS[value].label })),
-    list,
-    (picked) => {
-      list = picked;
-      saveChoice("list", list, USUAL);
-      describe();
-      lists.redraw();
-    },
-  );
-  return el("div", { className: "match-ups" }, [
-    el("div", { className: "match-up-head" }, [tabs.element, intro]),
-    lists.element,
-    note,
-  ]);
+  return el("div", { className: "match-ups" }, [listTabs(genderSwitch(bar), lists).element]);
 }

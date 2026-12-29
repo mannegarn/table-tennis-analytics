@@ -1,4 +1,4 @@
-/* The "Records" page (src/pages/records/). Its lists come from src/components/ (gender-section.css,
+/* The "Records" page (src/pages/records/). Its lists come from src/components/ (list-tabs.css,
    fact-rows.css), and the header tiles from info-panel.css. */
 
 .records-page .table-hero .controls.hero-tiles {
@@ -56,7 +56,7 @@
 }
 
 /* The photo has the colour of the player in the bar. */
-#number-one .avatar {
+.number-one .avatar {
   box-shadow: 0 0 0 3px var(--player);
 }
 
@@ -75,13 +75,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 2px 0 8px 58px;
+  margin-block: 2px 8px;
   color: var(--muted);
   font-size: 13px;
 }
 
-.open-line .scroll-box {
-  margin: 0 0 12px 41px; /* The text in it starts below the name of the player. */
+.streak-matches .scroll-box {
+  margin: 0 0 12px -17px; /* The text in it starts below the name of the player. */
   border: 1px solid var(--row-line);
   border-radius: var(--radius-m);
 }
@@ -112,8 +112,7 @@
 /* ---------- Smaller screens ---------- */
 
 @media (max-width: 520px) {
-  .streak-top,
-  .open-line .scroll-box {
+  .streak-matches .scroll-box {
     margin-left: 0;
   }
 

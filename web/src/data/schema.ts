@@ -339,6 +339,8 @@ export const recentSchema = z.strictObject({
   days: count,
   max_rd: z.number(),
   min_rise_matches: count,
+  /** The highest win chance for a place under upsets. */
+  max_upset_chance: chance,
   matches: count,
   players: count,
   men: recentListsSchema,
@@ -369,28 +371,15 @@ export const recordTitleSchema = z.strictObject({
   wins: z.array(z.strictObject({ round: z.string(), loser: recentPlayerSchema, score: z.string().nullable(), chance })),
 });
 
-/** One match of a streak, seen from the player with the streak. */
-export const streakMatchSchema = z.strictObject({
-  opponent: playerSchema.pick({ player_sk: true, name: true }),
-  date: isoDate,
-  event: z.string(),
-  event_sk: eventSk,
-  /** This player's sets first, e.g. "3-1". */
-  score: z.string().nullable(),
-  /** This player's chance before the match. */
-  chance,
-});
-
+/** The matches of it are in the history of the player: longestStreak() in pages/records/streaks.ts. */
 export const recordStreakSchema = z.strictObject({
   player: recentPlayerSchema,
   /** Rated matches won in a row. */
   wins: count,
   from: isoDate,
   to: isoDate,
-  /** Every one of those wins, the first one first. */
-  matches: z.array(streakMatchSchema),
-  /** The first match after it that was not won. null while it still runs. */
-  ended_by: streakMatchSchema.extend({ result: z.enum(["L", "D"]) }).nullable(),
+  /** The opponent in the first match after it that was not won. null while it still runs. */
+  ended_by: playerSchema.pick({ player_sk: true, name: true }).nullable(),
 });
 
 const recordListsSchema = z.strictObject({
@@ -409,6 +398,9 @@ export const recordsSchema = z.strictObject({
   /** The first month end the number ones are worked out for. */
   number_one_since: isoDate,
   max_rd: z.number(),
+  /** The highest win chance for a place under upsets, and the fewest wins for one under streaks. */
+  max_upset_chance: chance,
+  min_streak: count,
   men: recordListsSchema,
   women: recordListsSchema,
 });
@@ -509,7 +501,16 @@ export const finalsSchema = z.strictObject({
 
 // ---------- years.json ----------
 
-export const yearRecordSchema = z.strictObject({ player: playerSk, matches: count, wins: count, losses: count });
+/** The numbers of one player in one year. The page makes the lists from these. */
+export const yearPlayerSchema = z.strictObject({
+  player: playerSk,
+  matches: count,
+  wins: count,
+  losses: count,
+  /** The rating before the first match of the year and after the last. Only if it went up, and was sure before. */
+  before: z.number().optional(),
+  after: z.number().optional(),
+});
 
 export const yearTitlesSchema = z.strictObject({
   player: playerSk,
@@ -531,11 +532,10 @@ export const yearTitlesSchema = z.strictObject({
 });
 
 const yearListsSchema = z.strictObject({
+  /** Everyone with a title, the most titles first. */
   titles: z.array(yearTitlesSchema),
-  wins: z.array(yearRecordSchema),
-  /** Highest win rate first. */
-  rates: z.array(yearRecordSchema),
-  rises: z.array(z.strictObject({ player: playerSk, before: z.number(), after: z.number(), matches: count })),
+  /** Everyone with min_matches or more. */
+  players: z.array(yearPlayerSchema),
 });
 
 export const yearSchema = z.strictObject({
@@ -551,7 +551,7 @@ export const yearSchema = z.strictObject({
 });
 
 export const yearsSchema = z.strictObject({
-  /** Fewest matches in the year, for a win rate or a rise. */
+  /** Fewest matches in the year, for every list but the titles. */
   min_matches: count,
   /** Highest ± before the first match of the year, for a rise. */
   max_rd: z.number(),

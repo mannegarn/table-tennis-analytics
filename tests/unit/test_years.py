@@ -1,4 +1,4 @@
-"""Tests for the best of each year: titles, wins, win rates and rises."""
+"""Tests for the best of each year: the numbers of the regulars, and the titles."""
 
 from __future__ import annotations
 
@@ -7,12 +7,10 @@ from typing import Any
 
 import polars as pl
 from app.lib.years import (
-    best_win_rates,
-    biggest_rises,
     in_year,
     match_counts,
     most_titles,
-    most_wins,
+    player_years,
     rated_years,
 )
 
@@ -65,41 +63,19 @@ def test_match_counts_has_both_sides_and_matches_without_a_winner() -> None:
     ]
 
 
-def test_most_wins_puts_fewer_losses_first_and_keeps_the_genders_apart() -> None:
-    counts = pl.DataFrame(
-        {
-            "gender_category": ["men", "men", "men", "women"],
-            "player_sk": [1, 2, 3, 4],
-            "matches": [12, 10, 5, 3],
-            "wins": [8, 8, 0, 3],
-            "losses": [4, 2, 5, 0],
-        }
+def test_player_years_needs_enough_matches_in_that_year() -> None:
+    ratings = pl.DataFrame(
+        [
+            _match(1, LAST_DAY, 2, 3),
+            _match(2, FIRST_DAY, 1, 2),
+            _match(3, FIRST_DAY, 1, 3),
+        ]
     )
-    found = most_wins(counts, top_n=2)
-    assert found.select("gender_category", "player_sk").rows() == [
-        ("men", 2),
-        ("men", 1),
-        ("women", 4),
-    ]
+    found = player_years(ratings, 2026, min_matches=2)
+    assert found.select("player_sk", "matches", "wins").rows() == [(1, 2, 2)]
 
 
-def test_best_win_rates_needs_enough_matches_and_leaves_out_draws() -> None:
-    counts = pl.DataFrame(
-        {
-            "gender_category": ["men"] * 3,
-            "player_sk": [1, 2, 3],
-            "matches": [30, 31, 29],
-            "wins": [20, 20, 29],
-            "losses": [10, 5, 0],
-        }
-    )
-    assert best_win_rates(counts).select("player_sk", "rate").rows() == [
-        (2, 0.8),
-        (1, 20 / 30),
-    ]
-
-
-def test_biggest_rises_starts_with_the_first_match_of_the_year() -> None:
+def test_a_rise_starts_with_the_first_match_of_the_year() -> None:
     ratings = pl.DataFrame(
         [
             _match(1, LAST_DAY, 1, 2, p1_post_rating=1700.0),
@@ -108,8 +84,12 @@ def test_biggest_rises_starts_with_the_first_match_of_the_year() -> None:
             _match(3, date(2027, 1, 1), 1, 2, p1_post_rating=2000.0),
         ]
     )
-    rises = biggest_rises(ratings, 2026, min_matches=1)
-    assert rises.select("player_sk", "rise").rows() == [(1, 20.0)]
+    found = player_years(ratings, 2026, min_matches=1)
+    # Player 2 did not rise, but is there for the other lists.
+    assert found.select("player_sk", "rating_before", "rating_after").rows() == [
+        (1, 1700.0, 1720.0),
+        (2, None, None),
+    ]
 
 
 def test_most_titles_breaks_ties_by_finals_and_then_wins() -> None:

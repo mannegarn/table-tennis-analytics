@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { listEvents } from "@/stats/events-view";
 import { COMING_LEAGUES } from "@/stats/leagues";
-import { events, expect, test } from "./site";
+import { events, expect, showTop, test } from "./site";
 
 const list = listEvents(events);
 const rowsOf = (page: Page, gender: "men" | "women") => page.locator(`.board-${gender} .row`);
@@ -29,8 +29,8 @@ test("the men's and the women's list have their own events and numbers", async (
     await expect(page.locator(`.board-${gender} .count`)).toContainText(`${played.length} events and seasons`);
     await expect(rowsOf(page, gender)).toHaveCount(20);
   }
-  await page.getByRole("button", { name: "Show more" }).click();
-  await expect(rowsOf(page, "men")).toHaveCount(40);
+  await showTop(page, "50").click();
+  await expect(rowsOf(page, "men")).toHaveCount(50);
   await page.getByRole("searchbox").fill("KTTP");
   const found = list.filter((item) => item.men > 0 && item.searchText.includes("kttp"));
   await expect(rowsOf(page, "men").locator(".ranked-value strong")).toHaveText(
@@ -101,7 +101,7 @@ test("a league of only women: a phone starts with them, and the men's list says 
 test("a search without a result says so", async ({ page }) => {
   await page.goto("events?q=no+such+event");
   await expect(page.locator(".board-men .row-none")).toHaveText("Nothing found. Try a city, country or year.");
-  await expect(page.getByRole("button", { name: "Show more" })).toBeHidden();
+  await expect(page.locator(".more-btn")).toBeHidden();
 });
 
 test("a line on Leagues opens the events of that competition", async ({ page }) => {
@@ -115,18 +115,18 @@ test("a line on Leagues opens the events of that competition", async ({ page }) 
 
 test("Back from an event keeps the place in the list", async ({ page }) => {
   await page.goto("events?show=men");
-  const more = page.getByRole("button", { name: "Show more" });
-  await more.click();
-  await more.click();
+  await showTop(page, "All").click();
   const rows = rowsOf(page, "men");
-  await expect(rows).toHaveCount(80);
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect.poll(() => rows.count()).toBeGreaterThan(80);
+  const count = await rows.count();
   // Far enough that the first rows alone could not hold it.
   await rows.nth(60).evaluate((row) => scrollTo(0, scrollY + row.getBoundingClientRect().top - 300));
   const place = await page.evaluate(() => Math.round(scrollY));
   await rows.nth(60).getByRole("link").click();
   await expect(page.locator(".hero-tile").first()).toBeVisible();
   await page.goBack();
-  await expect(rows).toHaveCount(80);
+  await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(count);
   await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(place);
 });
 

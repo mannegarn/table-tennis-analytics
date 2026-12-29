@@ -1,5 +1,5 @@
 /* A panel with facts, small text below one, and numbers in the header (info-panel.ts). For a
-   men's and a women's list, see gender-section.css. */
+   men's and a women's list, see list-tabs.css. */
 
 .info-panel {
   margin-top: 16px;
@@ -132,5 +132,13 @@
 
   .hero-tile strong {
     font-size: 20px;
+  }
+}
+
+/* "Top women's rating" on one line, so the numbers are level. */
+@media (max-width: 370px) {
+  .hero-tile-label {
+    font-size: 12px;
+    letter-spacing: 0;
   }
 }

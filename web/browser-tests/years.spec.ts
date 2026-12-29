@@ -1,9 +1,10 @@
-// The best of each year: four panels, each with a list for the men and one for the women.
+// The best of each year: a tab per list, and the year in the header.
 
 import type { YearData, YearsData } from "@/data/types";
 import { formatWhole } from "@/lib/format";
+import { bestRates, biggestRises, mostMatches, mostWins } from "@/pages/years/year-lists";
 import { recordText } from "@/stats/players";
-import { expect, readData, test, thisYear } from "./site";
+import { expect, listTab, readData, showTop, test, thisYear } from "./site";
 
 const data = readData<YearsData>("years.json");
 const yearOf = (name: string) => data.years.find(({ year }) => year === name) as YearData;
@@ -11,28 +12,41 @@ const nameOf = (sk: string) => data.players[sk]?.name ?? "no name";
 /** Not the one the page opens with. */
 const older = data.years.filter(({ year }) => year < thisYear)[1] as YearData;
 
-test("it opens with this year, short lists, and a button for the rest", async ({ page }) => {
+test("each list is a tab, and another year keeps the tab and how many lines show", async ({ page }) => {
   await page.goto("years?show=men");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Best of ${thisYear}`);
-  await expect(page.locator(".gender-section > h2")).toHaveText([
-    "Most singles titles",
-    "Most wins",
-    "Highest win rates",
-    "Biggest rating rises",
+  await expect(page.getByRole("group", { name: "Lists on this page" }).getByRole("button")).toHaveText([
+    "Titles",
+    "Wins",
+    "Matches",
+    "Win rate",
+    "Risers",
   ]);
-  const { wins } = yearOf(thisYear).men;
-  const panel = page.locator("#wins");
-  const lines = panel.locator(".board-men li:visible");
-  await expect(lines).toHaveCount(5);
-  await expect(lines.locator(".flag-name")).toHaveText(wins.slice(0, 5).map(({ player }) => nameOf(player)));
-  await panel.getByRole("button", { name: `Show top ${wins.length}` }).click();
-  await expect(lines).toHaveCount(wins.length);
+  const lines = page.locator(".board-men li");
+  const names = lines.locator(".flag-name");
+  const count = page.locator(".board-men .count");
+  const { players } = yearOf(thisYear).men;
+  await listTab(page, "Matches").click();
+  await expect(count).toContainText(`Top 10 of ${players.length} players`);
+  await expect(names).toHaveText(
+    mostMatches(players)
+      .slice(0, 10)
+      .map(({ player }) => nameOf(player)),
+  );
+  await showTop(page, "20").click();
+  await expect(names).toHaveText(
+    mostMatches(players)
+      .slice(0, 20)
+      .map(({ player }) => nameOf(player)),
+  );
 
-  // It stays so in another year.
   await page.getByRole("group", { name: "Year" }).getByRole("button", { name: older.year }).click();
-  await expect(lines).toHaveCount(older.men.wins.length);
-  await panel.getByRole("button", { name: "Show top 5" }).click();
-  await expect(lines).toHaveCount(5);
+  await expect(listTab(page, "Matches")).toHaveAttribute("aria-pressed", "true");
+  await expect(lines).toHaveCount(20);
+  await expect(names.first()).toHaveText(nameOf(mostMatches(older.men.players)[0]?.player ?? ""));
+  await page.reload();
+  await expect(lines).toHaveCount(20);
+  await expect(count).toContainText(`Top 20 of ${older.men.players.length} players`);
 });
 
 test("another year is in the address, and a reload keeps it", async ({ page }) => {
@@ -49,20 +63,22 @@ test("another year is in the address, and a reload keeps it", async ({ page }) =
   await expect(page).not.toHaveURL(/year=/);
 });
 
-for (const { id, list } of [
-  { id: "wins", list: "wins" },
-  { id: "win-rates", list: "rates" },
-] as const) {
-  test(`${id}: a line opens the same matches on the player's page`, async ({ page }) => {
-    await page.goto(`years?year=${older.year}&show=women`);
-    const row = older.women[list][0];
+for (const { id, sorted } of [
+  { id: "wins", sorted: mostWins },
+  { id: "matches", sorted: mostMatches },
+  { id: "win-rate", sorted: bestRates },
+]) {
+  test(`${id}: a line opens the same matches on the player's page, and Back returns to the tab`, async ({ page }) => {
+    await page.goto(`years?year=${older.year}&show=women&list=${id}`);
+    const [row] = sorted(older.women.players);
     if (!row) throw new Error("no line");
-    await page.locator(`#${id} .board-women li a`).first().click();
+    await page.locator(".board-women li a").first().click();
     await expect(page.getByRole("heading", { level: 1 })).toContainText(nameOf(row.player));
     await expect(page.locator(".pl-matches h2")).toHaveText(new RegExp(`^${row.matches} of \\d+ rated matches$`));
     await expect(page.locator(".m-facts")).toContainText(recordText(row));
     await page.goBack();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Best of ${older.year}`);
+    await expect(page.locator(".board-women li .flag-name").first()).toHaveText(nameOf(row.player));
   });
 }
 
@@ -71,7 +87,7 @@ test("a title line opens its finals, with links to the event, the opponent and a
   const best = older.men.titles[0];
   const newest = best?.won[0];
   if (!best || !newest) throw new Error("no title");
-  const line = page.locator("#titles .board-men li").first();
+  const line = page.locator(".board-men li").first();
   await expect(line.locator(".fact-value")).toHaveText(new RegExp(`^${best.won.length}titles?$`));
   await line.locator("summary").click();
   await expect(line.locator(".won-finals li")).toHaveCount(best.won.length);
@@ -91,18 +107,17 @@ test("a title line opens its finals, with links to the event, the opponent and a
 
 test("the first year says why there are no rises", async ({ page }) => {
   const oldest = data.years.at(-1) as YearData;
-  test.skip(oldest.men.rises.length > 0, "Somebody has a rise.");
-  await page.goto(`years?year=${oldest.year}&show=men`);
-  await expect(page.locator("#rises .board-men")).toContainText(`The ratings start in ${oldest.year}`);
+  test.skip(biggestRises(oldest.men.players).length > 0, "Somebody has a rise.");
+  await page.goto(`years?year=${oldest.year}&show=men&list=risers`);
+  await expect(page.locator(".board-men")).toContainText(`The ratings start in ${oldest.year}`);
 });
 
 test("nothing is cut or too wide, with every line open", async ({ page, isMobile }) => {
   for (const width of isMobile ? [320, 360, 412] : [768, 1024, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto(`years?year=${older.year}`);
-    await expect(page.locator("#titles summary").first()).toBeVisible();
+    await page.goto(`years?year=${older.year}&top=50`);
+    await expect(page.locator("summary").first()).toBeVisible();
     const wrong = await page.evaluate(() => {
-      for (const button of document.querySelectorAll<HTMLElement>(".more-btn")) button.click();
       for (const line of document.querySelectorAll("details")) line.open = true;
       const cut = [...document.querySelectorAll(".board li, .board li *")]
         .filter((part) => part.clientWidth > 0 && part.scrollWidth > part.clientWidth + 9) // A line's touch area is 8px wider.

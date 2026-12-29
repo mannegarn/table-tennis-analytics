@@ -79,25 +79,16 @@ export function tallies(matches: readonly EventMatch[]): PlayerTally[] {
   return [...byPlayer.values()];
 }
 
-/** Lines per list, as on the page of the last 30 days. */
-const TOP = 5;
-
 /** With one or two wins, half the event would share first place. */
-const MIN_WINS = 3;
+export const MIN_WINS = 3;
 
 /** Most wins first. With as many wins, the one who lost less. */
 export function mostWon(players: readonly PlayerTally[]): PlayerTally[] {
-  return players
-    .filter((p) => p.won >= MIN_WINS)
-    .sort((a, b) => b.won - a.won || a.lost - b.lost)
-    .slice(0, TOP);
+  return players.filter((p) => p.won >= MIN_WINS).sort((a, b) => b.won - a.won || a.lost - b.lost);
 }
 
 /** The last 30 days ask for 5 matches. Here that would leave out the winner of the WTT Finals, who plays 4. */
 export const MIN_GAIN_MATCHES = 3;
-
-/** Gained and lost stand beside each other, so each is short. */
-const TOP_CHANGES = 3;
 
 /** Those whose change says something: a sure rating before the event, and enough matches here. */
 const withChange = (players: readonly PlayerTally[]): PlayerTally[] =>
@@ -107,16 +98,14 @@ const withChange = (players: readonly PlayerTally[]): PlayerTally[] =>
 export function mostGained(players: readonly PlayerTally[]): PlayerTally[] {
   return withChange(players)
     .filter((p) => Math.round(p.gained) > 0)
-    .sort((a, b) => b.gained - a.gained)
-    .slice(0, TOP_CHANGES);
+    .sort((a, b) => b.gained - a.gained);
 }
 
 /** Who lost the most rating, the largest loss first. */
 export function mostLost(players: readonly PlayerTally[]): PlayerTally[] {
   return withChange(players)
     .filter((p) => Math.round(p.gained) < 0)
-    .sort((a, b) => a.gained - b.gained)
-    .slice(0, TOP_CHANGES);
+    .sort((a, b) => a.gained - b.gained);
 }
 
 // ---------- Matches ----------
@@ -134,8 +123,7 @@ export function roundNote({ round, team, draw }: EventMatch, showTeam: boolean):
 export function biggestUpsets(matches: readonly EventMatch[]): EventMatch[] {
   return matches
     .filter((m) => m.sure && !m.draw && Math.round(m.chance * 100) < 50)
-    .sort((a, b) => a.chance - b.chance)
-    .slice(0, TOP);
+    .sort((a, b) => a.chance - b.chance);
 }
 
 export interface Round {

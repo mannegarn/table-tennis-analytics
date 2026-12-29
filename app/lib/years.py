@@ -1,4 +1,4 @@
-"""The best of each year: most titles, most wins, best win rates and biggest rises.
+"""The best of each year: titles, wins, matches, win rates and rating rises.
 
 A match belongs to the year it was played in. A rise is worked out as on the "Last 30
 days" page (``rating_rises``), and a title is a won final of the "Finals" page
@@ -15,9 +15,8 @@ import polars as pl
 
 from .recent import rating_rises
 
-# For win rates and rises: one good week should not win a year.
+# One good week should not win a year.
 MIN_MATCHES = 30
-TOP_N = 20
 
 
 def rated_years(ratings: pl.DataFrame) -> list[int]:
@@ -54,62 +53,32 @@ def match_counts(ratings: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def _best(rows: pl.DataFrame, *order: str, top_n: int) -> pl.DataFrame:
-    """The first ``top_n`` per gender, highest first. The ID makes the order stable."""
+def player_years(
+    ratings: pl.DataFrame, year: int, *, min_matches: int = MIN_MATCHES
+) -> pl.DataFrame:
+    """Everyone with enough matches in ``year``, with their rating rise if they had one.
+
+    One row per player is enough for most wins, most matches, best win rate and biggest
+    rise: the page sorts them (web/src/pages/years/year-lists.ts). The rise runs from
+    the rating before the first match of the year to the one after the last, and is null
+    for a rating that fell or that was a rough guess before the first match.
+    """
+    played = in_year(ratings, year)
+    rises = rating_rises(played, date(year, 1, 1), min_matches=min_matches)
     return (
-        rows.sort(
-            ["gender_category", *order, "player_sk"],
-            descending=[False, *[True] * len(order), False],
+        match_counts(played)
+        .filter(pl.col("matches") >= min_matches)
+        .join(
+            rises.select("player_sk", "rating_before", "rating_after"),
+            on="player_sk",
+            how="left",
         )
-        .group_by("gender_category", maintain_order=True)
-        .head(top_n)
+        .sort("gender_category", "player_sk")
     )
 
 
-def most_wins(counts: pl.DataFrame, *, top_n: int = TOP_N) -> pl.DataFrame:
-    """Most wins first. With as many wins, fewer losses is better."""
-    return _best(
-        counts.filter(pl.col("wins") > 0).with_columns(
-            (-pl.col("losses")).alias("fewer_losses")
-        ),
-        "wins",
-        "fewer_losses",
-        top_n=top_n,
-    ).drop("fewer_losses")
-
-
-def best_win_rates(
-    counts: pl.DataFrame, *, min_matches: int = MIN_MATCHES, top_n: int = TOP_N
-) -> pl.DataFrame:
-    """Highest share of won matches first. Matches without a winner do not count."""
-    decided = pl.col("wins") + pl.col("losses")
-    return _best(
-        counts.filter((pl.col("matches") >= min_matches) & (decided > 0)).with_columns(
-            (pl.col("wins") / decided).alias("rate")
-        ),
-        "rate",
-        "wins",
-        top_n=top_n,
-    )
-
-
-def biggest_rises(
-    ratings: pl.DataFrame,
-    year: int,
-    *,
-    min_matches: int = MIN_MATCHES,
-    top_n: int = TOP_N,
-) -> pl.DataFrame:
-    """From the rating before the first match of the year to the one after the last."""
-    return rating_rises(
-        in_year(ratings, year), date(year, 1, 1), min_matches=min_matches, top_n=top_n
-    )
-
-
-def most_titles(
-    finals: pl.DataFrame, counts: pl.DataFrame, *, top_n: int = TOP_N
-) -> pl.DataFrame:
-    """Most won finals first. Then more finals played, then more wins in the year."""
+def most_titles(finals: pl.DataFrame, counts: pl.DataFrame) -> pl.DataFrame:
+    """Everyone with a won final, most first. Then more finals, then more wins."""
     players = pl.concat(
         [
             finals.select(
@@ -120,16 +89,16 @@ def most_titles(
             for side in ("winner", "loser")
         ]
     )
-    return _best(
+    return (
         players.group_by("gender_category", "player_sk")
         .agg(
             pl.col("won").sum().cast(pl.Int64).alias("titles"),
             pl.len().cast(pl.Int64).alias("finals"),
         )
         .filter(pl.col("titles") > 0)
-        .join(counts, on=["gender_category", "player_sk"], how="left"),
-        "titles",
-        "finals",
-        "wins",
-        top_n=top_n,
+        .join(counts, on=["gender_category", "player_sk"], how="left")
+        .sort(
+            ["gender_category", "titles", "finals", "wins", "player_sk"],
+            descending=[False, True, True, True, False],
+        )
     )

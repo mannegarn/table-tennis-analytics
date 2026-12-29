@@ -7,6 +7,11 @@
   align-items: center;
 }
 
+/* With a place in front. The same columns as on the Ratings page. */
+.fact-row:has(> .rank) {
+  grid-template-columns: 2.4rem 44px minmax(0, 1fr) auto;
+}
+
 .fact-row .avatar {
   width: 44px;
   height: 44px;
@@ -61,9 +66,30 @@
     column-gap: 10px;
   }
 
+  .fact-row:has(> .rank) {
+    grid-template-columns: 30px 44px minmax(0, 1fr) auto;
+  }
+
+  .fact-row .rank:not(.ball) {
+    font-size: 15px;
+  }
+
   /* "chance before" on two lines, so the names keep their room. */
   .fact-value small {
     width: min-content;
+  }
+}
+
+/* Narrow phones: most names stay on one line, also with a place in front. */
+@media (max-width: 400px) {
+  .fact-row:has(> .rank) {
+    grid-template-columns: 28px 36px minmax(0, 1fr) auto;
+    column-gap: 8px;
+  }
+
+  .fact-row:has(> .rank) .avatar {
+    width: 36px;
+    height: 36px;
   }
 }
 
@@ -71,5 +97,15 @@
 @media (max-width: 340px) {
   .link-list .fact-row {
     column-gap: 9px;
+  }
+
+  .link-list .fact-row:has(> .rank) {
+    grid-template-columns: 26px 32px minmax(0, 1fr) auto;
+    column-gap: 7px;
+  }
+
+  .fact-row:has(> .rank) .avatar {
+    width: 32px;
+    height: 32px;
   }
 }

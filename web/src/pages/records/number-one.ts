@@ -2,8 +2,7 @@
 // the players and their months below it.
 
 import { factRow } from "@/components/fact-rows";
-import type { GenderSwitch } from "@/components/gender-columns";
-import { genderSection } from "@/components/gender-section";
+import { ownList, type PageList, ripple } from "@/components/list-tabs";
 import type { Gender, NumberOne, RecordsData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatLongDate, formatMonth, formatMonths } from "@/lib/format";
@@ -75,14 +74,14 @@ function list(data: RecordsData, gender: Gender): HTMLElement {
       return mark;
     }),
   );
-  return el("div", {}, [
+  return el("div", { className: "number-one" }, [
     // The list below says the same in words.
     el("div", { className: "reign", attrs: { "aria-hidden": "true" } }, [bar, years]),
     el(
       "ol",
       { className: "link-list" },
       players.map(({ player, months, spells: own }, i) =>
-        el("li", {}, [
+        el("li", { attrs: ripple(i) }, [
           factRow(
             {
               player,
@@ -99,16 +98,14 @@ function list(data: RecordsData, gender: Gender): HTMLElement {
   ]);
 }
 
-export function numberOnes(data: RecordsData, columns: GenderSwitch): HTMLElement {
-  return genderSection(
-    columns,
-    {
-      title: "Number one",
-      id: "number-one",
-      hints: [
-        `First place on the Ratings page at the end of each month, from ${formatLongDate(data.number_one_since)}. Before that, too few matches had been played. This is not the official world ranking.`,
-      ],
-    },
-    (gender) => list(data, gender),
-  ).element;
-}
+export const numberOnes = (data: RecordsData): PageList =>
+  ownList({
+    id: "number-one",
+    tab: "Number one",
+    intro: "Who was first on the Ratings page, month by month.",
+    hints: [
+      `First place at the end of each month, from ${formatLongDate(data.number_one_since)}. Before that, too few matches had been played. This is not the official world ranking.`,
+    ],
+    content: (gender) => list(data, gender),
+    count: (gender) => [countOf(holders(data[gender].number_ones).length, "player", "players"), "most months first"],
+  });

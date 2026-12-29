@@ -1,18 +1,12 @@
-// Lists of the men and the women with rows like the ones on the Ratings page: place, picture, name,
-// a few words and one number. Used for pairs of players, leagues and countries, and without the
-// places for events.
+// Lists with lines like the ones on the Ratings page: place, picture, name, a few words and one
+// number. For pairs of players, leagues and countries, and without the places for events.
 
 import type { Gender } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatWhole } from "@/lib/format";
-import { GENDERS } from "@/stats/players";
-import { type GenderSwitch, setCount } from "./gender-columns";
-import { genderSection } from "./gender-section";
-import { longLists } from "./long-lists";
+import { type Lines, lineList, type PageList, ripple } from "./list-tabs";
+import { podiumClass, rankMark } from "./rank-mark";
 import "./ranked-lists.css";
-
-/** Rows per list at the start. */
-const FIRST_ROWS = 20;
 
 /** The lowest, average and highest rating, drawn as a line from low to high. */
 export interface RatingRange {
@@ -37,21 +31,11 @@ export interface RankedItem {
   valueNote?: string;
 }
 
-export interface RankedList {
-  /** "43 competitions". */
-  count: string;
-  /** "strongest matches first". */
-  order: string;
-  items: RankedItem[];
-  /** What to say when there are none. */
-  empty?: string;
-}
-
 /** The ends of every line on the page, so the lines can be compared. */
 type Scale = readonly [low: number, high: number];
 
-function scaleOf(lists: RankedList[]): Scale {
-  const ranges = lists.flatMap(({ items }) => items.flatMap(({ range }) => range ?? []));
+function scaleOf(items: readonly RankedItem[]): Scale {
+  const ranges = items.flatMap(({ range }) => range ?? []);
   return [Math.min(...ranges.map((r) => r.lowest)), Math.max(...ranges.map((r) => r.highest))];
 }
 
@@ -70,87 +54,47 @@ function rangeLine({ lowest, average, highest }: RatingRange, [low, high]: Scale
   return el("div", { className: "rating-range" }, [el("div", {}, [from, fill, mark, to])]);
 }
 
-/** The place in a list. The first three are balls (gender-columns.css: the row needs podiumClass too). */
-export const rankMark = (place: number): HTMLElement =>
-  el("span", { className: place <= 3 ? "rank num ball" : "rank num", text: String(place) });
-export const podiumClass = (place: number): string => (place <= 3 ? ` podium rank-${place}` : "");
-
-/** added: how many new rows come before it. They ripple in one after the other. place: null for none. */
+/** added: how many new rows come before it, for the ripple. place: undefined for none. */
 function rankedRow(
   { picture, name, href, line, note, range, value, valueNote }: RankedItem,
-  place: number | null,
+  place: number | undefined,
   added: number,
   scale: Scale,
-): Node {
+): HTMLElement {
   const link = el("a", { className: "ranked-name", attrs: { href } });
   link.append(name);
-  return el(
-    "li",
-    { className: `row${place === null ? "" : podiumClass(place)}`, attrs: { style: `--i: ${Math.min(added, 12)}` } },
-    [
-      place === null ? null : rankMark(place),
-      el("span", { className: "ranked-picture" }, [picture()]),
-      el("div", { className: "ranked-who" }, [
-        link,
-        el("span", { className: "ranked-line", text: line }),
-        note ? el("small", { text: note }) : null,
-        range ? rangeLine(range, scale) : null,
-      ]),
-      el("span", { className: "ranked-value" }, [
-        el("strong", { className: "num", text: value }),
-        valueNote ? el("small", { text: valueNote }) : null,
-      ]),
-    ],
-  );
+  return el("li", { className: `row ${podiumClass(place)}`.trim(), attrs: ripple(added) }, [
+    place === undefined ? null : rankMark(place),
+    el("span", { className: "ranked-picture" }, [picture()]),
+    el("div", { className: "ranked-who" }, [
+      link,
+      el("span", { className: "ranked-line", text: line }),
+      note ? el("small", { text: note }) : null,
+      range ? rangeLine(range, scale) : null,
+    ]),
+    el("span", { className: "ranked-value" }, [
+      el("strong", { className: "num", text: value }),
+      valueNote ? el("small", { text: valueNote }) : null,
+    ]),
+  ]);
 }
 
-export interface RankedLists {
-  element: HTMLElement;
-  /** Draw both lists again, after another choice. */
-  redraw: () => void;
-}
-
-/** pick makes the list of the men or the women. places: false for a list that is no ranking. */
-export function rankedLists(
-  columns: GenderSwitch,
-  pick: (gender: Gender) => RankedList,
-  { places = true }: { places?: boolean } = {},
-): RankedLists {
-  const drawn = { men: el("ol", { className: "rows" }), women: el("ol", { className: "rows" }) };
-
-  let lists = { men: pick("men"), women: pick("women") };
-  let scale = scaleOf([lists.men, lists.women]);
-  const rows = longLists(columns, {
-    first: FIRST_ROWS,
-    lists: drawn,
-    all: (gender) => lists[gender].items,
-    row: (gender, index, added) =>
-      rankedRow(lists[gender].items[index] as RankedItem, places ? index + 1 : null, added, scale),
-  });
-  const { element, panels } = genderSection(
-    columns,
-    { className: places ? "ranked" : "ranked no-places", more: rows.button },
-    (gender) => drawn[gender],
-  );
-  const draw = (): void => {
-    for (const gender of GENDERS) {
-      const { count, order } = lists[gender];
-      const panel = panels[gender];
-      if (panel) setCount(panel, count, order);
-    }
-    rows.draw();
-    for (const gender of GENDERS) {
-      const { items, empty } = lists[gender];
-      if (items.length === 0 && empty) drawn[gender].append(el("li", { className: "row-none", text: empty }));
-    }
-  };
-  draw();
-  return {
-    element,
-    redraw: () => {
-      lists = { men: pick("men"), women: pick("women") };
-      scale = scaleOf([lists.men, lists.women]);
-      draw();
+/** The men's and the women's list of such lines, as a list of a page (list-tabs.ts). */
+export function rankedList({ places = true, ...list }: Lines<RankedItem>): PageList {
+  // Made when the list is drawn, so not for a tab that nobody opens.
+  let items: Record<Gender, readonly RankedItem[]> | null = null;
+  let scale: Scale = [0, 1];
+  return lineList({
+    ...list,
+    places,
+    className: places ? "ranked" : "ranked no-places",
+    pick(gender) {
+      if (!items) {
+        items = { men: list.pick("men"), women: list.pick("women") };
+        scale = scaleOf([...items.men, ...items.women]);
+      }
+      return items[gender];
     },
-  };
+    line: (item, _gender, index, added) => rankedRow(item, places ? index + 1 : undefined, added, scale),
+  });
 }

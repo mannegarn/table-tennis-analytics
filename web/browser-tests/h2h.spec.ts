@@ -30,8 +30,8 @@ test("nobody picked: two search boxes and the lists, nothing else", async ({ pag
   await page.goto("h2h");
   await expect(box(page, "First player")).toBeVisible();
   await expect(box(page, "Second player")).toBeVisible();
-  await expect(page.locator(".board-men .row")).toHaveCount(20);
-  await expect(page.locator(".board-women .row")).toHaveCount(20);
+  await expect(page.locator(".board-men .row")).toHaveCount(10);
+  await expect(page.locator(".board-women .row")).toHaveCount(10);
   await expect(page.locator(".comparison, .chart, .all-match-ups")).toHaveCount(0);
 });
 
@@ -90,15 +90,15 @@ test("the page stays in place while the matches come in", async ({ page }) => {
 
 for (const { list, label, value } of [
   { list: "played", label: "Most played", value: /^\d+ matches, last on \d+ \w+ \d{4}$/ },
-  { list: "surprising", label: "Most surprising", value: /^Expected [\d.]+–[\d.]+, / },
-  { list: "one-sided", label: "Most one-sided", value: /^\d+ matches, (about|less than) 1 in / },
+  { list: "surprising", label: "Surprises", value: /^Expected [\d.]+–[\d.]+, / },
+  { list: "one-sided", label: "One-sided", value: /^\d+ matches, (about|less than) 1 in / },
 ] as const) {
   test(`${label}: its own pairs in the right order, and a reload keeps it`, async ({ page }) => {
     await page.goto("h2h?show=women");
     const tab = page.getByRole("button", { name: label });
     await tab.click();
     const names = matchUps(list, surprises.women)
-      .slice(0, 20)
+      .slice(0, 10)
       .map((pair) => `${pair.a_name} against ${pair.b_name}`);
     const rows = page.locator(".board-women .row");
     for (let visit = 0; visit < 2; visit++) {
@@ -114,7 +114,7 @@ test("Most played: from many matches to few, with the player who won more first"
   await page.goto("h2h?list=played");
   for (const board of [".board-men", ".board-women"]) {
     const values = page.locator(`${board} .ranked-value`);
-    await expect(values).toHaveCount(20);
+    await expect(values).toHaveCount(10);
     const scores = (await values.allTextContents()).map((text) => text.split("–").map(Number) as [number, number]);
     const totals = scores.map(([a, b]) => a + b);
     expect(totals).toEqual([...totals].sort((a, b) => b - a));
@@ -123,7 +123,7 @@ test("Most played: from many matches to few, with the player who won more first"
 });
 
 test("a row opens that pair, and Back returns to the same list and place", async ({ page }) => {
-  await page.goto("h2h?list=one-sided&show=women");
+  await page.goto("h2h?list=one-sided&show=women&top=20");
   const row = page.locator(".board-women .row").nth(14);
   await row.scrollIntoViewIfNeeded();
   const place = await page.evaluate(() => Math.round(window.scrollY));
@@ -141,7 +141,7 @@ test("a row opens that pair, and Back returns to the same list and place", async
 
   await page.goBack();
   await expect(page).toHaveURL(/list=one-sided/);
-  await expect(page.getByRole("button", { name: "Most one-sided" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "One-sided" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".show-toggle").getByRole("button", { name: "Women" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -271,12 +271,12 @@ test("it works with the keyboard alone", async ({ page, isMobile }) => {
 
   // The first of the three is chosen, so go one on.
   await expect(page.getByRole("button", { name: "Most played" })).toHaveAttribute("aria-pressed", "true");
-  const tab = page.getByRole("button", { name: "Most surprising" });
+  const tab = page.getByRole("button", { name: "Surprises" });
   await tab.focus();
   await page.keyboard.press("Enter");
   await expect(tab).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("Tab"); // Most one-sided.
-  await page.keyboard.press("Tab");
+  // One-sided, the four choices of how many, and on the first line.
+  for (let presses = 0; presses < 6; presses++) await page.keyboard.press("Tab");
   await expect(page.locator(".board-men .ranked-name").first()).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator(".card")).toHaveCount(2);

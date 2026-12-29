@@ -138,12 +138,6 @@ export const listOf = (address: string | null): ListKey =>
 export const listInAddress = (): ListKey => listOf(new URLSearchParams(location.search).get("list"));
 export const saveList = (key: ListKey): void => saveChoice("list", listText(key).address, FIRST.address);
 
-/** How many players of each list show. */
-export const TOPS = ["10", "20", "50", "all"] as const;
-export type Top = (typeof TOPS)[number];
-export const topInAddress = (): Top => readChoice("top", TOPS, "10");
-export const saveTop = (top: Top): void => saveChoice("top", top, "10");
-
 /** Chinese players meet each other all the time. The first question is who else can beat them. */
 const usualOwn = (key: ListKey): "show" | "hide" => (key === "chinese" ? "hide" : "show");
 /** Left-handers on the list against left-handers, and so on. */
@@ -165,8 +159,6 @@ export function byDifference(rows: readonly BestRow[], fewest: number, drops = f
     .sort((a, b) => differenceOf(b) - differenceOf(a) || b.played - a.played);
 }
 
-/** The players that show, and how many there are to choose from. */
-export function shownRows(rows: readonly BestRow[], top: Top, hideOwn: boolean): { rows: BestRow[]; of: number } {
-  const all = rows.filter((row) => !(hideOwn && row.own_group));
-  return { rows: top === "all" ? all : all.slice(0, Number(top)), of: all.length };
-}
+/** Without the players of the group itself, such as left-handers on the list against left-handers. */
+export const withoutOwn = (rows: readonly BestRow[], hide: boolean): readonly BestRow[] =>
+  hide ? rows.filter((row) => !row.own_group) : rows;

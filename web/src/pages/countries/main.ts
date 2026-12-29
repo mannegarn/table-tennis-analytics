@@ -5,10 +5,10 @@ import "@/styles/index.css";
 import { choiceGroup } from "@/components/choice-group";
 import { controlRow } from "@/components/control-row";
 import { genderSwitch } from "@/components/gender-columns";
-import { infoHint } from "@/components/info-panel";
+import { listTabs, type PageList } from "@/components/list-tabs";
 import { startPage } from "@/components/page";
 import { flag } from "@/components/player-ui";
-import { type RankedItem, rankedLists } from "@/components/ranked-lists";
+import { type RankedItem, rankedList } from "@/components/ranked-lists";
 import { loadLeaderboard } from "@/data/load";
 import type { Gender } from "@/data/types";
 import { readChoice, saveChoice } from "@/lib/address";
@@ -41,11 +41,18 @@ startPage({
       range: row,
       value: formatWhole(row[sort]),
     });
-    const lists = rankedLists(genderSwitch(bar), (gender) => ({
-      count: countOf(countries[gender].rows.length, "country", "countries"),
-      order: SORTS[sort].order,
-      items: sortCountries(countries[gender].rows, sort).map((row) => item(row, gender)),
-    }));
+    const list = (): PageList =>
+      rankedList({
+        id: "countries",
+        tab: "Countries",
+        of: ["country", "countries"],
+        order: SORTS[sort].order,
+        hints: [
+          `Players count if they have ${DEFAULT_MIN_MATCHES} or more matches, and one in the last ${INACTIVE_DAYS} days. A country needs ${MIN_FOR_AVERAGE} such players to be on a list. That leaves out ${countries.men.small} countries for the men, and ${countries.women.small} for the women.`,
+        ],
+        pick: (gender) => sortCountries(countries[gender].rows, sort).map((row) => item(row, gender)),
+      });
+    const lists = listTabs(genderSwitch(bar), [list()], { usualTop: "20" });
     const sorts = choiceGroup(
       "Sort countries",
       SORT_KEYS.map((value) => ({ value, label: SORTS[value].label })),
@@ -53,7 +60,7 @@ startPage({
       (key) => {
         sort = key;
         saveChoice("sort", key, "topAverage");
-        lists.redraw();
+        lists.redraw([list()]);
       },
     );
     app.replaceChildren(
@@ -66,9 +73,6 @@ startPage({
         el("div", { className: "controls" }, [controlRow("Sort", sorts.element)]),
       ]),
       lists.element,
-      infoHint(
-        `Players count if they have ${DEFAULT_MIN_MATCHES} or more matches, and one in the last ${INACTIVE_DAYS} days. A country needs ${MIN_FOR_AVERAGE} such players to be on a list. That leaves out ${countries.men.small} countries for the men, and ${countries.women.small} for the women.`,
-      ),
     );
   },
 });

@@ -1,11 +1,13 @@
-// Men's and women's lists of lines with a photo, a few words and one number.
+// Lines with a photo, a few words and one number, and lists of them for the tabs of a page.
 
 import type { Gender, RecentRise, RecentUpset } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDate, formatScore, formatWhole } from "@/lib/format";
 import { h2hUrl } from "@/lib/links";
 import { infoHint } from "./info-panel";
+import { type Lines, lineList, type PageList, ripple } from "./list-tabs";
 import { avatar, flagInList, nameWithFlag } from "./player-ui";
+import { podiumClass, rankMark } from "./rank-mark";
 import "./fact-rows.css";
 
 /** "beat Truls Möregårdh 4–1". \u2060 is an invisible joiner: it keeps "4–1" on one line. */
@@ -20,6 +22,8 @@ export const CHANCE_NOTE = "chance before";
 export interface Fact {
   player: RecentUpset["winner"];
   gender: Gender;
+  /** In a ranking: 1 for the first. */
+  place?: number | undefined;
   /** The number on the right. */
   value?: string;
   /** Small, below the number: what it is. */
@@ -37,10 +41,11 @@ export interface Fact {
 const words = (tag: "span" | "small", className: string, content: string | Node): HTMLElement =>
   typeof content === "string" ? el(tag, { className, text: content }) : el(tag, { className }, [content]);
 
-/** Photo, name with the lines under it, and the number: the inside of one line. */
+/** Place, photo, name with the lines under it, and the number: the inside of one line. */
 export function factParts({
   player,
   gender,
+  place,
   value,
   valueNote,
   line,
@@ -49,6 +54,7 @@ export function factParts({
   name,
 }: Fact): (HTMLElement | null)[] {
   return [
+    place === undefined ? null : rankMark(place),
     photo ?? avatar(player, gender, PHOTO_SIZE),
     el("span", { className: "fact-who" }, [
       name ?? nameWithFlag(player.name, player),
@@ -77,12 +83,13 @@ export function factRow(fact: Fact, href: string, className = ""): HTMLElement {
 }
 
 /** A win against the odds. It opens the two players side by side. */
-export function upsetRow(upset: RecentUpset, gender: Gender, chance: string): HTMLElement {
+export function upsetRow(upset: RecentUpset, gender: Gender, chance: string, place?: number): HTMLElement {
   const { winner, loser, score, date, event } = upset;
   return factRow(
     {
       player: winner,
       gender,
+      place,
       value: chance,
       valueNote: CHANCE_NOTE,
       line: beat(loser.name, score),
@@ -93,15 +100,19 @@ export function upsetRow(upset: RecentUpset, gender: Gender, chance: string): HT
 }
 
 /** From the two rounded ratings shown beside it, so the sum always adds up. */
-export const rise = (r: Pick<RecentRise, "before" | "after">): string =>
-  `+${Math.round(r.after) - Math.round(r.before)}`;
+const roundedRise = ({ before, after }: Pick<RecentRise, "before" | "after">): number =>
+  Math.round(after) - Math.round(before);
+export const rise = (r: Pick<RecentRise, "before" | "after">): string => `+${roundedRise(r)}`;
+/** Not for a rise of less than a point, which would show as "+0". */
+export const hasRise = (r: Pick<RecentRise, "before" | "after">): boolean => roundedRise(r) > 0;
 
 /** A rating that went up over some matches. */
-export function riseRow(r: Omit<RecentRise, "rise">, gender: Gender, href: string): HTMLElement {
+export function riseRow(r: Omit<RecentRise, "rise">, gender: Gender, href: string, place?: number): HTMLElement {
   return factRow(
     {
       player: r.player,
       gender,
+      place,
       value: rise(r),
       notes: [`From ${formatWhole(r.before)} to ${formatWhole(r.after)}, ${r.matches} matches`],
     },
@@ -116,7 +127,23 @@ export function factList<T>(items: T[], row: (item: T) => HTMLElement, empty: st
   return el(
     "ol",
     { className: "link-list" },
-    // --i: they ripple in one after the other (gender-columns.css).
-    items.map((item, i) => el("li", { attrs: { style: `--i: ${Math.min(i, 12)}` } }, [row(item)])),
+    items.map((item, i) => el("li", { attrs: ripple(i) }, [row(item)])),
   );
+}
+
+interface FactLines<T> extends Lines<T> {
+  /** The line of one item. It passes the place on to factParts(). */
+  row: (item: T, gender: Gender, place?: number) => HTMLElement;
+}
+
+/** The men's and the women's list of such lines, as a list of a page (list-tabs.ts). */
+export function factLines<T>({ row, ...list }: FactLines<T>): PageList {
+  return lineList({
+    ...list,
+    className: "link-list",
+    line(item, gender, index, added) {
+      const place = list.places === false ? undefined : index + 1;
+      return el("li", { className: podiumClass(place), attrs: ripple(added) }, [row(item, gender, place)]);
+    },
+  });
 }

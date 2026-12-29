@@ -128,7 +128,8 @@ test("Back from an event returns to the last matches", async ({ page }) => {
   await event.scrollIntoViewIfNeeded();
   const before = await scrollTop(page);
   await event.click();
-  await expect(page.locator("#matches")).toBeVisible();
+  await expect(page).toHaveURL(/event\?id=/);
+  await expect(page.locator(".list-tabs .board").first()).toBeVisible();
   await page.goBack();
   await expect(chosen(page)).toHaveText("Overview");
   await expect.poll(() => scrollTop(page)).toBeCloseTo(before, -1);

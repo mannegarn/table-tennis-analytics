@@ -10,9 +10,16 @@ import "./open-line.css";
 /** Always one decimal, as most of these chances are below 5%. */
 export const smallChance = (chance: number): string => `${formatDecimal(chance * 100)}%`;
 
-/** line is what always shows. The arrow comes after the <strong> in it. */
-export function openLine(line: (Node | null)[], inside: (Node | null)[], className = "fact-row"): HTMLElement {
-  return el("details", { className: "open-line" }, [el("summary", { className }, line), ...inside]);
+/**
+ * line is what always shows. The arrow comes after the <strong> in it. inside makes the rest, the
+ * first time it opens: a list of a hundred lines has thousands of matches in them.
+ */
+export function openLine(line: (Node | null)[], inside: () => (Node | null)[], className = "fact-row"): HTMLElement {
+  const summary = el("summary", { className }, line);
+  const element = el("details", { className: "open-line" }, [summary]);
+  // Before the browser opens it, so it opens with everything in it. A key press is a click too.
+  summary.addEventListener("click", () => element.append(...inside().filter((part) => part !== null)), { once: true });
+  return element;
 }
 
 interface Match {
@@ -24,7 +31,7 @@ interface Match {
   text: string;
   score: string | null;
   /** The player's chance before the match. */
-  chance: number;
+  chance: number | null;
   className?: string;
 }
 
@@ -39,7 +46,7 @@ export function matchLines(matches: Match[]): HTMLElement {
           el("span", { className: "match-label", text: label }),
           el("span", { text }),
           el("span", { className: "num", text: formatScore(score) }),
-          el("span", { className: "num", text: formatChance(chance) }),
+          el("span", { className: "num", text: chance === null ? "" : formatChance(chance) }),
         ]),
       ]),
     ),

@@ -54,16 +54,19 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
     const { finals } = read("finals.json", finalsSchema);
     const names = years.map(({ year }) => year);
     expect(names).toEqual([...names].sort().reverse());
+    // Most players are there in more than one year.
+    const histories = new Map<string, z.infer<typeof historySchema>["points"]>();
+    const pointsOf = (player: string) => {
+      const points = histories.get(player) ?? read(`history/${player}.json`, historySchema).points;
+      histories.set(player, points);
+      return points;
+    };
     for (const { year, men, women, finals: count } of years) {
       expect(finals.filter((f) => f.date.startsWith(year)).length).toBe(count);
       for (const lists of [men, women]) {
-        const rate = ({ wins, losses }: { wins: number; losses: number }) => wins / (wins + losses);
         const ordered = (values: number[]) => expect(values).toEqual([...values].sort((a, b) => b - a));
         ordered(lists.titles.map(({ won }) => won.length));
-        ordered(lists.wins.map(({ wins }) => wins));
-        ordered(lists.rates.map(rate));
-        ordered(lists.rises.map(({ before, after }) => Math.round(after - before)));
-        for (const { matches } of [...lists.rates, ...lists.rises]) expect(matches).toBeGreaterThanOrEqual(min_matches);
+        expect(new Set(lists.players.map(({ player }) => player)).size).toBe(lists.players.length);
         for (const { player, won, finals: played } of lists.titles) {
           const own = finals.filter((f) => f.date.startsWith(year) && [f.winner, f.loser].includes(player));
           expect(own.length).toBe(played);
@@ -71,13 +74,15 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
           for (const { loser } of won) expect(players[loser]).toBeDefined();
         }
         // A line opens the Matches tab with this year chosen, which counts them again.
-        for (const row of [...lists.wins, ...lists.rates, ...lists.rises.map((rise) => ({ ...rise, wins: null }))]) {
-          expect(players[row.player]).toBeDefined();
-          const { points } = read(`history/${row.player}.json`, historySchema);
-          const own = points.filter((p) => p.date?.startsWith(year));
-          expect(own.length).toBe(row.matches);
-          if (row.wins !== null) expect(own.filter((p) => p.result === "W").length).toBe(row.wins);
-          else if ("after" in row) expect(own.at(-1)?.rating).toBeCloseTo(row.after, 0);
+        for (const { player, matches, wins, losses, before, after } of lists.players) {
+          expect(players[player]).toBeDefined();
+          expect(matches).toBeGreaterThanOrEqual(min_matches);
+          const own = pointsOf(player).filter((p) => p.date?.startsWith(year));
+          const count = (result: "W" | "L") => own.filter((p) => p.result === result).length;
+          expect([own.length, count("W"), count("L")]).toEqual([matches, wins, losses]);
+          if (before === undefined || after === undefined) continue;
+          expect(after).toBeGreaterThanOrEqual(before);
+          expect(own.at(-1)?.rating).toBeCloseTo(after, 0);
         }
       }
     }
@@ -115,27 +120,6 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
         const product = title.wins.reduce((chance, win) => chance * win.chance, 1);
         expect(product).toBeCloseTo(title.chance, 3);
       }
-    }
-  });
-
-  it("records.json has every match of a winning streak, as in the history of the player", () => {
-    const records = read("records.json", recordsSchema);
-    for (const streak of [...records.men.streaks, ...records.women.streaks]) {
-      const { player, wins, matches, ended_by } = streak;
-      expect(matches.length, player.name).toBe(wins);
-      expect(matches[0]?.date).toBe(streak.from);
-      expect(matches.at(-1)?.date).toBe(streak.to);
-      const { points } = read(`history/${player.player_sk}.json`, historySchema);
-      const facts = (p: (typeof points)[number]) => [p.opponent_sk, p.date, p.event, p.score, p.expected_win].join();
-      const shown = [...matches, ...(ended_by ? [ended_by] : [])];
-      const start = points.findIndex(
-        (_, i) => points.slice(i, i + wins).length === wins && points.slice(i, i + wins).every((p) => p.result === "W"),
-      );
-      const played = points.slice(start, start + shown.length);
-      expect(shown.map((m) => [m.opponent.player_sk, m.date, m.event, m.score, m.chance].join())).toEqual(
-        played.map(facts),
-      );
-      expect(points[start + wins]?.result).toBe(ended_by?.result);
     }
   });
 
@@ -222,10 +206,10 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
     const records = read("records.json", recordsSchema);
     const linked = [
       ...read("recent.json", recentSchema).titles,
-      ...[records.men, records.women].flatMap(({ titles, streaks }) => [
-        ...titles,
-        ...streaks.flatMap((s) => s.matches),
-      ]),
+      ...[records.men, records.women].flatMap(({ titles }) => titles),
+      ...read("years.json", yearsSchema).years.flatMap(({ men, women }) =>
+        [...men.titles, ...women.titles].flatMap(({ won }) => won),
+      ),
     ];
     for (const { event, event_sk } of linked) expect(events.get(event_sk), event).toBe(event);
   });

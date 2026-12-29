@@ -1,6 +1,6 @@
 import type { BestData } from "@/data/types";
 import { formatSigned, formatWhole } from "@/lib/format";
-import { expect, readData, test } from "./site";
+import { expect, listTab, readData, showTop, test } from "./site";
 
 const best = readData<BestData>("best.json");
 
@@ -28,22 +28,27 @@ for (const { list, address, title } of [
 ] as const) {
   test(`Best against: the biggest differences, with the same choices (${address})`, async ({ page }) => {
     await page.goto(`best?list=${address}&show=women`);
-    await expect(page.getByRole("heading", { name: title })).toBeAttached();
+    await listTab(page, list === "chinese" ? "Smallest drop" : "Biggest difference").click();
+    await expect(page).toHaveURL(/by=difference/);
+    await expect(page.locator(".list-intro")).toHaveText(`${title}.`);
     const { minimum, women } = best.lists[list];
     const gap = (row: (typeof women)[number]): number => Math.round((row.rate - row.other_rate) * 10) / 10;
     const expected = (hide: boolean) =>
       women
         .filter((row) => row.other_played >= minimum && (list === "chinese" || gap(row) > 0))
         .filter((row) => !(hide && row.own_group));
-    const rows = page.locator("#differences .board-women .fact-row");
-    const count = page.locator("#differences .board-women .count");
+    const rows = page.locator(".board-women .fact-row");
+    const count = page.locator(".board-women .count");
     const hide = page.getByRole("switch", { name: /^Hide / });
-    // "All" and "Hide ..." work for both sections.
-    await page.getByRole("button", { name: "All", exact: true }).click();
+    await showTop(page, "All").click();
     for (const hidden of [true, false]) {
       await hide.setChecked(hidden, { force: true });
       const all = expected(hidden);
-      await expect(rows).toHaveCount(all.length);
+      // With "All", more lines come as you scroll.
+      await expect(async () => {
+        await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+        await expect(rows).toHaveCount(all.length, { timeout: 200 });
+      }).toPass();
       await expect(count).toContainText(`${formatWhole(all.length)} players`);
       const shown = await rows.locator(".fact-value").allTextContents();
       expect(shown).toEqual(
@@ -52,13 +57,12 @@ for (const { list, address, title } of [
           .sort((a, b) => b - a)
           .map(formatSigned),
       );
-      await expect(page.locator("#win-rates .board-women .fact-row")).toHaveCount(
-        women.filter((row) => !(hidden && row.own_group)).length,
-      );
     }
-    // The link at the top goes there, also when the first list is long.
-    await page.getByRole("link", { name: title }).click();
-    await expect(page.getByRole("heading", { name: title })).toBeInViewport();
+    // The switch and how many show are the same behind the other tab.
+    await hide.setChecked(true, { force: true });
+    await listTab(page, "Highest win rate").click();
+    await expect(hide).toBeChecked();
+    await expect(count).toContainText(`${women.filter((row) => !row.own_group).length} players`);
     await rows.first().locator(".num").last().click();
     await expect(page.getByRole("dialog")).toBeVisible();
   });
@@ -66,16 +70,17 @@ for (const { list, address, title } of [
 
 test("Best against: no differences for finals, where they are mostly luck", async ({ page }) => {
   await page.goto("best?list=finals");
-  await expect(page.locator("#win-rates")).toBeVisible();
-  await expect(page.locator("#differences")).toHaveCount(0);
+  await expect(page.locator(".board-men .fact-row").first()).toBeVisible();
+  await expect(listTab(page, "Highest win rate")).toHaveCount(0);
   await page.getByRole("button", { name: "Defenders" }).click();
-  await expect(page.locator("#win-rates .info-hint").last()).toContainText("choppers");
+  await expect(listTab(page, "Biggest difference")).toBeVisible();
+  await expect(page.locator(".info-hint").last()).toContainText("choppers");
 });
 
 test("Best against: an old address with show= opens that list", async ({ page }) => {
   await page.goto("best?list=chinese-players&show=women");
-  await expect(page.locator("#win-rates .board-women .fact-row")).toHaveCount(10);
-  await expect(page.locator("#win-rates .board-men")).toHaveClass(/is-back/);
+  await expect(page.locator(".board-women .fact-row")).toHaveCount(10);
+  await expect(page.locator(".board-men")).toHaveClass(/is-back/);
   // Another list keeps the women.
   await page.getByRole("button", { name: "Finals", exact: true }).click();
   await expect(page).toHaveURL(/list=finals&show=women$/);
@@ -84,13 +89,13 @@ test("Best against: an old address with show= opens that list", async ({ page })
 
 test("Best against: 10, 20, 50 or all players, without left-handers, and the address keeps it", async ({ page }) => {
   await page.goto("best");
-  const men = page.locator("#win-rates .board-men");
+  const men = page.locator(".board-men");
   const rows = men.locator(".fact-row");
   const all = best.lists.left_handers.men;
   await expect(rows).toHaveCount(10);
   await expect(men.locator(".count")).toContainText(`Top 10 of ${all.length} players`);
 
-  await page.getByRole("button", { name: "20", exact: true }).click();
+  await showTop(page, "20").click();
   await expect(rows).toHaveCount(20);
   await page.locator(".switch", { hasText: "Hide left-handers" }).click();
   const others = all.filter((row) => !row.own_group);
@@ -104,8 +109,8 @@ test("Best against: 10, 20, 50 or all players, without left-handers, and the add
   await expect(page.getByRole("switch", { name: "Hide left-handers" })).toBeChecked();
 
   // Another list starts with its own usual choice.
-  await page.getByRole("button", { name: "All", exact: true }).click();
-  await expect(rows).toHaveCount(others.length);
+  await showTop(page, "All").click();
+  await expect(men.locator(".count")).toContainText(`${others.length} players`);
   await page.getByRole("button", { name: "Chinese players" }).click();
   await expect(page.getByRole("switch", { name: "Hide Chinese players" })).toBeChecked();
   await expect(page).toHaveURL(/list=chinese-players&top=all$|top=all&list=chinese-players$/);

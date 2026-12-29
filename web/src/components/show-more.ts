@@ -1,8 +1,8 @@
 // Lists that start short, with one button under them for the rest. For the whole list at once. For a
-// list that grows step by step: long-lists.ts.
+// list that grows step by step: top-choice.ts.
 
 import { el } from "@/lib/dom";
-import "./long-lists.css"; // The same button.
+import "./top-choice.css"; // The same button.
 
 interface ShowMoreOptions {
   /** Lines shown at first. */

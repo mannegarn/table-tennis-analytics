@@ -1,12 +1,13 @@
-// The page of one event: header, the podium of the singles (singles-view.ts) or who won the most
-// matches, then the biggest upsets, the rating gained and lost, and every match (match-lists.ts).
+// The page of one event: header, and a tab each for the podium of the singles (singles-view.ts) or who
+// won the most matches, the biggest upsets, whose rating rose and fell, and every match (match-lists.ts).
 //
 // All of it comes from events/<event_sk>.json (app/lib/events.py).
 
-import { beat, factList, factRow } from "@/components/fact-rows";
+import { beat, factLines, factRow } from "@/components/fact-rows";
 import { heroTile } from "@/components/info-panel";
+import { listTabs, type PageList } from "@/components/list-tabs";
 import { countryFlag } from "@/components/player-ui";
-import type { EventData, Gender } from "@/data/types";
+import type { EventData } from "@/data/types";
 import { el } from "@/lib/dom";
 import {
   capitalise,
@@ -21,11 +22,11 @@ import {
 import { eventsUrl, h2hUrl, playerUrl } from "@/lib/links";
 import { leagueOf } from "@/stats/leagues";
 import { GENDER_OWN, GENDERS } from "@/stats/players";
-import { biggestUpsets, hasTeamAndSingles, matchesOf, mostWon, roundNote, tallies } from "./event-matches";
-import { matchLists } from "./match-lists";
+import { biggestUpsets, hasTeamAndSingles, MIN_WINS, matchesOf, mostWon, roundNote, tallies } from "./event-matches";
+import { matchList } from "./match-lists";
 import { ratingChanges } from "./rating-changes";
-import { type Side, type SidePair, sidePair, sideSwitch } from "./sides";
-import { singlesPanel } from "./singles-view";
+import { type Side, type SideOf, sideFinder, sideSwitch } from "./sides";
+import { singlesList } from "./singles-view";
 
 const allEvents = (): HTMLElement =>
   el("p", { className: "event-all" }, [
@@ -60,58 +61,50 @@ function hero(event: EventData, sides: Side[]): HTMLElement {
   ]);
 }
 
-/** A list for the men and one for the women. Nothing if both are empty. */
-function listPanel<T>(
-  { title, id, hint }: { title: string; id: string; hint?: string },
-  sides: Side[],
-  pair: SidePair,
-  pick: (side: Side) => T[],
-  row: (item: T, gender: Gender) => HTMLElement,
-): HTMLElement | null {
-  if (sides.every((side) => pick(side).length === 0)) return null;
-  return pair({ title, id, hints: hint ? [hint] : [] }, (side) =>
-    factList(pick(side), (item) => row(item, side.gender), "None at this event."),
-  ).element;
-}
-
-function wins(sides: Side[], pair: SidePair): HTMLElement | null {
-  return listPanel(
-    { title: "Most matches won", id: "wins" },
-    sides,
-    pair,
-    ({ players }) => mostWon(players),
-    ({ player, won, lost, played }, gender) =>
+const wins = (sideOf: SideOf): PageList =>
+  factLines({
+    id: "wins",
+    tab: "Wins",
+    intro: "Who won the most matches at this event.",
+    of: ["player", "players"],
+    order: "most wins first",
+    hints: [`Players with ${MIN_WINS} or more wins here.`],
+    pick: (gender) => mostWon(sideOf(gender).players),
+    row: ({ player, won, lost, played }, gender, place) =>
       factRow(
         {
           player,
           gender,
-          // Only the number: the title says what it is, and a long name needs the room on a phone.
+          place,
+          // Only the number: the tab says what it is, and a long name needs the room on a phone.
           value: formatWhole(won),
           // Draws are left out of the win %, as on every page.
           notes: [`${countOf(played, "match", "matches")}, ${formatPercent((100 * won) / (won + lost))} won`],
         },
         playerUrl(player.player_sk),
       ),
-  );
-}
+    empty: "None at this event.",
+  });
 
-function upsets(event: EventData, sides: Side[], pair: SidePair): HTMLElement | null {
+function upsets(event: EventData, sides: Side[], sideOf: SideOf): PageList {
   const showTeam = hasTeamAndSingles(sides.flatMap(({ matches }) => matches));
-  return listPanel(
-    {
-      title: "Biggest upsets",
-      id: "upsets",
-      hint: `The percentage is the win chance the winner had before the match. Only matches where both ratings were sure (± of ${event.max_rd} or less) count. Open a match to compare the two players.`,
-    },
-    sides,
-    pair,
-    ({ matches }) => biggestUpsets(matches),
-    (match, gender) => {
+  return factLines({
+    id: "upsets",
+    tab: "Upsets",
+    intro: "Matches won by the player with the lower chance.",
+    of: ["upset", "upsets"],
+    order: "biggest upset first",
+    hints: [
+      `The percentage is the win chance the winner had before the match. Only matches where both ratings were sure (± of ${event.max_rd} or less) count. Open a match to compare the two players.`,
+    ],
+    pick: (gender) => biggestUpsets(sideOf(gender).matches),
+    row: (match, gender, place) => {
       const { winner, loser, score, chance, date } = match;
       return factRow(
         {
           player: winner,
           gender,
+          place,
           value: formatChance(chance),
           line: beat(loser.name, score),
           notes: [[formatDate(date), roundNote(match, showTeam)].filter(Boolean).join(", ")],
@@ -119,7 +112,8 @@ function upsets(event: EventData, sides: Side[], pair: SidePair): HTMLElement | 
         h2hUrl(winner.player_sk, loser.player_sk),
       );
     },
-  );
+    empty: "None at this event.",
+  });
 }
 
 /** bar is the row in the top bar, for Both / Men / Women. */
@@ -128,19 +122,22 @@ export function eventPage(event: EventData, bar: HTMLElement): HTMLElement[] {
     const matches = matchesOf(event, gender);
     return { gender, matches, players: tallies(matches) };
   }).filter(({ matches }) => matches.length > 0);
-  const columns = sideSwitch(bar, sides);
-  const pair = sidePair(sides, columns);
-  const hasTitle = sides.some(({ gender }) => event.titles[gender]);
-  return [
-    hero(event, sides),
-    singlesPanel(event, sides, pair),
-    // Team events and league seasons have no single winner in the data.
-    hasTitle ? null : wins(sides, pair),
-    upsets(event, sides, pair),
-    ratingChanges(sides, pair, event.max_rd),
-    matchLists(sides, columns, pair),
-    allEvents(),
-  ].filter((part) => part !== null);
+  if (sides.length === 0) return [hero(event, sides), allEvents()];
+  const genders = sides.map(({ gender }) => gender);
+  const sideOf = sideFinder(sides);
+  const matches = matchList(sideOf, genders, () => lists.redraw(pageLists()));
+  // Team events and league seasons have no single winner in the data.
+  const hasTitle = genders.some((gender) => event.titles[gender]);
+  const pageLists = (): PageList[] =>
+    [
+      singlesList(event, genders, sideOf),
+      hasTitle ? null : wins(sideOf),
+      upsets(event, sides, sideOf),
+      ...ratingChanges(sideOf, event.max_rd),
+      matches(),
+    ].filter((list) => list !== null);
+  const lists = listTabs(sideSwitch(bar, sides), pageLists(), { genders });
+  return [hero(event, sides), lists.element, allEvents()];
 }
 
 export function unknownEvent(): HTMLElement[] {

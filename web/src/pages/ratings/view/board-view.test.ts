@@ -12,7 +12,7 @@ import {
   type ViewState,
 } from "./board-view";
 
-it("Show more goes on to the next Top, up to everyone", () => {
+it("the button under the lists goes on to the next Top, up to everyone", () => {
   expect(moreThan(20)).toBe(50);
   expect(moreThan(100)).toBe("all");
   expect(moreThan("all")).toBe("all");

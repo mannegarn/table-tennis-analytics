@@ -1,12 +1,12 @@
-// The last 30 days: singles titles, biggest rating rises and biggest upsets.
+// The last 30 days, a tab each: singles titles, biggest rating rises and biggest upsets.
 //
 // All of it comes from recent.json (app/lib/recent.py).
 
-import { beat, factParts, nameLink, riseRow, upsetRow } from "@/components/fact-rows";
+import { beat, factLines, factParts, hasRise, nameLink, riseRow, upsetRow } from "@/components/fact-rows";
 import type { GenderSwitch } from "@/components/gender-columns";
-import { genderLists } from "@/components/gender-section";
+import { listTabs, type PageList } from "@/components/list-tabs";
 import { thinLink } from "@/components/thin-link";
-import type { Gender, RecentData, RecentRise, RecentTitle } from "@/data/types";
+import type { Gender, RecentData, RecentTitle } from "@/data/types";
 import { el } from "@/lib/dom";
 import { capitalise, formatChance, formatDates, formatLongDates, formatWhole } from "@/lib/format";
 import { eventUrl, h2hUrl, playerUrl } from "@/lib/links";
@@ -54,50 +54,50 @@ function titleRow({ event, event_sk, start, end, ...finals }: RecentTitle, gende
   );
 }
 
-function titles(data: RecentData, columns: GenderSwitch): HTMLElement {
-  return genderLists(
-    columns,
-    { title: "Singles titles", id: "titles" },
+const titles = (data: RecentData): PageList =>
+  factLines({
+    id: "titles",
+    tab: "Titles",
+    intro: "Who won the singles events that ended in this period.",
+    of: ["title", "titles"],
+    order: "newest first",
+    places: false,
     // Not every event has a final for both.
-    (gender) => data.titles.filter((title) => title[gender]),
-    titleRow,
-    "No singles event finished in this period.",
-  );
-}
+    pick: (gender) => data.titles.filter((title) => title[gender]),
+    row: titleRow,
+    empty: "No singles event finished in this period.",
+  });
 
-function rises(data: RecentData, columns: GenderSwitch): HTMLElement {
-  const row = (r: RecentRise, gender: Gender): HTMLElement => riseRow(r, gender, playerUrl(r.player.player_sk));
-  return genderLists(
-    columns,
-    {
-      title: "Biggest rises",
-      id: "rises",
-      hints: [
-        `Players with ${data.min_rise_matches} or more matches in this period, and a sure rating (± of ${data.max_rd} or less) before the first one.`,
-      ],
-    },
-    (gender) => data[gender].rises,
-    row,
-    "None in this period.",
-  );
-}
+const risers = (data: RecentData): PageList =>
+  factLines({
+    id: "risers",
+    tab: "Risers",
+    intro: "Whose rating rose the most in this period.",
+    of: ["player", "players"],
+    order: "biggest rise first",
+    hints: [
+      `Players with ${data.min_rise_matches} or more matches in this period, and a sure rating (± of ${data.max_rd} or less) before the first one.`,
+    ],
+    pick: (gender) => data[gender].rises.filter(hasRise),
+    row: (rise, gender, place) => riseRow(rise, gender, playerUrl(rise.player.player_sk), place),
+    empty: "None in this period.",
+  });
 
-function upsets(data: RecentData, columns: GenderSwitch): HTMLElement {
-  return genderLists(
-    columns,
-    {
-      title: "Biggest upsets",
-      id: "upsets",
-      hints: [
-        `The percentage is the win chance the winner had before the match. Only matches where both ratings were sure (± of ${data.max_rd} or less) count. Open a match to compare the two players.`,
-      ],
-    },
-    (gender) => data[gender].upsets,
-    (upset, gender) => upsetRow(upset, gender, formatChance(upset.chance)),
-    "None in this period.",
-  );
-}
+const upsets = (data: RecentData): PageList =>
+  factLines({
+    id: "upsets",
+    tab: "Upsets",
+    intro: `Matches won with a chance of ${formatChance(data.max_upset_chance)} or less.`,
+    of: ["upset", "upsets"],
+    order: "biggest upset first",
+    hints: [
+      `The percentage is the win chance the winner had before the match. Only matches where both ratings were sure (± of ${data.max_rd} or less) count. Open a match to compare the two players.`,
+    ],
+    pick: (gender) => data[gender].upsets,
+    row: (upset, gender, place) => upsetRow(upset, gender, formatChance(upset.chance), place),
+    empty: "None in this period.",
+  });
 
 export function recentPage(data: RecentData, columns: GenderSwitch): HTMLElement[] {
-  return [hero(data), titles(data, columns), rises(data, columns), upsets(data, columns)];
+  return [hero(data), listTabs(columns, [titles(data), risers(data), upsets(data)]).element];
 }

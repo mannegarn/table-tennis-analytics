@@ -42,16 +42,16 @@ Each file says at its top what it does. `@/` means `src/`, so `@/lib/dom` is `sr
 
 Each rule has a check that fails if it is broken.
 
-| Rule                                                                                                | Why                                                                                                 | Checked by                        |
-| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------- |
-| A page never uses another page. Code that two pages need moves to a shared folder                   | A change to one page cannot break another                                                           | Biome                             |
-| Only `data/load.ts` downloads data                                                                  | If the data moves to an API or another server, one file changes, plus the preload lines in the HTML | `structure.test.ts`               |
-| Build page parts with `el()`, and fixed icons with `svgIcon()`. Never use `innerHTML` anywhere else | Text from the data can then never run as code                                                       | `structure.test.ts`               |
-| Load the chart with `chartPanel()` or `lazyChart()`                                                 | It is over 500 kB, so pages must not wait for it                                                    | `structure.test.ts`               |
-| `main.ts` imports `@/styles/index.css` first and its own CSS last                                   | The order decides which style wins                                                                  | `structure.test.ts`               |
-| Men and women always stand in two columns that slide, made with the parts under "Men and women"     | They look and move the same on every page, and one change reaches them all                          | `structure.test.ts`               |
-| Every field in the JSON is in `data/schema.ts`                                                      | A change in the Python export fails a test, not the live page                                       | `real-data.test.ts`               |
-| A value that Python also has must be the same on both sides                                         | Both sites must show the same numbers                                                               | `tests/unit/test_web_contract.py` |
+| Rule                                                                                                  | Why                                                                                                 | Checked by                        |
+| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------- |
+| A page never uses another page. Code that two pages need moves to a shared folder                     | A change to one page cannot break another                                                           | Biome                             |
+| Only `data/load.ts` downloads data                                                                    | If the data moves to an API or another server, one file changes, plus the preload lines in the HTML | `structure.test.ts`               |
+| Build page parts with `el()`, and fixed icons with `svgIcon()`. Never use `innerHTML` anywhere else   | Text from the data can then never run as code                                                       | `structure.test.ts`               |
+| Load the chart with `chartPanel()` or `lazyChart()`                                                   | It is over 500 kB, so pages must not wait for it                                                    | `structure.test.ts`               |
+| `main.ts` imports `@/styles/index.css` first and its own CSS last                                     | The order decides which style wins                                                                  | `structure.test.ts`               |
+| Men and women always stand in two columns that slide, and more lists on a page are tabs: `listTabs()` | They look and move the same on every page, and every list starts at the same place                  | `structure.test.ts`               |
+| Every field in the JSON is in `data/schema.ts`                                                        | A change in the Python export fails a test, not the live page                                       | `real-data.test.ts`               |
+| A value that Python also has must be the same on both sides                                           | Both sites must show the same numbers                                                               | `tests/unit/test_web_contract.py` |
 
 ## Where does CSS go?
 
@@ -76,15 +76,21 @@ The build finds the HTML file by itself. It also writes the top bar, the small t
 
 ### Men and women
 
-Make one switch per page with `genderSwitch(bar)`, and give the page's line in `GROUPS` `lists: true`, which keeps the room for the switch while the data loads. Then pick the part that fits. Each makes a panel for the men and one for the women, like on the Ratings page: beside each other, or with room for one, two pages that slide. A page only gives the words and what is in the columns; the look, the slide and the animations come along.
+Make one switch per page with `genderSwitch(bar)`, and give the page's line in `GROUPS` `lists: true`, which keeps the room for the switch while the data loads. Then give all lists of the page to `listTabs(columns, lists)`. It makes everything around them, so a page only says which lists it has, what the words are and how one line looks:
 
-| Part              | For                                                                    | Example              |
-| ----------------- | ---------------------------------------------------------------------- | -------------------- |
-| `rankedLists()`   | One long list: place, picture, name and a number                       | `src/pages/leagues/` |
-| `genderLists()`   | A title with one line per item, as many of these on a page as you like | `src/pages/records/` |
-| `genderSection()` | A title with anything else in the two columns                          | `src/pages/event/`   |
-| `showMore()`      | A button for the rest of a short list                                  | `src/pages/years/`   |
-| `longLists()`     | A button that adds rows step by step                                   | `src/pages/finals/`  |
+- One tab per list. With one list there are no tabs. The chosen one is in the address (`?list=wins`).
+- "Show 10 / 20 / 50 / All" above the lists and a button below them, also in the address (`?top=50`). "All" draws 50 lines at a time, as you scroll.
+- One panel for the men and one for the women, as on the Ratings page: beside each other, or with room for one, two pages that slide.
+- Everything in the middle, and the small print at the end.
+
+| Kind of list   | For                                                          | Example                           |
+| -------------- | ------------------------------------------------------------ | --------------------------------- |
+| `factLines()`  | A player per line, with a number and a few facts             | `src/pages/years/years-view.ts`   |
+| `rankedList()` | Anything else with a picture, a name and a number            | `src/pages/leagues/main.ts`       |
+| `lineList()`   | Lines with a look of their own. The two above are made of it | `src/pages/event/match-lists.ts`  |
+| `ownList()`    | Something that is not a list, such as a podium               | `src/pages/records/number-one.ts` |
+
+To add a list to a page, add one of these to its array. Keep the name on the tab short: `list-tabs.spec.ts` checks that all tabs fit on a phone. After another choice on the page, such as another year, call `redraw()` with the new lists: the tab and the number of lines stay.
 
 The only exceptions are lines that are about one thing with a number for both, not a list of men or women: the table on About, the summary of a country on Ratings, and the numbers in the header of a page. `gender-columns.spec.ts` opens every page and checks that all these panels look the same.
 

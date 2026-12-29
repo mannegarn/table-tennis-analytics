@@ -184,8 +184,8 @@ test("About: the window fits for every league, and its list has every line", asy
 });
 
 test("Records: a title opens to show each win, and a win opens the two players", async ({ page }) => {
-  await page.goto("records");
-  const title = page.locator("#titles details").first();
+  await page.goto("records?list=titles");
+  const title = page.locator(".open-line").first();
   await expect(title.locator("ol")).toBeHidden();
   await title.locator("summary").click();
   await expect(title.locator("ol")).toContainText("Final");
@@ -195,12 +195,12 @@ test("Records: a title opens to show each win, and a win opens the two players",
 
 test("Records: the number one of now is the one on the Ratings page", async ({ page }) => {
   await page.goto("records");
-  await expect(page.locator("#number-one a").filter({ hasText: first.name })).toContainText(/since/i);
+  await expect(page.locator(".number-one a").filter({ hasText: first.name })).toContainText(/since/i);
 });
 
 test("Records: a winning streak is the same on the page of the player", async ({ page }) => {
-  await page.goto("records");
-  const streak = page.locator("#streaks details").first();
+  await page.goto("records?list=streaks");
+  const streak = page.locator(".open-line").first();
   const wins = Number.parseInt((await streak.locator("strong").textContent()) ?? "", 10);
   await streak.locator("summary").click();
   await expect(streak.locator("li:not(.is-end)")).toHaveCount(wins);
@@ -209,8 +209,8 @@ test("Records: a winning streak is the same on the page of the player", async ({
 });
 
 test("Records: a streak opens below its line, and a match opens the two players", async ({ page }) => {
-  await page.goto("records");
-  const streak = page.locator("#streaks details").first();
+  await page.goto("records?list=streaks");
+  const streak = page.locator(".open-line").first();
   const summary = streak.locator("summary");
   await expect(streak.locator(".scroll-box")).toBeHidden();
   await summary.scrollIntoViewIfNeeded();
@@ -225,8 +225,8 @@ test("Records: a streak opens below its line, and a match opens the two players"
 test("Last 30 days: a title is with the men or the women, with links to the winner, the event and the final", async ({
   page,
 }) => {
-  await page.goto("recent");
-  const titles = page.locator("#titles");
+  await page.goto("recent?top=all");
+  const titles = page.locator(".list-tabs");
   for (const gender of ["men", "women"] as const) {
     const won = recent.titles.filter((title) => title[gender]);
     await expect(titles.locator(`.board-${gender} .fact-row`)).toHaveCount(won.length);
@@ -260,15 +260,15 @@ test("Last 30 days: a long name of an event or a player fits, also on a small ph
   });
   if (isMobile) await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("recent?show=men");
-  const rows = page.locator("#titles .board-men .fact-row");
+  const rows = page.locator(".board-men .fact-row");
   await expect(rows).toHaveCount(2);
   const wide = await rows.evaluateAll((all) => all.map((row) => row.scrollWidth - row.clientWidth));
   expect(Math.max(...wide)).toBeLessThanOrEqual(0);
 });
 
 test("Last 30 days: an upset opens the two players side by side", async ({ page }) => {
-  await page.goto("recent");
-  await page.locator("#upsets a").first().click();
+  await page.goto("recent?list=upsets");
+  await page.locator(".board-men li a").first().click();
   await expect(page.locator(".card")).toHaveCount(2);
   await expect(page.locator(".versus")).toBeVisible();
 });

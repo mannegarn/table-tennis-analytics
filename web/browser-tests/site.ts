@@ -101,7 +101,13 @@ export const PAGES: {
 
 /** The links in the top bar. */
 export const topBar = (page: Page): Locator => page.getByRole("navigation", { name: "Pages", exact: true });
-/** The small tabs under it. */
+/** A tab of a page with more than one list (src/components/list-tabs.ts). */
+export const listTab = (page: Page, name: string): Locator =>
+  page.getByRole("group", { name: "Lists on this page" }).getByRole("button", { name, exact: true });
+/** "10", "20", "50" or "All" above the lists. */
+export const showTop = (page: Page, top: string): Locator =>
+  page.getByRole("group", { name: "How many lines" }).getByRole("button", { name: top, exact: true });
+/** The small tabs under the top bar. */
 export const smallTabs = (page: Page): Locator => page.getByRole("navigation", { name: / pages$/ });
 
 /**

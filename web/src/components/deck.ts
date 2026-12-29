@@ -123,13 +123,6 @@ export interface DeckOptions {
   onChange: (front: Side) => void;
   /** The finger moves the pages (0 to 1), or null once it lets go. */
   onDrag: (progress: number | null) => void;
-  /** Gets every change that can make the box higher or lower, and has to run it at once. */
-  resize: (change: () => void) => void;
-  /**
-   * Tab and screen readers skip the page at the back. For short lists: on a page with many pairs, Tab
-   * would slide them all to and fro. In a list of 500 rows it takes the browser too long (85ms).
-   */
-  skipBack: boolean;
 }
 
 export interface Deck {
@@ -144,7 +137,7 @@ export function createDeck(
   outer: HTMLElement,
   stage: HTMLElement,
   cards: readonly [HTMLElement, HTMLElement],
-  { onChange, onDrag, resize, skipBack }: DeckOptions,
+  { onChange, onDrag }: DeckOptions,
 ): Deck {
   let on = false;
   let front: Side = 0;
@@ -190,23 +183,18 @@ export function createDeck(
 
   /** The front list sets the page length. The other can be longer or shorter. */
   function rest(): void {
-    resize(() => {
-      cards.forEach((card, i) => {
-        card.classList.toggle("is-back", i !== front);
-        if (skipBack) card.inert = i !== front;
-      });
-      stage.style.minHeight = "";
-      draw(front);
+    cards.forEach((card, i) => {
+      card.classList.toggle("is-back", i !== front);
     });
+    stage.style.minHeight = "";
+    draw(front);
   }
 
   /** Before a slide: room for the longer list, so nothing is cut off. */
   function prepare(): void {
     endShift();
     measure();
-    resize(() => {
-      stage.style.minHeight = `${Math.max(...cards.map((card) => card.offsetHeight))}px`;
-    });
+    stage.style.minHeight = `${Math.max(...cards.map((card) => card.offsetHeight))}px`;
   }
 
   /** Stop a running slide where it is now. */
@@ -226,7 +214,6 @@ export function createDeck(
     halt();
     if (to !== front) {
       front = to;
-      if (skipBack) for (const card of cards) card.inert = false; // Until it is at rest.
       onChange(front);
     }
     if (calm.matches || (progress === to && speed === 0)) {
@@ -427,21 +414,15 @@ export function createDeck(
 
   // ---------- Tap on the other card, or Tab into it ----------
 
-  // In a long list the other card is not "inert" (skipBack): switching that made the browser
-  // restyle every row, 85ms for 500 rows, right at the end of a slide.
+  // The other card is not "inert": switching that made the browser restyle every row, 85ms for
+  // 500 rows, right at the end of a slide.
   const onOther = (target: EventTarget | null): boolean =>
     on && target instanceof Node && cards[other()].contains(target);
-  /** A tap goes through an inert card, to what is behind it. */
-  const tapOnOther = ({ target, clientX: x, clientY: y }: MouseEvent): boolean => {
-    if (!on || !cards[other()].inert) return onOther(target);
-    const { left, right, top, bottom } = cards[other()].getBoundingClientRect();
-    return x >= left && x <= right && y >= top && y <= bottom;
-  };
 
   outer.addEventListener(
     "click",
     (event) => {
-      const isOther = tapOnOther(event);
+      const isOther = onOther(event.target);
       // The end of a swipe is not a tap on the player under the finger.
       if (!swiped && !isOther) return;
       event.preventDefault();
@@ -497,25 +478,22 @@ export function createDeck(
       drag = null;
       on = next;
       front = side;
-      resize(() => {
-        outer.classList.toggle("is-deck", on);
-        // A sideways push on a trackpad should slide the lists, not leave the page.
-        document.documentElement.classList.toggle("has-deck", on);
-        if (on) {
-          // The lists have been here: no first-time fade when Both comes back.
-          outer.classList.add("was-deck");
-          measure();
-          rest();
-        } else {
-          stage.style.minHeight = "";
-          for (const card of cards) {
-            card.classList.remove("is-back");
-            card.inert = false;
-            card.style.transform = "";
-          }
-          for (const shade of shades) shade.style.opacity = "";
+      outer.classList.toggle("is-deck", on);
+      // A sideways push on a trackpad should slide the lists, not leave the page.
+      document.documentElement.classList.toggle("has-deck", on);
+      if (on) {
+        // The lists have been here: no first-time fade when Both comes back.
+        outer.classList.add("was-deck");
+        measure();
+        rest();
+      } else {
+        stage.style.minHeight = "";
+        for (const card of cards) {
+          card.classList.remove("is-back");
+          card.style.transform = "";
         }
-      });
+        for (const shade of shades) shade.style.opacity = "";
+      }
       if (before) shiftFrom(before);
     },
   };

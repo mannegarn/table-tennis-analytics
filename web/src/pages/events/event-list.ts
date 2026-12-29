@@ -4,12 +4,13 @@
 import { choiceGroup } from "@/components/choice-group";
 import { aboutListing } from "@/components/event-table";
 import { genderSwitch, hasRoomForBoth } from "@/components/gender-columns";
+import { listTabs, type PageList } from "@/components/list-tabs";
 import { leagueFlag } from "@/components/player-ui";
-import { type RankedItem, rankedLists } from "@/components/ranked-lists";
+import { type RankedItem, rankedList } from "@/components/ranked-lists";
 import { orderButton } from "@/components/scroll-table";
 import type { AboutData, Gender } from "@/data/types";
 import { el } from "@/lib/dom";
-import { countOf, formatDates, formatWhole } from "@/lib/format";
+import { formatDates, formatWhole } from "@/lib/format";
 import { eventUrl } from "@/lib/links";
 import {
   currentFirst,
@@ -43,8 +44,8 @@ function listItem(item: Listing, gender: Gender, latestMatch: string | null): Ra
 }
 
 /** bar is the row in the top bar, for Both / Men / Women. */
-export function eventList(data: AboutData, rows: LeagueCoverage[], list: Listing[], bar: HTMLElement): HTMLElement {
-  const view = viewFromQuery(location.search, list);
+export function eventList(data: AboutData, rows: LeagueCoverage[], listings: Listing[], bar: HTMLElement): HTMLElement {
+  const view = viewFromQuery(location.search, listings);
 
   const search = el("input", {
     className: "event-search",
@@ -96,10 +97,14 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], list: Listing
     changed();
   });
   const saveView = (): void => {
-    const query = viewToQuery(view);
+    const params = new URLSearchParams(viewToQuery(view));
+    // How many lines show is not part of the view (top-choice.ts).
+    const top = new URLSearchParams(location.search).get("top");
+    if (top) params.set("top", top);
+    const query = params.toString();
     history.replaceState(history.state, "", `${location.pathname}${query ? `?${query}` : ""}${location.hash}`);
   };
-  const count = (gender: Gender): number => filterList(list, { ...view, show: gender }).length;
+  const count = (gender: Gender): number => filterList(listings, { ...view, show: gender }).length;
   // A link to a women's league on a phone starts with the women, whatever was chosen before.
   const [only, ...more] = GENDERS.filter((gender) => count(gender) > 0);
   const isOne = view.show === "both" && only !== undefined && more.length === 0;
@@ -120,25 +125,25 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], list: Listing
       ? `None for the ${gender}. The ${GENDER_OWN[other]} list has ${formatWhole(count(other))}.`
       : "Nothing found. Try a city, country or year.";
   };
-  const lists = rankedLists(
-    columns,
-    (gender) => {
-      const matching = filterList(list, { ...view, show: gender });
-      // From first to last it is the plain order of the dates.
-      const found = view.firstToLast ? matching : currentFirst(matching, data.latest_match_date);
-      const [one, more] = view.type ? words[view.type] : ["event or season", "events and seasons"];
-      return {
-        count: countOf(found.length, one, more),
-        order: view.firstToLast ? "oldest first" : "newest first",
-        items: found.map((item) => listItem(item, gender, data.latest_match_date)),
-        empty: noneText(gender),
-      };
-    },
-    { places: false },
-  );
+  const list = (): PageList =>
+    rankedList({
+      id: "events",
+      tab: "Events",
+      of: view.type ? words[view.type] : ["event or season", "events and seasons"],
+      order: view.firstToLast ? "oldest first" : "newest first",
+      places: false,
+      pick(gender) {
+        const matching = filterList(listings, { ...view, show: gender });
+        // From first to last it is the plain order of the dates.
+        const found = view.firstToLast ? matching : currentFirst(matching, data.latest_match_date);
+        return found.map((item) => listItem(item, gender, data.latest_match_date));
+      },
+      empty: noneText,
+    });
+  const lists = listTabs(columns, [list()], { usualTop: "20" });
 
   function changed(): void {
-    lists.redraw();
+    lists.redraw([list()]);
     saveView();
   }
   search.addEventListener("input", () => {

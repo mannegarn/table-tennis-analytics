@@ -1,9 +1,10 @@
-/* "Show more" under a men's and a women's list (long-lists.ts, show-more.ts). */
+/* The button under a list for more of it (top-choice.ts). */
 
 .more-btn {
+  display: block;
   min-height: 44px;
-  margin-top: 14px;
-  padding: 0 20px;
+  margin: 14px auto 0;
+  padding: 0 28px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: transparent;

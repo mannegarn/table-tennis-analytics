@@ -100,14 +100,20 @@ describe("pages", () => {
 });
 
 describe("men and women", () => {
-  // One look and one way to slide, everywhere. Use genderSection(), genderLists() or rankedLists().
-  const parts = ["components/gender-columns.ts", "components/gender-section.ts"];
+  // One look and one way to slide, everywhere. A page passes its lists to listTabs().
+  const parts = ["components/gender-columns.ts", "components/list-tabs.ts"];
 
   it("only the shared parts and the Ratings page make the two columns", () => {
     expect(filesWith(/\bgenderPanel\(/)).toEqual([...parts, "pages/ratings/board.ts"]);
-    expect(filesWith(/\bcolumns\.add\(/)).toEqual([...parts.slice(1), "pages/ratings/main.ts"]);
-    expect(filesWith(/\bcreateDeck\(/)).toEqual(["components/deck.ts", ...parts.slice(0, 1)]);
+    expect(filesWith(/\bcolumns\.add\(/)).toEqual(["components/list-tabs.ts", "pages/ratings/main.ts"]);
+    expect(filesWith(/\bcreateDeck\(/)).toEqual(["components/deck.ts", "components/gender-columns.ts"]);
     expect(filesWith(/"(boards?|deck|board-\w+)[" ]|`board[ -]/)).toEqual(parts);
+  });
+
+  it("a page has one pair of lists, with tabs for more, and no lists under each other", () => {
+    const pages = filesWith(/\blistTabs\(/).filter((file) => file.startsWith("pages/"));
+    expect(pages.length).toBeGreaterThan(5);
+    for (const file of pages) expect(read(file).match(/\blistTabs\(/g), file).toHaveLength(1);
   });
 
   it("no page changes how the columns and their headings look", () => {

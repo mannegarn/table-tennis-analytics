@@ -1,9 +1,10 @@
-// "Singles": the podium of the men and of the women, how likely each title was, and the final
-// rounds behind a tap. Without one final there is no podium, such as while the event is still on.
-// Then only the final rounds are there.
+// The first tab of an event: the podium of the men and of the women, how likely each title was, and
+// the final rounds behind a tap. Without one final there is no podium, such as while the event is
+// still on. Then only the final rounds are there.
 
 import { beat, factRow } from "@/components/fact-rows";
 import { infoHint } from "@/components/info-panel";
+import { ownList, type PageList } from "@/components/list-tabs";
 import { openLine, smallChance, titleWins } from "@/components/open-line";
 import { nameWithFlag } from "@/components/player-ui";
 import type { EventData, Gender } from "@/data/types";
@@ -14,7 +15,7 @@ import { type EventMatch, finalRounds } from "./event-matches";
 import { medal } from "./medal";
 import { type Finisher, podium, type Title } from "./podium";
 import { roundLists } from "./rounds-view";
-import type { Side, SidePair } from "./sides";
+import type { Side, SideOf } from "./sides";
 import { oneIn, titleChance } from "./title-chance";
 
 function finisherRow({ player, place }: Finisher, title: Title, loser: string, gender: Gender): HTMLElement {
@@ -46,7 +47,7 @@ function chanceLine(event: EventData, title: Title, matches: EventMatch[]): HTML
   const odds = oneIn(chance);
   return openLine(
     lineParts("Chance of winning this title", odds && capitalise(odds), smallChance(chance)),
-    [
+    () => [
       titleWins(winner.player_sk, wins),
       el("p", {
         className: "info-hint",
@@ -66,7 +67,7 @@ function podiumPart(event: EventData, { gender, matches }: Side, title: Title): 
   return el("div", {}, [
     el(
       "ol",
-      { className: "link-list podium" },
+      { className: "link-list finishers" },
       finishers.map((finisher) => el("li", {}, [finisherRow(finisher, title, loser, gender)])),
     ),
     finishers.filter(({ place }) => place === "Semi-finalist").length === 1
@@ -75,7 +76,11 @@ function podiumPart(event: EventData, { gender, matches }: Side, title: Title): 
     el("div", { className: "link-list podium-more" }, [
       chanceLine(event, title, matches),
       count > 0
-        ? openLine(lineParts("Final rounds", null, countOf(count, "match", "matches")), roundLists(rounds), "text-line")
+        ? openLine(
+            lineParts("Final rounds", null, countOf(count, "match", "matches")),
+            () => roundLists(rounds),
+            "text-line",
+          )
         : null,
     ]),
   ]);
@@ -87,12 +92,15 @@ function roundsPart(event: EventData, { matches }: Side): HTMLElement {
   return infoHint(event.in_progress ? "No final rounds yet." : "The final rounds are not in the data.");
 }
 
-export function singlesPanel(event: EventData, sides: Side[], pair: SidePair): HTMLElement | null {
-  const hasTitle = sides.some(({ gender }) => event.titles[gender]);
-  if (!hasTitle && sides.every(({ matches }) => finalRounds(matches).length === 0)) return null;
-  const text = hasTitle ? { title: "Singles", id: "winners" } : { title: "Final rounds", id: "rounds" };
-  return pair(text, (side) => {
-    const title = event.titles[side.gender];
-    return title ? podiumPart(event, side, title) : roundsPart(event, side);
-  }).element;
+/** Null for an event without final rounds, such as a league season. */
+export function singlesList(event: EventData, genders: readonly Gender[], sideOf: SideOf): PageList | null {
+  const hasTitle = genders.some((gender) => event.titles[gender]);
+  if (!hasTitle && genders.every((gender) => finalRounds(sideOf(gender).matches).length === 0)) return null;
+  return ownList({
+    ...(hasTitle ? { id: "singles", tab: "Singles" } : { id: "rounds", tab: "Rounds" }),
+    content(gender) {
+      const title = event.titles[gender];
+      return title ? podiumPart(event, sideOf(gender), title) : roundsPart(event, sideOf(gender));
+    },
+  });
 }

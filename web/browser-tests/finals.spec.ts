@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { FinalsData } from "@/data/types";
-import { expect, test } from "./site";
+import { expect, listTab, showTop, test } from "./site";
 
 const data = JSON.parse(readFileSync(resolve(import.meta.dirname, "../public/data/finals.json"), "utf8")) as FinalsData;
 
@@ -40,10 +40,10 @@ test("a lost final shows the player's own sets first, and a final opens the two 
 });
 
 test("the records open the finals, and a player there opens theirs", async ({ page }) => {
-  await page.goto("records");
+  await page.goto("records?list=titles");
   await page.getByRole("link", { name: /^All singles finals/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Finals");
-  const row = page.locator("#most-won a").first();
+  const row = page.locator(".board-men li a").first();
   const won = Number(await row.locator("strong").textContent());
   await row.click();
   await expect(page.locator(".finals-year .is-won")).toHaveCount(won);
@@ -51,23 +51,23 @@ test("the records open the finals, and a player there opens theirs", async ({ pa
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Finals");
 });
 
-test("Show more adds finals, until all are there", async ({ page }) => {
-  await page.goto("finals");
-  const rows = page.locator("#newest li");
-  const more = page.getByRole("button", { name: "Show more" });
-  await expect(rows).toHaveCount(20);
-  await more.click();
-  await expect(rows).toHaveCount(60);
-  // The other taps in one go: one by one, each with a snapshot for the trace, a busy computer needs 30 seconds.
-  await more.evaluate((button: HTMLButtonElement) => {
-    for (let taps = 0; !button.hidden && taps < 500; taps++) button.click();
-  });
-  await expect(more).toBeHidden();
-  await expect(rows).toHaveCount(data.finals.length);
+test("Newest has every final, more and more as you scroll", async ({ page }) => {
+  await page.goto("finals?show=men");
+  await listTab(page, "Newest").click();
+  const rows = page.locator(".board-men li");
+  const men = data.finals.filter((final) => final.gender === "men");
+  await expect(rows).toHaveCount(10);
+  await expect(page.locator(".board-men .count")).toContainText(`${men.length} finals`);
+  await showTop(page, "All").click();
+  await expect(page.locator(".more-btn")).toBeHidden();
+  await expect(async () => {
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    await expect(rows).toHaveCount(men.length, { timeout: 200 });
+  }).toPass();
 });
 
 test("a player without a final, or an unknown one, gets the finals of everyone", async ({ page }) => {
   await page.goto("finals?player=1");
   await expect(page.locator(".lead")).toContainText("That player has no singles final.");
-  await expect(page.locator("#newest li")).toHaveCount(20);
+  await expect(page.locator(".board-men li")).toHaveCount(10);
 });

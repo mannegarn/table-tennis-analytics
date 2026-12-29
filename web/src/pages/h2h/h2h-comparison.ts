@@ -10,13 +10,15 @@ import type { PlayerEntry, Players, SurprisesData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { h2hUrl } from "@/lib/links";
 import { listPlaces } from "@/stats/surprises";
-import { SHOWN } from "./h2h-match-ups";
 import { opponentsPanel } from "./h2h-opponents";
 import { createPicker, type Slot } from "./h2h-picker";
 import { headToHead } from "./h2h-record";
 import { matchesPanel, versusPanel } from "./h2h-view";
 
 const LISTS_URL = `${import.meta.env.BASE_URL}h2h`;
+
+/** A pair with a place up to this one in a list of match-ups gets a line about it. */
+const TOP_PAIRS = 20;
 
 /** The two after a pick in one of the boxes. */
 function withPlayer(selected: PlayerEntry[], slot: Slot, player: PlayerEntry): PlayerEntry[] {
@@ -74,7 +76,7 @@ export function comparison(
     picker.update(selected);
     chartTitle.textContent = b ? "Ratings over time" : "Rating over time";
     // The win chance needs only the two ratings. The score and the matches come with the histories.
-    const places = b && surprises ? listPlaces(surprises[a.gender], a.player_sk, b.player_sk, SHOWN) : [];
+    const places = b && surprises ? listPlaces(surprises[a.gender], a.player_sk, b.player_sk, TOP_PAIRS) : [];
     const versus = b ? versusPanel(a, b, places) : null;
     const rivals = b ? null : opponentsPanel(players, (player) => pick(1, player));
     versusSlot.replaceChildren(...[versus?.element, rivals?.element].filter((part) => part !== undefined));

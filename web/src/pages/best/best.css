@@ -1,5 +1,5 @@
 /* The "Best against" page (src/pages/best/). The columns and lines come from src/components/
-   (gender-columns.css, gender-section.css, fact-rows.css). */
+   (gender-columns.css, list-tabs.css, fact-rows.css). */
 
 /* ---------- The choices in the header ---------- */
 
@@ -20,7 +20,7 @@
 }
 
 /* The chosen list is in the other group: no red rubber here. */
-.best-page .seg:not(:has([aria-pressed="true"]))::before {
+.best-choice .seg:not(:has([aria-pressed="true"]))::before {
   opacity: 0;
 }
 
@@ -34,26 +34,7 @@
   font-weight: 400;
 }
 
-/* How many, and who is left out. */
-.best-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
-}
-
 /* ---------- Lists: place, photo, words, win rate, with a bar below ---------- */
-
-.best-jump {
-  margin: -8px 0 14px;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.best-list .fact-row {
-  grid-template-columns: 2.4rem 44px minmax(0, 1fr) auto;
-  gap: 0 16px;
-}
 
 /* That tap opens the player's page, not the matches. */
 .best-list .fact-row:has(.fact-name:hover) {
@@ -112,23 +93,9 @@
     grid-template-columns: auto auto auto;
   }
 
-  .best-page .seg button {
+  .best-choice .seg button {
     min-height: 44px;
     padding-inline: 6px;
-  }
-
-  .best-tools .seg {
-    flex: 1 0 200px;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .best-list .fact-row {
-    grid-template-columns: 30px 44px minmax(0, 1fr) auto;
-    column-gap: 10px;
-  }
-
-  .best-list .row:not(.podium) .rank {
-    font-size: 15px;
   }
 }
 
@@ -137,16 +104,6 @@
   .best-choice .seg button {
     padding-inline: 4px;
     font-size: 14px;
-  }
-
-  .best-list .fact-row {
-    grid-template-columns: 28px 36px minmax(0, 1fr) auto;
-    column-gap: 8px;
-  }
-
-  .best-list .avatar {
-    width: 36px;
-    height: 36px;
   }
 
   .best-list small {

@@ -17,7 +17,7 @@ export interface Place {
   box: number;
   /** Rows drawn in that table. It adds them while you scroll. */
   tableRows: number;
-  /** Rows drawn in each long list. "All" on the ratings adds them while you scroll, "Show more" elsewhere. */
+  /** Rows drawn in each long list. "All" adds them while you scroll. */
   rows: number[];
 }
 
