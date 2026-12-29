@@ -69,13 +69,6 @@ async function fetchJson<T>(url: string, errorMessage: string, ifMissing?: T): P
   return (await response.json()) as T;
 }
 
-/** The HTML of another page of this site, to get its files ready before the visitor goes there. */
-export async function loadPageText(path: string): Promise<string> {
-  const response = await fetch(`${import.meta.env.BASE_URL}${path}`);
-  if (!response.ok) throw new Error(`No page ${path}`);
-  return response.text();
-}
-
 export async function loadLeaderboard(): Promise<LeaderboardData> {
   const file = await fetchJson<LeaderboardFile>(
     dataUrl("leaderboard.json"),

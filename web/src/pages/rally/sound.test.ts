@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tock } from "./sound";
+import { rumble, tock } from "./sound";
 
 const RATE = 48_000;
 /** Always the same "chance", so a failure can be repeated. */
@@ -42,4 +42,16 @@ it("a harder bounce is louder and brighter", () => {
 it("two bounces are never quite the same", () => {
   const random = chance();
   expect(tock(RATE, 1, random)).not.toEqual(tock(RATE, 1, random));
+});
+
+describe("the sound of the wheels", () => {
+  const samples = rumble(RATE, 1, (part) => part, chance());
+
+  it("lasts as long as asked, gets louder with the speed, and starts and ends without a click", () => {
+    expect(samples).toHaveLength(RATE);
+    expect(energy(samples.subarray(RATE * 0.6))).toBeGreaterThan(4 * energy(samples.subarray(0, RATE * 0.4)));
+    expect(samples[0]).toBeCloseTo(0);
+    expect(samples.at(-1)).toBeCloseTo(0);
+    expect(peak(samples)).toBeLessThanOrEqual(1);
+  });
 });

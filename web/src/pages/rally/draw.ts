@@ -10,7 +10,10 @@ const SEAM = "rgba(122, 48, 0, 0.5)";
 const MARK = "rgba(74, 26, 0, 0.72)";
 
 export interface Scene {
-  position: Vec;
+  /** Nothing while there is no ball yet. */
+  position: Vec | undefined;
+  /** From 0 to 1, for a ball that appears. */
+  seen: number;
   turn: Turn;
   /** Where the ball was just before, the newest first. */
   trail: readonly Vec[];
@@ -33,18 +36,27 @@ export class Stage {
     this.context.setTransform(sharpness, 0, 0, sharpness, 0, 0);
   }
 
-  draw(camera: Camera, { position, turn, trail }: Scene): void {
+  draw(camera: Camera, { position, seen, turn, trail }: Scene): void {
     const { context } = this;
+    context.clearRect(0, 0, camera.width, camera.height);
+    if (!position) {
+      drawFrame(context, camera);
+      drawTable(context, camera);
+      drawNet(context, camera);
+      return;
+    }
     const ball = (): void => {
+      context.globalAlpha = Math.max(seen, 0);
       drawTrail(context, camera, trail);
       drawBall(context, camera, position, turn);
+      context.globalAlpha = 1;
     };
-    context.clearRect(0, 0, camera.width, camera.height);
 
     // From far to near. Past the end and below the table top, the table hides the ball.
     const fallen = position.y > TABLE.length && position.z < 0;
     const beyondNet = position.y > NET.y;
     if (fallen) ball();
+    drawFrame(context, camera);
     drawTable(context, camera);
     if (!fallen) drawShadow(context, camera, position);
     if (beyondNet && !fallen) ball();
@@ -63,6 +75,44 @@ function shape(context: CanvasRenderingContext2D, points: Point[]): void {
   context.beginPath();
   for (const { x, y } of points) context.lineTo(x, y);
   context.closePath();
+}
+
+/** The playing surface is 76 cm above the floor. */
+const FLOOR = -0.76;
+const WHEEL = 0.1;
+/** Where the legs stand: this far from the middle, and these distances from the near edge. */
+const LEGS = { side: 0.56, rows: [2.2, 0.54] };
+
+/** The legs with their wheels. In its place only their upper ends are in the picture. */
+function drawFrame(context: CanvasRenderingContext2D, camera: Camera): void {
+  for (const y of LEGS.rows) {
+    const scale = scaleAt(camera, y);
+    const at = (x: number, z: number): Point => project(camera, { x, y, z });
+    const thick = 0.04 * scale;
+    context.fillStyle = "#33264f";
+    const bar = at(-LEGS.side, -0.5);
+    context.fillRect(bar.x, bar.y, 2 * LEGS.side * scale, thick * 0.8);
+    for (const x of [-LEGS.side, LEGS.side]) {
+      const top = at(x, 0);
+      const wheel = at(x, FLOOR + WHEEL);
+      const floor = at(x, FLOOR);
+      // A soft shadow where the wheel stands.
+      context.fillStyle = "rgba(4, 2, 8, 0.45)";
+      context.beginPath();
+      context.ellipse(floor.x, floor.y, 0.09 * scale, 0.02 * scale, 0, 0, 2 * Math.PI);
+      context.fill();
+      context.fillStyle = "#33264f";
+      context.fillRect(top.x - thick / 2, top.y, thick, wheel.y - top.y + 0.03 * scale);
+      // The wheels roll towards us, so we see them from the front.
+      context.fillStyle = "#0b0712";
+      context.beginPath();
+      context.roundRect(floor.x - 0.022 * scale, floor.y - WHEEL * scale, 0.044 * scale, WHEEL * scale, 0.02 * scale);
+      context.fill();
+      context.strokeStyle = "#6d5b94";
+      context.lineWidth = Math.max(0.006 * scale, 0.5);
+      context.stroke();
+    }
+  }
 }
 
 function drawTable(context: CanvasRenderingContext2D, camera: Camera): void {

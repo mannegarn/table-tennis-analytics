@@ -1,60 +1,79 @@
-// The way out of this page: a fade to the colour of the About page, then that page.
+// The way out of this page: back to the page the visitor came from. The table is wheeled away, and
+// that page is behind it.
+//
+// The browser fades from page to page and moves the picture of the table (view transitions). What it
+// does with the table is in styles/base.css, because the rules of the next page count. A note in the
+// session storage tells that page to use them (src/head.html).
 
-import { loadPageText } from "@/data/load";
 import { el } from "@/lib/dom";
 import { savingData } from "@/lib/saving-data";
 
-export const ABOUT = `${import.meta.env.BASE_URL}about`;
+const HOME = import.meta.env.BASE_URL;
 
-/**
- * Get the About page ready in the background, so it is there when the ball is gone. Chrome and
- * Edge build the whole page, with its data, and only have to show it. The others put its files
- * in their cache.
- */
-export function prepareAbout(): void {
-  if (savingData()) return;
+/** Longer than the browser needs to leave this page. */
+const STUCK_MS = 3000;
+
+/** One page back. If there is none after all (a link opened in a new tab, say), open that page anew. */
+function goBack(last: string): void {
+  const stuck = setTimeout(() => location.replace(last), STUCK_MS);
+  // The browser may keep this page for Forward, and a waiting timer with it.
+  addEventListener("pagehide", () => clearTimeout(stuck), { once: true });
+  history.back();
+}
+
+/** The page of this site the visitor came from. Nothing after a link from elsewhere, or in a new tab. */
+function lastPage(): string | undefined {
+  if (history.length < 2 || !document.referrer) return undefined;
+  const from = new URL(document.referrer);
+  const here = from.origin === location.origin && from.pathname.startsWith(HOME);
+  return here && from.pathname !== location.pathname ? from.href : undefined;
+}
+
+export interface WayOut {
+  /** Where it goes, for a link. */
+  href: string;
+  /** What the button says. */
+  text: string;
+  go: () => void;
+}
+
+export function wayOut(): WayOut {
+  const last = lastPage();
+  // Back, and not a new visit: the page is then as it was, at the same place, and there at once.
+  if (last) return { href: last, text: "Back to the site", go: () => goBack(last) };
+  // In place of this page, so Back does not return to the ball.
+  return { href: HOME, text: "Go to the site", go: () => location.replace(HOME) };
+}
+
+/** Get the first page of the site ready in the background, for who came straight to the ball. */
+export function prepare({ href }: WayOut): void {
+  if (savingData() || lastPage()) return;
   if (HTMLScriptElement.supports?.("speculationrules")) {
-    const rules = { prerender: [{ urls: [ABOUT], eagerness: "immediate" }] };
+    const rules = { prerender: [{ urls: [href], eagerness: "immediate" }] };
     document.head.append(el("script", { text: JSON.stringify(rules), attrs: { type: "speculationrules" } }));
   } else {
-    // An error does not matter here: the page then loads as usual.
-    fetchAbout().catch(() => undefined);
+    document.head.append(el("link", { attrs: { rel: "prefetch", href } }));
   }
 }
 
-/** Fetch the page, and then every file that its <head> asks for. */
-async function fetchAbout(): Promise<void> {
-  const page = new DOMParser().parseFromString(await loadPageText("about"), "text/html");
-  const links = page.head.querySelectorAll<HTMLLinkElement | HTMLScriptElement>(
-    'link[rel="stylesheet"], link[rel="modulepreload"], link[rel="preload"], script[src]',
-  );
-  for (const link of links) {
-    const href = link.getAttribute("href") ?? link.getAttribute("src") ?? "";
-    const attrs: Record<string, string> =
-      link.getAttribute("rel") === "stylesheet"
-        ? { rel: "preload", as: "style" }
-        : link.getAttribute("rel") === "preload"
-          ? { rel: "preload", as: link.getAttribute("as") ?? "" }
-          : { rel: "modulepreload" };
-    document.head.append(el("link", { attrs: { ...attrs, href, crossorigin: "" } }));
+/** True if the browser can roll the table off the next page. Else this page shows the whole way. */
+export const rollsOverNextPage = (): boolean => "onpagereveal" in window;
+
+/** Tell the next page where on the screen the table gets smaller to, from 0 (top) to 1. */
+export function noteForNextPage(horizon: number): void {
+  try {
+    sessionStorage.setItem("pps-table", `${(100 * horizon).toFixed(1)}%`);
+  } catch {
+    // Storage can be blocked. Then the pages only fade.
   }
 }
 
-/**
- * Open the About page in place of this one. Back then returns to the page where the visitor
- * found the ball, not to a second shot.
- */
-export function openAbout(): void {
-  location.replace(ABOUT);
-}
-
-/** Fade the picture out, then open the About page. */
-export function fadeToAbout(app: HTMLElement, milliseconds: number): void {
+/** Fade the picture out to the colour of the next page. Returns the cover. */
+export function fadeOut(app: HTMLElement, milliseconds: number): HTMLElement {
   const theme = document.documentElement.dataset.nextTheme ?? "dark";
   const cover = el("div", { className: "rally-cover", attrs: { "data-theme": theme, "aria-hidden": "true" } });
   app.append(cover);
   // Not a CSS transition: base.css turns those off for people who ask for less motion, and a fade is fine for them.
   cover.animate({ opacity: [0, 1] }, { duration: milliseconds, easing: "ease-in-out", fill: "forwards" });
-  // A timer, because an animation does not end in a tab that is hidden.
-  setTimeout(openAbout, milliseconds);
+  return cover;
 }

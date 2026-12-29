@@ -69,3 +69,37 @@ export class RollBack {
     return near && Math.hypot(v.x, v.y) < 0.01 && v.z === 0 && p.z <= BALL.radius;
   }
 }
+
+/** How quickly a caught ball slows down. */
+const HOLD = 10;
+
+/** The hand catches the serve: from its flight the ball goes softly to its place, without another bounce. */
+export class Catch {
+  private readonly speed: Vec;
+
+  constructor(
+    readonly position: Vec,
+    speed: Vec,
+  ) {
+    this.speed = { ...speed };
+  }
+
+  /** One step of time. It makes no sound, so this is always 0 (see RollBack). */
+  step(dt: number): number {
+    const { position: p, speed: v } = this;
+    const to = home();
+    for (const axis of ["x", "y", "z"] as const) {
+      // The same spring as in RollBack, also for the height.
+      v[axis] += (HOLD * HOLD * (to[axis] - p[axis]) - 2 * HOLD * v[axis]) * dt;
+      p[axis] += v[axis] * dt;
+    }
+    p.z = Math.max(p.z, BALL.radius);
+    return 0;
+  }
+
+  get done(): boolean {
+    const { position: p, speed: v } = this;
+    const to = home();
+    return Math.hypot(to.x - p.x, to.y - p.y, to.z - p.z) < 0.001 && Math.hypot(v.x, v.y, v.z) < 0.01;
+  }
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cameraFor, project, raised, scaleAt } from "./camera";
-import { heldAt, home, RollBack } from "./hand";
+import { Catch, heldAt, home, RollBack } from "./hand";
 import { BALL, NET, overTable, STEP, TABLE } from "./physics";
 
 const SCREENS = [
@@ -80,4 +80,17 @@ it("a ball that is let go drops, hops, and is soon back in its place", () => {
   expect(steps * STEP).toBeLessThan(1.5);
   expect(hits.length).toBeGreaterThan(1);
   expect(hits).toEqual([...hits].sort((a, b) => b - a));
+});
+
+it("the hand catches the serve softly: over the table all the way, and it ends in its place", () => {
+  const hand = new Catch({ x: 0.1, y: 0.55, z: 0.2 }, { x: -0.8, y: -2, z: 0 });
+  let seconds = 0;
+  for (; !hand.done && seconds < 3; seconds += 1 / 500) {
+    hand.step(1 / 500);
+    expect(hand.position.y).toBeGreaterThan(0.1);
+    expect(hand.position.z).toBeGreaterThanOrEqual(BALL.radius);
+  }
+  expect(seconds).toBeLessThan(1.5);
+  expect(hand.position.x).toBeCloseTo(home().x, 2);
+  expect(hand.position.y).toBeCloseTo(home().y, 2);
 });

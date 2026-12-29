@@ -106,10 +106,40 @@ body::before {
   cursor: grabbing;
 }
 
-.rally[data-state="flying"] .rally-ball,
-.rally[data-state="leaving"] .rally-ball {
+/* Not to take hold of while it is in the air. */
+.rally:is([data-state="away"], [data-state="coming"], [data-state="flying"]) .rally-ball {
   outline: none;
   cursor: default;
+}
+
+/* ---------- The table comes and goes ---------- */
+
+/* It comes out of the dark. */
+.rally[data-table="arriving"] .rally-stage {
+  animation: rally-appear 0.5s ease-out;
+}
+
+@keyframes rally-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* On its way out the table is a picture of its own, so it can roll over the next page (styles/base.css). */
+.rally[data-table="leaving"] .rally-stage {
+  view-transition-name: table;
+}
+
+/* The words make room for it. */
+.rally h1,
+.rally-lead,
+.rally-exit {
+  transition: opacity 0.4s;
+}
+
+.rally:not([data-table="here"]) :is(h1, .rally-lead),
+.rally[data-table="leaving"] .rally-exit {
+  opacity: 0;
 }
 
 /* Below the table. */
@@ -127,23 +157,27 @@ body::before {
   transition: opacity 0.2s;
 }
 
-.rally:not([data-state="resting"]) .rally-hint {
+/* Once you have played, you know. */
+.rally:is(:not([data-state="resting"]), [data-played], [data-table="leaving"]) .rally-hint {
   opacity: 0;
 }
 
-.rally-skip {
+.rally-exit {
   position: absolute;
-  top: max(14px, env(safe-area-inset-top));
+  top: max(16px, env(safe-area-inset-top));
   right: max(18px, env(safe-area-inset-right));
-  padding: 8px 12px;
-  color: var(--soft);
+  padding: 10px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
   font-size: 15px;
+  line-height: 20px;
   text-decoration: none;
 }
 
-.rally-skip:hover {
-  color: #fff;
-  text-decoration: underline;
+.rally-exit:hover {
+  background: rgba(255, 255, 255, 0.2);
 }
 
 /* Has the theme of the next page, so its colour is that page's own. */

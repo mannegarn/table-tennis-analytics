@@ -1,36 +1,44 @@
 // Entry of the "Rally" page (rally.html), an easter egg: the link preview picture
-// (design/share-image.html) comes alive. Flick the ball, it flies over the net, bounces on the
-// far half, and the About page opens.
+// (design/share-image.html) comes alive. A table is wheeled in, and the ball is served to you. Flick
+// it back over the net, and the next serve comes, as long as you like. The button wheels the table
+// away, and the page you came from is behind it.
 //
-// The sums are in physics.ts and shot.ts, the picture in camera.ts and draw.ts, the sound in
-// sound.ts. This file follows the pointer and the keys, and plays the shot.
+// The sums are in physics.ts, shot.ts (your shot) and serve.ts, the picture in camera.ts and draw.ts,
+// the ball in the hand in hand.ts, the table on its wheels in table-trip.ts, the sound in sound.ts.
+// This file follows the pointer and the keys, and plays the film.
 
 import "@/styles/index.css";
 import { el } from "@/lib/dom";
 import { lessMotion } from "@/lib/motion";
-import { type Camera, cameraFor, raised, scaleAt } from "./camera";
+import { type Camera, cameraFor, raised, scaleAt, wheeled } from "./camera";
 import { ballOnScreen, Stage } from "./draw";
-import { heldAt, home, RollBack } from "./hand";
-import { ABOUT, fadeToAbout, openAbout, prepareAbout } from "./leave";
+import { Catch, heldAt, home, RollBack } from "./hand";
+import { fadeOut, noteForNextPage, prepare, rollsOverNextPage, wayOut } from "./leave";
+import { Lookout } from "./lookout";
 import { type Flight, positionAt, STEP, type Vec } from "./physics";
+import { type Serve, serve, serveSpin } from "./serve";
 import { type Aim, aimOf, flightTime, landingDepth, shoot, spinOf } from "./shot";
 import { Sound } from "./sound";
+import { ARRIVE, arriving, goingAway, PULL_OUT, WHOLE_WAY } from "./table-trip";
 import { rolled, type Turn, turned } from "./turn";
 import "./rally.css";
 
 /** Speed of the film. 1 is real life. A little slower is easier to follow. */
 const PACE = 0.85;
-/** After the bounce, in seconds: when the fade starts, and how long it takes. */
-const WATCH = 0.36;
+/** From the bounce of your shot to the next serve, in seconds. The ball has fallen behind the table. */
+const NEXT = 0.75;
+/** The ball appears behind the far end so long before it is hit. There is no toss. */
+const APPEAR = 0.3;
+/** The fade to the next page, where the table does not roll over it. */
 const FADE = 0.42;
-/** The ball turns 50 to 100 times a second. Drawn at that speed it would only flicker. */
+/** The ball turns 10 to 100 times a second. Drawn at that speed it would only flicker. */
 const SHOWN_SPIN = 0.07;
 /** The speed downwards that sounds hardest, in metres per second. */
 const HARD = 3.4;
 
 interface Hold {
   pointer: number;
-  /** Taken from its place, not while it rolled back. */
+  /** Taken from its place, not while it still moved. */
   fromHome: boolean;
   /** From the pointer to the lowest point of the ball, so it does not jump to the finger. */
   grip: { x: number; y: number };
@@ -38,18 +46,35 @@ interface Hold {
   track: { x: number; y: number; time: number }[];
 }
 
+/** A flight that is played. time is in seconds of the flight, start is on the clock of the page. */
+interface Film {
+  flight: Flight;
+  start: number;
+  time: number;
+}
+
+/** What the ball does. */
 type State =
+  | { is: "away" }
+  | ({ is: "coming"; serve: Serve } & Film)
+  | { is: "rolling"; back: RollBack | Catch; time: number }
   | { is: "resting" }
   | { is: "held"; hold: Hold }
-  | { is: "rolling"; back: RollBack; time: number }
-  | { is: "flying"; flight: Flight; start: number; time: number; bounce: number; fading: boolean }
-  | { is: "leaving" };
+  | ({ is: "flying" } & Film);
+
+/** What the table does, since when, and how many metres from its place it was then. */
+interface Table {
+  is: "arriving" | "here" | "leaving";
+  since: number;
+  from: number;
+}
 
 const app = document.getElementById("app") as HTMLElement;
+const out = wayOut();
 const canvas = el("canvas", { className: "rally-stage", attrs: { "aria-hidden": "true" } });
-const button = el("button", { className: "rally-ball", attrs: { type: "button" } });
+const button = el("button", { className: "rally-ball", attrs: { type: "button", "aria-label": "Play the ball" } });
 const hint = el("p", { className: "rally-hint" });
-const skip = el("a", { className: "rally-skip", text: "Skip", attrs: { href: ABOUT, "aria-label": "Skip to About" } });
+const exit = el("a", { className: "rally-exit", text: out.text, attrs: { href: out.href } });
 app.className = "rally";
 app.append(
   el("h1", { text: "PingPongStats" }),
@@ -57,13 +82,16 @@ app.append(
   canvas,
   button,
   hint,
-  skip,
+  exit,
 );
 
 const stage = new Stage(canvas);
 const sound = new Sound();
+const still = lessMotion();
+const lookout = new Lookout();
 let camera: Camera;
-let state: State = { is: "resting" };
+let state: State = { is: "away" };
+let table: Table = { is: "here", since: 0, from: 0 };
 let ball: Vec = home();
 /** How the ball lies at the start: the seam runs over it at a slant, and the dots are on the other side. */
 let turn: Turn = turned(
@@ -81,15 +109,37 @@ let turn: Turn = turned(
 );
 let trail: Vec[] = [];
 
-function draw(): void {
-  const part = state.is === "flying" ? Math.min(state.time / state.bounce, 1) : 0;
-  // Starts and stops softly.
-  stage.draw(raised(camera, part * part * (3 - 2 * part)), { position: ball, turn, trail });
+function lookoutGoal(): number {
+  if (state.is === "flying") return 1;
+  // Down again with the serve, so the ball arrives where its button is.
+  return state.is === "coming" && state.time < state.flight.bounces[0]!.time ? 1 : 0;
+}
+
+/** How far the table is from its place, in metres. */
+function distance(now: number): number {
+  const seconds = (now - table.since) / 1000;
+  if (table.is === "arriving") return arriving(seconds);
+  return table.is === "leaving" ? table.from + goingAway(seconds) : 0;
+}
+
+/** The camera as it is now. */
+const view = (): Camera => raised(camera, lookout.height);
+
+function draw(now = performance.now()): void {
+  const position = state.is === "away" ? undefined : ball;
+  const seen = state.is === "coming" ? Math.min(1 + state.time / APPEAR, 1) : 1;
+  stage.draw(wheeled(view(), distance(now)), { position, seen, turn, trail });
 }
 
 function show(next: State): void {
   state = next;
   app.dataset.state = next.is;
+}
+
+function setTable(is: Table["is"]): void {
+  const since = performance.now();
+  table = { is, since, from: distance(since) };
+  app.dataset.table = is;
 }
 
 /** Fit the camera to the window, and put the ball's button and the hint in their places. */
@@ -103,7 +153,69 @@ function fitWindow(): void {
   draw();
 }
 
-// ---------- The shot ----------
+// ---------- The table comes and goes ----------
+
+/** From the start, also after Forward to this page. */
+function begin(): void {
+  app.querySelector(".rally-cover")?.remove();
+  trail = [];
+  ball = home();
+  if (still.matches) {
+    // A still picture, with the ball on the table.
+    setTable("here");
+    show({ is: "resting" });
+    draw();
+    return;
+  }
+  show({ is: "away" });
+  setTable("arriving");
+  // Most browsers allow sound here after a click on the page before. Else it starts with the first touch.
+  sound.wake();
+  sound.roll(ARRIVE, (part) => (1 - part) ** 1.4);
+  play();
+}
+
+function leave(): void {
+  if (table.is === "leaving") return;
+  setTable("leaving");
+  sound.stop();
+  dropBall();
+  const seconds = still.matches ? FADE : rollsOverNextPage() ? PULL_OUT : WHOLE_WAY;
+  if (!still.matches) {
+    sound.roll(seconds + 0.3, (part) => part);
+    play();
+  }
+  if (still.matches || !rollsOverNextPage()) {
+    setTimeout(() => fadeOut(app, FADE * 1000), (seconds - FADE) * 1000);
+  }
+  // A timer, because an animation does not end in a tab that is hidden.
+  setTimeout(() => {
+    if (!still.matches && rollsOverNextPage()) noteForNextPage(camera.horizon / camera.height);
+    out.go();
+  }, seconds * 1000);
+}
+
+// ---------- The serve and the shot ----------
+
+/** When this moment of a flight is, on the clock of the page. */
+const moment = (start: number, time: number): number => start + (time / PACE) * 1000;
+
+function soundOfBounces({ bounces }: Flight, start: number, end = Number.POSITIVE_INFINITY): void {
+  for (const { time, ball: touch } of bounces) {
+    if (time < end) sound.playAt(moment(start, time), -touch.velocity.z / HARD, touch.position.x);
+  }
+}
+
+function comeAgain(): void {
+  const next = serve(serveSpin(Math.random), Math.random);
+  const start = performance.now() + (APPEAR / PACE) * 1000;
+  sound.playAt(start, 0.35, next.flight.balls[0]!.position.x); // The bat.
+  soundOfBounces(next.flight, start, next.end);
+  trail = [];
+  show({ is: "coming", serve: next, flight: next.flight, start, time: -APPEAR });
+  ball = next.flight.balls[0]!.position;
+  play();
+}
 
 function fire({ side, power }: Aim): void {
   const depth = landingDepth(power);
@@ -112,44 +224,44 @@ function fire({ side, power }: Aim): void {
   const far = scaleAt(camera, depth);
   const x = (ball.x * scaleAt(camera, ball.y) + side * camera.eye * (near - far)) / far;
   const flight = shoot(ball, { x, y: depth }, spinOf(power, Math.random), flightTime(power));
-  const bounce = flight.bounces[0]!;
   const start = performance.now();
-  const hardness = -bounce.ball.velocity.z / HARD;
-  sound.playAt(start + (bounce.time / PACE) * 1000, hardness, bounce.ball.position.x);
-  show({ is: "flying", flight, start, time: 0, bounce: bounce.time, fading: false });
+  soundOfBounces(flight, start);
+  show({ is: "flying", flight, start, time: 0 });
+  app.dataset.played = "";
   play();
 }
 
 /** A shot without a hand: from the keyboard, or a press that did not move the ball. */
 function playShot(): void {
-  if (state.is !== "resting") return;
-  if (lessMotion().matches) {
-    leave(FADE);
-    return;
-  }
+  if (state.is !== "resting" || table.is !== "here" || still.matches) return;
   sound.wake();
   fire({ side: (Math.random() - 0.5) * 0.9, power: 0.3 + 0.3 * Math.random() });
-}
-
-function leave(seconds: number): void {
-  if (state.is === "leaving") return;
-  show({ is: "leaving" });
-  fadeToAbout(app, seconds * 1000);
 }
 
 // ---------- The film ----------
 
 let frame = 0;
+let lastFrame = 0;
 const play = (): void => {
-  if (frame === 0) frame = requestAnimationFrame(tick);
+  if (frame !== 0) return;
+  lastFrame = performance.now();
+  frame = requestAnimationFrame(tick);
 };
 
 function tick(now: number): void {
-  frame = 0;
+  const dt = Math.min(Math.max((now - lastFrame) / 1000, 0), 0.05);
+  lastFrame = now;
   if (state.is === "rolling") rollOn(state, now);
+  else if (state.is === "coming") comeOn(state, now);
   else if (state.is === "flying") flyOn(state, now);
-  draw();
-  if (state.is === "rolling" || state.is === "flying") play();
+  if (table.is === "arriving" && now - table.since >= ARRIVE * 1000) {
+    setTable("here");
+    comeAgain();
+  }
+  const turning = lookout.step(lookoutGoal(), dt);
+  draw(now);
+  const moving = state.is === "rolling" || state.is === "coming" || state.is === "flying";
+  frame = moving || turning || table.is !== "here" ? requestAnimationFrame(tick) : 0;
 }
 
 function rollOn(rolling: State & { is: "rolling" }, now: number): void {
@@ -163,27 +275,48 @@ function rollOn(rolling: State & { is: "rolling" }, now: number): void {
     if (hit > 0) sound.playAt(performance.now(), (0.3 * hit) / HARD, back.position.x);
   }
   moveTo({ ...back.position }, from);
+  trail = trail.slice(0, -2);
   if (!back.done) return;
+  trail = [];
   ball = home();
   show({ is: "resting" });
 }
 
-function flyOn(flying: State & { is: "flying" }, now: number): void {
-  const { flight, start, bounce } = flying;
-  const before = flying.time;
-  let time = Math.max(((now - start) / 1000) * PACE, before);
-  // One frame shows the very moment of the bounce, with the ball on its shadow. It is late by less than a frame.
-  if (before < bounce && time > bounce) time = bounce;
-  flying.time = time;
+/** Go on in a flight to now, but not past its end. */
+function advance(film: Film, now: number, end = Number.POSITIVE_INFINITY): void {
+  const { flight, start } = film;
+  const before = film.time;
+  let time = Math.min(Math.max(((now - start) / 1000) * PACE, before), end);
+  // One frame shows the very moment of a bounce, with the ball on its shadow. It is late by less than a frame.
+  const touch = flight.bounces.find((bounce) => before < bounce.time && time > bounce.time);
+  if (touch) time = touch.time;
+  film.time = time;
   ball = positionAt(flight, time);
-  const step = Math.min(Math.floor(time / STEP), flight.balls.length - 1);
+  const step = Math.min(Math.max(Math.floor(time / STEP), 0), flight.balls.length - 1);
   turn = turned(turn, flight.balls[step]!.spin, Math.min(time - before, 0.05) * SHOWN_SPIN);
   trail = [];
   for (let past = 0.004; past <= 0.044 && past <= time; past += 0.004) trail.push(positionAt(flight, time - past));
-  if (!flying.fading && time > bounce + WATCH * PACE) {
-    flying.fading = true;
-    fadeToAbout(app, FADE * 1000);
+}
+
+function comeOn(coming: State & { is: "coming" }, now: number): void {
+  const { flight, serve } = coming;
+  if (now < coming.start) {
+    coming.time = ((now - coming.start) / 1000) * PACE;
+    return;
   }
+  coming.time = Math.max(coming.time, 0);
+  advance(coming, now, serve.end);
+  if (coming.time < serve.end) return;
+  const { x, y, z } = flight.balls[Math.round(serve.end / STEP)]!.velocity;
+  const speed = { x: x * PACE, y: y * PACE, z: z * PACE };
+  show({ is: "rolling", back: new Catch({ ...ball }, speed), time: now });
+}
+
+function flyOn(flying: State & { is: "flying" }, now: number): void {
+  advance(flying, now);
+  if (flying.time < flying.flight.bounces[0]!.time + NEXT * PACE) return;
+  if (table.is === "here") comeAgain();
+  else show({ is: "away" });
 }
 
 /** Move the ball in the hand or over the table. It rolls along. */
@@ -220,10 +353,10 @@ let pressed = false;
 
 button.addEventListener("pointerdown", (event) => {
   pressed = event.isPrimary && event.button === 0;
-  if (!event.isPrimary || event.button !== 0 || lessMotion().matches) return;
+  if (!event.isPrimary || event.button !== 0 || table.is !== "here" || still.matches) return;
   if (state.is !== "resting" && state.is !== "rolling") return;
   sound.wake();
-  const { x, y, size } = ballOnScreen(camera, ball);
+  const { x, y, size } = ballOnScreen(view(), ball);
   const at = { x: event.clientX, y: event.clientY };
   const low = y + size * 0.98;
   show({
@@ -244,7 +377,7 @@ button.addEventListener("pointermove", (event) => {
   const { hold } = state;
   hold.track.push({ x: event.clientX, y: event.clientY, time: performance.now() });
   if (hold.track.length > 40) hold.track.shift();
-  const { position, atEnd } = heldAt(camera, event.clientX + hold.grip.x, event.clientY + hold.grip.y);
+  const { position, atEnd } = heldAt(view(), event.clientX + hold.grip.x, event.clientY + hold.grip.y);
   moveTo(position, ball);
   play();
   // The arm is stretched: a hand that is still moving fast lets the ball go here.
@@ -265,11 +398,11 @@ button.addEventListener("pointerup", (event) => {
   else rollBack();
 });
 
-const dropBall = (): void => {
+function dropBall(): void {
   if (state.is !== "held") return;
   pressed = false;
   rollBack();
-};
+}
 button.addEventListener("pointercancel", dropBall);
 button.addEventListener("lostpointercapture", dropBall);
 // Enter, Space, a tap, and the "activate" of a screen reader or voice control.
@@ -280,19 +413,15 @@ button.addEventListener("click", (event) => {
 
 // ---------- The rest ----------
 
-function skipNow(): void {
-  sound.stop();
-  openAbout();
-}
-
-skip.addEventListener("click", (event) => {
+exit.addEventListener("click", (event) => {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; // A new tab.
   event.preventDefault();
-  skipNow();
+  sound.wake();
+  leave();
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") skipNow();
+  if (event.key === "Escape") leave();
 });
 
 document.addEventListener("visibilitychange", () => {
@@ -307,16 +436,22 @@ new ResizeObserver(() => {
   fitWindow();
 }).observe(app);
 
-const still = lessMotion();
 const explain = (): void => {
-  hint.textContent = still.matches ? "Press the ball" : "Drag the ball and let go";
+  hint.textContent = still.matches ? "With less motion, the ball stays still" : "Drag the ball and let go";
+  button.hidden = still.matches;
 };
-still.addEventListener("change", explain);
+still.addEventListener("change", () => {
+  explain();
+  if (table.is !== "leaving") begin();
+});
 explain();
-button.setAttribute("aria-label", "Play the ball, then open About");
-show({ is: "resting" });
 fitWindow();
+begin();
+// Forward to this page: the browser kept it as it was, with the table gone.
+addEventListener("pageshow", ({ persisted }) => {
+  if (persisted) begin();
+});
 
 // After the picture itself, so that is never slower for it.
-if (document.readyState === "complete") prepareAbout();
-else addEventListener("load", prepareAbout, { once: true });
+if (document.readyState === "complete") prepare(out);
+else addEventListener("load", () => prepare(out), { once: true });

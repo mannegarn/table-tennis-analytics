@@ -195,6 +195,46 @@ html:active-view-transition-type(page) {
   }
 }
 
+/* From the ball game (pages/rally/) the table rolls away over this page. It is a picture by then, and
+   gets smaller towards the horizon of that page. src/head.html turns this on and says where that is. */
+html:active-view-transition-type(table) {
+  &::view-transition-group(root) {
+    animation-duration: 0.7s;
+  }
+
+  &::view-transition-new(topbar),
+  &::view-transition-new(subnav) {
+    animation: table-page 0.7s ease-out;
+  }
+
+  &::view-transition-group(table) {
+    z-index: 1;
+    animation-duration: 0.95s;
+  }
+
+  &::view-transition-old(table) {
+    transform-origin: 50% var(--table-horizon, 10%);
+    animation: table-away 0.95s cubic-bezier(0.25, 0.55, 0.6, 1) both;
+  }
+}
+
+@keyframes table-page {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes table-away {
+  70% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(0.36);
+  }
+}
+
 /* Glass panel. No backdrop blur here on purpose: behind a panel there is
    only the smooth glow, so blurring it would change nothing and would make
    scrolling slower. Blur is used only where content slides underneath

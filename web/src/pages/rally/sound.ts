@@ -45,11 +45,46 @@ export function tock(rate: number, hardness: number, random: () => number): Floa
   return samples.map((sample, i) => sample * loudness * Math.min((samples.length - i) / (0.01 * rate), 1));
 }
 
-/** Plays the bounces. Without sound on this device it does nothing. */
+/**
+ * The wheels on the floor: a low rumble with rattles, as loud as the table is fast.
+ * speed is from 0 to 1, at a moment from 0 to 1 of the way.
+ */
+export function rumble(
+  rate: number,
+  seconds: number,
+  speed: (part: number) => number,
+  random: () => number,
+): Float32Array<ArrayBuffer> {
+  const samples = new Float32Array(Math.ceil(rate * seconds));
+  const smooth = 1 - Math.exp((-2 * Math.PI * 170) / rate); // Only the part below about 170 Hz.
+  let low = 0;
+  let lower = 0;
+  let rattle = 0;
+  let since = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const fast = Math.min(Math.max(speed(i / samples.length), 0), 1);
+    low += smooth * (random() * 2 - 1 - low);
+    lower += smooth * (low - lower);
+    // About 14 joints in the floor per second at full speed.
+    if (random() < (14 * fast) / rate) {
+      rattle = 0.5 + 0.5 * random();
+      since = 0;
+    }
+    const t = since++ / rate;
+    const knock =
+      rattle * Math.exp(-t / 0.018) * (Math.sin(2 * Math.PI * 210 * t) + 0.5 * Math.sin(2 * Math.PI * 640 * t));
+    const edge = Math.min(i, samples.length - 1 - i) / (0.02 * rate); // No click at the start and the end.
+    samples[i] = Math.max(-1, Math.min(1, fast * (3 * lower + 0.16 * knock) * Math.min(edge, 1)));
+  }
+  return samples;
+}
+
+/** Plays the bounces and the wheels. Without sound on this device it does nothing. */
 export class Sound {
   private context: AudioContext | undefined;
-  private playing: AudioBufferSourceNode | undefined;
-  private turn = 0;
+  private readonly playing = new Set<AudioBufferSourceNode>();
+  /** Goes up at every stop, so a sound that still waits knows it is not wanted any more. */
+  private stops = 0;
 
   /** Browsers only allow sound that starts in a press or a key, so call this there. */
   wake(): void {
@@ -62,15 +97,23 @@ export class Sound {
   }
 
   /** Play a bounce at this moment (performance.now()). side is -1 for the left, 1 for the right. */
-  async playAt(moment: number, hardness: number, side: number): Promise<void> {
-    const { context } = this;
+  playAt(moment: number, hardness: number, side: number): void {
+    void this.start(moment, side, (rate) => tock(rate, Math.min(Math.max(hardness, 0), 1), Math.random));
+  }
+
+  /** The wheels, from now on, for so many seconds. */
+  roll(seconds: number, speed: (part: number) => number): void {
+    void this.start(performance.now(), 0, (rate) => rumble(rate, seconds, speed, Math.random));
+  }
+
+  private async start(moment: number, side: number, make: (rate: number) => Float32Array<ArrayBuffer>): Promise<void> {
+    const { context, stops } = this;
     if (!context) return;
-    const turn = ++this.turn;
     if (context.state !== "running") await context.resume().catch(() => undefined);
     // Too late, stopped in the meantime, or not allowed: better no sound than one at the wrong moment.
     const wait = (moment - performance.now()) / 1000;
-    if (context.state !== "running" || turn !== this.turn || wait < -0.06) return;
-    const samples = tock(context.sampleRate, Math.min(Math.max(hardness, 0), 1), Math.random);
+    if (context.state !== "running" || stops !== this.stops || wait < -0.06) return;
+    const samples = make(context.sampleRate);
     const buffer = context.createBuffer(1, samples.length, context.sampleRate);
     buffer.copyToChannel(samples, 0);
     const source = new AudioBufferSourceNode(context, { buffer });
@@ -78,13 +121,14 @@ export class Sound {
     // Phones and wireless headphones play late, so start that much earlier.
     const late = context.outputLatency || context.baseLatency || 0;
     source.start(context.currentTime + Math.max(wait - late, 0));
-    this.playing = source;
+    this.playing.add(source);
+    source.onended = () => this.playing.delete(source);
   }
 
   /** For a shot that is broken off. */
   stop(): void {
-    this.turn++;
-    this.playing?.stop();
-    this.playing = undefined;
+    this.stops++;
+    for (const source of this.playing) source.stop();
+    this.playing.clear();
   }
 }

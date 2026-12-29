@@ -62,6 +62,9 @@ export function raised(camera: Camera, part: number): Camera {
   return { ...camera, eye, horizon: camera.horizon - (eye - camera.eye) * far * 0.85 };
 }
 
+/** The table this much further away, on its wheels. */
+export const wheeled = (camera: Camera, metres: number): Camera => ({ ...camera, back: camera.back + metres });
+
 /** Pixels per metre at this distance from the near edge. */
 export const scaleAt = (camera: Camera, y: number): number => camera.focal / (camera.back + y);
 

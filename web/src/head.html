@@ -21,6 +21,16 @@
     var saved = localStorage.getItem("pps-theme");
     if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
   } catch (e) {}
+  // Back from the ball game: its table rolls away over this page (see styles/base.css and pages/rally/leave.ts).
+  addEventListener("pagereveal", function (event) {
+    try {
+      var horizon = sessionStorage.getItem("pps-table");
+      sessionStorage.removeItem("pps-table");
+    } catch (e) {}
+    if (!horizon || !event.viewTransition) return;
+    document.documentElement.style.setProperty("--table-horizon", horizon);
+    event.viewTransition.types.add("table");
+  });
   // If the code of the page does not arrive, say so. Else the page stays empty. Fixed words only.
   addEventListener(
     "error",

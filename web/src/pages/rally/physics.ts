@@ -142,10 +142,13 @@ export function positionAt({ balls }: Flight, time: number): Vec {
   return { x: mix(from.x, to.x), y: mix(from.y, to.y), z: mix(from.z, to.z) };
 }
 
-/** Space between the net and the ball as it crosses. Below 0 it hits the net. */
+/** Space between the net and the ball as it crosses, to either side. Below 0 it hits the net. */
 export function netClearance({ balls }: Flight): number {
-  const after = balls.findIndex(({ position }) => position.y >= NET.y);
+  const isFar = ({ position }: Ball): boolean => position.y >= NET.y;
+  const after = balls.findIndex((ball) => isFar(ball) !== isFar(balls[0]!));
   if (after < 1) return Number.NEGATIVE_INFINITY;
-  const over = Math.min(balls[after - 1]!.position.z, balls[after]!.position.z);
+  // Exactly at the net, between two steps: serve.ts compares hits that are almost the same.
+  const [a, b] = [balls[after - 1]!.position, balls[after]!.position];
+  const over = a.z + ((NET.y - a.y) / (b.y - a.y)) * (b.z - a.z);
   return over - BALL.radius - NET.height;
 }
