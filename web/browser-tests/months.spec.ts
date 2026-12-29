@@ -6,8 +6,8 @@ import { formatWhole } from "@/lib/format";
 import { isActive } from "@/stats/players";
 import { expect, leaderboard, test } from "./site";
 
-const GREEN = "rgb(12, 74, 53)";
-const PURPLE = "rgb(46, 23, 96)";
+const GREEN = "rgb(35, 90, 71)";
+const PURPLE = "rgb(72, 53, 126)";
 const menRows = ".board-men .row";
 const months = leaderboard.months;
 

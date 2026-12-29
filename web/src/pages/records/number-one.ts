@@ -40,13 +40,9 @@ export function yearMarks(from: string, to: string): { year: number; at: number 
   return marks;
 }
 
-/** "Oct 2022 – Apr 2023, since May 2025". */
-export function spellText(spells: NumberOne[], today: string): string {
-  return spells
-    .map(({ from, to }) => (to === today ? `since ${formatMonth(from)}` : formatMonths(from, to)))
-    .join(", ")
-    .replace(/^since/, "Since");
-}
+/** "Oct 2022 – Apr 2023", or "Since May 2025" for the one that goes on. */
+export const spellText = ({ from, to }: NumberOne, today: string): string =>
+  to === today ? `Since ${formatMonth(from)}` : formatMonths(from, to);
 
 /** Colours 1 to 3 go to the players with the most months. The rest share the last one. */
 const colour = (place: number): string => `is-player-${Math.min(place, 3) + 1}`;
@@ -61,7 +57,7 @@ function list(data: RecordsData, gender: Gender): HTMLElement {
     spells.map((spell) => {
       const part = el("span", { className: colour(place.get(spell.player.player_sk) ?? 3) });
       part.style.flexGrow = String(spell.months);
-      part.title = `${spell.player.name}, ${spellText([spell], data.to)}`;
+      part.title = `${spell.player.name}: ${spellText(spell, data.to)}`;
       return part;
     }),
   );
@@ -87,7 +83,7 @@ function list(data: RecordsData, gender: Gender): HTMLElement {
               player,
               gender,
               value: countOf(months, "month", "months"),
-              notes: [spellText(own, data.to)],
+              notes: own.map((spell) => spellText(spell, data.to)), // One line each, with a dot (records.css).
             },
             playerUrl(player.player_sk),
             colour(i),

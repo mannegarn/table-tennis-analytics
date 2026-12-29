@@ -175,14 +175,17 @@
   background: rgba(255, 255, 255, 0.1);
 }
 
+/* A phone keeps :hover on what was tapped last, so only for a mouse. */
+@media (hover: hover) {
+  .topnav :is(a, button):hover {
+    color: var(--on-bar);
+    background: rgba(255, 255, 255, 0.07);
+  }
+}
+
 /* Inside, as the row would cut it off. */
 .topnav :is(a, button):focus-visible {
   outline-offset: -3px;
-}
-
-.topnav :is(a, button):hover {
-  color: var(--on-bar);
-  background: rgba(255, 255, 255, 0.07);
 }
 
 .topnav :is(a, button)[aria-current] {
@@ -305,6 +308,7 @@
 :root {
   --tray-line: #77707f; /* Not see-through: the fan and the edge overlap a little. */
   --tray-gap: 8px; /* Between the bar and the tray. */
+  --tray-away: 0.24s var(--ease-out);
 }
 
 :root:has(.subnav:not(.is-empty)) {
@@ -318,6 +322,12 @@
   padding: 0 clamp(16px, 4vw, 48px);
   /* While it opens, the tray comes out from under the bar. That one is glass, so cut off what is above. */
   clip-path: inset(0 0 -100px);
+  transition: height var(--tray-away); /* The page follows a tray that rolls up. */
+}
+
+/* A tap makes them smaller (base.css). Without this, phones also draw a blue box. */
+:is(.topbar, .subnav, .show-row) {
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Opened with a click: below the bar, wherever the page is, and over it. */
@@ -329,6 +339,10 @@
 
 .subnav:not(.is-empty) ~ main {
   padding-top: 10px;
+}
+
+.subnav ~ main {
+  transition: padding-top var(--tray-away);
 }
 
 .subnav-tray {
@@ -429,6 +443,37 @@
   animation: fan-opens 0.24s ease-in backwards;
 }
 
+/* The room for it opens as it comes. */
+.subnav.opens {
+  transition: height 0.36s 0.04s var(--ease-out);
+}
+
+/* Back under the bar, all at one speed: the tray, its edge along the fan, and the page below. */
+.subnav.closes .subnav-tray {
+  animation: tray-rises var(--tray-away) forwards;
+}
+
+:root:has(.subnav.closes) .tray-fan {
+  animation: fan-closes var(--tray-away) forwards;
+}
+
+/* A name of its own: with that of fan-opens, the browser goes on with the one that is over. */
+@keyframes fan-closes {
+  from {
+    clip-path: inset(-2px);
+  }
+
+  to {
+    clip-path: inset(-2px -2px 52px); /* As far as the tray goes. */
+  }
+}
+
+@keyframes tray-rises {
+  to {
+    transform: translateY(calc(-100% - var(--tray-gap)));
+  }
+}
+
 @keyframes tray-drops {
   from {
     transform: translateY(calc(-100% - var(--tray-gap)));
@@ -467,12 +512,14 @@
   border-radius: 999px;
 }
 
-.subnav a:hover {
-  color: var(--on-bar);
-}
+@media (hover: hover) {
+  .subnav a:hover {
+    color: var(--on-bar);
+  }
 
-.subnav a:hover > span {
-  background: rgba(255, 255, 255, 0.07);
+  .subnav a:hover > span {
+    background: rgba(255, 255, 255, 0.07);
+  }
 }
 
 .subnav a[aria-current] {
@@ -597,7 +644,7 @@
     content: "";
     position: absolute;
     z-index: -1;
-    inset: 0;
+    inset: -1px 0 0; /* A little under the bar, so no line of the page shows between them. */
     background: var(--tray-bg);
     box-shadow: 0 0 0 100vmax var(--tray-bg);
     clip-path: inset(0 -100vmax);

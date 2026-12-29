@@ -1,8 +1,9 @@
 // The drop-downs of the top bar: a tray with small tabs for each group, below its button.
 //
 // The page you are on shows the tray of its own group, which scrolls away with the page. A click on a
-// button opens the tray of that group, over the page if there is no room for it. Nothing else changes
-// until you pick a link.
+// button opens the tray of that group, over the page if there is no room for it. A second click rolls it
+// up again: that of another group makes way for the page's own, and the page's own gives its room to the
+// page. Nothing else changes until you pick a link.
 //
 // CSS cannot know where a button is. The build writes hangTrays() into the page as text, right after
 // the trays (shell-html.ts), so they are in their place at the first moment, before the code of the page
@@ -18,8 +19,12 @@ export function hangTrays(): void {
   const trayOf = (button: HTMLElement) => document.getElementById(button.getAttribute("aria-controls") ?? "");
   /** The group of this page. About and Head to head have none. */
   const home = buttons.find((button) => button.hasAttribute("aria-current"));
+  /** Whose tray the page has room for. None once a click has rolled it up. */
+  let own = home;
   let shown = home;
   let openedAt = 0;
+  /** Counts the changes, so a tray that is still rolling up does not undo a newer click. */
+  let turn = 0;
 
   /** The tray under its button, and the fan from the sides of the button to the edge of the tray. */
   const place = (): void => {
@@ -36,11 +41,15 @@ export function hangTrays(): void {
     const middle = buttonLeft + buttonWidth / 2 - tray.offsetWidth / 2 - start;
     const from = Math.max(0, Math.min(middle, space - tray.offsetWidth));
 
-    // The fan ends on the flat part of the edge. The squircle bends so slowly that part of it counts too.
-    const { borderTopLeftRadius, top } = getComputedStyle(tray);
+    // Its two curves are the corners of the tray turned round: the same size and the same bend. They end on
+    // the flat part of the edge. Our corner bends so slowly that part of the corner counts too.
+    const style = getComputedStyle(tray);
+    const { borderTopLeftRadius, top } = style;
+    // "superellipse(1.7)", or nothing in a browser that only knows circles. A circle is 1.
+    const bend = Number.parseFloat(/[\d.]+/.exec(style.getPropertyValue("corner-top-left-shape"))?.[0] ?? "1");
     const radius = Math.min(Number.parseFloat(borderTopLeftRadius), tray.offsetHeight / 2);
-    const corner = radius * (CSS.supports("corner-shape", "squircle") ? 0.7 : 1);
-    const flare = (side: number): number => Math.max(0, Math.min(28, side - corner));
+    const corner = radius * (bend > 1 ? 0.7 : 1);
+    const flare = (side: number): number => Math.max(0, Math.min(radius, side - corner));
     const left = flare(buttonLeft - start - from);
     const right = flare(start + from + tray.offsetWidth - buttonLeft - buttonWidth);
     const width = left + buttonWidth + right;
@@ -58,13 +67,25 @@ export function hangTrays(): void {
     for (const [name, size] of Object.entries(sizes)) {
       document.documentElement.style.setProperty(name, `${size.toFixed(1)}px`);
     }
-    // Straight down first, then a curve like that of the corners: it bends slowly at both ends.
-    const bend = height - 28;
-    const leftLine = `M${left} 0V${bend}C${left} ${bend + 20} ${left * 0.7} ${height} 0 ${height}`;
-    const side = width - right;
-    const rightLine = `C${side + right * 0.3} ${height} ${side} ${bend + 20} ${side} ${bend}V0`;
+    /** From the side of the button (x) into the edge. size: how wide and high, to the left if below 0. */
+    const curve = (x: number, size: number): string[] => {
+      const points: string[] = [];
+      const high = Math.abs(size);
+      const power = 2 / 2 ** bend; // x^n + y^n = 1, with n = 2 for a circle.
+      for (let i = 0; i <= 24; i++) {
+        const angle = (i / 24) * (Math.PI / 2);
+        const across = x + size * (1 - Math.max(0, Math.cos(angle)) ** power);
+        points.push(`${across.toFixed(2)} ${(height - high + high * Math.sin(angle) ** power).toFixed(2)}`);
+      }
+      return points;
+    };
+    // Straight down first, then the curve.
+    const leftLine = `M${left} 0L${curve(left, -left).join("L")}`;
+    const rightLine = `L${curve(width - right, right)
+      .reverse()
+      .join("L")}V0`;
     const [fill, line] = fan.querySelectorAll("path");
-    fill?.setAttribute("d", `${leftLine}H${width}${rightLine}Z`);
+    fill?.setAttribute("d", `${leftLine}${rightLine}Z`);
     line?.setAttribute("d", `${leftLine}M${width} ${height}${rightLine}`);
     // The colours go by height: the line fades in beside the button, and below the bar the fill has
     // the colour of the tray, up to its edge (0.75px above the end, see .tray-fan).
@@ -83,8 +104,9 @@ export function hangTrays(): void {
     fan.style.opacity = shown ? String(Math.max(0, Math.min(1, 1 - under() / 24))) : "0";
   };
 
-  /** isOpen: by a click, so it stays below the bar, over the page. */
-  const show = (button: HTMLElement | undefined, isOpen: boolean): void => {
+  /** isOpen: over the page, so it stays below the bar. drops: it comes out from under the bar. */
+  const show = (button: HTMLElement | undefined, isOpen: boolean, drops: boolean): void => {
+    turn++;
     shown = button;
     openedAt = scrollY;
     for (const each of buttons) {
@@ -92,25 +114,43 @@ export function hangTrays(): void {
       trayOf(each)?.toggleAttribute("hidden", each !== button);
     }
     room.classList.toggle("is-open", isOpen);
-    room.classList.remove("opens");
+    room.classList.toggle("is-empty", !own);
+    room.classList.remove("opens", "closes");
     place();
     fade();
-    if (!isOpen) return;
+    if (!drops) return;
     void room.offsetWidth; // So the animation starts again.
     room.classList.add("opens");
   };
   const isOpen = (): boolean => room.classList.contains("is-open");
+  const isClosing = (): boolean => room.classList.contains("closes");
+  /** Rolls up what shows, and then shows the tray of the page, if it still has one. */
+  const rollUp = (): void => {
+    const now = ++turn;
+    shown?.setAttribute("aria-expanded", "false");
+    room.classList.remove("opens");
+    room.classList.toggle("is-empty", !own);
+    room.classList.add("closes");
+    const done = (): void => {
+      if (now === turn) show(own, false, true);
+    };
+    void Promise.all(room.getAnimations({ subtree: true }).map(({ finished }) => finished)).then(done, done);
+  };
   const close = (): void => {
-    if (isOpen()) show(home, false);
+    if (isOpen() && !isClosing()) rollUp();
   };
 
   for (const button of buttons) {
     button.addEventListener("click", (event) => {
-      if (isOpen() && shown === button) {
-        close();
+      if (shown === button && !isClosing() && (isOpen() || under() <= 1)) {
+        if (!isOpen()) own = undefined;
+        rollUp();
         return;
       }
-      if (shown !== button || under() > 1) show(button, true);
+      room.classList.remove("is-open"); // It would hold the room below the bar, wherever the page is.
+      const hasRoom = button === home && under() <= 1;
+      if (hasRoom) own = home;
+      show(button, !hasRoom, true);
       // With the keyboard: on to the links, as they come later in the page than the rest of the bar.
       if (event.detail === 0) trayOf(button)?.querySelector("a")?.focus();
     });
@@ -135,10 +175,10 @@ export function hangTrays(): void {
   );
   // Back can bring the page as it was left, with the tray open.
   addEventListener("pageshow", ({ persisted }) => {
-    if (persisted) close();
+    if (persisted && isOpen()) show(own, false, false);
   });
 
-  show(home, false);
+  show(home, false, false);
   new ResizeObserver(place).observe(bar);
   bar.querySelector(".topnav-main")?.addEventListener("scroll", place, { passive: true });
   void document.fonts.ready.then(place);

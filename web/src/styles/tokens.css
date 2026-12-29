@@ -126,13 +126,13 @@
 
 /* Table tennis kit colours, the same in both themes (used by tt-theme.css and page-head.css). */
 :root {
-  --head-bg: #2e1760; /* The header of every page (page-head.css). */
+  --head-bg: #48357e; /* The header of every page (page-head.css). */
   /* The dark cards in it, and the two players' chart colours on them. */
   --board: #150e24;
   --board-series-1: #a78bfa;
   --board-series-2: #ff6b74;
   /* A past month: old tables were green (pages/ratings/months.css). White text on both. */
-  --head-bg-past: #0c4a35;
+  --head-bg-past: #235a47;
   --past: #146a4b;
   --rubber-red: #c8102e;
   --rubber-black: #141016;

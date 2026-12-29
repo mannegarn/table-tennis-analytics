@@ -26,10 +26,11 @@ it("adds up the months of a player who was number one more than once", () => {
 const plain = (text: string): string => text.replace(/\s/gu, " ");
 
 it("says when a player was number one, and that the last one still is", () => {
-  const [, first] = holders(spells);
-  expect(spellText(first?.spells ?? [], "2023-04-12")).toBe("Mar 2022, since Feb 2023");
-  expect(plain(spellText(spells.slice(1, 2), "2023-04-12"))).toBe("Apr 2022 – Jan 2023");
-  expect(spellText(spells.slice(2), "2023-04-12")).toBe("Since Feb 2023");
+  expect(spells.map((one) => plain(spellText(one, "2023-04-12")))).toEqual([
+    "Mar 2022",
+    "Apr 2022 – Jan 2023",
+    "Since Feb 2023",
+  ]);
 });
 
 it("puts each year where January starts", () => {

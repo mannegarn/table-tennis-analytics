@@ -1,5 +1,5 @@
 /* The header of every page: the title and a few words on the left, the choices or the main numbers
-   on the right, on one calm purple panel. tt-theme.css has the balls and the rubber on it. */
+   on the right, on one calm panel of a single lavender purple. tt-theme.css has the balls and the rubber on it. */
 
 .page-head {
   --head-pad: clamp(18px, 3.4vw, 40px);
@@ -8,9 +8,7 @@
   margin: 0 0 24px;
   padding: 26px var(--head-pad);
   color: #fff;
-  background:
-    radial-gradient(ellipse at 12% 0%, rgba(255, 255, 255, 0.1), transparent 55%),
-    linear-gradient(100deg, transparent 25%, rgba(8, 6, 12, 0.5)), var(--head-bg);
+  background: var(--head-bg);
   border-radius: var(--radius);
   corner-shape: var(--corner);
   box-shadow:

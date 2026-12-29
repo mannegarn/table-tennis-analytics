@@ -64,10 +64,11 @@ export function startShell(): void {
   // The bar is higher on phones, or with larger letters.
   // --bar-h tells sticky parts of the page where the bar ends. On phones the row
   // with the name scrolls away (a negative top in shell.css), so it does not count.
+  // Not offsetHeight: it rounds, and the page showed through a gap of half a pixel.
   new ResizeObserver(() => {
     document.documentElement.style.setProperty(
       "--bar-h",
-      `${header.offsetHeight + Math.min(0, Number.parseFloat(getComputedStyle(header).top) || 0)}px`,
+      `${header.getBoundingClientRect().height + Math.min(0, Number.parseFloat(getComputedStyle(header).top) || 0)}px`,
     );
   }).observe(header);
 }

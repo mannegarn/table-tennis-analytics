@@ -54,14 +54,18 @@ test.describe("with motion", () => {
       await expect(page.locator(".board-men")).toBeVisible();
       const finger = await page.context().newCDPSession(page);
       let [x, y] = [330, 600];
-      await finger.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      // The time of each event is set here: on a busy computer the real one makes a slow drag of it.
+      let timestamp = Date.now() / 1000;
+      await finger.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }], timestamp });
       for (const [left = 0, down = 0] of steps) {
         x -= left;
         y += down;
-        await finger.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
+        timestamp += 0.016;
+        await finger.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }], timestamp });
         await page.waitForTimeout(16);
       }
-      await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      timestamp += 0.016;
+      await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp });
       await expect(page.locator(".board-men")).toHaveClass(/is-back/);
     });
   }

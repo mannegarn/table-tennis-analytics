@@ -74,7 +74,7 @@ The top bar has one part per group, so it does not grow with every page. A group
 
 The build finds the HTML file by itself. It also writes the top bar, the small tabs and the footer into it (`src/components/shell-html.ts`), so they show before any code runs. Restart `make web-run` after a change to those two files, `tabs-tray.ts` or `show-early.ts`.
 
-The small tabs of each group are in a tray below its button (`src/components/tabs-tray.ts` opens and places it, `shell.css` draws it). A page shows the tray of its own group, and a click on another button opens that one over the page. The build writes that function into the page, so it can use nothing from outside itself.
+The small tabs of each group are in a tray below its button (`src/components/tabs-tray.ts` opens and places it, `shell.css` draws it). A page shows the tray of its own group, and a click on another button opens that one over the page. A click on the button of an open tray rolls it up. The build writes that function into the page, so it can use nothing from outside itself.
 
 The game "Guess the winner" is off the site for now, but its code stays in `src/pages/guess/`. To bring it back: move `guess.html` from there to `html/`, add its line to `GROUPS` and to `PAGES`, set `WITH_GUESS_GAME = True` in `app/export_web_data.py`, and run `make web-data`. Its tests then run again by themselves.
 

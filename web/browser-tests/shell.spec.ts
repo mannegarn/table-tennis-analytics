@@ -128,6 +128,96 @@ test("a tray closes with Escape, a second click, a click beside it, scrolling on
   await closed();
 });
 
+test("a click on the open tab rolls the tray of the page up and gives its room to the page, another brings it back", async ({
+  page,
+}) => {
+  await page.goto("");
+  await expect(page.locator(".board").first()).toBeVisible();
+  const own = tray(page, "Ratings");
+  const title = page.getByRole("heading", { level: 1 });
+  const place = (await boxOf(title)).y;
+  const tab = menu(page, "Ratings");
+  const gone = async (): Promise<void> => {
+    await expect(own).toBeHidden();
+    await expect(tab).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(async () => (await boxOf(title)).y).toBeLessThan(place - 30);
+  };
+  const back = async (): Promise<void> => {
+    await expect(own).toBeVisible();
+    await expect(tab).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(async () => (await boxOf(title)).y).toBeCloseTo(place, 0);
+  };
+  await tab.click();
+  await gone();
+  await tab.click();
+  await back();
+
+  // The same after a look at the other one: the tray of the page does not hide behind itself.
+  await menu(page, "Stats").click();
+  await expect(tray(page, "Stats")).toBeVisible();
+  await tab.click();
+  await back();
+  await tab.click();
+  await gone();
+
+  // Without a tray of its own on the page, the other one opens over it, and leaves nothing behind.
+  await menu(page, "Stats").click();
+  await expect(tray(page, "Stats")).toBeVisible();
+  await menu(page, "Stats").click();
+  await expect(tray(page, "Stats")).toBeHidden();
+  await gone();
+});
+
+test.describe("with motion", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("a second click while the tray still rolls up brings it back, and it stays", async ({ page }) => {
+    await page.goto("");
+    await expect(page.locator(".board").first()).toBeVisible();
+    await page.waitForTimeout(600); // The first drop is over.
+    const tab = menu(page, "Ratings");
+    await tab.evaluate((button: HTMLElement) => {
+      button.click();
+      setTimeout(() => button.click(), 60);
+    });
+    await page.waitForTimeout(700);
+    await expect(tray(page, "Ratings")).toBeInViewport({ ratio: 1 });
+    await expect(tab).toHaveAttribute("aria-expanded", "true");
+    await tab.click();
+    await expect(tray(page, "Ratings")).toBeHidden();
+  });
+});
+
+test("the row with Men and Women stays right under the bar, with no gap", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto("records");
+  await expect(page.locator(".board").first()).toBeVisible();
+  await page.evaluate(() => scrollTo(0, 300));
+  const gap = async (): Promise<number> => {
+    const bar = await boxOf(page.locator(".topbar"));
+    return (await boxOf(page.locator(".show-row"))).y - (bar.y + bar.height);
+  };
+  await expect.poll(async () => Math.abs(await gap())).toBeLessThan(0.1);
+});
+
+test("the curves into the tray are as wide and as high as its corners", async ({ page }) => {
+  for (const path of ["", "records"]) {
+    await page.goto(path);
+    const { radius, points } = await page.evaluate(() => {
+      const shown = document.querySelector(".subnav-tray:not([hidden])") as HTMLElement;
+      const line = document.querySelector(".tray-fan path:last-of-type")?.getAttribute("d") ?? "";
+      return {
+        // Two corners share the side, so the browser draws them no larger than half of it.
+        radius: Math.min(Number.parseFloat(getComputedStyle(shown).borderTopLeftRadius), shown.offsetHeight / 2),
+        points: (line.split("M")[1] ?? "").split("L").map((point) => point.split(" ").map(Number)),
+      };
+    });
+    const [, start, end] = [points[0], points[1], points.at(-1)];
+    expect((start?.[0] ?? 0) - (end?.[0] ?? 0)).toBeCloseTo(radius, 0);
+    expect((end?.[1] ?? 0) - (start?.[1] ?? 0)).toBeCloseTo(radius, 0);
+  }
+});
+
 test("the drop-downs work with the keyboard", async ({ page, isMobile }) => {
   test.skip(isMobile, "A phone has no keyboard.");
   await page.goto("about");
