@@ -32,7 +32,8 @@ web/public/data/:
 - best.json: win rates against left-handers, penholders, choppers and Chinese
   players, and in finals, deciding sets and at deuce, of everyone with enough
   matches (app/lib/best_against.py), and the points won on serve and when receiving
-  (app/lib/serve_points.py).
+  (app/lib/serve_points.py). Also who is strongest there, by rating
+  (app/lib/strongest.py).
 - finals.json: every singles final (app/lib/finals.py).
 - years.json: per year everyone with a singles title, and everyone with enough
   matches for the lists of most wins, best win rate and so on (app/lib/years.py).
@@ -87,6 +88,9 @@ from lib.records import (
 from lib.records import (
     MAX_UPSET_CHANCE as MAX_RECORD_UPSET_CHANCE,
 )
+from lib.records import (
+    MIN_MATCHES as MIN_RANKED_MATCHES,
+)
 from lib.serve_points import (
     MIN_LIST_POINTS,
     MIN_PLAYER_POINTS,
@@ -101,6 +105,7 @@ from lib.strength import (
     competition_strength,
     strength_period,
 )
+from lib.strongest import rated_categories, strongest_by_unit
 from lib.surprises import MIN_MEETINGS, pair_surprises
 from lib.years import (
     MIN_MATCHES as MIN_YEAR_MATCHES,
@@ -1043,9 +1048,14 @@ def build_best(
     matches: pl.DataFrame,
     games: pl.DataFrame,
     serves: pl.DataFrame,
+    category_ratings: pl.DataFrame | None,
+    unit_ratings: dict[Unit, pl.DataFrame],
     listed: list[dict[str, Any]],
 ) -> dict[str, Any]:
     """Build the best.json payload. ``listed`` are the leaderboard rows.
+
+    ``category_ratings`` is None as long as ``make app-refresh`` has not made that file.
+    The page then has no tab "Strongest" for the lists that need it.
 
     Many players are on more than one list, so names and photos are in a list of
     their own.
@@ -1058,6 +1068,16 @@ def build_best(
         ],
         how="vertical_relaxed",
     )
+    strength: dict[tuple[str, str, int], dict[str, float]] = {}
+    if category_ratings is not None:
+        for row in rated_categories(
+            qualified, category_ratings, ratings, players
+        ).iter_rows(named=True):
+            strength[row["gender_category"], row["kind"], row["player_sk"]] = (
+                {"against_top": row["against_top"]}
+                if row["against_top"] is not None
+                else {"rating": round(row["rating"]), "rd": round(row["rd"])}
+            )
     minimums: dict[str, int] = {}
     minimums.update(MINIMUMS.items())
     minimums.update((kind, MIN_LIST_POINTS) for kind in SERVE_KINDS)
@@ -1074,6 +1094,9 @@ def build_best(
                 "other_played": row["baseline_matches"],
                 "other_rate": row["baseline_win_pct"],
                 **({"own_group": True} if row["is_same_group"] else {}),
+                **strength.get(
+                    (row["gender_category"], row["kind"], row["player_sk"]), {}
+                ),
             }
             for row in found.iter_rows(named=True)
         ]
@@ -1087,12 +1110,28 @@ def build_best(
                     (pl.col("kind") == kind) & (pl.col("gender_category") == gender)
                 )
             )
+    units: dict[str, Any] = {}
+    for unit, found in unit_ratings.items():
+        units[unit] = {"minimum": MIN_RANKED_MATCHES}
+        for gender in GENDERS:
+            best = strongest_by_unit(found, players, unit=unit, gender=gender)
+            shown.update(best["player_sk"].to_list())
+            units[unit][gender] = [
+                {
+                    "player": str(row["player_sk"]),
+                    "rating": round(row["rating"]),
+                    "played": row["played"],
+                    "won": row["won"],
+                }
+                for row in best.iter_rows(named=True)
+            ]
     first = ratings["rating_date"].min()
     return {
         "from": _iso(first) if isinstance(first, date) else None,
         "active_days": ACTIVE_DAYS,
         "players": {str(sk): person(sk) for sk in sorted(shown)},
         "lists": lists,
+        "units": units,
     }
 
 
@@ -1379,6 +1418,10 @@ def main() -> None:
         "sets": pl.read_parquet(DATA_DIR / "fct_glicko_set_ratings.parquet"),
         "points": pl.read_parquet(DATA_DIR / "fct_glicko_point_ratings.parquet"),
     }
+    category_path = DATA_DIR / "player_category_ratings.parquet"
+    category_ratings = (
+        pl.read_parquet(category_path) if category_path.exists() else None
+    )
     sets = set_scores(matches, games)
     snapshot = json.loads(
         (DATA_DIR / "snapshot_metadata.json").read_text(encoding="utf-8")
@@ -1510,7 +1553,16 @@ def main() -> None:
         guess_path.stat().st_size / 1024,
     )
 
-    best = build_best(ratings, players, matches, games, serves, listed)
+    best = build_best(
+        ratings,
+        players,
+        matches,
+        games,
+        serves,
+        category_ratings,
+        unit_ratings,
+        listed,
+    )
     best_path = OUTPUT_DIR / "best.json"
     best_path.write_text(
         json.dumps(best, ensure_ascii=False, separators=(",", ":")),

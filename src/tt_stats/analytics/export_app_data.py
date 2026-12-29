@@ -311,6 +311,51 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
             match_sk ASC
         """,
     ),
+    # The newest rating of every player. In serve_receive p1 serves and p2 receives.
+    ExportQuery(
+        filename="player_category_ratings.parquet",
+        sql="""
+        WITH sides AS (
+            SELECT
+                CASE category WHEN 'serve_receive' THEN 'serve' ELSE category END
+                    AS category,
+                gender_category,
+                p1_player_sk AS player_sk,
+                p1_post_rating AS rating,
+                p1_post_rd AS rd,
+                p1_post_vol AS vol,
+                rating_date,
+                rating_seq
+            FROM analytics.fct_category_glicko_ratings
+            UNION ALL
+            SELECT
+                CASE category WHEN 'serve_receive' THEN 'receive' ELSE category END
+                    AS category,
+                gender_category,
+                p2_player_sk AS player_sk,
+                p2_post_rating AS rating,
+                p2_post_rd AS rd,
+                p2_post_vol AS vol,
+                rating_date,
+                rating_seq
+            FROM analytics.fct_category_glicko_ratings
+        )
+        SELECT DISTINCT ON (category, gender_category, player_sk)
+            category,
+            gender_category,
+            player_sk,
+            ROUND(rating::numeric, 2)::real AS rating,
+            ROUND(rd::numeric, 2)::real AS rd,
+            ROUND(vol::numeric, 5)::real AS vol,
+            rating_date AS last_match_date
+        FROM sides
+        ORDER BY
+            category ASC,
+            gender_category ASC,
+            player_sk ASC,
+            rating_seq DESC
+        """,
+    ),
     ExportQuery(
         filename="player_serve_receive_stats.parquet",
         sql="""

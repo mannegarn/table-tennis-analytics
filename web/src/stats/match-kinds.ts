@@ -13,6 +13,9 @@ export type MatchKind = Exclude<BestKind, ServeKind>;
 
 export const isServeKind = (kind: BestKind): kind is ServeKind => kind === "serve" || kind === "receive";
 
+/** The ratings by sets and by points. They count every match, so they are no kind of match. */
+export type UnitKind = keyof BestData["units"];
+
 /** The words for them, the same on every page. */
 export const KIND_NAMES: Readonly<Record<MatchKind, string>> = {
   left_handers: "Left-handers",
@@ -25,6 +28,11 @@ export const KIND_NAMES: Readonly<Record<MatchKind, string>> = {
 };
 
 export const SERVE_NAMES: Readonly<Record<ServeKind, string>> = { serve: "Serving", receive: "Receiving" };
+
+export const UNIT_NAMES: Readonly<Record<UnitKind, string>> = { sets: "Sets won", points: "Points won" };
+
+/** A list with matches to show behind each line. */
+export const isMatchKind = (kind: string): kind is MatchKind => kind in KIND_NAMES;
 
 /** The ones that say who the opponent is. */
 export const OPPONENT_KINDS = ["left_handers", "penholders", "choppers", "chinese"] as const;

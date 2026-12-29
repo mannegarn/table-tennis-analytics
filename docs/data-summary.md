@@ -1,8 +1,8 @@
 # Database Data Summary
 
-- **Generated at**: 2026-12-28 16:30:01 UTC
-- **Database**: `tt_stats` (5501 MB)
-- **Applied migrations**: 59
+- **Generated at**: 2026-12-29 01:58:47 UTC
+- **Database**: `tt_stats` (5532 MB)
+- **Applied migrations**: 60
 
 ## Executive Data Overview
 
@@ -97,7 +97,7 @@
 | In-scope leagues discovered (Superliga + Ekstraklasa) | 12 | seasons: 2021-2022 to 2026-2027 |
 | League schedules fetched | 12 / 12 | 2 pending |
 | Team tie protocols fetched | 1,131 | 4,399 raw rubbers, 0 pending |
-| Club pages fetched (equipment & rosters) | 127 | 0 pending |
+| Club pages fetched (equipment & rosters) | 127 | 20 pending |
 | Per-season player profiles fetched | 1,236 | 0 pending |
 
 ## Major League Table Tennis Ingestion Coverage (`ingest_mltt`)
@@ -172,7 +172,7 @@
 | Entity / Check | Count | Notes |
 | --- | --- | --- |
 | Active PLNT targets (`ingest_russia.plnt_targets`) | 24 | Seasons 2021-2022 to 2026-2027 |
-| PLNT results fetched (`ingest_russia.plnt_results_raw`) | 24 | 16,639 raw records, 0 pending |
+| PLNT results fetched (`ingest_russia.plnt_results_raw`) | 24 | 16,639 raw records, 4 pending |
 | Active FNTR flagship events (`ingest_russia.fntr_event_targets`) | 23 | Dates 2021-04-13 to 2027-11-11, 2 deactivated |
 | FNTR event details (`ingest_russia.fntr_championship_details_raw`) | 22 | 56 active disciplines, 0 pending |
 | FNTR rosters (`ingest_russia.fntr_participants_raw`) | 56 | 1,845 participant entries, 0 pending |
@@ -186,12 +186,12 @@
 | Entity / Check | Count | Notes |
 | --- | --- | --- |
 | Active KSOC events (`ingest_korea.ksoc_event_targets`) | 35 | Dates 2021-01-29 to 2026-12-29, 61 excluded |
-| Active KSOC divisions (`ingest_korea.ksoc_division_targets`) | 72 | 0 events pending |
-| KSOC schedules fetched (`ingest_korea.ksoc_schedules_raw`) | 72 | 3,998 schedule rows, 0 pending |
-| KSOC matches fetched (`ingest_korea.ksoc_matches_raw`) | 3,821 | 0 pending |
-| KSOC rosters fetched (`ingest_korea.ksoc_rosters_raw`) | 35 | 14,439 athletes, 0 pending |
+| Active KSOC divisions (`ingest_korea.ksoc_division_targets`) | 72 | 2 events pending |
+| KSOC schedules fetched (`ingest_korea.ksoc_schedules_raw`) | 72 | 3,998 schedule rows, 4 pending |
+| KSOC matches fetched (`ingest_korea.ksoc_matches_raw`) | 3,821 | 248 pending |
+| KSOC rosters fetched (`ingest_korea.ksoc_rosters_raw`) | 35 | 14,439 athletes, 2 pending |
 | Active KTTP competitions (`ingest_korea.kttp_competition_targets`) | 10 | Years 2025 to 2026, 2 excluded |
-| KTTP results fetched (`ingest_korea.kttp_results_raw`) | 10 | 500 result cards, 0 pending |
+| KTTP results fetched (`ingest_korea.kttp_results_raw`) | 10 | 500 result cards, 5 pending |
 | KTTP team rosters (`ingest_korea.kttp_team_rosters_raw`) | 10 | 68 roster entries |
 | KTTP player profiles (`ingest_korea.kttp_players_raw`) | 68 | 0 pending |
 
@@ -228,8 +228,8 @@
 | Entity / Check | Count | Notes |
 | --- | --- | --- |
 | Tournaments discovered (`ingest_usa.tournament_targets`) | 12 | years: 2021 to 2026 |
-| Summaries fetched (`ingest_usa.summaries_raw`) | 12 | 0 pending |
-| Rosters fetched (`ingest_usa.rosters_raw`) | 12 | 0 pending |
+| Summaries fetched (`ingest_usa.summaries_raw`) | 12 | 1 pending |
+| Rosters fetched (`ingest_usa.rosters_raw`) | 12 | 1 pending |
 | Draws fetched (`ingest_usa.draws_raw`) | 48 / 48 | 5,832 raw match rows, 4 pending |
 
 ## Ingestion Run History (`ingest_wtt.ingest_runs`)
@@ -412,17 +412,18 @@
 - **Unified `marts.dim_matches`:** 274,378
 - **Unified `marts.fct_senior_singles_matches`:** 94,017 (WTT: 36,114, TTBL: 2,425, TTBL Damen: 2,409, T.League: 2,392, ETTU: 2,086, PL Superliga: 4,292, MLTT: 856, JTTA: 756, UK: 2,186, China: 1,077, Sweden: 4,276, ITTF Results: 13,504, UTT: 184, Ukraine: 2,897, Russia: 6,751, Korea: 2,008, Spain: 6,112, Multi-Sport: 2,238, Germany DM: 420, USA: 1,034)
 - **Unified `marts.fct_senior_singles_games`:** 341,876
-- **Latest Glicko-2 run (`run_id=54` at 2026-12-28 16:29 UTC):** 92,099 match ratings, 6,538 players rated (mode=`match`, rd_decay=`30.0 days`)
+- **Latest Glicko-2 run (`run_id=55` at 2026-12-29 01:57 UTC):** 92,099 match ratings, 6,538 players rated (mode=`match`, rd_decay=`30.0 days`)
 
 ## Table Inventory (Row Counts & Disk Size)
 
 | Table | Rows | Total Size |
 | --- | --- | --- |
+| `analytics.fct_category_glicko_ratings` | 93,860 | 29 MB |
 | `analytics.fct_glicko_set_ratings` | 92,085 | 27 MB |
 | `analytics.fct_glicko_match_ratings` | 92,099 | 26 MB |
 | `analytics.fct_glicko_point_ratings` | 87,644 | 25 MB |
 | `analytics.fct_table_type_glicko_match_ratings` | 35,179 | 11 MB |
-| `analytics.glicko_run_metadata` | 54 | 72 kB |
+| `analytics.glicko_run_metadata` | 55 | 72 kB |
 | `analytics.dim_table_brands` | 13 | 32 kB |
 | `corrections.change_log` | 7,179 | 5680 kB |
 | `corrections.player_identity` | 6,414 | 1872 kB |
@@ -586,7 +587,7 @@
 | `intermediate_mltt.int_mltt_senior_singles_games` | 2,568 | 776 kB |
 | `intermediate_mltt.int_mltt_players` | 123 | 40 kB |
 | `intermediate_mltt.int_mltt_player_id_map` | 123 | 24 kB |
-| `intermediate_multisport.int_multisport_senior_singles` | 2,238 | 1200 kB |
+| `intermediate_multisport.int_multisport_senior_singles` | 2,238 | 1208 kB |
 | `intermediate_multisport.int_multisport_senior_singles_games` | 5,669 | 1080 kB |
 | `intermediate_multisport.int_multisport_player_id_map` | 1,057 | 136 kB |
 | `intermediate_multisport.int_multisport_players` | 876 | 136 kB |
@@ -595,8 +596,8 @@
 | `intermediate_pl_superliga.int_pl_superliga_player_id_map` | 1,236 | 136 kB |
 | `intermediate_pl_superliga.int_pl_superliga_players` | 595 | 136 kB |
 | `intermediate_results_ittf.int_results_ittf_senior_singles_games` | 49,971 | 8744 kB |
-| `intermediate_results_ittf.int_results_ittf_senior_singles` | 13,504 | 6224 kB |
-| `intermediate_results_ittf.int_results_ittf_players` | 2,027 | 296 kB |
+| `intermediate_results_ittf.int_results_ittf_senior_singles` | 13,504 | 6216 kB |
+| `intermediate_results_ittf.int_results_ittf_players` | 2,027 | 224 kB |
 | `intermediate_results_ittf.int_results_ittf_player_id_map` | 2,030 | 160 kB |
 | `intermediate_russia.int_russia_senior_singles_games` | 83,220 | 10 MB |
 | `intermediate_russia.int_russia_senior_singles` | 21,545 | 9768 kB |
@@ -606,7 +607,7 @@
 | `intermediate_spain.int_spain_senior_singles_games` | 22,505 | 3848 kB |
 | `intermediate_spain.int_spain_players` | 553 | 136 kB |
 | `intermediate_spain.int_spain_player_id_map` | 558 | 72 kB |
-| `intermediate_sweden.int_sweden_senior_singles` | 4,276 | 1936 kB |
+| `intermediate_sweden.int_sweden_senior_singles` | 4,276 | 1944 kB |
 | `intermediate_sweden.int_sweden_senior_singles_games` | 16,243 | 1880 kB |
 | `intermediate_sweden.int_sweden_players` | 302 | 72 kB |
 | `intermediate_sweden.int_sweden_player_id_map` | 378 | 40 kB |
@@ -622,7 +623,7 @@
 | `intermediate_ttbl_damen.int_ttbl_damen_senior_singles` | 2,409 | 1112 kB |
 | `intermediate_ttbl_damen.int_ttbl_damen_players` | 188 | 40 kB |
 | `intermediate_ttbl_damen.int_ttbl_damen_player_id_map` | 188 | 24 kB |
-| `intermediate_uk.int_uk_senior_singles` | 2,186 | 1320 kB |
+| `intermediate_uk.int_uk_senior_singles` | 2,186 | 1304 kB |
 | `intermediate_uk.int_uk_senior_singles_games` | 8,233 | 1128 kB |
 | `intermediate_uk.int_uk_player_id_map` | 210 | 40 kB |
 | `intermediate_uk.int_uk_players` | 210 | 40 kB |
@@ -630,7 +631,7 @@
 | `intermediate_ukraine.int_ukraine_players` | 489 | 136 kB |
 | `intermediate_ukraine.int_ukraine_player_id_map` | 489 | 72 kB |
 | `intermediate_usa.int_usa_senior_singles_games` | 16,049 | 2184 kB |
-| `intermediate_usa.int_usa_senior_singles` | 5,400 | 2168 kB |
+| `intermediate_usa.int_usa_senior_singles` | 5,400 | 2176 kB |
 | `intermediate_usa.int_usa_players` | 1,731 | 272 kB |
 | `intermediate_usa.int_usa_player_id_map` | 1,731 | 144 kB |
 | `intermediate_utt.int_utt_senior_singles` | 184 | 136 kB |
@@ -727,7 +728,7 @@
 | `marts_uk.dim_players` | 210 | 72 kB |
 | `marts_uk.dim_events` | 6 | 16 kB |
 | `marts_ukraine.dim_matches` | 5,096 | 3248 kB |
-| `marts_ukraine.fct_senior_singles_matches` | 4,995 | 3232 kB |
+| `marts_ukraine.fct_senior_singles_matches` | 4,995 | 3216 kB |
 | `marts_ukraine.dim_players` | 489 | 136 kB |
 | `marts_ukraine.dim_events` | 18 | 16 kB |
 | `marts_usa.fct_senior_singles_matches` | 5,400 | 2768 kB |

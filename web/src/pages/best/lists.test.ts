@@ -1,9 +1,26 @@
 import { expect, it } from "vitest";
 import type { BestRow } from "@/data/types";
-import { byDifference, differenceOf, LIST_GROUPS, listOf, listText, withoutOwn } from "./lists";
+import { byDifference, byStrength, differenceOf, LIST_GROUPS, listOf, withoutOwn } from "./lists";
 
 it("finds every list by its own address", () => {
-  for (const { key } of LIST_GROUPS.flatMap(({ lists }) => lists)) expect(listOf(listText(key).address)).toBe(key);
+  for (const { key, address } of LIST_GROUPS.flatMap(({ lists }) => lists)) expect(listOf(address)).toBe(key);
+});
+
+it("puts the strongest first, and leaves out who has no rating", () => {
+  const row = (player: string, played: number, extra: Partial<BestRow>): BestRow => ({
+    ...{ player, played, won: 5, rate: 50, other_played: 50, other_rate: 50 },
+    ...extra,
+  });
+  const names = (rows: BestRow[]): string[] => byStrength(rows).map(({ player }) => player);
+  expect(
+    names([
+      row("weak", 90, { rating: 1500, rd: 60 }),
+      row("strong", 30, { rating: 1900, rd: 90 }),
+      row("strong, more matches", 40, { rating: 1900, rd: 80 }),
+      row("no rating", 90, {}),
+    ]),
+  ).toEqual(["strong, more matches", "strong", "weak"]);
+  expect(names([row("a", 10, { against_top: 52.1 }), row("b", 10, { against_top: 61.8 })])).toEqual(["b", "a"]);
 });
 
 it("starts with the first list for an address it does not know", () => {

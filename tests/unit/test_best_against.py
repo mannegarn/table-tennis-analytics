@@ -12,6 +12,7 @@ import polars as pl
 import pytest
 from app.lib import best_against
 from app.lib.best_against import match_kinds, qualified_players
+from app.lib.other_ranks import usual_ranks
 from app.lib.serve_points import serve_points
 from app.lib.serve_receive import enrich_serve_receive_stats
 from app.lib.win_rates_against import (
@@ -200,10 +201,31 @@ def serves() -> pl.DataFrame:
 def best(snapshot: dict[str, pl.DataFrame], serves: pl.DataFrame) -> dict[str, Any]:
     """The contents of best.json."""
     module = _export_module()
+    data = project_root() / "app" / "data"
     payload: dict[str, Any] = module.build_best(
-        **snapshot, serves=serve_points(serves), listed=[]
+        **snapshot,
+        serves=serve_points(serves),
+        category_ratings=None,  # The page must also work before that file is made.
+        unit_ratings={
+            "sets": pl.read_parquet(data / "fct_glicko_set_ratings.parquet"),
+            "points": pl.read_parquet(data / "fct_glicko_point_ratings.parquet"),
+        },
+        listed=[],
     )
     return payload
+
+
+def test_the_lists_by_sets_and_points_have_the_places_of_the_player_page(
+    snapshot: dict[str, pl.DataFrame], best: dict[str, Any]
+) -> None:
+    data = project_root() / "app" / "data"
+    for unit, name in (("sets", "set"), ("points", "point")):
+        ratings = pl.read_parquet(data / f"fct_glicko_{name}_ratings.parquet")
+        for gender in ("men", "women"):
+            places = usual_ranks(ratings, snapshot["players"], gender=gender)
+            rows = best["units"][unit][gender]
+            assert [places[int(row["player"])] for row in rows] == list(range(1, 101))
+            assert all(0 < row["won"] <= row["played"] for row in rows)
 
 
 def test_the_web_lists_show_the_same_numbers_as_streamlit(

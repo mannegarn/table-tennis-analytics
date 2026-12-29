@@ -1,24 +1,31 @@
-// The nine lists: their words, and their place in the address (?list=finals).
+// The lists: their words, and their place in the address (?list=finals).
 //
 // Who is on a list, and the fewest matches for it, comes from app/lib/best_against.py
-// and app/lib/serve_points.py.
+// and app/lib/serve_points.py, who is strongest from app/lib/strongest.py.
 
 import type { BestRow } from "@/data/types";
 import { readChoice, saveChoice } from "@/lib/address";
-import type { BestKind } from "@/stats/match-kinds";
+import { type BestKind, KIND_NAMES, SERVE_NAMES, UNIT_NAMES, type UnitKind } from "@/stats/match-kinds";
 
-export type ListKey = BestKind;
+/** A list of win rates, or the ratings by sets or by points. */
+export type ListKey = BestKind | UnitKind;
 
-interface ListText {
+/** What every choice of the page has. */
+interface ListName {
   key: ListKey;
   /** In the address. */
   address: string;
   /** In the pop-up, under the name. */
   when: string;
-  /** Players of this kind can be on the list themselves. In "Hide left-handers". */
-  own?: string;
   /** Of the page. */
   title: string;
+}
+
+/** A list of win rates, with up to three tabs. */
+interface ListText extends ListName {
+  key: BestKind;
+  /** Players of this kind can be on the list themselves. In "Hide left-handers". */
+  own?: string;
   /** After "Players with 30 or more". */
   counted: string;
   /** After the win rate to compare with, e.g. "87.4% against right-handers". */
@@ -33,6 +40,15 @@ interface ListText {
   difference?: string;
   /** Nearly everyone does worse, so that list has those too. Without it, only who does better. */
   drops?: boolean;
+  /** For the tab with the ratings: what it is, and what a visitor needs to know. */
+  strongest?: { intro: string; note: string };
+}
+
+/** The ratings by sets or by points: one list. */
+interface UnitText extends ListName {
+  key: UnitKind;
+  intro: string;
+  note: string;
 }
 
 /** Opponents of one kind. */
@@ -95,6 +111,11 @@ const expected = "expected";
 const LUCK =
   "The expected win rate is what players with the same win chances would reach on average. A difference from it can easily be luck, so this list does not show who handles pressure best.";
 
+/** The same is true for the ratings. On later matches all three were further off than a coin toss
+    (tried on the newest fifth of the data, December 2026). */
+const luckyRating = (what: string): string =>
+  `This rating counts only ${what}. Beating a strong player raises it more than beating a weak one. It is mostly luck: we tested it on later matches, and its win chances were further off than a coin toss. The normal rating did better. The ± shows how unsure each rating is.`;
+
 /** Where it matters most. */
 const UNDER_PRESSURE: readonly ListText[] = [
   {
@@ -106,6 +127,7 @@ const UNDER_PRESSURE: readonly ListText[] = [
     other: expected,
     mark: "the expected win rate",
     note: `Few players reach many finals, so these win rates come from only a few matches. ${LUCK}`,
+    strongest: { intro: "The highest ratings from finals only. Mostly luck.", note: luckyRating("finals") },
   },
   {
     key: "deciders",
@@ -116,6 +138,10 @@ const UNDER_PRESSURE: readonly ListText[] = [
     other: expected,
     mark: "the expected win rate",
     note: LUCK,
+    strongest: {
+      intro: "The highest ratings from deciding sets only. Mostly luck.",
+      note: luckyRating("matches that went to the last set"),
+    },
   },
   {
     key: "deuce",
@@ -127,11 +153,19 @@ const UNDER_PRESSURE: readonly ListText[] = [
     mark: "the expected win rate",
     note: `This list counts sets, not matches. ${LUCK}`,
     unit: "sets",
+    strongest: {
+      intro: "The highest ratings from deuce only. Mostly luck.",
+      note: luckyRating("sets that reached 10–10"),
+    },
   },
 ];
 
 const POINTS =
   "This list counts points, in matches with a record of every point: most WTT matches, and many in the German Bundesliga of the men and the Japanese T.League.";
+
+/** Why the number is higher than the win rate of the best: they mostly meet each other. */
+const versusTop = (what: string, against: string): string =>
+  `The percentage comes from a rating of points won ${what}. It counts how good each opponent is at ${against}, which a win rate does not. The best players mostly meet opponents better than that, so their real rate is often lower.`;
 
 /** Points won on the own serve, and on the serve of the opponent. */
 const PER_POINT: readonly ListText[] = [
@@ -146,6 +180,10 @@ const PER_POINT: readonly ListText[] = [
     note: POINTS,
     unit: "points",
     difference: "Better when serving than when receiving",
+    strongest: {
+      intro: "Points a player would win on serve against an average top 100 player.",
+      note: versusTop("on their own serve", "receiving"),
+    },
   },
   {
     key: "receive",
@@ -159,12 +197,36 @@ const PER_POINT: readonly ListText[] = [
     unit: "points",
     difference: "Smallest drop when receiving",
     drops: true,
+    strongest: {
+      intro: "Points a player would win when receiving against an average top 100 player.",
+      note: versusTop("when receiving", "serving"),
+    },
+  },
+];
+
+/** Every match, but counted in sets or in points. */
+const BY_UNIT: readonly UnitText[] = [
+  {
+    key: "sets",
+    address: "sets",
+    when: "By sets won",
+    title: "Strongest by sets won",
+    intro: "The highest ratings if every set counts, not only who won the match.",
+    note: "A 3–0 win raises this rating more than a 3–2 win.",
+  },
+  {
+    key: "points",
+    address: "points",
+    when: "By points won",
+    title: "Strongest by points won",
+    intro: "The highest ratings if every point counts, not only who won the match.",
+    note: "A clear win raises this rating more than a close one. Even the best win only a little over half of all points, so these ratings are closer together than the normal ones. Points are not known for every match.",
   },
 ];
 
 export interface ListGroup {
   label: string;
-  lists: readonly ListText[];
+  lists: readonly (ListText | UnitText)[];
 }
 
 /** The choices of the page, in this order. */
@@ -172,19 +234,29 @@ export const LIST_GROUPS: readonly ListGroup[] = [
   { label: "Against", lists: AGAINST },
   { label: "Under pressure", lists: UNDER_PRESSURE },
   { label: "Per point", lists: PER_POINT },
+  { label: "Rated by", lists: BY_UNIT },
 ];
 
-const LISTS = LIST_GROUPS.flatMap(({ lists }) => lists);
+/** On the buttons. */
+export const BUTTON_NAMES: Readonly<Record<ListKey, string>> = { ...KIND_NAMES, ...SERVE_NAMES, ...UNIT_NAMES };
+
+const RATES: readonly ListText[] = [...AGAINST, ...UNDER_PRESSURE, ...PER_POINT];
+const LISTS: readonly ListName[] = [...RATES, ...BY_UNIT];
 const [FIRST] = AGAINST as [ListText];
 
-export const listText = (key: ListKey): ListText => LISTS.find((list) => list.key === key) ?? FIRST;
+const listName = (key: ListKey): ListName => LISTS.find((list) => list.key === key) ?? FIRST;
+export const listTitle = (key: ListKey): string => listName(key).title;
+export const listText = (key: BestKind): ListText => RATES.find((list) => list.key === key) ?? FIRST;
+/** The words of the ratings by sets or by points. Undefined for a list of win rates. */
+export const unitText = (key: ListKey): UnitText | undefined => BY_UNIT.find((list) => list.key === key);
+export const isUnitKind = (key: ListKey): key is UnitKind => key in UNIT_NAMES;
 
 /** The list with this name in the address. The first one for anything unknown. */
 export const listOf = (address: string | null): ListKey =>
   (LISTS.find((list) => list.address === address) ?? FIRST).key;
 
 export const listInAddress = (): ListKey => listOf(new URLSearchParams(location.search).get("list"));
-export const saveList = (key: ListKey): void => saveChoice("list", listText(key).address, FIRST.address);
+export const saveList = (key: ListKey): void => saveChoice("list", listName(key).address, FIRST.address);
 
 /** Chinese players meet each other all the time. The first question is who else can beat them. */
 const usualOwn = (key: ListKey): "show" | "hide" => (key === "chinese" ? "hide" : "show");
@@ -205,6 +277,16 @@ export function byDifference(rows: readonly BestRow[], fewest: number, drops = f
   return rows
     .filter((row) => row.other_played >= fewest && (drops || differenceOf(row) > 0))
     .sort((a, b) => differenceOf(b) - differenceOf(a) || b.played - a.played);
+}
+
+/** What the tab "Strongest" sorts by. Undefined where there is no rating. */
+export const strengthOf = ({ against_top, rating }: BestRow): number | undefined => against_top ?? rating;
+
+/** The highest rating first. Without ratings the list is empty, and the page leaves the tab out. */
+export function byStrength(rows: readonly BestRow[]): BestRow[] {
+  return rows
+    .filter((row) => strengthOf(row) !== undefined)
+    .sort((a, b) => (strengthOf(b) ?? 0) - (strengthOf(a) ?? 0) || b.played - a.played);
 }
 
 /** Without the players of the group itself, such as left-handers on the list against left-handers. */

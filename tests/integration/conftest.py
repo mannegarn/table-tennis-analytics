@@ -153,6 +153,7 @@ ANALYTICS_TABLES = (
     "analytics.fct_table_type_glicko_match_ratings",
     "analytics.fct_glicko_set_ratings",
     "analytics.fct_glicko_point_ratings",
+    "analytics.fct_category_glicko_ratings",
     "analytics.glicko_run_metadata",
 )
 

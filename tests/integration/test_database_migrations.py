@@ -174,6 +174,7 @@ def test_migrations_create_the_raw_table(
         "057_wtt_player_alias_pending",
         "058_ingest_germany_dm",
         "059_ingest_usa",
+        "060_analytics_category_glicko",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_china",
@@ -203,6 +204,7 @@ def test_migrations_create_the_raw_table(
         "fct_table_type_glicko_match_ratings",
         "fct_glicko_set_ratings",
         "fct_glicko_point_ratings",
+        "fct_category_glicko_ratings",
     ):
         g_cols = _columns(db_connection, glicko_table, schema="analytics")
         assert "rating_seq" in g_cols

@@ -1,9 +1,11 @@
-"""Glicko-2 rating engine for senior singles matches (Match, Table-Type, Sets, Points).
+"""Glicko-2 rating engine for senior singles matches.
+
+Rates matches, table types, sets, points, and the categories of ``category_matches.py``.
 
 Reads rating-eligible matches from ``marts.fct_senior_singles_matches`` in
 chronological order, computes pre- and post-match Glicko-2 ratings (rating, RD,
 volatility, and pre-match expected win probability), and atomically populates
-all four ``analytics.fct_*_glicko_*_ratings`` tables plus
+all five ``analytics.fct_*glicko*_ratings`` tables plus
 ``analytics.glicko_run_metadata``.
 
 Run via:
@@ -20,12 +22,17 @@ import math
 import time
 from collections import defaultdict
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING, Any, Literal, LiteralString, Protocol, cast
 
 from psycopg.sql import SQL
 
+from tt_stats.analytics.category_matches import (
+    CategoryMatchInput,
+    RatingCategory,
+    fetch_category_matches,
+)
 from tt_stats.core.config import Settings, get_settings
 from tt_stats.core.db import get_connection
 from tt_stats.core.logging_config import configure_logging, get_logger
@@ -361,6 +368,13 @@ COPY_POINT_RATINGS_SQL = (
     "match_sk, event_sk, gender_category, rating_date, rating_seq, "
     "p1_player_sk, p2_player_sk, "
     f"points_won_p1, points_won_p2, {_RATING_VALUE_COLUMNS}) FROM STDIN"
+)
+
+COPY_CATEGORY_RATINGS_SQL = (
+    "COPY analytics.fct_category_glicko_ratings ("
+    "category, match_sk, event_sk, gender_category, rating_date, rating_seq, "
+    "p1_player_sk, p2_player_sk, "
+    f"won_p1, won_p2, {_RATING_VALUE_COLUMNS}) FROM STDIN"
 )
 
 INSERT_METADATA_SQL = """
@@ -724,6 +738,52 @@ class PointMatchRatingRow:
             self.p2_player_sk,
             self.points_won_p1,
             self.points_won_p2,
+            *_rating_tail_tuple(self),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class CategoryRatingRow:
+    """Ratings before and after one match, in one category."""
+
+    category: RatingCategory
+    match_sk: int
+    event_sk: int
+    gender_category: str
+    rating_date: date | None
+    rating_seq: int
+    p1_player_sk: int
+    p2_player_sk: int
+    won_p1: int
+    won_p2: int
+    p1_pre_rating: float
+    p1_pre_rd: float
+    p1_pre_vol: float
+    p1_post_rating: float
+    p1_post_rd: float
+    p1_post_vol: float
+    p2_pre_rating: float
+    p2_pre_rd: float
+    p2_pre_vol: float
+    p2_post_rating: float
+    p2_post_rd: float
+    p2_post_vol: float
+    p1_expected_win_prob: float
+    p1_actual_score: float
+
+    def as_tuple(self) -> tuple[object, ...]:
+        """Return fields in COPY column order."""
+        return (
+            self.category,
+            self.match_sk,
+            self.event_sk,
+            self.gender_category,
+            self.rating_date,
+            self.rating_seq,
+            self.p1_player_sk,
+            self.p2_player_sk,
+            self.won_p1,
+            self.won_p2,
             *_rating_tail_tuple(self),
         )
 
@@ -1153,6 +1213,76 @@ def compute_point_glicko2_ratings(
     )
 
 
+def _build_category_rating_row(
+    m: CategoryMatchInput,
+    rating_seq: int,
+    p1_pre: PlayerState,
+    p1_post: PlayerState,
+    p2_pre: PlayerState,
+    p2_post: PlayerState,
+    win_prob: float,
+    p1_score: float,
+) -> CategoryRatingRow:
+    return CategoryRatingRow(
+        category=m.category,
+        match_sk=m.match_sk,
+        event_sk=m.event_sk,
+        gender_category=m.gender_category,
+        rating_date=m.rating_date,
+        rating_seq=rating_seq,
+        p1_player_sk=m.p1_player_sk,
+        p2_player_sk=m.p2_player_sk,
+        won_p1=m.won_p1,
+        won_p2=m.won_p2,
+        **_rating_kwargs(p1_pre, p1_post, p2_pre, p2_post, win_prob, p1_score),
+    )
+
+
+def compute_category_glicko2_ratings(
+    matches: Sequence[CategoryMatchInput],
+    config: Glicko2Config,
+) -> tuple[list[CategoryRatingRow], int]:
+    """Replay the matches of one category, scored by the share p1 won.
+
+    Everyone has two ratings in serve_receive: the engine sees the server and the
+    receiver as two players (an even and an odd number), and the rows get the real
+    player back.
+    """
+    if len({m.category for m in matches}) > 1:
+        raise ValueError("rate one category at a time")
+    if not matches or matches[0].category != "serve_receive":
+        return _replay_glicko2_ratings(
+            matches,
+            config,
+            score_fn=lambda m: _fractional_share_score_for_p1(m.won_p1, m.won_p2),
+            row_builder=_build_category_rating_row,
+        )
+    rows, _ = _replay_glicko2_ratings(
+        [
+            replace(
+                m,
+                p1_player_sk=2 * m.p1_player_sk,
+                p2_player_sk=2 * m.p2_player_sk + 1,
+            )
+            for m in matches
+        ],
+        config,
+        score_fn=lambda m: _fractional_share_score_for_p1(m.won_p1, m.won_p2),
+        row_builder=_build_category_rating_row,
+    )
+    rows = [
+        replace(
+            row,
+            p1_player_sk=row.p1_player_sk // 2,
+            p2_player_sk=row.p2_player_sk // 2,
+        )
+        for row in rows
+    ]
+    return rows, len(
+        {pid for row in rows for pid in (row.p1_player_sk, row.p2_player_sk)}
+    )
+
+
 def compute_table_type_glicko2_ratings(
     matches: Sequence[TableTypeMatchInput],
     config: Glicko2Config,
@@ -1409,13 +1539,25 @@ def build_and_store_ratings(
             point_matches, active_config
         )
 
+        category_rows: list[CategoryRatingRow] = []
+        category_counts: dict[str, dict[str, int]] = {}
+        for category, category_matches in fetch_category_matches(conn, matches).items():
+            if not category_matches:
+                raise RuntimeError(f"No rating-eligible matches found for {category}")
+            rows, players = compute_category_glicko2_ratings(
+                category_matches, active_config
+            )
+            category_rows.extend(rows)
+            category_counts[category] = {"rows": len(rows), "players": players}
+
         if not dry_run:
-            # Persist all four rating tables + metadata in one atomic transaction.
+            # Persist all five rating tables + metadata in one atomic transaction.
             metadata_payload = {
                 **asdict(active_config),
                 "table_type_matches_rated": len(table_type_rows),
                 "set_matches_rated": len(set_rows),
                 "point_matches_rated": len(point_rows),
+                "categories": category_counts,
             }
             with conn.transaction(), conn.cursor() as cur:
                 _truncate_and_copy(
@@ -1444,6 +1586,14 @@ def build_and_store_ratings(
                     copy_sql=COPY_POINT_RATINGS_SQL,
                     rows=point_rows,
                 )
+                _truncate_and_copy(
+                    cur,
+                    truncate_sql=(
+                        "TRUNCATE TABLE analytics.fct_category_glicko_ratings;"
+                    ),
+                    copy_sql=COPY_CATEGORY_RATINGS_SQL,
+                    rows=category_rows,
+                )
                 cur.execute(
                     INSERT_METADATA_SQL,
                     (len(rated_rows), players_rated, json.dumps(metadata_payload)),
@@ -1461,6 +1611,7 @@ def build_and_store_ratings(
             "set_players_rated": set_players_rated,
             "point_matches_rated": len(point_rows),
             "point_players_rated": point_players_rated,
+            "categories": category_counts,
             "elapsed_seconds": round(elapsed, 3),
             "dry_run": dry_run,
             "config": asdict(active_config),

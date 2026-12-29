@@ -5,7 +5,14 @@
 
 .best-page .controls {
   display: grid;
-  gap: 14px;
+  grid-template-columns: auto 1fr;
+  gap: 14px 18px;
+}
+
+/* The last two groups are short, so they share a line and the lists start higher up. */
+.best-choice:nth-child(-n + 2),
+.best-page .controls .choice-menu {
+  grid-column: 1 / -1;
 }
 
 .best-choice {

@@ -13,9 +13,9 @@ import type { BestData, BestRow, Gender, HistoryPoint } from "@/data/types";
 import { el } from "@/lib/dom";
 import { capitalise, countOf, formatDecimal, formatSigned, formatWhole } from "@/lib/format";
 import { renderInChunks } from "@/lib/lazy";
-import { isKind, isServeKind, type MatchKind } from "@/stats/match-kinds";
+import { type BestKind, isKind, isServeKind, type MatchKind } from "@/stats/match-kinds";
 import { GENDERS } from "@/stats/players";
-import { type ListKey, listText } from "./lists";
+import { listText } from "./lists";
 
 /** What the window shows. It is kept in the history, so only plain values. */
 interface MatchesView {
@@ -33,7 +33,7 @@ const MAX_PLACEHOLDERS = 12;
 export const percent = (rate: number): string => `${formatDecimal(rate)}%`;
 
 /** "41 wins, 6 losses". At deuce it is sets that are won and lost, on serve it is points. */
-export function recordLine({ played, won }: Pick<BestRow, "played" | "won">, list: ListKey): string {
+export function recordLine({ played, won }: Pick<BestRow, "played" | "won">, list: BestKind): string {
   const lost = played - won;
   if (isServeKind(list)) return `${formatWhole(won)} of ${formatWhole(played)} points won`;
   if (list === "deuce") return `${won} sets won, ${lost} lost`;

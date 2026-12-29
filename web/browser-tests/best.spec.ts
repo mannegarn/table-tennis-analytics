@@ -79,7 +79,7 @@ for (const { list, address, title } of [
 test("Best against: no differences for finals, where they are mostly luck", async ({ page }) => {
   await page.goto("best?list=finals");
   await expect(page.locator(".board-men .fact-row").first()).toBeVisible();
-  await expect(listTab(page, "Highest win rate")).toHaveCount(0);
+  await expect(listTab(page, "Biggest difference")).toHaveCount(0);
   await pickList(page, "Defenders", "Against defenders");
   await expect(listTab(page, "Biggest difference")).toBeVisible();
   await expect(page.locator(".info-hint").last()).toContainText("choppers");
@@ -256,13 +256,64 @@ for (const [list, address, title] of [
   });
 }
 
+/** Only there once make app-refresh has made player_category_ratings.parquet. */
+const hasRatings = best.lists.serve.men.some((row) => row.against_top !== undefined);
+
+for (const { list, address, value } of [
+  { list: "serve", address: "serving", value: /^\d+\.\d%$/ },
+  { list: "deciders", address: "deciding-sets", value: /^\d,\d{3}±\d+$/ },
+] as const) {
+  test(`Best against: the strongest, with the opponents counted (${address})`, async ({ page }) => {
+    test.skip(!hasRatings, "The ratings per category are not in the data yet.");
+    await page.goto(`best?list=${address}`);
+    await listTab(page, "Strongest").click();
+    await expect(page).toHaveURL(/by=strongest/);
+    const strength = (row: (typeof best.lists.serve.men)[number]): number => row.against_top ?? row.rating ?? 0;
+    const [top] = [...best.lists[list].men].sort((a, b) => strength(b) - strength(a) || b.played - a.played);
+    if (!top) throw new Error("Nobody is on the list.");
+    const row = page.locator(".board-men .fact-row").first();
+    await expect(row).toContainText(best.players[top.player]?.name ?? "");
+    await expect(row.locator(".fact-value")).toHaveText(value);
+    if (list === "deciders") {
+      // Mostly luck, and the page says so at once.
+      await expect(page.locator(".list-intro")).toContainText("Mostly luck");
+      await row.locator(".fact-value").click();
+      await expect(page.getByRole("dialog").getByRole("heading", { level: 3 })).toContainText(`${top.played} `);
+      await page.keyboard.press("Escape");
+    }
+    // A list without ratings starts with its first tab.
+    await pickList(page, "Penholders", "Against penholders");
+    await expect(listTab(page, "Highest win rate")).toHaveAttribute("aria-pressed", "true");
+    await expect(listTab(page, "Strongest")).toHaveCount(0);
+  });
+}
+
+for (const [unit, button, line] of [
+  ["sets", "Sets won", "By sets won"],
+  ["points", "Points won", "By points won"],
+] as const) {
+  test(`Best against: the strongest by ${unit}, and a line opens the Stats tab`, async ({ page }) => {
+    await page.goto("best");
+    await pickList(page, button, line);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Strongest by ${unit} won`);
+    await expect(page).toHaveURL(new RegExp(`list=${unit}$`));
+    const [top] = best.units[unit].men;
+    if (!top) throw new Error("Nobody is on the list.");
+    const row = page.locator(".board-men .fact-row").first();
+    await expect(row.locator(".fact-value")).toHaveText(formatWhole(top.rating));
+    await expect(row).toContainText(`${formatWhole(top.won)} of ${formatWhole(top.played)} ${unit} won`);
+    await row.click();
+    await expect(page).toHaveURL(new RegExp(`player\\?player=${top.player}&tab=stats`));
+  });
+}
+
 test("Best against: a phone has one menu with every list, and the first player on the first screen", async ({ page }, {
   project,
 }) => {
   test.skip(project.name !== "phone");
   await page.goto("best?list=serving");
   const menu = page.getByRole("combobox", { name: "List" });
-  await expect(menu.locator("option")).toHaveCount(Object.keys(best.lists).length);
+  await expect(menu.locator("option")).toHaveCount(Object.keys({ ...best.lists, ...best.units }).length);
   await expect(menu).toHaveValue("serve");
   const { height } = page.viewportSize() ?? { height: 0 };
   const row = await page.locator(".board-men .fact-row").first().boundingBox();

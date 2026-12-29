@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (December 2026). Supersedes ADR 0015 §2 (zero RD decay default) and extends ADR 0014 & ADR 0015. Extended by ADR 0017 and ADR 0018; per-league `int_ttbl_player_identity` superseded by ADR 0019 (`intermediate.int_player_identity`). Addendum (2026-12-27): migration `053` adds a click-TT fallback for empty `TTBL 2023-2024` playoff stubs on `ttbl.de`.
+Accepted (December 2026). Supersedes ADR 0015 §2 (zero RD decay default) and extends ADR 0014 & ADR 0015. Extended by ADR 0017 and ADR 0018; per-league `int_ttbl_player_identity` superseded by ADR 0019 (`intermediate.int_player_identity`). Addendum (2026-12-27): migration `053` adds a click-TT fallback for empty `TTBL 2023-2024` playoff stubs on `ttbl.de`. Extended by ADR 0037.
 
 ## Context
 

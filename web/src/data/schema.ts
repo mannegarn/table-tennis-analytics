@@ -470,6 +470,28 @@ export const bestRowSchema = z.strictObject({
   other_rate: percent,
   /** A left-hander on the list against left-handers, and so on. */
   own_group: z.literal(true).optional(),
+  /** In finals, deciding sets and at deuce: the rating by only those, and its ±. */
+  rating: z.number().optional(),
+  rd: z.number().optional(),
+  /** Serve and receive: percent of points won against an average player of the top 100, by rating. */
+  against_top: percent.optional(),
+});
+
+/** One of the best by sets or by points. */
+export const unitRowSchema = z.strictObject({
+  player: playerSk,
+  rating: z.number(),
+  /** Sets or points. */
+  played: count.positive(),
+  won: count,
+});
+
+const unitListSchema = z.strictObject({
+  /** Fewest matches for a place on the list. */
+  minimum: count,
+  /** The best 100, best rating first. */
+  men: z.array(unitRowSchema),
+  women: z.array(unitRowSchema),
 });
 
 export const bestListSchema = z.strictObject({
@@ -501,6 +523,8 @@ export const bestSchema = z.strictObject({
     serve: bestListSchema,
     receive: bestListSchema,
   }),
+  /** The ratings by sets and by points (app/lib/strongest.py). */
+  units: z.strictObject({ sets: unitListSchema, points: unitListSchema }),
 });
 
 // ---------- finals.json ----------

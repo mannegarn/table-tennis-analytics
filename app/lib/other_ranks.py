@@ -1,8 +1,9 @@
 """Where a player stands in the ratings by sets and by points.
 
 The ratings of the site count matches. The same sums can be done for sets and for
-points. The web demo shows only the place in those lists, as one line on the player
-page: three ratings for one player confuse more than they tell.
+points. The player page of the web demo shows only the place in those lists, as one
+line: three ratings for one player confuse more than they tell. The lists themselves
+are on the page "Best against" (``strongest.py``).
 
 Pure Polars, no Streamlit, so it can be unit-tested directly.
 """
@@ -22,22 +23,27 @@ from .records import ACTIVE_DAYS, MIN_MATCHES
 Unit = Literal["sets", "points"]
 
 
-def usual_ranks(
+def usual_board(
     ratings: pl.DataFrame, players: pl.DataFrame, *, gender: Literal["men", "women"]
-) -> dict[int, int]:
-    """The place of each player on the list as the Ratings page first shows it.
+) -> pl.DataFrame:
+    """The list as the Ratings page first shows it, best rating first.
 
     That is: enough matches, and one in the last year (as in ``records.py``).
     """
     board = build_glicko_leaderboard(
         ratings, players, gender=gender, min_matches=MIN_MATCHES
     )
-    if board.is_empty():
-        return {}
     latest = pl.col("last_match_date").max()
-    active = board.filter(
+    return board.filter(
         pl.col("last_match_date") >= latest - timedelta(days=ACTIVE_DAYS)
     ).sort("rating", descending=True)
+
+
+def usual_ranks(
+    ratings: pl.DataFrame, players: pl.DataFrame, *, gender: Literal["men", "women"]
+) -> dict[int, int]:
+    """The place of each player on that list."""
+    active = usual_board(ratings, players, gender=gender)
     return {
         int(player_sk): place
         for place, player_sk in enumerate(active["player_sk"].to_list(), start=1)

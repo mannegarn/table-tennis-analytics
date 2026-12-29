@@ -173,6 +173,18 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
     }
   });
 
+  it("best.json has the best by sets and by points, best rating first", () => {
+    const { players, units } = read("best.json", bestSchema);
+    for (const { men, women } of Object.values(units)) {
+      for (const rows of [men, women]) {
+        expect(rows.length).toBeGreaterThan(0);
+        const ratings = rows.map((row) => row.rating);
+        expect(ratings).toEqual([...ratings].sort((a, b) => b - a));
+        for (const { player } of rows) expect(players[player]?.player_sk).toBe(player);
+      }
+    }
+  });
+
   it("finals.json has the newest final first, and a player for every winner and loser", () => {
     const { players, finals } = read("finals.json", finalsSchema);
     expect(finals.length).toBeGreaterThan(0);

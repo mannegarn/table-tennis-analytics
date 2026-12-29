@@ -10,8 +10,10 @@ from typing import Any
 
 import polars as pl
 import pytest
+from app.lib.clutch import clutch_matches
 from psycopg import Connection
 
+from tt_stats.analytics.category_matches import FETCH_CATEGORY_RESULTS_SQL
 from tt_stats.analytics.export_app_data import (
     EXPORT_QUERIES,
     SERVE_RECEIVE_FILENAME,
@@ -431,6 +433,26 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
     assert point_rows[0]["points_won_p2"] == 30
     assert point_rows[0]["p1_actual_score"] == pytest.approx(41.0 / 71.0)
 
+    category_rows = db_connection.execute(
+        """
+        SELECT category, match_sk, p1_player_sk, won_p1, won_p2, rating_seq
+        FROM analytics.fct_category_glicko_ratings
+        ORDER BY category ASC, rating_seq ASC;
+        """
+    ).fetchall()
+    # No deciding game in 1001 (3-1), one deuce (11-10 in 1003), and the final of 1004
+    # counts. Match 1002 has points on serve, but is not eligible there.
+    assert [tuple(row.values()) for row in category_rows] == [
+        ("deciders", 1002, 102, 1, 0, 1),
+        ("deciders", 1003, 101, 1, 0, 2),
+        ("deciders", 1004, 102, 1, 0, 3),
+        ("deuce", 1003, 101, 1, 0, 1),
+        ("finals", 1002, 102, 1, 0, 1),
+        ("finals", 1004, 102, 1, 0, 2),
+        ("serve_receive", 1001, 101, 1, 0, 1),
+        ("serve_receive", 1001, 102, 1, 0, 2),
+    ]
+
     meta_rows = db_connection.execute(
         """
         SELECT matches_rated, players_rated, config
@@ -441,6 +463,8 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
     assert meta_rows[0]["matches_rated"] == 4
     assert meta_rows[0]["players_rated"] == 2
     assert meta_rows[0]["config"]["update_mode"] == "match"
+
+    assert meta_rows[0]["config"]["categories"]["finals"] == {"rows": 2, "players": 2}
 
     # Exercise every SQL export query against real PostgreSQL tables.
     counts = export_all(test_settings, output_dir=tmp_path)
@@ -491,6 +515,23 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
     }
     assert exported_players.height == 2
 
+    # The newest rating of each player: 102 won the last final. Serving and receiving
+    # are two rows for one player.
+    categories = pl.read_parquet(tmp_path / "player_category_ratings.parquet")
+    assert categories.group_by("category").len().sort("category").rows() == [
+        ("deciders", 2),
+        ("deuce", 2),
+        ("finals", 2),
+        ("receive", 2),
+        ("serve", 2),
+    ]
+    finals = dict(
+        categories.filter(pl.col("category") == "finals")
+        .select("player_sk", "last_match_date")
+        .iter_rows()
+    )
+    assert {day.isoformat() for day in finals.values()} == {"2025-11-16"}
+
     sr_stats = pl.read_parquet(tmp_path / SERVE_RECEIVE_FILENAME)
     assert sr_stats.height == 2
     assert set(sr_stats["source_system"].to_list()) == {"wtt"}
@@ -507,6 +548,54 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
     assert meta["marts_built_at_utc"] == "2026-11-28 18:00 UTC"
     assert meta["last_collected_at_utc"] == "2026-11-28 17:55 UTC"
     assert meta["exported_at_utc"]
+
+
+@pytest.mark.usefixtures("_marts_fixture")
+def test_category_matches_follow_the_site(
+    test_settings: Settings, db_connection: Connection[Any], tmp_path: Path
+) -> None:
+    """The rating and the win rate count the same finals, deciders and deuce."""
+    # A final in a team tie, a fixed format and a walkover, which must all stay out.
+    db_connection.execute(
+        """
+        INSERT INTO marts.dim_matches
+        SELECT n, 10, 'women', 'singles', false, false
+        FROM generate_series(1005, 1007) AS n;
+        INSERT INTO marts.fct_senior_singles_matches
+        SELECT (jsonb_populate_record(m, jsonb_build_object(
+            'match_sk', x.match_sk, 'is_team_rubber', x.is_team_rubber,
+            'match_format', x.match_format, 'result_type', x.result_type,
+            'is_default_result', x.result_type <> 'played',
+            'games_won_p1', x.won, 'games_won_p2', x.lost
+        ))).*
+        FROM marts.fct_senior_singles_matches AS m
+        CROSS JOIN (VALUES
+            (1005, true, 'best_of_5', 'played', 3, 1),
+            (1006, true, 'fixed_3_games', 'played', 2, 1),
+            (1007, false, 'best_of_5', 'walkover', 3, 2)
+        ) AS x (match_sk, is_team_rubber, match_format, result_type, won, lost)
+        WHERE m.match_sk = 1002;
+        """
+    )
+    results = db_connection.execute(FETCH_CATEGORY_RESULTS_SQL).fetchall()
+    ours = {
+        (row["category"], row["match_sk"], row["won_p1"], row["won_p2"])
+        for row in results
+        if row["category"] != "serve_receive"
+    }
+    build_and_store_ratings(test_settings, Glicko2Config())  # The export needs them.
+    export_all(test_settings, output_dir=tmp_path)
+    site = clutch_matches(
+        pl.read_parquet(tmp_path / "fct_senior_singles_matches.parquet"),
+        pl.read_parquet(tmp_path / "fct_senior_singles_games.parquet"),
+    )
+    p1 = {row["match_sk"]: row["p1_player_sk"] for row in results}
+    assert ours == {
+        (kind, match_sk, won, played - won)
+        for match_sk, player_sk, played, won, kind in site.iter_rows()
+        if player_sk == p1[match_sk]
+    }
+    assert {match_sk for _, match_sk, _, _ in ours} == {1002, 1003, 1004}
 
 
 @pytest.mark.usefixtures("_marts_fixture")
