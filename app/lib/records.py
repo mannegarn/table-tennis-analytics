@@ -36,6 +36,29 @@ BIG_EVENT_TYPES: tuple[str, ...] = (
     "WTT Champions",
 )
 
+# The titles that count as the biggest ("Major titles" on the web demo). The two
+# strongest continents only: the others are far below the level of the rest.
+MAJOR_EVENT_TYPES: tuple[str, ...] = (
+    "Olympic Games",
+    "WTTC",
+    "World Championships",
+    "Singles World Cup",
+    "WTT Grand Smash",
+    "WTT Finals",
+    "WTT Cup Finals",
+)
+MAJOR_CONTINENTS: tuple[str, ...] = ("asia", "europe")
+
+# The rounds of the main draw, in order. Qualifying comes before them.
+DRAW_ROUNDS: tuple[str, ...] = ("R128", "R64", "R32", "R16", "QF", "SF", "F")
+
+# A win here is a place in another event, or a show, and not a title.
+NOT_TITLE_EVENT_TYPES: tuple[str, ...] = (
+    "WTTC Qualification",
+    "Olympic Qualification",
+    "WTT Exhibition",
+)
+
 # Shorter streaks and likelier upsets would make lists of hundreds of lines.
 MIN_STREAK = 10
 MAX_UPSET_CHANCE = 0.1
@@ -168,6 +191,65 @@ def winning_streaks(
     )
 
 
+def _titles_with_every_round(rated: pl.DataFrame) -> pl.DataFrame:
+    """The finals won by a player with one rated match in each round of their way.
+
+    A gap means that a match is not in the data, for example because the opponent
+    did not come, and then the chance would be made up of missing parts. The first
+    round can be missing too: top players who start later do so together, so one
+    player alone in a round had an opponent who did not come. The event page has
+    the same rule (``everyRound`` in ``web/src/pages/event/title-chance.ts``).
+
+    ``rated`` has the rated singles matches only.
+    """
+    draw = ["event_sk", "gender_category"]
+    main = rated.filter(pl.col("round_code").is_in(DRAW_ROUNDS)).with_columns(
+        pl.col("round_code")
+        .replace_strict(
+            {code: place for place, code in enumerate(DRAW_ROUNDS)},
+            return_dtype=pl.Int64,
+        )
+        .alias("place")
+    )
+    last = len(DRAW_ROUNDS) - 1
+    ways = (
+        main.filter(pl.col("winner_player_sk").is_not_null())
+        .group_by(*draw, "winner_player_sk")
+        .agg(
+            pl.col("place").min().alias("start"),
+            pl.col("place").max().alias("end"),
+            pl.col("place").n_unique().alias("rounds"),
+            pl.len().alias("wins"),
+        )
+        .filter(
+            (pl.col("end") == last)
+            & (pl.col("start") < last)
+            & (pl.col("rounds") == pl.col("wins"))
+            & (pl.col("rounds") == last - pl.col("start") + 1)
+        )
+    )
+    seen = pl.concat(
+        [
+            main.select(*draw, "place", pl.col(side).alias("player"))
+            for side in ("p1_player_sk", "p2_player_sk")
+        ]
+    ).unique()
+    before = seen.with_columns(pl.col("place") + 1)
+    new_in_round = (
+        seen.join(before, on=[*draw, "place", "player"], how="anti")
+        .group_by(*draw, "place")
+        .agg(pl.len().alias("new_players"))
+    )
+    has_before = before.select(*draw, "place", had_before=pl.lit(True)).unique()
+    left, right = [*draw, "start"], [*draw, "place"]
+    return (
+        ways.join(new_in_round, how="left", left_on=left, right_on=right)
+        .join(has_before, how="left", left_on=left, right_on=right)
+        .filter(pl.col("had_before").is_null() | (pl.col("new_players") > 1))
+        .select(*draw, "winner_player_sk")
+    )
+
+
 def unlikely_titles(
     matches: pl.DataFrame,
     ratings: pl.DataFrame,
@@ -176,19 +258,55 @@ def unlikely_titles(
     *,
     max_rd: float = MAX_RD,
 ) -> pl.DataFrame:
-    """The big singles titles, lowest chance first, one row per match won on the way.
+    """The singles titles, lowest chance first, one row per match won on the way.
 
     ``title_chance`` comes from ``build_unlikely_winners_table``, as on Streamlit:
     the win chances of all knock-out and qualifying matches times each other. A
-    title only counts if every one of those matches was rated and no rating in
-    them was a rough guess, so the chance is never made up of missing parts.
+    title only counts if every one of those matches is there and was rated
+    (``_titles_with_every_round``), and no rating in them was a rough guess, so the
+    chance is never made up of missing parts. An event with more than one final for
+    a gender is left out, as in ``singles_titles`` in ``recent.py``.
+
+    ``is_major`` and ``is_wtt`` are the groups to choose from on the page.
     """
-    big = events.filter(pl.col("event_type").is_in(BIG_EVENT_TYPES))
-    scoped = matches.filter(pl.col("event_sk").is_in(big["event_sk"].to_list()))
+    event_type = pl.col("event_type").fill_null("")
+    counted = events.filter(~event_type.is_in(NOT_TITLE_EVENT_TYPES))
+    one_final = (
+        matches.filter(
+            (pl.col("round_code") == "F")
+            & ~pl.col("is_team_rubber").fill_null(False)
+            & pl.col("winner_player_sk").is_not_null()
+        )
+        .group_by("event_sk", "gender_category")
+        .len()
+        .filter(pl.col("len") == 1)
+    )
+    scoped = matches.filter(
+        pl.col("event_sk").is_in(counted["event_sk"].to_list())
+    ).join(one_final, on=["event_sk", "gender_category"], how="semi")
+    groups = counted.select(
+        "event_sk",
+        (
+            event_type.is_in(MAJOR_EVENT_TYPES)
+            | (
+                (event_type == "Continental Championships")
+                & pl.col("continent_code").is_in(MAJOR_CONTINENTS)
+            )
+        )
+        .fill_null(False)
+        .alias("is_major"),
+        event_type.str.starts_with("WTT ").alias("is_wtt"),
+    )
     keys = ["event_sk", "gender_category", "winner_player_sk"]
+    rated_singles = scoped.filter(~pl.col("is_team_rubber").fill_null(False)).join(
+        ratings.select("match_sk"), on="match_sk", how="semi"
+    )
     titles = (
-        build_unlikely_winners_table(scoped, ratings, players, big, min_prior_matches=0)
+        build_unlikely_winners_table(
+            scoped, ratings, players, counted, min_prior_matches=0
+        )
         .filter(pl.col("wins_count") == pl.col("rated_wins"))
+        .join(_titles_with_every_round(rated_singles), on=keys, how="semi")
         .select(
             *keys,
             "final_date",
@@ -204,6 +322,7 @@ def unlikely_titles(
             & ~pl.col("is_team_rubber").fill_null(False)
         )
         .join(titles, on=keys, how="inner")
+        .join(groups, on="event_sk", how="inner")
         .join(
             ratings.select(
                 "match_sk",
@@ -221,6 +340,8 @@ def unlikely_titles(
             *keys,
             "final_date",
             "title_chance",
+            "is_major",
+            "is_wtt",
             "round_code",
             "round_order",
             "match_sk",

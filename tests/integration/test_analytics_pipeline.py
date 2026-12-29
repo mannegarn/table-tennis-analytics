@@ -441,7 +441,7 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
         """
     ).fetchall()
     # No deciding game in 1001 (3-1), one deuce (11-10 in 1003), and the final of 1004
-    # counts. Match 1002 has points on serve, but is not eligible there.
+    # counts.
     assert [tuple(row.values()) for row in category_rows] == [
         ("deciders", 1002, 102, 1, 0, 1),
         ("deciders", 1003, 101, 1, 0, 2),
@@ -449,8 +449,6 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
         ("deuce", 1003, 101, 1, 0, 1),
         ("finals", 1002, 102, 1, 0, 1),
         ("finals", 1004, 102, 1, 0, 2),
-        ("serve_receive", 1001, 101, 1, 0, 1),
-        ("serve_receive", 1001, 102, 1, 0, 2),
     ]
 
     meta_rows = db_connection.execute(
@@ -475,6 +473,10 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
         path = tmp_path / filename
         assert path.exists()
         assert pl.read_parquet(path).height == counts[filename]
+
+    # Match 1002 has points on serve too, but is not eligible there.
+    serves = pl.read_parquet(tmp_path / "fct_match_serve_points.parquet")
+    assert serves.rows() == [(1001, 101, 1, 0), (1001, 102, 1, 0)]
 
     exported_matches = pl.read_parquet(tmp_path / "fct_senior_singles_matches.parquet")
     assert "decider_game_rule" in exported_matches.columns
@@ -515,15 +517,12 @@ def test_glicko_build_and_export_roundtrip_against_postgres(
     }
     assert exported_players.height == 2
 
-    # The newest rating of each player: 102 won the last final. Serving and receiving
-    # are two rows for one player.
+    # The newest rating of each player: 102 won the last final.
     categories = pl.read_parquet(tmp_path / "player_category_ratings.parquet")
     assert categories.group_by("category").len().sort("category").rows() == [
         ("deciders", 2),
         ("deuce", 2),
         ("finals", 2),
-        ("receive", 2),
-        ("serve", 2),
     ]
     finals = dict(
         categories.filter(pl.col("category") == "finals")
@@ -581,7 +580,6 @@ def test_category_matches_follow_the_site(
     ours = {
         (row["category"], row["match_sk"], row["won_p1"], row["won_p2"])
         for row in results
-        if row["category"] != "serve_receive"
     }
     build_and_store_ratings(test_settings, Glicko2Config())  # The export needs them.
     export_all(test_settings, output_dir=tmp_path)

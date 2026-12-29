@@ -22,7 +22,7 @@ import math
 import time
 from collections import defaultdict
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 from datetime import date
 from typing import TYPE_CHECKING, Any, Literal, LiteralString, Protocol, cast
 
@@ -1242,44 +1242,14 @@ def compute_category_glicko2_ratings(
     matches: Sequence[CategoryMatchInput],
     config: Glicko2Config,
 ) -> tuple[list[CategoryRatingRow], int]:
-    """Replay the matches of one category, scored by the share p1 won.
-
-    Everyone has two ratings in serve_receive: the engine sees the server and the
-    receiver as two players (an even and an odd number), and the rows get the real
-    player back.
-    """
+    """Replay the matches of one category, scored by the share p1 won."""
     if len({m.category for m in matches}) > 1:
         raise ValueError("rate one category at a time")
-    if not matches or matches[0].category != "serve_receive":
-        return _replay_glicko2_ratings(
-            matches,
-            config,
-            score_fn=lambda m: _fractional_share_score_for_p1(m.won_p1, m.won_p2),
-            row_builder=_build_category_rating_row,
-        )
-    rows, _ = _replay_glicko2_ratings(
-        [
-            replace(
-                m,
-                p1_player_sk=2 * m.p1_player_sk,
-                p2_player_sk=2 * m.p2_player_sk + 1,
-            )
-            for m in matches
-        ],
+    return _replay_glicko2_ratings(
+        matches,
         config,
         score_fn=lambda m: _fractional_share_score_for_p1(m.won_p1, m.won_p2),
         row_builder=_build_category_rating_row,
-    )
-    rows = [
-        replace(
-            row,
-            p1_player_sk=row.p1_player_sk // 2,
-            p2_player_sk=row.p2_player_sk // 2,
-        )
-        for row in rows
-    ]
-    return rows, len(
-        {pid for row in rows for pid in (row.p1_player_sk, row.p2_player_sk)}
     )
 
 

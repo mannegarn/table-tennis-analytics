@@ -311,14 +311,13 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
             match_sk ASC
         """,
     ),
-    # The newest rating of every player. In serve_receive p1 serves and p2 receives.
+    # The newest rating of every player.
     ExportQuery(
         filename="player_category_ratings.parquet",
         sql="""
         WITH sides AS (
             SELECT
-                CASE category WHEN 'serve_receive' THEN 'serve' ELSE category END
-                    AS category,
+                category,
                 gender_category,
                 p1_player_sk AS player_sk,
                 p1_post_rating AS rating,
@@ -329,8 +328,7 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
             FROM analytics.fct_category_glicko_ratings
             UNION ALL
             SELECT
-                CASE category WHEN 'serve_receive' THEN 'receive' ELSE category END
-                    AS category,
+                category,
                 gender_category,
                 p2_player_sk AS player_sk,
                 p2_post_rating AS rating,
@@ -354,6 +352,23 @@ EXPORT_QUERIES: tuple[ExportQuery, ...] = (
             gender_category ASC,
             player_sk ASC,
             rating_seq DESC
+        """,
+    ),
+    # One row per match and server, the same matches as in the next file. The points on
+    # serve of one player are the points the other one received.
+    ExportQuery(
+        filename="fct_match_serve_points.parquet",
+        sql="""
+        SELECT
+            match_sk,
+            player_sk AS server_sk,
+            serve_won::smallint AS serve_won,
+            serve_lost::smallint AS serve_lost
+        FROM marts.fct_player_match_point_stats
+        WHERE is_rating_eligible AND serve_won + serve_lost > 0
+        ORDER BY
+            match_sk ASC,
+            player_sk ASC
         """,
     ),
     ExportQuery(

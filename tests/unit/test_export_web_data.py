@@ -399,7 +399,7 @@ def test_build_about_counts_men_and_women_per_event() -> None:
 
     json.dumps(about)  # JSON-safe: no date objects left.
     assert about["latest_match_date"] == "2025-01-10"
-    assert about["rated_players"] == 2
+    assert about["rated_players"] == {"men": 0, "women": 2}
     # Newest first, and the event with no matches is left out.
     assert [e["competition"] for e in about["events"]] == ["Champions League", "Feeder"]
     club, feeder = about["events"]

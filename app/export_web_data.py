@@ -28,12 +28,13 @@ web/public/data/:
   singles titles (app/lib/recent.py).
 - records.json: the records of the whole data set: number ones, unlikely titles,
   biggest upsets and longest winning streaks (app/lib/records.py).
-- guess.json: the matches of the game "Guess the winner" (app/lib/guess.py).
+- guess.json: the matches of the game "Guess the winner" (app/lib/guess.py). Not
+  written now (WITH_GUESS_GAME).
 - best.json: win rates against left-handers, penholders, choppers and Chinese
   players, and in finals, deciding sets and at deuce, of everyone with enough
   matches (app/lib/best_against.py), and the points won on serve and when receiving
   (app/lib/serve_points.py). Also who is strongest there, by rating
-  (app/lib/strongest.py).
+  (app/lib/strongest.py, app/lib/matchup_ratings.py and app/lib/serve_ratings.py).
 - finals.json: every singles final (app/lib/finals.py).
 - years.json: per year everyone with a singles title, and everyone with enough
   matches for the lists of most wins, best win rate and so on (app/lib/years.py).
@@ -64,6 +65,7 @@ from lib.events import all_singles_titles, event_matches, sure_players
 from lib.finals import singles_finals
 from lib.glicko import build_glicko_leaderboard, build_player_rating_history
 from lib.guess import guess_matches
+from lib.matchup_ratings import matchup_ratings
 from lib.months import month_leaderboards, past_months
 from lib.other_ranks import Unit, other_ranks
 from lib.recent import (
@@ -99,6 +101,7 @@ from lib.serve_points import (
     qualified_servers,
     serve_points,
 )
+from lib.serve_ratings import serve_ratings
 from lib.set_scores import set_scores
 from lib.strength import (
     MIN_STRENGTH_MATCHES,
@@ -123,6 +126,10 @@ logger = logging.getLogger(__name__)
 APP_DIR = Path(__file__).resolve().parent
 DATA_DIR = APP_DIR / "data"
 OUTPUT_DIR = APP_DIR.parent / "web" / "public" / "data"
+
+# The game "Guess the winner" is off the site for now. web/README.md says how to bring
+# it back.
+WITH_GUESS_GAME = False
 
 # Export every rated player (1+ matches) so the web page's Matches played
 # slider can go all the way down to 1 (defaulting to 5 in the UI).
@@ -725,11 +732,19 @@ def build_about(
         {**_event_facts(row), "men": row["men"], "women": row["women"]}
         for row in played.iter_rows(named=True)
     ]
-    rated = pl.concat([ratings["p1_player_sk"], ratings["p2_player_sk"]])
+    rated = pl.concat(
+        [
+            ratings.select("gender_category", pl.col(f"{side}_player_sk").alias("sk"))
+            for side in ("p1", "p2")
+        ]
+    ).unique()
     latest = ratings["rating_date"].max()
     return {
         "latest_match_date": _iso(latest) if isinstance(latest, date) else None,
-        "rated_players": rated.n_unique(),
+        "rated_players": {
+            gender: rated.filter(pl.col("gender_category") == gender).height
+            for gender in GENDERS
+        },
         "accuracy": build_accuracy(ratings),
         "events": rows,
     }
@@ -953,6 +968,8 @@ def build_records(
                     "event": event_names[row["event_sk"]],
                     "event_sk": str(row["event_sk"]),
                     "date": _iso(row["final_date"]),
+                    "major": row["is_major"],
+                    "wtt": row["is_wtt"],
                     "wins": [],
                 },
             )
@@ -1048,6 +1065,7 @@ def build_best(
     matches: pl.DataFrame,
     games: pl.DataFrame,
     serves: pl.DataFrame,
+    match_serves: pl.DataFrame,
     category_ratings: pl.DataFrame | None,
     unit_ratings: dict[Unit, pl.DataFrame],
     listed: list[dict[str, Any]],
@@ -1055,7 +1073,7 @@ def build_best(
     """Build the best.json payload. ``listed`` are the leaderboard rows.
 
     ``category_ratings`` is None as long as ``make app-refresh`` has not made that file.
-    The page then has no tab "Strongest" for the lists that need it.
+    The page then has no tab "Strongest" for finals, deciding sets and deuce.
 
     Many players are on more than one list, so names and photos are in a list of
     their own.
@@ -1070,14 +1088,22 @@ def build_best(
     )
     strength: dict[tuple[str, str, int], dict[str, float]] = {}
     if category_ratings is not None:
-        for row in rated_categories(
-            qualified, category_ratings, ratings, players
-        ).iter_rows(named=True):
-            strength[row["gender_category"], row["kind"], row["player_sk"]] = (
-                {"against_top": row["against_top"]}
-                if row["against_top"] is not None
-                else {"rating": round(row["rating"]), "rd": round(row["rd"])}
-            )
+        for row in rated_categories(qualified, category_ratings, ratings).iter_rows(
+            named=True
+        ):
+            strength[row["gender_category"], row["kind"], row["player_sk"]] = {
+                name: round(row[name]) for name in ("rating", "rd")
+            }
+    adjusted = pl.concat(
+        [
+            matchup_ratings(matches, players, ratings),
+            serve_ratings(match_serves, players, unit_ratings["points"]),
+        ]
+    )
+    for row in adjusted.iter_rows(named=True):
+        strength[row["gender_category"], row["kind"], row["player_sk"]] = {
+            name: row[name] for name in ("rating", "change", "change_rd")
+        }
     minimums: dict[str, int] = {}
     minimums.update(MINIMUMS.items())
     minimums.update((kind, MIN_LIST_POINTS) for kind in SERVE_KINDS)
@@ -1540,18 +1566,19 @@ def main() -> None:
         records_path.stat().st_size / 1024,
     )
 
-    guess = build_guess(ratings, players, events, matches, listed)
-    guess_path = OUTPUT_DIR / "guess.json"
-    guess_path.write_text(
-        json.dumps(guess, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
-    )
-    logger.info(
-        "Wrote %s (%d matches, %.0f KB)",
-        guess_path.relative_to(APP_DIR.parent),
-        len(guess["matches"]),
-        guess_path.stat().st_size / 1024,
-    )
+    if WITH_GUESS_GAME:
+        guess = build_guess(ratings, players, events, matches, listed)
+        guess_path = OUTPUT_DIR / "guess.json"
+        guess_path.write_text(
+            json.dumps(guess, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
+        logger.info(
+            "Wrote %s (%d matches, %.0f KB)",
+            guess_path.relative_to(APP_DIR.parent),
+            len(guess["matches"]),
+            guess_path.stat().st_size / 1024,
+        )
 
     best = build_best(
         ratings,
@@ -1559,6 +1586,7 @@ def main() -> None:
         matches,
         games,
         serves,
+        pl.read_parquet(DATA_DIR / "fct_match_serve_points.parquet"),
         category_ratings,
         unit_ratings,
         listed,

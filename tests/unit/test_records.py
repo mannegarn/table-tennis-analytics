@@ -140,6 +140,7 @@ def title() -> dict[str, Any]:
                 "event_type": ["WTT Grand Smash"],
                 "event_year": [2026],
                 "start_date": [day],
+                "continent_code": ["asia"],
             }
         ),
     }
@@ -161,12 +162,84 @@ def test_unlikely_titles_gives_every_win_from_the_winners_side(
     assert wins["title_chance"].to_list() == pytest.approx([0.08, 0.08])
 
 
-def test_unlikely_titles_needs_sure_ratings_and_a_big_event(
+def test_unlikely_titles_needs_sure_ratings_and_a_title(
     title: dict[str, Any],
 ) -> None:
     unsure = title["ratings"].with_columns(p2_pre_rd=pl.Series([60.0, 150.0]))
     assert unlikely_titles(**(title | {"ratings": unsure})).is_empty()
     unrated = title["ratings"].head(1)
     assert unlikely_titles(**(title | {"ratings": unrated})).is_empty()
-    small = title["events"].with_columns(event_type=pl.lit("WTT Feeder"))
-    assert unlikely_titles(**(title | {"events": small})).is_empty()
+    qualifier = title["events"].with_columns(event_type=pl.lit("WTTC Qualification"))
+    assert unlikely_titles(**(title | {"events": qualifier})).is_empty()
+    # With two finals it is unclear which one gives the title.
+    second = title["matches"].tail(1).with_columns(match_sk=pl.lit(3, pl.Int64))
+    two_finals = pl.concat([title["matches"], second])
+    assert unlikely_titles(**(title | {"matches": two_finals})).is_empty()
+
+
+def test_unlikely_titles_leaves_out_a_way_with_a_gap(title: dict[str, Any]) -> None:
+    def rounds(first: str) -> Any:
+        return title["matches"].with_columns(round_code=pl.Series([first, "F"]))
+
+    # From the quarter-final straight to the final: the semi-final is missing.
+    assert unlikely_titles(**(title | {"matches": rounds("QF")})).is_empty()
+    # Others played a quarter-final. One player alone who starts in the semi-final
+    # had an opponent there who did not come. Two who start there are the seeds.
+    day = date(2026, 1, 9)
+    ratings = pl.concat(
+        [title["ratings"], pl.DataFrame([_match(4, day, 2, 5)])], how="diagonal"
+    )
+    quarter = (
+        title["matches"]
+        .head(1)
+        .with_columns(
+            match_sk=pl.lit(4, pl.Int64),
+            round_code=pl.lit("QF"),
+            round_order=pl.lit(5, pl.Int64),
+            p1_player_sk=pl.lit(2, pl.Int64),
+            p2_player_sk=pl.lit(5, pl.Int64),
+            winner_player_sk=pl.lit(2, pl.Int64),
+            loser_player_sk=pl.lit(5, pl.Int64),
+        )
+    )
+    alone = pl.concat([title["matches"], quarter])
+    changed: dict[str, Any] = {"matches": alone, "ratings": ratings}
+    assert unlikely_titles(**(title | changed)).is_empty()
+    other_semi = quarter.with_columns(
+        match_sk=pl.lit(5, pl.Int64),
+        round_code=pl.lit("SF"),
+        p1_player_sk=pl.lit(3, pl.Int64),
+        winner_player_sk=pl.lit(3, pl.Int64),
+    )
+    together = pl.concat([alone, other_semi])
+    ratings = pl.concat([ratings, pl.DataFrame([_match(5, day, 3, 5)])], how="diagonal")
+    changed = {"matches": together, "ratings": ratings}
+    assert unlikely_titles(**(title | changed)).height == 2
+
+
+@pytest.mark.parametrize(
+    ("event_type", "continent", "major", "wtt"),
+    [
+        ("WTT Grand Smash", "asia", True, True),
+        ("WTT Feeder", "europe", False, True),
+        ("WTT Champions", "asia", False, True),
+        ("WTTC", None, True, False),
+        ("Continental Championships", "europe", True, False),
+        ("Continental Championships", "africa", False, False),
+        ("Continental Championships", None, False, False),
+        (None, "europe", False, False),
+    ],
+)
+def test_unlikely_titles_says_which_are_major_and_wtt(
+    title: dict[str, Any],
+    event_type: str | None,
+    continent: str | None,
+    major: bool,
+    wtt: bool,
+) -> None:
+    events = title["events"].with_columns(
+        event_type=pl.lit(event_type, pl.String),
+        continent_code=pl.lit(continent, pl.String),
+    )
+    wins = unlikely_titles(**(title | {"events": events}))
+    assert wins.select("is_major", "is_wtt").unique().rows() == [(major, wtt)]

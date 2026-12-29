@@ -1,7 +1,7 @@
 # Database Data Summary
 
-- **Generated at**: 2026-12-29 02:57:25 UTC
-- **Database**: `tt_stats` (5532 MB)
+- **Generated at**: 2026-12-29 13:39:25 UTC
+- **Database**: `tt_stats` (5521 MB)
 - **Applied migrations**: 60
 
 ## Executive Data Overview
@@ -191,7 +191,7 @@
 | KSOC matches fetched (`ingest_korea.ksoc_matches_raw`) | 3,821 | 0 pending |
 | KSOC rosters fetched (`ingest_korea.ksoc_rosters_raw`) | 35 | 14,439 athletes, 0 pending |
 | Active KTTP competitions (`ingest_korea.kttp_competition_targets`) | 10 | Years 2025 to 2026, 2 excluded |
-| KTTP results fetched (`ingest_korea.kttp_results_raw`) | 10 | 500 result cards, 0 pending |
+| KTTP results fetched (`ingest_korea.kttp_results_raw`) | 10 | 500 result cards, 5 pending |
 | KTTP team rosters (`ingest_korea.kttp_team_rosters_raw`) | 10 | 68 roster entries |
 | KTTP player profiles (`ingest_korea.kttp_players_raw`) | 68 | 0 pending |
 
@@ -201,7 +201,7 @@
 | --- | --- | --- |
 | Active Superdivisión divisions (`ingest_spain.division_targets`) | 18 | Seasons 2021-2022 to 2026-2027, 16 jornada / 2 player_reconstruct, 0 excluded |
 | Standings fetched (`ingest_spain.standings_raw`) | 18 | 137 team rows |
-| Jornadas fetched (`ingest_spain.jornadas_raw`) | 224 | 1,088 ties, 5,113 played rubbers, 0 pending |
+| Jornadas fetched (`ingest_spain.jornadas_raw`) | 224 | 1,088 ties, 5,113 played rubbers, 1 pending |
 | Active team targets (`ingest_spain.team_targets`) | 137 | 137 fetched, 3,196 active licenses, 0 pending |
 | Rankings fetched (`ingest_spain.rankings_raw`) | 2 | 190 player rows, 0 pending |
 | Weekly fixture lists (`ingest_spain.listapar_weeks_raw`) | 31 | 31 target weeks, 243 ties, 0 pending |
@@ -412,18 +412,18 @@
 - **Unified `marts.dim_matches`:** 274,378
 - **Unified `marts.fct_senior_singles_matches`:** 94,017 (WTT: 36,114, TTBL: 2,425, TTBL Damen: 2,409, T.League: 2,392, ETTU: 2,086, PL Superliga: 4,292, MLTT: 856, JTTA: 756, UK: 2,186, China: 1,077, Sweden: 4,276, ITTF Results: 13,504, UTT: 184, Ukraine: 2,897, Russia: 6,751, Korea: 2,008, Spain: 6,112, Multi-Sport: 2,238, Germany DM: 420, USA: 1,034)
 - **Unified `marts.fct_senior_singles_games`:** 341,876
-- **Latest Glicko-2 run (`run_id=56` at 2026-12-29 02:56 UTC):** 92,099 match ratings, 6,538 players rated (mode=`match`, rd_decay=`30.0 days`)
+- **Latest Glicko-2 run (`run_id=57` at 2026-12-29 13:38 UTC):** 92,099 match ratings, 6,538 players rated (mode=`match`, rd_decay=`30.0 days`)
 
 ## Table Inventory (Row Counts & Disk Size)
 
 | Table | Rows | Total Size |
 | --- | --- | --- |
-| `analytics.fct_category_glicko_ratings` | 93,860 | 29 MB |
 | `analytics.fct_glicko_set_ratings` | 92,085 | 27 MB |
 | `analytics.fct_glicko_match_ratings` | 92,099 | 26 MB |
 | `analytics.fct_glicko_point_ratings` | 87,644 | 25 MB |
+| `analytics.fct_category_glicko_ratings` | 58,216 | 17 MB |
 | `analytics.fct_table_type_glicko_match_ratings` | 35,179 | 11 MB |
-| `analytics.glicko_run_metadata` | 56 | 72 kB |
+| `analytics.glicko_run_metadata` | 57 | 72 kB |
 | `analytics.dim_table_brands` | 13 | 32 kB |
 | `corrections.change_log` | 7,179 | 5680 kB |
 | `corrections.player_identity` | 6,414 | 1872 kB |

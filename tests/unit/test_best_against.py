@@ -13,7 +13,7 @@ import pytest
 from app.lib import best_against
 from app.lib.best_against import match_kinds, qualified_players
 from app.lib.other_ranks import usual_ranks
-from app.lib.serve_points import serve_points
+from app.lib.serve_points import SERVE_KINDS, serve_points
 from app.lib.serve_receive import enrich_serve_receive_stats
 from app.lib.win_rates_against import (
     OPPONENT_GROUP_SPECS,
@@ -24,6 +24,8 @@ from app.lib.win_rates_against import (
 from tt_stats.core.config import project_root
 
 RIGHT, LEFT, CHINESE, RETIRED = 1, 2, 3, 4
+# Not on the Streamlit page (test_matchup_ratings.py).
+RATING_FIELDS = {"rating", "change", "change_rd"}
 
 
 def _export_module() -> ModuleType:
@@ -205,6 +207,7 @@ def best(snapshot: dict[str, pl.DataFrame], serves: pl.DataFrame) -> dict[str, A
     payload: dict[str, Any] = module.build_best(
         **snapshot,
         serves=serve_points(serves),
+        match_serves=pl.read_parquet(data / "fct_match_serve_points.parquet"),
         category_ratings=None,  # The page must also work before that file is made.
         unit_ratings={
             "sets": pl.read_parquet(data / "fct_glicko_set_ratings.parquet"),
@@ -244,7 +247,10 @@ def test_the_web_lists_show_the_same_numbers_as_streamlit(
                 ),
                 min_matches=listed["minimum"],
             )
-            rows = listed[gender]
+            rows = [
+                {name: row[name] for name in row if name not in RATING_FIELDS}
+                for row in listed[gender]
+            ]
             shown = table.filter(
                 pl.col("player_sk").is_in([int(row["player"]) for row in rows])
             )
@@ -260,6 +266,16 @@ def test_the_web_lists_show_the_same_numbers_as_streamlit(
                 }
                 for row in shown.iter_rows(named=True)
             ]
+
+
+def test_everyone_on_these_lists_has_a_rating_with_its_change(
+    best: dict[str, Any],
+) -> None:
+    for kind in (*(spec.key for spec in OPPONENT_GROUP_SPECS), *SERVE_KINDS):
+        for gender in ("men", "women"):
+            rows = best["lists"][kind][gender]
+            assert rows
+            assert all(row.keys() >= RATING_FIELDS for row in rows)
 
 
 def test_the_lists_of_points_show_the_same_numbers_as_streamlit(

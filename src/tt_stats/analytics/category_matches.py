@@ -1,9 +1,9 @@
 """Which matches count for each category of ``analytics.fct_category_glicko_ratings``.
 
 This module says what is counted, and ``glicko2.py`` turns it into ratings. Finals,
-deciding games and deuce follow the rules of ``app/lib/clutch.py``, and serve and
-receive those of the serve and receive export, so a rating and the win rate beside it
-are about the same matches. ``test_category_matches_follow_the_site`` compares them.
+deciding games and deuce follow the rules of ``app/lib/clutch.py``, so a rating and the
+win rate beside it are about the same matches. ``test_category_matches_follow_the_site``
+compares them.
 """
 
 from __future__ import annotations
@@ -16,11 +16,11 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol, get_args
 if TYPE_CHECKING:
     from psycopg import Connection
 
-RatingCategory = Literal["serve_receive", "finals", "deciders", "deuce"]
+RatingCategory = Literal["finals", "deciders", "deuce"]
 RATING_CATEGORIES: tuple[RatingCategory, ...] = get_args(RatingCategory)
 
-# One row per match and category. serve_receive has one for each player's serve, with
-# the server as p1. Order and dates come from the main rating (``category_inputs``).
+# One row per match and category. Order and dates come from the main rating
+# (``category_inputs``).
 FETCH_CATEGORY_RESULTS_SQL = """
 WITH counted AS (
     SELECT
@@ -86,16 +86,6 @@ GROUP BY
     c.match_sk,
     c.p1_player_sk,
     c.p2_player_sk
-UNION ALL
-SELECT
-    'serve_receive' AS category,
-    match_sk,
-    player_sk AS p1_player_sk,
-    opponent_player_sk AS p2_player_sk,
-    serve_won AS won_p1,
-    serve_lost AS won_p2
-FROM marts.fct_player_match_point_stats
-WHERE is_rating_eligible AND serve_won + serve_lost > 0
 """
 
 
@@ -159,11 +149,7 @@ def category_inputs(
             )
         )
     return {
-        # The player as second key, so two rows of one match always come in one order.
-        category: [
-            item
-            for _, item in sorted(rows, key=lambda row: (row[0], row[1].p1_player_sk))
-        ]
+        category: [item for _, item in sorted(rows, key=lambda row: row[0])]
         for category, rows in found.items()
     }
 

@@ -6,7 +6,6 @@ from datetime import date
 
 import polars as pl
 import pytest
-from app.lib.glicko import glicko2_win_probability
 from app.lib.strongest import rated_categories, strongest_by_unit
 
 TODAY = date(2026, 12, 1)
@@ -95,22 +94,20 @@ def _listed(rows: list[tuple[str, int]]) -> pl.DataFrame:
     )
 
 
-def test_a_server_meets_the_average_receiver_of_the_top_100() -> None:
+def test_every_kind_has_a_rating_of_its_own() -> None:
     category = _category(
         [
-            ("serve", ANNA, 1650.0, 60.0, TODAY),
-            ("receive", BEA, 1560.0, 60.0, TODAY),
-            ("receive", CARA, 1540.0, 80.0, TODAY),
+            ("finals", ANNA, 1650.0, 60.0, TODAY),
+            ("deuce", ANNA, 1540.0, 80.0, TODAY),
         ]
     )
-    listed = _listed([("serve", ANNA), ("receive", BEA), ("receive", CARA)])
-    found = rated_categories(listed, category, _ratings(PAIRS), _players())
-    row = found.filter(pl.col("kind") == "serve").row(0, named=True)
-    expected = 100.0 * glicko2_win_probability(1650.0, 60.0, 1550.0, 70.0)
-    assert row["against_top"] == pytest.approx(expected, abs=0.05)
-    # Better servers than receivers, so receiving wins fewer than half of the points.
-    receiving = found.filter(pl.col("kind") == "receive")["against_top"].to_list()
-    assert all(rate < 50.0 for rate in receiving)
+    found = rated_categories(
+        _listed([("finals", ANNA), ("deuce", ANNA)]), category, _ratings(PAIRS)
+    )
+    assert set(found.select("kind", "rating", "rd").rows()) == {
+        ("finals", 1650.0, 60.0),
+        ("deuce", 1540.0, 80.0),
+    }
 
 
 def test_only_players_with_a_win_rate_are_rated_and_time_makes_it_less_sure() -> None:
@@ -125,13 +122,11 @@ def test_only_players_with_a_win_rate_are_rated_and_time_makes_it_less_sure() ->
         _listed([("finals", ANNA), ("finals", BEA)]),
         category,
         _ratings(PAIRS),
-        _players(),
     )
     rd = dict(found.select("player_sk", "rd").iter_rows())
     assert set(rd) == {ANNA, BEA}
     assert rd[BEA] == pytest.approx(100.0)
     assert rd[ANNA] > 100.0
-    assert found["against_top"].is_null().all()
 
 
 def test_by_sets_the_best_rating_is_first_with_the_sets_of_every_match() -> None:

@@ -46,3 +46,5 @@ Format: Status, Context, Decision, Consequences. Kept deliberately brief.
 | [0035](0035-germany-dm-integration.md) | German National Championships (`germany_dm`, 89th-94th Deutsche Meisterschaften) integration via `tischtennis.de/fileadmin/mktt/` | Accepted |
 | [0036](0036-usa-omnipong-integration.md) | USA National Championships & US Open (`usa`, 12 editions 2021-2026) integration via `omnipong.com` | Accepted |
 | [0037](0037-category-ratings.md) | Glicko-2 ratings per category (serve, receive, finals, deciding sets, deuce) | Accepted |
+| [0038](0038-matchup-ratings.md) | Ratings against left-handers, penholders, defenders and Chinese players: the normal rating plus a change | Accepted |
+| [0039](0039-serve-ratings.md) | Ratings for serving and receiving: the rating by points plus a change | Accepted |

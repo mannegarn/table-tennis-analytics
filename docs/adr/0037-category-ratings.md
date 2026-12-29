@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (December 2026). Extends ADR 0014, ADR 0015, and ADR 0016.
+Accepted (December 2026). Extends ADR 0014, ADR 0015, and ADR 0016. ADR 0039 replaces point 3: serve and receive no longer have a pool of their own.
 
 ## Context
 
@@ -15,7 +15,7 @@ The web demo page "Best against" lists win rates when serving, when receiving, i
 3. **Serve and receive share one pool.** Each match gives two rows, one per player's serve, with the server as `p1`. Every player has one rating as server and one as receiver. The score is the share of points the server won.
 4. **Finals and deciding sets** are scored by who won the match, **deuce** by the share of sets at deuce won. `category_matches.py` uses the same definitions as `app/lib/clutch.py`, and an integration test compares the two.
 5. **Only the newest rating per player is exported,** to `app/data/player_category_ratings.parquet`. Only the web demo reads it.
-6. **Serve and receive are shown as a percentage,** the points a player would win against an average player of the top 100. The ratings run only from about 1,280 to 1,650, so they would look wrong beside the main rating.
+6. **All categories are shown as a rating with its ±.**
 7. **The page says that finals, deciding sets and deuce are mostly luck.**
 
 ## Consequences
@@ -28,5 +28,5 @@ The web demo page "Best against" lists win rates when serving, when receiving, i
 **Negative**
 
 - Finals, deciding sets and deuce are weak ratings. On the newest fifth of the matches their win chances were further off than a coin toss (log loss 0.699, 0.726 and 0.718, against 0.693), and the main rating did better (0.587, 0.666 and 0.680).
-- The percentages for serve and receive are estimates. For the 25 best servers they were on average 0.3 (men) and 0.5 (women) percentage points too high, after allowing for the opponents they met.
+- The ratings for serve and receive are close together: the gap between the best players is often smaller than the ±.
 - Serve and receive only cover matches with a record of every point: WTT, TTBL and T.League.

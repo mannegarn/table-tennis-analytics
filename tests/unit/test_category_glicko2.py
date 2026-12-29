@@ -1,4 +1,4 @@
-"""Unit tests for the ratings per category: serve and receive, finals and so on."""
+"""Unit tests for the ratings per category: finals, deciding sets and deuce."""
 
 from __future__ import annotations
 
@@ -67,8 +67,6 @@ def test_results_follow_the_order_of_the_main_rating() -> None:
     found = category_inputs(
         [
             _result("finals", 5, ANNA, BEA, (1, 0)),
-            _result("serve_receive", 9, BEA, ANNA, (20, 18)),
-            _result("serve_receive", 9, ANNA, BEA, (22, 17)),
             _result("finals", 9, ANNA, BEA, (0, 1)),
             _result("finals", 77, ANNA, BEA, (1, 0)),  # Not a rated match.
         ],
@@ -80,41 +78,16 @@ def test_results_follow_the_order_of_the_main_rating() -> None:
         date(2026, 1, 1),
         date(2026, 1, 2),
     ]
-    assert [m.p1_player_sk for m in found["serve_receive"]] == [ANNA, BEA]
     assert found["deuce"] == []
 
 
-def test_serving_and_receiving_are_two_ratings_of_one_player() -> None:
-    # Anna wins most points on her own serve, and few when Bea serves.
-    rows, players = compute_category_glicko2_ratings(
-        [
-            _input("serve_receive", 1, ANNA, BEA, (30, 10)),
-            _input("serve_receive", 1, BEA, ANNA, (30, 10)),
-            _input("serve_receive", 2, ANNA, BEA, (30, 10)),
-        ],
-        Glicko2Config(),
-    )
-    first, second, third = rows
-    assert players == 2
-    assert [(r.p1_player_sk, r.p2_player_sk) for r in rows] == [
-        (ANNA, BEA),
-        (BEA, ANNA),
-        (ANNA, BEA),
-    ]
-    assert first.p1_actual_score == pytest.approx(0.75)
-    # Her serve does not change what she starts with as a receiver.
-    assert second.p2_pre_rating == pytest.approx(1500.0)
-    assert second.p2_post_rating < 1500.0 < first.p1_post_rating
-    assert third.p1_pre_rating == pytest.approx(first.p1_post_rating)
-
-
-def test_beating_a_stronger_server_counts_for_more() -> None:
-    strong_bea = [_input("serve_receive", d, BEA, CARA, (35, 5)) for d in (1, 2, 3)]
+def test_the_same_result_against_a_stronger_player_counts_for_more() -> None:
+    strong_bea = [_input("deuce", d, BEA, CARA, (3, 0)) for d in (1, 2, 3)]
     rows, _ = compute_category_glicko2_ratings(
         [
             *strong_bea,
-            _input("serve_receive", 4, BEA, ANNA, (20, 20)),
-            _input("serve_receive", 5, 104, 105, (20, 20)),
+            _input("deuce", 4, BEA, ANNA, (1, 1)),
+            _input("deuce", 5, 104, 105, (1, 1)),
         ],
         Glicko2Config(),
     )
