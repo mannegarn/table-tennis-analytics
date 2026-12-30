@@ -501,10 +501,55 @@ test.describe("from page to page", () => {
     });
     await page.goto("records");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await smallTabs(page).getByRole("link", { name: "Finals" }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Finals");
+    await smallTabs(page).getByRole("link", { name: "Winners" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Winners");
     const parts = page.locator("html");
     await expect(parts).toHaveAttribute("data-parts", /view-transition-new\(root\)/);
     await expect(parts).not.toHaveAttribute("data-parts", /topbar|subnav|show/);
   });
+});
+
+test("on a computer the links are in the middle, and the menu of About is as wide as the name with About", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "A phone has the links on a row of their own.");
+  for (const width of [1920, 1440, 1280, 1000, 860]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of ["recent", "h2h"]) {
+      await page.goto(path);
+      const box = async (part: string) => {
+        const { x, width: wide } = (await page.locator(part).boundingBox()) ?? { x: 0, width: 0 };
+        return { left: x, right: x + wide, middle: x + wide / 2 };
+      };
+      const [name, about, links, tools] = [
+        await box(".brand"),
+        await box(".topnav-about"),
+        await box(".topnav-main"),
+        await box(".bar-tools"),
+      ];
+      const { middle } = await box("main");
+      // Below that the name and About need more than their half.
+      if (width >= 1000) expect(Math.abs(links.middle - middle), `${path} ${width}`).toBeLessThan(1);
+      expect(about.left - name.right).toBeGreaterThan(8);
+      expect(links.left - about.right).toBeGreaterThan(8);
+      expect(tools.left - links.right).toBeGreaterThan(8);
+
+      await page.locator(".about-open").click();
+      const panel = page.locator(".about-panel");
+      await expect(panel).toHaveCSS("opacity", "1");
+      const menu = await box(".about-panel");
+      expect(Math.abs(menu.right - about.right)).toBeLessThan(1);
+      expect(Math.abs(menu.left - (await box(".brand-ball i")).left)).toBeLessThan(1);
+    }
+  }
+  // On the pages of About the same menu is at the same place.
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.goto("recent");
+  await page.locator(".about-open").click();
+  const { x, width } = (await page.locator(".about-panel").boundingBox()) ?? { x: 0, width: 0 };
+  await page.locator(".about-panel").getByRole("link", { name: "Project" }).click();
+  await expect(page.locator(".about-side > div")).toBeVisible();
+  const side = await page.locator(".about-side > div").boundingBox();
+  expect([side?.x, side?.width]).toEqual([x, width]);
 });

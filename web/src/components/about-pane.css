@@ -1,8 +1,10 @@
-/* The menu of About (shell-html.ts): in a pane that opens on the left, over the page (about-pane.ts), and
-   on a wide screen beside the pages of About. It has the colours of the top bar. */
+/* The menu of About (shell-html.ts): in a pane that opens over the page (about-pane.ts), and on a wide
+   screen beside the pages of About. On phones the pane comes from the left. On computers it hangs below the
+   name and About, just as wide as those two. It has the colours of the top bar. */
 
 :root {
-  --about-w: 232px;
+  --about-w: 272px; /* On computers: from the ball in the logo to the end of the About button. */
+  --about-button-w: 94px;
   --about-gap: 36px;
 }
 
@@ -93,6 +95,44 @@
 
 :root:has(.about-pane:popover-open) .about-open .nav-chevron {
   transform: rotate(90deg);
+}
+
+/* A drop-down like the others: the same distance from the bar, and the same edge and corners. */
+@media (width >= 860px) {
+  .about-panel {
+    inset: var(--tray-top) auto auto calc(max(0px, (100% - 1340px) / 2) + var(--page-side));
+    width: var(--about-w);
+    max-height: calc(100% - 2 * var(--tray-top));
+    padding: 10px;
+    border: 1px solid var(--tray-line);
+    border-radius: var(--radius);
+    corner-shape: var(--corner);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+    opacity: 0;
+    transform: translateY(-14px);
+    transition:
+      transform 0.26s var(--ease-out),
+      opacity 0.2s;
+  }
+
+  .about-pane:popover-open .about-panel {
+    opacity: 1;
+  }
+
+  @starting-style {
+    .about-pane:popover-open .about-panel {
+      opacity: 0;
+      transform: translateY(-14px);
+    }
+  }
+
+  .about-open .nav-chevron {
+    transform: none;
+  }
+
+  :root:has(.about-pane:popover-open) .about-open .nav-chevron {
+    transform: rotate(180deg);
+  }
 }
 
 /* ---------- What is in it ---------- */

@@ -67,7 +67,7 @@ test("the links in the top bar and the small tabs work", async ({ page }) => {
   }
 });
 
-for (const width of [1440, 1280, 1100, 900, 760, 412, 360]) {
+for (const width of [1440, 1280, 1100, 900, 760, 412, 390, 375, 360]) {
   test(`every link fits, and the tabs of a group are at the same place, at ${width}px`, async ({ page, isMobile }) => {
     test.skip(isMobile !== width < 600, "A phone has no scrollbar beside the page.");
     test.slow(); // This one opens every page too.

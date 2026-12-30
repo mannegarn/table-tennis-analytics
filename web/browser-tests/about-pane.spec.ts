@@ -1,4 +1,4 @@
-// The pane that About opens on the left, and the same menu beside the pages of About on a wide screen.
+// The pane that About opens (on the left on a phone, a drop-down on a computer), and the same menu beside the pages of About on a wide screen.
 
 import type { Page } from "@playwright/test";
 import type { AboutData } from "@/data/types";
@@ -12,9 +12,14 @@ const { snapshot } = readData<{ snapshot: { last_collected_at_utc: string } }>("
 const arrowPoints = (page: Page): Promise<string> =>
   menuButton(page)
     .locator(".nav-chevron")
-    .evaluate((arrow) => (new DOMMatrix(getComputedStyle(arrow).transform).b < 0 ? "right" : "left"));
+    .evaluate((arrow) => {
+      const { a, b } = new DOMMatrix(getComputedStyle(arrow).transform);
+      if (Math.abs(b) > 0.5) return b < 0 ? "right" : "left";
+      return a > 0 ? "down" : "up";
+    });
 
-test("About opens a pane below the bar, over the page, and nothing moves", async ({ page }) => {
+test("About opens a pane below the bar, over the page, and nothing moves", async ({ page, isMobile }) => {
+  const [closed, open] = isMobile ? ["right", "left"] : ["down", "up"];
   for (const path of ["", "records"]) {
     await page.goto(path);
     const title = page.getByRole("heading", { level: 1 });
@@ -25,16 +30,18 @@ test("About opens a pane below the bar, over the page, and nothing moves", async
       const before = await title.boundingBox();
       await expect(aboutMenu(page)).toHaveCount(0);
       await menuButton(page).click();
-      await expect.poll(() => arrowPoints(page)).toBe("left");
+      await expect.poll(() => arrowPoints(page)).toBe(open);
       const pane = await aboutMenu(page).boundingBox();
       const bar = await page.locator(".topbar").boundingBox();
       if (!pane || !bar) throw new Error("A part is missing");
-      expect(pane.x).toBe(0);
-      expect(pane.y).toBeCloseTo(bar.y + bar.height, 0);
+      // On a phone at the edge of the screen. On a computer below the name, with a little room, like the other menus.
+      const logo = await page.locator(".brand-ball i").boundingBox();
+      expect(pane.x).toBeCloseTo(isMobile ? 0 : (logo?.x ?? -1), 0);
+      expect(pane.y).toBeCloseTo(bar.y + bar.height + (isMobile ? 0 : 8), 0);
       expect(await title.boundingBox()).toEqual(before);
       await menuButton(page).click(); // A second click closes it.
       await expect(aboutMenu(page)).toHaveCount(0);
-      await expect.poll(() => arrowPoints(page)).toBe("right");
+      await expect.poll(() => arrowPoints(page)).toBe(closed);
     }
   }
 });

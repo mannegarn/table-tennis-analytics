@@ -567,6 +567,45 @@
   }
 }
 
+/* ---------- Computers ---------- */
+
+/* Three parts: the name with About on the left, the links in the exact middle of the page, the tools on the
+   right. The tabs and lists of a page are in the middle too, so all of it is on one line down the page. */
+@media (width >= 860px) {
+  .topbar-inner {
+    display: grid;
+    /* The sides are as wide as each other. With less room, the links make way for the name. */
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+  }
+
+  /* So About and the links are parts of the grid themselves. */
+  .pages {
+    display: contents;
+  }
+
+  :is(.brand-box, .topnav-about) {
+    grid-area: 1 / 1;
+    justify-self: start;
+  }
+
+  /* It ends where its menu ends (about-pane.css), on every page. */
+  .topnav-about {
+    width: var(--about-button-w);
+    margin-left: calc(var(--about-w) - var(--about-button-w));
+  }
+
+  .topnav.topnav-about :is(a, button) {
+    flex: 1;
+    padding-inline: 0;
+    text-align: center;
+  }
+
+  .bar-tools {
+    justify-self: end;
+    justify-content: flex-end;
+  }
+}
+
 /* ---------- Smaller screens ---------- */
 
 /* Phones and upright tablets: the name and the light switch on one row, the links on the next.
@@ -680,13 +719,19 @@
   }
 }
 
-@media (max-width: 389px) {
+@media (max-width: 411px) {
   .subnav-row:has(> a:nth-child(6)) a {
     font-size: 13px;
   }
 
   .subnav-row:has(> a:nth-child(6)) a > span {
     padding-inline: 5px;
+  }
+}
+
+@media (max-width: 374px) {
+  .subnav-row:has(> a:nth-child(6)) a > span {
+    padding-inline: 4px;
   }
 }
 

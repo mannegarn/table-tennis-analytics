@@ -125,7 +125,7 @@ function aboutMenu({ active, base }: Here, { updated, lastMatch }: DataDates): s
 const isAbout = ({ home }: Here): boolean => ABOUT.pages.some(({ id }) => id === home);
 
 /**
- * About in the top bar. It opens the pane on the left (about-pane.css). The browser does that by itself, so
+ * About in the top bar. It opens the pane with its menu (about-pane.css). The browser does that by itself, so
  * it works before any code runs. On a wide screen the pages of About have the menu beside them all the
  * time. There, a link takes the place of the button.
  */
