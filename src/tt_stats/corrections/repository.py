@@ -610,7 +610,11 @@ def list_change_log(
     table_name: str | None = None,
     limit: int = 200,
 ) -> list[dict[str, Any]]:
-    """Return newest-first entries from ``corrections.change_log``."""
+    """Return newest-first entries from ``corrections.change_log``.
+
+    Sorted by ``log_id``, which only counts up. ``changed_at`` can step back
+    with the clock of the computer.
+    """
     spec = get_table_spec(CHANGE_LOG_TABLE, allow_change_log=True)
     tbl = sql.Identifier(CORRECTIONS_SCHEMA, CHANGE_LOG_TABLE)
     cols = sql.SQL(", ").join(sql.Identifier(c) for c in spec.columns)
@@ -622,12 +626,12 @@ def list_change_log(
             )
         query = sql.SQL(
             "SELECT {cols} FROM {tbl} WHERE table_name = %s "
-            "ORDER BY changed_at DESC, log_id DESC LIMIT %s;"
+            "ORDER BY log_id DESC LIMIT %s;"
         ).format(cols=cols, tbl=tbl)
         rows = conn.execute(query, (table_name, int(limit))).fetchall()
     else:
         query = sql.SQL(
-            "SELECT {cols} FROM {tbl} ORDER BY changed_at DESC, log_id DESC LIMIT %s;"
+            "SELECT {cols} FROM {tbl} ORDER BY log_id DESC LIMIT %s;"
         ).format(cols=cols, tbl=tbl)
         rows = conn.execute(query, (int(limit),)).fetchall()
     return [dict(r) for r in rows]

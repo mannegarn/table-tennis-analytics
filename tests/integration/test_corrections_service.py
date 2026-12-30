@@ -511,6 +511,29 @@ def test_import_export_reset_guard_and_restore_full_round_trip(
     assert post_save.correction_id == max_row["max_id"] + 1
 
 
+def test_change_log_is_newest_first_when_the_clock_steps_back(
+    db_connection: Connection[Any],
+) -> None:
+    """The WSL clock steps back now and then. The order must not follow it."""
+    for row_key, changed_at in (
+        ("first", "2026-01-01 12:00:01+00"),
+        ("second", "2026-01-01 12:00:00+00"),
+    ):
+        db_connection.execute(
+            """
+            INSERT INTO corrections.change_log (
+                table_name, action, row_key, changed_at
+            )
+            VALUES ('dismissal', 'insert', %s, %s);
+            """,
+            (row_key, changed_at),
+        )
+
+    for table_name in (None, "dismissal"):
+        logs = list_change_log(db_connection, table_name=table_name, limit=2)
+        assert [log["row_key"] for log in logs] == ["second", "first"]
+
+
 def test_import_atomicity_and_duplicate_csv_keys(
     db_connection: Connection[Any],
     tmp_path: Path,
