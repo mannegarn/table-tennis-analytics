@@ -17,19 +17,26 @@ How it propagates:
 4. Unified marts (`marts.dim_events`, `marts.dim_matches`, `marts.fct_senior_singles_matches`, `marts.fct_senior_singles_games`, `marts.dim_players`) filter `where not is_mart_excluded`. `intermediate.int_team_match_results` filters `and not is_excluded_mart_event_family(...)` directly for `russia` and `ukraine`.
 5. Review UI candidate warnings (`warn_int_player_identity_unmatched_candidates`, `warn_int_player_identity_cross_league_candidates`, and the `review_ui:` tests on `jtta`, `korea`, `russia`, `ukraine`, and `usa`), `src/tt_stats/review_ui/data.py`, and `src/tt_stats/players/identity_review.py` skip `is_mart_excluded` rows so excluded-only players do not clutter triage.
 
-To re-enable any item later, remove its line from `dbt/dbt_project.yml` and rebuild dbt + ratings + snapshots.
+## How to Exclude (or Re-enable) an Event Family or Round Stage
 
-Adding a **new source** to either list also requires wiring `is_mart_excluded` into that source's intermediate/mart models, `intermediate.int_player_identity`, `intermediate.int_team_match_results` (if it has team ties), and the unified `marts/core/` models (today `russia`, `ukraine`, `jtta`, `korea`, and `usa` are wired).
+Always use this soft-exclusion pattern instead of deleting rows from `ingest_*` or `corrections.*`. Raw data, source marts, and saved player/score corrections stay intact and reversible.
 
-## Active Exclusions (2026-12-28)
+1. **Check whether the source is wired for `is_mart_excluded`:** Today `russia`, `ukraine`, `jtta`, `korea`, and `usa` are wired. For any other source, first wire `is_mart_excluded` into that source's intermediate/mart models, `intermediate.int_player_identity`, `intermediate.int_team_match_results` (if it has team ties), unified `marts/core/` views, and Review UI candidate queries.
+2. **Edit [`dbt/dbt_project.yml`](../dbt/dbt_project.yml):** Add (or remove) the exact family value under `vars.excluded_mart_event_families.<source>` or round stage under `vars.excluded_mart_round_stages.<source>`, with a short comment explaining why.
+3. **Never delete raw or correction rows:** Keep `ingest_<source>.*`, `marts_<source>.*`, and `corrections.*` untouched so `assert_int_player_overrides_valid` still passes and re-enabling later is a one-line edit.
+4. **Rebuild dbt and verify counts:** Run `make dbt-build SELECT="stg_<source>__events+"` (or a full `make dbt-build`), verify `0` errors, and query PostgreSQL for updated active/excluded counts and pool connectivity.
+5. **Update docs and UI copy:** Update the tables below, the source's ADR in `docs/adr/` (plus a line in `Guidance_files/guides/adr-changes.md`), and `Guidance_files/NOW.md`. When refreshing live outputs, also grep `README.md`, `app/`, and `web/src/stats/leagues.ts` for any hard-coded competition descriptions so website copy matches the newly active set.
+6. **Refresh live outputs (ask user first):** Run `make rebuild-all` (rebuilds dbt, Glicko-2 ratings, `app/data/` Parquets, and `web/public/data/` JSON), then `make update-summary` and `make web-check`.
+
+## Active Exclusions (2026-12-30)
 
 ### Excluded Event Families (`vars.excluded_mart_event_families`)
 
 | Source | Column checked | Excluded values | Kept in unified marts | Reason |
 |---|---|---|---|---|
-| `russia` | `event_family` | `plnt_super`, `russian_championships`, `russian_cup`, `zakharov_cup`, `spartakiad` | `plnt_premier` (top division), `top_16`, `supercup`, `top_24`, `sco_open` | In Russian PLNT (КЧ ФНТР), **Premier League (Премьер-лига)** is the top division and **Super League (Суперлига)** is the second tier. Broad domestic/open events with lower WTT link rates (`53.5%`-`68.5%`) are also held out to keep Russia scoped to its 5 elite events (`89.4%`-`100%` WTT-linked). |
+| `russia` | `event_family` | `plnt_super`, `russian_championships`, `russian_cup`, `zakharov_cup`, `spartakiad`, `top_24`, `sco_open` | `plnt_premier` (top division), `top_16`, `supercup` | In Russian PLNT (КЧ ФНТР), **Premier League (Премьер-лига)** is the top division and **Super League (Суперлига)** is the second tier. Broad domestic/open events (`53.5%`-`68.5%` WTT-linked) plus the one-off 2026 `top_24` (lowest Russian avg rating `1,540`, `31.9%` external play) and `sco_open` (`10` event-only `BLR`/`IRI`/`TJK`/`RUS` players) are held out so Russia stays scoped to its 3 recurring elite events (`plnt_premier`, `top_16`, `supercup`). |
 | `ukraine` | `event_tier_name` | `Ukrainian Championships`, `Ukrainian Cup`, `Ukrainian Super League Qualifiers` | `Ukrainian Super League`, `Ukrainian Super Cup` | Championships (`36.9%` WTT-linked), Cup (`32.0%` WTT-linked, `1,486` avg rating), and the `8`-match Super League Qualifiers carry `71%` of Ukraine's unlinked players (`229` of `321` never played in the Super League). |
-| `korea` | `competition_family` | `nationals` (`Korean National Championships`) | `kttp_series`, `kttp_finals`, `kttp_presidents_cup`, `trials`, `presidents_cup`, `jongbyeol`, `corporate`, `national_sports_festival` | Nationals held `187` of Korea's `277` unlinked players (`67%`) at `57.4%` WTT-linked (`133` with `<=3` matches). The remaining Korean competitions are `70%`-`100%` WTT-linked. |
+| `korea` | `competition_family` | `nationals`, `corporate`, `national_sports_festival`, `trials` | `kttp_series`, `kttp_finals`, `kttp_presidents_cup`, `presidents_cup`, `jongbyeol` | `nationals` held `187` of Korea's `277` unlinked players (`67%`) at `57.4%` WTT-linked. `corporate` (`71.3%` WTT-linked, `34.7%` external, `1,583` avg rating, `36` family-only players across patchy years), `national_sports_festival` (`41` matches across 3 years), and `trials` (2021-2023 selection events, different format) are also held out so Korea stays scoped to its 3 recurring competitions: KTTP Pro League (`kttp_*`), President's Cup, and Jongbyeol (`79.3%`-`100%` WTT-linked). |
 
 ### Excluded Round Stages (`vars.excluded_mart_round_stages`)
 
@@ -38,20 +45,20 @@ Adding a **new source** to either list also requires wiring `is_mart_excluded` i
 | `russia` | `qualifying` | Preventive (`0` matches in `marts_russia` today). |
 | `ukraine` | `qualifying` | Qualifying rounds (`157` matches today, all inside excluded Ukrainian Championships). |
 | `jtta` | `qualifying` | Removes `1,925` All-Japan qualifying matches (`13.4%`-`29.6%` WTT-linked) and `764` unlinked qualifying-only players while keeping the strong main draw (`R64`-`F`, `756` matches). |
-| `korea` | `qualifying` | Removes `1,016` Korean qualifying matches across KSOC events (`367` in excluded Nationals, `649` across kept KSOC tournaments). |
+| `korea` | `qualifying` | Removes `1,016` Korean qualifying matches across KSOC events (`367` in excluded Nationals, `649` across other KSOC tournaments). |
 | `usa` | `qualifying` | Keeps Stage 1 Round Robin pools in raw/source marts (`marts_usa.*`) while keeping unified marts focused on the Stage 2 knockout main draws of US National Championships and US Open (hundreds of amateur Stage 1 RR entrants). |
 
-### Verified Post-Exclusion Counts (2026-12-28)
+### Verified Post-Exclusion Counts (2026-12-30)
 
 | Source | Active singles in `marts.*` | Rating-eligible | Active identity rows | Excluded-only identity rows |
 |---|---:|---:|---:|---:|
 | `jtta` | 756 | 732 | 306 | 801 |
-| `korea` | 2,008 | 1,923 | 287 | 372 |
-| `russia` | 6,751 | 6,729 | 263 | 545 |
+| `korea` | 1,381 | 1,334 | 246 | 413 |
+| `russia` | 6,560 | 6,542 | 240 | 568 |
 | `ukraine` | 2,897 | 2,856 | 206 | 283 |
 | `usa` | 1,034 | 994 | 539 | 1,192 |
 
-Across the full warehouse: `94,017` senior singles matches (`92,099` rated), `341,876` games, `3,239` events (`519` rated web events, `793` finals), `15,391` unified players, and `6,538` rated players across `197` associations (`3,675` Men / `50,372` matches, `2,863` Women / `41,727` matches).
+Across the full unified warehouse: `93,204` senior singles matches (`91,328` rated: `49,965` Men, `41,363` Women), `338,728` games, `3,224` events (`504` rated events), `15,369` unified players, and `6,487` rated players across `197` associations (`3,651` Men, `2,836` Women).
 
 ## Known Cross-League Anchor Note
 

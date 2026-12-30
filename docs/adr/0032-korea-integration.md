@@ -65,3 +65,10 @@ Live scouting and full backfill against both portals established:
 - **KTTP date windows require annual maintenance:** Because `www.kttp.kr` omits calendar dates on competitions and cards, future 2027+ KTTP stops will fall back to `discovered_at` and trigger `warn_stg_korea_kttp_unmapped_competition_dates` until their official date ranges are added to `kttp_known_map` in `stg_korea__events.sql`.
 - **Ambiguous identity items left untouched for `make review-ui`:** `4` same-birth-year school intra-Korea pairs (`박예진` 2009, `이하은` 2011, `김민정` 2010, `오진성` 2013), `3` cross-league candidates (`ttbl_damen:NU1977684` `Yunji Lee` vs 2002/2007 KSOC; `ettu:15461` `KIM Yerin` vs dual-ID `ksoc:201102004186`), and dual-ID/DOB-delta WTT candidates (`kttp:545` `정영훈`, `kttp:653` `이상혁`, `ksoc:201102004186` `김예린`, `kttp:556` `한도윤`, `ksoc:201403005759` `허예은`, `ksoc:201503003544` `김준혁`, plus distinct-year coincidences) remain open in `make review-ui` for explicit user confirmation.
 - **Two KSOC mixed-format round warnings (`warn_korea_mixed_round_formats`):** `ksoc:202512269` (`men` `main` `R64`) and `ksoc:202614477` (`men` `main` `R32`) each had a single upstream `4-1` score typo inside a Bo5 round (already marked `NO_SCORE` in `corrections.league_match_score`); the warn-only monitor stays active to detect real mid-round format changes in future seasons.
+
+## Addendum (2026-12-28, updated 2026-12-30): Excluded from Unified Marts
+
+Raw data, `marts_korea.*`, and existing `corrections.*` rows stay intact, but unified marts (`marts.*`), Review UI candidate queues, and downstream stats exclude qualifying rounds and non-core Korean competition families via `vars.excluded_mart_event_families.korea` and `vars.excluded_mart_round_stages.korea` in `dbt/dbt_project.yml` (see [`docs/mart-exclusions.md`](../mart-exclusions.md)).
+
+- **Kept in unified marts (3 recurring competitions, main draws):** KTTP Pro League (`kttp_series`, `kttp_finals`, `kttp_presidents_cup`), President's Cup (`presidents_cup`), and Jongbyeol Championships (`jongbyeol`).
+- **Excluded from unified marts:** `nationals`, `corporate`, `national_sports_festival`, `trials`, and `qualifying` rounds.

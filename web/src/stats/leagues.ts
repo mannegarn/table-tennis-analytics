@@ -128,7 +128,7 @@ const LEAGUES: League[] = [
   {
     sources: ["russia"],
     name: "Russian competitions",
-    about: "PLNT Premier League, Top-16, Top-24, Supercup and SCO Open",
+    about: "PLNT Premier League, Top-16 and Supercup",
     flag: "ru",
     seasons: ["PLNT Premier League"],
     gendersApart: false,
@@ -137,8 +137,7 @@ const LEAGUES: League[] = [
   {
     sources: ["korea"],
     name: "Korean competitions",
-    about:
-      "Domestic tournaments (main draws, without the National Championships), national team trials and the KTTP Pro League",
+    about: "KTTP Pro League, and the main draws of the President's Cup and the Jongbyeol Championships",
     flag: "kr",
     seasons: [],
     gendersApart: false,
