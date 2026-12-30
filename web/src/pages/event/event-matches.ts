@@ -2,6 +2,7 @@
 // upsets, the rating gained and lost, and the final rounds. Pure functions, tested in event-matches.test.ts.
 
 import type { EventData, Gender } from "@/data/types";
+import type { ChangeOf } from "@/stats/player-lists";
 import { roundName } from "@/stats/rounds";
 
 export type EventPlayer = EventData["players"][number];
@@ -94,22 +95,14 @@ export function mostWon(players: readonly PlayerTally[]): PlayerTally[] {
 export const MIN_GAIN_MATCHES = 3;
 
 /** Those whose change says something: a sure rating before the event, and enough matches here. */
-const withChange = (players: readonly PlayerTally[]): PlayerTally[] =>
+export const withChange = (players: readonly PlayerTally[]): PlayerTally[] =>
   players.filter((p) => p.player.sure && p.played >= MIN_GAIN_MATCHES);
 
-/** Who gained the most rating. */
-export function mostGained(players: readonly PlayerTally[]): PlayerTally[] {
-  return withChange(players)
-    .filter((p) => Math.round(p.gained) > 0)
-    .sort((a, b) => b.gained - a.gained);
-}
-
-/** Who lost the most rating, the largest loss first. */
-export function mostLost(players: readonly PlayerTally[]): PlayerTally[] {
-  return withChange(players)
-    .filter((p) => Math.round(p.gained) < 0)
-    .sort((a, b) => a.gained - b.gained);
-}
+/** For the tabs Risers and Fallers. */
+export const GAINED: ChangeOf<PlayerTally> = {
+  exact: ({ gained }) => gained,
+  shown: ({ gained }) => Math.round(gained),
+};
 
 // ---------- Matches ----------
 

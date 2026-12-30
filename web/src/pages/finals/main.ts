@@ -1,4 +1,4 @@
-// Entry of the "Finals" page (finals.html). With a player in the address (?player=<sk>) it
+// Entry of the page "Winners" (finals.html; it was called Finals before). With a player in the address (?player=<sk>) it
 // shows their finals (player-finals.ts), else those of everyone (all-finals.ts).
 //
 // Opened from the finals record on a player's page, and from the records.

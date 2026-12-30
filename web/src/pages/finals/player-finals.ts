@@ -71,9 +71,7 @@ export function playerFinals(data: FinalsData, player: Person, finals: Final[]):
     infoPanel("Every final", [
       ...byYear(finals).map(year),
       infoHint("Open a final to compare the two players. Walkovers and unfinished finals do not count."),
-      el("p", { className: "finals-all" }, [
-        el("a", { text: "Everyone's finals, and who won the most", attrs: { href: finalsUrl() } }),
-      ]),
+      el("p", { className: "finals-all" }, [el("a", { text: "All winners", attrs: { href: finalsUrl() } })]),
     ]),
   ];
 }

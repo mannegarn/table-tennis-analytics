@@ -144,6 +144,12 @@ describe("men and women", () => {
   });
 });
 
+describe("a list and its opposite", () => {
+  it("only components/change-lists.ts makes Risers and Fallers, so a page has both or none", () => {
+    expect(filesWith(/"(Risers|Fallers|risers|fallers)"/)).toEqual(["components/change-lists.ts"]);
+  });
+});
+
 describe("words", () => {
   it("every rating has one name, from stats/rating-names.ts: points-rating, never rating by points", () => {
     const kinds = "match|sets?|points?|serves?|serving|receiv(?:e|ing)|finals?|deuce|opponents?";

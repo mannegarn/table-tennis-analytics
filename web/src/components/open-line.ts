@@ -1,4 +1,4 @@
-// A line that opens to show the matches behind it: a title, or a winning streak. Used by the
+// A line that opens to show the matches behind it: a title, or a streak. Used by the
 // records and the event page.
 
 import { el } from "@/lib/dom";

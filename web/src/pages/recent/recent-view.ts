@@ -1,15 +1,18 @@
-// The last 30 days, a tab each: singles titles, biggest rating rises and biggest upsets.
+// The last 30 days, a tab each: singles titles, wins, biggest rating rises and drops, and biggest upsets.
 //
 // All of it comes from recent.json (app/lib/recent.py).
 
-import { beat, changeRow, factLines, factParts, hasRise, nameLink, upsetRow } from "@/components/fact-rows";
+import { BEFORE_AND_AFTER, changeLists } from "@/components/change-lists";
+import { beat, changeRow, factLines, factParts, factRow, nameLink, upsetRow } from "@/components/fact-rows";
 import type { GenderSwitch } from "@/components/gender-columns";
 import { listTabs, type PageList } from "@/components/list-tabs";
 import { thinLink } from "@/components/thin-link";
 import type { Gender, RecentData, RecentTitle } from "@/data/types";
 import { el } from "@/lib/dom";
-import { capitalise, formatChance, formatDates, formatLongDates, formatWhole } from "@/lib/format";
+import { capitalise, formatChance, formatDates, formatLongDates, formatPercent, formatWhole } from "@/lib/format";
 import { eventUrl, h2hUrl, playerUrl } from "@/lib/links";
+import { mostWins, ratedOnly, winShare } from "@/stats/player-lists";
+import { recordText } from "@/stats/players";
 
 function hero(data: RecentData): HTMLElement {
   const tile = (label: string, value: number): HTMLElement =>
@@ -70,20 +73,38 @@ const titles = (data: RecentData): PageList =>
     empty: "No singles event finished in this period.",
   });
 
-const risers = (data: RecentData): PageList =>
+const wins = (data: RecentData): PageList =>
   factLines({
-    id: "risers",
-    explained: "ratings",
-    tab: "Risers",
-    intro: "Whose rating rose the most in this period.",
+    id: "wins",
+    tab: "Wins",
+    intro: "The most won matches in this period.",
     plainIntro: true,
     of: ["player", "players"],
-    order: "biggest rise first",
-    hints: [
-      `Players with ${data.min_rise_matches} or more matches in this period, and a sure rating (± of ${data.max_rd} or less) before the first one.`,
-    ],
-    pick: (gender) => data[gender].rises.filter(hasRise),
-    row: (rise, gender, place) => changeRow(rise, gender, playerUrl(rise.player.player_sk), place),
+    order: "most wins first",
+    hints: [`Players with ${data.min_matches} or more matches in this period.`],
+    pick: (gender) => mostWins(data[gender].players),
+    row: (row, gender, place) =>
+      factRow(
+        {
+          player: row.player,
+          gender,
+          place,
+          value: formatWhole(row.wins),
+          valueNote: row.wins === 1 ? "win" : "wins",
+          notes: [`${recordText(row)}, ${formatPercent(100 * winShare(row))} won`],
+        },
+        playerUrl(row.player.player_sk),
+      ),
+    empty: "None in this period.",
+  });
+
+const changes = (data: RecentData): PageList[] =>
+  changeLists({
+    when: "in this period",
+    pick: (gender) => ratedOnly(data[gender].players),
+    change: BEFORE_AND_AFTER,
+    row: (row, gender, place) => changeRow(row, gender, playerUrl(row.player.player_sk), place),
+    hint: `Players with ${data.min_matches} or more matches in this period, and a sure rating (± of ${data.max_rd} or less) before the first one.`,
     empty: "None in this period.",
   });
 
@@ -104,5 +125,5 @@ const upsets = (data: RecentData): PageList =>
   });
 
 export function recentPage(data: RecentData, columns: GenderSwitch): HTMLElement[] {
-  return [hero(data), listTabs(columns, [titles(data), risers(data), upsets(data)]).element];
+  return [hero(data), listTabs(columns, [titles(data), wins(data), ...changes(data), upsets(data)]).element];
 }

@@ -117,11 +117,16 @@
   margin: 0;
 }
 
-/* The match that ended it. */
+/* The match that ended it: red, or green for the win after a losing streak. */
 .link-list .is-end a {
+  --ending: var(--red-ink);
   margin-top: 4px;
-  background: color-mix(in srgb, var(--red-ink) 10%, transparent);
-  color: var(--red-ink);
+  background: color-mix(in srgb, var(--ending) 10%, transparent);
+  color: var(--ending);
+}
+
+.link-list .is-end.is-win a {
+  --ending: var(--good);
 }
 
 /* ---------- Smaller screens ---------- */

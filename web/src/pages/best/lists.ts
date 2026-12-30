@@ -39,10 +39,12 @@ interface ListText extends ListName {
   note: string;
   /** What is counted, if not matches. */
   unit?: "sets" | "points";
-  /** Title of the second list: the differences between the two win rates. */
-  difference?: string;
-  /** Nearly everyone does worse, so that list has those too. Without it, only who does better. */
+  /** Titles of the lists of differences between the two win rates: who does better, and who does worse. */
+  differences?: { better: string; worse: string };
+  /** Nearly everyone does worse, so the list "Better" starts with who drops least. */
   drops?: boolean;
+  /** The other way round: everyone does better. */
+  gains?: boolean;
   /** For the tab with the ratings: what it is, and what a visitor needs to know. */
   strongest?: { intro: string; note: string };
 }
@@ -74,7 +76,10 @@ const AGAINST: readonly ListText[] = [
     other: "against right-handers",
     mark: "the win rate against right-handers",
     note: "",
-    difference: "Better against left-handers than right-handers",
+    differences: {
+      better: "Better against left-handers than right-handers",
+      worse: "Worse against left-handers than right-handers",
+    },
     strongest: adjusted(
       "left-handers",
       "Most changes are small and can be luck, so this list is close to the ranking on match-rating.",
@@ -90,7 +95,10 @@ const AGAINST: readonly ListText[] = [
     other: "against shakehand players",
     mark: "the win rate against shakehand players",
     note: "Penholders hold the bat like a pen. There are few of them, so these win rates come from only a few matches. Those met most often are strong players, so a lower win rate than usual is normal.",
-    difference: "Better against penholders than shakehand players",
+    differences: {
+      better: "Better against penholders than shakehand players",
+      worse: "Worse against penholders than shakehand players",
+    },
     strongest: adjusted("penholders", "These changes come from only a few matches and can easily be luck."),
   },
   {
@@ -103,7 +111,7 @@ const AGAINST: readonly ListText[] = [
     other: "against attackers",
     mark: "the win rate against attackers",
     note: "Defenders, also called choppers, return the ball with backspin from far behind the table. There are few of them, so these win rates come from only a few matches.",
-    difference: "Better against defenders than attackers",
+    differences: { better: "Better against defenders than attackers", worse: "Worse against defenders than attackers" },
     strongest: adjusted(
       "defenders",
       "We tested it on later matches: here the change made the win chances better, so some players really are better or worse against defenders.",
@@ -119,7 +127,7 @@ const AGAINST: readonly ListText[] = [
     other: "against all others",
     mark: "the win rate against all others",
     note: "Chinese players are stronger than most opponents, so nearly everyone wins less often against them.",
-    difference: "Smallest drop against Chinese players",
+    differences: { better: "Smallest drop against Chinese players", worse: "Biggest drop against Chinese players" },
     strongest: adjusted("Chinese players", "Most changes can be luck. The biggest ones are more likely to be real."),
     drops: true,
   },
@@ -203,7 +211,8 @@ const PER_POINT: readonly ListText[] = [
     mark: "the rate when receiving",
     note: POINTS,
     unit: "points",
-    difference: "Better when serving than when receiving",
+    gains: true,
+    differences: { better: "Biggest gain when serving", worse: "Smallest gain when serving" },
     strongest: pointRating(RATING_NAMES.serve, "on their own serve", "a better serve"),
   },
   {
@@ -216,7 +225,7 @@ const PER_POINT: readonly ListText[] = [
     mark: "the rate when serving",
     note: `The one who serves wins more often, so nearly everyone has a lower rate here. ${POINTS}`,
     unit: "points",
-    difference: "Smallest drop when receiving",
+    differences: { better: "Smallest drop when receiving", worse: "Biggest drop when receiving" },
     drops: true,
     strongest: pointRating(RATING_NAMES.receive, "when receiving", "better receiving"),
   },
@@ -307,13 +316,20 @@ export type RatedRow = BestRow & { rating: number };
 export const differenceOf = ({ rate, other_rate }: BestRow): number => Math.round((rate - other_rate) * 10) / 10;
 
 /**
- * The players with the biggest difference first. fewest: matches needed against the others too, or
- * the difference could come from there.
+ * Who does better, the biggest difference first, or who does worse, the biggest drop first. fewest: matches
+ * needed against the others too, or the difference could come from there. If everyone does better, or nearly
+ * everyone worse, both lists have all of them, from the other end.
  */
-export function byDifference(rows: readonly BestRow[], fewest: number, drops = false): BestRow[] {
+export function byDifference(
+  rows: readonly BestRow[],
+  fewest: number,
+  side: "better" | "worse",
+  all: boolean,
+): BestRow[] {
+  const sign = side === "better" ? 1 : -1;
   return rows
-    .filter((row) => row.other_played >= fewest && (drops || differenceOf(row) > 0))
-    .sort((a, b) => differenceOf(b) - differenceOf(a) || b.played - a.played);
+    .filter((row) => row.other_played >= fewest && (all || differenceOf(row) * sign > 0))
+    .sort((a, b) => sign * (differenceOf(b) - differenceOf(a)) || b.played - a.played);
 }
 
 /** The highest rating first. Without ratings the list is empty, and the page leaves the tab out. */

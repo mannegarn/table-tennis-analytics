@@ -28,56 +28,81 @@ test("Best against: a list is one tap away, stays in the address, and Back retur
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Win rates in finals");
 });
 
-for (const { list, address, title } of [
-  { list: "left_handers", address: "left-handers", title: "Better against left-handers than right-handers" },
-  { list: "penholders", address: "penholders", title: "Better against penholders than shakehand players" },
-  { list: "choppers", address: "defenders", title: "Better against defenders than attackers" },
-  { list: "chinese", address: "chinese-players", title: "Smallest drop against Chinese players" },
+for (const { list, address, better, worse } of [
+  {
+    list: "left_handers",
+    address: "left-handers",
+    better: "Better against left-handers than right-handers",
+    worse: "Worse against left-handers than right-handers",
+  },
+  {
+    list: "penholders",
+    address: "penholders",
+    better: "Better against penholders than shakehand players",
+    worse: "Worse against penholders than shakehand players",
+  },
+  {
+    list: "choppers",
+    address: "defenders",
+    better: "Better against defenders than attackers",
+    worse: "Worse against defenders than attackers",
+  },
+  {
+    list: "chinese",
+    address: "chinese-players",
+    better: "Smallest drop against Chinese players",
+    worse: "Biggest drop against Chinese players",
+  },
 ] as const) {
-  test(`Best against: the biggest differences, with the same choices (${address})`, async ({ page }) => {
-    await page.goto(`best?list=${address}&show=women`);
-    await listTab(page, list === "chinese" ? "Smallest drop" : "Biggest difference").click();
-    await expect(page).toHaveURL(/by=difference/);
-    await expect(page.locator(".list-intro")).toHaveText(`${title}.`);
-    const { minimum, women } = best.lists[list];
-    const gap = (row: (typeof women)[number]): number => Math.round((row.rate - row.other_rate) * 10) / 10;
-    const expected = (hide: boolean) =>
-      women
-        .filter((row) => row.other_played >= minimum && (list === "chinese" || gap(row) > 0))
-        .filter((row) => !(hide && row.own_group));
-    const rows = page.locator(".board-women .fact-row");
-    const count = page.locator(".board-women .count");
-    const hide = page.getByRole("switch", { name: /^Hide / });
-    for (const hidden of [true, false]) {
-      await hide.setChecked(hidden, { force: true });
-      const all = expected(hidden);
-      await loadLines(page, rows, all.length);
-      await expect(rows).toHaveCount(all.length);
-      await expect(count).toContainText(`${formatWhole(all.length)} players`);
-      const shown = await rows.locator(".fact-value").allTextContents();
-      expect(shown).toEqual(
-        all
-          .map(gap)
-          .sort((a, b) => b - a)
-          .map(formatSigned),
-      );
-    }
-    // The switch is the same behind the other tab.
-    await hide.setChecked(true, { force: true });
-    await listTab(page, "Win rate").click();
-    await expect(hide).toBeChecked();
-    await expect(count).toContainText(`${women.filter((row) => !row.own_group).length} players`);
-    await rows.first().locator(".num").last().click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-  });
+  for (const [tab, by, title, sign] of [
+    ["Better", "difference", better, 1],
+    ["Worse", "worse", worse, -1],
+  ] as const) {
+    test(`Best against: ${tab}, with the same choices (${address})`, async ({ page }) => {
+      await page.goto(`best?list=${address}&show=women`);
+      await listTab(page, tab).click();
+      await expect(page).toHaveURL(new RegExp(`by=${by}`));
+      await expect(page.locator(".list-intro")).toHaveText(`${title}.`);
+      const { minimum, women } = best.lists[list];
+      const gap = (row: (typeof women)[number]): number => Math.round((row.rate - row.other_rate) * 10) / 10;
+      const expected = (hide: boolean) =>
+        women
+          .filter((row) => row.other_played >= minimum && (list === "chinese" || gap(row) * sign > 0))
+          .filter((row) => !(hide && row.own_group));
+      const rows = page.locator(".board-women .fact-row");
+      const count = page.locator(".board-women .count");
+      const hide = page.getByRole("switch", { name: /^Hide / });
+      for (const hidden of [true, false]) {
+        await hide.setChecked(hidden, { force: true });
+        const all = expected(hidden);
+        await loadLines(page, rows, all.length);
+        await expect(rows).toHaveCount(all.length);
+        await expect(count).toContainText(`${formatWhole(all.length)} players`);
+        const shown = await rows.locator(".fact-value").allTextContents();
+        expect(shown).toEqual(
+          all
+            .map(gap)
+            .sort((a, b) => sign * (b - a))
+            .map(formatSigned),
+        );
+      }
+      // The switch is the same behind the other tab.
+      await hide.setChecked(true, { force: true });
+      await listTab(page, "Win rate").click();
+      await expect(hide).toBeChecked();
+      await expect(count).toContainText(`${women.filter((row) => !row.own_group).length} players`);
+      await rows.first().locator(".num").last().click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+    });
+  }
 }
 
 test("Best against: no differences for finals, where they are mostly luck", async ({ page }) => {
   await page.goto("best?list=finals");
   await expect(page.locator(".board-men .fact-row").first()).toBeVisible();
-  await expect(listTab(page, "Biggest difference")).toHaveCount(0);
+  for (const tab of ["Better", "Worse"]) await expect(listTab(page, tab)).toHaveCount(0);
   await pickList(page, "Defenders", "Against defenders");
-  await expect(listTab(page, "Biggest difference")).toBeVisible();
+  for (const tab of ["Better", "Worse"]) await expect(listTab(page, tab)).toBeVisible();
   await expect(page.locator(".info-hint").last()).toContainText("choppers");
 });
 
@@ -237,8 +262,15 @@ for (const [list, address, title] of [
     if (!top) throw new Error("Nobody is on the list.");
     const row = page.locator(".board-men .fact-row").first();
     await expect(row).toContainText(`${formatWhole(top.won)} of ${formatWhole(top.played)} points won`);
-    await listTab(page, list === "serve" ? "Biggest difference" : "Smallest drop").click();
-    await expect(row.locator(".fact-value")).toHaveText(/^[+−]\d+\.\d$/);
+    // Everyone wins more points when serving, so both lists have everyone, from the other end.
+    const gaps = best.lists[list].men
+      .filter((each) => each.other_played >= best.lists[list].minimum)
+      .map((each) => Math.round((each.rate - each.other_rate) * 10) / 10);
+    await listTab(page, "Better").click();
+    await expect(row.locator(".fact-value")).toHaveText(formatSigned(Math.max(...gaps)));
+    await listTab(page, "Worse").click();
+    await expect(row.locator(".fact-value")).toHaveText(formatSigned(Math.min(...gaps)));
+    await expect(page.locator(".board-men .count")).toContainText(`${gaps.length} players`);
     await listTab(page, "Win rate").click();
     await row.click();
     await expect(page).toHaveURL(new RegExp(`player\\?player=${top.player}&tab=stats`));

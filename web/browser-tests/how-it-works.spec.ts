@@ -16,7 +16,7 @@ const LISTS = [
   ["years?list=titles", "matches", "the best of the year"],
   ["years?list=fallers", "ratings", "the best of the year"],
   ["recent?list=risers", "ratings", "the last 30 days"],
-  ["finals", "matches", "Finals"],
+  ["finals", "matches", "the winners"],
   ["h2h", "win-chance", "Head to head"],
   ["best?list=defenders", "opponents", "Best against"],
   ["best?list=deciding-sets", "pressure", "Best against"],

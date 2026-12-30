@@ -40,7 +40,8 @@ export type AboutData = z.infer<typeof schema.aboutSchema>;
 export type LeagueStrength = z.infer<typeof schema.leagueStrengthSchema>;
 export type LeaguesData = z.infer<typeof schema.leaguesSchema>;
 
-export type RecentRise = z.infer<typeof schema.recentRiseSchema>;
+export type RecentRecord = z.infer<typeof schema.recentRecordSchema>;
+export type RecentPlayer = RecentRecord["player"];
 export type RecentUpset = z.infer<typeof schema.recentUpsetSchema>;
 export type RecentTitle = z.infer<typeof schema.recentTitleSchema>;
 export type RecentData = z.infer<typeof schema.recentSchema>;

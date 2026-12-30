@@ -123,7 +123,7 @@
 /* The logo stands left of both lines. */
 .stage dl > div {
   position: relative;
-  padding-left: 38px;
+  padding-left: 52px;
 }
 
 .stage dt {
@@ -132,11 +132,11 @@
 
 .tool-logo svg {
   position: absolute;
-  top: 9px;
+  top: 6px;
   left: 0;
-  width: 26px;
-  height: 26px;
-  fill: var(--accent);
+  /* Wide enough for the bear of Polars. */
+  width: 40px;
+  height: 32px;
 }
 
 .stage dd {

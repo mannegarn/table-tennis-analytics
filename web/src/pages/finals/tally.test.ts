@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Final } from "@/data/types";
-import { byYear, finalsOf, mostWon } from "./tally";
+import { byYear, finalsOf, mostLost, mostWon } from "./tally";
 
 const final = (winner: string, loser: string, date = "2026-01-10"): Final => ({
   gender: "men",
@@ -19,6 +19,11 @@ it("puts who won most first, and with as many won the one who needed fewer final
     { player_sk: "2", won: 1, played: 3 },
     { player_sk: "3", won: 0, played: 2 },
   ]);
+});
+
+it("puts who lost most first, without players who never lost one", () => {
+  const finals = [final("1", "2"), final("1", "3"), final("2", "3"), final("4", "2"), final("5", "6")];
+  expect(mostLost(finals).map(({ player_sk }) => player_sk)).toEqual(["3", "2", "6"]);
 });
 
 it("finds the finals a player won and lost, and no others", () => {

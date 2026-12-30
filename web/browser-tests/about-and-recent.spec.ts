@@ -1,11 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
-import type { AboutData, RecentData } from "@/data/types";
+import { BEFORE_AND_AFTER } from "@/components/change-lists";
+import type { AboutData, RecentData, RecordsData } from "@/data/types";
 import { formatWhole } from "@/lib/format";
 import { countText, type LeagueCoverage, leagueCoverage, listEvents } from "@/stats/events-view";
 import { COMING_LEAGUES } from "@/stats/leagues";
-import { events, expect, first, readData, test } from "./site";
+import { biggestDrops, biggestRises, mostWins, ratedOnly } from "@/stats/player-lists";
+import { events, expect, first, listTab, readData, test } from "./site";
 
 const recent = readData<RecentData>("recent.json");
+const records = readData<RecordsData>("records.json");
 
 test("About, Data: Details opens the competitions of a league", async ({ page }) => {
   await page.goto("coverage");
@@ -248,6 +251,25 @@ test("Records: a winning streak is the same on the page of the player", async ({
   await expect(page.locator(".streak-line b")).toHaveText(`${wins} matches`);
 });
 
+test("Records: losing streaks are one tap away, open the same way, and stay after a reload", async ({ page }) => {
+  await page.goto("records?list=streaks&show=men");
+  const line = page.locator(".board-men .open-line").first();
+  await expect(line.locator(".fact-value")).toContainText("wins");
+  await page.getByRole("group", { name: "Which streaks" }).getByRole("button", { name: "Losses" }).click();
+  await expect(page).toHaveURL(/streaks=losses/);
+  await page.reload();
+  await expect(line.locator(".fact-value")).toContainText("losses");
+  const losses = Number.parseInt((await line.locator("strong").textContent()) ?? "", 10);
+  await line.locator("summary").click();
+  await expect(line.locator("li:not(.is-end)")).toHaveCount(losses);
+  // The win that ended one is not in red, like a loss.
+  const ended = records.men.losing_streaks.findIndex(({ ended_by }) => ended_by);
+  const other = page.locator(".board-men .open-line").nth(ended);
+  if (ended > 0) await other.locator("summary").click();
+  await expect(other.locator("li.is-end")).toHaveClass(/is-win/);
+  await expect(other.locator("li.is-end")).toContainText("Beat ");
+});
+
 test("Records: a streak opens below its line, and a match opens the two players", async ({ page }) => {
   await page.goto("records?list=streaks");
   const streak = page.locator(".open-line").first();
@@ -283,6 +305,25 @@ test("Last 30 days: a title is with the men or the women, with links to the winn
   await page.goBack();
   await line.getByRole("link", { name: /^Compare / }).click();
   await expect(page.locator(".card")).toHaveCount(2);
+});
+
+test("Last 30 days: the most wins, and who rose and who fell the most", async ({ page }) => {
+  await page.goto("recent");
+  for (const gender of ["men", "women"] as const) {
+    const { players } = recent[gender];
+    const rated = ratedOnly(players);
+    for (const [tab, sorted] of [
+      ["Wins", mostWins(players)],
+      ["Risers", biggestRises(rated, BEFORE_AND_AFTER)],
+      ["Fallers", biggestDrops(rated, BEFORE_AND_AFTER)],
+    ] as const) {
+      await listTab(page, tab).click();
+      const board = page.locator(`.board-${gender}`);
+      await expect(board.locator(".count")).toContainText(`${sorted.length} players`);
+      await expect(board.locator(".flag-name")).toHaveText(sorted.slice(0, 50).map(({ player }) => player.name));
+    }
+    await expect(page.locator(`.board-${gender} strong`).first()).toHaveText(/^−\d+$/);
+  }
 });
 
 test("Last 30 days: a long name of an event or a player fits, also on a small phone", async ({ page, isMobile }) => {

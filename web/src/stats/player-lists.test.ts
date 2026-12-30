@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { YearPlayer } from "@/data/types";
-import { bestRates, biggestDrops, biggestRises, mostMatches, mostWins } from "./year-lists";
+import { bestRates, biggestDrops, biggestRises, type ChangeOf, mostMatches, mostWins, ratedOnly } from "./player-lists";
 
 const player = (id: string, wins: number, losses: number, rest: Partial<YearPlayer> = {}): YearPlayer => ({
   player: id,
@@ -33,6 +33,10 @@ it("lists ratings that rose or fell by a point or more, the biggest change first
     player("f", 10, 20, { before: 1500, after: 1420 }),
     player("g", 10, 20, { before: 1500.3, after: 1500.1 }),
   ];
-  expect(ids(biggestRises(players))).toBe("ca");
-  expect(ids(biggestDrops(players))).toBe("fe");
+  const change: ChangeOf<{ before: number; after: number }> = {
+    exact: ({ before, after }) => after - before,
+    shown: ({ before, after }) => Math.round(after) - Math.round(before),
+  };
+  expect(ids(biggestRises(ratedOnly(players), change))).toBe("ca");
+  expect(ids(biggestDrops(ratedOnly(players), change))).toBe("fe");
 });

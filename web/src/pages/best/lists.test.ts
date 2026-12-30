@@ -53,8 +53,11 @@ it("puts the biggest difference first, without players who met too few others", 
     row("much better", 70, 50),
     row("as much, more matches", 80, 60, 50, 20),
   ];
-  const names = (drops: boolean): string[] => byDifference(rows, 8, drops).map(({ player }) => player);
-  expect(names(false)).toEqual(["as much, more matches", "much better", "better"]);
-  expect(names(true)).toEqual(["as much, more matches", "much better", "better", "same", "worse"]);
+  const names = (side: "better" | "worse", all = false): string[] =>
+    byDifference(rows, 8, side, all).map(({ player }) => player);
+  expect(names("better")).toEqual(["as much, more matches", "much better", "better"]);
+  expect(names("worse")).toEqual(["worse"]);
+  expect(names("worse", true)).toEqual(["worse", "same", "better", "as much, more matches", "much better"]);
+  expect(names("better", true)).toEqual(["as much, more matches", "much better", "better", "same", "worse"]);
   expect(differenceOf(row("", 60.3, 60))).toBe(0.3);
 });

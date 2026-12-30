@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { EventData } from "@/data/types";
+import { biggestDrops, biggestRises } from "@/stats/player-lists";
 import {
   biggestUpsets,
   type EventMatch,
   type EventPlayer,
   finalRounds,
+  GAINED,
   hasTeamAndSingles,
   matchesOf,
-  mostGained,
-  mostLost,
   mostWon,
   roundNote,
   tallies,
+  withChange,
 } from "./event-matches";
 
 const player = (name: string, sure = true): EventPlayer => ({
@@ -112,7 +113,7 @@ describe("per player", () => {
       ...times(2, { winner: bea, loser: dee, winnerChange: 40 }),
       ...times(3, { winner: cat, loser: dee, winnerChange: 0.1 }),
     ]);
-    expect(mostGained(players).map((p) => [p.player.name, p.gained])).toEqual([["Ann", 15]]);
+    expect(biggestRises(withChange(players), GAINED).map((p) => [p.player.name, p.gained])).toEqual([["Ann", 15]]);
   });
 
   it("lists losses by the same rules, the largest first", () => {
@@ -123,7 +124,7 @@ describe("per player", () => {
       ...times(3, { loser: fresh, loserChange: -90 }),
       ...times(2, { loser: dee, loserChange: -40 }),
     ]);
-    expect(mostLost(players).map((p) => [p.player.name, p.gained])).toEqual([
+    expect(biggestDrops(withChange(players), GAINED).map((p) => [p.player.name, p.gained])).toEqual([
       ["Cat", -60],
       ["Bea", -15],
     ]);

@@ -13,13 +13,17 @@ const read = <T>(file: string): T => JSON.parse(readFileSync(resolve(DATA, file)
 
 it.skipIf(!present && !process.env.CI)("every streak on Records is the one in the history of the player", () => {
   const records = read<RecordsData>("records.json");
-  for (const { streaks } of [records.men, records.women]) {
+  const lists = [records.men, records.women].flatMap(({ streaks, losing_streaks }) => [
+    { streaks, kind: "wins" as const },
+    { streaks: losing_streaks, kind: "losses" as const },
+  ]);
+  for (const { streaks, kind } of lists) {
     expect(streaks.length).toBeGreaterThan(0);
-    for (const { player, wins, from, to, ended_by } of streaks) {
-      const found = longestStreak(read<HistoryFile>(`history/${player.player_sk}.json`).points);
-      expect(found.wins.length, player.name).toBe(wins);
-      expect(wins, player.name).toBeGreaterThanOrEqual(records.min_streak);
-      expect([found.wins[0]?.date, found.wins.at(-1)?.date], player.name).toEqual([from, to]);
+    for (const { player, length, from, to, ended_by } of streaks) {
+      const found = longestStreak(read<HistoryFile>(`history/${player.player_sk}.json`).points, kind);
+      expect(found.matches.length, player.name).toBe(length);
+      expect(length, player.name).toBeGreaterThanOrEqual(records.min_streak);
+      expect([found.matches[0]?.date, found.matches.at(-1)?.date], player.name).toEqual([from, to]);
       expect(found.end?.opponent_sk, player.name).toBe(ended_by?.player_sk);
     }
   }

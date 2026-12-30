@@ -123,7 +123,7 @@ test("the choice goes along to other pages, an address with a choice wins, and B
   await page.goto("countries");
   await button(page, "Men").click();
   await page.goBack();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Finals");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Winners");
   await expect(button(page, "Women")).toHaveAttribute("aria-pressed", "true");
 });
 

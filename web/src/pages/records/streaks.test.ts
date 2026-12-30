@@ -15,14 +15,20 @@ describe("byEvent", () => {
 
 describe("longestStreak", () => {
   const points = (results: string) => [...results].map((result, id) => ({ result: result as "W" | "L" | "D", id }));
-  const ids = (results: string) => {
-    const { wins, end } = longestStreak(points(results));
-    return [wins.map(({ id }) => id), end?.id ?? null];
+  const ids = (results: string, kind?: "wins" | "losses") => {
+    const { matches, end } = longestStreak(points(results), kind);
+    return [matches.map(({ id }) => id), end?.id ?? null];
   };
 
   it("is the most wins in a row, with the match that ended it", () => {
     expect(ids("WLWWWLWW")).toEqual([[2, 3, 4], 5]);
     expect(ids("WWDW")).toEqual([[0, 1], 2]);
+  });
+
+  it("works the same way for losses, which a win or a draw ends", () => {
+    expect(ids("LWLLLWLL", "losses")).toEqual([[2, 3, 4], 5]);
+    expect(ids("LLDL", "losses")).toEqual([[0, 1], 2]);
+    expect(ids("WW", "losses")).toEqual([[], 0]);
   });
 
   it("has no end while it still runs, and is the first of two as long", () => {

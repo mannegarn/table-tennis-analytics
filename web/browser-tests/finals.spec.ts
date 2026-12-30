@@ -42,14 +42,29 @@ test("a lost final shows the player's own sets first, and a final opens the two 
 test("the records open the finals, and a player there opens theirs", async ({ page }) => {
   await page.goto("records?list=titles");
   await page.locator(".board-men").getByRole("button", { name: "About this list" }).click();
-  await page.getByRole("link", { name: /^All singles finals/ }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Finals");
+  await page.getByRole("link", { name: /^All winners of singles events/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Winners");
   const row = page.locator(".board-men li a").first();
   const won = Number(await row.locator("strong").textContent());
   await row.click();
   await expect(page.locator(".finals-year .is-won")).toHaveCount(won);
-  await page.getByRole("link", { name: /^Everyone's finals/ }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Finals");
+  await page.getByRole("link", { name: /^All winners/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Winners");
+});
+
+test("Runners-up: who lost the most finals, and a player there opens them", async ({ page }) => {
+  await page.goto("finals?show=men");
+  await listTab(page, "Runners-up").click();
+  await expect(page).toHaveURL(/list=runners-up/);
+  const most = Math.max(...records.map(({ lost }) => lost));
+  const men = new Set(data.finals.filter((final) => final.gender === "men").map((final) => final.loser));
+  await expect(page.locator(".board-men .count")).toContainText(`${men.size} players`);
+  const row = page.locator(".board-men li a").first();
+  const lost = Number(await row.locator("strong").textContent());
+  expect(lost).toBeLessThanOrEqual(most);
+  expect(lost).toBe(Math.max(...records.filter(({ sk }) => men.has(sk)).map((r) => r.lost)));
+  await row.click();
+  await expect(page.locator(".finals-year .is-lost")).toHaveCount(lost);
 });
 
 test("Newest has every final, more and more as you scroll", async ({ page }) => {

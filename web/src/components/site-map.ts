@@ -55,7 +55,7 @@ export const GROUPS: readonly Group[] = [
         lists: true,
       },
       { id: "best", label: "Best against", short: "Best vs", path: "best", lists: true },
-      { id: "finals", label: "Finals", path: "finals", lists: true, listsUnless: ["player"] },
+      { id: "finals", label: "Winners", path: "finals", called: "the winners", lists: true, listsUnless: ["player"] },
       { id: "events", label: "Events", path: "events", lists: true },
     ],
   },

@@ -1,8 +1,9 @@
 // The best of one year, a tab each: singles titles, wins, matches, win rate, and the biggest
 // rating rises and drops. The chosen year is in the address (?year=2024), and stays when you go to another tab.
 //
-// All of it comes from years.json (app/lib/years.py). The order of the lists: year-lists.ts.
+// All of it comes from years.json (app/lib/years.py). The order of the lists: stats/player-lists.ts.
 
+import { BEFORE_AND_AFTER, changeLists } from "@/components/change-lists";
 import { choiceGroup } from "@/components/choice-group";
 import { controlRow } from "@/components/control-row";
 import { beat, changeRow, factLines, factParts, factRow } from "@/components/fact-rows";
@@ -16,9 +17,9 @@ import { readChoice, saveChoice } from "@/lib/address";
 import { el } from "@/lib/dom";
 import { capitalise, countOf, formatDate, formatLongDate, formatPercent, formatWhole } from "@/lib/format";
 import { eventUrl, finalsUrl, h2hUrl, yearMatchesUrl } from "@/lib/links";
+import { bestRates, mostMatches, mostWins, ratedOnly, winShare } from "@/stats/player-lists";
 import { recordText } from "@/stats/players";
 import { usualYear } from "./usual-year";
-import { bestRates, biggestDrops, biggestRises, mostMatches, mostWins, type RatedPlayer, winShare } from "./year-lists";
 
 const winRate = (player: YearPlayer): string => formatPercent(100 * winShare(player));
 
@@ -73,19 +74,6 @@ function yearLists(data: YearsData, year: YearData): PageList[] {
       const player = person(row.player);
       return factRow({ player, gender, place, value, valueNote, notes: [note] }, yearMatchesUrl(row.player, year.year));
     };
-
-  /** What Risers and Fallers share. */
-  const changes = {
-    of,
-    plainIntro: true,
-    explained: "ratings" as const,
-    hints: [
-      `From the rating before the first match of the year to the one after the last. ${regulars} Their rating had to be sure (± of ${data.max_rd} or less) before the first one.`,
-    ],
-    row: (row: RatedPlayer, gender: Gender, place?: number): HTMLElement =>
-      changeRow({ ...row, player: person(row.player) }, gender, yearMatchesUrl(row.player, year.year), place),
-    empty: isFirst ? `The ratings start in ${year.year}, so nobody had a sure one before it.` : "None yet.",
-  };
 
   return [
     factLines({
@@ -144,21 +132,14 @@ function yearLists(data: YearsData, year: YearData): PageList[] {
       pick: (gender) => bestRates(year[gender].players),
       row: numberRow((row) => ({ value: winRate(row), valueNote: "won", note: recordText(row) })),
     }),
-    factLines({
-      ...changes,
-      id: "risers",
-      tab: "Risers",
-      intro: `Whose rating rose the most in ${year.year}.`,
-      order: "biggest rise first",
-      pick: (gender) => biggestRises(year[gender].players),
-    }),
-    factLines({
-      ...changes,
-      id: "fallers",
-      tab: "Fallers",
-      intro: `Whose rating fell the most in ${year.year}.`,
-      order: "biggest drop first",
-      pick: (gender) => biggestDrops(year[gender].players),
+    ...changeLists({
+      when: `in ${year.year}`,
+      pick: (gender) => ratedOnly(year[gender].players),
+      change: BEFORE_AND_AFTER,
+      row: (row, gender, place) =>
+        changeRow({ ...row, player: person(row.player) }, gender, yearMatchesUrl(row.player, year.year), place),
+      hint: `From the rating before the first match of the year to the one after the last. ${regulars} Their rating had to be sure (± of ${data.max_rd} or less) before the first one.`,
+      empty: isFirst ? `The ratings start in ${year.year}, so nobody had a sure one before it.` : "None yet.",
     }),
   ];
 }

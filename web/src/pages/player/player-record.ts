@@ -24,7 +24,7 @@ export interface Streak {
 }
 
 /** The longest one, or the first of them if there are more. The Records page counts the same
-    way (winning_streaks in app/lib/records.py), and a browser test compares the two. */
+    way (longest_streaks in app/lib/records.py), and a browser test compares the two. */
 export function longestStreak(points: HistoryPoint[]): Streak | null {
   let best: Streak | null = null;
   let from = 0;

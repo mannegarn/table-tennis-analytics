@@ -1,13 +1,15 @@
 // What the project is, and how the data gets from a result online to this site: three stages, with the
 // tools of each. Only say what runs today.
 //
-// The logos are from Simple Icons 16.42.0 (simpleicons.org, CC0), one colour and unchanged. They are part of
-// the code of this page, so nothing is loaded from another site.
+// The logos are in their own colours: Python, PostgreSQL and TypeScript from Devicon (MIT), dbt from
+// gilbarbara/logos (CC0) and Polars from pola-rs/polars-static. They are part of the code of this page, so
+// nothing is loaded from another site.
 
 import { GITHUB_URL } from "@/components/site-map";
 import { el, svgIcon } from "@/lib/dom";
 import { howItWorksUrl } from "@/lib/links";
 import dbt from "./logos/dbt.svg?raw";
+import polars from "./logos/polars.svg?raw";
 import postgresql from "./logos/postgresql.svg?raw";
 import python from "./logos/python.svg?raw";
 import typescript from "./logos/typescript.svg?raw";
@@ -33,7 +35,7 @@ const STAGES: readonly Stage[] = [
     text: "dbt cleans and tests the data, and matches players across sources. Glicko-2 ratings are calculated in Python, in match order.",
     tools: [
       ["dbt and SQL", "Models and tests", dbt],
-      ["Python and Polars", "Ratings, lists and records", python],
+      ["Python and Polars", "Ratings, lists and records", polars],
     ],
   },
   {

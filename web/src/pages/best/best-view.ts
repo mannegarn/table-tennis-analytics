@@ -88,24 +88,29 @@ function highestRates(choice: Choice): PageList {
   });
 }
 
-/** The biggest differences between the two win rates. Null for finals and so on: there a difference is mostly luck. */
-function differences(choice: Choice): PageList | null {
+/** Both ends of the differences between the two win rates. None for finals and so on: there a difference is mostly luck. */
+function differences(choice: Choice, side: "better" | "worse"): PageList | null {
   const { data, key, hideOwn, tools } = choice;
-  const { difference, drops, other, when, unit = "matches" } = listText(key);
-  if (!difference) return null;
+  const { differences: titles, drops = false, gains = false, other, when, unit = "matches" } = listText(key);
+  if (!titles) return null;
   const list = data.lists[key];
+  /** What the list has: gains if everyone gains, drops if nearly everyone drops. */
+  const [size, what] = [
+    (side === "worse" && gains) || (side === "better" && drops) ? "smallest" : "biggest",
+    drops || (side === "worse" && !gains) ? "drop" : "gain",
+  ];
   return lineList({
-    id: "difference",
+    id: side === "better" ? "difference" : "worse",
     explained: explainedBy(key),
-    tab: drops ? "Smallest drop" : "Biggest difference",
-    intro: `${difference}.`,
+    tab: side === "better" ? "Better" : "Worse",
+    intro: `${titles[side]}.`,
     of: PLAYERS,
-    order: drops ? "smallest drop first" : "biggest difference first",
+    order: `${size} ${what} first`,
     tools,
     hints: [
       `The number is the win rate ${lowerFirst(when)} minus the one ${other}, in percentage points. "80% of 35" means 35 ${unit}, 80% of them won. Players need ${formatWhole(list.minimum)} or more ${unit} ${unit === "points" ? "of" : "against"} each, and a match in the last ${data.active_days} days. Part of a difference can be luck, the more so with few matches.`,
     ],
-    pick: (gender) => byDifference(withoutOwn(list[gender], hideOwn), list.minimum, drops),
+    pick: (gender) => byDifference(withoutOwn(list[gender], hideOwn), list.minimum, side, drops || gains),
     className: listClass(key),
     empty: "Nobody.",
     line: (row, gender, index, added) =>
@@ -145,7 +150,12 @@ export function bestPage(app: HTMLElement, data: BestData): void {
   const pageLists = (): PageList[] => {
     if (isUnitKind(key)) return [strongestByUnit({ data, open: popup.open }, key)];
     const choice: Choice = { data, key, hideOwn, tools: hideSwitch, open: popup.open };
-    return [highestRates(choice), strongest(choice), differences(choice)].filter((list) => list !== null);
+    return [
+      highestRates(choice),
+      strongest(choice),
+      differences(choice, "better"),
+      differences(choice, "worse"),
+    ].filter((list) => list !== null);
   };
 
   const buttons: ChoiceGroup<ListKey>[] = [];

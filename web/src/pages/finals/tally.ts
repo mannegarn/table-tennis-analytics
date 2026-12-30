@@ -13,21 +13,32 @@ export function finalsOf(finals: Final[], playerSk: string): Final[] {
   return finals.filter((final) => final.winner === playerSk || final.loser === playerSk);
 }
 
-/** Everyone with a final. Most won first; with as many won, the one who needed fewer finals. */
-export function mostWon(finals: Final[]): Tally[] {
-  const tallies = new Map<string, Tally>();
+/** Everyone with a final. */
+function tallies(finals: Final[]): Tally[] {
+  const found = new Map<string, Tally>();
   const add = (player_sk: string, won: number): void => {
-    const tally = tallies.get(player_sk) ?? { player_sk, won: 0, played: 0 };
+    const tally = found.get(player_sk) ?? { player_sk, won: 0, played: 0 };
     tally.won += won;
     tally.played += 1;
-    tallies.set(player_sk, tally);
+    found.set(player_sk, tally);
   };
   for (const { winner, loser } of finals) {
     add(winner, 1);
     add(loser, 0);
   }
-  return [...tallies.values()].sort((a, b) => b.won - a.won || a.played - b.played);
+  return [...found.values()];
 }
+
+/** Everyone with a final. Most won first; with as many won, the one who needed fewer finals. */
+export const mostWon = (finals: Final[]): Tally[] =>
+  tallies(finals).sort((a, b) => b.won - a.won || a.played - b.played);
+
+const lost = ({ played, won }: Tally): number => played - won;
+/** Everyone who lost a final. Most lost first; with as many lost, the one who won fewer. */
+export const mostLost = (finals: Final[]): Tally[] =>
+  tallies(finals)
+    .filter((tally) => lost(tally) > 0)
+    .sort((a, b) => lost(b) - lost(a) || a.won - b.won);
 
 /** Finals in groups of one year, in the order they come in. */
 export function byYear(finals: Final[]): [year: string, finals: Final[]][] {

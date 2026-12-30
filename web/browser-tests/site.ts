@@ -97,7 +97,7 @@ export const PAGES: {
   { path: "years", nav: "Stats", tab: "By year", heading: `Best of ${thisYear}`, data: "years.json" },
   { path: "recent", nav: "Stats", tab: "Last 30 days", heading: "Last 30 days", data: "recent.json" },
   { path: "best", nav: "Stats", tab: "Best against", heading: "Best against left-handers", data: "best.json" },
-  { path: "finals", nav: "Stats", tab: "Finals", heading: "Finals", data: "finals.json" },
+  { path: "finals", nav: "Stats", tab: "Winners", heading: "Winners", data: "finals.json" },
   { path: "events", nav: "Stats", tab: "Events", heading: "Events", data: "about.json" },
   { path: "event", nav: "Stats", tab: "Events", ...oneEvent },
   { path: "about", nav: "About", inPane: "Project", heading: "About PingPongStats", data: "about.json" },

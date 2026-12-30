@@ -1,8 +1,9 @@
 // The best of each year: a tab per list, and the year in the header.
 
+import { BEFORE_AND_AFTER } from "@/components/change-lists";
 import type { YearData, YearsData } from "@/data/types";
 import { formatWhole } from "@/lib/format";
-import { bestRates, biggestDrops, biggestRises, mostMatches, mostWins } from "@/pages/years/year-lists";
+import { bestRates, biggestDrops, biggestRises, mostMatches, mostWins, ratedOnly } from "@/stats/player-lists";
 import { recordText } from "@/stats/players";
 import { expect, listTab, readData, test, thisYear } from "./site";
 
@@ -103,7 +104,7 @@ test("Fallers: the biggest drop first, with a minus sign, for the men and the wo
   await listTab(page, "Fallers").click();
   await expect(page).toHaveURL(/list=fallers/);
   for (const gender of ["men", "women"] as const) {
-    const drops = biggestDrops(older[gender].players);
+    const drops = biggestDrops(ratedOnly(older[gender].players), BEFORE_AND_AFTER);
     const lines = page.locator(`.board-${gender} li`);
     await expect(page.locator(`.board-${gender} .count`)).toContainText(`${drops.length} players`);
     await expect(lines.locator(".flag-name")).toHaveText(drops.slice(0, 50).map(({ player }) => nameOf(player)));
@@ -116,7 +117,7 @@ test("Fallers: the biggest drop first, with a minus sign, for the men and the wo
 
 test("the first year says why there are no rises", async ({ page }) => {
   const oldest = data.years.at(-1) as YearData;
-  test.skip(biggestRises(oldest.men.players).length > 0, "Somebody has a rise.");
+  test.skip(biggestRises(ratedOnly(oldest.men.players), BEFORE_AND_AFTER).length > 0, "Somebody has a rise.");
   await page.goto(`years?year=${oldest.year}&show=men&list=risers`);
   await expect(page.locator(".board-men")).toContainText(`The ratings start in ${oldest.year}`);
 });
