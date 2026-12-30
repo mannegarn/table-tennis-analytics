@@ -4,7 +4,7 @@ import { infoPanel } from "@/components/info-panel";
 import type { Panel } from "@/components/page-tabs";
 import { thinLink } from "@/components/thin-link";
 import type { HistoryPoint, PlayerEntry, Players } from "@/data/types";
-import { el } from "@/lib/dom";
+import { el, opensElsewhere } from "@/lib/dom";
 import { matchRow, matchTable } from "./match-row";
 import { MIN_FOR_TABS } from "./player-tabs";
 
@@ -25,7 +25,7 @@ export function lastMatches(
     url.searchParams.set("tab", "matches");
     const all = thinLink(`All ${points.length} matches`, url.href);
     all.addEventListener("click", (event) => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey) return; // A new tab or window of the browser.
+      if (opensElsewhere(event)) return;
       event.preventDefault();
       openMatches();
     });

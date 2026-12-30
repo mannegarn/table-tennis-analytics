@@ -33,14 +33,13 @@
 
 /* is-moving: on the way back to both lists. */
 .deck:is(.is-deck, .is-moving) {
-  /* Between the two lists. Smaller than --side, so the edge of the other list
+  /* Between the two lists. Smaller than --page-side, so the edge of the other list
      shows and says there is more. */
   --gap: clamp(6px, 1.6vw, 24px);
-  --side: clamp(16px, 4vw, 48px); /* The same as the side space of main. */
   /* As wide as main. What sticks out is cut off without making a scroll box,
      which would stop the sticky headers. */
-  margin: -6px calc(-1 * var(--side)) -40px;
-  padding: 6px var(--side) 40px;
+  margin: -6px calc(-1 * var(--page-side)) -40px;
+  padding: 6px var(--page-side) 40px;
   overflow: hidden;
   /* biome-ignore lint/suspicious/noDuplicateProperties: older browsers use the line above. */
   overflow: clip;

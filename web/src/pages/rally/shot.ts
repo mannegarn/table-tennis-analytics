@@ -49,7 +49,7 @@ export function aimOf({ speed, moved }: Gesture): Aim | undefined {
 export const landingDepth = (power: number): number => 2.1 + 0.3 * power;
 /** Nor closer to a side line than this. */
 const MARGIN = 0.16;
-export const insideLines = (x: number): number => clamp(x, MARGIN - TABLE.width / 2, TABLE.width / 2 - MARGIN);
+const insideLines = (x: number): number => clamp(x, MARGIN - TABLE.width / 2, TABLE.width / 2 - MARGIN);
 
 const TURNS = 2 * Math.PI;
 

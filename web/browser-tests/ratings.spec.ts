@@ -29,6 +29,26 @@ test("the filter menu filters the lists", async ({ page }) => {
   await expect(page).toHaveURL(/style=Defender/);
 });
 
+test("on a phone, Esc closes the filter menu with text in its search, and a slider let go outside does not", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "A computer has a panel beside the lists, without a dimmed page around it.");
+  await page.goto("");
+  await page.getByRole("button", { name: "Filters" }).click();
+  const sheet = page.getByRole("dialog", { name: "Filters" });
+  const slider = await sheet.getByRole("slider").first().boundingBox();
+  const { x, y, width, height } = slider ?? { x: 0, y: 0, width: 0, height: 0 };
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(200, 10, { steps: 4 });
+  await page.mouse.up();
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("searchbox").fill("ger");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+});
+
 test("a double click on a photo opens the window, and it stays open", async ({ page }) => {
   await page.goto("");
   await page.locator(".row .avatar").first().dblclick({ delay: 20 });

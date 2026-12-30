@@ -1,8 +1,9 @@
-// Adds up, lists and searches the events in about.json, for the About and the Events page.
+// Adds up, lists and searches the events in about.json, for the pages Events and About > Data.
 // Pure functions with no page code, so they can be tested (events-view.test.ts).
 
 import type { AboutEvent } from "@/data/types";
 import { countOf, formatPlace, plainText } from "@/lib/format";
+import { groupBy } from "@/lib/group";
 import { type League, leagueOf } from "./leagues";
 import { SHOWS, type Show } from "./players";
 
@@ -75,16 +76,6 @@ function coverageOf(events: readonly AboutEvent[], league: League): Coverage {
     women: womenMatches,
     total: menMatches + womenMatches,
   };
-}
-
-function groupBy<K>(events: readonly AboutEvent[], key: (e: AboutEvent) => K): Map<K, AboutEvent[]> {
-  const groups = new Map<K, AboutEvent[]>();
-  for (const e of events) {
-    const group = groups.get(key(e));
-    if (group) group.push(e);
-    else groups.set(key(e), [e]);
-  }
-  return groups;
 }
 
 /** One entry per league, most matches first. */

@@ -1,5 +1,5 @@
 // Parts of a table or list of leagues and events: a name with its flag, links to the pages of
-// the events, and the numbers of matches. Used by the About and the Events page.
+// the events, and the numbers of matches. Used by About > Data and the Events page.
 
 import { el } from "@/lib/dom";
 import { formatWhole } from "@/lib/format";

@@ -21,9 +21,9 @@
   align-items: center;
   gap: 16px;
   height: var(--topbar-h);
-  max-width: 1340px;
+  max-width: var(--page-w);
   margin: 0 auto;
-  padding: 0 clamp(16px, 4vw, 48px);
+  padding: 0 var(--page-side);
 }
 
 .skip-link {
@@ -308,7 +308,6 @@
 :root {
   --tray-line: #77707f;
   --tray-top: 8px; /* From the bar to the tray. */
-  --page-side: clamp(16px, 4vw, 48px);
 }
 
 :root:has(.subnav:not(.is-empty)) {
@@ -317,7 +316,7 @@
 
 .subnav {
   position: relative;
-  max-width: 1340px;
+  max-width: var(--page-w);
   height: var(--subnav-h, 0);
   margin: 0 auto;
   padding: 0 var(--page-side);
@@ -453,9 +452,9 @@
 /* ---------- Footer ---------- */
 
 .site-footer {
-  max-width: 1340px;
+  max-width: var(--page-w);
   margin: 0 auto;
-  padding: 0 clamp(16px, 4vw, 48px);
+  padding: 0 var(--page-side);
   color: var(--muted);
   font-size: 14px;
 }
@@ -508,7 +507,7 @@
   position: fixed;
   z-index: 11; /* On the bar. */
   top: 0;
-  right: calc(max(0px, (100% - 1340px) / 2) + clamp(16px, 4vw, 48px) + var(--tools-w) + 16px);
+  right: calc(max(0px, (100% - var(--page-w)) / 2) + var(--page-side) + var(--tools-w) + 16px);
   display: flex;
   align-items: center;
   height: var(--topbar-h);
@@ -530,10 +529,10 @@
     z-index: 3; /* Over the headings of the lists (1 and 2), under everything that opens over the page (4 and up). */
     top: var(--bar-h, var(--topbar-h));
     right: auto;
-    max-width: 1340px;
+    max-width: var(--page-w);
     height: var(--show-h);
     margin: 0 auto;
-    padding: 0 clamp(16px, 4vw, 48px);
+    padding: 0 var(--page-side);
     container-type: scroll-state;
   }
 

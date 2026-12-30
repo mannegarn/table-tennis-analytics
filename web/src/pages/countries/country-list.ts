@@ -3,6 +3,7 @@
 
 import type { Gender, PlayerEntry } from "@/data/types";
 import { titleCase } from "@/lib/format";
+import { groupBy } from "@/lib/group";
 import { countryNumbers } from "@/stats/country-numbers";
 
 export interface CountryRow {
@@ -35,13 +36,8 @@ export const SORT_KEYS = Object.keys(SORTS) as SortKey[];
 
 /** Countries with enough players for an average, and how many have fewer. entries is in rating order. */
 export function countryRows(entries: readonly PlayerEntry[], gender: Gender): { rows: CountryRow[]; small: number } {
-  const byOrg = new Map<string, PlayerEntry[]>();
-  for (const player of entries) {
-    if (player.gender !== gender || player.defaultRank == null || !player.org) continue;
-    const known = byOrg.get(player.org);
-    if (known) known.push(player);
-    else byOrg.set(player.org, [player]);
-  }
+  const counted = entries.filter((player) => player.gender === gender && player.defaultRank != null && player.org);
+  const byOrg = groupBy(counted, ({ org }) => org ?? "");
   const rows = [...byOrg].flatMap(([org, players]): CountryRow[] => {
     const [best] = players;
     const { average, topAverage, lowest, highest } = countryNumbers(players);

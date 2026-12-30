@@ -140,8 +140,8 @@ button:not(:disabled):active {
 }
 
 main {
-  padding: 32px clamp(16px, 4vw, 48px) 64px;
-  max-width: 1340px;
+  padding: 32px var(--page-side) 64px;
+  max-width: var(--page-w);
   /* On a short page the footer still sits at the bottom of the window. */
   min-height: calc(100vh - var(--top-h) - var(--subnav-h, 0px) - var(--footer-h));
   margin: 0 auto;

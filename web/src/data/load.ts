@@ -67,7 +67,13 @@ async function fetchJson<T>(url: string, errorMessage: string, ifMissing?: T): P
   if (!response.ok) {
     throw new Error(errorMessage);
   }
-  return (await response.json()) as T;
+  try {
+    return (await response.json()) as T;
+  } catch {
+    // The connection broke off half way, or something else came back, such as the login page of a hotel.
+    // The browser's own error is about JSON, and a visitor would read it.
+    throw new Error(errorMessage);
+  }
 }
 
 export async function loadLeaderboard(): Promise<LeaderboardData> {

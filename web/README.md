@@ -63,6 +63,33 @@ A box writes its corner in two lines: `border-radius: var(--radius)` (or `-s`, `
 
 Never copy a style from another page. Move it to a component, or to `src/styles/`.
 
+How wide the page gets is `--page-w` in `tokens.css`, and the space at its sides `--page-side`. The widths of a window at which the look changes are written out, as `@media` cannot read a variable. Use one of these before you add another:
+
+| Width  | What changes there                                             |
+| ------ | -------------------------------------------------------------- |
+| 520px  | A phone: smaller letters and less space                        |
+| 600px  | Below it, the filters and the months are a sheet at the bottom |
+| 860px  | From here on the top bar is one row                            |
+| 1020px | From here on the men and the women stand beside each other     |
+| 1280px | From here on Both / Men / Women is in the top bar              |
+
+A width that code needs too is the same in both files: `structure.test.ts` compares them. Add a new pair there.
+
+## Look here before you write your own
+
+| You need                                      | Use                                                                                     |
+| --------------------------------------------- | --------------------------------------------------------------------------------------- |
+| A number, date, score or chance as text       | `src/lib/format.ts`                                                                     |
+| The address of a page                         | `src/lib/links.ts`                                                                      |
+| A choice that stays in the address (`?sort=`) | `readChoice()` and `saveChoice()` in `src/lib/address.ts`                               |
+| Items with the same key together              | `groupBy()` in `src/lib/group.ts`                                                       |
+| Your own action on a link                     | Leave the click alone if `opensElsewhere()` in `src/lib/dom.ts` says so                 |
+| A long list                                   | `renderInChunks()` in `src/lib/lazy.ts`. `listTabs()` does it for you                   |
+| A row of buttons, or a menu                   | `choiceGroup()` and `choiceMenu()` in `src/components/`                                 |
+| A window over the page                        | `popWindow()` in `src/components/pop-window.ts`: with Back, Escape and a click outside  |
+| Another kind of dialog                        | `morphDialog()` in `src/components/morph.ts`: the motion, Escape and a click outside    |
+| An error with "Try again" in a part of a page | `showErrorIn()` in `src/components/notice.ts`. `startPage()` does it for the whole page |
+
 ## Add a page
 
 1. Copy `html/recent.html` to `html/<name>.html`. Change the title, the description, the data file to fetch early and the script.
@@ -74,7 +101,7 @@ The top bar has one part per group, so it does not grow with every page. A group
 
 The build finds the HTML file by itself. It also writes the top bar, the small tabs and the footer into it (`src/components/shell-html.ts`), so they show before any code runs. Restart `make web-run` after a change to those two files, `tabs-tray.ts` or `show-early.ts`.
 
-The small tabs of each group are in a tray below its button (`src/components/tabs-tray.ts` opens and places it, `shell.css` draws it). A page shows the tray of its own group and always keeps the room for it, so the page never moves. A click on another button opens that one over the page, and a click on the button of an open tray closes it. The line round a button and its tray is one path, drawn again for each frame. The build writes that function into the page, so it can use nothing from outside itself.
+The small tabs of each group are in a tray below its button (`src/components/tabs-tray.ts` opens and places it, `shell.css` draws it). A page shows the tray of its own group and always keeps the room for it, so the page never moves. A click on another button opens that one over the page, and a click on the button of an open tray closes it. The line round a button and its tray is one path, drawn again for each frame. The build writes that function into the page, so it can use nothing from outside itself (`structure.test.ts` checks that).
 
 The game "Guess the winner" is off the site for now, but its code stays in `src/pages/guess/`. To bring it back: move `guess.html` from there to `html/`, add its line to `GROUPS` and to `PAGES`, set `WITH_GUESS_GAME = True` in `app/export_web_data.py`, and run `make web-data`. Its tests then run again by themselves.
 

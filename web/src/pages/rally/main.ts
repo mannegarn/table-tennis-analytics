@@ -9,7 +9,7 @@
 // This file follows the pointer and the keys, and plays the film.
 
 import "@/styles/index.css";
-import { el } from "@/lib/dom";
+import { el, opensElsewhere } from "@/lib/dom";
 import { lessMotion } from "@/lib/motion";
 import { changeOfPage } from "./arrive";
 import { type Camera, cameraFor, raised, scaleAt, wheeled } from "./camera";
@@ -426,7 +426,7 @@ button.addEventListener("click", (event) => {
 // ---------- The rest ----------
 
 exit.addEventListener("click", (event) => {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; // A new tab.
+  if (opensElsewhere(event)) return;
   event.preventDefault();
   sound.wake();
   leave();

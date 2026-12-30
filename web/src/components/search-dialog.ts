@@ -191,20 +191,6 @@ function createDialog(button: HTMLElement): () => void {
   seen?.addEventListener("resize", fitRoom);
 
   closeButton.addEventListener("click", () => morph.close());
-  // Chrome only empties a search box on the first Esc, and the window stayed open.
-  dialog.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || event.isComposing) return;
-    event.preventDefault();
-    morph.close();
-  });
-  // Pressed and let go outside. Not when text in the box was selected with the mouse and let go there.
-  let pressedOutside = false;
-  dialog.addEventListener("pointerdown", (event) => {
-    pressedOutside = event.target === dialog;
-  });
-  dialog.addEventListener("click", (event) => {
-    if (pressedOutside && event.target === dialog) morph.close();
-  });
   dialog.addEventListener("close", () => {
     search.clear();
     button.focus({ preventScroll: true });

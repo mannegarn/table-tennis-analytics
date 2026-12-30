@@ -1,7 +1,7 @@
 // Entry of the page of one event or league season (event.html?id=<event_sk>).
 //
-// Opened from the Events page, the window of events on About, the search, the matches of a player,
-// and the titles and streaks. Parts: event-view.ts, sides.ts and match-table.ts.
+// Opened from the Events page, the window of events on About > Data, the search, the matches of a player,
+// and the titles and streaks. Parts: event-view.ts has the tabs, and sides.ts the men and the women.
 
 import "@/styles/index.css";
 import { startPage } from "@/components/page";

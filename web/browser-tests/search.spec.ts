@@ -137,6 +137,12 @@ test("Esc, Close and a tap outside close the search, and the focus is back on th
   await expect(box(page)).toHaveValue("");
 });
 
+test("a double click on the button opens the search, and it stays open", async ({ page }) => {
+  await page.goto("finals");
+  await findButton(page).dblclick({ delay: 20 });
+  await expect(findWindow(page)).toBeVisible();
+});
+
 test("the players are only downloaded for a search, and the events do not wait for them", async ({ page }) => {
   let asked = 0;
   let send = (): void => undefined;

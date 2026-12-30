@@ -37,7 +37,9 @@ test("About, Data: the table has the numbers of the data, and both tables agree"
   const numbers = (what: "matches" | "every_point"): string[] =>
     [sum(men, what), sum(women, what), sum([...men, ...women], what)].map(whole);
   await expect(total.getByRole("row", { name: /^Matches/ }).locator("td")).toHaveText(numbers("matches"));
-  await expect(total.getByRole("row", { name: /^Point by point/ }).locator("td")).toContainText(numbers("every_point"));
+  await expect(total.getByRole("row", { name: /^Point breakdown/ }).locator("td")).toContainText(
+    numbers("every_point"),
+  );
   await expect(years.locator("tbody tr")).toHaveCount(men.length);
   const newest = years.locator("tbody tr").first();
   await expect(newest.locator("th")).toHaveText(String(men.at(-1)?.year));

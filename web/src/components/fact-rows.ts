@@ -4,7 +4,6 @@ import type { Gender, RecentPlayer, RecentUpset } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDate, formatScore, formatWhole, formatWholeSigned } from "@/lib/format";
 import { h2hUrl } from "@/lib/links";
-import { infoHint } from "./info-panel";
 import { type Lines, lineList, type PageList, ripple } from "./list-tabs";
 import { type Medal, withMedal } from "./medal";
 import { avatar, flagInList, nameWithFlag } from "./player-ui";
@@ -128,16 +127,6 @@ export function changeRow(
     },
     href,
     roundedChange(r) > 0 ? "is-rise" : "",
-  );
-}
-
-/** One line per item. empty is said when there are none. */
-export function factList<T>(items: T[], row: (item: T) => HTMLElement, empty: string): HTMLElement {
-  if (items.length === 0) return infoHint(empty);
-  return el(
-    "ol",
-    { className: "link-list" },
-    items.map((item, i) => el("li", { attrs: ripple(i) }, [row(item)])),
   );
 }
 

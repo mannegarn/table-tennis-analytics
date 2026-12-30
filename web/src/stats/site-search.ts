@@ -6,6 +6,7 @@
 
 import type { AboutEvent, Gender, PlayerEntry } from "@/data/types";
 import { countOf, formatDates, formatPlace, plainText, titleCase } from "@/lib/format";
+import { groupBy } from "@/lib/group";
 import { leagueOf } from "./leagues";
 
 /** How well the best hit of a group fits. Lower is better. It decides which group comes first. */
@@ -175,15 +176,9 @@ function mostCommon(values: string[]): string {
 
 /** Most active players first. */
 export function indexCountries(players: readonly PlayerEntry[]): Entry<CountryHit>[] {
-  const byOrg = new Map<string, PlayerEntry[]>();
-  for (const player of players) {
-    if (!player.org) continue;
-    const known = byOrg.get(player.org);
-    if (known) known.push(player);
-    else byOrg.set(player.org, [player]);
-  }
-  return [...byOrg]
-    .map(([org, own]) => ({
+  return [...groupBy(players, ({ org }) => org)]
+    .flatMap(([org, own]) => (org ? [{ org, own }] : []))
+    .map(({ org, own }) => ({
       org,
       // Now and then a player has something else there, such as the name of a team.
       country: mostCommon(own.map(({ country }) => country)),

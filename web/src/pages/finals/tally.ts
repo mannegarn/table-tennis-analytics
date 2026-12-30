@@ -1,6 +1,7 @@
 // Counts of finals won and lost, from the list in finals.json.
 
 import type { Final } from "@/data/types";
+import { groupBy } from "@/lib/group";
 
 export interface Tally {
   player_sk: string;
@@ -41,11 +42,6 @@ export const mostLost = (finals: Final[]): Tally[] =>
     .sort((a, b) => lost(b) - lost(a) || a.won - b.won);
 
 /** Finals in groups of one year, in the order they come in. */
-export function byYear(finals: Final[]): [year: string, finals: Final[]][] {
-  const years = new Map<string, Final[]>();
-  for (const final of finals) {
-    const year = final.date.slice(0, 4);
-    years.set(year, [...(years.get(year) ?? []), final]);
-  }
-  return [...years];
-}
+export const byYear = (finals: Final[]): [year: string, finals: Final[]][] => [
+  ...groupBy(finals, ({ date }) => date.slice(0, 4)),
+];

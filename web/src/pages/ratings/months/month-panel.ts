@@ -90,11 +90,8 @@ export function createMonthPanel(
 
   let opener: HTMLElement | null = null;
   closeButton.addEventListener("click", () => morph.close());
-  // On a phone the dimmed page around the sheet is part of the dialog.
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) morph.close();
-  });
-  // On a computer the page stays usable, and a click anywhere on it puts the window away.
+  // On a computer the page stays usable, and a click anywhere on it puts the window away. (On a phone the page
+  // around the sheet is part of the dialog: morph.ts.)
   document.addEventListener("pointerdown", (event) => {
     if (!dialog.open || !(event.target instanceof Node)) return;
     if (!dialog.contains(event.target) && !opener?.contains(event.target)) morph.close();

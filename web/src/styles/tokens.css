@@ -39,8 +39,7 @@
   --muted: #564b6b;
   --line: #c8bfd3;
   --line-strong: #9585ab;
-  /* Top bar: near-black in both themes. */
-  --bar: #160f22;
+  /* On the top bar, which is near-black in both themes (--bar-glass). */
   --on-bar: #ffffff;
   --on-bar-soft: #cbbfe0;
   /* Purple is the main accent; red is for highlights and losses. */
@@ -91,7 +90,6 @@
   --muted: #a194b6;
   --line: #2d2440;
   --line-strong: #4a3c63;
-  --bar: #08060c;
   --on-bar: #ffffff;
   --on-bar-soft: #b9acd0;
   --accent: #a78bfa;
@@ -143,6 +141,9 @@
 
 :root {
   --topbar-h: 58px;
+  /* The page: how wide it gets, and the space at its sides. The bar, the tabs and the footer take the same. */
+  --page-w: 1340px;
+  --page-side: clamp(16px, 4vw, 48px);
   --footer-h: 77px;
   /* Corners: windows, panels, boxes and fields, small parts. Buttons and
      chips are full pills (999px). A box inside another gets a smaller

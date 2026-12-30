@@ -381,10 +381,6 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
   const close = (): void => morph.close();
   closeButton.addEventListener("click", close);
   doneButton.addEventListener("click", close);
-  // A click on the dimmed page around the sheet lands on the dialog itself.
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) close();
-  });
   let button: HTMLElement | null = null;
   // On a tablet the first row of the bar and the small tabs scroll away. The panel starts where the rest ends now.
   const underBar = (): void => {

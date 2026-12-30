@@ -107,6 +107,15 @@ describe("data loaders and cache-busting", () => {
     expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/data/events/12.json");
   });
 
+  it("says it in plain words when only half of a file came in, and tries again", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response('{"player_sk": "half", "poi'))
+      .mockResolvedValueOnce(jsonResponse({ player_sk: "half", points: [] }));
+
+    await expect(loadHistory("half")).rejects.toThrow(/^Could not load/);
+    await expect(loadHistory("half")).resolves.toEqual({ player_sk: "half", points: [] });
+  });
+
   it("downloads a past month once, and again after a failed try or a new snapshot", async () => {
     const may = { month: "2024-05" };
     const fetchMock = vi

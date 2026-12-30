@@ -155,7 +155,7 @@ export function createGlobe(
       const [x, y, z] = place(league);
       if (z <= 0.05) continue;
       ctx.globalAlpha = Math.min(1, z * 3);
-      ctx.fillStyle = "#12a5ff"; // Same blue as .key-league in about.css.
+      ctx.fillStyle = "#12a5ff"; // Same blue as .key-league in coverage.css.
       ctx.strokeStyle = "#fff";
       ctx.lineWidth = 2 * scale;
       ctx.beginPath();

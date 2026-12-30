@@ -99,7 +99,7 @@
 /* A drop-down like the others: the same distance from the bar, and the same edge and corners. */
 @media (width >= 860px) {
   .about-panel {
-    inset: var(--tray-top) auto auto calc(max(0px, (100% - 1340px) / 2) + var(--page-side));
+    inset: var(--tray-top) auto auto calc(max(0px, (100% - var(--page-w)) / 2) + var(--page-side));
     width: var(--about-w);
     max-height: calc(100% - 2 * var(--tray-top));
     padding: 10px;

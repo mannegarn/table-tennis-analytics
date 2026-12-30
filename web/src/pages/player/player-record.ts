@@ -2,6 +2,7 @@
 // Pure functions, tested in player-record.test.ts.
 
 import type { ClutchCount, HistoryFile, HistoryPoint } from "@/data/types";
+import { groupBy } from "@/lib/group";
 import { leagueOf } from "@/stats/leagues";
 import { isKind, KIND_NAMES, OPPONENT_KINDS } from "@/stats/match-kinds";
 import { type Opponent, opponents } from "@/stats/opponents";
@@ -137,14 +138,8 @@ export function byTable(points: HistoryPoint[]): TableRow[] {
 export const played = (row: RateRow): number => row.wins + row.losses + row.draws;
 
 /** Matches per competition. Names come from leagues.ts. */
-function leagueGroups(points: HistoryPoint[]): Map<string, HistoryPoint[]> {
-  const groups = new Map<string, HistoryPoint[]>();
-  for (const point of points) {
-    const { name } = leagueOf(point.league);
-    groups.set(name, [...(groups.get(name) ?? []), point]);
-  }
-  return groups;
-}
+const leagueGroups = (points: HistoryPoint[]): Map<string, HistoryPoint[]> =>
+  groupBy(points, ({ league }) => leagueOf(league).name);
 
 /** Wins and losses per competition, most matches first. */
 export function byLeague(points: HistoryPoint[]): RateRow[] {

@@ -14,6 +14,9 @@
 // While the dialog moves it has the class "is-moving", which turns off the
 // dialog's own blur (morph.css). It fades in once it lands.
 // The dimmed page behind fades in together with the window, blur and all.
+//
+// Escape and a click on the dimmed page close every such window. That is here, and not in each window,
+// because each of the exceptions below was once a bug in one of them.
 
 import { lessMotion } from "@/lib/motion";
 import "./morph.css";
@@ -169,10 +172,24 @@ export function morphDialog(
     close();
   });
 
-  // Browsers send "cancel" only to modal dialogs, so a non-modal one listens
-  // for Esc itself, while the focus is inside it.
+  // Browsers send "cancel" only to modal dialogs, so a non-modal one listens for Esc itself, while the
+  // focus is inside it. A modal one does too: with text in a search box, the first Esc in Chrome only
+  // empties the box, and the window stayed open. isComposing: that Esc ends the input of a Japanese word.
   dialog.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !dialog.matches(":modal")) close();
+    if (event.key !== "Escape" || event.isComposing) return;
+    if (dialog.matches(":modal")) event.preventDefault();
+    close();
+  });
+
+  // The dimmed page around the content is the dialog itself. Pressed and let go there, so not when the mouse
+  // selected text or moved a slider and was let go outside. And not the second click of a double click on
+  // the button that opened it.
+  let pressedOutside = false;
+  dialog.addEventListener("pointerdown", (event) => {
+    pressedOutside = event.target === dialog;
+  });
+  dialog.addEventListener("click", (event) => {
+    if (pressedOutside && event.target === dialog && event.detail < 2) close();
   });
 
   return { open, close, settled: () => opened };

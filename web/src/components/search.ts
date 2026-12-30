@@ -3,7 +3,7 @@
 // and in what order: stats/site-search.ts.
 
 import type { Gender, PlayerEntry } from "@/data/types";
-import { el } from "@/lib/dom";
+import { el, opensElsewhere } from "@/lib/dom";
 import { formatWhole } from "@/lib/format";
 import { GENDER_OWN } from "@/stats/players";
 import { findPlayers, indexPlayers } from "@/stats/site-search";
@@ -185,9 +185,8 @@ export function createSearchBox(from: SearchBoxOptions): SearchBox {
   list.addEventListener("click", (event) => {
     const option = (event.target as Element).closest<HTMLElement>("[role=option]");
     if (!option) return;
-    // Ctrl, Shift and the like open a link beside this page, so the list stays.
-    const beside = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
-    if (beside && option.hasAttribute("href")) return;
+    // A link that opens beside this page: the list stays.
+    if (opensElsewhere(event) && option.hasAttribute("href")) return;
     onPick(options.indexOf(option));
   });
 

@@ -33,13 +33,13 @@ export function totals({ years, rated_players: players }: AboutData): HTMLElemen
       ["Players", ...[players.men, players.women, players.men + players.women].map(formatWhole)],
       ["Matches", ...sides.map((rows) => formatWhole(sum(rows, "matches")))],
       ["With set scores", ...share("set_scores")],
-      ["Point by point", ...share("every_point")],
+      ["Point breakdown", ...share("every_point")],
     ],
     { numbers: true },
   );
   const newestFirst = [...new Set(both.map(({ year }) => year))].sort((a, b) => b - a);
   const byYear = plainTable(
-    ["Year", "Men", "Women", "Point by point"],
+    ["Year", "Men", "Women", "Point breakdown"],
     newestFirst.map((year) => {
       const of = (rows: typeof men) => rows.filter((row) => row.year === year);
       return [
@@ -55,7 +55,7 @@ export function totals({ years, rated_players: players }: AboutData): HTMLElemen
     infoPair([infoPanel("In total", [inTotal]), infoPanel("Matches by year", [byYear])]),
     el("p", {
       className: "info-hint",
-      text: `Point by point: who served and who won each point. ${POINT_DATA}`,
+      text: `Point breakdown: who served and who won each point. ${POINT_DATA}`,
     }),
   ]);
 }

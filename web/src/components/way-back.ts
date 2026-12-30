@@ -3,7 +3,7 @@
 //
 // Someone who came from elsewhere has nothing to go back to. They get "See the ratings" at the end.
 
-import { el } from "@/lib/dom";
+import { el, opensElsewhere } from "@/lib/dom";
 import { goBack, lastPage } from "@/lib/last-page";
 import { calledInBack } from "./site-map";
 import "./way-back.css";
@@ -18,8 +18,7 @@ export function wayBack(): HTMLElement {
   }
   const link = el("a", { text: `Back to ${name}`, attrs: { href: last.href } });
   link.addEventListener("click", (event) => {
-    const newTab = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
-    if (newTab || history.length < 2) return; // As any link.
+    if (opensElsewhere(event) || history.length < 2) return; // As any link.
     event.preventDefault();
     goBack(last.href);
   });

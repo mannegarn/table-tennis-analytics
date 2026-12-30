@@ -91,6 +91,12 @@ describe("values written in two places", () => {
       "pages/ratings/months.css",
       "@media (max-width: 600px)",
     ],
+    [
+      "components/scroll-table.ts",
+      "(max-width: 640px), (height < 500px)",
+      "components/scroll-table.css",
+      "@media (max-width: 640px), (height < 500px)",
+    ],
   ])("%s and its CSS change the layout at the same width", (script, inScript, css, inCss) => {
     expect(read(script)).toContain(`"${inScript}"`);
     expect(read(css)).toContain(inCss);
@@ -101,6 +107,20 @@ describe("values written in two places", () => {
     const cached = /IMAGE_HOSTS = new Set\(\[(.*?)\]\)/s.exec(read("../public/sw.js"))?.[1];
     for (const [host] of hosts?.matchAll(/"[^"]+"/g) ?? []) expect(cached).toContain(host);
     expect(hosts).toBeTruthy();
+  });
+});
+
+describe("code in the HTML of every page", () => {
+  it.each([
+    ["components/tabs-tray.ts", "hangTrays"],
+    ["components/show-early.ts", "pressShow"],
+  ])("%s has one function that uses nothing from outside itself", (file, name) => {
+    // The build writes the function into the page as text (shell-html.ts). An import, or a constant above it,
+    // is not there in the browser. Types are fine, but only inside it, so this check stays simple.
+    const outside = read(file)
+      .split("\n")
+      .filter((line) => /^(import|export|const|let|var|function|class|enum)\b/.test(line));
+    expect(outside, "Move what it needs into the function").toEqual([`export function ${name}(): void {`]);
   });
 });
 

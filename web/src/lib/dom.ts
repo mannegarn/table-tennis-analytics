@@ -26,6 +26,13 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 /**
+ * True for a click that the browser opens as a new tab or window, or downloads (Ctrl, Cmd, Shift, Alt).
+ * Code that does something of its own on a link leaves these alone.
+ */
+export const opensElsewhere = (event: MouseEvent): boolean =>
+  event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+
+/**
  * A fixed icon, drawn in this code. The only place that uses innerHTML (src/structure.test.ts
  * checks that): it would run any code in the text, so never pass it something from the data.
  */

@@ -73,21 +73,6 @@ export function popWindow<View>(options: PopWindowOptions<View>): PopWindow<View
   };
 
   closeButton.addEventListener("click", () => morph.close());
-  // Chrome only empties a search box on the first Esc.
-  dialog.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || event.isComposing) return;
-    event.preventDefault();
-    morph.close();
-  });
-  // Pressed and let go outside. Not when text in a box was selected with the mouse and let go there,
-  // and not the second click of a double click on the button.
-  let pressedOutside = false;
-  dialog.addEventListener("pointerdown", (event) => {
-    pressedOutside = event.target === dialog;
-  });
-  dialog.addEventListener("click", (event) => {
-    if (pressedOutside && event.target === dialog && event.detail < 2) morph.close();
-  });
   dialog.addEventListener("close", () => {
     button?.focus({ preventScroll: true });
     if (!entry()) return; // Closed by Back: nothing to undo.

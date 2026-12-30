@@ -26,12 +26,22 @@ export function startPage<T>({ className, loading, load, show }: PageStart<T>): 
 
   async function run(): Promise<void> {
     app.replaceChildren(loadingMessage(loading));
+    const fail = (error: unknown): void => app.replaceChildren(errorNotice(error, () => void run()));
+    let data: T;
     try {
-      show(app, await load());
+      data = await load();
+    } catch (error) {
+      fail(error);
+      return;
+    }
+    try {
+      show(app, data);
       // The parts did not exist yet when the browser looked for the # part of a link.
       if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
     } catch (error) {
-      app.replaceChildren(errorNotice(error, () => void run()));
+      // The data is there, so this is a mistake in our code. The notice hides where it is, so say it here.
+      console.error(error);
+      fail(error);
     }
   }
   void run();
