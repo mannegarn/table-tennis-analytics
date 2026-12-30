@@ -18,8 +18,9 @@ web/public/data/:
   in finals, deciding games and games at deuce (app/lib/clutch.py). Each match
   has the points of its sets (app/lib/set_scores.py), and says which lists of
   best.json it counts for. Also their points on serve (app/lib/serve_points.py) and
-  their place in the ratings by sets and by points (app/lib/other_ranks.py). A page
-  downloads a file only when you open or pick that player.
+  their place in the ratings by sets and by points (app/lib/other_ranks.py), and all
+  sets and points they won and lost (app/lib/unit_totals.py). A page downloads a file
+  only when you open or pick that player.
 - surprises.json: the pairs whose record is furthest from what Glicko-2
   expected, built with ``pair_surprises`` (app/lib/surprises.py).
 - about.json: match counts per league, per event and per year for the About pages
@@ -38,6 +39,10 @@ web/public/data/:
 - finals.json: every singles final (app/lib/finals.py).
 - years.json: per year everyone with a singles title, and everyone with enough
   matches for the lists of most wins, best win rate and so on (app/lib/years.py).
+- series/<name>.json: one file per tournament series, such as WTT Champions, with
+  everyone who played there: titles, matches, wins and events (app/lib/series.py).
+  about.json says which file belongs to which series. A page downloads a file only
+  when you pick that series.
 - leagues.json: how strong each competition was in the last 365 days
   (app/lib/strength.py).
 - events/<event_sk>.json: one file per event in about.json with its players,
@@ -97,6 +102,7 @@ from lib.records import (
 from lib.records import (
     MIN_MATCHES as MIN_RANKED_MATCHES,
 )
+from lib.series import rate_minimum, series_records, series_slug
 from lib.serve_points import (
     MIN_LIST_POINTS,
     MIN_PLAYER_POINTS,
@@ -114,6 +120,7 @@ from lib.strength import (
 )
 from lib.strongest import rated_categories, strongest_by_unit
 from lib.surprises import MIN_MEETINGS, pair_surprises
+from lib.unit_totals import unit_totals
 from lib.years import (
     MIN_MATCHES as MIN_YEAR_MATCHES,
 )
@@ -238,7 +245,8 @@ HOST_ISO2: dict[str, str] = {
     "Zimbabwe": "zw",
 }
 
-# WTT event types that need a plainer name. The rest only lose their "WTT ".
+# WTT event types that need a plainer name. The series keep their "WTT ": "Champions"
+# alone sounds like the winners of an event.
 WTT_COMPETITIONS: dict[str, str] = {
     "Continental": "Continental Championships",
     "ITTF International Open": "International Open",
@@ -483,7 +491,7 @@ def build_histories(
         .join(kinds, on=["match_sk", "player_sk"], how="left", maintain_order="left")
         .join(sets, on=["match_sk", "player_sk"], how="left", maintain_order="left")
         .join(
-            events.select("event_sk", "table_sponsor"),
+            events.select("event_sk", "table_sponsor", "event_type", "event_tier_name"),
             on="event_sk",
             how="left",
             maintain_order="left",
@@ -504,6 +512,9 @@ def build_histories(
             "event": _event_label(row["event_name"]),
             "event_sk": str(row["event_sk"]),
             "league": row["source_system"],
+            "competition": competition_name(
+                row["source_system"], row["event_type"], row["event_tier_name"]
+            ),
             "team": row["is_team_rubber"],
             "round": row["round_code"],
             "expected_win": _round(row["expected_win_prob"], 3),
@@ -629,13 +640,13 @@ WTT_SOURCES = ("wtt", "results_ittf", "multisport")
 
 
 def competition_name(source: str, event_type: str, tier: str | None) -> str:
-    """Short name for the kind of event, e.g. "Grand Smash" or "Champions League".
+    """Short name for the kind of event, e.g. "WTT Feeder" or "Champions League".
 
     The leagues list men and women as two competitions. They share one name
     here, because the page counts men and women side by side anyway.
     """
     if source in WTT_SOURCES:
-        return WTT_COMPETITIONS.get(event_type, event_type.removeprefix("WTT "))
+        return WTT_COMPETITIONS.get(event_type, event_type)
     name = (tier or event_type).removeprefix("ETTU ")
     for gender in (
         " Women",
@@ -770,13 +781,17 @@ def build_about(
             for gender in GENDERS
         },
         "accuracy": build_accuracy(ratings),
+        "series": {
+            name: series_slug(name)
+            for name in sorted({row["competition"] for row in rows})
+        },
         "events": rows,
     }
 
 
-def build_leagues(ratings: pl.DataFrame, events: pl.DataFrame) -> dict[str, Any]:
-    """Build leagues.json: the strength of each competition, strongest first."""
-    competitions = pl.DataFrame(
+def _competitions(events: pl.DataFrame) -> pl.DataFrame:
+    """The league and the competition of each event."""
+    return pl.DataFrame(
         [
             {
                 "event_sk": row["event_sk"],
@@ -791,6 +806,11 @@ def build_leagues(ratings: pl.DataFrame, events: pl.DataFrame) -> dict[str, Any]
         ],
         schema={"event_sk": pl.Int64, "league": pl.String, "competition": pl.String},
     )
+
+
+def build_leagues(ratings: pl.DataFrame, events: pl.DataFrame) -> dict[str, Any]:
+    """Build leagues.json: the strength of each competition, strongest first."""
+    competitions = _competitions(events)
     start, end = strength_period(ratings)
     strength = competition_strength(ratings, competitions)
     return {
@@ -1228,6 +1248,89 @@ def build_finals(
     }
 
 
+def _title_rows(
+    titles: pl.DataFrame, finals: pl.DataFrame, event_names: dict[int, str]
+) -> list[dict[str, Any]]:
+    """The winners of ``most_titles`` with each final they won in ``finals``."""
+    won: dict[int, list[dict[str, Any]]] = {}
+    for row in finals.iter_rows(named=True):
+        won.setdefault(row["winner_sk"], []).append(
+            {
+                "event": event_names[row["event_sk"]],
+                "event_sk": str(row["event_sk"]),
+                "date": _iso(row["rating_date"]),
+                "loser": str(row["loser_sk"]),
+                "score": _sets(row),
+            }
+        )
+    return [
+        {
+            "player": str(row["player_sk"]),
+            "finals": row["finals"],
+            "won": won[row["player_sk"]],
+        }
+        for row in titles.iter_rows(named=True)
+    ]
+
+
+def _people_in(titles: list[dict[str, Any]], players: list[dict[str, Any]]) -> set[int]:
+    """Everyone the page names: on the lists, or beaten in a final by one of them."""
+    return {
+        *(int(row["player"]) for row in [*titles, *players]),
+        *(int(final["loser"]) for row in titles for final in row["won"]),
+    }
+
+
+def build_series(
+    ratings: pl.DataFrame,
+    players: pl.DataFrame,
+    events: pl.DataFrame,
+    matches: pl.DataFrame,
+    listed: list[dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Every tournament series with a rated match, keyed by the name of its file.
+
+    ``listed`` are the leaderboard rows. A series can have more than one source: the
+    Bundesliga of the men and of the women are two, for example.
+    """
+    person = _person_lookup(players, listed)
+    event_names = _event_names(events)
+    names = _competitions(events).select("event_sk", "competition")
+    finals = singles_finals(matches, ratings).join(
+        names, on="event_sk", maintain_order="left"
+    )
+    payload: dict[str, dict[str, Any]] = {}
+    for (name,), played in ratings.join(names, on="event_sk").group_by("competition"):
+        records = series_records(played)
+        own_finals = finals.filter(pl.col("competition") == name)
+        titles = most_titles(own_finals, records)
+        people: set[int] = set()
+        entry: dict[str, Any] = {
+            "name": name,
+            "min_matches": rate_minimum(records),
+        }
+        for gender in GENDERS:
+            of_gender = pl.col("gender_category") == gender
+            title_rows = _title_rows(titles.filter(of_gender), own_finals, event_names)
+            rows = [
+                {
+                    "player": str(row["player_sk"]),
+                    **{
+                        key: row[key] for key in ("matches", "wins", "losses", "events")
+                    },
+                }
+                for row in records.filter(of_gender).iter_rows(named=True)
+            ]
+            people |= _people_in(title_rows, rows)
+            entry[gender] = {"titles": title_rows, "players": rows}
+        entry["players"] = {str(sk): person(sk) for sk in sorted(people)}
+        slug = series_slug(str(name))
+        if slug in payload:
+            raise ValueError(f"Two series would share the file {slug!r}")
+        payload[slug] = entry
+    return payload
+
+
 def build_years(
     ratings: pl.DataFrame,
     players: pl.DataFrame,
@@ -1245,25 +1348,6 @@ def build_years(
     all_finals = singles_finals(matches, ratings)
     people: set[int] = set()
 
-    def rows(found: pl.DataFrame, gender: Gender) -> list[dict[str, Any]]:
-        own = found.filter(pl.col("gender_category") == gender).to_dicts()
-        people.update(row["player_sk"] for row in own)
-        return own
-
-    def won_finals(finals: pl.DataFrame, player_sk: int) -> list[dict[str, Any]]:
-        won = finals.filter(pl.col("winner_sk") == player_sk).to_dicts()
-        people.update(row["loser_sk"] for row in won)
-        return [
-            {
-                "event": event_names[row["event_sk"]],
-                "event_sk": str(row["event_sk"]),
-                "date": _iso(row["rating_date"]),
-                "loser": str(row["loser_sk"]),
-                "score": _sets(row),
-            }
-            for row in won
-        ]
-
     years = []
     for year in rated_years(ratings):
         played = in_year(ratings, year)
@@ -1280,20 +1364,14 @@ def build_years(
             "finals": finals.height,
         }
         for gender in GENDERS:
-            entry[gender] = {
-                "titles": [
-                    {
-                        "player": str(row["player_sk"]),
-                        "finals": row["finals"],
-                        "won": won_finals(finals, row["player_sk"]),
-                    }
-                    for row in rows(titles, gender)
-                ],
-                "players": [
-                    {"player": str(row["player_sk"]), **_period_record(row)}
-                    for row in rows(regulars, gender)
-                ],
-            }
+            of_gender = pl.col("gender_category") == gender
+            title_rows = _title_rows(titles.filter(of_gender), finals, event_names)
+            rows = [
+                {"player": str(row["player_sk"]), **_period_record(row)}
+                for row in regulars.filter(of_gender).iter_rows(named=True)
+            ]
+            people |= _people_in(title_rows, rows)
+            entry[gender] = {"titles": title_rows, "players": rows}
         years.append(entry)
     return {
         "min_matches": MIN_YEAR_MATCHES,
@@ -1380,26 +1458,25 @@ def build_events(
     return {str(event_sk): event for event_sk, event in payload.items()}
 
 
-def write_events(
-    events: dict[str, dict[str, Any]], *, output_dir: Path | None = None
+def write_folder(
+    name: str, files: dict[str, dict[str, Any]], *, output_dir: Path | None = None
 ) -> None:
-    """Write one events/<event_sk>.json file per event and prune stale files."""
-    event_dir = (output_dir or OUTPUT_DIR) / "events"
-    event_dir.mkdir(parents=True, exist_ok=True)
-    stale = [path for path in event_dir.glob("*.json") if path.stem not in events]
+    """Write one <name>/<key>.json file per entry and prune stale files."""
+    folder = (output_dir or OUTPUT_DIR) / name
+    folder.mkdir(parents=True, exist_ok=True)
+    stale = [path for path in folder.glob("*.json") if path.stem not in files]
     for path in stale:
         path.unlink()
     sizes: list[int] = []
-    for event_sk, event in events.items():
-        text = json.dumps(event, ensure_ascii=False, separators=(",", ":"))
-        path = event_dir / f"{event_sk}.json"
+    for key, content in files.items():
+        text = json.dumps(content, ensure_ascii=False, separators=(",", ":"))
+        path = folder / f"{key}.json"
         path.write_text(text, encoding="utf-8")
         sizes.append(path.stat().st_size)
     logger.info(
-        "Wrote %d event files to %s (%.1f MB in total, largest %.0f KB, "
-        "removed %d stale)",
-        len(events),
-        event_dir,
+        "Wrote %d files to %s (%.1f MB in total, largest %.0f KB, removed %d stale)",
+        len(files),
+        folder,
         sum(sizes) / 1024 / 1024,
         max(sizes, default=0) / 1024,
         len(stale),
@@ -1411,6 +1488,7 @@ def write_histories(
     clutch: dict[str, dict[str, dict[str, Any]]] | None = None,
     serves: dict[str, dict[str, Any]] | None = None,
     ranks: dict[int, dict[str, Any]] | None = None,
+    totals: dict[int, dict[Unit, dict[str, int]]] | None = None,
     *,
     output_dir: Path | None = None,
 ) -> None:
@@ -1433,6 +1511,8 @@ def write_histories(
             history["serves"] = serves[player_sk]
         if ranks and int(player_sk) in ranks:
             history["ranks"] = ranks[int(player_sk)]
+        if totals and int(player_sk) in totals:
+            history["totals"] = totals[int(player_sk)]
         path.write_text(
             json.dumps(
                 history,
@@ -1500,6 +1580,7 @@ def main() -> None:
         build_clutch(matches, games, ratings),
         build_serves(serves),
         other_ranks(unit_ratings, players),
+        unit_totals(unit_ratings),
     )
 
     # Before leaderboard.json, which says which months there are.
@@ -1655,7 +1736,10 @@ def main() -> None:
         years_path.stat().st_size / 1024,
     )
 
-    write_events(build_events(ratings, players, events, matches, sets, listed))
+    write_folder("series", build_series(ratings, players, events, matches, listed))
+    write_folder(
+        "events", build_events(ratings, players, events, matches, sets, listed)
+    )
 
 
 if __name__ == "__main__":

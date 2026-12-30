@@ -25,7 +25,8 @@ from .other_ranks import Unit, usual_board
 # every player would double the size of the file.
 UNIT_PLAYERS = 100
 
-_UNIT_COLUMN: dict[Unit, str] = {"sets": "games_won", "points": "points_won"}
+# What a player won, in the tables of those two ratings.
+UNIT_COLUMN: dict[Unit, str] = {"sets": "games_won", "points": "points_won"}
 
 
 def rated_categories(
@@ -74,7 +75,7 @@ def strongest_by_unit(
     gender: Literal["men", "women"],
 ) -> pl.DataFrame:
     """The best by sets or by points: rating, and sets or points won and played."""
-    column = _UNIT_COLUMN[unit]
+    column = UNIT_COLUMN[unit]
     scoped = ratings.filter(pl.col("gender_category") == gender)
     won = pl.concat(
         scoped.select(

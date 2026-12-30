@@ -108,6 +108,8 @@ def test_build_histories_gives_each_player_their_matches() -> None:
             "event_sk": [10],
             "event_name": ["WTT Star Contender presented by X"],
             "table_sponsor": ["DHS"],
+            "event_type": ["WTT Star Contender"],
+            "event_tier_name": [None],
         }
     )
     matches = pl.DataFrame(
@@ -172,6 +174,7 @@ def test_build_histories_gives_each_player_their_matches() -> None:
     first = in_team[str(BIG_SK)][0]
     assert (first["kinds"], first["deuce"]) == (["chinese"], [2, 3])
     assert (first["sets"], first["table"]) == ("11-8 9-11 11-5 11-7", "DHS")
+    assert first["competition"] == "WTT Star Contender"
     assert not {"kinds", "deuce", "sets"} & set(in_team["2"][0])
 
     assert set(histories) == {str(BIG_SK), "2"}
@@ -414,8 +417,9 @@ def test_build_about_counts_men_and_women_per_event() -> None:
         }
     ]
     # Newest first, and the event with no matches is left out.
-    assert [e["competition"] for e in about["events"]] == ["Champions League", "Feeder"]
     club, feeder = about["events"]
+    assert club["competition"] == "Champions League"
+    assert feeder["competition"] == "WTT Feeder"
     # Text, because the real IDs are too long for a number in the browser.
     assert (club["event_sk"], feeder["event_sk"]) == ("11", "10")
     assert (club["men"], club["women"], club["iso"]) == (0, 1, None)
@@ -504,13 +508,13 @@ def test_build_events_has_no_winner_without_a_final() -> None:
     assert events["10"]["titles"] == {"men": None, "women": None}
 
 
-def test_write_events_prunes_stale_files(tmp_path: Path) -> None:
+def test_write_folder_prunes_stale_files(tmp_path: Path) -> None:
     module = _export_module()
     stale = tmp_path / "events" / "999.json"
     stale.parent.mkdir()
     stale.write_text("{}", encoding="utf-8")
 
-    module.write_events({"10": {"name": "Düsseldorf"}}, output_dir=tmp_path)
+    module.write_folder("events", {"10": {"name": "Düsseldorf"}}, output_dir=tmp_path)
 
     (written,) = (tmp_path / "events").glob("*.json")
     assert written.name == "10.json"
@@ -566,7 +570,7 @@ def test_about_counts_every_rated_match_in_the_snapshot() -> None:
 
 def test_competition_name_uses_plain_names() -> None:
     name = _export_module().competition_name
-    assert name("wtt", "WTT Grand Smash", "WTT Series") == "Grand Smash"
+    assert name("wtt", "WTT Grand Smash", "WTT Series") == "WTT Grand Smash"
     assert name("wtt", "WTTC", None) == "World Championships"
     assert name("ettu", "x", "ETTU Europe Cup Men") == "Europe Cup"
     assert name("ttbl", "National League", "1. Bundesliga") == "Bundesliga"
@@ -649,3 +653,26 @@ def test_every_host_country_in_the_snapshot_has_a_flag() -> None:
 )
 def test_event_label_has_no_sponsor_and_no_shouting(name: str, label: str) -> None:
     assert _export_module()._event_label(name) == label
+
+
+def test_build_series_has_the_winner_and_everyone_who_played() -> None:
+    module = _export_module()
+    matches = _event_matches().with_columns(
+        has_result=True, is_default_result=False, result_type=pl.lit("played")
+    )
+    series = module.build_series(_ratings(), _players(), _about_events(), matches, [])
+    json.dumps(series)
+    # Only a series with a rated match has a file.
+    assert list(series) == ["wtt-feeder"]
+    women = series["wtt-feeder"]["women"]
+    ((winner, finals, won),) = [
+        (row["player"], row["finals"], row["won"]) for row in women["titles"]
+    ]
+    assert (winner, finals) == (str(BIG_SK), 1)
+    assert [(final["loser"], final["event_sk"]) for final in won] == [("2", "10")]
+    assert women["players"] == [
+        {"player": str(BIG_SK), "matches": 1, "wins": 1, "losses": 0, "events": 1},
+        {"player": "2", "matches": 1, "wins": 0, "losses": 1, "events": 1},
+    ]
+    assert series["wtt-feeder"]["men"] == {"titles": [], "players": []}
+    assert set(series["wtt-feeder"]["players"]) == {str(BIG_SK), "2"}
