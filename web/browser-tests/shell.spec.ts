@@ -55,6 +55,29 @@ async function boxOf(part: Locator): Promise<{ x: number; y: number; width: numb
   return box;
 }
 
+/** The line round a button and its tray. x: in the window. y: from the top of the bar. */
+async function outline(page: Page) {
+  const lines = await page
+    .locator(".tray-neck path, .tray-edge path")
+    .evaluateAll((paths) => paths.map((path) => path.getAttribute("d") ?? ""));
+  expect(lines[0], "The part in the bar and the part below it are one line").toBe(lines[1]);
+  const points = [...(lines[0] ?? "").matchAll(/[ML](\S+) ([^ML]+)/g)].map(([, x, y]) => ({
+    x: Number(x),
+    y: Number(y),
+  }));
+  const [first, last] = [points[0], points.at(-1)];
+  if (!first || !last) throw new Error("No line");
+  const xs = points.map(({ x }) => x);
+  return {
+    points,
+    first,
+    last,
+    left: Math.min(...xs),
+    right: Math.max(...xs),
+    bottom: Math.max(...points.map(({ y }) => y)),
+  };
+}
+
 test("Ratings, Stats and Head to head, and only the first two are drop-downs", async ({ page }) => {
   await page.goto("about");
   const links = page.locator(".topnav-main > *");
@@ -76,17 +99,18 @@ test("a click on a drop-down opens its tray, and the page only changes with a li
     await expect(page).toHaveURL(new RegExp(`/${start}$`));
     expect(await boxOf(title), start).toEqual(place); // Nothing moves.
 
-    // It hangs just below the bar, and the lines start at the sides of the button.
-    const [bar, box, fan, button] = await Promise.all(
-      [page.locator(".topbar"), tray(page, "Ratings"), page.locator(".tray-fan"), menu(page, "Ratings")].map(boxOf),
+    // It hangs just below the bar, and the line goes from the sides of the button round the tray.
+    const [bar, box, button] = await Promise.all(
+      [page.locator(".topbar"), tray(page, "Ratings"), menu(page, "Ratings")].map(boxOf),
     );
-    if (!bar || !box || !fan || !button) throw new Error("A part is missing");
+    if (!bar || !box || !button) throw new Error("A part is missing");
     expect(box.y).toBeGreaterThan(bar.y + bar.height);
-    expect(Math.abs(fan.y + fan.height - box.y)).toBeLessThanOrEqual(2);
-    expect(fan.x).toBeLessThanOrEqual(button.x + 1);
-    expect(fan.x + fan.width).toBeGreaterThanOrEqual(button.x + button.width - 1);
-    expect(fan.x).toBeGreaterThanOrEqual(box.x);
-    expect(fan.x + fan.width).toBeLessThanOrEqual(box.x + box.width);
+    const { first: from, last: to, left, right, bottom } = await outline(page);
+    expect(from.x).toBeCloseTo(button.x, 0);
+    expect(to.x).toBeCloseTo(button.x + button.width, 0);
+    expect(Math.abs(left - box.x)).toBeLessThan(1);
+    expect(Math.abs(right - box.x - box.width)).toBeLessThan(1);
+    expect(Math.abs(bottom - (box.y - bar.y + box.height))).toBeLessThan(1);
 
     await tray(page, "Ratings").getByRole("link", { name: "Countries" }).click();
     await expect(title).toHaveText("Countries by strength");
@@ -128,48 +152,101 @@ test("a tray closes with Escape, a second click, a click beside it, scrolling on
   await closed();
 });
 
-test("a click on the open tab rolls the tray of the page up and gives its room to the page, another brings it back", async ({
-  page,
-}) => {
-  await page.goto("");
-  await expect(page.locator(".board").first()).toBeVisible();
-  const own = tray(page, "Ratings");
-  const title = page.getByRole("heading", { level: 1 });
-  const place = (await boxOf(title)).y;
-  const tab = menu(page, "Ratings");
-  const gone = async (): Promise<void> => {
-    await expect(own).toBeHidden();
-    await expect(tab).toHaveAttribute("aria-expanded", "false");
-    await expect.poll(async () => (await boxOf(title)).y).toBeLessThan(place - 30);
-  };
-  const back = async (): Promise<void> => {
-    await expect(own).toBeVisible();
-    await expect(tab).toHaveAttribute("aria-expanded", "true");
-    await expect.poll(async () => (await boxOf(title)).y).toBeCloseTo(place, 0);
-  };
-  await tab.click();
-  await gone();
-  await tab.click();
-  await back();
-
-  // The same after a look at the other one: the tray of the page does not hide behind itself.
-  await menu(page, "Stats").click();
-  await expect(tray(page, "Stats")).toBeVisible();
-  await tab.click();
-  await back();
-  await tab.click();
-  await gone();
-
-  // Without a tray of its own on the page, the other one opens over it, and leaves nothing behind.
-  await menu(page, "Stats").click();
-  await expect(tray(page, "Stats")).toBeVisible();
-  await menu(page, "Stats").click();
-  await expect(tray(page, "Stats")).toBeHidden();
-  await gone();
+test("a click on the open tab closes its tray, another opens it, and the page never moves", async ({ page }) => {
+  for (const [path, name, other] of [
+    ["", "Ratings", "Stats"],
+    ["records", "Stats", "Ratings"],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.locator(".board").first()).toBeVisible();
+    const title = page.getByRole("heading", { level: 1 });
+    const place = await boxOf(title);
+    const shows = async (open: string | null): Promise<void> => {
+      for (const each of [name, other]) {
+        await expect(tray(page, each)).toBeVisible({ visible: each === open });
+        await expect(menu(page, each)).toHaveAttribute("aria-expanded", String(each === open));
+      }
+      expect(await boxOf(title), `${path} ${open}`).toEqual(place);
+    };
+    await shows(name);
+    await menu(page, name).click();
+    await shows(null);
+    await menu(page, name).click();
+    await shows(name);
+    // From one to the other and back.
+    await menu(page, other).click();
+    await shows(other);
+    await menu(page, other).click();
+    await shows(name);
+    await menu(page, other).click();
+    await menu(page, name).click();
+    await shows(name);
+    // Once you have closed the tray of the page, it does not come back behind another one.
+    await menu(page, name).click();
+    await menu(page, other).click();
+    await shows(other);
+    await menu(page, other).click();
+    await shows(null);
+  }
 });
 
 test.describe("with motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("while a tray opens, slides and closes, its line is whole and the page stays", async ({ page }) => {
+    await page.goto("");
+    await expect(page.locator(".board").first()).toBeVisible();
+    await page.waitForTimeout(600); // The first drop is over.
+    for (const name of ["Ratings", "Ratings", "Stats", "Stats"]) {
+      const frames = await menu(page, name).evaluate(async (button: HTMLElement) => {
+        const [neck, edge] = document.querySelectorAll(".tray-neck path, .tray-edge path");
+        const title = document.querySelector("h1") as HTMLElement;
+        const seen: { same: boolean; gap: number; top: number }[] = [];
+        button.click();
+        for (const start = performance.now(); performance.now() - start < 450; ) {
+          await new Promise(requestAnimationFrame);
+          const line = neck?.getAttribute("d") ?? "";
+          const points = [...line.matchAll(/[ML](\S+) ([^ML]+)/g)].map(([, x, y]) => [Number(x), Number(y)] as const);
+          // The largest step sideways and down at once. A corner has only small ones.
+          const steps = points.slice(1).map(([x, y], i) => {
+            const [x0, y0] = points[i] ?? [x, y];
+            return Math.min(Math.abs(x - x0), Math.abs(y - y0));
+          });
+          seen.push({
+            same: line === edge?.getAttribute("d"),
+            gap: Math.max(0, ...steps),
+            top: title.getBoundingClientRect().top,
+          });
+        }
+        return seen;
+      });
+      expect(frames.length).toBeGreaterThan(3);
+      expect(frames.every(({ same }) => same)).toBe(true);
+      expect(Math.max(...frames.map(({ gap }) => gap)), name).toBeLessThan(5);
+      expect(new Set(frames.map(({ top }) => top)).size, "The page moved").toBe(1);
+    }
+  });
+
+  test("the tray drops open on the first page of a visit, and then just stays", async ({ page }) => {
+    // The narrowest line there was on this page: when a tray drops open, it starts as wide as the button.
+    await page.addInitScript(() => {
+      const narrowest = () => Number(document.documentElement.dataset.narrowest ?? 9999);
+      new MutationObserver(() => {
+        const line = document.querySelector(".tray-edge path")?.getAttribute("d") ?? "";
+        const xs = [...line.matchAll(/[ML](\S+) /g)].map(([, x]) => Number(x));
+        const width = Math.max(...xs) - Math.min(...xs);
+        if (width > 0 && width < narrowest()) document.documentElement.dataset.narrowest = String(width);
+      }).observe(document, { subtree: true, attributeFilter: ["d"] });
+    });
+    const narrowest = () => page.evaluate(() => Number(document.documentElement.dataset.narrowest));
+    await page.goto("");
+    await expect(tray(page, "Ratings")).toBeInViewport({ ratio: 1 });
+    const { width } = await boxOf(tray(page, "Ratings"));
+    expect(await narrowest()).toBeLessThan(width / 2);
+    await smallTabs(page).getByRole("link", { name: "Countries" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Countries by strength");
+    expect(await narrowest()).toBeGreaterThan(width - 3);
+  });
 
   test("a second click while the tray still rolls up brings it back, and it stays", async ({ page }) => {
     await page.goto("");
@@ -200,21 +277,21 @@ test("the row with Men and Women stays right under the bar, with no gap", async 
   await expect.poll(async () => Math.abs(await gap())).toBeLessThan(0.1);
 });
 
-test("the curves into the tray are as wide and as high as its corners", async ({ page }) => {
+test("the curves into the tray are as large as its corners", async ({ page }) => {
   for (const path of ["", "records"]) {
     await page.goto(path);
-    const { radius, points } = await page.evaluate(() => {
-      const shown = document.querySelector(".subnav-tray:not([hidden])") as HTMLElement;
-      const line = document.querySelector(".tray-fan path:last-of-type")?.getAttribute("d") ?? "";
-      return {
-        // Two corners share the side, so the browser draws them no larger than half of it.
-        radius: Math.min(Number.parseFloat(getComputedStyle(shown).borderTopLeftRadius), shown.offsetHeight / 2),
-        points: (line.split("M")[1] ?? "").split("L").map((point) => point.split(" ").map(Number)),
-      };
-    });
-    const [, start, end] = [points[0], points[1], points.at(-1)];
-    expect((start?.[0] ?? 0) - (end?.[0] ?? 0)).toBeCloseTo(radius, 0);
-    expect((end?.[1] ?? 0) - (start?.[1] ?? 0)).toBeCloseTo(radius, 0);
+    await expect.poll(async () => (await outline(page)).points.length).toBeGreaterThan(90);
+    const { points } = await outline(page);
+    // 17 points each: the curve on the left, and then the corner of the tray beside it.
+    const size = (from: number): [number, number] => {
+      const [a, b] = [points[from], points[from + 16]];
+      if (!a || !b) throw new Error("No corner");
+      return [Math.abs(a.x - b.x), Math.abs(a.y - b.y)];
+    };
+    const [curve, corner] = [size(1), size(18)];
+    expect(curve[0]).toBeGreaterThan(15);
+    expect(curve[0]).toBeCloseTo(corner[0], 0);
+    expect(curve[1]).toBeCloseTo(corner[1], 0);
   }
 });
 
@@ -227,14 +304,6 @@ test("the drop-downs work with the keyboard", async ({ page, isMobile }) => {
   await page.keyboard.press("Escape");
   await expect(tray(page, "Stats")).toBeHidden();
   await expect(menu(page, "Stats")).toBeFocused();
-});
-
-test("the tray drops open on the first page of a visit, and then just stays", async ({ page }) => {
-  await page.goto("");
-  await expect(page.locator(".subnav")).toHaveClass(/opens/);
-  await smallTabs(page).getByRole("link", { name: "Countries" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Countries by strength");
-  await expect(page.locator(".subnav")).not.toHaveClass(/opens/);
 });
 
 /** The pages with lists of men and women. */

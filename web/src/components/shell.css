@@ -302,13 +302,13 @@
 
 /* ---------- Small tabs: the pages of one group ---------- */
 
-/* They are in trays that hang from the bar, one for each button there (tabs-tray.ts). From the sides of the
-   button two gray lines flow into the edge of its tray. The tray of the group of this page is part of the
-   page, not of the bar: it scrolls away. */
+/* They are in trays that hang from the bar, one for each button there. One gray line goes round a button and
+   its tray (tabs-tray.ts). The tray of the group of this page is part of the page, not of the bar: it scrolls
+   away. The page always keeps its room, so nothing moves when a tray opens or closes. */
 :root {
-  --tray-line: #77707f; /* Not see-through: the fan and the edge overlap a little. */
-  --tray-gap: 8px; /* Between the bar and the tray. */
-  --tray-away: 0.24s var(--ease-out);
+  --tray-line: #77707f;
+  --tray-top: 8px; /* From the bar to the tray. */
+  --page-side: clamp(16px, 4vw, 48px);
 }
 
 :root:has(.subnav:not(.is-empty)) {
@@ -316,13 +316,13 @@
 }
 
 .subnav {
+  position: relative;
   max-width: 1340px;
   height: var(--subnav-h, 0);
   margin: 0 auto;
-  padding: 0 clamp(16px, 4vw, 48px);
-  /* While it opens, the tray comes out from under the bar. That one is glass, so cut off what is above. */
+  padding: 0 var(--page-side);
+  /* The line goes on in the bar, which is glass. So cut off what is above. */
   clip-path: inset(0 0 -100px);
-  transition: height var(--tray-away); /* The page follows a tray that rolls up. */
 }
 
 /* A tap makes them smaller (base.css). Without this, phones also draw a blue box. */
@@ -341,153 +341,62 @@
   padding-top: 10px;
 }
 
-.subnav ~ main {
-  transition: padding-top var(--tray-away);
-}
-
+/* Only the words. The colour and the edge are in the drawing below them. */
 .subnav-tray {
-  position: relative;
-  width: fit-content;
-  max-width: 100%;
-  top: var(--tray-gap);
-  margin-left: var(--tray-from, 0);
-  padding: 0 8px;
-  border-radius: var(--radius);
-  corner-shape: var(--corner);
-  background: var(--tray-bg);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
-}
-
-.is-open .subnav-tray {
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
-}
-
-/* The edge, one line with the fan. The mask takes out the piece of the top that is under the fan. */
-.subnav-tray::before {
-  content: "";
   position: absolute;
-  inset: 0;
-  box-shadow: inset 0 0 0 1.5px var(--tray-line); /* A border of 1.5px is often drawn as 1px. */
-  border-radius: inherit;
-  corner-shape: inherit;
-  mask:
-    linear-gradient(#000 0 0) subtract,
-    linear-gradient(#000 0 0) calc(var(--fan-in-tray, 0px) + 1px) 0 / calc(var(--fan-w, 0px) - 2px) 2px border-box
-    no-repeat;
-  pointer-events: none;
+  top: var(--tray-top);
+  width: max-content;
+  max-width: calc(100% - 2 * var(--page-side));
+  padding: 0 8px;
+  border-radius: var(--radius); /* The drawing has the same corners. */
+  corner-shape: var(--corner);
 }
 
-/* Behind everything else in the bar. It ends in the middle of the edge of the tray, so the two are one line. */
-.tray-fan {
+/* Behind everything else in the bar. It ends where the bar ends, and .tray-edge goes on from there. */
+.tray-neck {
   position: absolute;
   z-index: -1;
-  bottom: calc(-1px - var(--tray-gap));
-  left: var(--fan-from, -999px);
-  box-sizing: content-box;
-  width: var(--fan-w, 0);
-  height: calc(var(--fan-h, 0px) + var(--tray-gap));
-  padding-bottom: 1px; /* Half of the line is below the drawing, and a mask cuts off what is outside. */
-  overflow: visible;
-  /* Not in its place or size: browsers draw an SVG on whole pixels, and the line would miss the edge. */
-  transform: translateY(0.75px);
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 
-.tray-fan path:first-of-type {
-  fill: url("#tray-fan-fill");
+.tray-edge {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  filter: drop-shadow(0 6px 9px rgba(0, 0, 0, 0.16));
+  pointer-events: none;
 }
 
-.tray-fan path:last-of-type {
-  fill: none;
-  stroke: url("#tray-fan-line");
+.is-open .tray-edge {
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.4));
+}
+
+:is(.tray-neck, .tray-edge) path {
+  fill: var(--tray-bg);
+  stroke: var(--tray-line);
   stroke-width: 1.5px;
 }
 
-/* The line fades in beside the button. */
-#tray-fan-line stop {
-  stop-color: var(--tray-line);
+.tray-neck path {
+  fill: url("#neck-fill");
+  stroke: url("#neck-line");
 }
 
-#tray-fan-line stop:first-child {
-  stop-opacity: 0;
-}
-
-/* The fill: a little light that comes up beside the button, and in the gap below the bar the colour of the tray. */
-#tray-fan-fill stop {
-  stop-color: #fff;
-  stop-opacity: 0;
-}
-
-#tray-fan-fill stop:nth-child(2) {
-  stop-opacity: 0.06;
-}
-
-#tray-fan-fill stop:nth-child(3) {
-  stop-opacity: 0.02;
-}
-
-#tray-fan-fill stop:nth-child(n + 4) {
+#neck-fill stop {
   stop-color: var(--tray-bg);
 }
 
-#tray-fan-fill stop:is(:nth-child(4), :nth-child(5)) {
-  stop-opacity: 1;
+#neck-line stop {
+  stop-color: var(--tray-line);
 }
 
-/* First the fan, then the tray. */
-.subnav.opens .subnav-tray {
-  animation: tray-drops 0.36s 0.1s var(--ease-out) backwards;
-}
-
-:root:has(.subnav.opens) .tray-fan {
-  animation: fan-opens 0.24s ease-in backwards;
-}
-
-/* The room for it opens as it comes. */
-.subnav.opens {
-  transition: height 0.36s 0.04s var(--ease-out);
-}
-
-/* Back under the bar, all at one speed: the tray, its edge along the fan, and the page below. */
-.subnav.closes .subnav-tray {
-  animation: tray-rises var(--tray-away) forwards;
-}
-
-:root:has(.subnav.closes) .tray-fan {
-  animation: fan-closes var(--tray-away) forwards;
-}
-
-/* A name of its own: with that of fan-opens, the browser goes on with the one that is over. */
-@keyframes fan-closes {
-  from {
-    clip-path: inset(-2px);
-  }
-
-  to {
-    clip-path: inset(-2px -2px 52px); /* As far as the tray goes. */
-  }
-}
-
-@keyframes tray-rises {
-  to {
-    transform: translateY(calc(-100% - var(--tray-gap)));
-  }
-}
-
-@keyframes tray-drops {
-  from {
-    transform: translateY(calc(-100% - var(--tray-gap)));
-  }
-}
-
-@keyframes fan-opens {
-  from {
-    clip-path: inset(-2px -2px 100%);
-  }
-
-  to {
-    clip-path: inset(-2px -2px -2px);
-  }
+:is(#neck-fill, #neck-line) stop:first-child {
+  stop-opacity: 0;
 }
 
 .subnav-row {
@@ -710,7 +619,7 @@
 /* Phones: every pixel above the first player counts. */
 @media (max-width: 520px) {
   :root {
-    --tray-gap: 6px;
+    --tray-top: 6px;
   }
 
   :root:has(.subnav:not(.is-empty)) {

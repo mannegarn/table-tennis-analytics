@@ -77,17 +77,17 @@ function trays(here: Here): string {
   const groups = GROUPS.filter(isMenu);
   const hasOwn = groups.some(({ pages }) => pages.some(({ id }) => id === here.home));
   return (
-    `<div class="subnav${hasOwn ? "" : " is-empty"}">${groups.map((group) => groupTray(group, here)).join("")}</div>` +
+    `<div class="subnav${hasOwn ? "" : " is-empty"}">${TRAY_EDGE}${groups.map((group) => groupTray(group, here)).join("")}</div>` +
     `<script>(${hangTrays})();</script>`
   );
 }
 
-/** Two lines from the sides of a button into the top edge of its tray. tabs-tray.ts draws them (shell.css). */
-const TRAY_FAN =
-  '<svg class="tray-fan" aria-hidden="true">' +
-  '<linearGradient id="tray-fan-fill" gradientUnits="userSpaceOnUse" x2="0"><stop/><stop/><stop/><stop/><stop/><stop/></linearGradient>' +
-  '<linearGradient id="tray-fan-line" gradientUnits="userSpaceOnUse" x2="0"><stop/><stop/></linearGradient>' +
-  "<path/><path/></svg>";
+/** The line round a button and its tray: the part in the bar, and the part below it. tabs-tray.ts draws them. */
+const TRAY_NECK =
+  '<svg class="tray-neck" aria-hidden="true">' +
+  '<linearGradient id="neck-fill" gradientUnits="userSpaceOnUse" x2="0"><stop/><stop offset="1"/></linearGradient>' +
+  '<linearGradient id="neck-line" gradientUnits="userSpaceOnUse" x2="0"><stop/><stop offset="1"/></linearGradient><path/></svg>';
+const TRAY_EDGE = '<svg class="tray-edge" aria-hidden="true"><g><path/></g></svg>';
 
 /** Link to another site, in a new tab. */
 function outsideLink(text: string, href: string, className = ""): string {
@@ -144,7 +144,7 @@ export function shellHtml(active: string, base: string): { before: string; after
     `${outsideLink("GitHub", GITHUB_URL, "brand-link")}</div>` +
     `<nav class="pages" aria-label="Pages"><div class="topnav topnav-about">${groupLink(ABOUT, here)}</div>` +
     `<div class="topnav topnav-main">${GROUPS.map((group) => groupLink(group, here)).join("")}</div></nav>` +
-    `<div class="bar-tools">${SEARCH_BUTTON}${THEME_SWITCH}</div></div>${TRAY_FAN}</header>` +
+    `<div class="bar-tools">${SEARCH_BUTTON}${THEME_SWITCH}</div></div>${TRAY_NECK}</header>` +
     `${trays(here)}${place.lists ? showRow(place.listsUnless) : ""}`;
   return { before, after: FOOTER };
 }
