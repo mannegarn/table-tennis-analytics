@@ -144,6 +144,18 @@ describe("men and women", () => {
   });
 });
 
+describe("words", () => {
+  it("every rating has one name, from stats/rating-names.ts: points-rating, never rating by points", () => {
+    const kinds = "match|sets?|points?|serves?|serving|receiv(?:e|ing)|finals?|deuce|opponents?";
+    const other = new RegExp(`\\b(?:(?:normal|usual|${kinds}) ratings?|ratings? by (?:the )?(?:${kinds}))\\b`, "gi");
+    const files = [...code, ...globSync("../html/*.html", { cwd: SRC })].filter(
+      (file) => !file.endsWith("rating-names.ts"),
+    );
+    const found = files.flatMap((file) => [...read(file).matchAll(other)].map(([words]) => `${file}: ${words}`));
+    expect(found).toEqual([]);
+  });
+});
+
 describe("one place for each risky thing", () => {
   it("only lib/dom.ts uses innerHTML. Use el() for data and svgIcon() for a fixed icon", () => {
     expect(filesWith(/innerHTML|insertAdjacentHTML|outerHTML/)).toEqual(["lib/dom.ts"]);

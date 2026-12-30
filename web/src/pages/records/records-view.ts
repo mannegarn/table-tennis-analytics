@@ -82,8 +82,10 @@ const titleGroup = (value: string): TitleGroup =>
 const titles = (data: RecordsData, group: TitleGroup, tools: HTMLElement): PageList =>
   factLines({
     id: "titles",
+    explained: "win-chance",
     tab: "Unlikely titles",
     intro: group.intro,
+    plainIntro: true,
     tools,
     of: ["title", "titles"],
     order: "lowest chance first",
@@ -101,6 +103,7 @@ const titles = (data: RecordsData, group: TitleGroup, tools: HTMLElement): PageL
 const upsets = (data: RecordsData): PageList =>
   factLines({
     id: "upsets",
+    explained: "win-chance",
     tab: "Upsets",
     intro: `Matches won with a chance of ${formatChance(data.max_upset_chance)} or less.`,
     of: ["upset", "upsets"],

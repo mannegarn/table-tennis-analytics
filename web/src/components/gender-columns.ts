@@ -60,9 +60,11 @@ export function genderPanel(gender: Gender, content: HTMLElement): GenderPanel {
 /**
  * Say how many are on a list, and in what order. The order is a piece of its own: with one list at
  * a time it is always the second line. usual: only said there, so the heading keeps its height.
+ * Buttons that stand behind them (list-tabs.ts) stay, also with the focus on one.
  */
 export function setCount({ count }: GenderPanel, text: string, order = "", usual = false): void {
-  count.replaceChildren(
+  for (const old of count.querySelectorAll(":scope > span")) old.remove();
+  count.prepend(
     // Really empty without a text: then the heading is one line high.
     ...(text ? [el("span", { text })] : []),
     ...(order ? [el("span", { className: `count-order${usual ? " is-usual" : ""}`, text: order })] : []),

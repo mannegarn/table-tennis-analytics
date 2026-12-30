@@ -165,11 +165,11 @@
 }
 
 /* No count under the name: both on one line. */
-.is-deck .board-head:has(> .count:empty) {
+.is-deck .board-head:has(> .count:not(:has(> :is(span, button:not([hidden]))))) {
   align-items: center;
 }
 
-.is-deck .count:empty + .board-swap {
+.is-deck .count:not(:has(> :is(span, button:not([hidden])))) + .board-swap {
   grid-row: 1;
 }
 
@@ -276,7 +276,7 @@
   font-size: 14px;
 }
 
-.count:empty {
+.count:not(:has(> :is(span, button:not([hidden])))) {
   display: none;
 }
 
@@ -295,26 +295,13 @@
   min-height: 2lh;
 }
 
-.is-deck .count > span {
+.is-deck .count > span:first-child {
   display: block;
 }
 
-/* Narrow phones: the button stands beside the title only, so the longest line
-   ("Top 100 of 1,464 active players") has the whole width under it. */
-@media (width < 390px) {
-  .is-deck .board-swap {
-    grid-area: 1 / 2;
-    padding-block: 5px;
-  }
-
-  .is-deck .count {
-    grid-column: 1 / -1;
-  }
-}
-
-/* Other phones: the button beside the title too, and all of the count on one line under them. That
+/* Phones: the button stands beside the title, and all of the count is on one line under them. That
    takes a line off the heading, so the list starts higher up. */
-@media (390px <= width <= 520px) {
+@media (width <= 520px) {
   .is-deck .board-head {
     padding-block: 9px;
   }
@@ -330,7 +317,7 @@
     font-size: 13px;
   }
 
-  .is-deck .count > span {
+  .is-deck .count > span:first-child {
     display: inline;
   }
 

@@ -2,7 +2,7 @@
 //
 // All of it comes from recent.json (app/lib/recent.py).
 
-import { beat, factLines, factParts, hasRise, nameLink, riseRow, upsetRow } from "@/components/fact-rows";
+import { beat, changeRow, factLines, factParts, hasRise, nameLink, upsetRow } from "@/components/fact-rows";
 import type { GenderSwitch } from "@/components/gender-columns";
 import { listTabs, type PageList } from "@/components/list-tabs";
 import { thinLink } from "@/components/thin-link";
@@ -60,6 +60,7 @@ const titles = (data: RecentData): PageList =>
     id: "titles",
     tab: "Titles",
     intro: "Who won the singles events that ended in this period.",
+    plainIntro: true,
     of: ["title", "titles"],
     order: "newest first",
     places: false,
@@ -72,21 +73,24 @@ const titles = (data: RecentData): PageList =>
 const risers = (data: RecentData): PageList =>
   factLines({
     id: "risers",
+    explained: "ratings",
     tab: "Risers",
     intro: "Whose rating rose the most in this period.",
+    plainIntro: true,
     of: ["player", "players"],
     order: "biggest rise first",
     hints: [
       `Players with ${data.min_rise_matches} or more matches in this period, and a sure rating (± of ${data.max_rd} or less) before the first one.`,
     ],
     pick: (gender) => data[gender].rises.filter(hasRise),
-    row: (rise, gender, place) => riseRow(rise, gender, playerUrl(rise.player.player_sk), place),
+    row: (rise, gender, place) => changeRow(rise, gender, playerUrl(rise.player.player_sk), place),
     empty: "None in this period.",
   });
 
 const upsets = (data: RecentData): PageList =>
   factLines({
     id: "upsets",
+    explained: "win-chance",
     tab: "Upsets",
     intro: `Matches won with a chance of ${formatChance(data.max_upset_chance)} or less.`,
     of: ["upset", "upsets"],

@@ -1,9 +1,9 @@
 // What must be true on every page. A new page gets these tests by adding it to PAGES in site.ts.
 
-import { expect, openMenu, PAGES, smallTabs, test, topBar } from "./site";
+import { aboutMenu, expect, openAbout, openMenu, PAGES, smallTabs, test, topBar } from "./site";
 
-for (const { path, query = "", label, nav, tab, heading, data } of PAGES) {
-  const name = label ?? tab ?? nav;
+for (const { path, query = "", label, nav, tab, inPane, heading, data } of PAGES) {
+  const name = label ?? tab ?? inPane ?? nav;
   for (const theme of ["dark", "light"]) {
     test(`${name} opens in ${theme} mode`, async ({ page }) => {
       await page.addInitScript((saved) => localStorage.setItem("pps-theme", saved), theme);
@@ -13,15 +13,22 @@ for (const { path, query = "", label, nav, tab, heading, data } of PAGES) {
       // A page about one thing has its name in the title.
       await expect(page).toHaveTitle(path === "" ? /^PingPongStats · / : / · PingPongStats$/);
       // Lit up in the bar and in the small tabs: this page, or the one it belongs to.
-      const lit = topBar(page).locator("[aria-current]");
+      const lit = topBar(page).locator("[aria-current]").filter({ visible: true });
       await expect(lit).toHaveAccessibleName(nav);
-      await expect(lit).toHaveAttribute("aria-current", tab ? "true" : "page"); // A drop-down is not the page itself.
+      // A drop-down or a pane is not the page itself.
+      if (!inPane) await expect(lit).toHaveAttribute("aria-current", tab ? "true" : "page");
       const tabs = smallTabs(page);
       await expect(tabs).toHaveCount(tab ? 1 : 0);
       if (tab) {
         await expect(tabs.locator("[aria-current]")).toHaveText(tab);
         await expect(tabs.locator("[aria-current]")).toHaveAttribute("aria-current", query ? "true" : "page");
         await expect(tabs.locator("[aria-current]")).toBeInViewport({ ratio: 1 });
+      }
+      if (inPane) {
+        await openAbout(page);
+        const here = aboutMenu(page).locator("[aria-current]");
+        await expect(here).toHaveText(inPane);
+        await expect(here).toHaveAttribute("aria-current", "page");
       }
       await expect(page.locator(".site-footer")).toBeAttached();
       // Nothing sticks out at the side. Not innerWidth: on a phone that grows with the page.
@@ -50,10 +57,12 @@ for (const { path, query = "", label, nav, tab, heading, data } of PAGES) {
 test("the links in the top bar and the small tabs work", async ({ page }) => {
   test.slow(); // It opens every page, so it takes longer with each new one.
   await page.goto("about");
-  for (const { nav, tab, heading } of PAGES.filter((page) => !page.query)) {
+  for (const { nav, tab, inPane, heading } of PAGES.filter((page) => !page.query)) {
     // A group with more pages is a drop-down, which can be open already.
     if (tab) await openMenu(page, nav);
-    await (tab ? smallTabs(page) : topBar(page)).getByRole("link", { name: tab ?? nav, exact: true }).click();
+    if (inPane) await openAbout(page);
+    const links = tab ? smallTabs(page) : inPane ? aboutMenu(page) : topBar(page);
+    await links.getByRole("link", { name: tab ?? inPane ?? nav, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
   }
 });

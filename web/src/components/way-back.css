@@ -1,0 +1,39 @@
+/* The way back to the page you came from (way-back.ts). */
+
+.way-back {
+  display: flex;
+  justify-content: center;
+  margin: 40px 0 0;
+  pointer-events: none; /* The room beside the button belongs to the page below it. */
+}
+
+.way-back.is-back {
+  position: sticky;
+  z-index: 2;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.way-back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 22px;
+  border: 1px solid var(--tray-line);
+  border-radius: 999px;
+  color: var(--on-bar);
+  background: var(--tray-bg);
+  font-size: 15px;
+  font-weight: var(--strong);
+  text-decoration: none;
+  pointer-events: auto;
+}
+
+.way-back.is-back a {
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.way-back.is-back a::before {
+  content: "‹" / ""; /* Not for a screen reader. */
+  margin: -3px 9px 0 0;
+  font-size: 21px;
+}

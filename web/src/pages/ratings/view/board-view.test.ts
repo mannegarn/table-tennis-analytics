@@ -5,18 +5,11 @@ import {
   boardView,
   type Filters,
   matchesFilters,
-  moreThan,
   noFilters,
   shownView,
   sortPlayers,
   type ViewState,
 } from "./board-view";
-
-it("the button under the lists goes on to the next Top, up to everyone", () => {
-  expect(moreThan(20)).toBe(50);
-  expect(moreThan(100)).toBe("all");
-  expect(moreThan("all")).toBe("all");
-});
 
 /** A player with sensible defaults; only the fields a test cares about change. */
 function player(name: string, over: Partial<Player> = {}): Player {
@@ -62,7 +55,6 @@ const board: GenderBoard = {
 
 const view = (over: Partial<ViewState> = {}): ViewState => ({
   show: "both",
-  limit: "all",
   hideInactive: true,
   sort: "rating",
   dir: "desc",
@@ -77,20 +69,20 @@ const names = (shown: { player: Player }[]): string[] => shown.map((s) => s.play
 
 describe("boardView", () => {
   it("keeps rating order by default and drops inactive players", () => {
-    const { pool, shown } = boardView(board, view());
-    expect(pool.length).toBe(4);
+    const shown = boardView(board, view());
+    expect(shown.length).toBe(4);
     expect(names(shown)).toEqual(["A", "B", "C", "D"]);
     expect(shown.map((s) => s.ratingRank)).toEqual([1, 2, 3, 4]);
   });
 
   it("ranks inactive players too when they are shown", () => {
-    const { shown } = boardView(board, view({ hideInactive: false }));
+    const shown = boardView(board, view({ hideInactive: false }));
     expect(names(shown)).toEqual(["A", "B", "Old", "C", "D"]);
     expect(shown.find((s) => s.player.name === "C")?.ratingRank).toBe(4);
   });
 
   it("keeps the rating rank when sorted another way", () => {
-    const { shown } = boardView(board, view({ sort: "matches", dir: "desc" }));
+    const shown = boardView(board, view({ sort: "matches", dir: "desc" }));
     expect(names(shown)).toEqual(["C", "A", "B", "D"]);
     expect(shown.map((s) => s.ratingRank)).toEqual([3, 1, 2, 4]);
   });
@@ -99,18 +91,18 @@ describe("boardView", () => {
     // A, New (<5 matches), B, Old (inactive), C, D: the peak order differs from the rating order.
     const peakOf = [2450, 2700, 2500, 2600, 2300, 2480];
     const peaks = { ...board, players: board.players.map((p, i) => ({ ...p, peak_rating: peakOf[i] ?? 0 })) };
-    const { shown } = boardView(peaks, view({ sort: "peak_rating", dir: "desc" }));
+    const shown = boardView(peaks, view({ sort: "peak_rating", dir: "desc" }));
     expect(names(shown)).toEqual(["B", "D", "A", "C"]);
     expect(shown.map((s) => s.ratingRank)).toEqual([2, 4, 1, 3]);
-    const low = boardView(peaks, view({ sort: "peak_rating", dir: "asc" })).shown;
+    const low = boardView(peaks, view({ sort: "peak_rating", dir: "asc" }));
     expect(names(low)).toEqual(["C", "A", "D", "B"]);
   });
 
-  it("sorts first, then cuts to Top N", () => {
-    const { pool, shown } = boardView(board, view({ limit: 10, sort: "win_pct", dir: "desc" }));
-    expect(pool.length).toBe(4);
+  it("keeps the rating order for equal values", () => {
+    const shown = boardView(board, view({ sort: "win_pct", dir: "desc" }));
+    expect(shown.length).toBe(4);
     expect(names(shown)).toEqual(["B", "A", "C", "D"]);
-    const top2 = boardView(board, view({ limit: 10, sort: "trend", dir: "desc" })).shown.slice(0, 2);
+    const top2 = boardView(board, view({ sort: "trend", dir: "desc" })).slice(0, 2);
     expect(names(top2)).toEqual(["B", "C"]);
   });
 });
@@ -129,15 +121,15 @@ describe("filters", () => {
   });
 
   it("includes low-match players and updates ranks when minMatches is lowered to 1", () => {
-    const { pool, shown } = boardView(board, view({ filters: filters({ minMatches: 1 }) }));
-    expect(pool.length).toBe(5);
+    const shown = boardView(board, view({ filters: filters({ minMatches: 1 }) }));
+    expect(shown.length).toBe(5);
     expect(names(shown)).toEqual(["A", "New", "B", "C", "D"]);
     expect(shown.map((s) => s.ratingRank)).toEqual([1, 2, 3, 4, 5]);
   });
 
-  it("keeps the real rating rank and cuts to Top N after filtering", () => {
-    const { pool, shown } = boardView(board, view({ limit: 10, filters: filters({ hands: ["Left"] }) }));
-    expect(pool.length).toBe(2);
+  it("keeps the real rating rank after filtering", () => {
+    const shown = boardView(board, view({ filters: filters({ hands: ["Left"] }) }));
+    expect(shown.length).toBe(2);
     expect(names(shown)).toEqual(["A", "C"]);
     expect(shown.map((s) => s.ratingRank)).toEqual([1, 3]);
   });
@@ -149,7 +141,7 @@ describe("filters", () => {
   });
 
   it("filters by age range, inclusive, and drops missing ages", () => {
-    const { shown } = boardView(board, view({ filters: filters({ ageMin: 19, ageMax: 29 }) }));
+    const shown = boardView(board, view({ filters: filters({ ageMin: 19, ageMax: 29 }) }));
     expect(names(shown)).toEqual(["B", "C"]);
     expect(matchesFilters(player("x", { age: null }), filters({ ageMax: 40 }))).toBe(false);
   });
@@ -157,11 +149,11 @@ describe("filters", () => {
   it("filters by the highest ±, as the row shows it, and keeps the real rating rank", () => {
     const rds = [80.4, 60, 80.6, 60, 79, 250];
     const sure = { ...board, players: board.players.map((p, i) => ({ ...p, rd: rds[i] ?? 0 })) };
-    const { pool, shown } = boardView(sure, view({ filters: filters({ maxRd: 80 }) }));
+    const shown = boardView(sure, view({ filters: filters({ maxRd: 80 }) }));
     // A is ±80 on the list. B is ±81.
     expect(names(shown)).toEqual(["A", "C"]);
     expect(shown.map((s) => s.ratingRank)).toEqual([1, 3]);
-    expect(pool.length).toBe(2);
+    expect(shown.length).toBe(2);
     expect(activeFilterCount(filters({ maxRd: 80 }))).toBe(1);
   });
 

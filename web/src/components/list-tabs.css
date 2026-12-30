@@ -1,4 +1,4 @@
-/* The lists of a page (list-tabs.ts): tabs, one sentence, how many lines, two columns and small print.
+/* The lists of a page (list-tabs.ts): tabs, one sentence, what a page adds, and two columns.
    All of it is centred, as the columns are, also when only one of them shows. The columns are in
    gender-columns.css. At the end: lines from fact-rows.ts and open-line.ts, made the same as the
    rows on the Ratings page. */
@@ -17,10 +17,6 @@
   display: none;
 }
 
-.list-tabs-row:empty {
-  display: none;
-}
-
 /* Auto margins and not "center": if the tabs do not fit, the first one can still be reached. */
 .list-tabs-row .seg {
   flex: none;
@@ -35,18 +31,13 @@
 }
 
 .list-intro {
-  margin: 12px 0 0;
+  margin: 0;
   color: var(--soft);
   text-align: center;
   text-wrap: balance;
 }
 
-.list-intro:empty {
-  display: none;
-}
-
-.list-tools,
-.list-tools-own {
+.list-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -54,28 +45,61 @@
   gap: 10px 24px;
 }
 
-.list-tools {
-  margin: 12px 0 18px;
+.list-tabs > :is(.list-tabs-row, .list-intro, .list-tools) {
+  margin-bottom: 14px;
+
+  &:empty {
+    display: none;
+  }
 }
 
-.list-tools-own:empty {
-  display: none;
+/* ---------- In the heading of a list ---------- */
+
+/* The order, as words with an arrow. */
+.order-btn.is-in-head {
+  position: relative;
+  gap: 3px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+  font-size: inherit;
+  vertical-align: bottom;
 }
 
-.list-hints {
-  max-width: 860px; /* As wide as one list. */
-  margin: 18px auto 0;
-  text-align: center;
-  text-wrap: pretty;
+.order-btn.is-in-head:hover {
+  color: var(--accent);
 }
 
-.list-hints .info-hint {
-  margin-top: 8px;
+.order-btn.is-in-head .order-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* For a finger: 40px high. Most of it is below, as the button to the other list is above. */
+.order-btn.is-in-head::after {
+  content: "";
+  position: absolute;
+  inset: -6px -4px -14px -10px;
+}
+
+/* The space is before the button, not in it: on a line of its own it starts at the left. */
+.count:has(> .is-in-head:not([hidden])) > span {
+  margin-right: 8px;
 }
 
 @media (max-width: 600px) {
   .list-tabs {
     margin-top: 16px;
+  }
+
+  .list-tabs > :is(.list-tabs-row, .list-intro, .list-tools) {
+    margin-bottom: 12px;
+  }
+
+  /* The list should start on the first screen, and the tab says the same. */
+  .list-intro.is-plain {
+    display: none;
   }
 
   .list-tabs-row .seg {
@@ -88,43 +112,28 @@
     flex: 1 0 auto;
     padding-inline: 8px;
   }
+}
 
-  .list-tools {
-    gap: 10px;
-    margin: 10px 0 14px;
-  }
-
-  .list-tools > .control-row {
-    flex: 1 0 0;
-    min-width: 0;
-  }
-
-  .list-tools-own {
-    flex: 1 0 100%;
-  }
-
-  /* Beside "Show" only the arrow fits. The heading of the list says the order too. */
-  .list-tools > .control-row:not([hidden]) + .order-btn {
-    flex: none;
-    justify-content: center;
-    width: 40px;
-    padding: 0;
-
-    & > span:last-child {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
+/* Narrow phones, and six tabs on any phone: all of them should fit. */
+@media (max-width: 440px) {
+  .list-tabs-row .seg:has(> :nth-child(6)) button {
+    padding-inline: 5px;
+    font-size: 14px;
   }
 }
 
-/* The narrowest phones: as many tabs as fit. */
-@media (max-width: 360px) {
+@media (max-width: 389px) {
   .list-tabs-row .seg button {
     padding-inline: 5px;
     font-size: 14px;
+  }
+
+  .list-tabs-row .seg:has(> :nth-child(6)) {
+    gap: 0;
+  }
+
+  .list-tabs-row .seg:has(> :nth-child(6)) button {
+    padding-inline: 4px;
   }
 }
 
@@ -227,5 +236,30 @@
 
   .board .fact-value strong {
     font-size: 19px;
+  }
+}
+
+/* Narrow phones: the flag stands in the text, so a long surname on the second line starts below the
+   flag and is not broken in two. */
+@media (max-width: 400px) {
+  .list-tabs .flag-name {
+    display: block;
+  }
+
+  .list-tabs .flag-name > :first-child {
+    display: inline-block;
+    margin-right: 5px;
+    vertical-align: -2px;
+  }
+
+  /* The room for the medal is part of the name, so it never stands on a line of its own. */
+  .list-tabs .flag-name.has-medal > span:not(.medal) {
+    padding-right: calc(var(--medal-size) + 5px);
+  }
+
+  .list-tabs .flag-name > .medal {
+    display: inline-block;
+    margin-left: calc(-1 * var(--medal-size));
+    vertical-align: -4px;
   }
 }

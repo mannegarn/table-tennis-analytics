@@ -44,6 +44,7 @@ startPage({
     const list = (): PageList =>
       rankedList({
         id: "countries",
+        explained: "ratings",
         tab: "Countries",
         of: ["country", "countries"],
         order: SORTS[sort].order,
@@ -52,7 +53,7 @@ startPage({
         ],
         pick: (gender) => sortCountries(countries[gender].rows, sort).map((row) => item(row, gender)),
       });
-    const lists = listTabs(genderSwitch(), [list()], { usualTop: "20" });
+    const lists = listTabs(genderSwitch(), [list()]);
     const sorts = choiceGroup(
       "Sort countries",
       SORT_KEYS.map((value) => ({ value, label: SORTS[value].label })),

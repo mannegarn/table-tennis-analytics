@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { EventData } from "@/data/types";
 import { formatScore } from "@/lib/format";
-import { events, expect, first, listTab, readData, showTop, smash, test } from "./site";
+import { events, expect, first, listTab, loadLines, readData, smash, test, turnButton } from "./site";
 
 const open = (sk: string): EventData => readData<EventData>(`events/${sk}.json`);
 const smashData = open(smash.event_sk);
@@ -56,7 +56,7 @@ test("a league season has no winner, but who won the most matches", async ({ pag
   await expect(listTab(page, "Wins")).toHaveAttribute("aria-pressed", "true");
   const wins = await page.locator(".board-men li strong").allTextContents();
   const counts = wins.map(Number);
-  expect(counts).toHaveLength(10);
+  expect(counts.length).toBeGreaterThan(10);
   expect(counts).toEqual([...counts].sort((a, b) => b - a));
 });
 
@@ -103,17 +103,15 @@ test("more matches show, and the order can start with the first one", async ({ p
   await page.goto(`event?id=${season.event_sk}&show=men`);
   await listTab(page, "Matches").click();
   const rows = matchRows(page, "men");
-  await expect(rows).toHaveCount(10);
+  await expect(rows).toHaveCount(50);
   await expect(page.locator(".board-men .count")).toContainText(`${whole(season.men)} matches`);
-  await showTop(page, "20").click();
-  await expect(rows).toHaveCount(20);
 
   const list = seasonData.men;
   const winner = (match: (typeof list)[number] | undefined): string => seasonData.players[match?.[3] ?? -1]?.name ?? "";
   await expect(rows.first()).toContainText(winner(list.at(-1)));
-  await page.getByRole("button", { name: "Newest first" }).click();
+  await turnButton(page).click();
   await expect(rows.first()).toContainText(winner(list[0]));
-  await expect(rows).toHaveCount(20);
+  await expect(rows).toHaveCount(50);
   await expect(page.locator(".board-men .count")).toContainText("oldest first");
   await expect(page).toHaveURL(/order=first/);
 });
@@ -126,7 +124,7 @@ test("the tab, the order and the women are all in the address, for a reload and 
   }
   await choose(page, "Women").click();
   await expect(matchRows(page, "women").first().locator(".em-when")).toContainText("Final");
-  await page.getByRole("button", { name: "Newest first" }).click();
+  await turnButton(page).click();
   await expect(page).toHaveURL(/show=women/);
   await expect(page).toHaveURL(/order=first/);
   const [match] = smashData.women;
@@ -201,11 +199,10 @@ for (const width of [1366, 1100, 760, 375]) {
 }
 
 test("a match opens the two players, and Back keeps your place in the list", async ({ page }) => {
-  await page.goto(`event?id=${season.event_sk}&show=men&list=matches&top=all`);
+  await page.goto(`event?id=${season.event_sk}&show=men&list=matches`);
   const rows = matchRows(page, "men");
   await expect(rows).toHaveCount(50);
-  await rows.last().scrollIntoViewIfNeeded();
-  await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(100);
+  await loadLines(page, rows, 100);
   const count = await rows.count();
   // Far enough that the first rows alone could not hold it.
   await rows.nth(80).evaluate((row) => scrollTo(0, scrollY + row.getBoundingClientRect().top - 300));
@@ -292,7 +289,7 @@ test("no name is cut", async ({ page }) => {
     expect(cut).toEqual([]);
   }
   // Nor is a word split over two lines, such as "VERDONSCHO" and "T".
-  await page.goto(`event?id=${season.event_sk}&list=matches&top=50`);
+  await page.goto(`event?id=${season.event_sk}&list=matches`);
   await expect(page.locator(".board .flag-name").first()).toBeVisible();
   const split = await page.locator(".flag-name > span").evaluateAll((names) =>
     names.flatMap((name) => {

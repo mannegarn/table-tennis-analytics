@@ -1,5 +1,5 @@
 // The part of the header that holds the controls. A phone has room there for the
-// order, the filters and the month. How many players, Details and Show inactive then go to the
+// order, the filters and the month. Details and Show inactive then go to the
 // top of the filter menu, so the first players are on the first screen. The controls
 // themselves move: there is only one of each.
 
@@ -8,7 +8,6 @@ import { INACTIVE_DAYS } from "@/stats/players";
 import { phone } from "./filter-sheet";
 
 interface Controls {
-  limit: HTMLElement;
   sort: HTMLElement;
   switches: HTMLElement[];
   /** The filters and the month. */
@@ -16,7 +15,7 @@ interface Controls {
 }
 
 /** menuTop is the place at the top of the filter menu. */
-export function createScoreboard({ limit, sort, switches, tools }: Controls, menuTop: HTMLElement): HTMLElement {
+export function createScoreboard({ sort, switches, tools }: Controls, menuTop: HTMLElement): HTMLElement {
   const switchRow = el("div", { className: "switches" }, switches);
   const foot = el("div", { className: "control-foot" }, [el("div", { className: "filter-tools" }, tools)]);
   const board = el("div", { className: "controls" }, [sort, foot]);
@@ -27,10 +26,9 @@ export function createScoreboard({ limit, sort, switches, tools }: Controls, men
   });
   const place = (): void => {
     if (phone.matches) {
-      menuTop.replaceChildren(limit, switchRow, help);
+      menuTop.replaceChildren(switchRow, help);
     } else {
       menuTop.replaceChildren();
-      board.prepend(limit);
       foot.prepend(switchRow);
     }
   };

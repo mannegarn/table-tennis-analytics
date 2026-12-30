@@ -1,0 +1,77 @@
+/* The small print of a list and its button (list-info.ts). */
+
+.info-btn {
+  position: relative;
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  vertical-align: -3px;
+}
+
+.info-btn:hover {
+  color: var(--accent);
+}
+
+/* For a finger: larger than the icon. */
+.info-btn::after {
+  content: "";
+  position: absolute;
+  inset: -10px -14px -14px -10px;
+}
+
+.info-icon svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.list-info {
+  width: min(520px, calc(100vw - 32px));
+  margin: auto;
+  padding: 18px 22px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  corner-shape: var(--corner);
+  color: var(--ink);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+}
+
+.list-info:popover-open {
+  animation: rise-in 0.22s var(--ease-out) both;
+}
+
+.list-info::backdrop {
+  background: rgba(8, 6, 12, 0.38);
+}
+
+.list-info > .info-hint {
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.list-info > :first-child {
+  margin-top: 0;
+}
+
+.list-info-more {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--row-line);
+  font-size: 15px;
+}
+
+/* A phone: at the bottom, near the thumb. */
+@media (max-width: 600px) {
+  .list-info {
+    margin-bottom: 16px;
+  }
+}

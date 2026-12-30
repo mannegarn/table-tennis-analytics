@@ -1,5 +1,5 @@
 // A row of buttons where one is chosen, with a pill that slides to it.
-// Used for Top 10 / 20 / ..., for the event types and for the match-up lists.
+// Used for the tabs of a page, for the years and for the event types.
 
 import { el } from "@/lib/dom";
 import { slidingPill } from "./sliding-pill";

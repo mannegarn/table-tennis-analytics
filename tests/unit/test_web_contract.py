@@ -35,7 +35,7 @@ def test_every_host_country_is_on_the_globe() -> None:
         sys.path.insert(0, str(app_dir))
     host_iso2: dict[str, str] = importlib.import_module("export_web_data").HOST_ISO2
 
-    text = (WEB_SRC / "pages/about/globe-map.ts").read_text(encoding="utf-8")
+    text = (WEB_SRC / "pages/coverage/globe-map.ts").read_text(encoding="utf-8")
     hosts = text[text.index("export const HOSTS") :]
     on_globe = set(re.findall(r'"?([a-z]{2}(?:-[a-z]+)?)"?: \[', hosts))
 

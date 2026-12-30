@@ -1,0 +1,188 @@
+/* The menu of About (shell-html.ts): in a pane that opens on the left, over the page (about-pane.ts), and
+   on a wide screen beside the pages of About. It has the colours of the top bar. */
+
+:root {
+  --about-w: 232px;
+  --about-gap: 36px;
+}
+
+:is(.about-panel, .about-side > div) {
+  color: var(--on-bar);
+  background: var(--tray-bg);
+  font-size: 16px;
+}
+
+/* ---------- Over the page ---------- */
+
+/* All of the page below the bar: the menu on the left, and a dark layer over the rest that closes it.
+   "display" and "overlay" wait until the menu has slid out. */
+.about-pane {
+  position: fixed;
+  inset: var(--pane-top, var(--topbar-h)) 0 0;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  border: 0;
+  background: none;
+  transition:
+    display 0.26s allow-discrete,
+    overlay 0.26s allow-discrete;
+}
+
+.about-panel {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(300px, 84vw);
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--tray-line);
+  box-shadow: 24px 0 60px rgba(0, 0, 0, 0.35);
+  transform: translateX(-104%);
+  transition: transform 0.26s var(--ease-out);
+}
+
+.about-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: rgba(8, 6, 12, 0.45);
+  opacity: 0;
+  transition: opacity 0.26s;
+}
+
+.about-pane:popover-open .about-panel {
+  transform: none;
+}
+
+.about-pane:popover-open .about-shade {
+  opacity: 1;
+}
+
+@starting-style {
+  .about-pane:popover-open .about-panel {
+    transform: translateX(-104%);
+  }
+
+  .about-pane:popover-open .about-shade {
+    opacity: 0;
+  }
+}
+
+/* About, while it is open. */
+:root:has(.about-pane:popover-open) .about-open:not([aria-current]) {
+  color: var(--on-bar);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* On a phone it lies over the small tabs, so their line in the bar would end at nothing. */
+@media (max-width: 520px) {
+  :root:has(.about-pane:popover-open) .tray-neck {
+    visibility: hidden;
+  }
+}
+
+/* The arrow points to where the pane comes from, and back while it is open. */
+.about-open .nav-chevron {
+  transform: rotate(-90deg);
+  transition: transform 0.26s var(--ease-out);
+}
+
+:root:has(.about-pane:popover-open) .about-open .nav-chevron {
+  transform: rotate(90deg);
+}
+
+/* ---------- What is in it ---------- */
+
+.about-links {
+  display: grid;
+  gap: 2px;
+}
+
+.about-links a {
+  padding: 10px 14px;
+  border-radius: 999px;
+  color: var(--on-bar-soft);
+  text-decoration: none;
+}
+
+.about-links a[aria-current] {
+  color: var(--on-bar);
+  font-weight: var(--strong);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+@media (hover: hover) {
+  .about-links a:not([aria-current]):hover {
+    color: var(--on-bar);
+    background: rgba(255, 255, 255, 0.07);
+  }
+}
+
+.about-links a:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -3px;
+}
+
+.about-dates {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 14px;
+  border-block: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 14px;
+}
+
+.about-dates dt {
+  color: var(--on-bar-soft);
+}
+
+.about-dates dd {
+  margin: 0;
+}
+
+/* ---------- Beside the pages of About ---------- */
+
+.about-side,
+.about-home {
+  display: none;
+}
+
+@media (width >= 1280px) {
+  .about-home {
+    display: block;
+  }
+
+  :root:has(.about-side) .about-open {
+    display: none;
+  }
+
+  /* It takes no height, so the page starts where it does without it, and it stays while the page scrolls. */
+  .about-side {
+    position: sticky;
+    z-index: 1;
+    top: var(--bar-h, var(--topbar-h));
+    display: block;
+    height: 0;
+    max-width: 1340px;
+    margin: 0 auto;
+    padding: 0 var(--page-side);
+  }
+
+  .about-side > div {
+    position: absolute;
+    top: 32px; /* As far as the page (main in base.css). */
+    width: var(--about-w);
+    padding: 10px;
+    border: 1px solid var(--tray-line);
+    border-radius: var(--radius);
+    corner-shape: var(--corner);
+  }
+
+  .about-side ~ :is(main, .site-footer) {
+    padding-left: calc(var(--page-side) + var(--about-w) + var(--about-gap));
+  }
+}

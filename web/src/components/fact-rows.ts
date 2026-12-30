@@ -2,7 +2,7 @@
 
 import type { Gender, RecentRise, RecentUpset } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatDate, formatScore, formatWhole } from "@/lib/format";
+import { formatDate, formatScore, formatWhole, formatWholeSigned } from "@/lib/format";
 import { h2hUrl } from "@/lib/links";
 import { infoHint } from "./info-panel";
 import { type Lines, lineList, type PageList, ripple } from "./list-tabs";
@@ -104,24 +104,25 @@ export function upsetRow(upset: RecentUpset, gender: Gender, chance: string, pla
 }
 
 /** From the two rounded ratings shown beside it, so the sum always adds up. */
-const roundedRise = ({ before, after }: Pick<RecentRise, "before" | "after">): number =>
-  Math.round(after) - Math.round(before);
-export const rise = (r: Pick<RecentRise, "before" | "after">): string => `+${roundedRise(r)}`;
-/** Not for a rise of less than a point, which would show as "+0". */
-export const hasRise = (r: Pick<RecentRise, "before" | "after">): boolean => roundedRise(r) > 0;
+type Change = Pick<RecentRise, "before" | "after">;
+const roundedChange = ({ before, after }: Change): number => Math.round(after) - Math.round(before);
+export const ratingChange = (r: Change): string => formatWholeSigned(roundedChange(r));
+/** Not for a change of less than a point, which would show as "+0". */
+export const hasRise = (r: Change): boolean => roundedChange(r) > 0;
+export const hasDrop = (r: Change): boolean => roundedChange(r) < 0;
 
-/** A rating that went up over some matches. */
-export function riseRow(r: Omit<RecentRise, "rise">, gender: Gender, href: string, place?: number): HTMLElement {
+/** A rating that went up or down over some matches. */
+export function changeRow(r: Omit<RecentRise, "rise">, gender: Gender, href: string, place?: number): HTMLElement {
   return factRow(
     {
       player: r.player,
       gender,
       place,
-      value: rise(r),
+      value: ratingChange(r),
       notes: [`From ${formatWhole(r.before)} to ${formatWhole(r.after)}, ${r.matches} matches`],
     },
     href,
-    "is-rise",
+    hasRise(r) ? "is-rise" : "",
   );
 }
 

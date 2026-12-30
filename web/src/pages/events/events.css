@@ -6,7 +6,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  margin-bottom: 20px;
 }
 
 @media (max-width: 640px) {

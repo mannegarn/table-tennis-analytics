@@ -229,11 +229,6 @@
   }
 }
 
-.page-head .lead a {
-  color: #fff;
-  text-underline-offset: 3px;
-}
-
 .name a:hover {
   color: var(--focus);
   text-decoration: underline;
@@ -438,19 +433,6 @@
   display: none;
 }
 
-/* What that ± means, under the list. With Details on every row has one. */
-.unsure-note {
-  margin: 0;
-  padding: 10px var(--row-pad) 14px;
-  border-top: 1px solid var(--row-line);
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.boards:not(.compact) .unsure-note {
-  display: none;
-}
-
 /* Two boards on a small laptop or tablet: tighter rows, so names fit. */
 @media (min-width: 1020px) and (max-width: 1279px) {
   .boards[data-show="both"] .row {
@@ -615,5 +597,24 @@
   .boards.compact .row .avatar {
     width: 44px;
     height: 44px;
+  }
+}
+
+/* Four digits, far down the list: small enough for the same column. */
+.boards .row:not(.podium) .rank.is-long {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+
+@media (max-width: 1279px) {
+  .boards .row:not(.podium) .rank.is-long {
+    font-size: 12px;
+  }
+}
+
+/* The date of the peak stays on one line, also beside a ±. */
+@media (max-width: 400px) {
+  .boards .peak-date {
+    letter-spacing: 0;
   }
 }

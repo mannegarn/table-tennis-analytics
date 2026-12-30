@@ -12,7 +12,6 @@ describe("view in the address bar", () => {
   it("round-trips a busy view", () => {
     const view: ViewState = {
       show: "women",
-      limit: "all",
       hideInactive: false,
       sort: "age",
       dir: "desc",
@@ -31,9 +30,13 @@ describe("view in the address bar", () => {
     };
     const query = viewToQuery(view);
     expect(query).toBe(
-      "show=women&top=all&inactive=show&sort=age&dir=desc&style=Defender&hand=Left&cont=Asia&org=JPN,CHN&age=18-&min=20&rd=80&month=2024-05",
+      "show=women&inactive=show&sort=age&dir=desc&style=Defender&hand=Left&cont=Asia&org=JPN,CHN&age=18-&min=20&rd=80&month=2024-05",
     );
     expect(viewFromQuery(`?${query}`)).toEqual(view);
+  });
+
+  it("ignores ?top=, which old links still have", () => {
+    expect(viewFromQuery("?top=50")).toEqual(DEFAULT_VIEW);
   });
 
   it("leaves out the direction when it is the sort's usual one", () => {
@@ -62,7 +65,7 @@ describe("view in the address bar", () => {
   });
 
   it("ignores broken values", () => {
-    const view = viewFromQuery("?show=kids&top=7&sort=height&age=old&min=-3&hand=,,");
+    const view = viewFromQuery("?show=kids&sort=height&age=old&min=-3&hand=,,");
     expect(view).toEqual(DEFAULT_VIEW);
     expect(viewFromQuery("?age=40-20")).toEqual(DEFAULT_VIEW);
     for (const rd of ["0", "-80", "80.5", "low", ""]) expect(viewFromQuery(`?rd=${rd}`)).toEqual(DEFAULT_VIEW);

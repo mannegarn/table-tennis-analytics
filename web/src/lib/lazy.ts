@@ -9,7 +9,7 @@
 //
 // Lists: renderInChunks() draws the first chunk of rows, then watches an
 // empty "sentinel" element under the list. When it comes near the screen,
-// the next chunk is added. This is the infinite scroll for "All".
+// the next chunk is added, so a list has no end you have to ask for.
 
 const IMAGE_MARGIN = "600px 0px";
 const LIST_MARGIN = "1500px 0px";

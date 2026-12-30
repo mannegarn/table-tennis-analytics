@@ -33,7 +33,7 @@ test("a country opens its players on the Ratings page", async ({ page }) => {
   // The whole name of a country: before the players from there.
   await expect(findWindow(page).getByRole("group").first()).toHaveAccessibleName("Countries");
   await group(page, "Countries").getByRole("option").first().click();
-  await expect(page).toHaveURL(/\?top=all&org=GER$/);
+  await expect(page).toHaveURL(/\?org=GER$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Germany");
 });
 

@@ -2,7 +2,7 @@
 
 import type { LeaguesData } from "@/data/types";
 import { formatWhole } from "@/lib/format";
-import { expect, readData, showTop, test } from "./site";
+import { expect, loadLines, readData, test } from "./site";
 
 const leagues = readData<LeaguesData>("leagues.json");
 
@@ -42,32 +42,21 @@ for (const path of ["countries", "leagues"]) {
   });
 }
 
-test("Countries: the button shows more of both lists, and Back finds them and the place again", async ({ page }) => {
+test("Countries: more of both lists comes as you scroll, and Back finds them and the place again", async ({ page }) => {
   await page.goto("countries");
-  const rows = (gender: string) => page.locator(`.board-${gender} .row`);
-  await expect(rows("men")).toHaveCount(20);
-  await expect(rows("women")).toHaveCount(20);
-  await page.getByRole("button", { name: "Show 50" }).click();
-  await expect(rows("men")).toHaveCount(50);
-  await expect(rows("women")).toHaveCount(50);
-  await expect(showTop(page, "50")).toHaveAttribute("aria-pressed", "true");
-  const row = rows("men").nth(35);
+  const men = page.locator(".board-men .row");
+  await expect(men).toHaveCount(50);
+  await expect(page.locator(".board-women .row")).toHaveCount(50);
+  await loadLines(page, men, 60);
+  const count = await men.count();
+  const row = men.nth(55);
   await row.scrollIntoViewIfNeeded();
   const place = await page.evaluate(() => Math.round(scrollY));
   await row.locator(".ranked-name").click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Players from");
   await page.goBack();
-  await expect(rows("men")).toHaveCount(50);
+  await expect(men).toHaveCount(count);
   await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(place);
-});
-
-test("Leagues: with the keyboard, the last step goes on to the first new line", async ({ page }) => {
-  await page.goto("leagues?show=men");
-  const rows = page.locator(".board-men .row");
-  await page.getByRole("button", { name: "Show all" }).press("Enter");
-  await expect(rows).toHaveCount(leagues.men.length);
-  await expect(page.locator(".more-btn")).toBeHidden();
-  await expect(rows.nth(20).locator("a")).toBeFocused();
 });
 
 test("Leagues: another order is kept in the address, with its own number", async ({ page }) => {
@@ -87,9 +76,9 @@ const PARTS = 4;
 for (let part = 0; part < PARTS; part++) {
   test(`Leagues: every competition opens its own events, part ${part + 1}`, async ({ page, isMobile }) => {
     test.skip(isMobile, "The links are the same.");
-    await page.goto("leagues?top=all");
+    await page.goto("leagues");
     const rows = page.locator(".ranked-name");
-    await expect(rows).toHaveCount(leagues.men.length + leagues.women.length);
+    await loadLines(page, rows, leagues.men.length + leagues.women.length);
     const all = await rows.evaluateAll((links) =>
       links.map((a) => ({ href: (a as HTMLAnchorElement).href, name: a.textContent ?? "" })),
     );

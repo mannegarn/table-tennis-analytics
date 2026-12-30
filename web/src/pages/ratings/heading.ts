@@ -7,7 +7,7 @@
 import type { LeaderboardData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatDate, formatLongDate, formatLongMonth } from "@/lib/format";
-import { aboutUrl } from "@/lib/links";
+import { howItWorksUrl } from "@/lib/links";
 import type { PastMonth, Snapshot } from "@/stats/snapshot";
 import type { ViewState } from "./view/board-view";
 
@@ -58,7 +58,7 @@ export function createHeading(today: LeaderboardData, phone: MediaQueryList): He
       .at(-1) ?? null;
   const titleNow = el("span");
   const words = document.createTextNode("");
-  const link = el("a", { text: GLICKO, attrs: { href: aboutUrl(), title: "How the ratings work" } });
+  const link = el("a", { text: GLICKO, attrs: { href: howItWorksUrl(), title: "How the ratings work" } });
   const leadNow = el("span", {}, [link, words]);
   const title = el("h1", {}, [titleNow]);
   const lead = el("p", { className: "lead" }, [leadNow]);

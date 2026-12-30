@@ -1,0 +1,53 @@
+/* A small table with facts (plain-table.ts). */
+
+.plain-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.plain-table :is(th, td) {
+  padding: 10px 0 10px 16px;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.plain-table :is(th, td):first-child {
+  padding-left: 0;
+}
+
+.plain-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.plain-table thead th {
+  padding-top: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.plain-table tbody tr {
+  border-top: 1px solid var(--row-line);
+}
+
+.plain-table tbody th {
+  font-weight: var(--strong);
+}
+
+.plain-table small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+@media (max-width: 520px) {
+  .plain-table {
+    font-size: 15px;
+  }
+
+  .plain-table :is(th, td) {
+    padding-left: 10px;
+  }
+}

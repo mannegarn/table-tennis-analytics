@@ -191,7 +191,7 @@ export const historySchema = z.strictObject({
     .optional(),
   /** Left out with too few points to say something. */
   serves: servePointsSchema.optional(),
-  /** Place in the ratings by sets and by points, on the list the Ratings page starts with. */
+  /** Place by set-rating and by points-rating, on the list the Ratings page starts with. */
   ranks: z.strictObject({ sets: count.positive(), points: count.positive() }).partial().optional(),
 });
 
@@ -270,8 +270,22 @@ export const accuracySchema = z.strictObject({
   bands: z.array(accuracyBandSchema),
 });
 
+/** The rated matches of one year, of the men or the women. */
+export const yearCoverageSchema = z.strictObject({
+  year: count,
+  first: isoDate,
+  last: isoDate,
+  matches: count,
+  /** Those with the points of each set. */
+  set_scores: count,
+  /** Those with a record of every point, which says who served. */
+  every_point: count,
+});
+
 export const aboutSchema = z.strictObject({
   latest_match_date: isoDate.nullable(),
+  /** Oldest first. */
+  years: z.strictObject({ men: z.array(yearCoverageSchema), women: z.array(yearCoverageSchema) }),
   rated_players: z.strictObject({ men: count, women: count }),
   accuracy: accuracySchema,
   /** Newest first. */
@@ -474,7 +488,7 @@ export const bestRowSchema = z.strictObject({
   /** A left-hander on the list against left-handers, and so on. */
   own_group: z.literal(true).optional(),
   /** Serve, receive, finals, deciding sets and deuce: the rating by only those, and its ±.
-      Against left-handers and so on: the normal rating plus the change below. */
+      Against left-handers and so on: the match-rating plus the change below. */
   rating: z.number().optional(),
   rd: z.number().optional(),
   /** How far that is above or below the other rating, and its ± (app/lib/rating_change.py). */
@@ -482,7 +496,7 @@ export const bestRowSchema = z.strictObject({
   change_rd: z.number().optional(),
 });
 
-/** One of the best by sets or by points. */
+/** One of the best by set-rating or points-rating. */
 export const unitRowSchema = z.strictObject({
   player: playerSk,
   rating: z.number(),
@@ -528,7 +542,7 @@ export const bestSchema = z.strictObject({
     serve: bestListSchema,
     receive: bestListSchema,
   }),
-  /** The ratings by sets and by points (app/lib/strongest.py). */
+  /** The set-rating and the points-rating (app/lib/strongest.py). */
   units: z.strictObject({ sets: unitListSchema, points: unitListSchema }),
 });
 
@@ -563,7 +577,7 @@ export const yearPlayerSchema = z.strictObject({
   matches: count,
   wins: count,
   losses: count,
-  /** The rating before the first match of the year and after the last. Only if it went up, and was sure before. */
+  /** The rating before the first match of the year and after the last. Only if it was sure before. */
   before: z.number().optional(),
   after: z.number().optional(),
 });

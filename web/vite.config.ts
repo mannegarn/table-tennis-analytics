@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { defineConfig } from "vitest/config";
-import { preparePages, shellHtml } from "./src/components/shell-html";
+import { type DataDates, type Day, preparePages, shellHtml } from "./src/components/shell-html";
+import { formatDate } from "./src/lib/format";
 
 const here = import.meta.dirname;
 const src = resolve(here, "src");
@@ -13,6 +14,24 @@ const SITE = "https://mannegarn.github.io/table-tennis-analytics/";
 
 /** The address the site runs under, such as "/table-tennis-analytics/". */
 let base = "/";
+
+/** How new the data is, for the pane of About. Read again for each page, so "make web-data" shows at once. */
+function dataDates(): DataDates {
+  const read = (file: string) => JSON.parse(readFileSync(resolve(here, "public/data", file), "utf8"));
+  /** From "2026-12-24", also with a time behind it. It goes into the HTML, so nothing but a date may pass. */
+  const day = (text: unknown): Day | null => {
+    const iso = typeof text === "string" ? /^\d{4}-\d{2}-\d{2}(?=$| )/.exec(text)?.[0] : undefined;
+    return iso ? { iso, text: formatDate(iso) } : null;
+  };
+  try {
+    return {
+      updated: day(read("leaderboard.json").snapshot.last_collected_at_utc),
+      lastMatch: day(read("about.json").latest_match_date),
+    };
+  } catch {
+    return { updated: null, lastMatch: null }; // Without data yet, every page says that it could not load.
+  }
+}
 
 export default defineConfig({
   root: html,
@@ -50,7 +69,7 @@ export default defineConfig({
         order: "pre",
         handler: (page, { filename, server }) => {
           const name = basename(filename, ".html");
-          const shell = shellHtml(name === "index" ? "ratings" : name, base);
+          const shell = shellHtml(name === "index" ? "ratings" : name, base, dataDates());
           if (!shell) return page;
           const main = '<main id="app"></main>';
           if (!page.includes(main)) throw new Error(`${filename} has no ${main}`);

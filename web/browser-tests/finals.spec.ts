@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { FinalsData } from "@/data/types";
-import { expect, listTab, showTop, test } from "./site";
+import { expect, listTab, loadLines, test } from "./site";
 
 const data = JSON.parse(readFileSync(resolve(import.meta.dirname, "../public/data/finals.json"), "utf8")) as FinalsData;
 
@@ -41,6 +41,7 @@ test("a lost final shows the player's own sets first, and a final opens the two 
 
 test("the records open the finals, and a player there opens theirs", async ({ page }) => {
   await page.goto("records?list=titles");
+  await page.locator(".board-men").getByRole("button", { name: "About this list" }).click();
   await page.getByRole("link", { name: /^All singles finals/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Finals");
   const row = page.locator(".board-men li a").first();
@@ -56,18 +57,14 @@ test("Newest has every final, more and more as you scroll", async ({ page }) => 
   await listTab(page, "Newest").click();
   const rows = page.locator(".board-men li");
   const men = data.finals.filter((final) => final.gender === "men");
-  await expect(rows).toHaveCount(10);
+  await expect(rows).toHaveCount(50);
   await expect(page.locator(".board-men .count")).toContainText(`${men.length} finals`);
-  await showTop(page, "All").click();
-  await expect(page.locator(".more-btn")).toBeHidden();
-  await expect(async () => {
-    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
-    await expect(rows).toHaveCount(men.length, { timeout: 200 });
-  }).toPass();
+  await loadLines(page, rows, men.length);
+  await expect(rows).toHaveCount(men.length);
 });
 
 test("a player without a final, or an unknown one, gets the finals of everyone", async ({ page }) => {
   await page.goto("finals?player=1");
   await expect(page.locator(".lead")).toContainText("That player has no singles final.");
-  await expect(page.locator(".board-men li")).toHaveCount(10);
+  await expect(page.locator(".board-men li")).toHaveCount(50);
 });

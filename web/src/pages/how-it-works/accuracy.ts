@@ -1,10 +1,10 @@
-// "How accurate the ratings are" on the About page: how often favourites really won.
+// "How accurate the ratings are": how often favourites really won.
 
 import { columnHeading } from "@/components/scroll-table";
 import type { Accuracy } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDecimal, formatWhole } from "@/lib/format";
-import { point, section } from "./parts";
+import { section, tile } from "./parts";
 
 /** Always one decimal, so the numbers in a column line up. */
 const percent = (n: number): string => `${formatDecimal(n)}%`;
@@ -48,30 +48,19 @@ function accuracyChart(accuracy: Accuracy): HTMLElement {
 export function accuracySection(accuracy: Accuracy): HTMLElement {
   const strong = accuracy.bands.find((band) => band.from === 80);
   return section("accuracy", "How accurate the ratings are", [
-    el("div", { className: "ratings-grid" }, [
-      el("div", {}, [
-        el("ul", { className: "points" }, [
-          point(
-            "Expected and actual wins",
-            `Before every match, the ratings give each player a win chance, based only on earlier matches. Over ${formatWhole(accuracy.matches)} matches, the favourite was expected to win ${percent(accuracy.expected)} of the time, and won ${percent(accuracy.won)}.`,
-          ),
-          point(
-            "How to read the chart",
-            "Matches are grouped by the favourite's chance. The bar shows how often favourites won, and the line shows what was expected. The closer they are, the better the ratings.",
-          ),
-          strong
-            ? point(
-                "Upsets",
-                `Favourites with a win chance of 80 to 90% still lost ${percent(100 - strong.won)} of their matches. The ratings only use results, so they do not know about injuries or how two playing styles match up.`,
-              )
-            : null,
-        ]),
-        el("p", {
-          className: "fine",
-          text: `Not counted: ${formatWhole(accuracy.left_out)} matches that ended in a draw, or where both players had the same win chance.`,
-        }),
-      ]),
-      accuracyChart(accuracy),
-    ]),
+    tile("div", {
+      title: `Favourites won ${percent(accuracy.won)}`,
+      line: `Expected: ${percent(accuracy.expected)}, over ${formatWhole(accuracy.matches)} matches.`,
+      more: "How to read the chart",
+      bullets: [
+        "Every win chance uses only earlier matches.",
+        "Matches are grouped by the favourite's chance. The bar is what favourites won, the line what was expected.",
+        "The closer the two are, the better the ratings.",
+        ...(strong ? [`Favourites with a chance of 80 to 90% still lost ${percent(100 - strong.won)}.`] : []),
+        "The ratings do not know about injuries or playing styles.",
+        `Not counted: ${formatWhole(accuracy.left_out)} draws and matches with equal win chances.`,
+      ],
+    }),
+    accuracyChart(accuracy),
   ]);
 }

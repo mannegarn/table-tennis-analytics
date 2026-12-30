@@ -2,14 +2,12 @@
 // (vite.config.ts), so they are there at the first moment, before any code runs. shell.ts then
 // makes the search button and the light switch work.
 //
-// All text here is fixed. Nothing from the data may go in: it would run as HTML.
+// All text here is fixed. Nothing from the data may go in, as it would run as HTML. Only the two dates of
+// DataDates do, which vite.config.ts checks.
 
 import { pressShow } from "./show-early";
-import { ABOUT, GROUPS, type Group, placeOf } from "./site-map";
+import { ABOUT, GITHUB_URL, GROUPS, type Group, placeOf, STREAMLIT_URL } from "./site-map";
 import { hangTrays } from "./tabs-tray";
-
-const GITHUB_URL = "https://github.com/mannegarn/table-tennis-analytics";
-const STREAMLIT_URL = "https://pingpongstats.streamlit.app/";
 
 const SEARCH_SVG =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"/><path d="M15.2 15.2L20.5 20.5"/></svg>';
@@ -89,10 +87,65 @@ const TRAY_NECK =
   '<linearGradient id="neck-line" gradientUnits="userSpaceOnUse" x2="0"><stop/><stop offset="1"/></linearGradient><path/></svg>';
 const TRAY_EDGE = '<svg class="tray-edge" aria-hidden="true"><g><path/></g></svg>';
 
+/** A day as "2026-12-24", and as the pages show it: "24 Dec 2026". */
+export interface Day {
+  iso: string;
+  text: string;
+}
+
+/** How new the data is. Null: not known. */
+export interface DataDates {
+  /** The last time matches were collected. Not when the site was built, as that adds none. */
+  updated: Day | null;
+  /** The day of the last rated match. */
+  lastMatch: Day | null;
+}
+
 /** Link to another site, in a new tab. */
 function outsideLink(text: string, href: string, className = ""): string {
   const name = className ? ` class="${className}"` : "";
   return `<a${name} href="${href}" target="_blank" rel="noopener">${text} ↗</a>`;
+}
+
+/** The menu of About: its pages, how new the data is, and the other sites. */
+function aboutMenu({ active, base }: Here, { updated, lastMatch }: DataDates): string {
+  const links = ABOUT.pages.map(
+    ({ id, label, path }) => `<a href="${base}${path}"${current(id === active, false)}>${label}</a>`,
+  );
+  const date = (label: string, day: Day | null): string =>
+    day ? `<div><dt>${label}</dt><dd><time datetime="${day.iso}">${day.text}</time></dd></div>` : "";
+  const dates = date("Data updated", updated) + date("Last match", lastMatch);
+  return (
+    `<nav class="about-links" aria-label="About pages">${links.join("")}</nav>` +
+    `${dates ? `<dl class="about-dates">${dates}</dl>` : ""}` +
+    `<div class="about-links">${outsideLink("Streamlit site", STREAMLIT_URL)}${outsideLink("GitHub", GITHUB_URL)}</div>`
+  );
+}
+
+const isAbout = ({ home }: Here): boolean => ABOUT.pages.some(({ id }) => id === home);
+
+/**
+ * About in the top bar. It opens the pane on the left (about-pane.css). The browser does that by itself, so
+ * it works before any code runs. On a wide screen the pages of About have the menu beside them all the
+ * time. There, a link takes the place of the button.
+ */
+function aboutButton(here: Here): string {
+  const button = `<button class="about-open" type="button" popovertarget="about-pane"${current(false, isAbout(here))}><span>${ABOUT.label}</span>${CHEVRON}</button>`;
+  if (!isAbout(here)) return button;
+  const [first] = ABOUT.pages;
+  return `${button}<a class="about-home" href="${here.base}${first?.path ?? ""}"${current(first?.id === here.active, true)}>${ABOUT.label}</a>`;
+}
+
+/** The pane, and for the pages of About the same menu beside the page. */
+function aboutPane(here: Here, dates: DataDates): string {
+  const menu = aboutMenu(here, dates);
+  return (
+    '<div class="about-pane" id="about-pane" popover>' +
+    // Over the rest of the page, so a tap beside the menu closes it and presses nothing else.
+    '<button class="about-shade" type="button" tabindex="-1" aria-label="Close" popovertarget="about-pane" popovertargetaction="hide"></button>' +
+    `<div class="about-panel">${menu}</div></div>` +
+    (isAbout(here) ? `<div class="about-side"><div>${menu}</div></div>` : "")
+  );
 }
 
 const SEARCH_BUTTON =
@@ -131,7 +184,7 @@ const FOOTER =
   "</div></footer>";
 
 /** The parts above and below <main>, or null for a page that has no top bar. */
-export function shellHtml(active: string, base: string): { before: string; after: string } | null {
+export function shellHtml(active: string, base: string, dates: DataDates): { before: string; after: string } | null {
   const place = placeOf(active);
   if (!place) return null;
   const here: Here = { active, home: place.home, base };
@@ -142,10 +195,10 @@ export function shellHtml(active: string, base: string): { before: string; after
     '<div class="topbar-inner">' +
     `<div class="brand-box"><div class="brand-name">${ball}<a class="brand" href="${base}">PingPongStats</a></div>` +
     `${outsideLink("GitHub", GITHUB_URL, "brand-link")}</div>` +
-    `<nav class="pages" aria-label="Pages"><div class="topnav topnav-about">${groupLink(ABOUT, here)}</div>` +
+    `<nav class="pages" aria-label="Pages"><div class="topnav topnav-about">${aboutButton(here)}</div>` +
     `<div class="topnav topnav-main">${GROUPS.map((group) => groupLink(group, here)).join("")}</div></nav>` +
     `<div class="bar-tools">${SEARCH_BUTTON}${THEME_SWITCH}</div></div>${TRAY_NECK}</header>` +
-    `${trays(here)}${place.lists ? showRow(place.listsUnless) : ""}`;
+    `${aboutPane(here, dates)}${trays(here)}${place.lists ? showRow(place.listsUnless) : ""}`;
   return { before, after: FOOTER };
 }
 

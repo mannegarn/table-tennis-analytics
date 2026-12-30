@@ -66,6 +66,7 @@ const wins = (sideOf: SideOf): PageList =>
     id: "wins",
     tab: "Wins",
     intro: "Who won the most matches at this event.",
+    plainIntro: true,
     of: ["player", "players"],
     order: "most wins first",
     hints: [`Players with ${MIN_WINS} or more wins here.`],
@@ -90,6 +91,7 @@ function upsets(event: EventData, sides: Side[], sideOf: SideOf): PageList {
   const showTeam = hasTeamAndSingles(sides.flatMap(({ matches }) => matches));
   return factLines({
     id: "upsets",
+    explained: "win-chance",
     tab: "Upsets",
     intro: "Matches won by the player with the lower chance.",
     of: ["upset", "upsets"],

@@ -6,28 +6,10 @@
 // session storage tells that page to use them (src/head.html).
 
 import { el } from "@/lib/dom";
+import { goBack, lastPage } from "@/lib/last-page";
 import { savingData } from "@/lib/saving-data";
 
 const HOME = import.meta.env.BASE_URL;
-
-/** Longer than the browser needs to leave this page. */
-const STUCK_MS = 3000;
-
-/** One page back. If there is none after all (a link opened in a new tab, say), open that page anew. */
-function goBack(last: string): void {
-  const stuck = setTimeout(() => location.replace(last), STUCK_MS);
-  // The browser may keep this page for Forward, and a waiting timer with it.
-  addEventListener("pagehide", () => clearTimeout(stuck), { once: true });
-  history.back();
-}
-
-/** The page of this site the visitor came from. Nothing after a link from elsewhere, or in a new tab. */
-function lastPage(): string | undefined {
-  if (history.length < 2 || !document.referrer) return undefined;
-  const from = new URL(document.referrer);
-  const here = from.origin === location.origin && from.pathname.startsWith(HOME);
-  return here && from.pathname !== location.pathname ? from.href : undefined;
-}
 
 export interface WayOut {
   /** Where it goes, for a link. */
@@ -38,7 +20,7 @@ export interface WayOut {
 }
 
 export function wayOut(): WayOut {
-  const last = lastPage();
+  const last = history.length < 2 ? undefined : lastPage()?.href;
   // Back, and not a new visit: the page is then as it was, at the same place, and there at once.
   if (last) return { href: last, text: "Back to the site", go: () => goBack(last) };
   // In place of this page, so Back does not return to the ball.

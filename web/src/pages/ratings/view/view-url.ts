@@ -1,15 +1,14 @@
-// Keep the home page view (Top N, sort, filters) in the address bar, so a
+// Keep the home page view (sort, filters) in the address bar, so a
 // view can be shared or bookmarked. Only settings that differ from the
 // defaults are written, so the plain page keeps a plain address.
 //
-// Example: ?show=women&top=10&sort=age&hand=Left&org=JPN,CHN&age=18-25&min=20&rd=80&month=2024-05
+// Example: ?show=women&sort=age&hand=Left&org=JPN,CHN&age=18-25&min=20&rd=80&month=2024-05
 
 import { DEFAULT_MIN_MATCHES, SHOWS } from "@/stats/players";
-import { LIMITS, noFilters, SORT_KEYS, SORTS, type ViewState } from "./board-view";
+import { noFilters, SORT_KEYS, SORTS, type ViewState } from "./board-view";
 
 export const DEFAULT_VIEW: ViewState = {
   show: "both",
-  limit: 20,
   hideInactive: true,
   sort: "rating",
   dir: "desc",
@@ -22,7 +21,6 @@ export function viewToQuery(view: ViewState): string {
   const q = new URLSearchParams();
   const f = view.filters;
   if (view.show !== DEFAULT_VIEW.show) q.set("show", view.show);
-  if (view.limit !== DEFAULT_VIEW.limit) q.set("top", String(view.limit));
   if (!view.hideInactive) q.set("inactive", "show");
   if (view.sort !== DEFAULT_VIEW.sort) q.set("sort", view.sort);
   if (view.dir !== SORTS[view.sort].first) q.set("dir", view.dir);
@@ -53,9 +51,6 @@ export function viewFromQuery(search: string, oneList = false): ViewState {
   const show = SHOWS.find((s) => s === q.get("show"));
   if (show) view.show = show;
   else if (oneList && q.get("first") === "women") view.show = "women";
-  const top = q.get("top");
-  const limit = LIMITS.find((l) => String(l) === top);
-  if (limit !== undefined) view.limit = limit;
   if (q.get("inactive") === "show") view.hideInactive = false;
 
   const sort = SORT_KEYS.find((s) => s === q.get("sort"));

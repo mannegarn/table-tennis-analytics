@@ -1,5 +1,5 @@
 import { isActive, MAX_SURE_RD } from "@/stats/players";
-import { expect, first, leaderboard, test } from "./site";
+import { expect, first, leaderboard, loadLines, test } from "./site";
 
 const rows = ".board-men .row";
 
@@ -9,11 +9,11 @@ test("a sort is kept in the address and after a reload", async ({ page }) => {
   await expect(page).toHaveURL(/sort=matches/);
   await page.reload();
   await expect(page.getByRole("button", { name: /^Sort by Matches/ })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(rows)).toHaveCount(20);
+  await expect(page.locator(rows)).toHaveCount(50);
 });
 
 test("filters in the address are read back", async ({ page }) => {
-  const query = "?show=men&top=50&sort=age&hand=Left&min=20";
+  const query = "?show=men&sort=age&hand=Left&min=20";
   await page.goto(query);
   await expect(page.getByRole("button", { name: "Filters, 2 on" })).toBeVisible();
   expect(new URL(page.url()).search).toBe(query);
@@ -66,7 +66,7 @@ for (const details of ["on", "off"]) {
     await page.setViewportSize({ width: 360, height: 740 });
     await page.addInitScript((value) => localStorage.setItem("pps-details", value), details);
     await page.goto("?show=men&sort=peak_rating");
-    await expect(page.locator(rows)).toHaveCount(20);
+    await expect(page.locator(rows)).toHaveCount(50);
     const wrong = await page.locator(`${rows} .meta`).evaluateAll((metas) =>
       metas.flatMap((meta) => {
         // Where the letters of the date are, whatever they are wrapped in.
@@ -88,15 +88,9 @@ for (const details of ["on", "off"]) {
   });
 }
 
-for (const query of ["top=100", "sort=peak_rating", "top=100&sort=win_pct&min=1&inactive=show", "sort=trend&dir=asc"]) {
+for (const query of ["", "sort=peak_rating", "sort=win_pct&min=1&inactive=show", "sort=trend&dir=asc"]) {
   test(`the text under Men and Women has the same height for both on a phone: ${query}`, async ({ page }) => {
-    // One line from 390px, under that two (gender-columns.css).
-    for (const [width, height] of [
-      [320, 2],
-      [360, 2],
-      [390, 1],
-      [412, 1],
-    ] as const) {
+    for (const width of [320, 360, 390, 412]) {
       await page.setViewportSize({ width, height: 740 });
       await page.goto(`?show=men&${query}`);
       await expect(page.locator(rows).first()).toBeVisible();
@@ -113,7 +107,8 @@ for (const query of ["top=100", "sort=peak_rating", "top=100&sort=win_pct&min=1&
           return tops.size;
         }),
       );
-      expect(lines, `at ${width}px`).toEqual([height, height]);
+      expect(lines[0], `at ${width}px`).toBe(lines[1]);
+      if (width >= 360) expect(lines[0], `at ${width}px`).toBe(1);
     }
   });
 }
@@ -155,7 +150,8 @@ test("the photo and the row open the window, and the photo has the focus after i
 });
 
 test("the name opens the player's page, and Back returns to the same spot", async ({ page }) => {
-  await page.goto("?show=men&top=100");
+  await page.goto("?show=men");
+  await loadLines(page, page.locator(rows), 70);
   const row = page.locator(rows).nth(69);
   await row.scrollIntoViewIfNeeded();
   const before = await page.evaluate(() => window.scrollY);
@@ -204,7 +200,7 @@ test("the first two players are on the first screen of a small phone", async ({ 
   await expect(page.locator(".board-men .row").nth(1)).toBeInViewport({ ratio: 1 });
 });
 
-test("on a phone, how many players and the two switches are in the filter menu", async ({ page, isMobile }) => {
+test("on a phone, the two switches are in the filter menu", async ({ page, isMobile }) => {
   test.skip(!isMobile, "Only on a phone.");
   await page.goto("");
   const [button, sheet] = [
@@ -213,21 +209,15 @@ test("on a phone, how many players and the two switches are in the filter menu",
   ];
   await expect(page.locator(".controls").getByText("Show inactive")).toHaveCount(0);
   await button.click();
-  await sheet.getByRole("button", { name: "10", exact: true }).click();
   await sheet.getByText("Show inactive", { exact: true }).click();
-  await expect(page).toHaveURL(/top=10&inactive=show/);
+  await expect(page).toHaveURL(/inactive=show/);
   // They are not filters.
   await expect(page.locator(".filter-badge")).toBeHidden();
   await sheet.getByRole("button", { name: "Close" }).first().click();
-  await expect(page.locator(".board-men .row")).toHaveCount(10);
   // The same controls, back on the table when there is room.
   await page.setViewportSize({ width: 900, height: 800 });
   const switches = page.locator(".controls").getByText("Show inactive");
   await expect(switches).toHaveCount(1);
-  await expect(page.locator(".controls").getByRole("button", { name: "10", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
 });
 
 for (const width of [640, 768, 1100]) {
@@ -264,7 +254,8 @@ test("on a low screen the heading of a list scrolls away", async ({ page }) => {
 });
 
 test("Back from Player details returns to the same spot in the list", async ({ page }) => {
-  await page.goto("?show=men&top=100");
+  await page.goto("?show=men");
+  await loadLines(page, page.locator(rows), 70);
   const row = page.locator(rows).nth(69);
   await row.scrollIntoViewIfNeeded();
   const before = await page.evaluate(() => window.scrollY);
@@ -300,36 +291,31 @@ test("a latest match in the window opens the two players side by side, and Back 
   await expect(page.locator(".card").first()).toContainText(first.name);
   await expect(page.locator(".card").last()).toContainText(opponent ?? "no opponent");
   await page.goBack();
-  await expect(page.locator(".board-men .row")).toHaveCount(20);
+  await expect(page.locator(".board-men .row")).toHaveCount(50);
   await expect(page.getByRole("dialog")).toBeHidden();
 });
 
-test("the button goes on to the next Top, and no row that was there is drawn in again", async ({ page }) => {
-  await page.goto("?top=50");
-  const rows = page.locator(".board-men .row");
-  await expect(rows).toHaveCount(50);
-  const more = page.locator(".more-btn");
-  await expect(more).toHaveText("Show 100");
-  await more.click();
-  await expect(rows).toHaveCount(100);
-  await expect(page).toHaveURL(/top=100/);
-  // On a phone it is in the filter menu, which is closed.
-  const top100 = page.getByRole("button", { name: "100", exact: true, includeHidden: true });
-  await expect(top100).toHaveAttribute("aria-pressed", "true");
-  await expect(rows.first()).toHaveCSS("animation-name", "none");
-  await expect(more).toHaveText("Show all");
-  // Everyone: rows come while you scroll, but never fewer than there were.
-  await more.click();
-  await expect(page).toHaveURL(/top=all/);
-  expect(await rows.count()).toBeGreaterThanOrEqual(100);
-  await expect(more).toBeHidden();
+test("everyone is on the list: more come as you scroll, and a long rank stays clear of the photo", async ({ page }) => {
+  await page.goto("?show=men");
+  const lines = page.locator(rows);
+  await expect(lines).toHaveCount(50);
+  await expect(page.locator(".board-men .count")).toHaveText(/^[\d,]+ active players/);
+  await loadLines(page, lines, 1001);
+  const free = await lines.nth(1000).evaluate((row) => {
+    const range = document.createRange();
+    range.selectNodeContents(row.querySelector(".rank") as Element);
+    const { left, right } = range.getBoundingClientRect();
+    const photo = (row.querySelector(".photo") as Element).getBoundingClientRect().left;
+    return left >= row.getBoundingClientRect().left && right <= photo;
+  });
+  expect(free).toBe(true);
 });
 
 test("a list with nobody left has a button that turns the filters off", async ({ page }) => {
   await page.goto("?min=150&age=60-");
   await expect(page.getByText("No players match these filters.").first()).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).first().click();
-  await expect(page.locator(".board-men .row")).toHaveCount(20);
+  await expect(page.locator(".board-men .row")).toHaveCount(50);
   await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeFocused();
 });
 
@@ -351,13 +337,14 @@ test("Show inactive marks who has not played for a year, and the text under the 
   page,
   isMobile,
 }) => {
-  await page.goto("?show=men&top=100");
+  await page.goto("?show=men");
   const lead = page.locator(".page-head .lead");
   await expect(lead).toContainText(isMobile ? "| active within last year" : "| players active within last year");
   await expect(page.locator(".is-inactive")).toHaveCount(0);
-  await page.goto("?show=men&top=100&inactive=show");
+  await page.goto("?show=men&inactive=show");
   await expect(lead).toContainText("Min 5 matches | all players");
   const row = page.locator(`${rows}.is-inactive`).first();
+  await loadLines(page, row, 1);
   await expect(row.locator(".inactive-tag")).toHaveText("Inactive");
   await expect(row.locator(".avatar")).toHaveCSS("opacity", "0.7");
   const latest = Date.parse(leaderboard.men.latest_match_date ?? "");
@@ -365,16 +352,19 @@ test("Show inactive marks who has not played for a year, and the text under the 
     .filter((p) => p.matches >= 5)
     .slice(0, 100)
     .filter((p) => latest - Date.parse(p.last_match_date ?? "") > 365 * 24 * 60 * 60 * 1000);
-  await expect(page.locator(`${rows}.is-inactive`)).toHaveCount(gone.length);
+  await loadLines(page, page.locator(rows), 100);
+  const marked = await page
+    .locator(rows)
+    .evaluateAll((all) => all.slice(0, 100).filter((r) => r.matches(".is-inactive")));
+  expect(marked).toHaveLength(gone.length);
 });
 
 test("L or R beside a name is the hand of the player", async ({ page }) => {
-  await page.goto("?show=men&top=100&hand=Left");
+  await page.goto("?show=men&hand=Left");
   const marks = page.locator(`${rows} .hand-mark`);
   await expect(marks.first()).toHaveAttribute("title", "Left-handed");
-  await expect(page.locator(rows)).toHaveCount(100);
   expect(new Set(await marks.allTextContents())).toEqual(new Set(["L"]));
-  await expect(marks).toHaveCount(100);
+  await expect(marks).toHaveCount(await page.locator(rows).count());
 });
 
 test("the text under the title is two lines on a phone", async ({ page, isMobile }) => {
@@ -398,14 +388,12 @@ test("a rating that is less certain than most shows its ±, and the list says wh
   const listed = players.filter((p) => p.matches >= 5 && isActive(p, latest_match_date)).slice(0, 100);
   const at = listed.findIndex((p) => Math.round(p.rd) > MAX_SURE_RD);
   expect(at).toBeGreaterThanOrEqual(0);
-  await page.goto("?top=100&show=women");
+  await page.goto("?show=women");
   const rows = page.locator(".board-women .row");
-  await expect(rows).toHaveCount(100);
+  await loadLines(page, rows, 100);
   await expect(rows.nth(at).locator(".rd")).toBeVisible();
   await expect(rows.nth(at).locator(".rd")).toHaveText(`±${Math.round(listed[at]?.rd ?? 0)}`);
   await expect(rows.first().locator(".rd")).toBeHidden();
-  await expect(page.locator(".board-women .unsure-note")).toBeVisible();
-  await expect(page.locator(".board-women .is-unsure")).toHaveCount(
-    listed.filter((p) => Math.round(p.rd) > MAX_SURE_RD).length,
-  );
+  await page.locator(".board-women").getByRole("button", { name: "About this list" }).click();
+  await expect(page.locator(".list-info")).toContainText("± is the rating deviation.");
 });

@@ -1,17 +1,17 @@
-// The lists of ratings: the tab "Strongest" beside the win rates, and the ratings by sets and by
-// points. A win rate does not know who the opponents were. A rating does.
+// The lists of ratings: the tab "Strongest" beside the win rates, and the set-rating
+// and points-rating. A win rate does not know who the opponents were. A rating does.
 
 import { lineList, type PageList } from "@/components/list-tabs";
 import type { BestRow } from "@/data/types";
 import { formatWhole, formatWholeSigned } from "@/lib/format";
 import type { UnitKind } from "@/stats/match-kinds";
-import { byStrength, listText, unitText, withoutOwn } from "./lists";
+import { byStrength, explainedBy, listText, unitText, withoutOwn } from "./lists";
 import { percent, recordLine } from "./matches-popup";
 import { type Choice, listClass, PLAYERS, playerLine } from "./player-line";
 
 const ORDER = "strongest first";
 
-/** Below the rating: how unsure it is, or how far it is from the normal one. */
+/** Below the rating: how unsure it is, or how far it is from the match-rating or points-rating. */
 const ratingNote = ({ rd = 0, change, change_rd = 0 }: BestRow): string =>
   change === undefined ? `±${formatWhole(rd)}` : `${formatWholeSigned(change)} ±${formatWhole(change_rd)}`;
 
@@ -24,6 +24,7 @@ export function strongest(choice: Choice): PageList | null {
   if (!words || rows.men.length + rows.women.length === 0) return null;
   return lineList({
     id: "strongest",
+    explained: explainedBy(key),
     tab: "Strongest",
     intro: words.intro,
     of: PLAYERS,
@@ -46,12 +47,13 @@ export function strongest(choice: Choice): PageList | null {
   });
 }
 
-/** The ratings by sets or by points, the only list of that choice. */
+/** The set-rating or the points-rating, the only list of that choice. */
 export function strongestByUnit({ data, open }: Pick<Choice, "data" | "open">, key: UnitKind): PageList {
   const list = data.units[key];
   const words = unitText(key);
   return lineList({
     id: "strongest",
+    explained: explainedBy(key),
     tab: "Strongest",
     intro: words?.intro ?? "",
     of: PLAYERS,

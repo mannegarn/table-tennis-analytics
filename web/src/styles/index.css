@@ -6,5 +6,6 @@
 @import "./tokens.css";
 @import "./base.css";
 @import "../components/shell.css";
+@import "../components/about-pane.css";
 @import "./tt-theme.css";
 @import "./page-head.css";

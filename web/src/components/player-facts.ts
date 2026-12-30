@@ -2,7 +2,7 @@
 
 import type { LeaderboardData, PlayerEntry } from "@/data/types";
 import { formatDate, formatPercent, formatWhole, formText } from "@/lib/format";
-import { plusMinusUrl } from "@/lib/links";
+import { howItWorksUrl } from "@/lib/links";
 import { daysWithoutMatch, recordText } from "@/stats/players";
 import { thinLink } from "./thin-link";
 
@@ -51,7 +51,7 @@ export function playerStats(
   return [
     {
       ...stat("Rating", formatWhole(player.rating), sure),
-      explain: { url: plusMinusUrl(), label: `${sure}, how sure the rating is. What this means` },
+      explain: { url: howItWorksUrl("plus-minus"), label: `${sure}, how sure the rating is. What this means` },
     },
     stat("Rank", rank.value, rank.note),
     stat("Peak", formatWhole(player.peak_rating), formatDate(player.peak_date)),

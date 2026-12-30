@@ -50,6 +50,7 @@ startPage({
     const list = (): PageList =>
       rankedList({
         id: "leagues",
+        explained: "ratings",
         tab: "Leagues",
         of: ["competition", "competitions"],
         order: SORTS[sort].order,
@@ -59,7 +60,7 @@ startPage({
         ],
         pick: (gender) => sortLeagues(data[gender], sort).map(item),
       });
-    const lists = listTabs(genderSwitch(), [list()], { usualTop: "20" });
+    const lists = listTabs(genderSwitch(), [list()]);
     const sorts = choiceGroup(
       "Sort competitions",
       SORT_KEYS.map((value) => ({ value, label: SORTS[value].label })),
@@ -73,10 +74,14 @@ startPage({
     app.replaceChildren(
       el("section", { className: "page-head" }, [
         el("h1", { text: "Leagues by strength" }),
-        el("p", {
-          className: "lead",
-          text: `Leagues and events, ${formatDates(data.from, data.to)}. The higher the match strength, the better the players who meet there. The bars run from the lowest to the highest player, with a mark at the average.`,
-        }),
+        el("p", { className: "lead" }, [
+          el("span", { text: `Leagues and events, ${formatDates(data.from, data.to)}. ` }),
+          el("span", {
+            className: "not-on-phones",
+            text: "The higher the match strength, the better the players who meet there. ",
+          }),
+          el("span", { text: "The bars run from the lowest to the highest player, with a mark at the average." }),
+        ]),
         el("div", { className: "controls" }, [controlRow("Sort", sorts.element)]),
       ]),
       lists.element,

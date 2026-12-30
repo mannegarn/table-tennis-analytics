@@ -139,6 +139,9 @@ test("on a narrow screen the men come first, and that is not a choice", async ({
 /** What makes a heading of a list look as it does. */
 const LOOK = ["font-size", "font-weight", "color", "padding", "background", "border-bottom", "position", "top"];
 
+/** The tables of About > Data: the totals, the years and the leagues. A line has a number for both, and lists nobody. */
+const COUNTS = ["Men", "Women", "Men", "Women", "Men's matches", "Women's matches"];
+
 for (const theme of ["light", "dark"]) {
   test(`every men's and women's list on the site looks the same, in ${theme} mode`, async ({ page }) => {
     test.slow(); // It opens every page.
@@ -171,18 +174,17 @@ for (const theme of ["light", "dark"]) {
       pairs += found.boards;
       for (const look of found.looks) looks.set(look, path);
       expect(found.still, path).toBe(0);
-      // In this table a line is one league, with its totals. It does not list men or women.
-      expect(found.loose, path).toEqual(path === "about" ? ["Men's matches", "Women's matches"] : []);
+      expect(found.loose, path).toEqual(path === "coverage" ? COUNTS : []);
     }
     expect(pairs).toBeGreaterThan(9);
     expect([...looks.keys()]).toHaveLength(1);
   });
 }
 
-for (const path of ["", "leagues", "finals", "events", "records?list=titles"]) {
-  test(`with one list, what stands under it can be clicked: ${path || "ratings"}`, async ({ page }) => {
-    await page.goto(`${path}${path.includes("?") ? "&" : "?"}show=men`);
-    const under = page.locator(".more-btn, .more-link a").first();
+for (const path of ["recent", "records"]) {
+  test(`with one list, what stands under it can be clicked: ${path}`, async ({ page }) => {
+    await page.goto(`${path}?show=men`);
+    const under = page.locator("footer a").first();
     await under.scrollIntoViewIfNeeded();
     const covered = await under.evaluate((part) => {
       const { left, top, width, height } = part.getBoundingClientRect();

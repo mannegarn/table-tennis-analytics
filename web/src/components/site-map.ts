@@ -2,6 +2,9 @@
 //
 // The build reads this too (shell-html.ts), so it uses nothing from the browser.
 
+export const GITHUB_URL = "https://github.com/mannegarn/table-tennis-analytics";
+export const STREAMLIT_URL = "https://pingpongstats.streamlit.app/";
+
 export interface PageLink {
   /** The name of its file in html/, and "ratings" for index.html. */
   id: string;
@@ -11,6 +14,8 @@ export interface PageLink {
   short?: string;
   /** The address, after the address of the site. */
   path: string;
+  /** In "Back to …", if its label makes no sense there. */
+  called?: string;
   /** Has lists of men and women, so it has Both / Men / Women. */
   lists?: true;
   /** Not with one of these in the address: then the page is about one player, or two. */
@@ -31,7 +36,7 @@ export const GROUPS: readonly Group[] = [
   {
     label: "Ratings",
     pages: [
-      { id: "ratings", label: "Players", path: "", lists: true },
+      { id: "ratings", label: "Players", path: "", called: "the ratings", lists: true },
       { id: "countries", label: "Countries", path: "countries", lists: true },
       { id: "leagues", label: "Leagues", path: "leagues", lists: true },
     ],
@@ -39,9 +44,16 @@ export const GROUPS: readonly Group[] = [
   {
     label: "Stats",
     pages: [
-      { id: "records", label: "All time", path: "records", lists: true },
-      { id: "years", label: "By year", short: "Years", path: "years", lists: true },
-      { id: "recent", label: "Last 30 days", short: "30 days", path: "recent", lists: true },
+      { id: "records", label: "All time", path: "records", called: "the records", lists: true },
+      { id: "years", label: "By year", short: "Years", path: "years", called: "the best of the year", lists: true },
+      {
+        id: "recent",
+        label: "Last 30 days",
+        short: "30 days",
+        path: "recent",
+        called: "the last 30 days",
+        lists: true,
+      },
       { id: "best", label: "Best against", short: "Best vs", path: "best", lists: true },
       { id: "finals", label: "Finals", path: "finals", lists: true, listsUnless: ["player"] },
       { id: "events", label: "Events", path: "events", lists: true },
@@ -54,13 +66,20 @@ export const GROUPS: readonly Group[] = [
   },
 ];
 
-/** About has no data to look up, so it sits apart, on the left. */
-export const ABOUT: Group = { label: "About", pages: [{ id: "about", label: "About", path: "about" }] };
+/** About has no players to look up, so it sits apart, on the left. Its pages are in a pane (about-pane.ts), not in a tray. */
+export const ABOUT: Group = {
+  label: "About",
+  pages: [
+    { id: "about", label: "Project", path: "about" },
+    { id: "how-it-works", label: "How the ratings work", path: "how-it-works" },
+    { id: "coverage", label: "Data", path: "coverage" },
+  ],
+};
 
 /** Pages about one thing, reached from a name. They have no link here, but belong to a page that has. */
-const PART_OF: Record<string, { home: string; lists?: boolean }> = {
-  player: { home: "ratings" },
-  event: { home: "events", lists: true },
+const PART_OF: Record<string, { home: string; called: string; lists?: boolean }> = {
+  player: { home: "ratings", called: "the player" },
+  event: { home: "events", called: "the event", lists: true },
 };
 
 /** Has the bar, but belongs nowhere: GitHub Pages shows it for a wrong address. */
@@ -74,6 +93,13 @@ interface Place {
   /** It has Both / Men / Women. */
   lists: boolean;
   listsUnless: readonly string[];
+}
+
+/** What to call a page in "Back to …", by its address after that of the site. Undefined for About and pages without a bar. */
+export function calledInBack(path: string): string | undefined {
+  const pages = GROUPS.flatMap((group) => group.pages);
+  const page = pages.find((each) => each.path === path);
+  return page ? (page.called ?? page.label) : PART_OF[path]?.called;
 }
 
 /** Where a page belongs. Null for a page without a top bar. */

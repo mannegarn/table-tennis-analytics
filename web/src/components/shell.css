@@ -636,7 +636,7 @@
   }
 
   /* It does not grow into free room, as the others do. */
-  .topnav.topnav-about a {
+  .topnav.topnav-about :is(a, button) {
     padding-inline: 11px;
   }
 

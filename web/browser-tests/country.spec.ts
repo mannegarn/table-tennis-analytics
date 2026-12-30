@@ -17,7 +17,7 @@ test("the country in a player's window opens everyone from there, and Back retur
   expect(new Set(orgs)).toEqual(new Set([first.org]));
   await page.goBack();
   await expect(page).not.toHaveURL(/org=/);
-  await expect(page.locator(".board-men .row")).toHaveCount(20);
+  await expect(page.locator(".board-men .row")).toHaveCount(50);
 });
 
 test("× beside Filters shows every country again", async ({ page }) => {
@@ -67,7 +67,7 @@ test("a country in numbers counts the players on the lists, and follows the filt
   await page.goto(`?org=${first.org}`);
   const summary = page.locator(".country-summary");
   await expect(summary.getByRole("heading")).toHaveText(/ in numbers$/);
-  /** What the list below says: "Top 20 of 57 matching players". */
+  /** What the list below says: "57 matching players". */
   const onList = async (gender: string) =>
     /(\d+) matching/.exec((await page.locator(`.board-${gender} .count`).textContent()) ?? "")?.[1];
   const cells = summary.getByRole("row", { name: /^Players/ }).getByRole("cell");

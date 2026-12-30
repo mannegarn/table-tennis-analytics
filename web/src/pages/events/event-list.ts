@@ -8,7 +8,6 @@ import { genderSwitch, hasRoomForBoth } from "@/components/gender-columns";
 import { listTabs, type PageList } from "@/components/list-tabs";
 import { leagueFlag } from "@/components/player-ui";
 import { type RankedItem, rankedList } from "@/components/ranked-lists";
-import { orderButton } from "@/components/scroll-table";
 import type { AboutData, Gender } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDates, formatWhole } from "@/lib/format";
@@ -102,16 +101,12 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], listings: Lis
     changed();
   });
 
-  const order = orderButton(view.firstToLast, (firstToLast) => {
+  const turn = (firstToLast: boolean): void => {
     view.firstToLast = firstToLast;
     changed();
-  });
+  };
   const saveView = (): void => {
-    const params = new URLSearchParams(viewToQuery(view));
-    // How many lines show is not part of the view (top-choice.ts).
-    const top = new URLSearchParams(location.search).get("top");
-    if (top) params.set("top", top);
-    const query = params.toString();
+    const query = viewToQuery(view).toString();
     history.replaceState(history.state, "", `${location.pathname}${query ? `?${query}` : ""}${location.hash}`);
   };
   const count = (gender: Gender): number => filterList(listings, { ...view, show: gender }).length;
@@ -141,7 +136,7 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], listings: Lis
       tab: "Events",
       of: view.type ? words[view.type] : ["event or season", "events and seasons"],
       order: view.firstToLast ? "oldest first" : "newest first",
-      turns: false,
+      ownOrder: { words: ["newest first", "oldest first"], turned: view.firstToLast, turn },
       places: false,
       pick(gender) {
         const matching = filterList(listings, { ...view, show: gender });
@@ -151,7 +146,7 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], listings: Lis
       },
       empty: noneText,
     });
-  const lists = listTabs(columns, [list()], { usualTop: "20" });
+  const lists = listTabs(columns, [list()]);
 
   function changed(): void {
     lists.redraw([list()]);
@@ -163,7 +158,7 @@ export function eventList(data: AboutData, rows: LeagueCoverage[], listings: Lis
   });
 
   return el("div", { className: "event-list" }, [
-    el("div", { className: "event-tools" }, [search, menu, types.element, order.element]),
+    el("div", { className: "event-tools" }, [search, menu, types.element]),
     lists.element,
   ]);
 }

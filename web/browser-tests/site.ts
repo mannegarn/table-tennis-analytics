@@ -69,6 +69,8 @@ const onePlayer = {
   data: "leaderboard.json",
 };
 
+const RATINGS_PAGE = "How the ratings work";
+
 /**
  * The pages, with the file each one cannot do without. nav is the link or drop-down in the top bar, and tab
  * the small tab under it, for a group with more than one page. A page about one thing has
@@ -81,6 +83,8 @@ export const PAGES: {
   label?: string;
   nav: string;
   tab?: string;
+  /** Its name in the menu of About, which is a pane on the left and not a row of small tabs. */
+  inPane?: string;
   heading: string;
   data: string;
 }[] = [
@@ -96,7 +100,9 @@ export const PAGES: {
   { path: "finals", nav: "Stats", tab: "Finals", heading: "Finals", data: "finals.json" },
   { path: "events", nav: "Stats", tab: "Events", heading: "Events", data: "about.json" },
   { path: "event", nav: "Stats", tab: "Events", ...oneEvent },
-  { path: "about", nav: "About", heading: "About PingPongStats", data: "about.json" },
+  { path: "about", nav: "About", inPane: "Project", heading: "About PingPongStats", data: "about.json" },
+  { path: "how-it-works", nav: "About", inPane: RATINGS_PAGE, heading: RATINGS_PAGE, data: "about.json" },
+  { path: "coverage", nav: "About", inPane: "Data", heading: "What is covered", data: "about.json" },
 ];
 
 /** The links in the top bar. */
@@ -104,16 +110,32 @@ export const topBar = (page: Page): Locator => page.getByRole("navigation", { na
 /** A tab of a page with more than one list (src/components/list-tabs.ts). */
 export const listTab = (page: Page, name: string): Locator =>
   page.getByRole("group", { name: "Lists on this page" }).getByRole("button", { name, exact: true });
-/** "10", "20", "50" or "All" above the lists. */
-export const showTop = (page: Page, top: string): Locator =>
-  page.getByRole("group", { name: "How many lines" }).getByRole("button", { name: top, exact: true });
+/** The button that turns a list round, in the heading of the list you see (the men's, if both show). */
+export const turnButton = (page: Page): Locator => page.locator(".board:not(.is-back) .is-in-head").first();
+/** Scroll on until a list has drawn this many lines. */
+export async function loadLines(page: Page, lines: Locator, count: number): Promise<void> {
+  await expect(async () => {
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    expect(await lines.count()).toBeGreaterThanOrEqual(count);
+  }).toPass({ intervals: [50] }); // Each try draws 50 lines, and a list can have 1,400.
+}
+
 /** Open a drop-down of the top bar, if its small tabs do not show yet. */
 export async function openMenu(page: Page, name: string): Promise<void> {
   const button = topBar(page).getByRole("button", { name, exact: true });
   if ((await button.getAttribute("aria-expanded")) === "false") await button.click();
 }
 /** The small tabs under the top bar. */
-export const smallTabs = (page: Page): Locator => page.getByRole("navigation", { name: / pages$/ });
+export const smallTabs = (page: Page): Locator => page.locator(".subnav").getByRole("navigation", { name: / pages$/ });
+/** The menu of About that you see: in the pane, or on a wide screen beside its pages. */
+export const aboutMenu = (page: Page): Locator =>
+  page.locator(".about-panel, .about-side > div").filter({ visible: true });
+/** About in the top bar, where it opens the pane. */
+export const menuButton = (page: Page): Locator => topBar(page).getByRole("button", { name: "About" });
+/** Open the pane of About, if its menu does not stand beside the page. */
+export async function openAbout(page: Page): Promise<void> {
+  if ((await aboutMenu(page).count()) === 0) await menuButton(page).click();
+}
 
 /**
  * Scroll a long table to this far below its top, or to its end. On a phone the page scrolls, and

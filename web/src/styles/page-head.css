@@ -24,6 +24,11 @@
   color: rgba(255, 255, 255, 0.84);
 }
 
+.page-head .lead a {
+  color: #fff;
+  text-underline-offset: 3px;
+}
+
 .page-head .controls,
 .page-head .search {
   margin-bottom: 0;
@@ -139,8 +144,12 @@
   }
 
   .page-head .lead {
-    margin-bottom: 14px;
+    margin-bottom: 10px;
     font-size: 15px;
+  }
+
+  .page-head .lead:last-child {
+    margin-bottom: 0;
   }
 }
 
@@ -148,5 +157,12 @@
 @media (max-width: 400px) {
   .page-head h1 {
     font-size: 22px;
+  }
+}
+
+/* Words below the title that phones can do without. */
+@media (max-width: 600px) {
+  .page-head .not-on-phones {
+    display: none;
   }
 }

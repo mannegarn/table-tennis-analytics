@@ -102,7 +102,9 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
           const count = (result: "W" | "L") => own.filter((p) => p.result === result).length;
           expect([own.length, count("W"), count("L")]).toEqual([matches, wins, losses]);
           if (before === undefined || after === undefined) continue;
-          expect(after).toBeGreaterThanOrEqual(before);
+          // Up or down, from the rating after the last match before this year.
+          const earlier = pointsOf(player).filter((p) => p.date && p.date < year);
+          expect(earlier.at(-1)?.rating).toBeCloseTo(before, 0);
           expect(own.at(-1)?.rating).toBeCloseTo(after, 0);
         }
       }
@@ -177,7 +179,7 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
     }
   });
 
-  it("best.json has the best by sets and by points, best rating first", () => {
+  it("best.json has the highest set-rating and points-rating first", () => {
     const { players, units } = read("best.json", bestSchema);
     for (const { men, women } of Object.values(units)) {
       for (const rows of [men, women]) {

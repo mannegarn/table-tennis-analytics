@@ -15,6 +15,7 @@ interface ListText {
   label: string;
   /** One sentence on what the list is. */
   intro: string;
+  plainIntro?: boolean;
   /** "Top 20 of 784 pairs, most matches first". */
   order: string;
   /** Under the two names. */
@@ -29,6 +30,7 @@ const LISTS: Record<MatchUpList, ListText> = {
   played: {
     label: "Most played",
     intro: "The pairs with the most matches.",
+    plainIntro: true,
     order: "most matches first",
     line: (pair) => `${matches(pair)}, last on ${formatDate(pair.last_meeting)}`,
     note: "With as many matches, the pair who met last stands first.",
@@ -76,11 +78,13 @@ function pairItem(pair: MatchUp, line: string, gender: Gender, players: Players)
 
 export function matchUpLists(data: SurprisesData, players: Players): HTMLElement {
   const lists = MATCH_UP_LISTS.map((id) => {
-    const { label, intro, line, order, note } = LISTS[id];
+    const { label, intro, plainIntro = false, line, order, note } = LISTS[id];
     return rankedList({
       id,
       tab: label,
+      explained: "win-chance",
       intro,
+      plainIntro,
       of: ["pair", "pairs"],
       order,
       hints: [`${note} Only pairs with ${data.min_meetings} or more matches are counted.`],

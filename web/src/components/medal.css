@@ -2,6 +2,7 @@
 
 /* The medal stays right behind the name, also behind a long one. */
 .has-medal {
+  --medal-size: 20px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -10,7 +11,7 @@
 .medal {
   flex: none;
   display: flex;
-  width: 20px;
+  width: var(--medal-size, 20px);
 }
 
 .medal svg {
@@ -58,10 +59,7 @@
 /* Phones, in a line with a place and a number: smaller, so most names keep to one line. */
 @media (max-width: 520px) {
   .fact-row:has(> .rank) .has-medal {
+    --medal-size: 15px;
     gap: 5px;
-  }
-
-  .fact-row:has(> .rank) .medal {
-    width: 15px;
   }
 }

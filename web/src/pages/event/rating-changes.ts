@@ -26,6 +26,7 @@ export function ratingChanges(sideOf: SideOf, maxRd: number): PageList[] {
     of: ["player", "players"],
     row: changeRow,
     empty: "None at this event.",
+    explained: "ratings",
     hints: [
       `The number is the change in rating over the whole event. Players with ${MIN_GAIN_MATCHES} or more matches here, and a sure rating (± of ${maxRd} or less) before the first one.`,
     ],
@@ -37,6 +38,7 @@ export function ratingChanges(sideOf: SideOf, maxRd: number): PageList[] {
       id: "risers",
       tab: "Risers",
       intro: "Whose rating rose the most at this event.",
+      plainIntro: true,
       order: "biggest rise first",
       pick: (gender) => mostGained(sideOf(gender).players),
     }),
@@ -46,6 +48,7 @@ export function ratingChanges(sideOf: SideOf, maxRd: number): PageList[] {
       id: "fallers",
       tab: "Fallers",
       intro: "Whose rating fell the most at this event.",
+      plainIntro: true,
       order: "biggest drop first",
       pick: (gender) => mostLost(sideOf(gender).players),
     }),

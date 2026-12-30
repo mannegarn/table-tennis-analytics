@@ -1,7 +1,7 @@
 // The top bar, the small tabs and the footer are in the HTML, and stay still from page to page.
 
 import type { Locator, Page } from "@playwright/test";
-import { expect, first, PAGES, smallTabs, test, topBar } from "./site";
+import { aboutMenu, expect, first, openAbout, PAGES, smallTabs, test, topBar } from "./site";
 
 test.describe("before any code runs", () => {
   test.use({ javaScriptEnabled: false });
@@ -9,10 +9,16 @@ test.describe("before any code runs", () => {
   test("the bar, the small tabs and the footer are there on every page", async ({ page }) => {
     for (const { path, query = "", nav, tab } of PAGES) {
       await page.goto(path + query);
-      await expect(topBar(page).locator("[aria-current]")).toHaveAccessibleName(nav);
+      await expect(topBar(page).locator("[aria-current]").filter({ visible: true })).toHaveAccessibleName(nav);
       if (tab) await expect(smallTabs(page).locator("[aria-current]")).toHaveText(tab);
       await expect(page.locator(".site-footer")).toBeAttached();
     }
+  });
+
+  test("About opens its pane", async ({ page }) => {
+    await page.goto("records");
+    await openAbout(page);
+    await expect(aboutMenu(page).getByRole("link", { name: "How the ratings work" })).toBeInViewport();
   });
 });
 
@@ -119,7 +125,7 @@ test("a click on a drop-down opens its tray, and the page only changes with a li
 });
 
 test("a tray closes with Escape, a second click, a click beside it, scrolling on, and Back", async ({ page }) => {
-  await page.goto("records?list=upsets&top=50");
+  await page.goto("records?list=upsets");
   await expect(page.locator(".board").first()).toBeVisible();
   const [own, other] = [tray(page, "Stats"), tray(page, "Ratings")];
   const closed = async (): Promise<void> => {

@@ -1,4 +1,4 @@
-// "What is covered" on the About page: the globe and the table of leagues.
+// What is covered: the globe and the table of leagues.
 
 import { eventName, matchCells, nameCell } from "@/components/event-table";
 import { columnHeading } from "@/components/scroll-table";
@@ -95,6 +95,18 @@ function eventRange(list: Listing[], latestMatch: string | null): HTMLElement | 
   return el("dl", { className: "panel event-range" }, [part("First event", range[0]), part("Latest event", range[1])]);
 }
 
+/** The title, and which matches count. */
+export function coveredTitle(data: AboutData): HTMLElement {
+  const upTo = data.latest_match_date ? `, up to ${formatDate(data.latest_match_date)}` : "";
+  return el("section", { className: "page-head" }, [
+    el("h1", { text: "What is covered" }),
+    el("p", {
+      className: "lead",
+      text: `Rated singles matches${upTo}. Walkovers, unfinished matches and matches of one set are not rated. Tap a count to see its events, or Details to see each competition.`,
+    }),
+  ]);
+}
+
 export function coveredSection(
   data: AboutData,
   rows: LeagueCoverage[],
@@ -107,20 +119,12 @@ export function coveredSection(
     if (e.iso && !leagueOf(e.league).place) hosts.set(e.iso, (hosts.get(e.iso) ?? 0) + 1);
   }
   const leagues = rows.flatMap((r) => (r.league.place ? [r.league.place] : []));
-  const upTo = data.latest_match_date ? `, up to ${formatDate(data.latest_match_date)}` : "";
 
-  return el("section", { className: "about-section", attrs: { id: "covered" } }, [
+  return el("section", { attrs: { id: "covered" } }, [
     el("div", { className: "covered-head" }, [
-      el("div", {}, [
-        el("h2", { text: "What is covered" }),
-        el("p", {
-          className: "fine",
-          text: `Rated singles matches${upTo}. Walkovers, unfinished matches and matches of one set are not rated. Tap a count to see its events, or Details to see each competition.`,
-        }),
-        el("p", { className: "globe-key" }, [
-          el("span", { className: "key-event", text: "Events" }),
-          el("span", { className: "key-league", text: "National leagues" }),
-        ]),
+      el("p", { className: "globe-key" }, [
+        el("span", { className: "key-event", text: "Events" }),
+        el("span", { className: "key-league", text: "National leagues" }),
       ]),
       eventRange(list, data.latest_match_date),
       createGlobe(hosts, leagues, "Globe showing where events and national leagues are played"),

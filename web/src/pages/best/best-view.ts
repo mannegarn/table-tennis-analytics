@@ -19,6 +19,7 @@ import {
   BUTTON_NAMES,
   byDifference,
   differenceOf,
+  explainedBy,
   forgetOwn,
   hidesOwn,
   isUnitKind,
@@ -60,8 +61,10 @@ function highestRates(choice: Choice): PageList {
   const list = data.lists[key];
   return lineList({
     id: "win-rate",
+    explained: explainedBy(key),
     tab: "Win rate", // Short, so three tabs fit on a phone.
     intro: `The highest win rates ${lowerFirst(when)}.`,
+    plainIntro: true,
     of: PLAYERS,
     order: "highest win rate first",
     tools,
@@ -93,6 +96,7 @@ function differences(choice: Choice): PageList | null {
   const list = data.lists[key];
   return lineList({
     id: "difference",
+    explained: explainedBy(key),
     tab: drops ? "Smallest drop" : "Biggest difference",
     intro: `${difference}.`,
     of: PLAYERS,

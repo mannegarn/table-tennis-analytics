@@ -3,6 +3,7 @@
 // Pure functions, tested in match-kinds.test.ts.
 
 import type { BestData, HistoryPoint } from "@/data/types";
+import { ratingTitle } from "./rating-names";
 
 /** Every list of that page. */
 export type BestKind = keyof BestData["lists"];
@@ -13,7 +14,7 @@ export type MatchKind = Exclude<BestKind, ServeKind>;
 
 export const isServeKind = (kind: BestKind): kind is ServeKind => kind === "serve" || kind === "receive";
 
-/** The ratings by sets and by points. They count every match, so they are no kind of match. */
+/** The set-rating and the points-rating. They count every match, so they are no kind of match. */
 export type UnitKind = keyof BestData["units"];
 
 /** The words for them, the same on every page. */
@@ -29,7 +30,10 @@ export const KIND_NAMES: Readonly<Record<MatchKind, string>> = {
 
 export const SERVE_NAMES: Readonly<Record<ServeKind, string>> = { serve: "Serving", receive: "Receiving" };
 
-export const UNIT_NAMES: Readonly<Record<UnitKind, string>> = { sets: "Sets won", points: "Points won" };
+export const UNIT_NAMES: Readonly<Record<UnitKind, string>> = {
+  sets: ratingTitle("sets"),
+  points: ratingTitle("points"),
+};
 
 /** A list with matches to show behind each line. */
 export const isMatchKind = (kind: string): kind is MatchKind => kind in KIND_NAMES;

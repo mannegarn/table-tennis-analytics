@@ -3,7 +3,6 @@
 
 import { lineList, type PageList, ripple } from "@/components/list-tabs";
 import { nameWithFlag } from "@/components/player-ui";
-import { orderButton } from "@/components/scroll-table";
 import { setPoints } from "@/components/set-points";
 import { thinLink } from "@/components/thin-link";
 import type { Gender } from "@/data/types";
@@ -48,21 +47,22 @@ export function matchList(sideOf: SideOf, genders: readonly Gender[], redraw: ()
   const all = genders.flatMap((gender) => sideOf(gender).matches);
   /** This event has team matches and singles of its own, so say which one it is. */
   const showTeam = hasTeamAndSingles(all);
-  const order = orderButton(firstToLast, (first) => {
+  const turn = (first: boolean): void => {
     firstToLast = first;
     saveChoice("order", first ? "first" : "last", "last");
     redraw();
-  });
+  };
   return () =>
     lineList({
       id: "matches",
+      explained: "win-chance",
       tab: "Matches",
       intro: "Every rated match, with the winner on top.",
+      plainIntro: true,
       of: ["match", "matches"],
       order: firstToLast ? "oldest first" : "newest first",
-      turns: false,
+      ownOrder: { words: ["newest first", "oldest first"], turned: firstToLast, turn },
       places: false,
-      tools: all.length > 1 ? order.element : null,
       hints: [
         "The small number beside a name is the change in rating, and the percentage is the win chance the winner had. Open the sets to compare the two players.",
       ],

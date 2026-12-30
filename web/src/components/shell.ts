@@ -5,6 +5,7 @@ import { registerImageCache } from "@/lib/image-cache";
 import { lessMotion } from "@/lib/motion";
 import { keepPlace } from "@/lib/place";
 import { currentTheme, followTheme, onThemeChange, setTheme, type Theme } from "@/lib/theme";
+import { wireAboutPane } from "./about-pane";
 import { fadeWhileMore } from "./scroll-row";
 import { wireSearchButton } from "./search-dialog";
 
@@ -60,6 +61,7 @@ export function startShell(): void {
   wireSkipLink(part(".skip-link"));
   wireSearchButton(part(".find-button"));
   wireThemeSwitch(part(".theme-switch"));
+  wireAboutPane(part(".about-pane"), header);
   for (const row of document.querySelectorAll<HTMLElement>(".topnav-main, .subnav-row")) wireRow(row);
   // The bar is higher on phones, or with larger letters.
   // --bar-h tells sticky parts of the page where the bar ends. On phones the row

@@ -1,7 +1,7 @@
-// About page: how the ratings work, how accurate they are, and the leagues that are covered,
-// with a window for the events of each (events-popup.ts).
+// "Project" of About: what the site is, in numbers, and how it is built (built.ts). The other pages of About are how-it-works/ and
+// coverage/, and the menu with all three is in components/about-pane.ts.
 //
-// All numbers come from about.json. League names and flags: src/stats/leagues.ts.
+// All numbers come from about.json.
 
 import "@/styles/index.css";
 import { startPage } from "@/components/page";
@@ -9,11 +9,8 @@ import { loadAbout } from "@/data/load";
 import type { AboutData, Gender } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatWhole } from "@/lib/format";
-import { type Listing, leagueCoverage, listEvents } from "@/stats/events-view";
-import { accuracySection } from "./accuracy";
-import { coveredSection } from "./coverage";
-import { eventsPopup } from "./events-popup";
-import { howItWorks } from "./how-it-works";
+import { type Listing, listEvents } from "@/stats/events-view";
+import { howItIsBuilt, intro } from "./built";
 import "./about.css";
 
 function hero(data: AboutData, list: Listing[]): HTMLElement {
@@ -41,29 +38,26 @@ function hero(data: AboutData, list: Listing[]): HTMLElement {
   ]);
 }
 
-/** The list of events was on this page before it had its own. Its old addresses go there, with the same choices. */
+/** Where the parts are that were on this page before it had pages beside it. */
+const MOVED: Record<string, string> = {
+  "#ratings": "how-it-works",
+  "#plus-minus": "how-it-works",
+  "#accuracy": "how-it-works",
+  "#covered": "coverage",
+  "#events": "events",
+};
+/** The list of events had its choices in the address. */
 const LIST_CHOICES = ["q", "type", "league", "in", "order"];
 const query = new URLSearchParams(location.search);
-const isOldList = location.hash === "#events" || LIST_CHOICES.some((name) => query.has(name));
+const { hash } = location;
+const moved = LIST_CHOICES.some((name) => query.has(name)) ? "events" : MOVED[hash];
 
-if (isOldList) {
-  location.replace(`${import.meta.env.BASE_URL}events${location.search}`);
+if (moved) {
+  location.replace(`${import.meta.env.BASE_URL}${moved}${moved === "events" ? location.search : hash}`);
 } else {
   startPage({
-    className: "about",
     loading: "Loading…",
     load: loadAbout,
-    show: (app, data) => {
-      const rows = leagueCoverage(data.events);
-      const list = listEvents(data.events);
-      const popup = eventsPopup(data, rows, list);
-      app.replaceChildren(
-        hero(data, list),
-        howItWorks(),
-        accuracySection(data.accuracy),
-        coveredSection(data, rows, list, popup),
-      );
-      popup.restore();
-    },
+    show: (app, data) => app.replaceChildren(hero(data, listEvents(data.events)), intro(), howItIsBuilt()),
   });
 }

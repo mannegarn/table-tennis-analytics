@@ -2,9 +2,9 @@
 
 import type { YearData, YearsData } from "@/data/types";
 import { formatWhole } from "@/lib/format";
-import { bestRates, biggestRises, mostMatches, mostWins } from "@/pages/years/year-lists";
+import { bestRates, biggestDrops, biggestRises, mostMatches, mostWins } from "@/pages/years/year-lists";
 import { recordText } from "@/stats/players";
-import { expect, listTab, readData, showTop, test, thisYear } from "./site";
+import { expect, listTab, readData, test, thisYear } from "./site";
 
 const data = readData<YearsData>("years.json");
 const yearOf = (name: string) => data.years.find(({ year }) => year === name) as YearData;
@@ -21,32 +21,25 @@ test("each list is a tab, and another year keeps the tab and how many lines show
     "Matches",
     "Win rate",
     "Risers",
+    "Fallers",
   ]);
   const lines = page.locator(".board-men li");
   const names = lines.locator(".flag-name");
   const count = page.locator(".board-men .count");
   const { players } = yearOf(thisYear).men;
   await listTab(page, "Matches").click();
-  await expect(count).toContainText(`Top 10 of ${players.length} players`);
+  await expect(count).toContainText(`${players.length} players`);
   await expect(names).toHaveText(
     mostMatches(players)
-      .slice(0, 10)
-      .map(({ player }) => nameOf(player)),
-  );
-  await showTop(page, "20").click();
-  await expect(names).toHaveText(
-    mostMatches(players)
-      .slice(0, 20)
+      .slice(0, 50)
       .map(({ player }) => nameOf(player)),
   );
 
   await page.getByRole("group", { name: "Year" }).getByRole("button", { name: older.year }).click();
   await expect(listTab(page, "Matches")).toHaveAttribute("aria-pressed", "true");
-  await expect(lines).toHaveCount(20);
   await expect(names.first()).toHaveText(nameOf(mostMatches(older.men.players)[0]?.player ?? ""));
   await page.reload();
-  await expect(lines).toHaveCount(20);
-  await expect(count).toContainText(`Top 20 of ${older.men.players.length} players`);
+  await expect(count).toContainText(`${older.men.players.length} players`);
 });
 
 test("another year is in the address, and a reload keeps it", async ({ page }) => {
@@ -105,6 +98,22 @@ test("a title line opens its finals, with links to the event, the opponent and a
   await expect(page.getByRole("heading", { level: 1 })).toContainText(nameOf(best.player));
 });
 
+test("Fallers: the biggest drop first, with a minus sign, for the men and the women", async ({ page }) => {
+  await page.goto(`years?year=${older.year}`);
+  await listTab(page, "Fallers").click();
+  await expect(page).toHaveURL(/list=fallers/);
+  for (const gender of ["men", "women"] as const) {
+    const drops = biggestDrops(older[gender].players);
+    const lines = page.locator(`.board-${gender} li`);
+    await expect(page.locator(`.board-${gender} .count`)).toContainText(`${drops.length} players`);
+    await expect(lines.locator(".flag-name")).toHaveText(drops.slice(0, 50).map(({ player }) => nameOf(player)));
+    const [worst] = drops;
+    if (!worst) throw new Error("nobody fell");
+    const points = Math.round(worst.before) - Math.round(worst.after);
+    await expect(lines.first().locator("strong")).toHaveText(`−${formatWhole(points)}`);
+  }
+});
+
 test("the first year says why there are no rises", async ({ page }) => {
   const oldest = data.years.at(-1) as YearData;
   test.skip(biggestRises(oldest.men.players).length > 0, "Somebody has a rise.");
@@ -115,7 +124,7 @@ test("the first year says why there are no rises", async ({ page }) => {
 test("nothing is cut or too wide, with every line open", async ({ page, isMobile }) => {
   for (const width of isMobile ? [320, 360, 412] : [768, 1024, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto(`years?year=${older.year}&top=50`);
+    await page.goto(`years?year=${older.year}`);
     await expect(page.locator("summary").first()).toBeVisible();
     const wrong = await page.evaluate(() => {
       for (const line of document.querySelectorAll("details")) line.open = true;

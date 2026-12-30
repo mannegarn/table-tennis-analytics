@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <!-- shared head -->
+    <title>What is covered · PingPongStats</title>
+    <meta name="description" content="Which table tennis leagues and events the ratings cover." />
+    <!-- Open the connection to the flag server early, while the page loads. -->
+    <link rel="preconnect" href="https://flagcdn.com" />
+    <!-- Fetch the data at the same time as the code, not after it. -->
+    <link rel="preload" href="/data/about.json" as="fetch" crossorigin />
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/pages/coverage/main.ts"></script>
+  </body>
+</html>

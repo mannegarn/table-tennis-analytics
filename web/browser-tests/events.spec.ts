@@ -3,7 +3,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { listEvents } from "@/stats/events-view";
 import { COMING_LEAGUES } from "@/stats/leagues";
-import { events, expect, showTop, test } from "./site";
+import { events, expect, loadLines, test, turnButton } from "./site";
 
 const list = listEvents(events);
 const rowsOf = (page: Page, gender: "men" | "women") => page.locator(`.board-${gender} .row`);
@@ -27,10 +27,8 @@ test("the men's and the women's list have their own events and numbers", async (
   for (const gender of ["men", "women"] as const) {
     const played = list.filter((item) => item[gender] > 0);
     await expect(page.locator(`.board-${gender} .count`)).toContainText(`${played.length} events and seasons`);
-    await expect(rowsOf(page, gender)).toHaveCount(20);
+    await expect(rowsOf(page, gender)).toHaveCount(50);
   }
-  await showTop(page, "50").click();
-  await expect(rowsOf(page, "men")).toHaveCount(50);
   await page.getByRole("searchbox").fill("KTTP");
   const found = list.filter((item) => item.men > 0 && item.searchText.includes("kttp"));
   await expect(rowsOf(page, "men").locator(".ranked-value strong")).toHaveText(
@@ -41,12 +39,12 @@ test("the men's and the women's list have their own events and numbers", async (
 test("what is still on comes first, but not from first to last", async ({ page }) => {
   await page.goto("events");
   const rows = rowsOf(page, "men");
-  await expect(rows).toHaveCount(20);
+  await expect(rows).toHaveCount(50);
   const isOn = await rows.evaluateAll((all) => all.map((row) => row.textContent?.includes("In progress") ?? false));
   const count = isOn.filter(Boolean).length;
   expect(count).toBeGreaterThan(0);
   expect(isOn.lastIndexOf(true)).toBe(count - 1);
-  await page.getByRole("button", { name: "Newest first" }).click();
+  await turnButton(page).click();
   await expect(rows.first()).toContainText(events.map((e) => e.start.slice(0, 4)).sort()[0] ?? "");
 });
 
@@ -66,9 +64,16 @@ test("the old addresses on About open this page with the same choice", async ({ 
   await expect(page).toHaveURL(/\/events$/);
   await page.goto("about?q=2024");
   await expect(page.getByRole("searchbox")).toHaveValue("2024");
-  // Other parts of About stay on About.
-  await page.goto("about#covered");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("About PingPongStats");
+  // The other parts have pages of their own too.
+  for (const [part, address] of [
+    ["covered", /\/coverage#covered$/],
+    ["accuracy", /\/how-it-works#accuracy$/],
+    ["plus-minus", /\/how-it-works#plus-minus$/],
+  ] as const) {
+    await page.goto(`about#${part}`);
+    await expect(page).toHaveURL(address);
+    await expect(page.locator(`#${part}`)).toBeInViewport();
+  }
 });
 
 test("the choice of men or women goes along, also to the events of one league", async ({ page }) => {
@@ -101,7 +106,7 @@ test("a league of only women: a phone starts with them, and the men's list says 
 test("a search without a result says so", async ({ page }) => {
   await page.goto("events?q=no+such+event");
   await expect(page.locator(".board-men .row-none")).toHaveText("Nothing found. Try a city, country or year.");
-  await expect(page.locator(".more-btn")).toBeHidden();
+  await expect(page.locator(".board .order-btn").filter({ visible: true })).toHaveCount(0);
 });
 
 test("a line on Leagues opens the events of that competition", async ({ page }) => {
@@ -115,10 +120,8 @@ test("a line on Leagues opens the events of that competition", async ({ page }) 
 
 test("Back from an event keeps the place in the list", async ({ page }) => {
   await page.goto("events?show=men");
-  await showTop(page, "All").click();
   const rows = rowsOf(page, "men");
-  await rows.last().scrollIntoViewIfNeeded();
-  await expect.poll(() => rows.count()).toBeGreaterThan(80);
+  await loadLines(page, rows, 80);
   const count = await rows.count();
   // Far enough that the first rows alone could not hold it.
   await rows.nth(60).evaluate((row) => scrollTo(0, scrollY + row.getBoundingClientRect().top - 300));
@@ -166,7 +169,7 @@ test("the search box and the menu beside it look alike, on the page and in the w
   await page.goto("events");
   await expect(page.locator(".event-search")).toBeVisible();
   await looks(page.locator("main"));
-  await page.goto("about");
+  await page.goto("coverage");
   await page
     .getByRole("button", { name: /: WTT \+ ITTF$/ })
     .first()

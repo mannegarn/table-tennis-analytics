@@ -97,8 +97,10 @@ function list(data: RecordsData, gender: Gender): HTMLElement {
 export const numberOnes = (data: RecordsData): PageList =>
   ownList({
     id: "number-one",
+    explained: "ratings",
     tab: "Number one",
     intro: "Who was first on the Ratings page, month by month.",
+    plainIntro: true,
     hints: [
       `First place at the end of each month, from ${formatLongDate(data.number_one_since)}. Before that, too few matches had been played. This is not the official world ranking.`,
     ],

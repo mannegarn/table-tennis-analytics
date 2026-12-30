@@ -7,9 +7,9 @@
 
 import "@/styles/index.css";
 import { genderSwitch, hasRoomForBoth } from "@/components/gender-columns";
-import { infoHint } from "@/components/info-panel";
+import { listInfo } from "@/components/list-info";
 import { startPage } from "@/components/page";
-import { moreText } from "@/components/top-choice";
+import { scrollToLists } from "@/components/top-end";
 import { loadLeaderboard, loadMonth } from "@/data/load";
 import type { LeaderboardData } from "@/data/types";
 import { el } from "@/lib/dom";
@@ -18,7 +18,7 @@ import { savedPlace } from "@/lib/place";
 import { savingData } from "@/lib/saving-data";
 import { neighbours, pastSnapshot, type Snapshot } from "@/stats/snapshot";
 import { createBoard, drawBoard, showMonth } from "./board";
-import { countryChip, detailsControl, filterButton, inactiveControl, limitControl, sortControl } from "./controls";
+import { countryChip, detailsControl, filterButton, inactiveControl, sortControl } from "./controls";
 import { createCountrySummary } from "./country-summary";
 import { createFilterSheet, filterOptions, type OrgChoice, phone } from "./filter-sheet";
 import { createHeading } from "./heading";
@@ -28,7 +28,7 @@ import { createPlayerPopup } from "./player-popup";
 import type { RowContext } from "./player-row";
 import { rowMotion } from "./row-motion";
 import { createScoreboard } from "./scoreboard";
-import { boardView, dropUnknown, moreThan, shownView, type ViewState } from "./view/board-view";
+import { boardView, dropUnknown, shownView, type ViewState } from "./view/board-view";
 import { viewSaver } from "./view/save-view";
 import { viewFromQuery } from "./view/view-url";
 import "./ratings.css";
@@ -58,13 +58,6 @@ async function loadStart(): Promise<Start> {
   }
 }
 
-/** Scrolled down into a list: go back to the top of the boards. */
-function backToBoardsTop(boards: HTMLElement, behavior: ScrollBehavior): void {
-  const barHeight = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--top-h")) || 0;
-  const boardsTop = boards.getBoundingClientRect().top + window.scrollY - barHeight - 12;
-  if (window.scrollY > boardsTop) window.scrollTo({ top: boardsTop, behavior });
-}
-
 /** The name of the country when exactly one is chosen. A country link opens the page that way. */
 function onlyCountry({ filters }: ViewState, orgs: OrgChoice[]): string | null {
   if (filters.orgs.length !== 1) return null;
@@ -82,8 +75,6 @@ function show(app: HTMLElement, { today, now: start, failed }: Start): void {
   const men = createBoard("men", now.data.men);
   const women = createBoard("women", now.data.women);
   const lists = [men.list, women.list];
-  /** How many players pass the filters. */
-  const pools = { men: 0, women: 0 };
   const columns = genderSwitch({
     start: view.show,
     save: (show) => {
@@ -104,7 +95,7 @@ function show(app: HTMLElement, { today, now: start, failed }: Start): void {
       redrawQueued = false;
       change();
       // The panel stays open while you scroll, so show the new list from its start.
-      backToBoardsTop(boardsBox, "instant");
+      scrollToLists(boardsBox, "instant");
     });
   };
   const options = filterOptions(today);
@@ -118,30 +109,15 @@ function show(app: HTMLElement, { today, now: start, failed }: Start): void {
     filters.button.focus({ preventScroll: true }); // The chip is gone, so the focus needs a place.
   });
   const sort = sortControl(view, () => change());
-  const limit = limitControl(view, () => change());
-
-  const more = el("button", { className: "more-btn", attrs: { type: "button" } });
-  /** No button when the list you see has everybody. */
-  const checkMore = (): void => {
-    const { limit: most } = view;
-    const longest = Math.max(...columns.shown().map((gender) => pools[gender]));
-    more.hidden = most === "all" || longest <= most;
-    more.textContent = moreText(moreThan(most), longest);
-  };
-  columns.onChange(checkMore);
-  more.addEventListener("click", () => {
-    const from = lists.map((list) => list.children.length);
-    view.limit = moreThan(view.limit);
-    limit.choose(view.limit);
-    change(from); // "All" adds rows while you scroll, and starts with fewer than there are now.
-    if (!more.hidden) return;
-    // The button had the focus, so it goes on to the first new line.
-    for (const gender of columns.shown()) {
-      const i = gender === "men" ? 0 : 1;
-      const link = lists[i]?.children[from[i] ?? 0]?.querySelector("a");
-      if (link) return link.focus({ preventScroll: true });
-    }
-  });
+  const info = listInfo();
+  info.fill(
+    [
+      "These are our own ratings, not the official world ranking. Men and women are rated separately.",
+      "± is the rating deviation. It shows the uncertainty in a rating, and increases each month without a match. With Details on, every player has one. Otherwise only those whose rating is less certain than most.",
+    ],
+    "ratings",
+  );
+  for (const { count } of [men, women]) count.append(info.button());
 
   const popup = createPlayerPopup();
   const context: RowContext = {
@@ -159,9 +135,9 @@ function show(app: HTMLElement, { today, now: start, failed }: Start): void {
   window.addEventListener("pagehide", saveView.waiting, { capture: true });
 
   /** Draw the lists again after a choice: who stays slides to the new place, and who is new fades in. */
-  function change(rows?: number[]): void {
+  function change(): void {
     const move = rowMotion(lists);
-    redraw(rows);
+    redraw();
     move();
   }
 
@@ -176,15 +152,12 @@ function show(app: HTMLElement, { today, now: start, failed }: Start): void {
     heading.update(shown, only, now);
     const menShown = drawBoard(men, shown, context, rows[0]);
     const womenShown = drawBoard(women, shown, context, rows[1]);
-    pools.men = menShown.length;
-    pools.women = womenShown.length;
-    checkMore();
     // Per country, so as if none was chosen: the number is how many players a tick would show.
     const anyCountry = { ...shown, filters: { ...shown.filters, orgs: [] } };
     sheet.setCounts(
       shown.filters.orgs.length === 0
         ? [...menShown, ...womenShown]
-        : [men, women].flatMap(({ data }) => boardView(data, anyCountry).pool),
+        : [men, women].flatMap(({ data }) => boardView(data, anyCountry).map(({ player }) => player)),
     );
     summary.update(only, { men: menShown, women: womenShown }, now.past);
     filters.update();
@@ -254,7 +227,6 @@ function show(app: HTMLElement, { today, now: start, failed }: Start): void {
       heading.lead,
       createScoreboard(
         {
-          limit: limit.element,
           sort: sort.element,
           switches: [detailsControl(boardsBox), inactiveControl(view, () => change())],
           tools: [filters.button, months.button, country.element],
@@ -265,8 +237,7 @@ function show(app: HTMLElement, { today, now: start, failed }: Start): void {
     months.dock,
     summary.element,
     deckBox,
-    more,
-    infoHint("These are our own ratings, not the official world ranking. Men and women are rated separately."),
+    info.element,
   );
   enterMonth();
   // Back on this page: as many rows as before, so the old place is there again.

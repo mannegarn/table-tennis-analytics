@@ -1,4 +1,4 @@
-// The Stats tab: serve and receive, the ranks by sets and points, and the table brands.
+// The Stats tab: serve and receive, the rank in each rating, and the table brands.
 
 import type { HistoryFile } from "@/data/types";
 import { formatPercent, formatWhole } from "@/lib/format";
@@ -22,9 +22,9 @@ test("serve and receive say how many points were won, next to the average", asyn
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Best servers");
 });
 
-test("the ranks by sets and by points stand beside the usual one", async ({ page }) => {
+test("the ranks by set-rating and points-rating stand beside the one by match-rating", async ({ page }) => {
   await page.goto(`player?player=${first.player_sk}&tab=stats`);
-  const panel = page.locator(".info-panel", { hasText: "Rank by matches, sets and points" });
+  const panel = page.locator(".info-panel", { hasText: "Rank in each rating" });
   const { ranks } = history;
   await expect(panel.locator(".m-fact strong")).toHaveText([/^#\d+$/, `#${ranks?.sets}`, `#${ranks?.points}`]);
 });

@@ -1,0 +1,449 @@
+/* The page "Data" of About (src/pages/coverage/main.ts): the globe, the table of what is covered,
+   and the window with the events of a league. */
+
+.totals {
+  margin-bottom: 40px;
+}
+
+.totals .info-panel {
+  margin-top: 0;
+}
+
+.totals .info-pair {
+  gap: 16px;
+}
+
+/* ---------- What is covered ---------- */
+
+.covered-head {
+  display: grid;
+  grid-template: "range globe" auto "key globe" auto / minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 16px clamp(16px, 4vw, 48px);
+  margin-bottom: 18px;
+}
+
+/* The first and the latest event. */
+.event-range {
+  grid-area: range;
+  align-self: end;
+  justify-self: start;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 10px 24px;
+  margin: 0;
+  padding: 14px var(--pad);
+}
+
+.event-range dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.event-range dd {
+  margin: 0;
+}
+
+.event-range b {
+  font-size: 15px;
+  font-weight: var(--strong);
+}
+
+.event-range small {
+  display: block;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.globe {
+  grid-area: globe;
+  display: block;
+  flex: none;
+  width: clamp(130px, 17vw, 210px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: pan-y; /* Sideways turns the globe, up and down scrolls. */
+}
+
+.globe:active {
+  cursor: grabbing;
+}
+
+.globe-key {
+  grid-area: key;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.globe-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.globe-key span::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff8a1f;
+}
+
+/* Same as on the globe: bright blue with a white ring. */
+.globe-key .key-league::before {
+  background: #12a5ff;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 3px var(--line-strong);
+}
+
+/* The table itself: src/components/event-table.css. */
+
+.arrow svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}
+
+/* ---------- Opening a league ---------- */
+
+.covered-table .open-cell {
+  width: 1%; /* Only as wide as the button. */
+  text-align: right;
+}
+
+.open-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 102px;
+  min-height: 36px;
+  padding: 0 10px 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: var(--strong);
+}
+
+.arrow svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: rotate(90deg);
+  transition: transform 0.2s var(--ease-out);
+}
+
+.can-open {
+  cursor: pointer;
+}
+
+.can-open:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.can-open:hover .open-btn {
+  border-color: var(--accent);
+}
+
+/* Open: the league and its competitions are one purple band with a bar down
+   the left side. The league's own row is a shade stronger, like a heading. */
+.league-group.is-open {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.league-group.is-open .league-row {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+
+.league-group.is-open tr > :first-child {
+  background: linear-gradient(var(--accent), var(--accent)) left / 4px 100% no-repeat;
+}
+
+.is-open .open-btn {
+  border-color: transparent;
+  background: var(--accent);
+  color: #fff;
+}
+
+[data-theme="dark"] .is-open .open-btn {
+  color: #140e1e;
+}
+
+.is-open .arrow svg {
+  transform: rotate(-90deg);
+}
+
+.competition-row {
+  animation: fade-in 0.25s ease-out;
+}
+
+.covered-table .competition-row > * {
+  padding-block: 9px;
+  color: var(--soft);
+  font-size: 15px;
+}
+
+/* In line with the league's name: side space, flag and the gap after it. */
+.covered-table .competition-row > :first-child {
+  padding-left: calc(var(--pad) + 48px);
+}
+
+/* A league still to come: quieter than the ones with matches. */
+.covered-table .coming-row :is(td, b) {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* From 1280px the menu of About stands beside this (components/about-pane.css), so a wide window has
+   less room than one of 1100px. */
+
+/* Room enough: seasons, counts and headings stay on one line. */
+@media (1100px <= width < 1280px) {
+  .event-range b,
+  .covered-table :is(.covers, .count, thead th) {
+    white-space: nowrap;
+  }
+}
+
+/* Less room: less space between columns, so a season stays on one line. */
+@media (861px <= width < 1100px), (width >= 1280px) {
+  .covered-table tr > * + * {
+    padding-left: 14px;
+  }
+
+  .covered-table .covers {
+    white-space: nowrap;
+  }
+}
+
+/* ---------- Smaller screens ---------- */
+
+@media (max-width: 860px) {
+  .covered-table .coming-row td {
+    grid-column: 1 / -1;
+  }
+
+  /* The button gets a full line of its own, easy to hit with a thumb. */
+  .covered-table .open-cell {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+
+  .open-cell:empty {
+    display: none;
+  }
+
+  .open-btn {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  /* The bar goes on the whole block instead of its first cell. */
+  .league-group.is-open tr > :first-child {
+    background: none;
+  }
+
+  .league-group.is-open tr {
+    box-shadow: inset 4px 0 0 var(--accent);
+  }
+
+  .covered-table .competition-row:not([hidden]) {
+    padding-block: 12px;
+  }
+
+  .covered-table .competition-row > th:first-child {
+    padding-left: 0;
+    color: var(--ink);
+    font-weight: var(--strong);
+  }
+}
+
+@media (max-width: 640px) {
+  .covered-head {
+    grid-template: "key globe" auto "range range" auto / minmax(0, 1fr) auto;
+  }
+
+  .globe-key {
+    flex-direction: column;
+    align-self: center;
+  }
+
+  .event-range {
+    grid-template-columns: minmax(0, 1fr);
+    justify-self: stretch;
+  }
+}
+
+/* ---------- The window with the events of a league (events-popup.ts) ---------- */
+
+/* Looks like the links to an event: a thin underline (src/components/thin-link.css). */
+.count-button {
+  border: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+/* A button is always a block, so its room for a finger must not push the line down. */
+.count .count-button.thin-link {
+  margin-block: -11px;
+}
+
+.pop-events {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--pad) 0 0;
+}
+
+.pop-events :is(header, .pop-events-tools) {
+  padding: 0 var(--pad);
+}
+
+.pop-events h2 {
+  margin: 0;
+  padding-right: 48px; /* Room for the close button. */
+  font-size: 24px;
+  font-weight: var(--strong);
+}
+
+.pop-events-count {
+  margin: 2px 0 14px;
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.pop-events-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.pop-events-tools .seg button {
+  min-height: 40px; /* For a finger. */
+}
+
+/* As high as the whole list, or as much of it as fits. */
+.pop-events-box {
+  --line: 61px;
+  flex: 0 1 calc(var(--lines) * var(--line) + 8px);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--row-line);
+}
+
+.pop-events-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pop-events-lines li + li {
+  border-top: 1px solid var(--row-line);
+}
+
+.pop-event {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 0 14px;
+  align-items: center;
+  min-height: 60px;
+  padding: 8px var(--pad);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+a.pop-event:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+/* Inside, as the list would cut it off. */
+.pop-event:focus-visible {
+  outline-offset: -3px;
+}
+
+.pop-event-flag .flag {
+  display: block;
+  width: 28px;
+  height: 21px;
+}
+
+.pop-event :is(.pop-event-main, .pop-event-facts) {
+  display: grid;
+}
+
+.pop-event b {
+  font-size: 16px;
+  font-weight: var(--strong);
+}
+
+.pop-event-facts {
+  color: var(--soft);
+  font-size: 14px;
+  text-align: right;
+}
+
+.pop-event small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.pop-events footer {
+  padding: 4px var(--pad) calc(4px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--row-line);
+}
+
+.pop-events footer a,
+.all-events a {
+  display: inline-block;
+  padding: 11px 0; /* For a finger. */
+}
+
+.all-events {
+  margin: 8px 0 0;
+}
+
+@media (max-width: 600px) {
+  .pop-events {
+    padding-top: 24px; /* Below the grab handle. */
+  }
+
+  .pop-events-tools :is(.choice-menu, .event-search) {
+    flex: 1 0 100%;
+  }
+
+  .pop-events-box {
+    --line: 81px;
+  }
+
+  /* Dates and matches on a line of their own. */
+  .pop-event {
+    grid-template-columns: 28px minmax(0, 1fr);
+    min-height: 80px;
+  }
+
+  .pop-event .pop-event-facts {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 10px;
+    align-items: baseline;
+    text-align: left;
+  }
+}

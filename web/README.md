@@ -70,7 +70,7 @@ Never copy a style from another page. Move it to a component, or to `src/styles/
 3. Add one line to `GROUPS` in `src/components/site-map.ts`: its ID (the name of its HTML file), the name on its small tab, and its address. It then has a tab under the top bar, beside the other pages of its group.
 4. Add it to `PAGES` in `browser-tests/site.ts`, with its link or drop-down in the top bar (`nav`) and its small tab (`tab`). It is then tested at computer and phone size, in light and dark. A page that needs an ID in the address, such as `event`, also has a `query` there.
 
-The top bar has one part per group, so it does not grow with every page. A group with one page, such as Head to head, is a link. A second page in it makes it a drop-down. A page about one thing, such as a player or an event, gets no tab: it goes in `PART_OF`, with the page it belongs to.
+The top bar has one part per group, so it does not grow with every page. A group with one page, such as Head to head, is a link. A second page in it makes it a drop-down. The pages of About are not in a tray but in a pane on the left (`about-pane.css`), which also says how new the data is. From 1280px that menu stands beside them. The build reads the two dates from the data (`vite.config.ts`). A list says with `explained` which part of "How the ratings work" its small print links to. The parts are in `src/stats/rating-parts.ts`. The name of every rating is in `src/stats/rating-names.ts`: write points-rating, never rating by points. A page about one thing, such as a player or an event, gets no tab: it goes in `PART_OF`, with the page it belongs to.
 
 The build finds the HTML file by itself. It also writes the top bar, the small tabs and the footer into it (`src/components/shell-html.ts`), so they show before any code runs. Restart `make web-run` after a change to those two files, `tabs-tray.ts` or `show-early.ts`.
 
@@ -85,10 +85,10 @@ The game "Guess the winner" is off the site for now, but its code stays in `src/
 Make one switch per page with `genderSwitch()`, and give the page's line in `GROUPS` `lists: true`, which puts the switch in the HTML, so it stays while the page and its data load (`src/components/show-early.ts` presses the right button). `listsUnless` names the addresses without lists, such as `finals?player=`. Then give all lists of the page to `listTabs(columns, lists)`. It makes everything around them, so a page only says which lists it has, what the words are and how one line looks:
 
 - One tab per list. With one list there are no tabs. The chosen one is in the address (`?list=wins`).
-- "Show 10 / 20 / 50 / All" above the lists and a button below them, also in the address (`?top=50`). "All" draws 50 lines at a time, as you scroll.
-- A button that turns the list round, from best first to lowest first (`?dir=up`). It needs the `order` of the list in words: "highest … first" becomes "lowest … first" (`src/components/list-order.ts`, a new word goes there). `turns: false` leaves it out.
+- No choice of how many lines: every list is whole and draws 50 at a time, as you scroll (`src/lib/lazy.ts`). Little stands above it, so its first line is on the first screen of a phone. `list-tabs.spec.ts` checks that. An `intro` that only repeats the tab gets `plainIntro: true`, and phones leave it out.
+- The heading of each panel says how many lines there are and the order. The order is a button that turns the list round, from best first to lowest first (`?dir=up`). It needs the `order` of the list in words: "highest … first" becomes "lowest … first" (`src/components/list-order.ts`, a new word goes there). A list that sorts itself, such as by date, gives its own with `ownOrder`.
 - One panel for the men and one for the women, as on the Ratings page: beside each other, or with room for one, two pages that slide.
-- Everything in the middle, and the small print at the end.
+- Everything in the middle. The small print (`hints`) opens from the "i" in the heading (`src/components/list-info.ts`), as nobody reaches the end of a long list.
 
 | Kind of list   | For                                                          | Example                           |
 | -------------- | ------------------------------------------------------------ | --------------------------------- |
@@ -97,9 +97,9 @@ Make one switch per page with `genderSwitch()`, and give the page's line in `GRO
 | `lineList()`   | Lines with a look of their own. The two above are made of it | `src/pages/event/match-lists.ts`  |
 | `ownList()`    | Something that is not a list, such as a podium               | `src/pages/records/number-one.ts` |
 
-To add a list to a page, add one of these to its array. Keep the name on the tab short: `list-tabs.spec.ts` checks that all tabs fit on a phone. After another choice on the page, such as another year, call `redraw()` with the new lists: the tab and the number of lines stay.
+To add a list to a page, add one of these to its array. Keep the name on the tab short: `list-tabs.spec.ts` checks that all tabs fit on a phone. After another choice on the page, such as another year, call `redraw()` with the new lists: the tab and the order stay.
 
-The only exceptions are lines that are about one thing with a number for both, not a list of men or women: the table on About, the summary of a country on Ratings, and the numbers in the header of a page. `gender-columns.spec.ts` opens every page and checks that all these panels look the same.
+The only exceptions are lines that are about one thing with a number for both, not a list of men or women: the tables on About > Data, the summary of a country on Ratings, and the numbers in the header of a page. `gender-columns.spec.ts` opens every page and checks that all these panels look the same.
 
 A choice with more options than fit on two lines of a phone: `choiceMenu()` in `src/components/choice-menu.ts`. The page "Best vs" shows buttons on a wide screen and this menu on a phone. It is a real `<select>`. Chrome and Edge open our own list, on a phone as a sheet at the bottom; other browsers may show theirs.
 

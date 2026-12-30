@@ -221,7 +221,7 @@ test("with up to ten matches the chart has no slider", async ({ page }) => {
 test("the ± opens what it means", async ({ page }) => {
   await page.goto(`player?player=${first.player_sk}`);
   await page.getByRole("link", { name: /^±\d+, how sure/ }).click();
-  await expect(page).toHaveURL(/about#plus-minus$/);
+  await expect(page).toHaveURL(/how-it-works#plus-minus$/);
   await expect(page.locator("#plus-minus")).toBeInViewport();
 });
 

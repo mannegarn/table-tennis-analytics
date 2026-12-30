@@ -2,8 +2,13 @@
 
 import { el } from "@/lib/dom";
 
-export const rankMark = (place: number): HTMLElement =>
-  el("span", { className: place <= 3 ? "rank num ball" : "rank num", text: String(place) });
+/** title: said when the mouse rests on it. A place with four digits is smaller (ratings.css). */
+export const rankMark = (place: number, title?: string): HTMLElement =>
+  el("span", {
+    className: `rank num${place <= 3 ? " ball" : place > 999 ? " is-long" : ""}`,
+    text: String(place),
+    attrs: title ? { title } : {},
+  });
 
 /** For the line itself: it gives the ball its colour. */
 export const podiumClass = (place: number | undefined): string =>

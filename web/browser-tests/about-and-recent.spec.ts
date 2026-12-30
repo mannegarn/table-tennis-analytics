@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import type { RecentData } from "@/data/types";
+import type { AboutData, RecentData } from "@/data/types";
 import { formatWhole } from "@/lib/format";
 import { countText, type LeagueCoverage, leagueCoverage, listEvents } from "@/stats/events-view";
 import { COMING_LEAGUES } from "@/stats/leagues";
@@ -7,14 +7,14 @@ import { events, expect, first, readData, test } from "./site";
 
 const recent = readData<RecentData>("recent.json");
 
-test("About: Details opens the competitions of a league", async ({ page }) => {
-  await page.goto("about");
+test("About, Data: Details opens the competitions of a league", async ({ page }) => {
+  await page.goto("coverage");
   await page.getByRole("button", { name: "Show the competitions in WTT + ITTF" }).click();
   await expect(page.locator(".league-group.is-open .competition-row").first()).toBeVisible();
 });
 
-test("About: a league still to come has no numbers and no button", async ({ page }) => {
-  await page.goto("about");
+test("About, Data: a league still to come has no numbers and no button", async ({ page }) => {
+  await page.goto("coverage");
   for (const { name } of COMING_LEAGUES) {
     const row = page.locator("#covered").getByRole("row", { name: new RegExp(name) });
     // One cell for all columns, so there are no empty ones.
@@ -22,7 +22,43 @@ test("About: a league still to come has no numbers and no button", async ({ page
     await expect(row.getByRole("button")).toHaveCount(0);
   }
   await expect(page.locator("#covered tbody tr").last()).toContainText("Coming soon");
-  // The totals in the header are those of the data.
+});
+
+test("About, Data: the table has the numbers of the data, and both tables agree", async ({ page }) => {
+  const about = readData<AboutData>("about.json");
+  await page.goto("coverage");
+  const [total, years] = [page.locator(".totals table").first(), page.locator(".totals table").last()];
+  const { men, women } = about.years;
+  const sum = (rows: typeof men, what: "matches" | "every_point"): number => rows.reduce((n, row) => n + row[what], 0);
+  const whole = (n: number): string => n.toLocaleString("en");
+  const numbers = (what: "matches" | "every_point"): string[] =>
+    [sum(men, what), sum(women, what), sum([...men, ...women], what)].map(whole);
+  await expect(total.getByRole("row", { name: /^Matches/ }).locator("td")).toHaveText(numbers("matches"));
+  await expect(total.getByRole("row", { name: /^Point by point/ }).locator("td")).toContainText(numbers("every_point"));
+  await expect(years.locator("tbody tr")).toHaveCount(men.length);
+  const newest = years.locator("tbody tr").first();
+  await expect(newest.locator("th")).toHaveText(String(men.at(-1)?.year));
+  await expect(newest.locator("td").first()).toHaveText(whole(men.at(-1)?.matches ?? 0));
+  // The league table below counts the same matches.
+  expect(sum([...men, ...women], "matches")).toBe(about.events.reduce((n, event) => n + event.men + event.women, 0));
+});
+
+test("About, Project: three stages with their tools, and the code", async ({ page }) => {
+  await page.goto("about");
+  await expect(page.locator(".stage h3")).toHaveText(["Collection", "Processing", "Front end"]);
+  for (const tool of ["Python", "PostgreSQL", "dbt and SQL", "TypeScript and Vite"]) {
+    await expect(page.locator(".stage dt").filter({ hasText: tool }).first()).toBeVisible();
+  }
+  await expect(page.locator("main")).not.toContainText("Streamlit"); // It is only in the menu and the footer.
+  // Each tool has its logo, and a screen reader hears its name once.
+  const tools = page.locator(".stage dt");
+  await expect(tools.locator("svg")).toHaveCount(await tools.count());
+  await expect(tools.locator("[aria-hidden=true] svg")).toHaveCount(await tools.count());
+  await expect(page.getByRole("link", { name: "Code on GitHub" })).toHaveAttribute("href", /^https:\/\/github\.com\//);
+});
+
+test("About, Project: the totals in the header are those of the data", async ({ page }) => {
+  await page.goto("about");
   const matches = events.reduce((sum, e) => sum + e.men + e.women, 0);
   await expect(page.locator(".score-tile strong").first()).toHaveText(formatWhole(matches));
   // And under it the men and the women.
@@ -31,8 +67,8 @@ test("About: a league still to come has no numbers and no button", async ({ page
   await expect(numbers).toHaveText([`${formatWhole(of("men"))} men`, `${formatWhole(of("women"))} women`]);
 });
 
-test("About: the link under the table opens the Events page", async ({ page }) => {
-  await page.goto("about");
+test("About, Data: the link under the table opens the Events page", async ({ page }) => {
+  await page.goto("coverage");
   await page.getByRole("link", { name: "All events and league seasons" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Events");
 });
@@ -46,8 +82,8 @@ const countOf = (row: LeagueCoverage): number => row.seasons + row.events;
 const countButton = (page: Page, row: LeagueCoverage): Locator =>
   page.getByRole("button", { name: `${countText(row)}: ${row.league.name}`, exact: true });
 
-test("About: a count opens a window with all events of that league, each with a link", async ({ page }) => {
-  await page.goto("about");
+test("About, Data: a count opens a window with all events of that league, each with a link", async ({ page }) => {
+  await page.goto("coverage");
   await countButton(page, largest).click();
   const window = page.getByRole("dialog", { name: largest.league.name });
   await expect(window).toBeVisible();
@@ -76,8 +112,8 @@ test("About: a count opens a window with all events of that league, each with a 
   await expect(window.locator(".pop-events-count")).toHaveText(countText(competition ?? largest));
 });
 
-test("About: a small league has buttons for its competitions and no search", async ({ page }) => {
-  await page.goto("about");
+test("About, Data: a small league has buttons for its competitions and no search", async ({ page }) => {
+  await page.goto("coverage");
   await countButton(page, small).click();
   const window = page.getByRole("dialog", { name: small.league.name });
   await expect(window.locator("li")).toHaveCount(countOf(small));
@@ -91,8 +127,8 @@ test("About: a small league has buttons for its competitions and no search", asy
   }
 });
 
-test("About: the count of one competition opens the window on that competition", async ({ page }) => {
-  await page.goto("about");
+test("About, Data: the count of one competition opens the window on that competition", async ({ page }) => {
+  await page.goto("coverage");
   await page.getByRole("button", { name: `Show the competitions in ${largest.league.name}` }).click();
   const competition = largest.competitions[1] as LeagueCoverage["competitions"][number];
   await page
@@ -105,8 +141,8 @@ test("About: the count of one competition opens the window on that competition",
   await expect(page.locator(".league-group.is-open")).toHaveCount(1);
 });
 
-test("About: ×, Esc, a tap outside and Back close the window, and the focus returns", async ({ page }) => {
-  await page.goto("about");
+test("About, Data: ×, Esc, a tap outside and Back close the window, and the focus returns", async ({ page }) => {
+  await page.goto("coverage");
   const button = countButton(page, largest);
   const window = page.getByRole("dialog", { name: largest.league.name });
   const ways: (() => Promise<unknown>)[] = [
@@ -131,11 +167,11 @@ test("About: ×, Esc, a tap outside and Back close the window, and the focus ret
     await expect(button).toBeFocused();
     await expect.poll(() => page.evaluate(() => history.state?.popup)).toBeUndefined();
   }
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("About PingPongStats");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What is covered");
 });
 
-test("About: Back from an event finds the window as it was, and then the page", async ({ page }) => {
-  await page.goto("about");
+test("About, Data: Back from an event finds the window as it was, and then the page", async ({ page }) => {
+  await page.goto("coverage");
   const button = countButton(page, largest);
   await button.scrollIntoViewIfNeeded();
   const place = await page.evaluate(() => Math.round(scrollY));
@@ -166,12 +202,12 @@ test("About: Back from an event finds the window as it was, and then the page", 
   await expect.poll(() => window.locator(".pop-events-box").evaluate((el) => el.scrollTop)).toBe(scrolled);
   await page.goBack();
   await expect(window).toBeHidden();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("About PingPongStats");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What is covered");
   await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(place);
 });
 
-test("About: the window fits for every league, and its list has every line", async ({ page }) => {
-  await page.goto("about");
+test("About, Data: the window fits for every league, and its list has every line", async ({ page }) => {
+  await page.goto("coverage");
   for (const row of rows) {
     await countButton(page, row).click();
     const window = page.getByRole("dialog", { name: row.league.name });
@@ -229,7 +265,7 @@ test("Records: a streak opens below its line, and a match opens the two players"
 test("Last 30 days: a title is with the men or the women, with links to the winner, the event and the final", async ({
   page,
 }) => {
-  await page.goto("recent?top=all");
+  await page.goto("recent");
   const titles = page.locator(".list-tabs");
   for (const gender of ["men", "women"] as const) {
     const won = recent.titles.filter((title) => title[gender]);

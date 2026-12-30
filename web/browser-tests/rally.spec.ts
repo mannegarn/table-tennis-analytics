@@ -222,10 +222,14 @@ test.describe("with motion", () => {
   test("a browser that cannot do that fades instead", async ({ page }) => {
     await page.addInitScript(() => {
       Reflect.deleteProperty(window, "onpagereveal");
+      // The cover goes with its page, which can be sooner than a look from here.
+      new MutationObserver(() => {
+        if (document.querySelector(".rally-cover")) sessionStorage.setItem("test-cover", "seen");
+      }).observe(document, { childList: true, subtree: true });
     });
     await open(page);
     await exit(page).click();
-    await expect(page.locator(".rally-cover")).toBeAttached();
     await expect(page).toHaveURL(/\/recent$/);
+    expect(await page.evaluate(() => sessionStorage.getItem("test-cover"))).toBe("seen");
   });
 });

@@ -1,7 +1,6 @@
-// The controls in the header: how many, sort, details, inactive and filters.
+// The controls in the header: sort, details, inactive and filters.
 // Each one changes the view it is given and then calls onChange().
 
-import { choiceGroup } from "@/components/choice-group";
 import { controlRow } from "@/components/control-row";
 import { flag } from "@/components/player-ui";
 import { slidingPill } from "@/components/sliding-pill";
@@ -9,20 +8,7 @@ import { switchControl } from "@/components/switch-control";
 import { el, svgIcon } from "@/lib/dom";
 import { capitalise } from "@/lib/format";
 import type { OrgChoice } from "./filter-sheet";
-import { activeFilterCount, LIMITS, type Limit, SORT_KEYS, SORTS, shownView, type ViewState } from "./view/board-view";
-
-/** choose() shows another choice, after the button under the lists. */
-export function limitControl(
-  view: ViewState,
-  onChange: () => void,
-): { element: HTMLElement; choose: (limit: Limit) => void } {
-  const choices = LIMITS.map((value) => ({ value, label: value === "all" ? "All" : String(value) }));
-  const group = choiceGroup("Top how many players", choices, view.limit, (limit) => {
-    view.limit = limit;
-    onChange();
-  });
-  return { element: controlRow("Top", group.element), choose: group.choose };
-}
+import { activeFilterCount, SORT_KEYS, SORTS, shownView, type ViewState } from "./view/board-view";
 
 /**
  * Sort buttons. Tapping the chosen sort again flips its order; an arrow on

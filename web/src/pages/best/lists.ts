@@ -7,8 +7,10 @@
 import type { BestRow } from "@/data/types";
 import { readChoice, saveChoice } from "@/lib/address";
 import { type BestKind, KIND_NAMES, SERVE_NAMES, UNIT_NAMES, type UnitKind } from "@/stats/match-kinds";
+import { RATING_NAMES, ratingTitle } from "@/stats/rating-names";
+import type { RatingPart } from "@/stats/rating-parts";
 
-/** A list of win rates, or the ratings by sets or by points. */
+/** A list of win rates, or the set-rating or points-rating. */
 export type ListKey = BestKind | UnitKind;
 
 /** What every choice of the page has. */
@@ -45,19 +47,19 @@ interface ListText extends ListName {
   strongest?: { intro: string; note: string };
 }
 
-/** The ratings by sets or by points: one list. */
+/** The set-rating or the points-rating: one list. */
 interface UnitText extends ListName {
   key: UnitKind;
   intro: string;
   note: string;
 }
 
-/** The normal rating, moved up or down by the results against these opponents. trust: how much the
+/** The match-rating, moved up or down by the results against these opponents. trust: how much the
     change is worth. It predicted later matches better against defenders. For the others the gain was
     small enough to be chance (tried on the newest fifth of the data, December 2026). */
 const adjusted = (opponents: string, trust: string): ListText["strongest"] => ({
-  intro: `The normal rating, adjusted for results against ${opponents}.`,
-  note: `The small number is the change from the normal rating, and the ± shows how unsure it is. Winning more often than the win chances said moves a player up, and a strong opponent counts for more than a weak one. ${trust}`,
+  intro: `The match-rating, adjusted for results against ${opponents}.`,
+  note: `The small number is the change from the match-rating, and the ± shows how unsure it is. Winning more often than the win chances said moves a player up, and a strong opponent counts for more than a weak one. ${trust}`,
 });
 
 /** Opponents of one kind. */
@@ -75,7 +77,7 @@ const AGAINST: readonly ListText[] = [
     difference: "Better against left-handers than right-handers",
     strongest: adjusted(
       "left-handers",
-      "Most changes are small and can be luck, so this list is close to the normal ranking.",
+      "Most changes are small and can be luck, so this list is close to the ranking on match-rating.",
     ),
   },
   {
@@ -133,7 +135,7 @@ const LUCK =
 /** The same is true for the ratings. On later matches all three were further off than a coin toss
     (tried on the newest fifth of the data, December 2026). */
 const luckyRating = (what: string): string =>
-  `This rating counts only ${what}. Beating a strong player raises it more than beating a weak one. It is mostly luck: we tested it on later matches, and its win chances were further off than a coin toss. The normal rating did better. The ± shows how unsure each rating is.`;
+  `This rating counts only ${what}. Beating a strong player raises it more than beating a weak one. It is mostly luck: we tested it on later matches, and its win chances were further off than a coin toss. The match-rating did better. The ± shows how unsure each rating is.`;
 
 /** Where it matters most. */
 const UNDER_PRESSURE: readonly ListText[] = [
@@ -146,7 +148,7 @@ const UNDER_PRESSURE: readonly ListText[] = [
     other: expected,
     mark: "the expected win rate",
     note: `Few players reach many finals, so these win rates come from only a few matches. ${LUCK}`,
-    strongest: { intro: "The highest ratings from finals only. Mostly luck.", note: luckyRating("finals") },
+    strongest: { intro: "The highest finals-rating. Mostly luck.", note: luckyRating("finals") },
   },
   {
     key: "deciders",
@@ -158,7 +160,7 @@ const UNDER_PRESSURE: readonly ListText[] = [
     mark: "the expected win rate",
     note: LUCK,
     strongest: {
-      intro: "The highest ratings from deciding sets only. Mostly luck.",
+      intro: "The highest deciding-set-rating. Mostly luck.",
       note: luckyRating("matches that went to the last set"),
     },
   },
@@ -173,7 +175,7 @@ const UNDER_PRESSURE: readonly ListText[] = [
     note: `This list counts sets, not matches. ${LUCK}`,
     unit: "sets",
     strongest: {
-      intro: "The highest ratings from deuce only. Mostly luck.",
+      intro: "The highest deuce-rating. Mostly luck.",
       note: luckyRating("sets that reached 10–10"),
     },
   },
@@ -182,11 +184,11 @@ const UNDER_PRESSURE: readonly ListText[] = [
 const POINTS =
   "This list counts points, in matches with a record of every point: most WTT matches, and many in the German Bundesliga of the men and the Japanese T.League.";
 
-/** The rating by points, moved up or down by the points of one kind. On later matches that said more
+/** The points-rating, moved up or down by the points of one kind. On later matches that said more
     than a rating from only these points (tried on the newest fifth of the data, December 2026). */
-const pointRating = (what: string, better: string): ListText["strongest"] => ({
-  intro: `The rating by points won, adjusted for points ${what}.`,
-  note: `The small number is the change from the rating by points won, and the ± shows how unsure it is. A plus means ${better} than the player's level. The changes are small: a strong player is usually strong both when serving and when receiving. These ratings are closer together than the normal ones and cannot be compared with them.`,
+const pointRating = (name: string, what: string, better: string): ListText["strongest"] => ({
+  intro: `The highest ${name}: the points-rating, adjusted for points ${what}.`,
+  note: `The small number is the change from the points-rating, and the ± shows how unsure it is. A plus means ${better} than the player's level. The changes are small: a strong player is usually strong both when serving and when receiving. These ratings are closer together than match-ratings and cannot be compared with them.`,
 });
 
 /** Points won on the own serve, and on the serve of the opponent. */
@@ -202,7 +204,7 @@ const PER_POINT: readonly ListText[] = [
     note: POINTS,
     unit: "points",
     difference: "Better when serving than when receiving",
-    strongest: pointRating("on their own serve", "a better serve"),
+    strongest: pointRating(RATING_NAMES.serve, "on their own serve", "a better serve"),
   },
   {
     key: "receive",
@@ -216,7 +218,7 @@ const PER_POINT: readonly ListText[] = [
     unit: "points",
     difference: "Smallest drop when receiving",
     drops: true,
-    strongest: pointRating("when receiving", "better receiving"),
+    strongest: pointRating(RATING_NAMES.receive, "when receiving", "better receiving"),
   },
 ];
 
@@ -225,18 +227,18 @@ const BY_UNIT: readonly UnitText[] = [
   {
     key: "sets",
     address: "sets",
-    when: "By sets won",
-    title: "Strongest by sets won",
-    intro: "The highest ratings if every set counts, not only who won the match.",
+    when: ratingTitle("sets"),
+    title: "Highest set-rating",
+    intro: "Counts the share of sets won, not only who won the match.",
     note: "A 3–0 win raises this rating more than a 3–2 win.",
   },
   {
     key: "points",
     address: "points",
-    when: "By points won",
-    title: "Strongest by points won",
-    intro: "The highest ratings if every point counts, not only who won the match.",
-    note: "A clear win raises this rating more than a close one. Even the best win only a little over half of all points, so these ratings are closer together than the normal ones. Points are not known for every match.",
+    when: ratingTitle("points"),
+    title: "Highest points-rating",
+    intro: "Counts the share of points won, not only who won the match.",
+    note: "A clear win raises this rating more than a close one. Even the best win only a little over half of all points, so these ratings are closer together than match-ratings. Points are not known for every match.",
   },
 ];
 
@@ -250,8 +252,24 @@ export const LIST_GROUPS: readonly ListGroup[] = [
   { label: "Against", lists: AGAINST },
   { label: "Under pressure", lists: UNDER_PRESSURE },
   { label: "Per point", lists: PER_POINT },
-  { label: "Rated by", lists: BY_UNIT },
+  { label: "Ratings", lists: BY_UNIT },
 ];
+
+/** The part of the page "How the ratings work" that explains each list. */
+const EXPLAINED: Readonly<Record<ListKey, RatingPart>> = {
+  left_handers: "opponents",
+  penholders: "opponents",
+  choppers: "opponents",
+  chinese: "opponents",
+  finals: "pressure",
+  deciders: "pressure",
+  deuce: "pressure",
+  serve: "serve-rating",
+  receive: "receive-rating",
+  sets: "set-rating",
+  points: "points-rating",
+};
+export const explainedBy = (key: ListKey): RatingPart => EXPLAINED[key];
 
 /** On the buttons. */
 export const BUTTON_NAMES: Readonly<Record<ListKey, string>> = { ...KIND_NAMES, ...SERVE_NAMES, ...UNIT_NAMES };
@@ -263,7 +281,7 @@ const [FIRST] = AGAINST as [ListText];
 const listName = (key: ListKey): ListName => LISTS.find((list) => list.key === key) ?? FIRST;
 export const listTitle = (key: ListKey): string => listName(key).title;
 export const listText = (key: BestKind): ListText => RATES.find((list) => list.key === key) ?? FIRST;
-/** The words of the ratings by sets or by points. Undefined for a list of win rates. */
+/** The words of the set-rating or the points-rating. Undefined for a list of win rates. */
 export const unitText = (key: ListKey): UnitText | undefined => BY_UNIT.find((list) => list.key === key);
 export const isUnitKind = (key: ListKey): key is UnitKind => key in UNIT_NAMES;
 

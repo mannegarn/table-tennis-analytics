@@ -30,8 +30,8 @@ test("nobody picked: two search boxes and the lists, nothing else", async ({ pag
   await page.goto("h2h");
   await expect(box(page, "First player")).toBeVisible();
   await expect(box(page, "Second player")).toBeVisible();
-  await expect(page.locator(".board-men .row")).toHaveCount(10);
-  await expect(page.locator(".board-women .row")).toHaveCount(10);
+  await expect(page.locator(".board-men .row")).toHaveCount(50);
+  await expect(page.locator(".board-women .row")).toHaveCount(50);
   await expect(page.locator(".comparison, .chart, .all-match-ups")).toHaveCount(0);
 });
 
@@ -98,7 +98,7 @@ for (const { list, label, value } of [
     const tab = page.getByRole("button", { name: label, exact: true });
     await tab.click();
     const names = matchUps(list, surprises.women)
-      .slice(0, 10)
+      .slice(0, 50)
       .map((pair) => `${pair.a_name} against ${pair.b_name}`);
     const rows = page.locator(".board-women .row");
     for (let visit = 0; visit < 2; visit++) {
@@ -114,7 +114,7 @@ test("Most played: from many matches to few, with the player who won more first"
   await page.goto("h2h?list=played");
   for (const board of [".board-men", ".board-women"]) {
     const values = page.locator(`${board} .ranked-value`);
-    await expect(values).toHaveCount(10);
+    await expect(values).toHaveCount(50);
     const scores = (await values.allTextContents()).map((text) => text.split("–").map(Number) as [number, number]);
     const totals = scores.map(([a, b]) => a + b);
     expect(totals).toEqual([...totals].sort((a, b) => b - a));
@@ -123,7 +123,7 @@ test("Most played: from many matches to few, with the player who won more first"
 });
 
 test("a row opens that pair, and Back returns to the same list and place", async ({ page }) => {
-  await page.goto("h2h?list=one-sided&show=women&top=20");
+  await page.goto("h2h?list=one-sided&show=women");
   const row = page.locator(".board-women .row").nth(14);
   await row.scrollIntoViewIfNeeded();
   const place = await page.evaluate(() => Math.round(window.scrollY));
@@ -275,8 +275,8 @@ test("it works with the keyboard alone", async ({ page, isMobile }) => {
   await tab.focus();
   await page.keyboard.press("Enter");
   await expect(tab).toHaveAttribute("aria-pressed", "true");
-  // One-sided, the four choices of how many, the order, and on the first line.
-  for (let presses = 0; presses < 7; presses++) await page.keyboard.press("Tab");
+  // One-sided, the order, the small print, and on the first line.
+  for (let presses = 0; presses < 4; presses++) await page.keyboard.press("Tab");
   await expect(page.locator(".board-men .ranked-name").first()).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator(".card")).toHaveCount(2);

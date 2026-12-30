@@ -59,9 +59,9 @@ test("picking a month shows the lists of then, on a green table", async ({ page,
     const list = usualList("2023-05", gender);
     const board = page.locator(`.board-${gender}`);
     await expect(board.locator("h2")).toContainText("May 2023");
-    await expect(board.locator(".count")).toContainText(`Top 20 of ${formatWhole(list.length)} active players`);
-    await expect(board.locator(".row .name a")).toHaveText(list.slice(0, 20).map((p) => p.name));
-    await expect(board.locator(".row .rating")).toHaveText(list.slice(0, 20).map((p) => formatWhole(p.rating)));
+    await expect(board.locator(".count")).toContainText(`${formatWhole(list.length)} active players`);
+    await expect(board.locator(".row .name a")).toHaveText(list.slice(0, 50).map((p) => p.name));
+    await expect(board.locator(".row .rating")).toHaveText(list.slice(0, 50).map((p) => formatWhole(p.rating)));
   }
 });
 
@@ -109,14 +109,14 @@ test("months without a file cannot be picked, and are ignored in the address", a
   await expect(panel.locator(".month-choice:disabled")).toHaveCount(Number(number) - 1);
   for (const month of ["2019-01", "2023-13", "2099-01", "May"]) {
     await page.goto(`?month=${month}`);
-    await expect(page.locator(menRows)).toHaveCount(20);
+    await expect(page.locator(menRows)).toHaveCount(50);
     await expect(title(page)).toHaveText("Table tennis player ratings");
     await expect(page).not.toHaveURL(/month=/);
   }
 });
 
 test("Reload and Back keep the month, with every other setting", async ({ page }) => {
-  const query = "?show=men&top=50&sort=matches&min=20&month=2023-05";
+  const query = "?show=men&sort=matches&min=20&month=2023-05";
   await page.goto(query);
   await expect(page.locator(menRows)).toHaveCount(50);
   expect(new URL(page.url()).search).toBe(query);
@@ -135,9 +135,9 @@ test("a country and other filters work together with a month", async ({ page }) 
   await page.goto("?show=men&org=CHN&month=2023-05");
   await expect(title(page)).toHaveText("Players from China in May 2023");
   const chinese = usualList("2023-05", "men").filter((p) => p.org === "CHN");
-  await expect(page.locator(".board-men .count")).toContainText(`of ${chinese.length} matching players`);
+  await expect(page.locator(".board-men .count")).toContainText(`${chinese.length} matching players`);
   // The number stays the rank among everyone.
-  await expect(page.locator(`${menRows} .rank`)).toHaveText(chinese.slice(0, 20).map((p) => String(p.rank)));
+  await expect(page.locator(`${menRows} .rank`)).toHaveText(chinese.slice(0, 50).map((p) => String(p.rank)));
   const summary = page.locator(".country-summary");
   await expect(summary.getByRole("heading")).toHaveText(/^China in numbers\s?May 2023$/);
   await expect(
@@ -156,7 +156,7 @@ test("a month has no ages, and they are back with today", async ({ page }) => {
   await page.goto("?show=men&sort=age&age=18-25&month=2023-05");
   await expect(page.locator(`${menRows} .name a`)).toHaveText(
     usualList("2023-05", "men")
-      .slice(0, 20)
+      .slice(0, 50)
       .map((p) => p.name),
   );
   const age = page.getByRole("button", { name: /^Sort by Age/ });
@@ -192,7 +192,7 @@ test("a player's window shows them as they were then", async ({ page }) => {
 });
 
 test("the ± filter leaves out ratings that are less sure", async ({ page }) => {
-  await page.goto("?show=men&top=50");
+  await page.goto("?show=men");
   const everyone = await page.locator(`${menRows} .rank`).allTextContents();
   await page.getByRole("button", { name: "Filters" }).click();
   const filters = page.getByRole("dialog", { name: "Filters" });
@@ -339,7 +339,7 @@ test.describe("a month that does not come", () => {
     await page.goto("?show=men&month=2023-05");
     await expect(page.getByRole("alert")).toContainText("Could not load the ratings of May 2023 right now.");
     await expect(title(page)).toHaveText("Table tennis player ratings");
-    await expect(page.locator(menRows)).toHaveCount(20);
+    await expect(page.locator(menRows)).toHaveCount(50);
     // Closing the player window is a step back. The month has to survive that.
     await page.locator(menRows).first().locator(".rating").click();
     await expect(page.locator(".pop-stats")).toBeVisible();

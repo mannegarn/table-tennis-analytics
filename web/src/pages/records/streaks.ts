@@ -119,8 +119,9 @@ function streakLine(streak: RecordStreak, gender: Gender, place?: number): HTMLE
 export const streaks = (data: RecordsData): PageList =>
   factLines({
     id: "streaks",
+    explained: "win-chance",
     tab: "Streaks",
-    intro: `Players who won ${data.min_streak} or more rated singles matches in a row.`,
+    intro: `${data.min_streak} or more rated singles wins in a row.`,
     of: ["player", "players"],
     order: "longest streak first",
     hints: [

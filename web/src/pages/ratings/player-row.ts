@@ -3,6 +3,7 @@
 import { openOnTap, photoButton } from "@/components/player-pop";
 import { flagInList, handMark, styleBadge } from "@/components/player-ui";
 import { preloadOnHover } from "@/components/preload-player";
+import { podiumClass, rankMark } from "@/components/rank-mark";
 import type { Gender, GenderBoard, Player } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatDate, formatPercent, formatWhole } from "@/lib/format";
@@ -11,7 +12,7 @@ import { DEFAULT_MIN_MATCHES, isActive, MAX_SURE_RD, recordText, recordWords } f
 import type { PopupPlayer } from "./player-popup";
 import type { RankedPlayer, ViewState } from "./view/board-view";
 
-/** Rows drawn at a time when the list shows "All". */
+/** Rows drawn at a time, as you scroll. */
 export const CHUNK_SIZE = 50;
 const PHOTO_SIZE = 72;
 
@@ -42,7 +43,7 @@ function trendBadge(trend: number, trendDays: number): HTMLElement {
 }
 
 /** Under a list with such a rating on it. */
-export const UNSURE_NOTE = "Less certain than most, after few matches or a long break.";
+const UNSURE_NOTE = "Less certain than most, after few matches or a long break.";
 /** Judged on the shown number. Someone above it shows their ± with Details off too. */
 export const isSure = ({ rd }: Player): boolean => Math.round(rd) <= MAX_SURE_RD;
 
@@ -68,7 +69,7 @@ export function playerRow(
   const stagger = Math.min((position - 1) % CHUNK_SIZE, 12);
   // The number is always the rating rank, so "3" means the same in any sort.
   // The top 3 are on balls (ratings.css).
-  const podium = ratingRank <= 3 ? ` podium rank-${ratingRank}` : "";
+  const podium = podiumClass(ratingRank);
   const basePool = view.hideInactive ? "active players" : "all players";
   // Not said for the usual number: that one is in the text under the title.
   const { minMatches } = view.filters;
@@ -81,15 +82,11 @@ export function playerRow(
   const row = el(
     "li",
     {
-      className: `row${podium}${active ? "" : " is-inactive"}${sure ? "" : " is-unsure"}`,
+      className: `row ${podium}${active ? "" : " is-inactive"}${sure ? "" : " is-unsure"}`,
       attrs: { style: `--i: ${stagger}` },
     },
     [
-      el("span", {
-        className: podium ? "rank num ball" : "rank num",
-        text: String(ratingRank),
-        attrs: { title: `Rated #${ratingRank} of ${poolText}` },
-      }),
+      rankMark(ratingRank, `Rated #${ratingRank} of ${poolText}`),
       photo,
       el("div", { className: "who" }, [
         // The flag sits by the name, so it shows with Details on or off.

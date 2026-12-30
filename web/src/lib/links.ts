@@ -17,9 +17,10 @@ export function playerStatsUrl(playerSk: string): string {
   return `${import.meta.env.BASE_URL}player?${new URLSearchParams({ player: playerSk, tab: "stats" }).toString()}`;
 }
 
-/** Link to a list of the page "Best against", by its name in the address (pages/best/lists.ts). */
-export function bestUrl(list: string): string {
-  return `${import.meta.env.BASE_URL}best?${new URLSearchParams({ list }).toString()}`;
+/** Link to a list of the page "Best against", by its name in the address (pages/best/lists.ts). tab: "strongest" for
+    its ratings. Without it, the win rates. */
+export function bestUrl(list: string, tab?: "strongest"): string {
+  return `${import.meta.env.BASE_URL}best?${new URLSearchParams({ list, ...(tab && { by: tab }) }).toString()}`;
 }
 
 /** Link to the head to head page for one or two players. */
@@ -49,14 +50,9 @@ export function eventsUrl(league?: string, competition?: string): string {
   return `${import.meta.env.BASE_URL}events?${params.toString()}`;
 }
 
-/** Link to the About page, which says how the ratings work. */
-export function aboutUrl(): string {
-  return `${import.meta.env.BASE_URL}about`;
-}
-
-/** Link to what the ± of a rating means, on the About page. */
-export function plusMinusUrl(): string {
-  return `${import.meta.env.BASE_URL}about#plus-minus`;
+/** Link to the page that says how the ratings work, or to one part of it: a key of RATING_PARTS (stats/rating-parts.ts). */
+export function howItWorksUrl(part?: string): string {
+  return `${import.meta.env.BASE_URL}how-it-works${part ? `#${part}` : ""}`;
 }
 
 interface CountryList {
@@ -75,7 +71,7 @@ interface CountryList {
 
 /** Link to everyone from a country on the ratings page (read by pages/ratings/view/view-url.ts). */
 export function countryUrl(org: string, { first, inactive, fewMatches, month }: CountryList): string {
-  const params = new URLSearchParams({ top: "all", org });
+  const params = new URLSearchParams({ org });
   if (first) params.set("first", first);
   if (inactive) params.set("inactive", "show");
   if (fewMatches) params.set("min", "1");

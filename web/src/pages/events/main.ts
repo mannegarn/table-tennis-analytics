@@ -18,7 +18,7 @@ startPage({
       el("section", { className: "page-head" }, [
         el("h1", { text: "Events" }),
         el("p", {
-          className: "lead",
+          className: "lead not-on-phones",
           text: "Every event and league season with rated singles matches. Open one for its winners, upsets and matches.",
         }),
       ]),
