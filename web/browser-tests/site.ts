@@ -44,7 +44,9 @@ export const readData = <T>(file: string): T =>
 
 export const events = readData<AboutData>("about.json").events;
 /** The newest finished Grand Smash: singles of men and women, so no test names an event. */
-export const smash = events.find((e) => e.competition === "Grand Smash" && e.men > 100 && e.women > 100) as AboutEvent;
+export const smash = events.find(
+  (e) => e.competition === "WTT Grand Smash" && e.men > 100 && e.women > 100,
+) as AboutEvent;
 
 export const leaderboard = readLeaderboardFile(readData<LeaderboardFile>("leaderboard.json"));
 
@@ -128,11 +130,10 @@ export async function openMenu(page: Page, name: string): Promise<void> {
 /** The small tabs under the top bar. */
 export const smallTabs = (page: Page): Locator => page.locator(".subnav").getByRole("navigation", { name: / pages$/ });
 /** The menu of About that you see: in the pane, or on a wide screen beside its pages. */
-export const aboutMenu = (page: Page): Locator =>
-  page.locator(".about-panel, .about-side > div").filter({ visible: true });
+export const aboutMenu = (page: Page): Locator => page.locator(".about-panel").filter({ visible: true });
 /** About in the top bar, where it opens the pane. */
 export const menuButton = (page: Page): Locator => topBar(page).getByRole("button", { name: "About" });
-/** Open the pane of About, if its menu does not stand beside the page. */
+/** Open the pane of About, if it is not open. */
 export async function openAbout(page: Page): Promise<void> {
   if ((await aboutMenu(page).count()) === 0) await menuButton(page).click();
 }

@@ -48,7 +48,7 @@ const STAGES: readonly Stage[] = [
 export function intro(): HTMLElement {
   return el("section", { className: "project-intro" }, [
     el("p", {
-      text: "Glicko-2 ratings for senior table tennis singles, from world tour, national league and other event results since 2021. Not the official world ranking.",
+      text: "Glicko-2 ratings from world tour, national league and other event results. Not the official world ranking.",
     }),
     el("p", { className: "project-links" }, [
       el("a", { text: "How the ratings work", attrs: { href: howItWorksUrl() } }),

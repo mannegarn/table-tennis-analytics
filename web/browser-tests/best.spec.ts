@@ -204,7 +204,7 @@ test.describe("without the history of a player", () => {
     await page.goto("best");
     await page.locator(".board-men .photo").first().click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByText("Could not load the rating history right now.")).toBeVisible();
+    await expect(dialog.getByText("Could not load the matches right now.")).toBeVisible();
     await page.unroute("**/data/history/**");
     await dialog.getByRole("button", { name: /again|retry/i }).click();
     await expect(dialog.locator("a.pop-match")).not.toHaveCount(0);

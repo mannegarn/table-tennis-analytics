@@ -37,15 +37,16 @@ const playerInAddress = (): string | null => new URLSearchParams(location.search
 function panelsOf(
   players: Players,
   player: PlayerEntry,
-  { points, clutch, serves, ranks }: HistoryFile,
+  file: HistoryFile,
   matches: MatchList,
   openMatches: OpenMatches,
 ): Record<PlayerTab, Panel[]> {
+  const { points, clutch, serves, ranks } = file;
   const list = opponents(points);
   return {
     overview: [
       ratingChart(player, points),
-      singlesRates(player.player_sk, points, openMatches),
+      singlesRates(file, openMatches),
       lastMatches(players, player, points, () => openMatches({})),
     ],
     matches: [matches.draw],

@@ -126,25 +126,19 @@ const isAbout = ({ home }: Here): boolean => ABOUT.pages.some(({ id }) => id ===
 
 /**
  * About in the top bar. It opens the pane with its menu (about-pane.css). The browser does that by itself, so
- * it works before any code runs. On a wide screen the pages of About have the menu beside them all the
- * time. There, a link takes the place of the button.
+ * it works before any code runs. A second click closes it.
  */
 function aboutButton(here: Here): string {
-  const button = `<button class="about-open" type="button" popovertarget="about-pane"${current(false, isAbout(here))}><span>${ABOUT.label}</span>${CHEVRON}</button>`;
-  if (!isAbout(here)) return button;
-  const [first] = ABOUT.pages;
-  return `${button}<a class="about-home" href="${here.base}${first?.path ?? ""}"${current(first?.id === here.active, true)}>${ABOUT.label}</a>`;
+  return `<button class="about-open" type="button" popovertarget="about-pane"${current(false, isAbout(here))}><span>${ABOUT.label}</span>${CHEVRON}</button>`;
 }
 
-/** The pane, and for the pages of About the same menu beside the page. */
+/** The pane with that menu. */
 function aboutPane(here: Here, dates: DataDates): string {
-  const menu = aboutMenu(here, dates);
   return (
     '<div class="about-pane" id="about-pane" popover>' +
     // Over the rest of the page, so a tap beside the menu closes it and presses nothing else.
     '<button class="about-shade" type="button" tabindex="-1" aria-label="Close" popovertarget="about-pane" popovertargetaction="hide"></button>' +
-    `<div class="about-panel">${menu}</div></div>` +
-    (isAbout(here) ? `<div class="about-side"><div>${menu}</div></div>` : "")
+    `<div class="about-panel">${aboutMenu(here, dates)}</div></div>`
   );
 }
 

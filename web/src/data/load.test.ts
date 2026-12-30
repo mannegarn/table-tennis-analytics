@@ -84,7 +84,7 @@ describe("data loaders and cache-busting", () => {
       .mockResolvedValueOnce(new Response("Down", { status: 503 }))
       .mockResolvedValueOnce(jsonResponse({ player_sk: "retried", points: [] }));
 
-    await expect(loadHistory("retried")).rejects.toThrow("Could not load the rating history");
+    await expect(loadHistory("retried")).rejects.toThrow("Could not load the matches");
     await expect(loadHistory("retried")).resolves.toEqual({ player_sk: "retried", points: [] });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -130,6 +130,6 @@ describe("data loaders and cache-busting", () => {
     await expect(loadLeaderboard()).rejects.toThrow("Could not load the ratings right now");
     await expect(loadLeaderboard()).rejects.not.toThrow("make web-data");
     await expect(loadSurprises()).rejects.not.toThrow("make web-data");
-    await expect(loadHistory("123")).rejects.toThrow("Could not load the rating history right now");
+    await expect(loadHistory("123")).rejects.toThrow("Could not load the matches right now");
   });
 });

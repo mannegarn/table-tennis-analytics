@@ -41,7 +41,7 @@ test("a league opens its events", async ({ page }) => {
   await search(page, "bundesliga");
   await group(page, "Leagues").getByRole("option", { name: "Bundesliga" }).first().click();
   await expect(page).toHaveURL(/events\?league=German\+competitions&in=Bundesliga$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Events");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Bundesliga");
 });
 
 test("an event is found by its place and year, and opens its own page", async ({ page }) => {

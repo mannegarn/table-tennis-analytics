@@ -3,6 +3,7 @@
 
 import { el } from "@/lib/dom";
 import { bestUrl } from "@/lib/links";
+import { POINT_DATA } from "@/stats/match-kinds";
 import { RATING_NAMES } from "@/stats/rating-names";
 import { RATING_PARTS, type RatingPart } from "@/stats/rating-parts";
 import { linkedTile, section } from "./parts";
@@ -18,8 +19,6 @@ interface Rating {
   url: string;
   bullets: readonly string[];
 }
-
-const NEEDS_POINTS = "Needs a record of every point, which not every match has.";
 
 const RATINGS: readonly Rating[] = [
   {
@@ -38,7 +37,7 @@ const RATINGS: readonly Rating[] = [
     line: "The share of sets won.",
     scale: OWN_SCALE,
     url: bestUrl("sets"),
-    bullets: ["A 3–1 win counts as 75%.", "A 3–0 win raises it more than a 3–2 win."],
+    bullets: ["A 3–1 win counts as 75%.", "A 3–2 win can even lower it, when an easier win was expected."],
   },
   {
     part: "points-rating",
@@ -47,7 +46,7 @@ const RATINGS: readonly Rating[] = [
     url: bestUrl("points"),
     bullets: [
       "A clear win raises it more than a close one.",
-      "Even the best win only a little over half of all points, so these ratings are closer together.",
+      "Even the best win only about 55 to 60% of their points, so these ratings are closer together.",
       "Points are not known for every match.",
     ],
   },
@@ -60,7 +59,7 @@ const RATINGS: readonly Rating[] = [
       "The points-rating plus a change.",
       "The change goes up with more points on serve than expected against that opponent.",
       "The usual advantage of serving is taken out first.",
-      NEEDS_POINTS,
+      POINT_DATA,
     ],
   },
   {
@@ -72,7 +71,7 @@ const RATINGS: readonly Rating[] = [
       "The points-rating plus a change.",
       "The change goes up with more points when receiving than expected against that opponent.",
       "The usual disadvantage of receiving is taken out first.",
-      NEEDS_POINTS,
+      POINT_DATA,
     ],
   },
   {

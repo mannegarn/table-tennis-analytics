@@ -18,8 +18,13 @@ const speedAfter = (spin: Partial<Vec>, bounce: 0 | 1): Vec => {
   return { x: (b.x - a.x) / 0.01, y: (b.y - a.y) / 0.01, z: (b.z - a.z) / 0.01 };
 };
 
+/** 400 serves take a few seconds, and longer than the usual limit of five on a busy computer. */
+const MANY_SERVES_MS = 30_000;
+
 describe("the serve", () => {
-  it("bounces once on each half, inside the lines, clears the net, and keeps its spin", () => {
+  it("bounces once on each half, inside the lines, clears the net, and keeps its spin", {
+    timeout: MANY_SERVES_MS,
+  }, () => {
     for (let seed = 1; seed <= 400; seed++) {
       const random = chance(seed * 7919);
       const spin = serveSpin(random);

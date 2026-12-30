@@ -1,14 +1,13 @@
-/* The menu of About (shell-html.ts): in a pane that opens over the page (about-pane.ts), and on a wide
-   screen beside the pages of About. On phones the pane comes from the left. On computers it hangs below the
-   name and About, just as wide as those two. It has the colours of the top bar. */
+/* The menu of About (shell-html.ts), in a pane that opens over the page (about-pane.ts). It is only there
+   while it is open, on every page. On phones it comes from the left. On computers it hangs below the name
+   and About, just as wide as those two. It has the colours of the top bar. */
 
 :root {
   --about-w: 272px; /* On computers: from the ball in the logo to the end of the About button. */
   --about-button-w: 94px;
-  --about-gap: 36px;
 }
 
-:is(.about-panel, .about-side > div) {
+.about-panel {
   color: var(--on-bar);
   background: var(--tray-bg);
   font-size: 16px;
@@ -182,47 +181,4 @@
 
 .about-dates dd {
   margin: 0;
-}
-
-/* ---------- Beside the pages of About ---------- */
-
-.about-side,
-.about-home {
-  display: none;
-}
-
-@media (width >= 1280px) {
-  .about-home {
-    display: block;
-  }
-
-  :root:has(.about-side) .about-open {
-    display: none;
-  }
-
-  /* It takes no height, so the page starts where it does without it, and it stays while the page scrolls. */
-  .about-side {
-    position: sticky;
-    z-index: 1;
-    top: var(--bar-h, var(--topbar-h));
-    display: block;
-    height: 0;
-    max-width: 1340px;
-    margin: 0 auto;
-    padding: 0 var(--page-side);
-  }
-
-  .about-side > div {
-    position: absolute;
-    top: 32px; /* As far as the page (main in base.css). */
-    width: var(--about-w);
-    padding: 10px;
-    border: 1px solid var(--tray-line);
-    border-radius: var(--radius);
-    corner-shape: var(--corner);
-  }
-
-  .about-side ~ :is(main, .site-footer) {
-    padding-left: calc(var(--page-side) + var(--about-w) + var(--about-gap));
-  }
 }

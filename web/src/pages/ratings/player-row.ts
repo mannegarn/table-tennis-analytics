@@ -43,7 +43,7 @@ function trendBadge(trend: number, trendDays: number): HTMLElement {
 }
 
 /** Under a list with such a rating on it. */
-const UNSURE_NOTE = "Less certain than most, after few matches or a long break.";
+const UNSURE_NOTE = `± above ${MAX_SURE_RD}, after few matches or a long break.`;
 /** Judged on the shown number. Someone above it shows their ± with Details off too. */
 export const isSure = ({ rd }: Player): boolean => Math.round(rd) <= MAX_SURE_RD;
 

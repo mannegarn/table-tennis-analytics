@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import type { HistoryFile, HistoryPoint } from "@/data/types";
-import { formatScore, formatSigned } from "@/lib/format";
+import { formatPercent, formatScore, formatSigned, formatWhole } from "@/lib/format";
 import { expect, first, leaderboard, pickPlayer, readData, test } from "./site";
 
 const rows = ".scroll-box tbody tr";
@@ -10,6 +10,26 @@ test("a player opens with the chart and the last matches", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toContainText(first.name);
   await expect(page.locator(".chart canvas")).toBeVisible();
   await expect(page.getByRole("link", { name: `All ${first.matches} matches` })).toBeVisible();
+});
+
+test("the win rates of matches, sets and points are together, and only the matches open", async ({ page }) => {
+  const { totals } = readData<HistoryFile>(`history/${first.player_sk}.json`);
+  await page.goto(`player?player=${first.player_sk}`);
+  const lines = page.locator(".singles-rates .rate-list").first().getByRole("listitem");
+  await expect(lines).toHaveCount(3);
+  for (const [i, label, total] of [
+    [1, "Sets", totals?.sets],
+    [2, "Points", totals?.points],
+  ] as const) {
+    if (!total) throw new Error(`No ${label} for ${first.name}.`);
+    const { won, lost } = total;
+    await expect(lines.nth(i)).toContainText(label);
+    await expect(lines.nth(i)).toContainText(formatPercent((100 * won) / (won + lost)));
+    await expect(lines.nth(i)).toContainText(`${formatWhole(won)} W / ${formatWhole(lost)} L`);
+    await expect(lines.nth(i).getByRole("button")).toHaveCount(0);
+  }
+  await lines.first().getByRole("button").click();
+  await expect(page.getByRole("heading", { level: 2, name: `All ${first.matches} rated matches` })).toBeVisible();
 });
 
 test("the chart shows the match under the mouse", async ({ page }) => {
@@ -42,6 +62,7 @@ test.describe("with many matches on one date", () => {
     event,
     event_sk: "1",
     league: "wtt",
+    competition: "WTT Feeder",
     team: false,
     round: number % 2 ? "R16" : "QF",
     expected_win: 0.5,
@@ -265,7 +286,7 @@ test.describe("without the match history", () => {
   test('it says so, and "Try again" works', async ({ page }) => {
     await page.route("**/data/history/**", (route) => route.abort());
     await page.goto(`player?player=${first.player_sk}`);
-    await expect(page.locator(".status")).toContainText("Could not load the rating history");
+    await expect(page.locator(".status")).toContainText("Could not load the matches");
     await page.unroute("**/data/history/**");
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByRole("heading", { name: "Last 5 matches" })).toBeVisible();

@@ -35,7 +35,7 @@ startPage({
       // The number on the right is not said twice.
       line:
         sort === "topAverage"
-          ? `Average player ${formatWhole(row.average)}`
+          ? `Player average ${formatWhole(row.average)}`
           : `Top 5 average ${formatWhole(row.topAverage)}`,
       note: `${countOf(row.players, "player", "players")}, best: ${row.best}`,
       range: row,
@@ -69,7 +69,7 @@ startPage({
         el("h1", { text: "Countries by strength" }),
         el("p", {
           className: "lead",
-          text: "The average rating of the five best players of each country. The bars run from the lowest to the highest player, with a mark at the average.",
+          text: "The average rating of the five best players of each country. The bars run from the lowest to the highest rated player, with a mark at the average of all players.",
         }),
         el("div", { className: "controls" }, [controlRow("Sort", sorts.element)]),
       ]),

@@ -5,6 +5,7 @@ import { plainTable } from "@/components/plain-table";
 import type { AboutData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDate, formatPercent, formatWhole } from "@/lib/format";
+import { POINT_DATA } from "@/stats/match-kinds";
 
 type Counted = "matches" | "set_scores" | "every_point";
 
@@ -54,7 +55,7 @@ export function totals({ years, rated_players: players }: AboutData): HTMLElemen
     infoPair([infoPanel("In total", [inTotal]), infoPanel("Matches by year", [byYear])]),
     el("p", {
       className: "info-hint",
-      text: "Point by point: every point is on record, with who served. That is so for most WTT matches since 2025, and for many in the German Bundesliga of the men and the Japanese T.League.",
+      text: `Point by point: who served and who won each point. ${POINT_DATA}`,
     }),
   ]);
 }

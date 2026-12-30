@@ -19,7 +19,7 @@ describe("leadText", () => {
 
   it("says up to which day the matches count, and who is on the lists", () => {
     expect(leadText(usual, day, null, false)).toBe(
-      " from singles matches up to 20\u00a0December\u00a02026\nMin 5 matches | players active within last year",
+      " from singles matches up to 20\u00a0December\u00a02026\nMin 5 matches | players active in the last year",
     );
     expect(leadText(usual, day, may, false)).toBe(
       " from singles matches up to 31\u00a0May\u00a02023\nMin 5 matches | players active in the year before",
@@ -39,7 +39,7 @@ describe("leadText", () => {
 
   it("is shorter on a phone", () => {
     expect(leadText(usual, day, null, true)).toBe(
-      ", singles up to 20\u00a0Dec\u00a02026\nMin 5 matches | active within last year",
+      ", singles up to 20\u00a0Dec\u00a02026\nMin 5 matches | active in the last year",
     );
   });
 });

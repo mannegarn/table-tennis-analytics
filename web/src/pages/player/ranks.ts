@@ -20,7 +20,7 @@ export function ranksPanel({ defaultRank, gender }: PlayerEntry, ranks: HistoryF
         ...place(ratingTitle("points"), ranks.points),
       ]),
       infoHint(
-        `Among the active ${gender}. The match-rating counts who won, the set-rating the share of sets, and the points-rating the share of points. Someone who often loses close matches ranks higher on points-rating. Points are not known for every match.`,
+        `Among the active ${gender}. Someone who often loses close matches ranks higher on points-rating. Points are not known for every match.`,
       ),
     ]);
 }

@@ -1,9 +1,10 @@
 // The "Events" page: every event and league season of the men and of the women.
 
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import type { SeriesData } from "@/data/types";
 import { listEvents } from "@/stats/events-view";
 import { COMING_LEAGUES } from "@/stats/leagues";
-import { events, expect, loadLines, test, turnButton } from "./site";
+import { events, expect, listTab, loadLines, readData, test, turnButton } from "./site";
 
 const list = listEvents(events);
 const rowsOf = (page: Page, gender: "men" | "women") => page.locator(`.board-${gender} .row`);
@@ -57,7 +58,7 @@ test("a league still to come is not in the menu", async ({ page }) => {
 
 test("the old addresses on About open this page with the same choice", async ({ page }) => {
   await page.goto("about?league=German+competitions&in=German+Cup#events");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Events");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("German Cup");
   await expect(page).toHaveURL(/\/events\?league=German\+competitions&in=German\+Cup$/);
   await expect(page.getByLabel("Competition").locator("option:checked")).toHaveText("German Cup");
   await page.goto("about#events");
@@ -83,7 +84,7 @@ test("the choice of men or women goes along, also to the events of one league", 
   await page.goto("leagues");
   await expect(button(page, "Women")).toHaveAttribute("aria-pressed", "true");
   await page.locator('main .board-women a[href*="events?league="]').first().click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Events");
+  await expect(page).toHaveURL(/events\?league=/);
   await expect(button(page, "Women")).toHaveAttribute("aria-pressed", "true");
   await expect(rowsOf(page, "women").first()).toBeVisible();
 });
@@ -114,7 +115,7 @@ test("a line on Leagues opens the events of that competition", async ({ page }) 
   const link = page.locator('main a[href*="events?league="]').first();
   const name = new URL((await link.getAttribute("href")) ?? "", page.url()).searchParams.get("in") ?? "";
   await link.click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Events");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
   await expect(page.getByLabel("Competition").locator("option:checked")).toContainText(name);
 });
 
@@ -154,21 +155,7 @@ for (const width of [1440, 1019, 412, 320]) {
   });
 }
 
-test("the search box and the menu beside it look alike, on the page and in the window on About", async ({ page }) => {
-  const looks = async (inside: Locator): Promise<void> => {
-    const styles = await inside.locator(".event-search, .choice-menu").evaluateAll((fields) =>
-      fields.map((field) => {
-        const { minHeight, borderRadius, backgroundColor, fontSize } = getComputedStyle(field);
-        return { minHeight, borderRadius, backgroundColor, fontSize };
-      }),
-    );
-    expect(styles).toHaveLength(2);
-    expect(styles[0]).toEqual(styles[1]);
-    expect(styles[0]?.minHeight).toBe("44px");
-  };
-  await page.goto("events");
-  await expect(page.locator(".event-search")).toBeVisible();
-  await looks(page.locator("main"));
+test("the search box and the menu beside it look alike in the window on About", async ({ page }) => {
   await page.goto("coverage");
   await page
     .getByRole("button", { name: /: WTT \+ ITTF$/ })
@@ -176,5 +163,94 @@ test("the search box and the menu beside it look alike, on the page and in the w
     .click();
   const window = page.getByRole("dialog");
   await expect(window.locator(".event-search")).toBeVisible();
-  await looks(window);
+  const styles = await window.locator(".event-search, .choice-menu").evaluateAll((fields) =>
+    fields.map((field) => {
+      const { minHeight, borderRadius, backgroundColor, fontSize } = getComputedStyle(field);
+      return { minHeight, borderRadius, backgroundColor, fontSize };
+    }),
+  );
+  expect(styles).toHaveLength(2);
+  expect(styles[0]).toEqual(styles[1]);
+  expect(styles[0]?.minHeight).toBe("44px");
+});
+
+// ---------- The best players of a tournament series ----------
+
+const SERIES = "WTT Champions";
+const champions = readData<SeriesData>("series/wtt-champions.json");
+const seriesPath = `events?${new URLSearchParams({ league: "WTT + ITTF", in: SERIES })}`;
+const lines = (page: Page) => page.locator(".board-men .rows > li");
+
+test("a series has its best players in tabs beside its events", async ({ page }) => {
+  await page.goto(seriesPath);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(SERIES);
+  await expect(page.locator(".list-tabs-row").getByRole("button")).toHaveText([
+    "Events",
+    "Titles",
+    "Wins",
+    "Win rate",
+    "Appearances",
+  ]);
+  await listTab(page, "Titles").click();
+  await expect(lines(page)).toHaveCount(Math.min(champions.men.titles.length, 50));
+  const winner = champions.men.titles[0];
+  const entered = champions.men.players.find(({ player }) => player === winner?.player)?.events;
+  await expect(lines(page).first()).toContainText(`${winner?.finals} finals in ${entered} events`);
+  await lines(page).first().locator("summary").click();
+  await expect(lines(page).first().locator(".won-finals li")).toHaveCount(winner?.won.length ?? 0);
+  await listTab(page, "Appearances").click();
+  const most = Math.max(...champions.men.players.map((player) => player.events));
+  await expect(lines(page).first().locator(".fact-value strong")).toHaveText(String(most));
+  // The titles are here too.
+  const winnerLine = lines(page).filter({ hasText: champions.players[winner?.player ?? ""]?.name ?? "" });
+  await expect(winnerLine).toContainText(`${winner?.won.length} titles`);
+  // The search is only for the events.
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+});
+
+test("a line of a series opens the same number of matches", async ({ page }) => {
+  await page.goto(`${seriesPath}&list=wins`);
+  const best = champions.men.players[0];
+  await expect(lines(page).first().locator(".fact-value strong")).toHaveText(String(best?.wins));
+  await lines(page).first().getByRole("link").click();
+  await expect(page.locator(".pl-matches h2")).toHaveText(new RegExp(`^${best?.matches} of \\d+ rated matches$`));
+  await expect(page.getByRole("button", { name: `Remove ${SERIES}` })).toBeVisible();
+});
+
+test("the open tab stays with another series, and goes away with all competitions", async ({ page }) => {
+  await page.goto(`${seriesPath}&list=wins`);
+  const menu = page.getByLabel("Competition");
+  await menu.selectOption({ label: "WTT Grand Smash" });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("WTT Grand Smash");
+  await expect(page).toHaveURL(/in=WTT\+Grand\+Smash&list=wins$/);
+  const [best] = readData<SeriesData>("series/wtt-grand-smash.json").men.players;
+  await expect(lines(page).first().locator(".fact-value strong")).toHaveText(String(best?.wins));
+  await menu.selectOption({ label: "All competitions" });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Events");
+  await expect(page.locator(".list-tabs-row").getByRole("button")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/events$/);
+});
+
+test.describe("with a file that does not load", () => {
+  test.use({ allowErrors: true });
+
+  test("without the file of a series its events are still there, and you can try again", async ({ page }) => {
+    await page.route("**/data/series/*.json*", (route) => route.abort());
+    await page.goto(seriesPath);
+    await expect(rowsOf(page, "men").first()).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText("Could not load the best players right now.");
+    await page.unroute("**/data/series/*.json*");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(listTab(page, "Titles")).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+});
+
+test("a search keeps its focus and only looks in the chosen series", async ({ page }) => {
+  await page.goto(seriesPath);
+  const search = page.getByRole("searchbox");
+  await search.pressSequentially("macao");
+  await expect(search).toBeFocused();
+  const found = list.filter((item) => item.competition === SERIES && item.men > 0 && item.searchText.includes("macao"));
+  await expect(rowsOf(page, "men")).toHaveCount(found.length);
 });

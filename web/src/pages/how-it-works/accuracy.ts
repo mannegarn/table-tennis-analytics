@@ -55,9 +55,9 @@ export function accuracySection(accuracy: Accuracy): HTMLElement {
       bullets: [
         "Every win chance uses only earlier matches.",
         "Matches are grouped by the favourite's chance. The bar is what favourites won, the line what was expected.",
-        "The closer the two are, the better the ratings.",
+        "The closer the two are, the more reliable the win chances.",
         ...(strong ? [`Favourites with a chance of 80 to 90% still lost ${percent(100 - strong.won)}.`] : []),
-        "The ratings do not know about injuries or playing styles.",
+        "The match-rating does not know about injuries or playing styles.",
         `Not counted: ${formatWhole(accuracy.left_out)} draws and matches with equal win chances.`,
       ],
     }),

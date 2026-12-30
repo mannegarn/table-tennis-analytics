@@ -91,6 +91,11 @@
   list-style: none;
 }
 
+/* Two lists under each other in one column. */
+.info-panel .rate-list ~ h3 {
+  margin-top: 20px;
+}
+
 .rate-list {
   display: grid;
   gap: 4px;
@@ -174,7 +179,8 @@
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
-/* Room for "120 W / 12 D / 40 L". */
+/* Room for "120 W / 12 D / 40 L" and "16,408 W / 13,202 L". */
+.singles-rates,
 .team-rates {
   --rate-note: 122px;
 }

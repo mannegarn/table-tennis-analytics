@@ -27,7 +27,7 @@ interface Sort {
 /** Each key is the field to sort by, highest first. */
 export const SORTS = {
   topAverage: { label: "Top 5", order: "best top 5 first" },
-  average: { label: "Average player", order: "highest average player first" },
+  average: { label: "Average", order: "highest average first" },
   players: { label: "Players", order: "most players first" },
 } satisfies Partial<Record<keyof CountryRow, Sort>>;
 export type SortKey = keyof typeof SORTS;

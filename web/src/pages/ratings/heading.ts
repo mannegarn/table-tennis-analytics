@@ -37,7 +37,7 @@ export function leadText(
   const day = past?.end ?? latest;
   // The date stays in one piece when the line is too long.
   const upTo = day ? ` up to ${(short ? formatDate(day) : formatLongDate(day)).replaceAll(" ", "\u00a0")}` : "";
-  const active = `${short ? "" : "players "}active ${past ? "in the year before" : "within last year"}`;
+  const active = `${short ? "" : "players "}active ${past ? "in the year before" : "in the last year"}`;
   return [
     `${short ? ", singles" : " from singles matches"}${upTo}`,
     `Min ${countOf(filters.minMatches, "match", "matches")} | ${hideInactive ? active : "all players"}`,

@@ -16,6 +16,7 @@ function point(over: Partial<HistoryPoint>): HistoryPoint {
     event: "WTT Contender",
     event_sk: "1",
     league: "wtt",
+    competition: "WTT Feeder",
     team: false,
     round: "R16",
     expected_win: 0.5,

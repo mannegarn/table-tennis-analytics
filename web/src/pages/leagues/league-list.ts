@@ -4,6 +4,7 @@ import type { LeagueStrength } from "@/data/types";
 import { formatWhole } from "@/lib/format";
 
 interface Sort {
+  /** Short, so all three buttons fit on a phone. */
   label: string;
   /** How the order reads in words. */
   order: string;
@@ -11,9 +12,9 @@ interface Sort {
 
 /** Each key is the field to sort by, highest first. */
 export const SORTS = {
-  match_average: { label: "Match strength", order: "strongest matches first" },
-  average: { label: "Average player", order: "highest average player first" },
-  highest: { label: "Best player", order: "highest rated player first" },
+  match_average: { label: "Matches", order: "strongest matches first" },
+  average: { label: "Average", order: "highest average first" },
+  highest: { label: "Best", order: "highest first" },
 } satisfies Partial<Record<keyof LeagueStrength, Sort>>;
 export type SortKey = keyof typeof SORTS;
 export const SORT_KEYS = Object.keys(SORTS) as SortKey[];

@@ -60,17 +60,17 @@ function titleRow(title: RecordTitle, gender: Gender, place?: number): HTMLEleme
 
 /** Which titles the list has (?titles=major). */
 const TITLE_GROUPS = [
-  { value: "all", label: "All titles", intro: "Singles titles that were won against the odds.", has: () => true },
+  { value: "all", label: "All titles", intro: "Singles titles, by the winner's chance beforehand.", has: () => true },
   {
     value: "wtt",
     label: "WTT only",
-    intro: "WTT titles that were won against the odds.",
+    intro: "WTT titles, by the winner's chance beforehand.",
     has: (title: RecordTitle) => title.wtt,
   },
   {
     value: "major",
     label: "Major titles",
-    intro: "The biggest singles titles that were won against the odds.",
+    intro: "Major titles, by the winner's chance beforehand.",
     has: (title: RecordTitle) => title.major,
   },
 ] as const;
@@ -91,7 +91,7 @@ const titles = (data: RecordsData, group: TitleGroup, tools: HTMLElement): PageL
     order: "lowest chance first",
     hints: [
       `The percentage is the chance the player had of winning every match on the way: the win chances of those matches, multiplied. Open a title to see them. Group matches do not count.`,
-      `Only titles where every rating on the way was sure (± of ${data.max_rd} or less) are listed. Major titles are the Olympic Games, World Championships, World Cup, Grand Smashes, WTT Finals, and the European and Asian Championships.`,
+      `Only titles with a rated match in every round, and a ± of ${data.max_rd} or less for all players on the way. Major titles are the Olympic Games, World Championships, World Cup, Grand Smashes, WTT Finals and Cup Finals, and the European and Asian Championships.`,
       el("p", { className: "more-link" }, [
         el("a", { text: "All winners of singles events", attrs: { href: finalsUrl() } }),
       ]),
@@ -109,7 +109,7 @@ const upsets = (data: RecordsData): PageList =>
     of: ["upset", "upsets"],
     order: "biggest upset first",
     hints: [
-      `The percentage is the win chance the winner had before the match. Only matches where both ratings were sure (± of ${data.max_rd} or less) count. Open a match to compare the two players.`,
+      `The percentage is the winner's win chance before the match. Only matches where both players had a ± of ${data.max_rd} or less count. Open a match to compare the two players.`,
     ],
     pick: (gender) => data[gender].upsets,
     row: (upset, gender, place) => upsetRow(upset, gender, smallChance(upset.chance), place),

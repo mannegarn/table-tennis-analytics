@@ -12,6 +12,12 @@ export function yearMatchesUrl(playerSk: string, year: string): string {
   return `${import.meta.env.BASE_URL}player?${params.toString()}`;
 }
 
+/** Link to the matches of a player in one tournament series, such as "WTT Champions". */
+export function seriesMatchesUrl(playerSk: string, series: string): string {
+  const params = new URLSearchParams({ player: playerSk, tab: "matches", series });
+  return `${import.meta.env.BASE_URL}player?${params.toString()}`;
+}
+
 /** Link to the Stats tab of a player. */
 export function playerStatsUrl(playerSk: string): string {
   return `${import.meta.env.BASE_URL}player?${new URLSearchParams({ player: playerSk, tab: "stats" }).toString()}`;

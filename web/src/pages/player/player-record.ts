@@ -1,7 +1,7 @@
 // Sums for the player details page, all from one player's history file.
 // Pure functions, tested in player-record.test.ts.
 
-import type { ClutchCount, HistoryPoint } from "@/data/types";
+import type { ClutchCount, HistoryFile, HistoryPoint } from "@/data/types";
 import { leagueOf } from "@/stats/leagues";
 import { isKind, KIND_NAMES, OPPONENT_KINDS } from "@/stats/match-kinds";
 import { type Opponent, opponents } from "@/stats/opponents";
@@ -73,6 +73,33 @@ function rateRow(label: string, points: HistoryPoint[]): RateRow {
   const count = (result: HistoryPoint["result"]): number => points.filter((p) => p.result === result).length;
   const [wins, losses] = [count("W"), count("L")];
   return { label, wins, losses, draws: count("D"), percent: percentOf(wins, wins + losses) };
+}
+
+/** The line of byUnit that opens all matches. */
+export const MATCHES_ROW = "Matches";
+
+/** Matches, sets and points won and lost. Without sets or points if they are not known for any match. */
+export function byUnit(points: HistoryPoint[], totals: HistoryFile["totals"]): RateRow[] {
+  const units = [
+    { label: "Sets", total: totals?.sets },
+    { label: "Points", total: totals?.points },
+  ];
+  return [
+    rateRow(MATCHES_ROW, points),
+    ...units.flatMap(({ label, total }) =>
+      total
+        ? [
+            {
+              label,
+              wins: total.won,
+              losses: total.lost,
+              draws: 0,
+              percent: percentOf(total.won, total.won + total.lost),
+            },
+          ]
+        : [],
+    ),
+  ];
 }
 
 /** Against left-handers, penholders, defenders and Chinese players. Without the ones never met. */

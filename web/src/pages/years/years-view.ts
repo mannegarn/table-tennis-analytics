@@ -6,74 +6,26 @@
 import { BEFORE_AND_AFTER, changeLists } from "@/components/change-lists";
 import { choiceGroup } from "@/components/choice-group";
 import { controlRow } from "@/components/control-row";
-import { beat, changeRow, factLines, factParts, factRow } from "@/components/fact-rows";
+import { changeRow, factLines } from "@/components/fact-rows";
 import type { GenderSwitch } from "@/components/gender-columns";
 import { listTabs, type PageList } from "@/components/list-tabs";
-import { withMedal } from "@/components/medal";
-import { openLine } from "@/components/open-line";
-import { thinLink } from "@/components/thin-link";
-import type { Gender, YearData, YearPlayer, YearsData, YearTitles } from "@/data/types";
+import { personIn, RECORD_WORDS, recordLine, titleLine } from "@/components/player-lines";
+import type { YearData, YearPlayer, YearsData } from "@/data/types";
 import { readChoice, saveChoice } from "@/lib/address";
 import { el } from "@/lib/dom";
-import { capitalise, countOf, formatDate, formatLongDate, formatPercent, formatWhole } from "@/lib/format";
-import { eventUrl, finalsUrl, h2hUrl, yearMatchesUrl } from "@/lib/links";
-import { bestRates, mostMatches, mostWins, ratedOnly, winShare } from "@/stats/player-lists";
-import { recordText } from "@/stats/players";
+import { countOf, formatLongDate, formatWhole } from "@/lib/format";
+import { yearMatchesUrl } from "@/lib/links";
+import { bestRates, mostMatches, mostWins, ratedOnly } from "@/stats/player-lists";
 import { usualYear } from "./usual-year";
 
-const winRate = (player: YearPlayer): string => formatPercent(100 * winShare(player));
-
 function yearLists(data: YearsData, year: YearData): PageList[] {
-  // The export gives every player on a list, so this is only for the types.
-  const person = (sk: string) =>
-    data.players[sk] ?? { player_sk: sk, name: "Unknown", flag_url: null, photo_url: null };
+  const person = personIn(data.players);
   const isFirst = year === data.years.at(-1);
   const regulars = `Players with ${data.min_matches} or more matches in the year.`;
   const of = ["player", "players"] as const;
 
-  /** A line that opens to show the won finals. */
-  const titleRow = ({ player, finals, won }: YearTitles, gender: Gender, place?: number): HTMLElement => {
-    const { name } = person(player);
-    return openLine(
-      factParts({
-        player: person(player),
-        gender,
-        place,
-        value: String(won.length),
-        valueNote: won.length === 1 ? "title" : "titles",
-        notes: [`${countOf(finals, "final", "finals")} played`],
-      }),
-      () => [
-        el(
-          "ul",
-          { className: "won-finals" },
-          won.map(({ event, event_sk, date, loser, score }) =>
-            el("li", {}, [
-              withMedal(el("span", {}, [thinLink(event, eventUrl(event_sk))]), "gold"),
-              el("small", {}, [
-                thinLink(
-                  capitalise(beat(person(loser).name, score)),
-                  h2hUrl(player, loser),
-                  `Compare ${name} and ${person(loser).name}`,
-                ),
-                document.createTextNode(`, ${formatDate(date)}`),
-              ]),
-            ]),
-          ),
-        ),
-        el("p", { className: "title-link" }, [thinLink(`All finals of ${name}`, finalsUrl(player))]),
-      ],
-    );
-  };
-
-  /** One number of a player. The line opens the matches of that year, where the same numbers stand on top. */
-  const numberRow =
-    (words: (player: YearPlayer) => { value: string; valueNote: string; note: string }) =>
-    (row: YearPlayer, gender: Gender, place?: number): HTMLElement => {
-      const { value, valueNote, note } = words(row);
-      const player = person(row.player);
-      return factRow({ player, gender, place, value, valueNote, notes: [note] }, yearMatchesUrl(row.player, year.year));
-    };
+  const matchesOf = (player: string): string => yearMatchesUrl(player, year.year);
+  const lineOf = (key: keyof typeof RECORD_WORDS) => recordLine<YearPlayer>(person, RECORD_WORDS[key], matchesOf);
 
   return [
     factLines({
@@ -87,7 +39,7 @@ function yearLists(data: YearsData, year: YearData): PageList[] {
         "Every won singles final counts as one title, whether it is a big event or a small one. Open a line to see them.",
       ],
       pick: (gender) => year[gender].titles,
-      row: titleRow,
+      row: titleLine(person),
     }),
     factLines({
       id: "wins",
@@ -98,11 +50,7 @@ function yearLists(data: YearsData, year: YearData): PageList[] {
       order: "most wins first",
       hints: [`${regulars} Open a line to see the matches.`],
       pick: (gender) => mostWins(year[gender].players),
-      row: numberRow((row) => ({
-        value: formatWhole(row.wins),
-        valueNote: "wins",
-        note: `${recordText(row)}, ${winRate(row)} won`,
-      })),
+      row: lineOf("wins"),
     }),
     factLines({
       id: "matches",
@@ -113,11 +61,7 @@ function yearLists(data: YearsData, year: YearData): PageList[] {
       order: "most matches first",
       hints: [`${regulars} Open a line to see the matches.`],
       pick: (gender) => mostMatches(year[gender].players),
-      row: numberRow((row) => ({
-        value: formatWhole(row.matches),
-        valueNote: "matches",
-        note: `${recordText(row)}, ${winRate(row)} won`,
-      })),
+      row: lineOf("matches"),
     }),
     factLines({
       id: "win-rate",
@@ -130,16 +74,16 @@ function yearLists(data: YearsData, year: YearData): PageList[] {
         `${regulars} It does not say how strong the opponents were: some play only in one national league. Open a line to see the matches.`,
       ],
       pick: (gender) => bestRates(year[gender].players),
-      row: numberRow((row) => ({ value: winRate(row), valueNote: "won", note: recordText(row) })),
+      row: lineOf("rate"),
     }),
     ...changeLists({
       when: `in ${year.year}`,
       pick: (gender) => ratedOnly(year[gender].players),
       change: BEFORE_AND_AFTER,
       row: (row, gender, place) =>
-        changeRow({ ...row, player: person(row.player) }, gender, yearMatchesUrl(row.player, year.year), place),
-      hint: `From the rating before the first match of the year to the one after the last. ${regulars} Their rating had to be sure (± of ${data.max_rd} or less) before the first one.`,
-      empty: isFirst ? `The ratings start in ${year.year}, so nobody had a sure one before it.` : "None yet.",
+        changeRow({ ...row, player: person(row.player) }, gender, matchesOf(row.player), place),
+      hint: `From the rating before the first match of the year to the one after the last. ${regulars} They also needed a ± of ${data.max_rd} or less before the first one.`,
+      empty: isFirst ? `The ratings start in ${year.year}, so nobody had one before it.` : "None yet.",
     }),
   ];
 }

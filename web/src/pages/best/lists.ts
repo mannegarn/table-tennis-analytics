@@ -6,7 +6,7 @@
 
 import type { BestRow } from "@/data/types";
 import { readChoice, saveChoice } from "@/lib/address";
-import { type BestKind, KIND_NAMES, SERVE_NAMES, UNIT_NAMES, type UnitKind } from "@/stats/match-kinds";
+import { type BestKind, KIND_NAMES, POINT_DATA, SERVE_NAMES, UNIT_NAMES, type UnitKind } from "@/stats/match-kinds";
 import { RATING_NAMES, ratingTitle } from "@/stats/rating-names";
 import type { RatingPart } from "@/stats/rating-parts";
 
@@ -61,7 +61,7 @@ interface UnitText extends ListName {
     small enough to be chance (tried on the newest fifth of the data, December 2026). */
 const adjusted = (opponents: string, trust: string): ListText["strongest"] => ({
   intro: `The match-rating, adjusted for results against ${opponents}.`,
-  note: `The small number is the change from the match-rating, and the ± shows how unsure it is. Winning more often than the win chances said moves a player up, and a strong opponent counts for more than a weak one. ${trust}`,
+  note: `The small number is the change from the match-rating, with its ±. More wins than the win chances said move a player up, most of all against strong opponents. ${trust}`,
 });
 
 /** Opponents of one kind. */
@@ -80,10 +80,7 @@ const AGAINST: readonly ListText[] = [
       better: "Better against left-handers than right-handers",
       worse: "Worse against left-handers than right-handers",
     },
-    strongest: adjusted(
-      "left-handers",
-      "Most changes are small and can be luck, so this list is close to the ranking on match-rating.",
-    ),
+    strongest: adjusted("left-handers", "Most changes are small and can be luck."),
   },
   {
     key: "penholders",
@@ -94,7 +91,7 @@ const AGAINST: readonly ListText[] = [
     counted: "matches against penholders",
     other: "against shakehand players",
     mark: "the win rate against shakehand players",
-    note: "Penholders hold the bat like a pen. There are few of them, so these win rates come from only a few matches. Those met most often are strong players, so a lower win rate than usual is normal.",
+    note: "Penholders hold the bat like a pen. There are few of them, so these win rates come from only a few matches. The ones that men meet most often are strong players, so a lower win rate is normal there.",
     differences: {
       better: "Better against penholders than shakehand players",
       worse: "Worse against penholders than shakehand players",
@@ -114,7 +111,7 @@ const AGAINST: readonly ListText[] = [
     differences: { better: "Better against defenders than attackers", worse: "Worse against defenders than attackers" },
     strongest: adjusted(
       "defenders",
-      "We tested it on later matches: here the change made the win chances better, so some players really are better or worse against defenders.",
+      "Tested on later matches: the change made the win chances better, so some of these differences are real.",
     ),
   },
   {
@@ -128,7 +125,7 @@ const AGAINST: readonly ListText[] = [
     mark: "the win rate against all others",
     note: "Chinese players are stronger than most opponents, so nearly everyone wins less often against them.",
     differences: { better: "Smallest drop against Chinese players", worse: "Biggest drop against Chinese players" },
-    strongest: adjusted("Chinese players", "Most changes can be luck. The biggest ones are more likely to be real."),
+    strongest: adjusted("Chinese players", "Most changes can be luck."),
     drops: true,
   },
 ];
@@ -138,12 +135,12 @@ const AGAINST: readonly ListText[] = [
 const expected = "expected";
 
 const LUCK =
-  "The expected win rate is what players with the same win chances would reach on average. A difference from it can easily be luck, so this list does not show who handles pressure best.";
+  "The expected win rate is the average for players with the same win chances. A difference from it can easily be luck.";
 
 /** The same is true for the ratings. On later matches all three were further off than a coin toss
     (tried on the newest fifth of the data, December 2026). */
 const luckyRating = (what: string): string =>
-  `This rating counts only ${what}. Beating a strong player raises it more than beating a weak one. It is mostly luck: we tested it on later matches, and its win chances were further off than a coin toss. The match-rating did better. The ± shows how unsure each rating is.`;
+  `Counts only ${what}. Mostly luck: on later matches its win chances were further off than a coin toss, and the match-rating did better. The ± shows how uncertain each rating is.`;
 
 /** Where it matters most. */
 const UNDER_PRESSURE: readonly ListText[] = [
@@ -189,14 +186,11 @@ const UNDER_PRESSURE: readonly ListText[] = [
   },
 ];
 
-const POINTS =
-  "This list counts points, in matches with a record of every point: most WTT matches, and many in the German Bundesliga of the men and the Japanese T.League.";
-
 /** The points-rating, moved up or down by the points of one kind. On later matches that said more
     than a rating from only these points (tried on the newest fifth of the data, December 2026). */
 const pointRating = (name: string, what: string, better: string): ListText["strongest"] => ({
   intro: `The highest ${name}: the points-rating, adjusted for points ${what}.`,
-  note: `The small number is the change from the points-rating, and the ± shows how unsure it is. A plus means ${better} than the player's level. The changes are small: a strong player is usually strong both when serving and when receiving. These ratings are closer together than match-ratings and cannot be compared with them.`,
+  note: `The small number is the change from the points-rating, with its ±. A plus means ${better} than the player's level. These ratings cannot be compared with match-ratings.`,
 });
 
 /** Points won on the own serve, and on the serve of the opponent. */
@@ -209,7 +203,7 @@ const PER_POINT: readonly ListText[] = [
     counted: "points on their own serve",
     other: "when receiving",
     mark: "the rate when receiving",
-    note: POINTS,
+    note: POINT_DATA,
     unit: "points",
     gains: true,
     differences: { better: "Biggest gain when serving", worse: "Smallest gain when serving" },
@@ -223,7 +217,7 @@ const PER_POINT: readonly ListText[] = [
     counted: "points on the serve of the opponent",
     other: "when serving",
     mark: "the rate when serving",
-    note: `The one who serves wins more often, so nearly everyone has a lower rate here. ${POINTS}`,
+    note: `The player who serves wins more points, so the rates here are lower. ${POINT_DATA}`,
     unit: "points",
     differences: { better: "Smallest drop when receiving", worse: "Biggest drop when receiving" },
     drops: true,
@@ -239,7 +233,7 @@ const BY_UNIT: readonly UnitText[] = [
     when: ratingTitle("sets"),
     title: "Highest set-rating",
     intro: "Counts the share of sets won, not only who won the match.",
-    note: "A 3–0 win raises this rating more than a 3–2 win.",
+    note: "A 3–0 win counts for more than a 3–2 win, which can even lower the rating.",
   },
   {
     key: "points",
@@ -247,7 +241,7 @@ const BY_UNIT: readonly UnitText[] = [
     when: ratingTitle("points"),
     title: "Highest points-rating",
     intro: "Counts the share of points won, not only who won the match.",
-    note: "A clear win raises this rating more than a close one. Even the best win only a little over half of all points, so these ratings are closer together than match-ratings. Points are not known for every match.",
+    note: "A clear win raises this rating more than a close one. Even the best win only about 55 to 60% of their points, so these ratings are closer together than match-ratings. Points are not known for every match.",
   },
 ];
 

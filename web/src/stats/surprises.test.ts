@@ -42,11 +42,11 @@ describe("chances", () => {
   it("says how rare a record is", () => {
     expect(chanceText(0.019411)).toBe("about 1 in 52");
     expect(chanceText(0.0005)).toBe("about 1 in 2,000");
-    expect(chanceText(0.34)).toBe("a 34% chance");
+    expect(chanceText(0.34)).toBe("34% chance");
     // Rounded to 0 on export, and very likely records.
     expect(chanceText(0)).toBe("less than 1 in a million");
-    expect(chanceText(0.996)).toBe("a 99% chance");
-    expect(chanceText(1)).toBe("a 99% chance");
+    expect(chanceText(0.996)).toBe("99% chance");
+    expect(chanceText(1)).toBe("99% chance");
   });
 });
 

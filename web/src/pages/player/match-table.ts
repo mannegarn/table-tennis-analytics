@@ -1,5 +1,5 @@
 // The Matches tab: every rated match of a player, in a table that scrolls on its own. It can show
-// only those of one competition, round, year or kind (match-filter.ts), with their sums above it.
+// only those of one league, series, round, year or kind (match-filter.ts), with their sums above it.
 
 import { choiceGroup } from "@/components/choice-group";
 import { fadeWhileMore } from "@/components/scroll-row";
@@ -123,7 +123,7 @@ export function allMatches(players: Players, player: PlayerEntry, points: Histor
 
   /** The chosen competition, round and so on as "Bundesliga ×", and the years to choose from. */
   function drawChoices(): void {
-    const chips = (["league", "round", "kind", "table"] as const).flatMap((key) => {
+    const chips = (["league", "series", "round", "kind", "table"] as const).flatMap((key) => {
       const name = filter[key];
       if (name === null) return [];
       const chip = el("button", { className: "order-btn", attrs: { type: "button", "aria-label": `Remove ${name}` } }, [

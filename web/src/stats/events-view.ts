@@ -209,6 +209,13 @@ export interface ListView {
   firstToLast: boolean;
 }
 
+/** The chosen tournament series. A league with one competition is a series of its own. */
+export function seriesOf({ league, competition }: ListView, list: readonly Listing[]): string | null {
+  if (competition !== null || league === null) return competition;
+  const [only, ...more] = new Set(list.filter((l) => l.league === league).map((l) => l.competition));
+  return more.length === 0 ? (only ?? null) : null;
+}
+
 /** Lines that match every word of the search and all the choices. The list comes in newest first. */
 export function filterList(list: readonly Listing[], view: ListView): Listing[] {
   const words = plainText(view.query).split(/\s+/).filter(Boolean);
@@ -238,14 +245,16 @@ export function viewFromQuery(search: string, list: readonly Listing[]): ListVie
   const params = new URLSearchParams(search);
   const type = params.get("type");
   const league = params.get("league");
-  const competition = params.get("in");
+  const wanted = params.get("in");
   const inLeague = list.filter((l) => l.league === league);
+  // Until 2026-12-30 the WTT series were called "Feeder" and so on, without WTT. Those links still work.
+  const competition = [wanted, `WTT ${wanted}`].find((name) => inLeague.some((l) => l.competition === name));
   return {
     show: SHOWS.find((show) => show === params.get("show")) ?? "both",
     query: params.get("q") ?? "",
     type: type === "event" || type === "season" ? type : null,
     league: inLeague.length > 0 ? league : null,
-    competition: inLeague.some((l) => l.competition === competition) ? competition : null,
+    competition: competition ?? null,
     firstToLast: params.get("order") === "first",
   };
 }

@@ -64,11 +64,20 @@ test("Leagues: another order is kept in the address, with its own number", async
   const top = page.locator(".board-men .row").first();
   const best = (key: "match_average" | "average") => formatWhole(Math.max(...leagues.men.map((row) => row[key])));
   await expect(top.locator(".ranked-value")).toHaveText(best("match_average"));
-  await page.getByRole("button", { name: "Average player" }).click();
+  await page.getByRole("button", { name: "Average", exact: true }).click();
   await expect(page).toHaveURL(/show=men&sort=average/);
   await expect(top.locator(".ranked-value")).toHaveText(best("average"));
   await page.reload();
   await expect(top.locator(".ranked-value")).toHaveText(best("average"));
+});
+
+test("Leagues: all sort buttons fit on a small phone", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Only a phone is this narrow.");
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("leagues");
+  const sorts = page.getByRole("group", { name: "Sort competitions" });
+  await expect(sorts.getByRole("button")).toHaveText(["Matches", "Average", "Best"]);
+  expect(await sorts.evaluate((row) => row.scrollWidth - row.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 // About 60 pages to open, so the work is split into parts that run side by side.

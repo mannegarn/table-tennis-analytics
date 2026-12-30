@@ -1,10 +1,10 @@
-// Win rates of one player: per competition, per round, and in team events.
+// Win rates of one player: matches, sets and points, per competition, per round, and in team events.
 
 import { infoHint, infoPair, infoPanel } from "@/components/info-panel";
 import type { Panel } from "@/components/page-tabs";
-import type { HistoryPoint } from "@/data/types";
+import type { HistoryFile, HistoryPoint } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatDates, formatPercent } from "@/lib/format";
+import { countOf, formatDates, formatPercent, formatWhole } from "@/lib/format";
 import { recordText } from "@/stats/players";
 import { finalsLink } from "./finals-link";
 import { matchesLink, type OpenMatches } from "./matches-link";
@@ -14,8 +14,10 @@ import {
   byRound,
   byTable,
   byTeam,
+  byUnit,
   FINALS_ROW,
   longestStreak,
+  MATCHES_ROW,
   played,
   type RateRow,
 } from "./player-record";
@@ -51,8 +53,18 @@ function streakLine(points: HistoryPoint[]): HTMLElement | null {
   ]);
 }
 
+/** "Points are known for 308 of 351 matches." Null if all are known. */
+function pointsKnown(all: number, known: number): HTMLElement | null {
+  if (known >= all) return null;
+  const text =
+    known > 0
+      ? `Points are known for ${formatWhole(known)} of ${countOf(all, "match", "matches")}.`
+      : "Points are not known for these matches.";
+  return el("p", { className: "rate-about", text });
+}
+
 /** Only this player's own singles matches. A line opens its matches: in the list of all matches, or for finals on their page. */
-export function singlesRates(playerSk: string, points: HistoryPoint[], openMatches: OpenMatches): Panel {
+export function singlesRates({ player_sk, points, totals }: HistoryFile, openMatches: OpenMatches): Panel {
   const leagues = byLeague(points);
   const rounds = byRound(points);
   if (leagues.length === 0) return null;
@@ -61,23 +73,38 @@ export function singlesRates(playerSk: string, points: HistoryPoint[], openMatch
     ({ label }: RateRow, text: string): Node =>
       matchesLink(label, text, () => openMatches({ [key]: label }));
   const roundRecord = (row: RateRow, text: string): Node =>
-    row.label === FINALS_ROW ? finalsLink(playerSk, text) : opens("round")(row, text);
+    row.label === FINALS_ROW ? finalsLink(player_sk, text) : opens("round")(row, text);
+  const totalRecord = ({ label }: RateRow, text: string): Node =>
+    label === MATCHES_ROW ? matchesLink(label, text, () => openMatches({})) : el("span", { text });
   const inTeams = points.some((p) => p.team);
   const lead = ["This player's own singles matches.", inTeams ? "Those played in team events count too." : ""];
   return () =>
-    infoPanel("Singles win rate", [
-      el("p", { className: "pl-lead", text: [...lead, "Open a line to see its matches."].filter(Boolean).join(" ") }),
-      infoPair([
-        el("div", {}, [el("h3", { text: "By competition" }), rateList(leagues, opens("league"))]),
-        rounds.length > 0
-          ? el("div", {}, [
-              el("h3", { text: inTeams ? "By round, without team events" : "By round" }),
-              rateList(rounds, roundRecord),
-            ])
-          : null,
-      ]),
-      streakLine(points),
-    ]);
+    infoPanel(
+      "Singles win rate",
+      [
+        el("p", {
+          className: "pl-lead",
+          text: [...lead, "Open an underlined record to see its matches."].filter(Boolean).join(" "),
+        }),
+        infoPair([
+          el("div", {}, [
+            el("h3", { text: "Matches, sets and points" }),
+            rateList(byUnit(points, totals), totalRecord),
+            pointsKnown(points.length, totals?.points?.matches ?? 0),
+            el("h3", { text: "By competition" }),
+            rateList(leagues, opens("league")),
+          ]),
+          rounds.length > 0
+            ? el("div", {}, [
+                el("h3", { text: inTeams ? "By round, without team events" : "By round" }),
+                rateList(rounds, roundRecord),
+              ])
+            : null,
+        ]),
+        streakLine(points),
+      ],
+      { className: "singles-rates" },
+    );
 }
 
 /** Against left-handers and so on. A line opens its matches. */
@@ -88,7 +115,7 @@ export function kindRates(points: HistoryPoint[], openMatches: OpenMatches): Pan
     infoPanel("Win rate by type of opponent", [
       rateList(rows, ({ label }, text) => matchesLink(label, text, () => openMatches({ kind: label }))),
       infoHint(
-        "Open a line to see its matches. An opponent can count in more than one line. For many players it is not known how they play, and their matches are not in the first three lines.",
+        "Open a line to see its matches. An opponent can count in more than one line. For many players it is not known how they play, so they are missing from those lines.",
       ),
     ]);
 }
@@ -124,7 +151,7 @@ export function tableRates(points: HistoryPoint[], openMatches: OpenMatches): Pa
         }),
       ),
       infoHint(
-        "Only for WTT events: the table is not known for others. Expected (the thin line) follows from the win chances before these matches, because some brands are mostly at the strongest events. With few matches a difference is mostly luck.",
+        "Only for WTT events. Expected (the thin line) comes from the win chances before these matches. With few matches a difference is mostly luck.",
       ),
     ]);
 }

@@ -28,6 +28,11 @@ export const KIND_NAMES: Readonly<Record<MatchKind, string>> = {
   deuce: "Sets at deuce",
 };
 
+/** Where who won each point is known (`fct_match_serve_points`). WTT has none from before 2025.
+    Counted in December 2026: 89% of the WTT matches since then, 77% of the Bundesliga, all of the T.League. */
+export const POINT_DATA =
+  "Point breakdown data is available for most matches in the WTT (since 2025), the German Bundesliga (men) and the Japanese T.League.";
+
 export const SERVE_NAMES: Readonly<Record<ServeKind, string>> = { serve: "Serving", receive: "Receiving" };
 
 export const UNIT_NAMES: Readonly<Record<UnitKind, string>> = {

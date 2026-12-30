@@ -136,6 +136,8 @@ export const historyPointSchema = z.strictObject({
   event_sk: eventSk,
   /** Source ID, e.g. "wtt". Names are in src/stats/leagues.ts. */
   league: z.string(),
+  /** The tournament series, as in about.json: "WTT Champions". */
+  competition: z.string(),
   /** A singles match inside a team match, e.g. in the Bundesliga. */
   team: z.boolean(),
   /** A code, e.g. "SF". Names are in src/stats/rounds.ts. */
@@ -180,6 +182,15 @@ export const servePointsSchema = z.strictObject({
   average: percent,
 });
 
+/** All sets or points of one player (app/lib/unit_totals.py). Not the sum of `sets` of the matches:
+    some T.League deciding sets start at 6-6, and only points really played count here. */
+const unitTotalSchema = z.strictObject({
+  /** How many matches this is from. The points of some matches are not known. */
+  matches: count.positive(),
+  won: count,
+  lost: count,
+});
+
 export const historySchema = z.strictObject({
   player_sk: playerSk,
   /** Oldest first. */
@@ -193,6 +204,7 @@ export const historySchema = z.strictObject({
   serves: servePointsSchema.optional(),
   /** Place by set-rating and by points-rating, on the list the Ratings page starts with. */
   ranks: z.strictObject({ sets: count.positive(), points: count.positive() }).partial().optional(),
+  totals: z.strictObject({ sets: unitTotalSchema, points: unitTotalSchema }).partial().optional(),
 });
 
 // ---------- surprises.json ----------
@@ -236,7 +248,7 @@ export const aboutEventSchema = z.strictObject({
   name: z.string(),
   /** Source ID, e.g. "wtt" or "ttbl". Names and flags are in src/stats/leagues.ts. */
   league: z.string(),
-  /** e.g. "Grand Smash" or "Champions League". */
+  /** e.g. "WTT Grand Smash" or "Champions League". */
   competition: z.string(),
   /** A league season runs to its planned end, which can be in the future. */
   start: isoDate,
@@ -288,6 +300,8 @@ export const aboutSchema = z.strictObject({
   years: z.strictObject({ men: z.array(yearCoverageSchema), women: z.array(yearCoverageSchema) }),
   rated_players: z.strictObject({ men: count, women: count }),
   accuracy: accuracySchema,
+  /** The file of each tournament series, by its name: "WTT Champions" is in series/wtt-champions.json. */
+  series: z.record(z.string(), z.string().regex(/^[a-z0-9-]+$/)),
   /** Newest first. */
   events: z.array(aboutEventSchema),
 });
@@ -586,7 +600,7 @@ export const finalsSchema = z.strictObject({
 /** One player in one year. */
 export const yearPlayerSchema = z.strictObject({ player: playerSk, ...periodRecord });
 
-export const yearTitlesSchema = z.strictObject({
+export const playerTitlesSchema = z.strictObject({
   player: playerSk,
   /** Finals played, won or lost. */
   finals: count,
@@ -607,7 +621,7 @@ export const yearTitlesSchema = z.strictObject({
 
 const yearListsSchema = z.strictObject({
   /** Everyone with a title, the most titles first. */
-  titles: z.array(yearTitlesSchema),
+  titles: z.array(playerTitlesSchema),
   /** Everyone with min_matches or more. */
   players: z.array(yearPlayerSchema),
 });
@@ -633,6 +647,36 @@ export const yearsSchema = z.strictObject({
   players: z.record(playerSk, recentPlayerSchema),
   /** Newest first. */
   years: z.array(yearSchema).min(1),
+});
+
+// ---------- series/<name>.json ----------
+
+/** One player in a tournament series, in all its events together. */
+export const seriesPlayerSchema = z.strictObject({
+  player: playerSk,
+  matches: count.positive(),
+  wins: count,
+  losses: count,
+  /** Events with a match of this player. The season of a league is one. */
+  events: count.positive(),
+});
+
+const seriesListsSchema = z.strictObject({
+  /** Everyone with a title, the most titles first. */
+  titles: z.array(playerTitlesSchema),
+  /** Everyone who played, the most wins first. */
+  players: z.array(seriesPlayerSchema),
+});
+
+export const seriesSchema = z.strictObject({
+  /** As in about.json. */
+  name: z.string(),
+  /** Fewest matches for the list of win rates. A short series needs fewer. */
+  min_matches: count.positive(),
+  men: seriesListsSchema,
+  women: seriesListsSchema,
+  /** Everyone on a list, and everyone they beat in a final, by player_sk. */
+  players: z.record(playerSk, recentPlayerSchema),
 });
 
 // ---------- events/<event_sk>.json ----------

@@ -207,11 +207,8 @@
   font-weight: 400;
 }
 
-/* From 1280px the menu of About stands beside this (components/about-pane.css), so a wide window has
-   less room than one of 1100px. */
-
 /* Room enough: seasons, counts and headings stay on one line. */
-@media (1100px <= width < 1280px) {
+@media (width >= 1100px) {
   .event-range b,
   .covered-table :is(.covers, .count, thead th) {
     white-space: nowrap;
@@ -219,7 +216,7 @@
 }
 
 /* Less room: less space between columns, so a season stays on one line. */
-@media (861px <= width < 1100px), (width >= 1280px) {
+@media (861px <= width < 1100px) {
   .covered-table tr > * + * {
     padding-left: 14px;
   }

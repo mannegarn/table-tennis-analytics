@@ -1,16 +1,30 @@
-/* The "Events" page (src/pages/events/). The lists come from src/components/ranked-lists.css, and
-   the search box and the menu from event-table.css. */
+/* The "Events" page (src/pages/events/). The lists come from src/components/ranked-lists.css and
+   player-lines.css, and the search box from event-table.css. */
+
+/* The best players of another series are on their way. */
+.events-page .list-tabs[aria-busy="true"] {
+  opacity: 0.5;
+}
 
 .event-tools {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1 1 100%;
   align-items: center;
+  justify-content: center;
   gap: 12px;
 }
 
+.events-page .event-search {
+  flex: 0 1 460px;
+}
+
 @media (max-width: 640px) {
-  .event-search,
-  .choice-menu {
+  .event-tools {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .events-page .event-search {
     flex: 1 0 100%;
   }
 }

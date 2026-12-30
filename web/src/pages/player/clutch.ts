@@ -65,9 +65,9 @@ export function clutchPanel(playerSk: string, clutch: Clutch | undefined, openMa
       el("p", { className: "pl-lead", text: "How this player does when it matters most." }),
       compareCards(counts.map(({ info, count }) => card(info, count, playerSk, openMatches))),
       infoHint(
-        "Expected (the thin line in the bar) is the average for players with the same win chances before these matches. " +
-          "Finals are against strong opponents, and close matches are mostly between equals, so most good players win fewer of these than of their others. " +
-          "Few players are so far from expected that luck does not explain it.",
+        "Expected (the thin line) is the average for players with the same win chances. " +
+          "Finals and close matches are mostly against strong or equal opponents, so most good players win fewer of these. " +
+          "Most differences from expected can be luck.",
       ),
     ]);
 }

@@ -516,7 +516,7 @@ test("on a computer the links are in the middle, and the menu of About is as wid
   test.skip(isMobile, "A phone has the links on a row of their own.");
   for (const width of [1920, 1440, 1280, 1000, 860]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const path of ["recent", "h2h"]) {
+    for (const path of ["recent", "h2h", "about"]) {
       await page.goto(path);
       const box = async (part: string) => {
         const { x, width: wide } = (await page.locator(part).boundingBox()) ?? { x: 0, width: 0 };
@@ -543,13 +543,4 @@ test("on a computer the links are in the middle, and the menu of About is as wid
       expect(Math.abs(menu.left - (await box(".brand-ball i")).left)).toBeLessThan(1);
     }
   }
-  // On the pages of About the same menu is at the same place.
-  await page.setViewportSize({ width: 1440, height: 800 });
-  await page.goto("recent");
-  await page.locator(".about-open").click();
-  const { x, width } = (await page.locator(".about-panel").boundingBox()) ?? { x: 0, width: 0 };
-  await page.locator(".about-panel").getByRole("link", { name: "Project" }).click();
-  await expect(page.locator(".about-side > div")).toBeVisible();
-  const side = await page.locator(".about-side > div").boundingBox();
-  expect([side?.x, side?.width]).toEqual([x, width]);
 });

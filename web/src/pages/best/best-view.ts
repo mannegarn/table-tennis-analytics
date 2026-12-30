@@ -108,7 +108,7 @@ function differences(choice: Choice, side: "better" | "worse"): PageList | null 
     order: `${size} ${what} first`,
     tools,
     hints: [
-      `The number is the win rate ${lowerFirst(when)} minus the one ${other}, in percentage points. "80% of 35" means 35 ${unit}, 80% of them won. Players need ${formatWhole(list.minimum)} or more ${unit} ${unit === "points" ? "of" : "against"} each, and a match in the last ${data.active_days} days. Part of a difference can be luck, the more so with few matches.`,
+      `The number is the difference between the two win rates, in percentage points. Players need ${formatWhole(list.minimum)} or more ${unit} of each kind, and a match in the last ${data.active_days} days. With few matches a difference can easily be luck.`,
     ],
     pick: (gender) => byDifference(withoutOwn(list[gender], hideOwn), list.minimum, side, drops || gains),
     className: listClass(key),

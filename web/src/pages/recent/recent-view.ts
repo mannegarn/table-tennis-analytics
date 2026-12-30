@@ -104,7 +104,7 @@ const changes = (data: RecentData): PageList[] =>
     pick: (gender) => ratedOnly(data[gender].players),
     change: BEFORE_AND_AFTER,
     row: (row, gender, place) => changeRow(row, gender, playerUrl(row.player.player_sk), place),
-    hint: `Players with ${data.min_matches} or more matches in this period, and a sure rating (± of ${data.max_rd} or less) before the first one.`,
+    hint: `Players with ${data.min_matches} or more matches in this period, and a ± of ${data.max_rd} or less before the first one.`,
     empty: "None in this period.",
   });
 
@@ -117,7 +117,7 @@ const upsets = (data: RecentData): PageList =>
     of: ["upset", "upsets"],
     order: "biggest upset first",
     hints: [
-      `The percentage is the win chance the winner had before the match. Only matches where both ratings were sure (± of ${data.max_rd} or less) count. Open a match to compare the two players.`,
+      `The percentage is the winner's win chance before the match. Only matches where both players had a ± of ${data.max_rd} or less count. Open a match to compare the two players.`,
     ],
     pick: (gender) => data[gender].upsets,
     row: (upset, gender, place) => upsetRow(upset, gender, formatChance(upset.chance), place),

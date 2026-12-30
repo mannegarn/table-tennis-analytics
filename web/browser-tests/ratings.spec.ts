@@ -296,6 +296,7 @@ test("a latest match in the window opens the two players side by side, and Back 
 });
 
 test("everyone is on the list: more come as you scroll, and a long rank stays clear of the photo", async ({ page }) => {
+  test.slow(); // It scrolls through a thousand lines.
   await page.goto("?show=men");
   const lines = page.locator(rows);
   await expect(lines).toHaveCount(50);
@@ -339,7 +340,7 @@ test("Show inactive marks who has not played for a year, and the text under the 
 }) => {
   await page.goto("?show=men");
   const lead = page.locator(".page-head .lead");
-  await expect(lead).toContainText(isMobile ? "| active within last year" : "| players active within last year");
+  await expect(lead).toContainText(isMobile ? "| active in the last year" : "| players active in the last year");
   await expect(page.locator(".is-inactive")).toHaveCount(0);
   await page.goto("?show=men&inactive=show");
   await expect(lead).toContainText("Min 5 matches | all players");
@@ -395,5 +396,5 @@ test("a rating that is less certain than most shows its ±, and the list says wh
   await expect(rows.nth(at).locator(".rd")).toHaveText(`±${Math.round(listed[at]?.rd ?? 0)}`);
   await expect(rows.first().locator(".rd")).toBeHidden();
   await page.locator(".board-women").getByRole("button", { name: "About this list" }).click();
-  await expect(page.locator(".list-info")).toContainText("± is the rating deviation.");
+  await expect(page.locator(".list-info")).toContainText("± is the rating deviation: the uncertainty in a rating.");
 });

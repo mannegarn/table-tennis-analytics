@@ -48,7 +48,7 @@ function chanceLine(event: EventData, title: Title, matches: EventMatch[]): HTML
   if (!winner) return null;
   if ("missing" in result) {
     const reason =
-      result.missing === "match" ? "a match on the way was not rated" : "not every rating on the way was sure";
+      result.missing === "match" ? "a match on the way was not rated" : `a ± on the way was above ${event.max_rd}`;
     return el("p", { className: "no-chance", text: `The chance of winning this title is not known: ${reason}.` });
   }
   const { chance, wins } = result;

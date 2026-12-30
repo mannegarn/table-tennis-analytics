@@ -1,9 +1,9 @@
-// The pane that About opens (on the left on a phone, a drop-down on a computer), and the same menu beside the pages of About on a wide screen.
+// The pane that About opens: on the left on a phone, a drop-down on a computer.
 
 import type { Page } from "@playwright/test";
 import type { AboutData } from "@/data/types";
 import { formatDate } from "@/lib/format";
-import { aboutMenu, expect, menuButton, openAbout, readData, test, topBar } from "./site";
+import { aboutMenu, expect, menuButton, openAbout, readData, test } from "./site";
 
 const { latest_match_date: lastMatch } = readData<AboutData>("about.json");
 const { snapshot } = readData<{ snapshot: { last_collected_at_utc: string } }>("leaderboard.json");
@@ -20,7 +20,8 @@ const arrowPoints = (page: Page): Promise<string> =>
 
 test("About opens a pane below the bar, over the page, and nothing moves", async ({ page, isMobile }) => {
   const [closed, open] = isMobile ? ["right", "left"] : ["down", "up"];
-  for (const path of ["", "records"]) {
+  // The pages of About, too: there it once stood beside the page all the time.
+  for (const path of ["", "records", "about", "coverage"]) {
     await page.goto(path);
     const title = page.getByRole("heading", { level: 1 });
     await expect(title).toBeVisible();
@@ -92,28 +93,6 @@ test("Back finds the page without the pane", async ({ page }) => {
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Best of /);
   await expect(aboutMenu(page)).toHaveCount(0);
-});
-
-test("on a wide screen the pages of About have the menu beside them, and it stays", async ({ page, isMobile }) => {
-  test.skip(isMobile, "A phone is not wide.");
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("coverage");
-  await expect(page.locator(".covered-table")).toBeVisible();
-  await expect(topBar(page).getByRole("button", { name: "About" })).toBeHidden();
-  const overlap = async (): Promise<number> => {
-    const menu = await aboutMenu(page).boundingBox();
-    const text = await page.locator(".covered-table").boundingBox();
-    return (menu?.x ?? 0) + (menu?.width ?? 0) - (text?.x ?? 0);
-  };
-  expect(await overlap()).toBeLessThan(0);
-  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
-  await expect(aboutMenu(page)).toBeInViewport({ ratio: 1 });
-  await topBar(page).getByRole("link", { name: "About" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("About PingPongStats");
-  await page.setViewportSize({ width: 1279, height: 800 });
-  await expect(aboutMenu(page)).toHaveCount(0);
-  await openAbout(page);
-  await expect(aboutMenu(page)).toHaveCount(1);
 });
 
 test("nothing on the pages of About is too wide", async ({ page, isMobile }) => {

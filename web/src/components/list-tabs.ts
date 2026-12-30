@@ -277,7 +277,8 @@ export function listTabs(
     drawTabs();
     intro.textContent = list.intro ?? "";
     intro.classList.toggle("is-plain", list.plainIntro ?? false);
-    toolsBox.replaceChildren(...(list.tools ? [list.tools] : []));
+    // Tools that stay are left alone, so a search box keeps its focus while you type.
+    if (toolsBox.firstChild !== (list.tools ?? null)) toolsBox.replaceChildren(...(list.tools ? [list.tools] : []));
     info.fill(list.hints ?? [], list.explained ?? "matches");
     // Back on this page, as many are drawn as there were, so you can return to your place.
     const atOnce = isFirst ? Math.max(0, ...(savedPlace()?.rows ?? [])) : 0;

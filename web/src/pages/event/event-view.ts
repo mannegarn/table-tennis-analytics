@@ -97,7 +97,7 @@ function upsets(event: EventData, sides: Side[], sideOf: SideOf): PageList {
     of: ["upset", "upsets"],
     order: "biggest upset first",
     hints: [
-      `The percentage is the win chance the winner had before the match. Only matches where both ratings were sure (± of ${event.max_rd} or less) count. Open a match to compare the two players.`,
+      `The percentage is the winner's win chance before the match. Only matches where both players had a ± of ${event.max_rd} or less count. Open a match to compare the two players.`,
     ],
     pick: (gender) => biggestUpsets(sideOf(gender).matches),
     row: (match, gender, place) => {

@@ -178,7 +178,7 @@ test("a player's window shows them as they were then", async ({ page }) => {
   const [best] = usualList("2023-05", "men");
   await page.locator(menRows).first().locator(".rating").click();
   const popup = page.getByRole("dialog", { name: best?.name });
-  await expect(popup.getByText("As it was on 31 May 2023.")).toBeVisible();
+  await expect(popup.getByText("Numbers on 31 May 2023.")).toBeVisible();
   const tile = (label: string) => popup.locator(".pop-stat").filter({ hasText: label });
   await expect(tile("Rank").locator(".pop-stat-value")).toHaveText("#1");
   await expect(tile("Matches").locator(".pop-stat-value")).toHaveText(String(best?.matches));
@@ -218,6 +218,7 @@ test("the ± filter leaves out ratings that are less sure", async ({ page }) => 
 
 for (const query of ["", "?org=CHN"]) {
   test(`nothing on the page moves from month to month ${query}`, async ({ page, isMobile }) => {
+    test.slow(); // It opens the page and two months at four widths.
     const places = () =>
       page.evaluate(() =>
         [".page-head", ".controls", ".filter-btn", ".month-btn", ".board-men .board-head", ".board-men .rows"].map(

@@ -139,8 +139,7 @@ export function createPlayerPopup(): PlayerPopup {
       }),
     );
     pastNote.hidden = past === null;
-    if (past)
-      pastNote.textContent = `As it was on ${formatLongDate(past.end)}. Player details opens the page of today.`;
+    if (past) pastNote.textContent = `Numbers on ${formatLongDate(past.end)}. Player details shows today's.`;
     statsBox.replaceChildren(stats(entry, now));
     compareLink.href = h2hUrl(player.player_sk);
     // Loading state for the chart and matches (showHistory fills them).

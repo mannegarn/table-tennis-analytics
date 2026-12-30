@@ -69,7 +69,7 @@ export function stepsSection(): HTMLElement {
         ],
       }),
       linkedTile("win-chance", {
-        line: "Set before each match, from both ratings.",
+        line: "Worked out before each match, from both ratings.",
         bullets: [
           "Equal ratings: 50% each.",
           "The bigger the difference, the higher the chance of the favourite.",

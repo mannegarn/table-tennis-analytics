@@ -10,7 +10,9 @@ const teams = events.find(({ event_sk, men }) => {
   const { titles, men: matches } = readData<EventData>(`events/${event_sk}.json`);
   return !titles.men && !titles.women && matches.some((match) => match.includes("SF"));
 }) as (typeof events)[number];
-const TABBED = ["records", "years", "recent", "best", "finals", "h2h", `event?id=${smash.event_sk}`];
+/** With the tabs of one tournament series. */
+const SERIES = "events?league=WTT+%2B+ITTF&in=WTT+Champions";
+const TABBED = ["records", "years", "recent", "best", "finals", "h2h", SERIES, `event?id=${smash.event_sk}`];
 const LONG = ["countries", "leagues", "events"];
 const address = (path: string, query: string): string => `${path}${path.includes("?") ? "&" : "?"}${query}`;
 
@@ -82,6 +84,7 @@ for (const path of [...TABBED, `event?id=${teams.event_sk}`, `event?id=${womenOn
 
 test("all tabs of a page fit on a phone", async ({ page, isMobile }) => {
   test.skip(!isMobile, "A computer has room.");
+  test.slow(); // It opens nine pages at four widths.
   for (const width of [412, 390, 375, 360]) {
     await page.setViewportSize({ width, height: 780 });
     for (const path of [...TABBED, "best?list=serving", `event?id=${teams.event_sk}`]) {
@@ -114,7 +117,7 @@ test("a tab is in the address, more lines come as you scroll, and Back finds the
   await expect(page).not.toHaveURL(/list=/);
 });
 
-const FIRST = ["countries", "leagues", "years", "recent", "best", "finals", "events", "h2h"];
+const FIRST = ["countries", "leagues", "years", "recent", "best", "finals", "events", "h2h", SERIES];
 for (const path of [...FIRST, "records?list=titles", "records?list=upsets", "records?list=streaks"]) {
   test(`${path}: the first line is on the first screen of a small phone`, async ({ page, isMobile }) => {
     test.skip(!isMobile, "Only on a phone.");

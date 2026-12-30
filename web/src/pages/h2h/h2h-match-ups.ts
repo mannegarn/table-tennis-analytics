@@ -37,22 +37,21 @@ const LISTS: Record<MatchUpList, ListText> = {
   },
   surprising: {
     label: "Surprises",
-    intro: "One player wins more than the ratings say.",
+    intro: "The scores furthest from what the ratings predicted.",
     order: "biggest surprise first",
     line: (pair) => `Expected ${formatExpected(pair.expected_a, pair.expected_b)}, ${chanceText(pair.chance ?? 1)}`,
     note:
-      "“Expected” is the score you would get from the ratings before each match. “About 1 in 100” means: " +
-      "if those ratings were right, a score like this comes up once in 100 such pairs. " +
-      "With so many pairs, a few are on this list by luck.",
+      "“Expected” is the score the ratings predicted. “About 1 in 100” is the chance of a score this surprising " +
+      "if the ratings are right. With so many pairs, a few near the top are there by luck.",
   },
   "one-sided": {
     label: "One-sided",
-    intro: "The same player wins nearly every time.",
+    intro: "The scores furthest from even.",
     order: "most one-sided first",
     line: (pair) => `${matches(pair)}, ${chanceText(pair.chance ?? 1)}`,
     note:
-      "“About 1 in 1,000” means: if both players were equally good, the first one would do this well once in " +
-      "1,000 such pairs. Many matches say more than a few, so 14–3 stands above 7–0.",
+      "“About 1 in 1,000” is the chance of winning this often against an equal player. " +
+      "The number of matches counts too, so 14–3 ranks above 7–0.",
   },
 };
 
@@ -87,7 +86,7 @@ export function matchUpLists(data: SurprisesData, players: Players): HTMLElement
       plainIntro,
       of: ["pair", "pairs"],
       order,
-      hints: [`${note} Only pairs with ${data.min_meetings} or more matches are counted.`],
+      hints: [`${note} Pairs need ${data.min_meetings} or more matches.`],
       pick: (gender) => matchUps(id, data[gender]).map((pair) => pairItem(pair, line(pair), gender, players)),
     });
   });

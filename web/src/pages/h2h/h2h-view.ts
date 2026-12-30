@@ -150,7 +150,7 @@ function matchRow(a: PlayerEntry, b: PlayerEntry, match: H2HMatch): HTMLElement 
     el("div", {}, [
       el("div", { className: "h2h-winner" }, [
         el("span", { className: "h2h-dot", attrs: { "aria-hidden": "true" } }),
-        el("span", { className: "h2h-winner-name", text: winner ? `${winner.name} won` : "No winner recorded" }),
+        el("span", { className: "h2h-winner-name", text: winner ? `${winner.name} won` : "Draw" }),
         score ? el("span", { className: "h2h-score num", text: score }) : null,
       ]),
       setPoints(match.sets, flip),
@@ -168,8 +168,8 @@ function drawsNote(draws: number): HTMLElement | null {
   if (draws === 0) return null;
   const text =
     draws === 1
-      ? "1 match has no winner recorded and is not in the score."
-      : `${draws} matches have no winner recorded and are not in the score.`;
+      ? "1 match was a draw and is not in the score."
+      : `${draws} matches were draws and are not in the score.`;
   return el("p", { className: "versus-note", text });
 }
 

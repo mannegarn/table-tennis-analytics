@@ -16,6 +16,7 @@ const point = (changes: Partial<HistoryPoint>): HistoryPoint => ({
   event: "Event",
   event_sk: "1",
   league: "wtt",
+  competition: "WTT Feeder",
   team: false,
   round: "R32",
   expected_win: 0.5,
@@ -48,12 +49,24 @@ describe("the filter of the match list", () => {
     expect(filterMatches(points, { ...ANY_MATCH, kind: "Sets at deuce" })).toEqual([points[1]]);
   });
 
+  it("finds the matches of one series", () => {
+    const champions = point({ competition: "WTT Champions" });
+    expect(filterMatches([...points, champions], { ...ANY_MATCH, series: "WTT Champions" })).toEqual([champions]);
+  });
+
   it("can mix a competition and a year", () => {
     expect(filterMatches(points, { ...ANY_MATCH, league: "German competitions", year: "2025" })).toEqual([points[2]]);
   });
 
   it("goes into the address and comes back out of it", () => {
-    const filter = { league: "WTT + ITTF", round: "Semi-finals", kind: "Left-handers", table: "DHS", year: "2025" };
+    const filter = {
+      league: "WTT + ITTF",
+      series: "WTT Feeder",
+      round: "Semi-finals",
+      kind: "Left-handers",
+      table: "DHS",
+      year: "2025",
+    };
     const params = new URLSearchParams("player=1&order=first&year=2021");
     filterToQuery(params, filter);
     expect(params.get("player")).toBe("1");

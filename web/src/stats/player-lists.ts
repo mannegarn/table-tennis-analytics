@@ -1,8 +1,8 @@
-// The order of the lists of players in a period: a year, the last 30 days or an event. The export has
+// The order of the lists of players in a period (a year, the last 30 days), an event or a series. The export has
 // one line per player with all their numbers, so a list and its opposite always come from the same players.
 
-/** The matches of one player in the period. */
-interface Counts {
+/** The matches of one player there. */
+export interface Counts {
   matches: number;
   wins: number;
   losses: number;
@@ -19,6 +19,10 @@ export const mostWins = <T extends Counts>(players: readonly T[]): T[] =>
 
 export const mostMatches = <T extends Counts>(players: readonly T[]): T[] =>
   sorted(players, (a, b) => b.matches - a.matches || b.wins - a.wins);
+
+/** For a tournament series: who came back most often. */
+export const mostEvents = <T extends Counts & { events: number }>(players: readonly T[]): T[] =>
+  sorted(players, (a, b) => b.events - a.events || b.wins - a.wins);
 
 export const bestRates = <T extends Counts>(players: readonly T[]): T[] =>
   sorted(

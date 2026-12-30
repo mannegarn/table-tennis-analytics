@@ -17,6 +17,7 @@ import type {
   MonthData,
   RecentData,
   RecordsData,
+  SeriesData,
   SurprisesData,
   YearsData,
 } from "./types";
@@ -103,7 +104,7 @@ export function loadSurprises(version: string | null = dataVersion): Promise<Sur
 
 /** Every event and league season, with its number of matches. */
 export function loadAbout(): Promise<AboutData> {
-  return fetchJson<AboutData>(dataUrl("about.json"), "Could not load the league list right now. Please try again.");
+  return fetchJson<AboutData>(dataUrl("about.json"), "Could not load this page right now. Please try again.");
 }
 
 /** How strong each competition is (Leagues page). */
@@ -141,6 +142,14 @@ export function loadYears(): Promise<YearsData> {
   return fetchJson<YearsData>(dataUrl("years.json"), "Could not load the years right now. Please try again.");
 }
 
+/** The best players of one tournament series. file: its name in about.json. */
+export function loadSeries(file: string): Promise<SeriesData> {
+  return fetchJson<SeriesData>(
+    dataUrl(`series/${file}.json`),
+    "Could not load the best players right now. Please try again.",
+  );
+}
+
 /** One event with its matches, or null if there is no event with this ID. */
 export async function loadEvent(eventSk: string): Promise<EventData | null> {
   if (!/^\d+$/.test(eventSk)) return null;
@@ -165,7 +174,7 @@ export function loadHistory(playerSk: string, version: string | null = dataVersi
   if (!request) {
     request = fetchJson<HistoryFile>(
       versionedDataUrl(`history/${encodeURIComponent(playerSk)}.json`, version),
-      "Could not load the rating history right now. Please try again.",
+      "Could not load the matches right now. Please try again.",
     );
     request.then(
       (history) => {

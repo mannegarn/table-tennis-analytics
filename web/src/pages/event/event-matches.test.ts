@@ -49,7 +49,7 @@ describe("the matches in the file", () => {
     event_sk: "1",
     name: "Event",
     league: "wtt",
-    competition: "Feeder",
+    competition: "WTT Feeder",
     start: "2026-01-01",
     end: "2026-01-02",
     city: null,

@@ -35,8 +35,8 @@ startPage({
         // The number on the right is not said twice.
         line:
           sort === "average"
-            ? `Match strength ${formatWhole(row.match_average)}`
-            : `Average player ${formatWhole(row.average)}`,
+            ? `Match average ${formatWhole(row.match_average)}`
+            : `Player average ${formatWhole(row.average)}`,
         note: `${matchesText(row)}, ${countOf(row.players, "player", "players")}`,
         range: row,
         value: formatWhole(row[sort]),
@@ -55,8 +55,8 @@ startPage({
         of: ["competition", "competitions"],
         order: SORTS[sort].order,
         hints: [
-          'Match strength is the average rating of the two players, over all matches, so someone who plays more counts more. "Average player" is the average rating of everyone who played, each counted once.',
-          `Only matches where both ratings were sure (± of ${data.max_rd} or less) are counted, and a competition needs ${data.min_matches} of those.${example} Ratings are from before each match. Men and women are rated separately, so do not compare their numbers.`,
+          '"Matches" sorts by match average: the average rating of the two players over all matches, so someone who plays more counts more. "Average" sorts by player average, with everyone counted once. "Best" sorts by the highest rated player.',
+          `Only matches where both players had a ± of ${data.max_rd} or less count, and a competition needs ${data.min_matches} of those.${example} Ratings are from before each match. Men's and women's numbers cannot be compared.`,
         ],
         pick: (gender) => sortLeagues(data[gender], sort).map(item),
       });
@@ -78,9 +78,11 @@ startPage({
           el("span", { text: `Leagues and events, ${formatDates(data.from, data.to)}. ` }),
           el("span", {
             className: "not-on-phones",
-            text: "The higher the match strength, the better the players who meet there. ",
+            text: "The higher the match average, the better the players who meet there. ",
           }),
-          el("span", { text: "The bars run from the lowest to the highest player, with a mark at the average." }),
+          el("span", {
+            text: "The bars run from the lowest to the highest rated player, with a mark at the average of all players.",
+          }),
         ]),
         el("div", { className: "controls" }, [controlRow("Sort", sorts.element)]),
       ]),

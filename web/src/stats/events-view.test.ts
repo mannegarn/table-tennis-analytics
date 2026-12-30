@@ -8,6 +8,7 @@ import {
   leagueCoverage,
   listEvents,
   seasonOf,
+  seriesOf,
   viewFromQuery,
   viewToQuery,
 } from "./events-view";
@@ -17,7 +18,7 @@ function event(over: Partial<AboutEvent>): AboutEvent {
     event_sk: "1",
     name: "Event",
     league: "wtt",
-    competition: "Feeder",
+    competition: "WTT Feeder",
     start: "2023-02-21",
     end: "2023-02-24",
     city: null,
@@ -358,7 +359,7 @@ describe("leagueCoverage", () => {
       event({}),
       event({ league: "results_ittf", competition: "Continental Championships", start: "2024-10-07" }),
       event({ league: "multisport", competition: "Multi-Sport Games", start: "2023-09-22" }),
-      event({ start: "2024-05-01", competition: "Grand Smash" }),
+      event({ start: "2024-05-01", competition: "WTT Grand Smash" }),
     ]);
     expect(row).toMatchObject({ covers: "2023 to 2024", laterStart: null, seasons: 0, events: 4 });
     expect(row?.league).toMatchObject({ name: "WTT + ITTF", flag: null });
@@ -876,7 +877,12 @@ describe("leagueCoverage", () => {
 
 describe("the list", () => {
   const feeder = event({ name: "WTT Feeder Düsseldorf 2023", city: "Düsseldorf", country: "Germany", iso: "de" });
-  const smash = event({ name: "China Smash 2026", competition: "Grand Smash", start: "2026-10-01", end: "2026-10-11" });
+  const smash = event({
+    name: "China Smash 2026",
+    competition: "WTT Grand Smash",
+    start: "2026-10-01",
+    end: "2026-10-11",
+  });
   const list = listEvents([...german.map((e) => ({ ...e, end: "2027-04-01" })), feeder, smash]);
   const all = { query: "", type: null, league: null, competition: null, firstToLast: false, show: "both" } as const;
   const names = (view: Partial<typeof all> | object): string[] =>
@@ -973,5 +979,30 @@ describe("the list", () => {
     expect(viewFromQuery(`?${viewToQuery(view)}`, list)).toEqual(view);
     expect(viewToQuery(all)).toBe("");
     expect(viewFromQuery("?type=x&league=nope&in=German+Cup", list)).toEqual(all);
+  });
+
+  it("still opens a link from when the WTT series had no WTT in their name", () => {
+    const { league } = list.find((l) => l.competition === "WTT Feeder") ?? {};
+    for (const name of ["Feeder", "WTT Feeder"]) {
+      const query = new URLSearchParams({ league: league ?? "", in: name });
+      expect(viewFromQuery(`?${query}`, list).competition).toBe("WTT Feeder");
+    }
+  });
+});
+
+describe("the chosen tournament series", () => {
+  const list = listEvents([...german, ...mltt]);
+  const chosen = (query: string): string | null => seriesOf(viewFromQuery(query, list), list);
+
+  it("is the competition, or the league if that has only one", () => {
+    expect(chosen("?league=German+competitions&in=German+Cup")).toBe("German Cup");
+    expect(
+      chosen(`?${new URLSearchParams({ league: list.find((l) => l.competition === "MLTT")?.league ?? "" })}`),
+    ).toBe("MLTT");
+  });
+
+  it("is none for a league with more, or for everything", () => {
+    expect(chosen("?league=German+competitions")).toBeNull();
+    expect(chosen("")).toBeNull();
   });
 });

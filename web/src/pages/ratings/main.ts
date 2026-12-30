@@ -16,6 +16,7 @@ import { el } from "@/lib/dom";
 import { capitalise, countOf } from "@/lib/format";
 import { savedPlace } from "@/lib/place";
 import { savingData } from "@/lib/saving-data";
+import { MAX_SURE_RD } from "@/stats/players";
 import { neighbours, pastSnapshot, type Snapshot } from "@/stats/snapshot";
 import { createBoard, drawBoard, showMonth } from "./board";
 import { countryChip, detailsControl, filterButton, inactiveControl, sortControl } from "./controls";
@@ -113,7 +114,7 @@ function show(app: HTMLElement, { today, now: start, failed }: Start): void {
   info.fill(
     [
       "These are our own ratings, not the official world ranking. Men and women are rated separately.",
-      "± is the rating deviation. It shows the uncertainty in a rating, and increases each month without a match. With Details on, every player has one. Otherwise only those whose rating is less certain than most.",
+      `± is the rating deviation: the uncertainty in a rating. It increases each month without a match. It is always shown when it is above ${MAX_SURE_RD}, and for every player with Details on.`,
     ],
     "ratings",
   );

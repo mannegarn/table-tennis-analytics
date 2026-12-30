@@ -1,4 +1,4 @@
-// Which of a player's matches the list shows: those of one competition, one round, one kind (such
+// Which of a player's matches the list shows: those of one league, one tournament series, one round, one kind (such
 // as against left-handers), one table brand, one year, or a mix. It is kept in the address bar: ?player=...&league=Bundesliga&year=2025
 // Pure functions, tested in match-filter.test.ts.
 
@@ -10,6 +10,8 @@ import { highlights, roundGroup } from "./player-record";
 /** Null means any. The values are the words on the page. */
 export interface MatchFilter {
   league: string | null;
+  /** A tournament series: "WTT Champions". The lists on the Events page open with it. */
+  series: string | null;
   round: string | null;
   /** Who the opponent is, or what sort of match: "Left-handers", "Deciding sets". */
   kind: string | null;
@@ -18,12 +20,20 @@ export interface MatchFilter {
   year: string | null;
 }
 
-export const ANY_MATCH: Readonly<MatchFilter> = { league: null, round: null, kind: null, table: null, year: null };
+export const ANY_MATCH: Readonly<MatchFilter> = {
+  league: null,
+  series: null,
+  round: null,
+  kind: null,
+  table: null,
+  year: null,
+};
 
 const yearOf = (point: HistoryPoint): string | null => point.date?.slice(0, 4) ?? null;
 /** Does a match have this value? It can be of more than one kind. */
 const HAS: Record<keyof MatchFilter, (point: HistoryPoint, value: string) => boolean> = {
   league: (point, value) => leagueOf(point.league).name === value,
+  series: (point, value) => point.competition === value,
   round: (point, value) => roundGroup(point) === value,
   kind: (point, value) => kindNames(point).includes(value),
   table: (point, value) => point.table === value,
@@ -53,6 +63,7 @@ export function filterFromQuery(search: string, points: HistoryPoint[]): MatchFi
   const params = new URLSearchParams(search);
   const filter: MatchFilter = {
     league: params.get("league"),
+    series: params.get("series"),
     round: params.get("round"),
     kind: params.get("kind"),
     table: params.get("table"),

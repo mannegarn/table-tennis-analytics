@@ -7,7 +7,7 @@ import type { Gender, ServePoints } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatWhole } from "@/lib/format";
 import { bestUrl } from "@/lib/links";
-import { SERVE_NAMES } from "@/stats/match-kinds";
+import { POINT_DATA, SERVE_NAMES } from "@/stats/match-kinds";
 import { compareCard, compareCards, compareLine } from "./compare-card";
 
 /** Null without enough points (app/lib/serve_points.py), as for most players outside WTT. */
@@ -27,15 +27,13 @@ export function servePanel(serves: ServePoints | undefined, gender: Gender): Pan
     infoPanel("Serve and receive", [
       el("p", {
         className: "pl-lead",
-        text: `Points won in the ${formatWhole(matches)} matches with a record of every point.`,
+        text: `Points won in the ${formatWhole(matches)} matches with point breakdown data.`,
       }),
       compareCards([
         card(SERVE_NAMES.serve, "Points on this player's serve.", serve, average),
         card(SERVE_NAMES.receive, "Points on the opponent's serve.", receive, 100 - average),
       ]),
       el("p", { className: "pl-more" }, [thinLink("The best servers", bestUrl("serving"))]),
-      infoHint(
-        "Every point is known for most WTT matches, and for many in the German Bundesliga of the men and the Japanese T.League.",
-      ),
+      infoHint(POINT_DATA),
     ]);
 }

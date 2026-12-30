@@ -2,7 +2,7 @@
 // that shows a rank, so "#3" means the same everywhere.
 
 import type { Gender, GenderBoard, LeaderboardData, Player, PlayerEntry } from "@/data/types";
-import { countOf } from "@/lib/format";
+import { countOf, formatWhole } from "@/lib/format";
 
 export const GENDERS = ["men", "women"] as const satisfies readonly Gender[];
 export const GENDER_LABEL: Record<Gender, string> = { men: "Men", women: "Women" };
@@ -63,7 +63,7 @@ const draws = ({ matches, wins, losses }: Results): number => matches - wins - l
 /** "200 W / 29 L", with "/ 1 D" only for a player with a draw. */
 export function recordText(player: Results): string {
   const drawn = draws(player);
-  return `${player.wins} W / ${player.losses} L${drawn > 0 ? ` / ${drawn} D` : ""}`;
+  return `${formatWhole(player.wins)} W / ${formatWhole(player.losses)} L${drawn > 0 ? ` / ${drawn} D` : ""}`;
 }
 
 /** The same in words: "7 wins, 1 loss". */

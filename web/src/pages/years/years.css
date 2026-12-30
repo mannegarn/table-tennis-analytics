@@ -18,34 +18,3 @@
     font-size: 13px;
   }
 }
-
-/* The finals in a line that is open. The text starts below the name of the player. */
-.won-finals {
-  margin: 0 0 14px 58px;
-  padding: 0;
-  list-style: none;
-  font-size: 15px;
-}
-
-.link-list .won-finals li {
-  padding: 7px 0;
-  border: 0;
-}
-
-.won-finals small {
-  display: block;
-  margin-top: 6px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-/* Two links close together: less room around each, so a finger gets the right one. */
-.link-list .won-finals .thin-link {
-  padding: 3px 0;
-}
-
-@media (max-width: 520px) {
-  .won-finals {
-    margin-left: 8px;
-  }
-}

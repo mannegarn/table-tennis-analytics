@@ -12,7 +12,7 @@ import { eventUrl, h2hUrl, playerUrl } from "@/lib/links";
 import { roundName } from "@/stats/rounds";
 
 export function matchRow(players: Players, player: PlayerEntry, point: HistoryPoint): HTMLElement {
-  const outcome = { W: "Won", L: "Lost", D: "No winner recorded" }[point.result];
+  const outcome = { W: "Won", L: "Lost", D: "Draw" }[point.result];
   // The badge has only a dash then, so say it here.
   const note = [roundName(point.round), point.result === "D" ? outcome : null].filter(Boolean).join(" · ");
   const cell = (className: string, children: (Node | null)[]): HTMLElement =>

@@ -5,6 +5,7 @@ import {
   byRound,
   byTable,
   byTeam,
+  byUnit,
   clutchRate,
   highlights,
   longestStreak,
@@ -25,6 +26,7 @@ function point(changes: Partial<HistoryPoint>): HistoryPoint {
     event: "Event",
     event_sk: "1",
     league: "wtt",
+    competition: "WTT Feeder",
     team: false,
     round: "R32",
     expected_win: 0.5,
@@ -74,6 +76,27 @@ describe("clutchRate", () => {
   it("gives no win rate with too few", () => {
     expect(count(4, 4, 2)).toBeNull();
     expect(count(5, 5, 2.5)).not.toBeNull();
+  });
+});
+
+describe("byUnit", () => {
+  const matches = [point({}), point({ result: "L" }), point({ result: "D" })];
+
+  it("has matches, sets and points, and no draws in the win %", () => {
+    const rows = byUnit(matches, {
+      sets: { matches: 3, won: 6, lost: 4 },
+      points: { matches: 2, won: 55, lost: 45 },
+    });
+    expect(rows.map((r) => [r.label, r.wins, r.losses, r.percent])).toEqual([
+      ["Matches", 1, 1, 50],
+      ["Sets", 6, 4, 60],
+      ["Points", 55, 45, 55],
+    ]);
+  });
+
+  it("leaves out what is not known for any match", () => {
+    expect(byUnit(matches, { sets: { matches: 3, won: 6, lost: 4 } }).map((r) => r.label)).toEqual(["Matches", "Sets"]);
+    expect(byUnit(matches, undefined).map((r) => r.label)).toEqual(["Matches"]);
   });
 });
 

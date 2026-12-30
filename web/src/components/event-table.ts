@@ -48,7 +48,7 @@ export function matchCells(men: number, women: number): HTMLElement[] {
   return [cell("Men", men), cell("Women", women), cell("Total", men + women, "num total")];
 }
 
-/** "Feeder · Gdansk, Poland": what the name of an event leaves out. */
+/** "WTT Grand Smash · Singapore": what the name of an event leaves out. */
 export function aboutListing({ name, competition, place }: Listing): string {
   // Most names already say the competition, such as "WTT Feeder Gdansk 2026".
   return [name.includes(competition) ? "" : competition, place].filter(Boolean).join(" · ");
