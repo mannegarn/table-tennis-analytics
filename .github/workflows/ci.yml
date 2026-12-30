@@ -36,7 +36,14 @@ jobs:
         # Ignore CVE-2026-137940 (PIL.ImageMath SIGFPE): pillow 13.0.0 is the
         # latest PyPI release (no fix yet), pulled in only by streamlit, and
         # this repo does not use PIL/ImageMath. Remove once pillow > 13.0.0 ships.
-        run: uv export --no-hashes --no-emit-project | uvx pip-audit -r /dev/stdin --ignore-vuln CVE-2026-137940
+        # Ignore GHSA-g75f-g53v-794x (slow bleach.linkify on long text): bleach 6.4.0
+        # is the latest PyPI release (no fix yet), pulled in only by jupyterlab (dev),
+        # and this repo does not use bleach. Remove once bleach > 6.4.0 ships.
+        run: >-
+          uv export --no-hashes --no-emit-project
+          | uvx pip-audit -r /dev/stdin
+          --ignore-vuln CVE-2026-137940
+          --ignore-vuln GHSA-g75f-g53v-794x
 
   test:
     name: Tests and dbt build
