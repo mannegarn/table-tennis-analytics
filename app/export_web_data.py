@@ -22,8 +22,8 @@ web/public/data/:
   downloads a file only when you open or pick that player.
 - surprises.json: the pairs whose record is furthest from what Glicko-2
   expected, built with ``pair_surprises`` (app/lib/surprises.py).
-- about.json: match counts per league and per event for the About page, and how
-  often the ratings were right.
+- about.json: match counts per league, per event and per year for the About pages
+  (app/lib/coverage.py), and how often the ratings were right.
 - recent.json: the last 30 days: biggest rating rises, biggest upsets and
   singles titles (app/lib/recent.py).
 - records.json: the records of the whole data set: number ones, unlikely titles,
@@ -61,6 +61,7 @@ from typing import Any, Literal
 import polars as pl
 from lib.best_against import MINIMUMS, match_kinds, qualified_players
 from lib.clutch import clutch_expected, clutch_records
+from lib.coverage import yearly_coverage
 from lib.events import all_singles_titles, event_matches, sure_players
 from lib.finals import singles_finals
 from lib.glicko import build_glicko_leaderboard, build_player_rating_history
@@ -709,7 +710,11 @@ def _event_facts(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def build_about(
-    matches: pl.DataFrame, events: pl.DataFrame, ratings: pl.DataFrame
+    matches: pl.DataFrame,
+    events: pl.DataFrame,
+    ratings: pl.DataFrame,
+    games: pl.DataFrame,
+    serves: pl.DataFrame,
 ) -> dict[str, Any]:
     """Build the about.json payload: one row per event, newest first, plus totals.
 
@@ -739,8 +744,25 @@ def build_about(
         ]
     ).unique()
     latest = ratings["rating_date"].max()
+    years = yearly_coverage(ratings, games, serves)
     return {
         "latest_match_date": _iso(latest) if isinstance(latest, date) else None,
+        "years": {
+            gender: [
+                {
+                    "year": row["year"],
+                    "first": _iso(row["first"]),
+                    "last": _iso(row["last"]),
+                    "matches": row["matches"],
+                    "set_scores": row["set_scores"],
+                    "every_point": row["every_point"],
+                }
+                for row in years.filter(pl.col("gender_category") == gender).iter_rows(
+                    named=True
+                )
+            ]
+            for gender in GENDERS
+        },
         "rated_players": {
             gender: rated.filter(pl.col("gender_category") == gender).height
             for gender in GENDERS
@@ -1440,6 +1462,7 @@ def main() -> None:
     serves = serve_points(
         pl.read_parquet(DATA_DIR / "player_serve_receive_stats.parquet")
     )
+    match_serves = pl.read_parquet(DATA_DIR / "fct_match_serve_points.parquet")
     unit_ratings: dict[Unit, pl.DataFrame] = {
         "sets": pl.read_parquet(DATA_DIR / "fct_glicko_set_ratings.parquet"),
         "points": pl.read_parquet(DATA_DIR / "fct_glicko_point_ratings.parquet"),
@@ -1511,7 +1534,7 @@ def main() -> None:
         surprises_path.stat().st_size / 1024,
     )
 
-    about = build_about(matches, events, ratings)
+    about = build_about(matches, events, ratings, games, match_serves)
     about_path = OUTPUT_DIR / "about.json"
     about_path.write_text(
         json.dumps(about, ensure_ascii=False, separators=(",", ":")),
@@ -1586,7 +1609,7 @@ def main() -> None:
         matches,
         games,
         serves,
-        pl.read_parquet(DATA_DIR / "fct_match_serve_points.parquet"),
+        match_serves,
         category_ratings,
         unit_ratings,
         listed,

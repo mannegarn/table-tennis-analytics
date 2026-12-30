@@ -6,7 +6,7 @@ from datetime import date
 from typing import Any
 
 import polars as pl
-from app.lib.recent import period, rating_rises, singles_titles, upsets
+from app.lib.recent import period, rating_changes, rating_rises, singles_titles, upsets
 
 START = date(2026, 12, 1)
 
@@ -49,6 +49,15 @@ def test_rating_rises_counts_only_the_period_and_both_sides() -> None:
     )
     rises = rating_rises(ratings, START, min_matches=2)
     assert rises.select("player_sk", "matches", "rise").rows() == [(1, 2, 30.0)]
+
+
+def test_rating_changes_keeps_a_rating_that_fell() -> None:
+    ratings = pl.DataFrame(
+        [_match(1, START, 1, 2, p1_post_rating=1510.0, p2_post_rating=1490.0)]
+    )
+    changes = rating_changes(ratings, START, min_matches=1).sort("player_sk")
+    assert changes.select("player_sk", "change").rows() == [(1, 10.0), (2, -10.0)]
+    assert rating_rises(ratings, START, min_matches=1)["player_sk"].to_list() == [1]
 
 
 def test_rating_rises_leaves_out_unsure_ratings_and_few_matches() -> None:

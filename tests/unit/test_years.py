@@ -75,20 +75,31 @@ def test_player_years_needs_enough_matches_in_that_year() -> None:
     assert found.select("player_sk", "matches", "wins").rows() == [(1, 2, 2)]
 
 
-def test_a_rise_starts_with_the_first_match_of_the_year() -> None:
+def test_a_change_starts_with_the_first_match_of_the_year() -> None:
     ratings = pl.DataFrame(
         [
             _match(1, LAST_DAY, 1, 2, p1_post_rating=1700.0),
-            _match(2, FIRST_DAY, 1, 2, p1_pre_rating=1700.0, p1_post_rating=1720.0),
+            _match(
+                2,
+                FIRST_DAY,
+                1,
+                2,
+                p1_pre_rating=1700.0,
+                p1_post_rating=1720.0,
+                p2_post_rating=1480.0,
+            ),
+            # A rough guess before the first match says nothing about the year.
+            _match(3, FIRST_DAY, 3, 4, p1_pre_rd=101.0, p1_post_rating=1400.0),
             # The next year must not count either.
-            _match(3, date(2027, 1, 1), 1, 2, p1_post_rating=2000.0),
+            _match(4, date(2027, 1, 1), 1, 2, p1_post_rating=2000.0),
         ]
     )
     found = player_years(ratings, 2026, min_matches=1)
-    # Player 2 did not rise, but is there for the other lists.
     assert found.select("player_sk", "rating_before", "rating_after").rows() == [
         (1, 1700.0, 1720.0),
-        (2, None, None),
+        (2, 1500.0, 1480.0),
+        (3, None, None),
+        (4, 1500.0, 1500.0),
     ]
 
 

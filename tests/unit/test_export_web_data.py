@@ -395,11 +395,24 @@ def test_build_about_counts_men_and_women_per_event() -> None:
         }
     )
 
-    about = module.build_about(matches, _about_events(), _ratings())
+    games = pl.DataFrame({"match_sk": [101], "is_rating_eligible": [True]})
+    serves = pl.DataFrame({"match_sk": [101, 101]})
+    about = module.build_about(matches, _about_events(), _ratings(), games, serves)
 
     json.dumps(about)  # JSON-safe: no date objects left.
     assert about["latest_match_date"] == "2025-01-10"
     assert about["rated_players"] == {"men": 0, "women": 2}
+    assert about["years"]["men"] == []
+    assert about["years"]["women"] == [
+        {
+            "year": 2025,
+            "first": "2025-01-10",
+            "last": "2025-01-10",
+            "matches": 1,
+            "set_scores": 1,
+            "every_point": 1,
+        }
+    ]
     # Newest first, and the event with no matches is left out.
     assert [e["competition"] for e in about["events"]] == ["Champions League", "Feeder"]
     club, feeder = about["events"]
@@ -539,11 +552,16 @@ def test_about_counts_every_rated_match_in_the_snapshot() -> None:
     ratings = pl.read_parquet(module.DATA_DIR / "fct_glicko_match_ratings.parquet")
     matches = pl.read_parquet(module.DATA_DIR / "fct_senior_singles_matches.parquet")
     events = pl.read_parquet(module.DATA_DIR / "dim_events.parquet")
-    about = module.build_about(matches, events, ratings)
+    games = pl.read_parquet(module.DATA_DIR / "fct_senior_singles_games.parquet")
+    serves = pl.read_parquet(module.DATA_DIR / "fct_match_serve_points.parquet")
+    about = module.build_about(matches, events, ratings, games, serves)
     listed = sum(e["men"] + e["women"] for e in about["events"])
     accuracy = about["accuracy"]
-    # The About page shows all three numbers, so they must add up.
+    # The About pages show all these numbers, so they must add up.
     assert listed == accuracy["matches"] + accuracy["left_out"] == ratings.height
+    years = [year for gender in ("men", "women") for year in about["years"][gender]]
+    assert sum(year["matches"] for year in years) == ratings.height
+    assert sum(year["every_point"] for year in years) == serves["match_sk"].n_unique()
 
 
 def test_competition_name_uses_plain_names() -> None:

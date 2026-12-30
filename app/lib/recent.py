@@ -33,16 +33,16 @@ def period(ratings: pl.DataFrame, *, days: int = PERIOD_DAYS) -> tuple[date, dat
     return latest - timedelta(days=days - 1), latest
 
 
-def rating_rises(
+def rating_changes(
     ratings: pl.DataFrame,
     start: date,
     *,
     min_matches: int = MIN_RISE_MATCHES,
     max_rd: float = MAX_RD,
 ) -> pl.DataFrame:
-    """Everyone whose rating rose since ``start``, the biggest rise first per gender.
+    """How far everyone's rating went up or down since ``start``, in no set order.
 
-    The rise runs from the rating before the first match of the period to the
+    The change runs from the rating before the first match of the period to the
     rating after the last one. ``max_rd`` applies to the RD before that first
     match.
     """
@@ -69,12 +69,25 @@ def rating_rises(
             pl.col("rd_before").first(),
             pl.col("rating_after").last(),
         )
-        .with_columns((pl.col("rating_after") - pl.col("rating_before")).alias("rise"))
-        .filter(
-            (pl.col("matches") >= min_matches)
-            & (pl.col("rd_before") <= max_rd)
-            & (pl.col("rise") > 0)
+        .with_columns(
+            (pl.col("rating_after") - pl.col("rating_before")).alias("change")
         )
+        .filter((pl.col("matches") >= min_matches) & (pl.col("rd_before") <= max_rd))
+    )
+
+
+def rating_rises(
+    ratings: pl.DataFrame,
+    start: date,
+    *,
+    min_matches: int = MIN_RISE_MATCHES,
+    max_rd: float = MAX_RD,
+) -> pl.DataFrame:
+    """Everyone whose rating rose since ``start``, the biggest rise first per gender."""
+    return (
+        rating_changes(ratings, start, min_matches=min_matches, max_rd=max_rd)
+        .rename({"change": "rise"})
+        .filter(pl.col("rise") > 0)
         .sort(["gender_category", "rise", "player_sk"], descending=[False, True, False])
     )
 
