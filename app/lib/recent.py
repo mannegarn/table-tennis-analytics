@@ -1,4 +1,4 @@
-"""What happened in the last 30 days: rating rises, upsets and singles titles.
+"""The last 30 days: matches, rating changes, upsets and singles titles.
 
 The period ends on the day of the last rated match, not today, so it is never
 empty just because no new matches were collected.
@@ -16,11 +16,11 @@ import polars as pl
 logger = logging.getLogger(__name__)
 
 PERIOD_DAYS = 30
-# Above this RD a rating is still a rough guess, so its rises and upsets say
+# Above this RD a rating is still a rough guess, so its changes and upsets say
 # little. The same limit as MAX_UPSET_RD in web/src/pages/player/player-record.ts.
 MAX_RD = 100.0
 # One lucky win is not a rise in form.
-MIN_RISE_MATCHES = 5
+MIN_MATCHES = 5
 # Every win of an outsider would be a list of hundreds.
 MAX_UPSET_CHANCE = 0.25
 
@@ -37,7 +37,7 @@ def rating_changes(
     ratings: pl.DataFrame,
     start: date,
     *,
-    min_matches: int = MIN_RISE_MATCHES,
+    min_matches: int = MIN_MATCHES,
     max_rd: float = MAX_RD,
 ) -> pl.DataFrame:
     """How far everyone's rating went up or down since ``start``, in no set order.
@@ -76,19 +76,49 @@ def rating_changes(
     )
 
 
-def rating_rises(
-    ratings: pl.DataFrame,
-    start: date,
-    *,
-    min_matches: int = MIN_RISE_MATCHES,
-    max_rd: float = MAX_RD,
+def match_counts(ratings: pl.DataFrame) -> pl.DataFrame:
+    """Matches, wins and losses per player. The rest of the matches had no winner."""
+    sides = pl.concat(
+        [
+            ratings.select(
+                "gender_category",
+                pl.col("p1_player_sk").cast(pl.Int64).alias("player_sk"),
+                pl.col("p1_actual_score").alias("score"),
+            ),
+            ratings.select(
+                "gender_category",
+                pl.col("p2_player_sk").cast(pl.Int64).alias("player_sk"),
+                (1 - pl.col("p1_actual_score")).alias("score"),
+            ),
+        ]
+    )
+    return sides.group_by("gender_category", "player_sk").agg(
+        pl.len().cast(pl.Int64).alias("matches"),
+        (pl.col("score") == 1).sum().cast(pl.Int64).alias("wins"),
+        (pl.col("score") == 0).sum().cast(pl.Int64).alias("losses"),
+    )
+
+
+def player_records(
+    played: pl.DataFrame, start: date, *, min_matches: int = MIN_MATCHES
 ) -> pl.DataFrame:
-    """Everyone whose rating rose since ``start``, the biggest rise first per gender."""
+    """Everyone with enough matches in ``played``, with the rating before and after.
+
+    One row per player is enough for most wins, biggest rise, biggest drop and so on:
+    the pages sort them (web/src/stats/player-lists.ts). ``start`` is the first day of
+    the period. The two ratings are from before the first match and after the last, and
+    are null if the first was still a rough guess.
+    """
+    changes = rating_changes(played, start, min_matches=min_matches)
     return (
-        rating_changes(ratings, start, min_matches=min_matches, max_rd=max_rd)
-        .rename({"change": "rise"})
-        .filter(pl.col("rise") > 0)
-        .sort(["gender_category", "rise", "player_sk"], descending=[False, True, False])
+        match_counts(played)
+        .filter(pl.col("matches") >= min_matches)
+        .join(
+            changes.select("player_sk", "rating_before", "rating_after"),
+            on="player_sk",
+            how="left",
+        )
+        .sort("gender_category", "player_sk")
     )
 
 

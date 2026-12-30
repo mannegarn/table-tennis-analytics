@@ -9,9 +9,9 @@ import polars as pl
 import pytest
 from app.lib.records import (
     highest_ratings,
+    longest_streaks,
     number_ones,
     unlikely_titles,
-    winning_streaks,
 )
 
 
@@ -77,7 +77,7 @@ def test_highest_ratings_skips_a_rough_rating() -> None:
     assert highest_ratings(ratings).rows() == [("men", 1, 2000.0, day)]
 
 
-def test_winning_streaks_counts_both_sides_and_names_who_ended_it() -> None:
+def test_longest_streaks_counts_both_sides_and_names_who_ended_it() -> None:
     day = date(2026, 1, 10)
     ratings = pl.DataFrame(
         [
@@ -89,12 +89,20 @@ def test_winning_streaks_counts_both_sides_and_names_who_ended_it() -> None:
             _match(6, day, 1, 4),
         ]
     )
-    streaks = winning_streaks(ratings, min_wins=1)
-    assert streaks.select("player_sk", "wins", "ended_by_sk").rows() == [
+    streaks = longest_streaks(ratings, "win", min_length=1)
+    assert streaks.select("player_sk", "length", "ended_by_sk").rows() == [
         (1, 2, 3),
         (3, 1, None),
     ]
-    assert winning_streaks(ratings, min_wins=2)["player_sk"].to_list() == [1]
+    longer = longest_streaks(ratings, "win", min_length=2)
+    assert longer["player_sk"].to_list() == [1]
+    # Player 4 has a draw between two losses, so only one in a row.
+    losses = longest_streaks(ratings, "loss", min_length=1).sort("player_sk")
+    assert losses.select("player_sk", "length", "ended_by_sk").rows() == [
+        (1, 1, 4),
+        (2, 2, None),
+        (4, 1, 1),
+    ]
 
 
 @pytest.fixture

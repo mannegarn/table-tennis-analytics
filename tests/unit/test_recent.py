@@ -1,4 +1,4 @@
-"""Tests for the last 30 days: rises, upsets and singles titles."""
+"""Tests for the last 30 days: matches, rating changes, upsets and singles titles."""
 
 from __future__ import annotations
 
@@ -6,7 +6,14 @@ from datetime import date
 from typing import Any
 
 import polars as pl
-from app.lib.recent import period, rating_changes, rating_rises, singles_titles, upsets
+from app.lib.recent import (
+    match_counts,
+    period,
+    player_records,
+    rating_changes,
+    singles_titles,
+    upsets,
+)
 
 START = date(2026, 12, 1)
 
@@ -37,7 +44,7 @@ def test_period_ends_on_the_last_match_day() -> None:
     assert period(ratings) == (date(2026, 11, 21), date(2026, 12, 20))
 
 
-def test_rating_rises_counts_only_the_period_and_both_sides() -> None:
+def test_rating_changes_counts_only_the_period_and_both_sides() -> None:
     ratings = pl.DataFrame(
         [
             # Before the period: this big jump must not count.
@@ -47,8 +54,8 @@ def test_rating_rises_counts_only_the_period_and_both_sides() -> None:
             _match(3, START, 3, 1, p2_pre_rating=1710.0, p2_post_rating=1730.0),
         ]
     )
-    rises = rating_rises(ratings, START, min_matches=2)
-    assert rises.select("player_sk", "matches", "rise").rows() == [(1, 2, 30.0)]
+    changes = rating_changes(ratings, START, min_matches=2)
+    assert changes.select("player_sk", "matches", "change").rows() == [(1, 2, 30.0)]
 
 
 def test_rating_changes_keeps_a_rating_that_fell() -> None:
@@ -57,18 +64,40 @@ def test_rating_changes_keeps_a_rating_that_fell() -> None:
     )
     changes = rating_changes(ratings, START, min_matches=1).sort("player_sk")
     assert changes.select("player_sk", "change").rows() == [(1, 10.0), (2, -10.0)]
-    assert rating_rises(ratings, START, min_matches=1)["player_sk"].to_list() == [1]
 
 
-def test_rating_rises_leaves_out_unsure_ratings_and_few_matches() -> None:
+def test_player_records_keeps_who_fell_and_hides_an_unsure_change() -> None:
     ratings = pl.DataFrame(
         [
             _match(1, START, 1, 2, p1_pre_rd=101.0, p1_post_rating=1600.0),
-            _match(2, START, 3, 2, p1_post_rating=1550.0),
+            _match(2, START, 3, 2, p1_post_rating=1550.0, p2_post_rating=1470.0),
         ]
     )
-    assert rating_rises(ratings, START, min_matches=1)["player_sk"].to_list() == [3]
-    assert rating_rises(ratings, START, min_matches=2).is_empty()
+    found = player_records(ratings, START, min_matches=1)
+    assert found.select(
+        "player_sk", "wins", "rating_before", "rating_after"
+    ).rows() == [
+        (1, 1, None, None),
+        (2, 0, 1500.0, 1470.0),
+        (3, 1, 1500.0, 1550.0),
+    ]
+    few = player_records(ratings, START, min_matches=2)
+    assert few["player_sk"].to_list() == [2]
+
+
+def test_match_counts_has_both_sides_and_matches_without_a_winner() -> None:
+    ratings = pl.DataFrame(
+        [
+            _match(1, START, 1, 2),
+            _match(2, START, 2, 1, p1_actual_score=0.0),
+            _match(3, START, 1, 2, p1_actual_score=0.5),
+        ]
+    )
+    counts = match_counts(ratings).sort("player_sk")
+    assert counts.select("player_sk", "matches", "wins", "losses").rows() == [
+        (1, 3, 2, 0),
+        (2, 3, 0, 2),
+    ]
 
 
 def test_upsets_follow_the_winner_on_either_side() -> None:

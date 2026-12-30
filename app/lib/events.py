@@ -78,7 +78,7 @@ def sure_players(ratings: pl.DataFrame, *, max_rd: float = MAX_RD) -> pl.DataFra
 
     One row (``event_sk``, ``player_sk``) for each player with an RD of ``max_rd``
     or less there. Only their gain at the event says something, as in
-    ``rating_rises``: a new player can gain hundreds of points in one match.
+    ``rating_changes``: a new player can gain hundreds of points in one match.
     """
     sides = pl.concat(
         [

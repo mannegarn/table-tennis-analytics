@@ -1,4 +1,4 @@
-"""Records of the whole data set: number ones, unlikely titles and winning streaks.
+"""Records of the whole data set: number ones, unlikely titles and streaks.
 
 The biggest upsets come from ``upsets`` in ``recent.py``, with an earlier start.
 
@@ -10,6 +10,7 @@ from __future__ import annotations
 import calendar
 from collections.abc import Iterator
 from datetime import date, timedelta
+from typing import Literal
 
 import polars as pl
 
@@ -154,39 +155,46 @@ def highest_ratings(ratings: pl.DataFrame, *, max_rd: float = MAX_RD) -> pl.Data
     )
 
 
-def winning_streaks(
-    ratings: pl.DataFrame, *, min_wins: int = MIN_STREAK
+def longest_streaks(
+    ratings: pl.DataFrame,
+    result: Literal["win", "loss"],
+    *,
+    min_length: int = MIN_STREAK,
 ) -> pl.DataFrame:
-    """The most rated matches won in a row, one streak per player.
+    """The most rated matches won, or lost, in a row: one streak per player.
 
-    With the same number of wins, the streak that came first is listed first.
-    ``ended_by_sk`` is the opponent of the next match, or null if there is none yet.
+    Of two as long, the streak that came first is listed first. ``ended_by_sk`` is the
+    opponent of the next match, or null if there is none yet. A draw ends both kinds.
     The matches are in the player's history, where ``longestStreak`` in
     web/src/pages/records/streaks.ts finds the same streak.
     """
+    goes_on = pl.col("score") == (1 if result == "win" else 0)
     sides = _sides(ratings).with_columns(
-        (pl.col("score") < 1).cum_sum().over("player_sk").alias("run")
+        (~goes_on).cum_sum().over("player_sk").alias("run")
     )
-    # The match that is not won opens the next run, so it ended the run before it.
-    ends = sides.filter(pl.col("score") < 1).select(
+    # The match that is no part of it opens the next run, so it ended the run before it.
+    ends = sides.filter(~goes_on).select(
         "player_sk",
-        (pl.col("run") - 1).alias("run"),
+        (pl.col("run").cast(pl.Int64) - 1).alias("run"),
         pl.col("opponent_sk").alias("ended_by_sk"),
     )
     return (
-        sides.filter(pl.col("score") == 1)
+        sides.filter(goes_on)
+        .with_columns(pl.col("run").cast(pl.Int64))
         .group_by("gender_category", "player_sk", "run")
         .agg(
-            pl.len().cast(pl.Int64).alias("wins"),
+            pl.len().cast(pl.Int64).alias("length"),
             pl.col("rating_date").min().alias("start"),
             pl.col("rating_date").max().alias("end"),
             pl.col("rating_seq").max().alias("last_seq"),
         )
-        .filter(pl.col("wins") >= min_wins)
+        .filter(pl.col("length") >= min_length)
         .join(ends, on=["player_sk", "run"], how="left")
-        .sort(["wins", "last_seq"], descending=[True, False])
+        .sort(["length", "last_seq"], descending=[True, False])
         .unique(["gender_category", "player_sk"], keep="first", maintain_order=True)
-        .sort(["gender_category", "wins", "last_seq"], descending=[False, True, False])
+        .sort(
+            ["gender_category", "length", "last_seq"], descending=[False, True, False]
+        )
         .drop("run", "last_seq")
     )
 

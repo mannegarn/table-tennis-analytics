@@ -8,7 +8,6 @@ from typing import Any
 import polars as pl
 from app.lib.years import (
     in_year,
-    match_counts,
     most_titles,
     player_years,
     rated_years,
@@ -46,21 +45,6 @@ def test_a_match_belongs_to_the_year_it_was_played_in() -> None:
     assert rated_years(ratings) == [2026, 2025]
     assert in_year(ratings, 2025)["rating_seq"].to_list() == [1]
     assert in_year(ratings, 2026)["rating_seq"].to_list() == [2]
-
-
-def test_match_counts_has_both_sides_and_matches_without_a_winner() -> None:
-    ratings = pl.DataFrame(
-        [
-            _match(1, FIRST_DAY, 1, 2),
-            _match(2, FIRST_DAY, 2, 1, p1_actual_score=0.0),
-            _match(3, FIRST_DAY, 1, 2, p1_actual_score=0.5),
-        ]
-    )
-    counts = match_counts(ratings).sort("player_sk")
-    assert counts.select("player_sk", "matches", "wins", "losses").rows() == [
-        (1, 3, 2, 0),
-        (2, 3, 0, 2),
-    ]
 
 
 def test_player_years_needs_enough_matches_in_that_year() -> None:
