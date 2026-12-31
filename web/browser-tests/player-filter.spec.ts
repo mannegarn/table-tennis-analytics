@@ -1,0 +1,69 @@
+// The Filters of the Ratings page on the lists of the other pages.
+
+import type { Page } from "@playwright/test";
+import { expect, leaderboard, test } from "./site";
+
+const LISTS = [
+  "records",
+  "years",
+  "recent",
+  "best",
+  "finals",
+  "events?league=WTT+%2B+ITTF&in=WTT+Champions&list=titles",
+  "h2h",
+];
+const men = (page: Page) => page.locator(".board-men");
+const filters = (page: Page) => men(page).locator(".filter-btn");
+
+for (const path of LISTS) {
+  test(`${path} has the button above its lists of players`, async ({ page }) => {
+    await page.goto(path);
+    await expect(filters(page)).toBeVisible();
+  });
+}
+
+test("a list keeps the players who fit, each at their own place, and the filter stays for other tabs", async ({
+  page,
+}) => {
+  await page.goto("best");
+  const count = men(page).locator(".count > span").first();
+  const all = Number((await count.textContent())?.match(/\d+/)?.[0]);
+  await filters(page).click();
+  await page.locator(".filter-sheet").getByRole("button", { name: "Left-handed" }).click();
+  await expect(count).toHaveText(new RegExp(`^\\d+ of ${all} players$`));
+  await expect(page).toHaveURL(/[?&]hand=Left/);
+  await expect(filters(page)).toHaveAccessibleName("Filters, 1 on");
+
+  const hands = new Map(leaderboard.men.players.map((player) => [player.player_sk, player.hand]));
+  const links = men(page).locator(".rows a[href*='player=']");
+  const shown = await links.evaluateAll((found) =>
+    found.map((link) => new URL((link as HTMLAnchorElement).href).searchParams.get("player") ?? ""),
+  );
+  expect(shown.length).toBeGreaterThan(3);
+  expect(shown.map((sk) => hands.get(sk))).toEqual(shown.map(() => "Left"));
+
+  await page.locator(".filter-sheet").getByRole("button", { name: "Close filters" }).click();
+  await page.getByRole("button", { name: "Strongest" }).click();
+  await expect(count).toHaveText(/ of /);
+  await page.reload();
+  await expect(count).toHaveText(/ of /);
+});
+
+test("with nobody left it says so, and one button clears the filters", async ({ page }) => {
+  await page.goto("records?list=upsets&min=2&age=1-2");
+  await expect(men(page)).toContainText("Nobody on this list matches the filters.");
+  await men(page).getByRole("button", { name: "Clear filters" }).click();
+  await expect(men(page).locator(".rows > li").nth(3)).toBeVisible();
+  await expect(page).not.toHaveURL(/age=/);
+});
+
+test("opening the menu does not draw the list again", async ({ page }) => {
+  await page.goto("best");
+  await men(page)
+    .locator(".rows > li")
+    .first()
+    .evaluate((line) => line.setAttribute("data-same", ""));
+  await filters(page).click();
+  await expect(page.locator(".filter-sheet[open]")).toContainText("Men: ");
+  await expect(men(page).locator("[data-same]")).toHaveCount(1);
+});

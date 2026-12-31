@@ -73,6 +73,7 @@ function highestRates(choice: Choice): PageList {
       note || null,
     ],
     pick: (gender) => withoutOwn(list[gender], hideOwn),
+    playersOf: ({ player }) => player,
     className: listClass(key),
     empty: "Nobody.",
     line: (row, gender, index, added) =>
@@ -111,6 +112,7 @@ function differences(choice: Choice, side: "better" | "worse"): PageList | null 
       `The number is the difference between the two win rates, in percentage points. Players need ${formatWhole(list.minimum)} or more ${unit} of each kind, and a match in the last ${data.active_days} days. With few matches a difference can easily be luck.`,
     ],
     pick: (gender) => byDifference(withoutOwn(list[gender], hideOwn), list.minimum, side, drops || gains),
+    playersOf: ({ player }) => player,
     className: listClass(key),
     empty: "Nobody.",
     line: (row, gender, index, added) =>

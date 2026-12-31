@@ -5,6 +5,7 @@ import { el } from "@/lib/dom";
 import { formatDate, formatScore, formatWhole, formatWholeSigned } from "@/lib/format";
 import { h2hUrl } from "@/lib/links";
 import { type Lines, lineList, type PageList, ripple } from "./list-tabs";
+import { oddsText } from "./match-odds";
 import { type Medal, withMedal } from "./medal";
 import { avatar, flagInList, nameWithFlag } from "./player-ui";
 import { podiumClass, rankMark } from "./rank-mark";
@@ -87,7 +88,7 @@ export function factRow(fact: Fact, href: string, className = ""): HTMLElement {
 
 /** A win against the odds. It opens the two players side by side. */
 export function upsetRow(upset: RecentUpset, gender: Gender, chance: string, place?: number): HTMLElement {
-  const { winner, loser, score, date, event } = upset;
+  const { winner, loser, score, date, event, before } = upset;
   return factRow(
     {
       player: winner,
@@ -96,7 +97,7 @@ export function upsetRow(upset: RecentUpset, gender: Gender, chance: string, pla
       value: chance,
       valueNote: CHANCE_NOTE,
       line: beat(loser.name, score),
-      notes: [`${formatDate(date)}, ${event}`],
+      notes: [oddsText({ before }), `${formatDate(date)}, ${event}`],
     },
     h2hUrl(winner.player_sk, loser.player_sk),
   );

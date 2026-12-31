@@ -9,6 +9,7 @@ import { el } from "@/lib/dom";
 import { formatDate, formatScore, formatSigned } from "@/lib/format";
 import { h2hUrl, playerUrl } from "@/lib/links";
 import { eventWithRound } from "@/stats/rounds";
+import { matchOdds } from "./match-odds";
 import { avatar, detailsLink } from "./player-ui";
 import "./player-pop.css";
 
@@ -88,6 +89,7 @@ export function popMatch(playerSk: string, p: HistoryPoint, side?: string): HTML
     el("div", { className: "pop-match-main" }, [
       el("span", { className: "pop-match-who", text: `${formatScore(p.score)} vs ${opponent}`.trim() }),
       el("span", { className: "pop-match-event", text: `${formatDate(p.date)} · ${eventWithRound(p)}` }),
+      matchOdds({ before: p.before, chance: p.expected_win }),
     ]),
     side === undefined
       ? el("span", { className: `pop-delta num ${p.delta >= 0 ? "up" : "down"}`, text: formatSigned(p.delta) })
@@ -105,6 +107,7 @@ export function matchPlaceholders(count: number): HTMLElement[] {
         el("div", { className: "pop-match-main" }, [
           el("span", { className: "pop-match-who", text: "\u00a0" }),
           el("span", { className: "pop-match-event", text: "\u00a0" }),
+          el("small", { className: "match-odds", text: "\u00a0" }),
         ]),
       ]),
     ]),

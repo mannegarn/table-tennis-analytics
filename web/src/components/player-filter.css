@@ -1,0 +1,76 @@
+/* The Filters button in the heading of a list (player-filter.ts). The button and the menu themselves:
+   filter-sheet.css. */
+
+.board-head .filter-btn {
+  align-self: center;
+  gap: 6px;
+  min-height: 0;
+  padding: 5px 13px 5px 10px;
+  border-color: var(--line-strong);
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+  box-shadow: none;
+}
+
+.board-head .filter-btn:hover {
+  border-color: var(--accent);
+}
+
+/* For a finger: 44px high. */
+.board-head .filter-btn::after {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
+}
+
+.board-head .filter-btn[aria-busy] {
+  opacity: 0.6;
+}
+
+.board-head .filter-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Both lists, or only one: how many there are stands beside the title, and the order below that. In one
+   line it would only sometimes fit, and then the "i" alone went to the next one. */
+:is(.deck:not(.is-deck), .is-alone) .board-head:has(> .filter-btn:not([hidden])) > .count {
+  flex: 1;
+}
+
+:is(.deck:not(.is-deck), .is-alone) .board-head:has(> .filter-btn:not([hidden])) > .count > span:first-child {
+  display: block;
+}
+
+:is(.deck:not(.is-deck), .is-alone) .board-head:has(> .filter-btn:not([hidden])) .count-order::before {
+  content: none;
+}
+
+/* One list: between the title and the button to the other list. */
+.is-deck .board-head:has(> .filter-btn:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.is-deck .board-head > .filter-btn {
+  grid-area: 1 / 2 / span 2;
+}
+
+.is-deck .board-head:has(> .filter-btn:not([hidden])) > .board-swap {
+  grid-column: 3;
+}
+
+@media (width <= 520px) {
+  .is-deck .board-head > .filter-btn {
+    grid-area: 1 / 2;
+  }
+
+  .is-deck .board-head:has(> .filter-btn:not([hidden])) {
+    column-gap: 8px;
+  }
+}
+
+/* The players for the filters in the address are on their way. */
+.list-tabs .is-waiting .rows {
+  opacity: 0.4;
+}

@@ -6,18 +6,24 @@
 
 import type { BestRow } from "@/data/types";
 import { readChoice, saveChoice } from "@/lib/address";
-import { type BestKind, KIND_NAMES, POINT_DATA, SERVE_NAMES, UNIT_NAMES, type UnitKind } from "@/stats/match-kinds";
+import {
+  type BestKind,
+  KIND_NAMES,
+  LIST_ADDRESS,
+  type ListKey,
+  POINT_DATA,
+  SERVE_NAMES,
+  UNIT_NAMES,
+  type UnitKind,
+} from "@/stats/match-kinds";
 import { RATING_NAMES, ratingTitle } from "@/stats/rating-names";
 import type { RatingPart } from "@/stats/rating-parts";
 
-/** A list of win rates, or the set-rating or points-rating. */
-export type ListKey = BestKind | UnitKind;
+export type { ListKey };
 
 /** What every choice of the page has. */
 interface ListName {
   key: ListKey;
-  /** In the address. */
-  address: string;
   /** In the pop-up, under the name. */
   when: string;
   /** Of the page. */
@@ -68,7 +74,6 @@ const adjusted = (opponents: string, trust: string): ListText["strongest"] => ({
 const AGAINST: readonly ListText[] = [
   {
     key: "left_handers",
-    address: "left-handers",
     when: "Against left-handers",
     own: "left-handers",
     title: "Best against left-handers",
@@ -84,7 +89,6 @@ const AGAINST: readonly ListText[] = [
   },
   {
     key: "penholders",
-    address: "penholders",
     when: "Against penholders",
     own: "penholders",
     title: "Best against penholders",
@@ -100,7 +104,6 @@ const AGAINST: readonly ListText[] = [
   },
   {
     key: "choppers",
-    address: "defenders",
     when: "Against defenders",
     own: "defenders",
     title: "Best against defenders",
@@ -116,7 +119,6 @@ const AGAINST: readonly ListText[] = [
   },
   {
     key: "chinese",
-    address: "chinese-players",
     when: "Against Chinese players",
     own: "Chinese players",
     title: "Best against Chinese players",
@@ -146,7 +148,6 @@ const luckyRating = (what: string): string =>
 const UNDER_PRESSURE: readonly ListText[] = [
   {
     key: "finals",
-    address: "finals",
     when: "In finals",
     title: "Win rates in finals",
     counted: "finals of singles events",
@@ -157,7 +158,6 @@ const UNDER_PRESSURE: readonly ListText[] = [
   },
   {
     key: "deciders",
-    address: "deciding-sets",
     when: "In deciding sets",
     title: "Win rates in deciding sets",
     counted: "matches that went to the last set",
@@ -171,7 +171,6 @@ const UNDER_PRESSURE: readonly ListText[] = [
   },
   {
     key: "deuce",
-    address: "sets-at-deuce",
     when: "At deuce",
     title: "Win rates at deuce",
     counted: "sets that reached 10–10",
@@ -197,7 +196,6 @@ const pointRating = (name: string, what: string, better: string): ListText["stro
 const PER_POINT: readonly ListText[] = [
   {
     key: "serve",
-    address: "serving",
     when: "When serving",
     title: "Best servers",
     counted: "points on their own serve",
@@ -211,7 +209,6 @@ const PER_POINT: readonly ListText[] = [
   },
   {
     key: "receive",
-    address: "receiving",
     when: "When receiving",
     title: "Best at receiving",
     counted: "points on the serve of the opponent",
@@ -229,7 +226,6 @@ const PER_POINT: readonly ListText[] = [
 const BY_UNIT: readonly UnitText[] = [
   {
     key: "sets",
-    address: "sets",
     when: ratingTitle("sets"),
     title: "Highest set-rating",
     intro: "Counts the share of sets won, not only who won the match.",
@@ -237,7 +233,6 @@ const BY_UNIT: readonly UnitText[] = [
   },
   {
     key: "points",
-    address: "points",
     when: ratingTitle("points"),
     title: "Highest points-rating",
     intro: "Counts the share of points won, not only who won the match.",
@@ -290,10 +285,10 @@ export const isUnitKind = (key: ListKey): key is UnitKind => key in UNIT_NAMES;
 
 /** The list with this name in the address. The first one for anything unknown. */
 export const listOf = (address: string | null): ListKey =>
-  (LISTS.find((list) => list.address === address) ?? FIRST).key;
+  (LISTS.find(({ key }) => LIST_ADDRESS[key] === address) ?? FIRST).key;
 
 export const listInAddress = (): ListKey => listOf(new URLSearchParams(location.search).get("list"));
-export const saveList = (key: ListKey): void => saveChoice("list", listName(key).address, FIRST.address);
+export const saveList = (key: ListKey): void => saveChoice("list", LIST_ADDRESS[key], LIST_ADDRESS[FIRST.key]);
 
 /** Chinese players meet each other all the time. The first question is who else can beat them. */
 const usualOwn = (key: ListKey): "show" | "hide" => (key === "chinese" ? "hide" : "show");

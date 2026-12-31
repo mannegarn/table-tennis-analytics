@@ -80,17 +80,4 @@ html:has(.pop-window[open]) {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-
-  /* Grab handle, like the filter sheet. */
-  .pop-window::before {
-    content: "";
-    position: absolute;
-    top: 8px;
-    left: 50%;
-    width: 40px;
-    height: 5px;
-    margin-left: -20px;
-    border-radius: 3px;
-    background: var(--line-strong);
-  }
 }

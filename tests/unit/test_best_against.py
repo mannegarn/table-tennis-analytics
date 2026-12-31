@@ -12,7 +12,7 @@ import polars as pl
 import pytest
 from app.lib import best_against
 from app.lib.best_against import match_kinds, qualified_players
-from app.lib.other_ranks import usual_ranks
+from app.lib.other_ranks import usual_board
 from app.lib.serve_points import SERVE_KINDS, serve_points
 from app.lib.serve_receive import enrich_serve_receive_stats
 from app.lib.win_rates_against import (
@@ -225,9 +225,10 @@ def test_the_lists_by_sets_and_points_have_the_places_of_the_player_page(
     for unit, name in (("sets", "set"), ("points", "point")):
         ratings = pl.read_parquet(data / f"fct_glicko_{name}_ratings.parquet")
         for gender in ("men", "women"):
-            places = usual_ranks(ratings, snapshot["players"], gender=gender)
+            board = usual_board(ratings, snapshot["players"], gender=gender)
             rows = best["units"][unit][gender]
-            assert [places[int(row["player"])] for row in rows] == list(range(1, 101))
+            listed = [int(row["player"]) for row in rows]
+            assert listed == board["player_sk"].head(100).to_list()
             assert all(0 < row["won"] <= row["played"] for row in rows)
 
 

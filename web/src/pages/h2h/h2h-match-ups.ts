@@ -58,6 +58,7 @@ const LISTS: Record<MatchUpList, ListText> = {
 function pairItem(pair: MatchUp, line: string, gender: Gender, players: Players): RankedItem {
   const [a, b] = [players.get(pair.a_sk), players.get(pair.b_sk)];
   return {
+    players: [pair.a_sk, pair.b_sk],
     picture: () =>
       el(
         "span",
@@ -86,7 +87,10 @@ export function matchUpLists(data: SurprisesData, players: Players): HTMLElement
       plainIntro,
       of: ["pair", "pairs"],
       order,
-      hints: [`${note} Pairs need ${data.min_meetings} or more matches.`],
+      hints: [
+        `${note} Pairs need ${data.min_meetings} or more matches. With filters on, one player who fits is enough.`,
+      ],
+      playersOf: ({ players: pair = [] }) => pair,
       pick: (gender) => matchUps(id, data[gender]).map((pair) => pairItem(pair, line(pair), gender, players)),
     });
   });

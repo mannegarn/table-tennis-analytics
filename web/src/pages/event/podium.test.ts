@@ -34,6 +34,7 @@ const match = (round: string, winner: EventPlayer, loser: EventPlayer, over: Par
   loserChange: -10,
   sure: true,
   sets: null,
+  before: [2000, 2000],
   ...over,
 });
 const semis = [match("SF", bea, dee), match("SF", ann, cat)];

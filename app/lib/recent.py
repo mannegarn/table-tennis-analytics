@@ -13,6 +13,8 @@ from datetime import date, timedelta
 
 import polars as pl
 
+from .match_odds import winner_odds
+
 logger = logging.getLogger(__name__)
 
 PERIOD_DAYS = 30
@@ -132,7 +134,6 @@ def upsets(
 ) -> pl.DataFrame:
     """Wins with a chance of ``max_chance`` or less since ``start``, lowest first."""
     p1_won = pl.col("p1_actual_score") == 1.0
-    chance = pl.col("p1_expected_win_prob")
     return (
         ratings.filter(
             (pl.col("rating_date") >= start)
@@ -144,6 +145,7 @@ def upsets(
             on="match_sk",
             how="left",
         )
+        .join(winner_odds(ratings), on="match_sk")
         .select(
             "gender_category",
             "match_sk",
@@ -159,7 +161,9 @@ def upsets(
             .otherwise("p1_player_sk")
             .cast(pl.Int64)
             .alias("loser_sk"),
-            pl.when(p1_won).then(chance).otherwise(1 - chance).alias("chance"),
+            pl.col("winner_chance").alias("chance"),
+            "winner_rating",
+            "loser_rating",
             pl.max_horizontal("games_won_p1", "games_won_p2").alias("sets_won"),
             pl.min_horizontal("games_won_p1", "games_won_p2").alias("sets_lost"),
         )
@@ -201,6 +205,7 @@ def singles_titles(
     return (
         finals.filter(pl.col("finals") == 1)
         .select(
+            "match_sk",
             "event_sk",
             "event_name",
             "start_date",

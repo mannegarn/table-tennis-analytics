@@ -174,10 +174,12 @@ test("Best against: Back from a match returns to the window at the same place, a
   const dialog = page.getByRole("dialog");
   const box = dialog.locator(".player-pop");
   await expect(dialog.locator("a.pop-match")).not.toHaveCount(0);
-  await box.evaluate((node) => node.scrollTo(0, 700));
+  // Not left to click(): that would scroll on after we looked where we are.
+  const match = dialog.locator("a.pop-match").nth(14);
+  await match.scrollIntoViewIfNeeded();
   const before = await box.evaluate((node) => node.scrollTop);
   expect(before).toBeGreaterThan(300);
-  await dialog.locator("a.pop-match").nth(14).click();
+  await match.click();
   await expect(page).toHaveURL(/h2h/);
   await page.goBack();
   await expect(dialog).toBeVisible();

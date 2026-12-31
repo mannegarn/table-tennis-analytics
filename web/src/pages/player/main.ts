@@ -41,11 +41,12 @@ function panelsOf(
   matches: MatchList,
   openMatches: OpenMatches,
 ): Record<PlayerTab, Panel[]> {
-  const { points, clutch, serves, ranks } = file;
+  const { points, clutch, serves, standings } = file;
   const list = opponents(points);
   return {
     overview: [
       ratingChart(player, points),
+      ranksPanel(player, standings),
       singlesRates(file, openMatches),
       lastMatches(players, player, points, () => openMatches({})),
     ],
@@ -58,7 +59,6 @@ function panelsOf(
     stats: [
       clutchPanel(player.player_sk, clutch, openMatches),
       servePanel(serves, player.gender),
-      ranksPanel(player, ranks),
       teamRates(points),
       tableRates(points, openMatches),
     ],

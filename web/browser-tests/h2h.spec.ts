@@ -275,8 +275,8 @@ test("it works with the keyboard alone", async ({ page, isMobile }) => {
   await tab.focus();
   await page.keyboard.press("Enter");
   await expect(tab).toHaveAttribute("aria-pressed", "true");
-  // One-sided, the order, the small print, and on the first line.
-  for (let presses = 0; presses < 4; presses++) await page.keyboard.press("Tab");
+  // One-sided, the order, the small print, the filters, and on the first line.
+  for (let presses = 0; presses < 5; presses++) await page.keyboard.press("Tab");
   await expect(page.locator(".board-men .ranked-name").first()).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator(".card")).toHaveCount(2);

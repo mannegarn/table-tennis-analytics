@@ -5,8 +5,9 @@ import type { Gender, GenderBoard, Player } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatMonth } from "@/lib/format";
 import { forgetImagesIn, renderInChunks } from "@/lib/lazy";
+import { activeFilterCount } from "@/stats/player-filters";
 import { CHUNK_SIZE, playerRow, type RowContext } from "./player-row";
-import { activeFilterCount, boardView, isRatingOrder, SORTS, type ViewState } from "./view/board-view";
+import { boardView, isRatingOrder, SORTS, type ViewState } from "./view/board-view";
 
 export interface Board extends GenderPanel {
   gender: Gender;

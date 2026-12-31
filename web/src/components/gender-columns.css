@@ -168,7 +168,7 @@
   align-items: center;
 }
 
-.is-deck .count:not(:has(> :is(span, button:not([hidden])))) + .board-swap {
+.is-deck .count:not(:has(> :is(span, button:not([hidden])))) ~ .board-swap {
   grid-row: 1;
 }
 

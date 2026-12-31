@@ -39,6 +39,7 @@ function yearLists(data: YearsData, year: YearData): PageList[] {
         "Every won singles final counts as one title, whether it is a big event or a small one. Open a line to see them.",
       ],
       pick: (gender) => year[gender].titles,
+      playersOf: ({ player }) => player,
       row: titleLine(person),
     }),
     factLines({
@@ -50,6 +51,7 @@ function yearLists(data: YearsData, year: YearData): PageList[] {
       order: "most wins first",
       hints: [`${regulars} Open a line to see the matches.`],
       pick: (gender) => mostWins(year[gender].players),
+      playersOf: ({ player }) => player,
       row: lineOf("wins"),
     }),
     factLines({
@@ -61,6 +63,7 @@ function yearLists(data: YearsData, year: YearData): PageList[] {
       order: "most matches first",
       hints: [`${regulars} Open a line to see the matches.`],
       pick: (gender) => mostMatches(year[gender].players),
+      playersOf: ({ player }) => player,
       row: lineOf("matches"),
     }),
     factLines({
@@ -74,11 +77,13 @@ function yearLists(data: YearsData, year: YearData): PageList[] {
         `${regulars} It does not say how strong the opponents were: some play only in one national league. Open a line to see the matches.`,
       ],
       pick: (gender) => bestRates(year[gender].players),
+      playersOf: ({ player }) => player,
       row: lineOf("rate"),
     }),
     ...changeLists({
       when: `in ${year.year}`,
       pick: (gender) => ratedOnly(year[gender].players),
+      playersOf: ({ player }) => player,
       change: BEFORE_AND_AFTER,
       row: (row, gender, place) =>
         changeRow({ ...row, player: person(row.player) }, gender, matchesOf(row.player), place),

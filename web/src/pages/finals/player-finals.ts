@@ -2,6 +2,7 @@
 
 import { factRow } from "@/components/fact-rows";
 import { heroTile, infoHint, infoPanel } from "@/components/info-panel";
+import { oddsText } from "@/components/match-odds";
 import { withMedal } from "@/components/medal";
 import { avatar, detailsLink } from "@/components/player-ui";
 import type { Final, FinalsData } from "@/data/types";
@@ -19,7 +20,16 @@ export function playerFinals(data: FinalsData, player: Person, finals: Final[]):
   const share = (count: number): string => formatPercent((100 * count) / finals.length);
 
   /** The opponent, the event, and the sets with this player's own first. */
-  const row = ({ winner, loser, score, event, date, gender }: Final): HTMLElement | null => {
+  const row = ({
+    winner,
+    loser,
+    score,
+    event,
+    date,
+    gender,
+    before: [won, lost],
+    chance,
+  }: Final): HTMLElement | null => {
     const isWon = winner === sk;
     const opponent = data.players[isWon ? loser : winner];
     if (!opponent) return null;
@@ -30,7 +40,10 @@ export function playerFinals(data: FinalsData, player: Person, finals: Final[]):
         value: `${isWon ? "Won" : "Lost"} ${formatScore(score, !isWon)}`.trim(),
         // Behind the event: the name on the line is the opponent.
         line: withMedal(el("span", {}, [el("span", { text: event })]), isWon ? "gold" : "silver"),
-        notes: [formatDay(date)],
+        notes: [
+          oddsText(isWon ? { before: [won, lost], chance } : { before: [lost, won], chance: 1 - chance }),
+          formatDay(date),
+        ],
       },
       h2hUrl(sk, opponent.player_sk),
       isWon ? "is-won" : "is-lost",

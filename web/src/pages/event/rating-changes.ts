@@ -26,6 +26,7 @@ export const ratingChanges = (sideOf: SideOf, maxRd: number): PageList[] =>
   changeLists({
     when: "at this event",
     pick: (gender) => withChange(sideOf(gender).players),
+    playersOf: ({ player }) => player.player_sk,
     change: GAINED,
     row: changeRow,
     hint: `The number is the change in rating over the whole event. Players with ${MIN_GAIN_MATCHES} or more matches here, and a ± of ${maxRd} or less before the first one.`,

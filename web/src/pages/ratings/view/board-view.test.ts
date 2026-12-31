@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GenderBoard, Player } from "@/data/types";
-import {
-  activeFilterCount,
-  boardView,
-  type Filters,
-  matchesFilters,
-  noFilters,
-  shownView,
-  sortPlayers,
-  type ViewState,
-} from "./board-view";
+import { activeFilterCount, type Filters, matchesFilters, noFilters } from "@/stats/player-filters";
+import { boardView, shownView, sortPlayers, type ViewState } from "./board-view";
 
 /** A player with sensible defaults; only the fields a test cares about change. */
 function player(name: string, over: Partial<Player> = {}): Player {

@@ -2,7 +2,8 @@
 // the players and their months below it.
 
 import { factRow } from "@/components/fact-rows";
-import { ownList, type PageList, ripple } from "@/components/list-tabs";
+import { type Filtering, ownList, type PageList, ripple, shownOf } from "@/components/list-tabs";
+import { nobodyFits } from "@/components/player-filter";
 import type { Gender, NumberOne, RecordsData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatLongDate, formatMonth, formatMonths } from "@/lib/format";
@@ -47,10 +48,15 @@ export const spellText = ({ from, to }: NumberOne, today: string): string =>
 /** Colours 1 to 3 go to the players with the most months. The rest share the last one. */
 const colour = (place: number): string => `is-player-${Math.min(place, 3) + 1}`;
 
-function list(data: RecordsData, gender: Gender): HTMLElement {
+/** i: the place, which is also the colour in the bar. */
+const whoFit = (players: Holder[], fits: Filtering["fits"]): { holder: Holder; i: number }[] =>
+  players.map((holder, i) => ({ holder, i })).filter(({ holder }) => fits?.([holder.player.player_sk]) ?? true);
+
+function list(data: RecordsData, gender: Gender, { fits, clear }: Filtering): HTMLElement {
   const spells = data[gender].number_ones;
   const players = holders(spells);
   const place = new Map(players.map((holder, i) => [holder.player.player_sk, i]));
+  const shown = whoFit(players, fits);
   const bar = el(
     "div",
     { className: "reign-bar" },
@@ -76,20 +82,22 @@ function list(data: RecordsData, gender: Gender): HTMLElement {
     el(
       "ol",
       { className: "link-list" },
-      players.map(({ player, months, spells: own }, i) =>
-        el("li", { attrs: ripple(i) }, [
-          factRow(
-            {
-              player,
-              gender,
-              value: countOf(months, "month", "months"),
-              notes: own.map((spell) => spellText(spell, data.to)), // One line each, with a dot (records.css).
-            },
-            playerUrl(player.player_sk),
-            colour(i),
+      shown.length === 0
+        ? [nobodyFits(clear)]
+        : shown.map(({ holder: { player, months, spells: own }, i }) =>
+            el("li", { attrs: ripple(i) }, [
+              factRow(
+                {
+                  player,
+                  gender,
+                  value: countOf(months, "month", "months"),
+                  notes: own.map((spell) => spellText(spell, data.to)), // One line each, with a dot (records.css).
+                },
+                playerUrl(player.player_sk),
+                colour(i),
+              ),
+            ]),
           ),
-        ]),
-      ),
     ),
   ]);
 }
@@ -104,6 +112,10 @@ export const numberOnes = (data: RecordsData): PageList =>
     hints: [
       `First place at the end of each month, from ${formatLongDate(data.number_one_since)}. Before that, too few matches had been played. This is not the official world ranking.`,
     ],
-    content: (gender) => list(data, gender),
-    count: (gender) => [countOf(holders(data[gender].number_ones).length, "player", "players"), "most months first"],
+    content: (gender, filtering) => list(data, gender, filtering),
+    people: (gender) => holders(data[gender].number_ones).map(({ player }) => [player.player_sk]),
+    count(gender, { fits }) {
+      const players = holders(data[gender].number_ones);
+      return [shownOf(whoFit(players, fits).length, players.length, ["player", "players"]), "most months first"];
+    },
   });

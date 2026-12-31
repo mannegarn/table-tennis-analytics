@@ -1,4 +1,4 @@
-// The Stats tab: serve and receive, the rank in each rating, and the table brands.
+// The Stats tab: serve and receive, and the table brands. And the ratings with their places on the Overview.
 
 import type { HistoryFile } from "@/data/types";
 import { formatPercent, formatWhole } from "@/lib/format";
@@ -22,11 +22,27 @@ test("serve and receive say how many points were won, next to the average", asyn
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Best servers");
 });
 
-test("the ranks by set-rating and points-rating stand beside the one by match-rating", async ({ page }) => {
-  await page.goto(`player?player=${first.player_sk}&tab=stats`);
-  const panel = page.locator(".info-panel", { hasText: "Rank in each rating" });
-  const { ranks } = history;
-  await expect(panel.locator(".m-fact strong")).toHaveText([/^#\d+$/, `#${ranks?.sets}`, `#${ranks?.points}`]);
+test("the overview has every rating of the player with its place, and a name opens its list", async ({ page }) => {
+  await page.goto(`player?player=${first.player_sk}`);
+  const panel = page.locator(".info-panel", { hasText: "Ratings and ranks" });
+  const { standings } = history;
+  if (!standings) throw new Error(`No ratings for ${first.name}.`);
+  await expect(panel.locator("tbody tr:not(.standing-group)")).toHaveCount(Object.keys(standings).length);
+  for (const [name, standing] of [
+    ["Match-rating", standings.match],
+    ["Set-rating", standings.sets],
+    ["Points-rating", standings.points],
+    ["Serve-rating", standings.serve],
+    ["Receive-rating", standings.receive],
+  ] as const) {
+    if (!standing?.rating || !standing.place || !standing.of) throw new Error(`No ${name} for ${first.name}.`);
+    const line = panel.locator("tr", { has: page.getByRole("link", { name }) });
+    await expect(line).toContainText(formatWhole(standing.rating));
+    await expect(line).toContainText(`#${formatWhole(standing.place)} of ${formatWhole(standing.of)}`);
+  }
+  await panel.getByRole("link", { name: "Points-rating" }).click();
+  const place = page.locator(".board-men .rows > li", { hasText: first.name }).locator(".rank");
+  await expect(place).toHaveText(String(standings.points?.place));
 });
 
 test("a table brand opens the matches on it, and Back returns", async ({ page }) => {

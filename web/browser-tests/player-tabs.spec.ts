@@ -22,7 +22,8 @@ test("each tab shows its own panels and has its own address, and Back leaves the
   await expect(page.locator(".chart canvas")).toBeVisible();
   await expect(heading(page, "Singles win rate")).toBeVisible();
   await expect(heading(page, "Last 5 matches")).toBeVisible();
-  await expect(page.getByRole("tabpanel").locator("tbody tr")).toHaveCount(5);
+  await expect(heading(page, "Ratings and ranks")).toBeVisible();
+  await expect(page.getByRole("tabpanel").locator(".pl-table tbody tr")).toHaveCount(5);
 
   await tab(page, "Matches").click();
   await expect(heading(page, `All ${first.matches} rated matches`)).toBeVisible();
@@ -189,7 +190,6 @@ test("a tab without anything in it is not there, and its address opens Overview"
   const history = readData<HistoryFile>(`history/${first.player_sk}.json`);
   delete history.clutch;
   delete history.serves;
-  delete history.ranks;
   history.points = history.points.map(({ table: _, ...point }) => ({ ...point, team: false }));
   await page.route(`**/data/history/${first.player_sk}.json*`, (route) => route.fulfill({ json: history }));
   await openPlayer(page, "&tab=stats");

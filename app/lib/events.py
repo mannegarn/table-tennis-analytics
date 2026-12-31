@@ -12,6 +12,7 @@ from datetime import date
 
 import polars as pl
 
+from .match_odds import winner_odds
 from .recent import MAX_RD, singles_titles
 
 
@@ -39,9 +40,9 @@ def event_matches(
         pl.col(f"p{side}_post_rating") - pl.col(f"p{side}_pre_rating")
         for side in (1, 2)
     )
-    p1_chance = pl.col("p1_expected_win_prob")
     return (
-        ratings.join(
+        ratings.join(winner_odds(ratings), on="match_sk")
+        .join(
             matches.select(
                 "match_sk",
                 "round_code",
@@ -65,7 +66,9 @@ def event_matches(
             (pl.col("p1_actual_score") == 0.5).alias("is_draw"),
             first(p1_sets, p2_sets).alias("sets_won"),
             second(p1_sets, p2_sets).alias("sets_lost"),
-            first(p1_chance, 1 - p1_chance).alias("chance"),
+            pl.col("winner_chance").alias("chance"),
+            pl.col("winner_rating").alias("first_rating"),
+            pl.col("loser_rating").alias("second_rating"),
             first(p1_change, p2_change).alias("first_change"),
             second(p1_change, p2_change).alias("second_change"),
             (pl.max_horizontal("p1_pre_rd", "p2_pre_rd") <= max_rd).alias("is_sure"),

@@ -157,7 +157,7 @@
   color: var(--soft);
 }
 
-.round-match .set-points {
+.round-match :is(.match-odds, .set-points) {
   grid-column: 1 / -1;
 }
 
@@ -169,13 +169,13 @@
 /* ---------- All matches: winner and sets, loser, then date, round and chance ---------- */
 
 .match-row {
-  /* The sets need less room than "59% chance". The names get the rest. */
-  grid-template-columns: minmax(0, 1fr) 40px 40px;
+  grid-template-columns: minmax(0, 1fr) 40px;
   grid-template-areas:
-    "winner winner sets"
-    "loser  loser  sets"
-    "points points points"
-    "when   chance chance";
+    "winner sets"
+    "loser  sets"
+    "odds   odds"
+    "points points"
+    "when   when";
   gap: 0 12px;
   padding-block: 6px 10px;
 }
@@ -251,9 +251,8 @@
   grid-area: when;
 }
 
-.em-chance {
-  grid-area: chance;
-  text-align: right;
+.match-row .match-odds {
+  grid-area: odds;
 }
 
 .event-all {

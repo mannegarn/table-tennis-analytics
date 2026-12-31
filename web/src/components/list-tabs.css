@@ -262,6 +262,11 @@
     padding-right: calc(var(--medal-size) + 5px);
   }
 
+  /* A name that is a link has a margin of -4px at its side. */
+  .list-tabs .flag-name.has-medal > .fact-name {
+    padding-right: calc(var(--medal-size) + 9px);
+  }
+
   .list-tabs .flag-name > .medal {
     display: inline-block;
     margin-left: calc(-1 * var(--medal-size));

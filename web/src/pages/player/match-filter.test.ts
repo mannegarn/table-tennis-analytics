@@ -21,6 +21,7 @@ const point = (changes: Partial<HistoryPoint>): HistoryPoint => ({
   round: "R32",
   expected_win: 0.5,
   match_rd: 80,
+  before: [1500, 1500],
   ...changes,
 });
 

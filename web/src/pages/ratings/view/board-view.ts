@@ -6,7 +6,8 @@
 // sort.
 
 import type { GenderBoard, Player } from "@/data/types";
-import { DEFAULT_MIN_MATCHES, isActive, type Show } from "@/stats/players";
+import { type Filters, matchesFilters } from "@/stats/player-filters";
+import { isActive, type Show } from "@/stats/players";
 
 // The choices on the page. The buttons and the address bar both read these lists,
 // so a new choice is added here and nowhere else.
@@ -34,25 +35,6 @@ export const SORTS = {
 export type SortKey = keyof typeof SORTS;
 export const SORT_KEYS = Object.keys(SORTS) as SortKey[];
 
-/**
- * Filters. An empty list means "any". When a list has values, players with
- * an unknown value (e.g. style "Unknown") do not match it.
- */
-export interface Filters {
-  styles: string[];
-  hands: string[];
-  grips: string[];
-  continents: string[];
-  /** Organisation codes, e.g. "JPN". */
-  orgs: string[];
-  ageMin: number | null;
-  ageMax: number | null;
-  /** Fewest rated matches required to appear on the board (default 5). */
-  minMatches: number;
-  /** The highest ± allowed, as shown on the row, or null for any. */
-  maxRd: number | null;
-}
-
 export interface ViewState {
   show: Show;
   hideInactive: boolean;
@@ -61,33 +43,6 @@ export interface ViewState {
   filters: Filters;
   /** The list as it stood at the end of this month, e.g. "2024-05". Null is today. */
   month: string | null;
-}
-
-/** The filters that are a list of picked values. */
-const LIST_FILTERS = ["styles", "hands", "grips", "continents", "orgs"] as const;
-
-/** Drop values nobody has, e.g. from a mistyped address. No button could switch them off. */
-export function dropUnknown(
-  filters: Filters,
-  options: Readonly<Record<(typeof LIST_FILTERS)[number], readonly { value: string }[]>>,
-): void {
-  for (const key of LIST_FILTERS) {
-    filters[key] = filters[key].filter((value) => options[key].some((option) => option.value === value));
-  }
-}
-
-export function noFilters(): Filters {
-  return {
-    styles: [],
-    hands: [],
-    grips: [],
-    continents: [],
-    orgs: [],
-    ageMin: null,
-    ageMax: null,
-    minMatches: DEFAULT_MIN_MATCHES,
-    maxRd: null,
-  };
 }
 
 /**
@@ -104,32 +59,6 @@ export function shownView(view: ViewState): ViewState {
 /** True for the normal order: rating, highest first. */
 export function isRatingOrder(view: ViewState): boolean {
   return view.sort === "rating" && view.dir === "desc";
-}
-
-/** How many filters are on, for the badge on the Filters button. */
-export function activeFilterCount(f: Filters): number {
-  const lists = [f.styles, f.hands, f.grips, f.continents, f.orgs].filter((l) => l.length > 0).length;
-  const age = f.ageMin !== null || f.ageMax !== null ? 1 : 0;
-  return lists + age + (f.minMatches !== DEFAULT_MIN_MATCHES ? 1 : 0) + (f.maxRd !== null ? 1 : 0);
-}
-
-/** True when the player passes every filter that is on. */
-export function matchesFilters(p: Player, f: Filters): boolean {
-  const inList = (list: string[], value: string | null): boolean =>
-    list.length === 0 || (value !== null && list.includes(value));
-  if (!inList(f.styles, p.style)) return false;
-  if (!inList(f.hands, p.hand)) return false;
-  if (!inList(f.grips, p.grip)) return false;
-  if (!inList(f.continents, p.continent)) return false;
-  if (!inList(f.orgs, p.org)) return false;
-  if (f.ageMin !== null || f.ageMax !== null) {
-    if (p.age === null) return false;
-    if (f.ageMin !== null && p.age < f.ageMin) return false;
-    if (f.ageMax !== null && p.age > f.ageMax) return false;
-  }
-  // As the row shows it: a player with ±80 on their row passes "± 80 or less".
-  if (f.maxRd !== null && Math.round(p.rd) > f.maxRd) return false;
-  return p.matches >= f.minMatches;
 }
 
 /** A player as shown, with their rating rank in the shown pool. */

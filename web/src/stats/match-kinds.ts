@@ -40,6 +40,24 @@ export const UNIT_NAMES: Readonly<Record<UnitKind, string>> = {
   points: ratingTitle("points"),
 };
 
+/** A list of win rates, or the set-rating or points-rating. */
+export type ListKey = BestKind | UnitKind;
+
+/** The lists in the address of that page (?list=finals), for the page itself and for links to it. */
+export const LIST_ADDRESS: Readonly<Record<ListKey, string>> = {
+  left_handers: "left-handers",
+  penholders: "penholders",
+  choppers: "defenders",
+  chinese: "chinese-players",
+  finals: "finals",
+  deciders: "deciding-sets",
+  deuce: "sets-at-deuce",
+  serve: "serving",
+  receive: "receiving",
+  sets: "sets",
+  points: "points",
+};
+
 /** A list with matches to show behind each line. */
 export const isMatchKind = (kind: string): kind is MatchKind => kind in KIND_NAMES;
 

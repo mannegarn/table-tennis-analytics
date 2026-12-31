@@ -3,6 +3,7 @@
 import { beat, factLines, factRow } from "@/components/fact-rows";
 import { genderSwitch } from "@/components/gender-columns";
 import { listTabs, type PageList } from "@/components/list-tabs";
+import { oddsText } from "@/components/match-odds";
 import type { FinalsData } from "@/data/types";
 import { el } from "@/lib/dom";
 import { countOf, formatDate, formatMonth, formatPercent, formatWhole } from "@/lib/format";
@@ -25,6 +26,7 @@ const counted = (data: FinalsData, side: "won" | "lost"): PageList =>
       const finals = data.finals.filter((final) => final.gender === gender);
       return side === "won" ? mostWon(finals) : mostLost(finals);
     },
+    playersOf: ({ player_sk }) => player_sk,
     row({ player_sk, won, played }, gender, place) {
       const player = data.players[player_sk];
       if (!player) return el("span"); // The export has everyone in a final.
@@ -45,12 +47,13 @@ const newest = (data: FinalsData): PageList =>
     places: false,
     hints: [`Open a final to compare the two players. ${NOT_COUNTED}`],
     pick: (gender) => data.finals.filter((final) => final.gender === gender),
-    row({ winner, loser, score, event, date }, gender) {
+    playersOf: ({ winner }) => winner,
+    row({ winner, loser, score, event, date, before, chance }, gender) {
       const player = data.players[winner];
       if (!player) return el("span");
       const line = beat(data.players[loser]?.name ?? "", score);
       return factRow(
-        { player, gender, medal: "gold", line, notes: [`${formatDate(date)}, ${event}`] },
+        { player, gender, medal: "gold", line, notes: [oddsText({ before, chance }), `${formatDate(date)}, ${event}`] },
         h2hUrl(winner, loser),
       );
     },

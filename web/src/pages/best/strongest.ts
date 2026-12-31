@@ -35,6 +35,7 @@ export function strongest(choice: Choice): PageList | null {
       `Players need ${formatWhole(list.minimum)} or more ${counted}, and a match in the last ${data.active_days} days.`,
     ],
     pick: (gender) => withoutOwn(rows[gender], hideOwn),
+    playersOf: ({ player }) => player,
     className: listClass(key),
     line: (row, gender, index, added) => {
       return playerLine(choice, row.player, gender, index, added, {
@@ -62,6 +63,7 @@ export function strongestByUnit({ data, open }: Pick<Choice, "data" | "open">, k
       `${words?.note ?? ""} These are the best ${list.men.length} men and ${list.women.length} women with ${list.minimum} or more matches, and one in the last ${data.active_days} days.`,
     ],
     pick: (gender) => list[gender],
+    playersOf: ({ player }) => player,
     className: listClass(key),
     line: ({ player, rating, won, played }, gender, index, added) =>
       playerLine({ data, open, key }, player, gender, index, added, {

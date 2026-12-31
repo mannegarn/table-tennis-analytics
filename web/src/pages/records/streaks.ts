@@ -77,6 +77,7 @@ function streakMatches(playerSk: string, points: readonly HistoryPoint[], kind: 
           text: match === end ? `${endWords} ${match.opponent}` : match.opponent,
           score: match.score,
           chance: match.expected_win,
+          before: match.before,
           className: match === end ? `is-end ${end.result === "W" ? "is-win" : ""}`.trim() : "",
         })),
       ),
@@ -159,5 +160,6 @@ export const streaks = (data: RecordsData, kind: StreakKind, tools: HTMLElement)
       `Streaks of ${data.min_streak} or more, over all events and leagues together. Each player is on the list once, with their longest streak of ${kind}. Open a streak to see its matches, with the player's win chance before each one.`,
     ],
     pick: (gender) => data[gender][KINDS[kind].list],
+    playersOf: ({ player }) => player.player_sk,
     row: streakLine(kind),
   });

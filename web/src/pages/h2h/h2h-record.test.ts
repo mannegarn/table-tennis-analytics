@@ -21,6 +21,7 @@ function point(over: Partial<HistoryPoint>): HistoryPoint {
     round: "R16",
     expected_win: 0.5,
     match_rd: 80,
+    before: [1500, 1500],
     ...over,
   };
 }

@@ -35,7 +35,12 @@ def _match(
 def _finals(rows: list[dict[str, Any]]) -> pl.DataFrame:
     matches = pl.DataFrame(rows)
     ratings = matches.select("match_sk").with_columns(
-        rating_date=pl.lit(date(2026, 1, 10)), rating_seq=pl.col("match_sk")
+        rating_date=pl.lit(date(2026, 1, 10)),
+        rating_seq=pl.col("match_sk"),
+        p1_pre_rating=pl.lit(2100.0),
+        p2_pre_rating=pl.lit(2000.0),
+        p1_expected_win_prob=pl.lit(0.6),
+        p1_actual_score=(matches["winner_side"] == 1).cast(pl.Float64),
     )
     return singles_finals(matches, ratings)
 
@@ -45,6 +50,10 @@ def test_the_winner_and_their_sets_come_first_and_the_newest_final_on_top() -> N
     assert found.select("winner_sk", "loser_sk", "sets_won", "sets_lost").rows() == [
         (2, 1, 4, 1),
         (1, 2, 4, 1),
+    ]
+    assert found.select("winner_rating", "loser_rating", "chance").rows() == [
+        (2000.0, 2100.0, 0.4),
+        (2100.0, 2000.0, 0.6),
     ]
 
 

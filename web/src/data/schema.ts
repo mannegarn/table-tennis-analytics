@@ -116,6 +116,10 @@ export const monthSchema = z.strictObject({
   women: monthBoardSchema,
 });
 
+/** The ratings of two players just before their match, in whole numbers. The first one is the player the
+    data is about, or the winner. */
+const ratingsBefore = z.tuple([z.int(), z.int()]);
+
 // ---------- history/<player_sk>.json ----------
 
 /** One match in a player's rating history. */
@@ -145,6 +149,7 @@ export const historyPointSchema = z.strictObject({
   expected_win: chance.nullable(),
   /** The higher of the two players' RDs before this match. */
   match_rd: z.number().nullable(),
+  before: ratingsBefore,
   /** Only on a singles match inside a team match. The same number for all singles of one team match. */
   team_match: count.optional(),
   /** Did this player's team win that team match? D is a draw, null is not known. */
@@ -191,6 +196,21 @@ const unitTotalSchema = z.strictObject({
   lost: count,
 });
 
+/** One rating or win rate of a player, and the place on its list (app/lib/standings.py). */
+export const standingSchema = z.strictObject({
+  /** Left out if there is no rating of this kind yet. */
+  rating: z.int().optional(),
+  rd: count.optional(),
+  /** Instead of the ±: how far it is from the match-rating or the points-rating. */
+  change: z.int().optional(),
+  /** Percent won. */
+  rate: percent.optional(),
+  /** Only for who is on the list: the places by rating and by win rate, and how many are on it. */
+  place: count.positive().optional(),
+  rate_place: count.positive().optional(),
+  of: count.positive().optional(),
+});
+
 export const historySchema = z.strictObject({
   player_sk: playerSk,
   /** Oldest first. */
@@ -202,8 +222,26 @@ export const historySchema = z.strictObject({
     .optional(),
   /** Left out with too few points to say something. */
   serves: servePointsSchema.optional(),
-  /** Place by set-rating and by points-rating, on the list the Ratings page starts with. */
-  ranks: z.strictObject({ sets: count.positive(), points: count.positive() }).partial().optional(),
+  /** The match-rating, set-rating and points-rating, and every list of best.json the player is on. */
+  standings: z
+    .partialRecord(
+      z.enum([
+        "match",
+        "sets",
+        "points",
+        "serve",
+        "receive",
+        "left_handers",
+        "penholders",
+        "choppers",
+        "chinese",
+        "finals",
+        "deciders",
+        "deuce",
+      ]),
+      standingSchema,
+    )
+    .optional(),
   totals: z.strictObject({ sets: unitTotalSchema, points: unitTotalSchema }).partial().optional(),
 });
 
@@ -363,6 +401,7 @@ export const recentUpsetSchema = z.strictObject({
   loser: recentPlayerSchema,
   /** The winner's chance before the match. */
   chance,
+  before: ratingsBefore,
   /** Winner's sets first, e.g. "3-1". */
   score: z.string().nullable(),
   date: isoDate,
@@ -374,6 +413,9 @@ const recentFinalSchema = z.strictObject({
   loser: recentPlayerSchema,
   /** null after a walkover or an injury. */
   score: z.string().nullable(),
+  /** The winner's chance. Both are left out for a final that was not played to the end. */
+  chance: chance.optional(),
+  before: ratingsBefore.optional(),
 });
 
 export const recentTitleSchema = z.strictObject({
@@ -433,7 +475,15 @@ export const recordTitleSchema = z.strictObject({
   major: z.boolean(),
   wtt: z.boolean(),
   /** Every knock-out and qualifying match, the final last. */
-  wins: z.array(z.strictObject({ round: z.string(), loser: recentPlayerSchema, score: z.string().nullable(), chance })),
+  wins: z.array(
+    z.strictObject({
+      round: z.string(),
+      loser: recentPlayerSchema,
+      score: z.string().nullable(),
+      chance,
+      before: ratingsBefore,
+    }),
+  ),
 });
 
 /** The matches of it are in the history of the player: longestStreak() in pages/records/streaks.ts. */
@@ -584,6 +634,9 @@ export const finalSchema = z.strictObject({
   loser: playerSk,
   /** The winner's sets first. */
   score: z.string().nullable(),
+  /** The winner's chance before the match. */
+  chance,
+  before: ratingsBefore,
 });
 
 export const finalsSchema = z.strictObject({
@@ -614,6 +667,9 @@ export const playerTitlesSchema = z.strictObject({
         loser: playerSk,
         /** Winner's sets first. */
         score: z.string().nullable(),
+        /** The winner's chance before the match. */
+        chance,
+        before: ratingsBefore,
       }),
     )
     .min(1),
@@ -713,6 +769,9 @@ export const eventMatchSchema = z.tuple([
   yesOrNo,
   /** The points of every set, the winner's first. null when not known. */
   setPoints.nullable(),
+  /** The ratings of the winner and the loser just before the match. */
+  z.int(),
+  z.int(),
 ]);
 
 const eventTitleSchema = z.strictObject({

@@ -8,17 +8,21 @@
 // for both.
 //
 // It edits the Filters object it is given and then calls onChange(). On a phone it also has
-// some of the controls of the page at its top (scoreboard.ts).
+// some of the controls of the page at its top (scoreboard.ts). filterButton() makes the button.
+//
+// Used by Ratings, and by every list with players (player-filter.ts).
 
-import { morphDialog } from "@/components/morph";
-import { styleIcon } from "@/components/player-ui";
-import { topEnd } from "@/components/top-end";
 import type { LeaderboardData, Player } from "@/data/types";
-import { el } from "@/lib/dom";
+import { el, svgIcon } from "@/lib/dom";
 import { plainText, titleCase } from "@/lib/format";
+import { type Filters, noFilters } from "@/stats/player-filters";
 import { DEFAULT_MIN_MATCHES, isActive } from "@/stats/players";
 import type { Snapshot } from "@/stats/snapshot";
-import { type Filters, noFilters } from "./view/board-view";
+import { morphDialog } from "./morph";
+import { styleIcon } from "./player-ui";
+import { asSheet, closeButton } from "./sheet";
+import { topEnd } from "./top-end";
+import "./filter-sheet.css";
 
 interface Choice {
   value: string;
@@ -45,8 +49,8 @@ export interface FilterOptions {
   rdHigh: number;
 }
 
-// The same width as the phone breakpoint in filters.css.
-export const phone = matchMedia("(max-width: 600px)");
+// The same width as the phone breakpoint in filter-sheet.css.
+export const phone = (): MediaQueryList => matchMedia("(max-width: 600px)");
 
 /** Steps of the ± slider. */
 const RD_STEP = 5;
@@ -120,6 +124,35 @@ export interface FilterSheet {
   setSummary: (text: string) => void;
 }
 
+const FILTER_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/>' +
+  '<circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>';
+
+export interface FilterButton {
+  button: HTMLButtonElement;
+  /** How many filters are on, for the badge. */
+  setCount: (on: number) => void;
+}
+
+/** "Filters" with a badge that shows how many are on. */
+export function filterButton(onOpen: (button: HTMLButtonElement) => void): FilterButton {
+  const badge = el("span", { className: "filter-badge" });
+  const button = el(
+    "button",
+    { className: "filter-btn", attrs: { type: "button", "aria-haspopup": "dialog", "aria-expanded": "false" } },
+    [svgIcon("filter-icon", FILTER_SVG), el("span", { text: "Filters" }), badge],
+  );
+  button.addEventListener("click", () => onOpen(button));
+  return {
+    button,
+    setCount(on) {
+      badge.textContent = on > 0 ? String(on) : "";
+      badge.hidden = on === 0;
+      button.setAttribute("aria-label", on > 0 ? `Filters, ${on} on` : "Filters");
+    },
+  };
+}
+
 /** One group of on/off chips, e.g. Right-handed / Left-handed. */
 function chipGroup(
   choices: Choice[],
@@ -157,7 +190,13 @@ function group(title: string, ...children: (HTMLElement | null)[]): HTMLElement 
   return el("section", { className: "f-group" }, [el("h3", { text: title }), ...children]);
 }
 
-export function createFilterSheet(options: FilterOptions, filters: Filters, onChange: () => void): FilterSheet {
+/** usualMin: the fewest matches that the page starts with, for "Clear all". */
+export function createFilterSheet(
+  options: FilterOptions,
+  filters: Filters,
+  onChange: () => void,
+  usualMin = DEFAULT_MIN_MATCHES,
+): FilterSheet {
   const syncs: (() => void)[] = [];
   const syncAll = (): void => {
     for (const sync of syncs) sync();
@@ -343,21 +382,14 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
   const orgSection = group("Country", orgPicked, orgSearch, orgList);
 
   // ---------- Sheet ----------
-  const closeButton = el("button", {
-    className: "sheet-close",
-    text: "×",
-    attrs: { type: "button", "aria-label": "Close filters" },
-  });
+  const cross = closeButton("sheet-close", "Close filters");
   const clearButton = el("button", { className: "sheet-clear", text: "Clear all", attrs: { type: "button" } });
   const doneButton = el("button", { className: "sheet-done", text: "Show results", attrs: { type: "button" } });
   const summary = el("p", { className: "sheet-summary", attrs: { "aria-live": "polite" } });
 
   const top = el("section", { className: "f-group sheet-view" });
   const inner = el("div", { className: "sheet-inner" }, [
-    el("header", { className: "sheet-head" }, [
-      el("h2", { text: "Filters", attrs: { id: "filter-title" } }),
-      closeButton,
-    ]),
+    el("header", { className: "sheet-head" }, [el("h2", { text: "Filters", attrs: { id: "filter-title" } }), cross]),
     el("div", { className: "sheet-body" }, [
       top,
       chipSection("Playing style", options.styles, "styles", true),
@@ -376,10 +408,10 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
   ]);
   const dialog = el("dialog", { className: "filter-sheet", attrs: { "aria-labelledby": "filter-title" } }, [inner]);
   document.body.append(dialog);
-  const morph = morphDialog(dialog, inner, () => phone.matches);
+  const morph = morphDialog(dialog, inner, () => phone().matches);
 
   const close = (): void => morph.close();
-  closeButton.addEventListener("click", close);
+  asSheet(dialog, inner, cross, morph);
   doneButton.addEventListener("click", close);
   let button: HTMLElement | null = null;
   // On a tablet the first row of the bar and the small tabs scroll away. The panel starts where the rest ends now.
@@ -391,7 +423,7 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
     for (const event of ["scroll", "resize"]) window.removeEventListener(event, underBar);
   });
   const clear = (): void => {
-    Object.assign(filters, noFilters());
+    Object.assign(filters, noFilters(usualMin));
     orgSearch.value = "";
     orgSearch.dispatchEvent(new Event("input"));
     changed();
@@ -408,7 +440,7 @@ export function createFilterSheet(options: FilterOptions, filters: Filters, onCh
       syncAll();
       button = origin;
       button.setAttribute("aria-expanded", "true");
-      doneButton.textContent = phone.matches ? "Show results" : "Close";
+      doneButton.textContent = phone().matches ? "Show results" : "Close";
       underBar();
       for (const event of ["scroll", "resize"]) window.addEventListener(event, underBar, { passive: true });
       morph.open(origin);

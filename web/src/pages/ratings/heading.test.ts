@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { noFilters } from "@/stats/player-filters";
 import { leadText, titleText } from "./heading";
-import { noFilters } from "./view/board-view";
 
 const may = { month: "2023-05", end: "2023-05-31" };
 

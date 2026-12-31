@@ -67,6 +67,7 @@ test.describe("with many matches on one date", () => {
     round: number % 2 ? "R16" : "QF",
     expected_win: 0.5,
     match_rd: 70,
+    before: [2000, 2000],
   });
   // 11 is the most in the real data: the Olympic Games have one date for every match.
   const eleven = Array.from({ length: 11 }, (_, i) => match(i + 1));

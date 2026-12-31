@@ -84,7 +84,7 @@ describe("values written in two places", () => {
       "components/gender-columns.css",
       "@media (width >= 1020px)",
     ],
-    ["pages/ratings/filter-sheet.ts", "(max-width: 600px)", "pages/ratings/filters.css", "@media (max-width: 600px)"],
+    ["components/filter-sheet.ts", "(max-width: 600px)", "components/filter-sheet.css", "@media (max-width: 600px)"],
     [
       "pages/ratings/months/month-panel.ts",
       "(max-width: 600px)",

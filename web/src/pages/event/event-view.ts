@@ -6,6 +6,7 @@
 import { beat, factLines, factRow } from "@/components/fact-rows";
 import { heroTile } from "@/components/info-panel";
 import { listTabs, type PageList } from "@/components/list-tabs";
+import { oddsText } from "@/components/match-odds";
 import { countryFlag } from "@/components/player-ui";
 import type { EventData } from "@/data/types";
 import { el } from "@/lib/dom";
@@ -71,6 +72,7 @@ const wins = (sideOf: SideOf): PageList =>
     order: "most wins first",
     hints: [`Players with ${MIN_WINS} or more wins here.`],
     pick: (gender) => mostWon(sideOf(gender).players),
+    playersOf: ({ player }) => player.player_sk,
     row: ({ player, won, lost, played }, gender, place) =>
       factRow(
         {
@@ -100,8 +102,9 @@ function upsets(event: EventData, sides: Side[], sideOf: SideOf): PageList {
       `The percentage is the winner's win chance before the match. Only matches where both players had a ± of ${event.max_rd} or less count. Open a match to compare the two players.`,
     ],
     pick: (gender) => biggestUpsets(sideOf(gender).matches),
+    playersOf: ({ winner }) => winner.player_sk,
     row: (match, gender, place) => {
-      const { winner, loser, score, chance, date } = match;
+      const { winner, loser, score, chance, date, before } = match;
       return factRow(
         {
           player: winner,
@@ -109,7 +112,7 @@ function upsets(event: EventData, sides: Side[], sideOf: SideOf): PageList {
           place,
           value: formatChance(chance),
           line: beat(loser.name, score),
-          notes: [[formatDate(date), roundNote(match, showTeam)].filter(Boolean).join(", ")],
+          notes: [oddsText({ before }), [formatDate(date), roundNote(match, showTeam)].filter(Boolean).join(", ")],
         },
         h2hUrl(winner.player_sk, loser.player_sk),
       );

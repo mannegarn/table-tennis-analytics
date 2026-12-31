@@ -8,6 +8,7 @@ import { eventUrl, finalsUrl, h2hUrl } from "@/lib/links";
 import { type Counts, winShare } from "@/stats/player-lists";
 import { recordText } from "@/stats/players";
 import { beat, factParts, factRow } from "./fact-rows";
+import { matchOdds } from "./match-odds";
 import { withMedal } from "./medal";
 import { openLine } from "./open-line";
 import { thinLink } from "./thin-link";
@@ -43,7 +44,7 @@ export const titleLine =
         el(
           "ul",
           { className: "won-finals" },
-          won.map(({ event, event_sk, date, loser, score }) =>
+          won.map(({ event, event_sk, date, loser, score, before, chance }) =>
             el("li", {}, [
               withMedal(el("span", {}, [thinLink(event, eventUrl(event_sk))]), "gold"),
               el("small", {}, [
@@ -54,6 +55,7 @@ export const titleLine =
                 ),
                 document.createTextNode(`, ${formatDate(date)}`),
               ]),
+              matchOdds({ before, chance }),
             ]),
           ),
         ),

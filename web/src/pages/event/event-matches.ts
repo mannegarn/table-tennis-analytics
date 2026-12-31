@@ -1,7 +1,7 @@
 // The matches of one event, and what the page adds up from them: who won the most, the biggest
 // upsets, the rating gained and lost, and the final rounds. Pure functions, tested in event-matches.test.ts.
 
-import type { EventData, Gender } from "@/data/types";
+import type { EventData, Gender, HistoryPoint } from "@/data/types";
 import type { ChangeOf } from "@/stats/player-lists";
 import { roundName } from "@/stats/rounds";
 
@@ -26,12 +26,14 @@ export interface EventMatch {
   sure: boolean;
   /** The points of every set, the winner's first. */
   sets: string | null;
+  /** The ratings before the match, the winner's first. */
+  before: HistoryPoint["before"];
 }
 
 /** The matches of the men or the women, the first one first. The order of the parts is that of eventMatchSchema. */
 export function matchesOf(data: EventData, gender: Gender): EventMatch[] {
   return data[gender].flatMap(
-    ([date, round, team, winnerAt, loserAt, draw, score, chance, winnerChange, loserChange, sure, sets]) => {
+    ([date, round, team, winnerAt, loserAt, draw, score, chance, winnerChange, loserChange, sure, sets, ...before]) => {
       const [winner, loser] = [data.players[winnerAt], data.players[loserAt]];
       if (!winner || !loser) return [];
       return [
@@ -48,6 +50,7 @@ export function matchesOf(data: EventData, gender: Gender): EventMatch[] {
           loserChange,
           sure: sure === 1,
           sets,
+          before,
         },
       ];
     },

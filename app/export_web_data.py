@@ -18,7 +18,7 @@ web/public/data/:
   in finals, deciding games and games at deuce (app/lib/clutch.py). Each match
   has the points of its sets (app/lib/set_scores.py), and says which lists of
   best.json it counts for. Also their points on serve (app/lib/serve_points.py) and
-  their place in the ratings by sets and by points (app/lib/other_ranks.py), and all
+  every rating they have with its place on the list (app/lib/standings.py), and all
   sets and points they won and lost (app/lib/unit_totals.py). A page downloads a file
   only when you open or pick that player.
 - surprises.json: the pairs whose record is furthest from what Glicko-2
@@ -71,9 +71,10 @@ from lib.events import all_singles_titles, event_matches, sure_players
 from lib.finals import singles_finals
 from lib.glicko import build_glicko_leaderboard, build_player_rating_history
 from lib.guess import guess_matches
+from lib.match_odds import winner_odds
 from lib.matchup_ratings import matchup_ratings
 from lib.months import month_leaderboards, past_months
-from lib.other_ranks import Unit, other_ranks
+from lib.other_ranks import Unit
 from lib.recent import (
     MAX_RD,
     MAX_UPSET_CHANCE,
@@ -113,6 +114,7 @@ from lib.serve_points import (
 )
 from lib.serve_ratings import serve_ratings
 from lib.set_scores import set_scores
+from lib.standings import Standing, list_standings, rating_standings
 from lib.strength import (
     MIN_STRENGTH_MATCHES,
     competition_strength,
@@ -281,6 +283,15 @@ def _event_label(name: str) -> str:
 
 def _round(value: float | None, digits: int = 1) -> float | None:
     return None if value is None else round(value, digits)
+
+
+def _before(first: float, second: float) -> list[int]:
+    """The ratings of two players before a match, as whole numbers.
+
+    Rounded as the pages round a rating with one decimal, so a player's rating after one
+    match and before the next is the same number.
+    """
+    return [math.floor(round(rating, 1) + 0.5) for rating in (first, second)]
 
 
 def _iso(value: date | None) -> str | None:
@@ -519,6 +530,7 @@ def build_histories(
             "round": row["round_code"],
             "expected_win": _round(row["expected_win_prob"], 3),
             "match_rd": _round(row["match_rd"]),
+            "before": _before(row["pre_rating"], row["opponent_pre_rating"]),
         }
         if row["team_match"] is not None:
             is_p1 = row["player_sk"] == row["p1_player_sk"]
@@ -897,6 +909,7 @@ def _upset_rows(
             "loser": person(row["loser_sk"]),
             "chance": _round(row["chance"], 4),
             "score": _sets(row),
+            "before": _before(row["winner_rating"], row["loser_rating"]),
             "date": _iso(row["rating_date"]),
             "event": event_names[row["event_sk"]],
         }
@@ -953,7 +966,10 @@ def build_recent(
         }
 
     titles: dict[int, dict[str, Any]] = {}
-    for row in singles_titles(matches, events, start, end).iter_rows(named=True):
+    won = singles_titles(matches, events, start, end).join(
+        winner_odds(ratings), on="match_sk", how="left", maintain_order="left"
+    )
+    for row in won.iter_rows(named=True):
         event = titles.setdefault(
             row["event_sk"],
             {
@@ -971,6 +987,15 @@ def build_recent(
             "winner": person(row["winner_sk"]),
             "loser": person(row["loser_sk"]),
             "score": _sets(row),
+            # A final that was not played to the end has no rating.
+            **(
+                {}
+                if row["winner_rating"] is None
+                else {
+                    "chance": _round(row["winner_chance"], 4),
+                    "before": _before(row["winner_rating"], row["loser_rating"]),
+                }
+            ),
         }
     payload["titles"] = list(titles.values())
     return payload
@@ -1029,6 +1054,7 @@ def build_records(
                     "loser": person(row["loser_player_sk"]),
                     "score": _sets(row),
                     "chance": _round(row["chance"], 4),
+                    "before": _before(row["winner_rating"], row["loser_rating"]),
                 }
             )
         for title in titles.values():
@@ -1214,6 +1240,41 @@ def build_best(
     }
 
 
+def build_standings(
+    ratings: pl.DataFrame,
+    players: pl.DataFrame,
+    unit_ratings: dict[Unit, pl.DataFrame],
+    totals: dict[int, dict[Unit, dict[str, int]]],
+    listed: list[dict[str, Any]],
+    best: dict[str, Any],
+) -> dict[int, dict[str, Standing]]:
+    """Every rating of each player with its place, keyed by player_sk and kind.
+
+    ``listed`` are the leaderboard rows and ``best`` is the best.json payload, so the
+    places are those of the lists a visitor can open.
+    """
+    singles = {int(row["player_sk"]): (row["wins"], row["losses"]) for row in listed}
+    kinds: dict[str, dict[int, Standing]] = {
+        "match": rating_standings(ratings, players, singles)
+    }
+    for unit, rated in unit_ratings.items():
+        records = {
+            player: (total[unit]["won"], total[unit]["lost"])
+            for player, total in totals.items()
+            if unit in total
+        }
+        kinds[unit] = rating_standings(rated, players, records)
+    for kind, lists in best["lists"].items():
+        kinds[kind] = {}
+        for gender in GENDERS:
+            kinds[kind] |= list_standings(kind, lists[gender])
+    found: dict[int, dict[str, Standing]] = {}
+    for kind, standings in kinds.items():
+        for player, standing in standings.items():
+            found.setdefault(player, {})[kind] = standing
+    return found
+
+
 def build_finals(
     ratings: pl.DataFrame,
     players: pl.DataFrame,
@@ -1242,6 +1303,8 @@ def build_finals(
                 "winner": str(row["winner_sk"]),
                 "loser": str(row["loser_sk"]),
                 "score": _sets(row),
+                "chance": _round(row["chance"], 4),
+                "before": _before(row["winner_rating"], row["loser_rating"]),
             }
             for row in found.iter_rows(named=True)
         ],
@@ -1261,6 +1324,8 @@ def _title_rows(
                 "date": _iso(row["rating_date"]),
                 "loser": str(row["loser_sk"]),
                 "score": _sets(row),
+                "chance": _round(row["chance"], 4),
+                "before": _before(row["winner_rating"], row["loser_rating"]),
             }
         )
     return [
@@ -1445,6 +1510,7 @@ def build_events(
                 _round(row["second_change"]),
                 int(row["is_sure"]),
                 row["sets"],
+                *_before(row["first_rating"], row["second_rating"]),
             ]
         )
     for row in all_singles_titles(matches, events).iter_rows(named=True):
@@ -1487,7 +1553,7 @@ def write_histories(
     histories: dict[str, list[dict[str, Any]]],
     clutch: dict[str, dict[str, dict[str, Any]]] | None = None,
     serves: dict[str, dict[str, Any]] | None = None,
-    ranks: dict[int, dict[str, Any]] | None = None,
+    standings: dict[int, dict[str, Standing]] | None = None,
     totals: dict[int, dict[Unit, dict[str, int]]] | None = None,
     *,
     output_dir: Path | None = None,
@@ -1509,8 +1575,8 @@ def write_histories(
             history["clutch"] = clutch[player_sk]
         if serves and player_sk in serves:
             history["serves"] = serves[player_sk]
-        if ranks and int(player_sk) in ranks:
-            history["ranks"] = ranks[int(player_sk)]
+        if standings and int(player_sk) in standings:
+            history["standings"] = standings[int(player_sk)]
         if totals and int(player_sk) in totals:
             history["totals"] = totals[int(player_sk)]
         path.write_text(
@@ -1559,11 +1625,19 @@ def main() -> None:
     )
 
     payload = build_payload(ratings, players, snapshot)
-    listed_sks = [
-        int(row["player_sk"])
-        for gender in GENDERS
-        for row in payload[gender]["players"]
-    ]
+    listed = [row for gender in GENDERS for row in payload[gender]["players"]]
+    best = build_best(
+        ratings,
+        players,
+        matches,
+        games,
+        serves,
+        match_serves,
+        category_ratings,
+        unit_ratings,
+        listed,
+    )
+    totals = unit_totals(unit_ratings)
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     write_histories(
@@ -1575,12 +1649,12 @@ def main() -> None:
             team_results,
             match_kinds(matches, games, players),
             sets,
-            listed_sks,
+            [int(row["player_sk"]) for row in listed],
         ),
         build_clutch(matches, games, ratings),
         build_serves(serves),
-        other_ranks(unit_ratings, players),
-        unit_totals(unit_ratings),
+        build_standings(ratings, players, unit_ratings, totals, listed, best),
+        totals,
     )
 
     # Before leaderboard.json, which says which months there are.
@@ -1644,7 +1718,6 @@ def main() -> None:
         leagues_path.stat().st_size / 1024,
     )
 
-    listed = [row for gender in GENDERS for row in payload[gender]["players"]]
     recent = build_recent(ratings, players, events, matches, listed)
     recent_path = OUTPUT_DIR / "recent.json"
     recent_path.write_text(
@@ -1686,17 +1759,6 @@ def main() -> None:
             guess_path.stat().st_size / 1024,
         )
 
-    best = build_best(
-        ratings,
-        players,
-        matches,
-        games,
-        serves,
-        match_serves,
-        category_ratings,
-        unit_ratings,
-        listed,
-    )
     best_path = OUTPUT_DIR / "best.json"
     best_path.write_text(
         json.dumps(best, ensure_ascii=False, separators=(",", ":")),

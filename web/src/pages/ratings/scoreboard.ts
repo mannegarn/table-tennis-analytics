@@ -3,9 +3,9 @@
 // top of the filter menu, so the first players are on the first screen. The controls
 // themselves move: there is only one of each.
 
+import { phone } from "@/components/filter-sheet";
 import { el } from "@/lib/dom";
 import { INACTIVE_DAYS } from "@/stats/players";
-import { phone } from "./filter-sheet";
 
 interface Controls {
   sort: HTMLElement;
@@ -25,7 +25,7 @@ export function createScoreboard({ sort, switches, tools }: Controls, menuTop: H
     text: `Inactive: no match in the last ${INACTIVE_DAYS} days.`,
   });
   const place = (): void => {
-    if (phone.matches) {
+    if (phone().matches) {
       menuTop.replaceChildren(switchRow, help);
     } else {
       menuTop.replaceChildren();
@@ -33,6 +33,6 @@ export function createScoreboard({ sort, switches, tools }: Controls, menuTop: H
     }
   };
   place();
-  phone.addEventListener("change", place);
+  phone().addEventListener("change", place);
   return board;
 }

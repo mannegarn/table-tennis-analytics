@@ -27,6 +27,7 @@ export type Players = ReadonlyMap<string, PlayerEntry>;
 
 export type HistoryPoint = z.infer<typeof schema.historyPointSchema>;
 export type HistoryFile = z.infer<typeof schema.historySchema>;
+export type Standing = z.infer<typeof schema.standingSchema>;
 export type ClutchCount = z.infer<typeof schema.clutchCountSchema>;
 export type ServePoints = z.infer<typeof schema.servePointsSchema>;
 

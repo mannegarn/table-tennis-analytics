@@ -9,6 +9,8 @@ const final = (winner: string, loser: string, date = "2026-01-10"): Final => ({
   winner,
   loser,
   score: "4-1",
+  chance: 0.5,
+  before: [2000, 2000],
 });
 
 it("puts who won most first, and with as many won the one who needed fewer finals", () => {

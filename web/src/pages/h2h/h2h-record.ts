@@ -15,6 +15,8 @@ export interface H2HMatch {
   result: "W" | "L" | "D";
   /** A's win chance from Glicko-2 just before this match. */
   chanceA: number | null;
+  /** The ratings before the match, A's first. */
+  before: HistoryPoint["before"];
 }
 
 export interface H2HRecord {
@@ -64,6 +66,7 @@ export function headToHead(pointsA: HistoryPoint[], skB: string): H2HRecord {
         sets: p.sets ?? null,
         result: p.result,
         chanceA: p.expected_win,
+        before: p.before,
       }),
     )
     .reverse();

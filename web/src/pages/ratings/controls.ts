@@ -1,14 +1,14 @@
-// The controls in the header: sort, details, inactive and filters.
+// The controls in the header: sort, details, inactive and the chosen country.
 // Each one changes the view it is given and then calls onChange().
 
 import { controlRow } from "@/components/control-row";
+import type { OrgChoice } from "@/components/filter-sheet";
 import { flag } from "@/components/player-ui";
 import { slidingPill } from "@/components/sliding-pill";
 import { switchControl } from "@/components/switch-control";
-import { el, svgIcon } from "@/lib/dom";
+import { el } from "@/lib/dom";
 import { capitalise } from "@/lib/format";
-import type { OrgChoice } from "./filter-sheet";
-import { activeFilterCount, SORT_KEYS, SORTS, shownView, type ViewState } from "./view/board-view";
+import { SORT_KEYS, SORTS, shownView, type ViewState } from "./view/board-view";
 
 /**
  * Sort buttons. Tapping the chosen sort again flips its order; an arrow on
@@ -61,36 +61,6 @@ export function sortControl(view: ViewState, onChange: () => void): { element: H
   );
   slidingPill(group);
   return { element: controlRow("Sort", group), update };
-}
-
-// ---------- Filters ----------
-
-const FILTER_SVG =
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/>' +
-  '<circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>';
-
-/** "Filters" button with a badge showing how many filters are on. */
-export function filterButton(
-  view: ViewState,
-  onOpen: (button: HTMLButtonElement) => void,
-): {
-  button: HTMLButtonElement;
-  update: () => void;
-} {
-  const badge = el("span", { className: "filter-badge" });
-  const button = el(
-    "button",
-    { className: "filter-btn", attrs: { type: "button", "aria-haspopup": "dialog", "aria-expanded": "false" } },
-    [svgIcon("filter-icon", FILTER_SVG), el("span", { text: "Filters" }), badge],
-  );
-  button.addEventListener("click", () => onOpen(button));
-  const update = (): void => {
-    const count = activeFilterCount(shownView(view).filters);
-    badge.textContent = count > 0 ? String(count) : "";
-    badge.hidden = count === 0;
-    button.setAttribute("aria-label", count > 0 ? `Filters, ${count} on` : "Filters");
-  };
-  return { button, update };
 }
 
 /** The chosen country beside the Filters button, "China ×". A tap shows every country again. */

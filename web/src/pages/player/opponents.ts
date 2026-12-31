@@ -1,11 +1,12 @@
 // Who a player met: the stand-out match-ups, and the most met opponents.
 
 import { infoHint, infoPanel } from "@/components/info-panel";
+import { oddsText } from "@/components/match-odds";
 import type { Panel } from "@/components/page-tabs";
 import { nameWithFlag } from "@/components/player-ui";
 import type { HistoryPoint, PlayerEntry, Players } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatChance, formatDate, formatExpected, formatScore } from "@/lib/format";
+import { formatDate, formatExpected, formatScore } from "@/lib/format";
 import { h2hUrl } from "@/lib/links";
 import { type Opponent, topOpponents } from "@/stats/opponents";
 import { MAX_SURE_RD } from "@/stats/players";
@@ -46,11 +47,11 @@ export function matchups(players: Players, player: PlayerEntry, points: HistoryP
     };
     const single = (kind: "good" | "bad", title: string, p: HistoryPoint | null): HTMLElement | null => {
       if (!p) return null;
-      const chance = `${formatChance(p.expected_win ?? 0)} chance to win`;
+      const odds = oddsText({ before: p.before, chance: p.expected_win });
       // Seen from this player's side, so their own sets come first here.
       const score = `${kind === "good" ? "Won" : "Lost"} ${formatScore(p.score)}`.trim();
-      const detail = `${chance}, ${formatDate(p.date)}`;
-      return matchupCard(players, player, kind, title, p.opponent_sk, p.opponent, score, detail, p.event);
+      const when = `${formatDate(p.date)}, ${p.event}`;
+      return matchupCard(players, player, kind, title, p.opponent_sk, p.opponent, score, odds, when);
     };
     const row = (cards: (HTMLElement | null)[]): HTMLElement | null =>
       cards.some((card) => card) ? el("div", { className: "matchup-row" }, cards) : null;

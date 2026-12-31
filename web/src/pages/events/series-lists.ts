@@ -25,7 +25,8 @@ export function seriesLists(data: SeriesData, [one, more]: Unit): PageList[] {
     of: ["player", "players"],
     plainIntro: true,
     empty: (gender) => `None for the ${gender}.`,
-  } satisfies Partial<Lines<SeriesPlayer>>;
+    playersOf: ({ player }) => player,
+  } satisfies Partial<Lines<{ player: string }>>;
   const opens = "Open a line to see the matches.";
 
   const titles = factLines({

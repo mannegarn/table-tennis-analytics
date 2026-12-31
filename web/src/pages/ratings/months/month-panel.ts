@@ -6,6 +6,7 @@
 
 import { choiceGroup } from "@/components/choice-group";
 import { morphDialog } from "@/components/morph";
+import { asSheet, closeButton } from "@/components/sheet";
 import { el } from "@/lib/dom";
 import { formatLongMonth, formatMonthName } from "@/lib/format";
 import { monthsOfYear, yearsOf } from "@/stats/snapshot";
@@ -67,15 +68,11 @@ export function createMonthPanel(
     );
   }
 
-  const closeButton = el("button", {
-    className: "sheet-close",
-    text: "×",
-    attrs: { type: "button", "aria-label": "Close months" },
-  });
+  const cross = closeButton("sheet-close", "Close months");
   const inner = el("div", { className: "month-inner" }, [
     el("header", { className: "sheet-head" }, [
       el("h2", { text: "Ratings by month", attrs: { id: "month-title" } }),
-      closeButton,
+      cross,
     ]),
     el("div", { className: "month-body" }, [
       el("p", { className: "month-help", text: "The lists as they stood at the end of a month." }),
@@ -89,7 +86,7 @@ export function createMonthPanel(
   const morph = morphDialog(dialog, inner, () => phone.matches);
 
   let opener: HTMLElement | null = null;
-  closeButton.addEventListener("click", () => morph.close());
+  asSheet(dialog, inner, cross, morph);
   // On a computer the page stays usable, and a click anywhere on it puts the window away. (On a phone the page
   // around the sheet is part of the dialog: morph.ts.)
   document.addEventListener("pointerdown", (event) => {

@@ -2,6 +2,7 @@
 // the win chance bar with their record, and the list of matches between them.
 // Player A is series 1 (first card, first chart line), player B is series 2.
 
+import { matchOdds } from "@/components/match-odds";
 import { setPoints } from "@/components/set-points";
 import type { Gender, PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
@@ -140,6 +141,7 @@ function matchRow(a: PlayerEntry, b: PlayerEntry, match: H2HMatch): HTMLElement 
   const series = aWon ? "series-1" : "series-2";
   // The winner's sets come first.
   const flip = match.result === "L";
+  const { before } = match;
   const score = formatScore(match.score, flip);
   const winnerChance = match.chanceA === null || winner === null ? null : aWon ? match.chanceA : 1 - match.chanceA;
   // Judged on the shown number, so "50%" is never called an upset.
@@ -157,7 +159,7 @@ function matchRow(a: PlayerEntry, b: PlayerEntry, match: H2HMatch): HTMLElement 
     ]),
     el("span", { className: "h2h-event", text: where }),
     el("span", { className: "h2h-chance" }, [
-      winnerChance === null ? null : el("span", { text: `Winner's chance before: ${formatChance(winnerChance)}` }),
+      matchOdds({ before: flip ? [before[1], before[0]] : before, chance: winnerChance }),
       upset ? el("span", { className: "h2h-upset", text: "Upset" }) : null,
     ]),
   ]);

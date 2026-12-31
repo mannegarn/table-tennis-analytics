@@ -507,6 +507,83 @@
   line-height: 1;
 }
 
+/* ---------- Ratings and ranks (ranks.ts) ---------- */
+
+.standings {
+  align-self: start; /* The table beside it can be longer. */
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.standings th,
+.standings td {
+  padding: 7px 8px 7px 0;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+
+.standings th:first-child {
+  width: 36%;
+}
+
+.standings thead th,
+.standing-group th {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.standings thead th {
+  padding-block: 0;
+}
+
+.standings .standing-group th {
+  padding-top: 14px;
+}
+
+.standings tbody tr:not(.standing-group) {
+  border-top: 1px solid var(--row-line);
+}
+
+.standing-value {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  align-items: baseline;
+}
+
+.standing-value strong {
+  font-size: 17px;
+}
+
+.standing-value small,
+.standing-place {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.standing-place b {
+  color: var(--ink);
+  font-weight: var(--strong);
+}
+
+.standing-place.is-top b {
+  color: var(--good);
+}
+
+/* "Receive-rating" on one line. */
+@media (max-width: 520px) {
+  .standings tbody th {
+    font-size: 15px;
+    letter-spacing: 0;
+  }
+
+  .standings th:first-child {
+    width: 37%;
+  }
+}
+
 /* The sums of the chosen matches. */
 .m-facts {
   display: flex;
@@ -739,6 +816,7 @@
     grid-template-columns: 26px minmax(0, 1fr) auto;
     grid-template-areas:
       "result opponent sets"
+      ".      odds     odds"
       ".      points   points"
       ".      date     change"
       ".      event    event";
@@ -766,6 +844,10 @@
 
   .m-opponent a {
     grid-area: opponent;
+  }
+
+  .m-opponent .match-odds {
+    grid-area: odds;
   }
 
   .m-opponent .set-points {

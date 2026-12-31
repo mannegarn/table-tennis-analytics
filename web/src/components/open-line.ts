@@ -5,6 +5,7 @@ import { el } from "@/lib/dom";
 import { formatChance, formatDecimal, formatScore } from "@/lib/format";
 import { h2hUrl } from "@/lib/links";
 import { roundName } from "@/stats/rounds";
+import { matchOdds, type Odds } from "./match-odds";
 import "./open-line.css";
 
 /** Always one decimal, as most of these chances are below 5%. */
@@ -32,6 +33,7 @@ interface Match {
   score: string | null;
   /** The player's chance before the match. */
   chance: number | null;
+  before: Odds["before"];
   className?: string;
 }
 
@@ -40,11 +42,11 @@ export function matchLines(matches: Match[]): HTMLElement {
   return el(
     "ol",
     { className: "match-lines" },
-    matches.map(({ player_sk, opponent_sk, label, text, score, chance, className = "" }) =>
+    matches.map(({ player_sk, opponent_sk, label, text, score, chance, before, className = "" }) =>
       el("li", { className }, [
         el("a", { attrs: { href: h2hUrl(player_sk, opponent_sk) } }, [
           el("span", { className: "match-label", text: label }),
-          el("span", { text }),
+          el("span", {}, [document.createTextNode(text), matchOdds({ before })]),
           el("span", { className: "num", text: formatScore(score) }),
           el("span", { className: "num", text: chance === null ? "" : formatChance(chance) }),
         ]),
@@ -58,18 +60,20 @@ interface Win {
   loser: { player_sk: string; name: string };
   score: string | null;
   chance: number;
+  before: Odds["before"];
 }
 
 /** Every win on the way to a title. */
 export function titleWins(playerSk: string, wins: readonly Win[]): HTMLElement {
   return matchLines(
-    wins.map(({ round, loser, score, chance }) => ({
+    wins.map(({ round, loser, score, chance, before }) => ({
       player_sk: playerSk,
       opponent_sk: loser.player_sk,
       label: roundName(round) ?? "",
       text: loser.name,
       score,
       chance,
+      before,
     })),
   );
 }

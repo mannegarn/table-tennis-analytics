@@ -14,6 +14,7 @@ from typing import Literal
 
 import polars as pl
 
+from .match_odds import winner_odds
 from .recent import MAX_RD
 from .unlikely_winners import ELIGIBLE_ROUND_STAGES, build_unlikely_winners_table
 
@@ -322,8 +323,6 @@ def unlikely_titles(
         )
     )
     p1_won = pl.col("winner_player_sk") == pl.col("p1_player_sk")
-    rated_p1_won = pl.col("winner_player_sk") == pl.col("rated_p1_sk")
-    chance = pl.col("p1_expected_win_prob")
     wins = (
         scoped.filter(
             pl.col("round_stage").is_in(ELIGIBLE_ROUND_STAGES)
@@ -334,13 +333,12 @@ def unlikely_titles(
         .join(
             ratings.select(
                 "match_sk",
-                pl.col("p1_player_sk").alias("rated_p1_sk"),
-                "p1_expected_win_prob",
                 pl.max_horizontal("p1_pre_rd", "p2_pre_rd").alias("match_rd"),
             ),
             on="match_sk",
             how="inner",
         )
+        .join(winner_odds(ratings), on="match_sk")
     )
     return (
         wins.filter(pl.col("match_rd").max().over(keys) <= max_rd)
@@ -354,7 +352,9 @@ def unlikely_titles(
             "round_order",
             "match_sk",
             pl.col("loser_player_sk").cast(pl.Int64),
-            pl.when(rated_p1_won).then(chance).otherwise(1 - chance).alias("chance"),
+            pl.col("winner_chance").alias("chance"),
+            "winner_rating",
+            "loser_rating",
             pl.when(p1_won)
             .then("games_won_p1")
             .otherwise("games_won_p2")

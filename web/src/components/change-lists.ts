@@ -11,6 +11,7 @@ interface ChangeLists<T> {
   when: string;
   /** Everyone with a change, in any order. */
   pick: (gender: Gender) => readonly T[];
+  playersOf: (item: T) => string;
   change: ChangeOf<T>;
   row: (item: T, gender: Gender, place?: number) => HTMLElement;
   /** Who counts. */
@@ -18,12 +19,13 @@ interface ChangeLists<T> {
   empty: string;
 }
 
-export function changeLists<T>({ when, pick, change, row, hint, empty }: ChangeLists<T>): PageList[] {
+export function changeLists<T>({ when, pick, playersOf, change, row, hint, empty }: ChangeLists<T>): PageList[] {
   const shared = {
     of: ["player", "players"] as const,
     plainIntro: true,
     explained: "ratings" as const,
     hints: [hint],
+    playersOf,
     row,
     empty,
   };

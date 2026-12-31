@@ -1,0 +1,41 @@
+/* The bar and the × of a window that is a sheet at the bottom of a phone (sheet.ts). */
+
+.sheet-bar {
+  display: none;
+}
+
+/* The finger does not scroll here, so the × hears of it when it lets go. */
+.sheet-close,
+.pop-window-close {
+  touch-action: none;
+}
+
+@media (max-width: 600px) {
+  /* Larger than what you see: for a thumb. Below the ×. */
+  .sheet-bar {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 1;
+    display: block;
+    height: 44px;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  .sheet-bar::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 40px;
+    height: 5px;
+    margin-left: -20px;
+    border-radius: 3px;
+    background: var(--line-strong);
+  }
+
+  .sheet-close {
+    position: relative;
+    z-index: 2;
+  }
+}

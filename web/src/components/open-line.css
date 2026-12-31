@@ -60,7 +60,7 @@
   font-size: 15px;
 }
 
-.match-lines .num:last-child {
+.match-lines a > .num:last-child {
   text-align: right;
 }
 

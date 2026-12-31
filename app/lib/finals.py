@@ -8,6 +8,7 @@ from __future__ import annotations
 import polars as pl
 
 from .clutch import counted_matches
+from .match_odds import winner_odds
 
 
 def singles_finals(matches: pl.DataFrame, ratings: pl.DataFrame) -> pl.DataFrame:
@@ -28,6 +29,7 @@ def singles_finals(matches: pl.DataFrame, ratings: pl.DataFrame) -> pl.DataFrame
             on="match_sk",
             how="inner",
         )
+        .join(winner_odds(ratings), on="match_sk")
         .sort("rating_seq", descending=True)
         .select(
             "event_sk",
@@ -51,5 +53,8 @@ def singles_finals(matches: pl.DataFrame, ratings: pl.DataFrame) -> pl.DataFrame
             .then("games_won_p2")
             .otherwise("games_won_p1")
             .alias("sets_lost"),
+            "winner_rating",
+            "loser_rating",
+            pl.col("winner_chance").alias("chance"),
         )
     )

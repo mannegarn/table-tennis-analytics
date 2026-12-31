@@ -97,6 +97,7 @@ const titles = (data: RecordsData, group: TitleGroup, tools: HTMLElement): PageL
       ]),
     ],
     pick: (gender) => data[gender].titles.filter(group.has),
+    playersOf: ({ player }) => player.player_sk,
     row: titleRow,
   });
 
@@ -112,6 +113,7 @@ const upsets = (data: RecordsData): PageList =>
       `The percentage is the winner's win chance before the match. Only matches where both players had a ± of ${data.max_rd} or less count. Open a match to compare the two players.`,
     ],
     pick: (gender) => data[gender].upsets,
+    playersOf: ({ winner }) => winner.player_sk,
     row: (upset, gender, place) => upsetRow(upset, gender, smallChance(upset.chance), place),
   });
 

@@ -6,6 +6,7 @@ import { BEFORE_AND_AFTER, changeLists } from "@/components/change-lists";
 import { beat, changeRow, factLines, factParts, factRow, nameLink, upsetRow } from "@/components/fact-rows";
 import type { GenderSwitch } from "@/components/gender-columns";
 import { listTabs, type PageList } from "@/components/list-tabs";
+import { oddsText } from "@/components/match-odds";
 import { thinLink } from "@/components/thin-link";
 import type { Gender, RecentData, RecentTitle } from "@/data/types";
 import { el } from "@/lib/dom";
@@ -53,7 +54,7 @@ function titleRow({ event, event_sk, start, end, ...finals }: RecentTitle, gende
       name: nameLink(winner, playerUrl(winner.player_sk)),
       medal: "gold",
       line: thinLink(event, eventUrl(event_sk)),
-      notes: [result, formatDates(start, end)],
+      notes: [result, oddsText(final), formatDates(start, end)].filter(Boolean),
     }),
   );
 }
@@ -69,6 +70,7 @@ const titles = (data: RecentData): PageList =>
     places: false,
     // Not every event has a final for both.
     pick: (gender) => data.titles.filter((title) => title[gender]),
+    playersOf: (title, gender) => title[gender]?.winner.player_sk ?? [],
     row: titleRow,
     empty: "No singles event finished in this period.",
   });
@@ -83,6 +85,7 @@ const wins = (data: RecentData): PageList =>
     order: "most wins first",
     hints: [`Players with ${data.min_matches} or more matches in this period.`],
     pick: (gender) => mostWins(data[gender].players),
+    playersOf: ({ player }) => player.player_sk,
     row: (row, gender, place) =>
       factRow(
         {
@@ -102,6 +105,7 @@ const changes = (data: RecentData): PageList[] =>
   changeLists({
     when: "in this period",
     pick: (gender) => ratedOnly(data[gender].players),
+    playersOf: ({ player }) => player.player_sk,
     change: BEFORE_AND_AFTER,
     row: (row, gender, place) => changeRow(row, gender, playerUrl(row.player.player_sk), place),
     hint: `Players with ${data.min_matches} or more matches in this period, and a ± of ${data.max_rd} or less before the first one.`,
@@ -120,6 +124,7 @@ const upsets = (data: RecentData): PageList =>
       `The percentage is the winner's win chance before the match. Only matches where both players had a ± of ${data.max_rd} or less count. Open a match to compare the two players.`,
     ],
     pick: (gender) => data[gender].upsets,
+    playersOf: ({ winner }) => winner.player_sk,
     row: (upset, gender, place) => upsetRow(upset, gender, formatChance(upset.chance), place),
     empty: "None in this period.",
   });

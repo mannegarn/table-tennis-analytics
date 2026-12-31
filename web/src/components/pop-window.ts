@@ -6,6 +6,7 @@
 
 import { el } from "@/lib/dom";
 import { type MorphDialog, morphDialog } from "./morph";
+import { asSheet, closeButton } from "./sheet";
 import "./pop-window.css";
 
 export interface PopWindow<View> {
@@ -38,12 +39,8 @@ interface PopWindowOptions<View> {
 
 export function popWindow<View>(options: PopWindowOptions<View>): PopWindow<View> {
   const { name, labelledBy, content, fill, shown, buttonFor } = options;
-  const closeButton = el("button", {
-    className: "pop-window-close",
-    text: "×",
-    attrs: { type: "button", "aria-label": "Close" },
-  });
-  const inner = el("div", { className: "pop-window-inner" }, [closeButton, content]);
+  const cross = closeButton("pop-window-close", "Close");
+  const inner = el("div", { className: "pop-window-inner" }, [cross, content]);
   const dialog = el("dialog", { className: "pop-window", attrs: { "aria-labelledby": labelledBy } }, [inner]);
   document.body.append(dialog);
   const morph = morphDialog(dialog, inner);
@@ -72,7 +69,7 @@ export function popWindow<View>(options: PopWindowOptions<View>): PopWindow<View
     else history.back();
   };
 
-  closeButton.addEventListener("click", () => morph.close());
+  asSheet(dialog, inner, cross, morph);
   dialog.addEventListener("close", () => {
     button?.focus({ preventScroll: true });
     if (!entry()) return; // Closed by Back: nothing to undo.

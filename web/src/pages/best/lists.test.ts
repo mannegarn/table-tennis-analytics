@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
 import type { BestRow } from "@/data/types";
+import { LIST_ADDRESS } from "@/stats/match-kinds";
 import { byDifference, byStrength, differenceOf, LIST_GROUPS, listOf, withoutOwn } from "./lists";
 
 it("finds every list by its own address", () => {
-  for (const { key, address } of LIST_GROUPS.flatMap(({ lists }) => lists)) expect(listOf(address)).toBe(key);
+  for (const { key } of LIST_GROUPS.flatMap(({ lists }) => lists)) expect(listOf(LIST_ADDRESS[key])).toBe(key);
 });
 
 it("puts the strongest first, and leaves out who has no rating", () => {

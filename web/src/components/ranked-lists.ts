@@ -16,6 +16,8 @@ export interface RatingRange {
 }
 
 export interface RankedItem {
+  /** player_sk of whom the line is about, for the filters. */
+  players?: readonly string[];
   /** Photo or flag. Only made for the rows that are drawn. */
   picture: () => Node | null;
   name: string | Node;

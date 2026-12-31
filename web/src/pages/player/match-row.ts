@@ -1,6 +1,7 @@
 // One match of a player as a row, and the table around the rows. Used for the last matches
 // (Overview) and for all of them (Matches).
 
+import { matchOdds } from "@/components/match-odds";
 import { nameWithFlag } from "@/components/player-ui";
 import { columnHeading } from "@/components/scroll-table";
 import { setPoints } from "@/components/set-points";
@@ -31,6 +32,7 @@ export function matchRow(players: Players, player: PlayerEntry, point: HistoryPo
       el("a", { attrs: { href: playerUrl(point.opponent_sk) } }, [
         nameWithFlag(point.opponent, players.get(point.opponent_sk)),
       ]),
+      matchOdds({ before: point.before, chance: point.expected_win }),
       setPoints(point.sets),
     ]),
     // The player's own sets come first, as in "Won 4–1" and "Lost 1–4".

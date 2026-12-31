@@ -6,6 +6,7 @@
 // the lists come from a snapshot: today, or the end of a past month (stats/snapshot.ts).
 
 import "@/styles/index.css";
+import { createFilterSheet, filterButton, filterOptions, type OrgChoice, phone } from "@/components/filter-sheet";
 import { genderSwitch, hasRoomForBoth } from "@/components/gender-columns";
 import { listInfo } from "@/components/list-info";
 import { startPage } from "@/components/page";
@@ -16,12 +17,12 @@ import { el } from "@/lib/dom";
 import { capitalise, countOf } from "@/lib/format";
 import { savedPlace } from "@/lib/place";
 import { savingData } from "@/lib/saving-data";
+import { activeFilterCount, dropUnknown } from "@/stats/player-filters";
 import { MAX_SURE_RD } from "@/stats/players";
 import { neighbours, pastSnapshot, type Snapshot } from "@/stats/snapshot";
 import { createBoard, drawBoard, showMonth } from "./board";
-import { countryChip, detailsControl, filterButton, inactiveControl, sortControl } from "./controls";
+import { countryChip, detailsControl, inactiveControl, sortControl } from "./controls";
 import { createCountrySummary } from "./country-summary";
-import { createFilterSheet, filterOptions, type OrgChoice, phone } from "./filter-sheet";
 import { createHeading } from "./heading";
 import { createMonthControls } from "./months/month-bar";
 import { monthSwitch } from "./months/month-switch";
@@ -29,11 +30,10 @@ import { createPlayerPopup } from "./player-popup";
 import type { RowContext } from "./player-row";
 import { rowMotion } from "./row-motion";
 import { createScoreboard } from "./scoreboard";
-import { boardView, dropUnknown, shownView, type ViewState } from "./view/board-view";
+import { boardView, shownView, type ViewState } from "./view/board-view";
 import { viewSaver } from "./view/save-view";
 import { viewFromQuery } from "./view/view-url";
 import "./ratings.css";
-import "./filters.css";
 import "./popup.css";
 import "./months.css";
 
@@ -84,7 +84,7 @@ function show(app: HTMLElement, { today, now: start, failed }: Start): void {
     },
   });
   const { element: deckBox, boards: boardsBox } = columns.add({ men, women });
-  const heading = createHeading(today, phone);
+  const heading = createHeading(today, phone());
   const summary = createCountrySummary();
 
   // Dragging a slider fires many changes: draw the boards once per frame.
@@ -102,7 +102,7 @@ function show(app: HTMLElement, { today, now: start, failed }: Start): void {
   const options = filterOptions(today);
   dropUnknown(view.filters, options);
   const sheet = createFilterSheet(options, view.filters, filtersChanged);
-  const filters = filterButton(view, (button) => sheet.toggle(button));
+  const filters = filterButton((button) => sheet.toggle(button));
   const country = countryChip(view, options.orgs, () => {
     view.filters.orgs = [];
     sheet.sync(); // It can be open beside the page.
@@ -161,7 +161,7 @@ function show(app: HTMLElement, { today, now: start, failed }: Start): void {
         : [men, women].flatMap(({ data }) => boardView(data, anyCountry).map(({ player }) => player)),
     );
     summary.update(only, { men: menShown, women: womenShown }, now.past);
-    filters.update();
+    filters.setCount(activeFilterCount(shown.filters));
     country.update();
     const people = (n: number, one: string, many: string): string => (n === 0 ? `no ${many}` : countOf(n, one, many));
     sheet.setSummary(

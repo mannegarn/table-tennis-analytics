@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { dropUnknown, noFilters, type ViewState } from "./board-view";
+import { dropUnknown, noFilters } from "@/stats/player-filters";
+import type { ViewState } from "./board-view";
 import { DEFAULT_VIEW, viewFromQuery, viewToQuery } from "./view-url";
 
 describe("view in the address bar", () => {

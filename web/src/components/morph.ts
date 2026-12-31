@@ -36,8 +36,11 @@ const FADE_PART = 0.15;
 export interface MorphDialog {
   /** Show the dialog, growing out of origin (or a plain fade-in without one). */
   open: (origin: Element | null) => void;
-  /** Shrink back into the origin, then close. Safe to call twice. */
-  close: () => void;
+  /**
+   * Shrink back into the origin, then close. Safe to call twice. from: it was swiped down by so many
+   * px (sheet.ts), so it goes on from there and out at the bottom.
+   */
+  close: (from?: number) => void;
   /**
    * Resolves once the opening animation has ended: true if the window
    * landed open, false if it was cut short by a close. Wait for it before
@@ -71,6 +74,7 @@ export function morphDialog(
 ): MorphDialog {
   let origin: Element | null = null;
   let closing = false;
+  let closings = 0;
   // Only the animations made here, so CSS animations inside are left alone.
   let running: Animation[] = [];
   let opened: Promise<boolean> = Promise.resolve(true);
@@ -132,7 +136,7 @@ export function morphDialog(
     );
   }
 
-  function close(): void {
+  function close(from?: number): void {
     if (!dialog.open || closing) return;
     if (lessMotion().matches) {
       dialog.close();
@@ -144,26 +148,32 @@ export function morphDialog(
     const to = dialog.getBoundingClientRect();
     const end = origin?.isConnected ? origin.getBoundingClientRect() : null;
     const timing: KeyframeAnimationOptions = { duration: CLOSE_MS, easing: CLOSE_EASE, fill: "forwards" };
-    const toOrigin = end !== null && onScreen(end);
+    const toOrigin = from === undefined && end !== null && onScreen(end);
     dialog.classList.toggle("from-origin", toOrigin);
-    const shrink = dialog.animate(
-      [{ transform: "none" }, toOrigin ? overOrigin(end, to) : { transform: "scale(0.92)" }],
-      timing,
-    );
+    const way: Keyframe[] =
+      from === undefined
+        ? [{ transform: "none" }, toOrigin ? overOrigin(end, to) : { transform: "scale(0.92)" }]
+        : [{ transform: `translateY(${from}px)` }, { transform: "translateY(100%)" }];
+    const shrink = dialog.animate(way, timing);
     running = [
       shrink,
-      dialog.animate([{ opacity: 1 }, { opacity: 1, offset: toOrigin ? 1 - FADE_PART : 0 }, { opacity: 0 }], timing),
+      dialog.animate(
+        [{ opacity: 1 }, { opacity: 1, offset: toOrigin || from !== undefined ? 1 - FADE_PART : 0 }, { opacity: 0 }],
+        timing,
+      ),
       content.animate([{ opacity: 1 }, { opacity: 0, offset: 0.5 }, { opacity: 0 }], timing),
       ...fadeBackdrop([{ opacity: 1 }, { opacity: 0 }], timing),
     ];
-    shrink.finished
-      .catch(() => undefined) // Cancelled by a new open(): nothing to do.
-      .then(() => {
-        if (!closing) return;
-        closing = false;
-        dialog.close();
-        stopAll(); // Drop the "forwards" end state, ready for the next open.
-      });
+    const own = ++closings;
+    const finish = (): void => {
+      if (!closing || own !== closings) return;
+      closing = false;
+      dialog.close();
+      stopAll(); // Drop the "forwards" end state, ready for the next open.
+    };
+    shrink.finished.then(finish, () => undefined); // Cancelled by a new open(): nothing to do.
+    // If the animation never gets to its end, the window would stay, and ignore every next tap on its ×.
+    window.setTimeout(finish, 2 * CLOSE_MS);
   }
 
   // Esc: run the closing animation instead of closing at once.

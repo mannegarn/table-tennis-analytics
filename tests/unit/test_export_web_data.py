@@ -133,7 +133,11 @@ def test_build_histories_gives_each_player_their_matches() -> None:
         }
     )
 
-    ratings = _ratings().with_columns(p2_pre_rd=pl.lit(120.44))
+    ratings = _ratings().with_columns(
+        p1_pre_rating=pl.lit(1499.5),
+        p2_pre_rd=pl.lit(120.44),
+        p2_pre_rating=pl.lit(1480.04),
+    )
     kinds = pl.DataFrame(
         {
             "match_sk": matches["match_sk"],
@@ -190,7 +194,12 @@ def test_build_histories_gives_each_player_their_matches() -> None:
     assert (winner_point["league"], winner_point["team"]) == ("wtt", False)
     (loser_point,) = histories["2"]
     assert loser_point["result"] == "L"
-    assert loser_point["delta"] == -162.3
+    assert loser_point["delta"] == -142.3
+    # The own rating first, on both sides.
+    assert (winner_point["before"], loser_point["before"]) == (
+        [1500, 1480],
+        [1480, 1500],
+    )
     # The higher RD before the match, whichever player had it.
     assert (winner_point["match_rd"], loser_point["match_rd"]) == (350.0, 350.0)
     json.dumps(histories)
@@ -481,6 +490,8 @@ def test_build_events_has_a_file_for_each_event_with_a_rated_match() -> None:
         -162.3,
         0,
         "11-8",
+        1500,
+        1500,
     ]
     assert [p["player_sk"] for p in event["players"]] == [str(BIG_SK), "2"]
     # Both were new, so their gain here says nothing yet.

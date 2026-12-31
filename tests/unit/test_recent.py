@@ -148,6 +148,7 @@ def test_singles_titles_skips_team_finals_and_unclear_events() -> None:
             "round_code": ["F", "SF", "F", "F", "F", "F"],
             "is_team_rubber": [False, False, True, False, False, False],
             "gender_category": ["women"] * 6,
+            "match_sk": [1, 2, 3, 4, 5, 6],
             "p1_player_sk": [10, 10, 20, 30, 32, 40],
             "p2_player_sk": [11, 12, 21, 31, 33, 41],
             "winner_player_sk": [11, 10, 20, 30, 32, 40],
