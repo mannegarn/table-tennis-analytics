@@ -254,3 +254,17 @@ test("a search keeps its focus and only looks in the chosen series", async ({ pa
   const found = list.filter((item) => item.competition === SERIES && item.men > 0 && item.searchText.includes("macao"));
   await expect(rowsOf(page, "men")).toHaveCount(found.length);
 });
+
+test("the competition menu fits a long name without overflowing on a phone", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Only a phone is narrow enough to wrap the menu.");
+  const longest = list.reduce((best, item) => (item.competition.length > best.competition.length ? item : best));
+  const path = `events?${new URLSearchParams({ league: longest.league, in: longest.competition })}`;
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(path);
+    const menu = page.getByLabel("Competition");
+    await expect(menu).toBeVisible();
+    const overflow = await menu.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow, `${longest.competition} at ${width}px`).toBeLessThanOrEqual(0);
+  }
+});

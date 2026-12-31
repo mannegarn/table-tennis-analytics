@@ -806,7 +806,33 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
                 SELECT COALESCE(SUM(received_count), 0)
                 FROM ingest_uk.matches_raw
             ) AS raw_rubber_records,
-            (SELECT COUNT(*) FROM ingest_uk.matches_pending) AS matches_pending
+            (SELECT COUNT(*) FROM ingest_uk.matches_pending) AS matches_pending,
+            (SELECT COUNT(*) FROM ingest_uk.nationals_event_targets)
+                AS nationals_editions_discovered,
+            (SELECT MIN(event_year) FROM ingest_uk.nationals_event_targets)
+                AS nationals_min_year,
+            (SELECT MAX(event_year) FROM ingest_uk.nationals_event_targets)
+                AS nationals_max_year,
+            (SELECT COUNT(*) FROM ingest_uk.nationals_events_raw)
+                AS nationals_events_fetched,
+            (SELECT COUNT(*) FROM ingest_uk.nationals_events_pending)
+                AS nationals_events_pending,
+            (SELECT COUNT(*) FROM ingest_uk.nationals_official_results_raw)
+                AS nationals_results_fetched,
+            (
+                SELECT COALESCE(SUM(received_count), 0)
+                FROM ingest_uk.nationals_official_results_raw
+            ) AS nationals_raw_doc_rows,
+            (
+                SELECT COALESCE(SUM(unique_document_count), 0)
+                FROM ingest_uk.nationals_official_results_raw
+            ) AS nationals_unique_docs,
+            (SELECT COUNT(*) FROM ingest_uk.nationals_official_results_pending)
+                AS nationals_results_pending,
+            (SELECT COUNT(*) FROM ingest_uk.nationals_match_cards_raw)
+                AS nationals_match_cards_fetched,
+            (SELECT COUNT(*) FROM ingest_uk.nationals_match_cards_pending)
+                AS nationals_match_cards_pending
         ;
         """,
     )
@@ -2469,7 +2495,7 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         )
     )
 
-    # British Clubs League Premier (UK) Ingestion Coverage
+    # UK Competitions Ingestion Coverage (British League Premier + English Nationals)
     uk_seasons_discovered = int(uk_stats.get("seasons_discovered", 0))
     uk_divisions_discovered = int(uk_stats.get("divisions_discovered", 0))
     uk_divisions_fetched = int(uk_stats.get("divisions_fetched", 0))
@@ -2483,29 +2509,62 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         if uk_min_season and uk_max_season
         else "none"
     )
+    uk_nat_editions = int(uk_stats.get("nationals_editions_discovered", 0))
+    uk_nat_events_fetched = int(uk_stats.get("nationals_events_fetched", 0))
+    uk_nat_results_fetched = int(uk_stats.get("nationals_results_fetched", 0))
+    uk_nat_raw_docs = int(uk_stats.get("nationals_raw_doc_rows", 0))
+    uk_nat_unique_docs = int(uk_stats.get("nationals_unique_docs", 0))
+    uk_nat_cards_fetched = int(uk_stats.get("nationals_match_cards_fetched", 0))
+    uk_nat_min_year = uk_stats.get("nationals_min_year")
+    uk_nat_max_year = uk_stats.get("nationals_max_year")
+    uk_nat_year_span = (
+        f"{uk_nat_min_year} to {uk_nat_max_year}"
+        if uk_nat_min_year is not None and uk_nat_max_year is not None
+        else "none"
+    )
     uk_rows = [
         [
-            "In-scope seasons discovered",
+            "British League Premier seasons (`ingest_uk.division_targets`)",
             _fmt_int(uk_seasons_discovered),
             f"seasons: {uk_season_span}",
         ],
         [
-            "Premier divisions fetched",
+            "British League Premier divisions (`ingest_uk.division_matches_raw`)",
             f"{_fmt_int(uk_divisions_fetched)} / {_fmt_int(uk_divisions_discovered)}",
             f"{_fmt_int(uk_scheduled_ties)} ties, "
             f"{_fmt_int(uk_stats.get('divisions_pending'))} pending",
         ],
         [
-            "Finished match cards fetched",
+            "British League Premier match cards (`ingest_uk.matches_raw`)",
             _fmt_int(uk_matches_fetched),
             f"{_fmt_int(uk_raw_rubbers)} raw rubbers, "
             f"{_fmt_int(uk_stats.get('matches_pending'))} pending",
+        ],
+        [
+            "English Nationals editions (`ingest_uk.nationals_event_targets`)",
+            _fmt_int(uk_nat_editions),
+            f"years: {uk_nat_year_span}, "
+            f"{_fmt_int(uk_nat_events_fetched)} event names fetched "
+            f"({_fmt_int(uk_stats.get('nationals_events_pending'))} pending)",
+        ],
+        [
+            "English Nationals official results "
+            "(`ingest_uk.nationals_official_results_raw`)",
+            _fmt_int(uk_nat_results_fetched),
+            f"{_fmt_int(uk_nat_unique_docs)} unique docs "
+            f"({_fmt_int(uk_nat_raw_docs)} raw rows), "
+            f"{_fmt_int(uk_stats.get('nationals_results_pending'))} pending",
+        ],
+        [
+            "English Nationals match cards (`ingest_uk.nationals_match_cards_raw`)",
+            _fmt_int(uk_nat_cards_fetched),
+            f"{_fmt_int(uk_stats.get('nationals_match_cards_pending'))} pending",
         ],
     ]
     sections.append(
         "\n".join(
             [
-                "## British Clubs League Premier Ingestion Coverage (`ingest_uk`)",
+                "## UK Competitions Ingestion Coverage (`ingest_uk`)",
                 "",
                 _md_table(
                     ["Entity / Check", "Count", "Notes"],
@@ -3199,7 +3258,7 @@ def build_summary_markdown(conn: Connection[Any]) -> str:
         sections.append(
             "\n".join(
                 [
-                    "## British Clubs League Premier Ingestion Run History "
+                    "## UK Competitions Ingestion Run History "
                     "(`ingest_uk.ingest_runs`)",
                     "",
                     _md_table(

@@ -83,7 +83,7 @@ const LEAGUES: League[] = [
   {
     sources: ["uk"],
     name: "UK competitions",
-    about: "British League Premier",
+    about: "British League Premier and English Senior National Championships (main draw)",
     flag: "gb",
     seasons: ["British League Premier"],
     gendersApart: false,

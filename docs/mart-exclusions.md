@@ -15,20 +15,20 @@ How it propagates:
 2. A player is marked `is_mart_excluded = true` only if they have **zero** Finished same-gender singles matches in non-excluded event families and round stages for that source.
 3. `intermediate.int_player_identity` keeps excluded-only rows (with `is_mart_excluded = true`) so existing `corrections.player_identity` links still pass `assert_int_player_overrides_valid`.
 4. Unified marts (`marts.dim_events`, `marts.dim_matches`, `marts.fct_senior_singles_matches`, `marts.fct_senior_singles_games`, `marts.dim_players`) filter `where not is_mart_excluded`. `intermediate.int_team_match_results` filters `and not is_excluded_mart_event_family(...)` directly for `russia` and `ukraine`.
-5. Review UI candidate warnings (`warn_int_player_identity_unmatched_candidates`, `warn_int_player_identity_cross_league_candidates`, and the `review_ui:` tests on `jtta`, `korea`, `russia`, `ukraine`, and `usa`), `src/tt_stats/review_ui/data.py`, and `src/tt_stats/players/identity_review.py` skip `is_mart_excluded` rows so excluded-only players do not clutter triage.
+5. Review UI candidate warnings (`warn_int_player_identity_unmatched_candidates`, `warn_int_player_identity_cross_league_candidates`, and the `review_ui:` tests on `jtta`, `korea`, `russia`, `uk`, `ukraine`, and `usa`), `src/tt_stats/review_ui/data.py`, and `src/tt_stats/players/identity_review.py` skip `is_mart_excluded` rows so excluded-only players do not clutter triage.
 
 ## How to Exclude (or Re-enable) an Event Family or Round Stage
 
 Always use this soft-exclusion pattern instead of deleting rows from `ingest_*` or `corrections.*`. Raw data, source marts, and saved player/score corrections stay intact and reversible.
 
-1. **Check whether the source is wired for `is_mart_excluded`:** Today `russia`, `ukraine`, `jtta`, `korea`, and `usa` are wired. For any other source, first wire `is_mart_excluded` into that source's intermediate/mart models, `intermediate.int_player_identity`, `intermediate.int_team_match_results` (if it has team ties), unified `marts/core/` views, and Review UI candidate queries.
+1. **Check whether the source is wired for `is_mart_excluded`:** Today `russia`, `ukraine`, `jtta`, `korea`, `usa`, and `uk` are wired. For any other source, first wire `is_mart_excluded` into that source's intermediate/mart models, `intermediate.int_player_identity`, `intermediate.int_team_match_results` (if it has team ties), unified `marts/core/` views, and Review UI candidate queries.
 2. **Edit [`dbt/dbt_project.yml`](../dbt/dbt_project.yml):** Add (or remove) the exact family value under `vars.excluded_mart_event_families.<source>` or round stage under `vars.excluded_mart_round_stages.<source>`, with a short comment explaining why.
 3. **Never delete raw or correction rows:** Keep `ingest_<source>.*`, `marts_<source>.*`, and `corrections.*` untouched so `assert_int_player_overrides_valid` still passes and re-enabling later is a one-line edit.
 4. **Rebuild dbt and verify counts:** Run `make dbt-build SELECT="stg_<source>__events+"` (or a full `make dbt-build`), verify `0` errors, and query PostgreSQL for updated active/excluded counts and pool connectivity.
 5. **Update docs and UI copy:** Update the tables below, the source's ADR in `docs/adr/` (plus a line in `Guidance_files/guides/adr-changes.md`), and `Guidance_files/NOW.md`. When refreshing live outputs, also grep `README.md`, `app/`, and `web/src/stats/leagues.ts` for any hard-coded competition descriptions so website copy matches the newly active set.
 6. **Refresh live outputs (ask user first):** Run `make rebuild-all` (rebuilds dbt, Glicko-2 ratings, `app/data/` Parquets, and `web/public/data/` JSON), then `make update-summary` and `make web-check`.
 
-## Active Exclusions (2026-12-30)
+## Active Exclusions (2026-12-31)
 
 ### Excluded Event Families (`vars.excluded_mart_event_families`)
 
@@ -47,18 +47,20 @@ Always use this soft-exclusion pattern instead of deleting rows from `ingest_*` 
 | `jtta` | `qualifying` | Removes `1,925` All-Japan qualifying matches (`13.4%`-`29.6%` WTT-linked) and `764` unlinked qualifying-only players while keeping the strong main draw (`R64`-`F`, `756` matches). |
 | `korea` | `qualifying` | Removes `1,016` Korean qualifying matches across KSOC events (`367` in excluded Nationals, `649` across other KSOC tournaments). |
 | `usa` | `qualifying` | Keeps Stage 1 Round Robin pools in raw/source marts (`marts_usa.*`) while keeping unified marts focused on the Stage 2 knockout main draws of US National Championships and US Open (hundreds of amateur Stage 1 RR entrants). |
+| `uk` | `qualifying` | Keeps 2026 English Senior National Championships open Friday Qualifying Groups (`GP01..GP24` Men + `GP01..GP06` Women, `376` matches, `105` qualifying-only entrants) in `marts_uk.*` while keeping `2022-2025` main tournaments (`312` matches) and `2026` `R32-F` (`62` matches) active in unified `marts.*` alongside British League Premier. |
 
-### Verified Post-Exclusion Counts (2026-12-30)
+### Verified Post-Exclusion Counts (2026-12-31)
 
 | Source | Active singles in `marts.*` | Rating-eligible | Active identity rows | Excluded-only identity rows |
 |---|---:|---:|---:|---:|
 | `jtta` | 756 | 732 | 306 | 801 |
 | `korea` | 1,381 | 1,334 | 246 | 413 |
 | `russia` | 6,560 | 6,542 | 240 | 568 |
+| `uk` | 2,560 | 2,530 | 268 | 97 |
 | `ukraine` | 2,897 | 2,856 | 206 | 283 |
 | `usa` | 1,034 | 994 | 539 | 1,192 |
 
-Across the full unified warehouse: `93,204` senior singles matches (`91,328` rated: `49,965` Men, `41,363` Women), `338,728` games, `3,224` events (`504` rated events), `15,369` unified players, and `6,487` rated players across `197` associations (`3,651` Men, `2,836` Women).
+Across the full unified warehouse: `93,578` senior singles matches (`91,693` rated: `50,147` Men, `41,546` Women), `340,284` games, `3,229` events (`509` rated events), `15,427` unified players, and `6,545` rated players across `197` associations (`3,673` Men, `2,872` Women).
 
 ## Known Cross-League Anchor Note
 

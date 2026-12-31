@@ -1,0 +1,112 @@
+[
+  {
+    "id": 109632,
+    "eventId": "6005",
+    "documentCode": "TTEMSINGLES-----------FNL-000100----------",
+    "messagePayload": null,
+    "subEventType": "Men Singles",
+    "fullResults": "OFFICIAL",
+    "extended_info": null,
+    "match_card": null
+  },
+  {
+    "id": 109368,
+    "eventId": "6005",
+    "documentCode": "TTEWSINGLES-----------FNL-000100----------",
+    "messagePayload": null,
+    "subEventType": "Women Singles",
+    "fullResults": "OFFICIAL",
+    "extended_info": null,
+    "match_card": null
+  },
+  {
+    "id": 108951,
+    "eventId": "6005",
+    "documentCode": "TTEMSINGLES----MS3-5--FNL-000100----------",
+    "messagePayload": null,
+    "subEventType": "Men Singles",
+    "fullResults": "OFFICIAL",
+    "extended_info": null,
+    "match_card": null
+  },
+  {
+    "id": 108946,
+    "eventId": "6005",
+    "documentCode": "TTEMSINGLES----MS3-5--FNL-000100----------",
+    "messagePayload": null,
+    "subEventType": "Men Singles",
+    "fullResults": "OFFICIAL",
+    "extended_info": null,
+    "match_card": null
+  },
+  {
+    "id": 108916,
+    "eventId": "6005",
+    "documentCode": "TTEMSINGLES----MS3-5--FNL-000100----------",
+    "messagePayload": null,
+    "subEventType": "Men Singles",
+    "fullResults": "OFFICIAL",
+    "extended_info": null,
+    "match_card": null
+  },
+  {
+    "id": 108910,
+    "eventId": "6005",
+    "documentCode": "TTEMSINGLES----MS3-5--FNL-000100----------",
+    "messagePayload": null,
+    "subEventType": "Men Singles",
+    "fullResults": "OFFICIAL",
+    "extended_info": null,
+    "match_card": null
+  },
+  {
+    "id": 108868,
+    "eventId": "6005",
+    "documentCode": "TTEMDOUBLES-----------FNL-000100----------",
+    "messagePayload": null,
+    "subEventType": "Men Doubles",
+    "fullResults": "OFFICIAL",
+    "extended_info": null,
+    "match_card": null
+  },
+  {
+    "id": 108439,
+    "eventId": "6005",
+    "documentCode": "TTEMSINGLES----MS3-5--FNL-000100----------",
+    "messagePayload": null,
+    "subEventType": "Men Singles",
+    "fullResults": "OFFICIAL",
+    "extended_info": null,
+    "match_card": null
+  },
+  {
+    "id": 99121,
+    "eventId": "6005",
+    "documentCode": "TTEMSINGLES-----------GP06000300----------",
+    "messagePayload": null,
+    "subEventType": "Men Singles",
+    "fullResults": "OFFICIAL",
+    "extended_info": null,
+    "match_card": null
+  },
+  {
+    "id": 99117,
+    "eventId": "6005",
+    "documentCode": "TTEMSINGLES-----------GP06000300----------",
+    "messagePayload": null,
+    "subEventType": "Men Singles",
+    "fullResults": "OFFICIAL",
+    "extended_info": null,
+    "match_card": null
+  },
+  {
+    "id": 95934,
+    "eventId": "6005",
+    "documentCode": "TTEMSINGLES--------U21FNL-000100----------",
+    "messagePayload": null,
+    "subEventType": "Men Singles",
+    "fullResults": "OFFICIAL",
+    "extended_info": null,
+    "match_card": null
+  }
+]

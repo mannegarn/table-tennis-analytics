@@ -168,6 +168,18 @@ const uk = [
     women: 155,
   }),
   event({
+    name: "English Senior National Championships 2025",
+    league: "uk",
+    competition: "English Senior National Championships",
+    start: "2025-03-21",
+    end: "2025-03-23",
+    city: "Nottingham",
+    country: "England",
+    iso: "gb-eng",
+    men: 39,
+    women: 39,
+  }),
+  event({
     name: "British League Premier 2025-2026",
     league: "uk",
     competition: "British League Premier",
@@ -510,23 +522,28 @@ describe("leagueCoverage", () => {
     expect(filterList(listed, { ...search, query: "chinese" })).toHaveLength(3);
   });
 
-  it("counts British League Premier as UK seasons", () => {
+  it("groups British League Premier seasons and English Senior National Championships into UK competitions", () => {
     const [row, ...rest] = leagueCoverage(uk);
     expect(rest).toEqual([]);
     expect(row).toMatchObject({
       covers: "2024/25 to 2025/26",
       laterStart: null,
       seasons: 2,
-      events: 0,
-      men: 350,
-      women: 317,
-      total: 667,
+      events: 1,
+      men: 389,
+      women: 356,
+      total: 745,
     });
     expect(row?.league).toMatchObject({ name: "UK competitions", flag: "gb" });
-    expect(row && countText(row)).toBe("2 seasons");
+    expect(row && countText(row)).toBe("2 seasons, 1 event");
+    expect(row?.competitions.map((c) => [c.name, countText(c)])).toEqual([
+      ["British League Premier", "2 seasons"],
+      ["English Senior National Championships", "1 event"],
+    ]);
     const listed = listEvents(uk);
     expect(listed.map((l) => [l.type, l.name, l.flag, l.place])).toEqual([
       ["season", "British League Premier 2025/26", "gb", "United Kingdom"],
+      ["event", "English Senior National Championships 2025", "gb-eng", "Nottingham, England"],
       ["season", "British League Premier 2024/25", "gb", "United Kingdom"],
     ]);
     const search = {
@@ -538,6 +555,13 @@ describe("leagueCoverage", () => {
       show: "both",
     } as const;
     expect(filterList(listed, search)).toHaveLength(2);
+    expect(filterList(listed, { ...search, query: "english senior" }).map((l) => l.name)).toEqual([
+      "English Senior National Championships 2025",
+    ]);
+    expect(filterList(listed, { ...search, query: "nottingham" }).map((l) => l.name)).toEqual([
+      "English Senior National Championships 2025",
+    ]);
+    expect(filterList(listed, { ...search, query: "uk" })).toHaveLength(3);
   });
 
   it("groups Pingisligan seasons and Bordtennis-SM events into Swedish competitions", () => {

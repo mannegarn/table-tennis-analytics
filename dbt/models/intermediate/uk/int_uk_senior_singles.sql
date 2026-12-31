@@ -3,12 +3,14 @@
     post_hook="analyze {{ this }}",
 ) }}
 
--- Clean, rating-ready UK British League Premier senior singles rubbers (1 row
--- per Finished 2-player same-gender singles rubber). Excludes cross-gender
--- Senior Premier rubbers, team-forfeit placeholders without real player UUIDs,
--- and doubles (which stay in marts_uk.uk__dim_matches). Maps scratched/forfeit
--- rubbers to RET (when partial points were played) or WO with
--- is_rating_eligible = false.
+-- Clean, rating-ready UK senior singles matches and team rubbers across
+-- British League Premier (Bo5 team rubbers) and English Senior National
+-- Championships (Bo5 groups/R32, Bo7 R16-F standalone matches). Excludes
+-- cross-gender Senior Premier rubbers, team-forfeit placeholders without real
+-- player IDs, and doubles (retained in marts_uk.uk__dim_matches). Maps
+-- scratched/forfeit/WO/RET matches to default result codes with
+-- is_rating_eligible = false, and flags excluded round stages (e.g. 2026
+-- Nationals Friday qualifying groups) with is_mart_excluded = true.
 with game_totals as (
     select
         rubber_id,
@@ -25,6 +27,9 @@ base as (
     select
         r.rubber_id,
         r.tie_id,
+        r.parent_tie_id,
+        r.is_team_rubber,
+        r.competition_type,
         r.division_id,
         r.competition_id,
         r.competition_group,
@@ -40,9 +45,16 @@ base as (
         r.round_name,
         r.round_stage,
         r.round_order,
+        r.group_number,
+        r.match_number_in_round,
+        {{ is_excluded_mart_round_stage('uk', 'r.round_stage') }}
+            as is_mart_excluded,
         r.match_start_utc as start_date_utc,
         r.match_datetime_local as start_date_local,
         r.venue_name,
+        r.table_name,
+        r.table_number,
+        r.duration,
         r.home_team_id,
         r.home_team_name,
         r.away_team_id,
@@ -98,8 +110,8 @@ base as (
                 and split_part(btrim(o.overall_scores), '-', 2)::integer <= 32767
                 then split_part(btrim(o.overall_scores), '-', 2)::smallint
         end as override_games_p2,
-        coalesce(r.home_games_won::text, '?') || '-' || coalesce(r.away_games_won::text, '?')
-            as overall_score_raw,
+        r.overall_score_raw,
+        r.result_suffix,
         coalesce(
             case
                 when
@@ -138,7 +150,15 @@ base as (
         gt.derived_games_p2,
         gt.points_won_p1,
         gt.points_won_p2,
-        coalesce(gt.invalid_game_count, 0) as invalid_game_count
+        coalesce(gt.invalid_game_count, 0) as invalid_game_count,
+        r.p1_timeout,
+        r.p2_timeout,
+        r.p1_card_y,
+        r.p2_card_y,
+        r.p1_card_yr1,
+        r.p2_card_yr1,
+        r.p1_card_yr2,
+        r.p2_card_yr2
     from {{ ref('stg_uk__rubbers') }} as r
     left join {{ ref('uk_match_score_overrides') }} as o
         on r.rubber_id = nullif(btrim(o.rubber_id), '')
@@ -171,6 +191,7 @@ with_result_code as (
         upper(
             coalesce(
                 b.override_result_code,
+                nullif(btrim(b.result_suffix), ''),
                 case
                     when b.is_scratch and b.has_partial_played_game then 'RET'
                     when b.is_scratch or b.is_forfeit or b.is_tie_abandoned then 'WO'
@@ -221,8 +242,12 @@ classified as (
                 then (
                     b.resolved_games_p1 is null
                     or b.resolved_games_p2 is null
-                    or greatest(b.resolved_games_p1, b.resolved_games_p2) <> 3
-                    or least(b.resolved_games_p1, b.resolved_games_p2) not between 0 and 2
+                    or b.best_of is null
+                    or b.resolved_games_p1 = b.resolved_games_p2
+                    or greatest(b.resolved_games_p1, b.resolved_games_p2)
+                    <> (b.best_of + 1) / 2
+                    or least(b.resolved_games_p1, b.resolved_games_p2)
+                    not between 0 and (b.best_of - 1) / 2
                     or (
                         not b.is_game_scores_omitted
                         and (
@@ -245,6 +270,9 @@ classified as (
 select
     rubber_id,
     tie_id,
+    parent_tie_id,
+    is_team_rubber,
+    competition_type,
     division_id,
     competition_id,
     competition_group,
@@ -260,9 +288,14 @@ select
     round_name,
     round_stage,
     round_order,
+    group_number,
+    match_number_in_round,
     start_date_utc,
     start_date_local,
     venue_name,
+    table_name,
+    table_number,
+    duration,
     home_team_id,
     home_team_name,
     away_team_id,
@@ -319,5 +352,14 @@ select
         when result_type in ('played', 'draw') then points_won_p2
     end as points_won_p2,
     derived_games_p1,
-    derived_games_p2
+    derived_games_p2,
+    p1_timeout,
+    p2_timeout,
+    p1_card_y,
+    p2_card_y,
+    p1_card_yr1,
+    p2_card_yr1,
+    p1_card_yr2,
+    p2_card_yr2,
+    is_mart_excluded
 from classified

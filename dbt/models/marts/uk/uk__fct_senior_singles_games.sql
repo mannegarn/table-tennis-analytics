@@ -7,8 +7,10 @@
     ],
 ) }}
 
--- Clean UK British League Premier senior singles per-game fact table (1 row per
--- played game in a same-gender singles rubber).
+-- Clean UK senior singles per-game fact table across British League Premier
+-- and English Senior National Championships (1 row per played game in a
+-- same-gender singles match/rubber). Unified marts.fct_senior_singles_games
+-- filters out is_mart_excluded.
 select
     fm.match_sk,
     g.game_number,
@@ -20,7 +22,8 @@ select
     g.point_margin,
     g.winner_side,
     g.is_valid_game_score,
-    fm.is_rating_eligible
+    fm.is_rating_eligible,
+    fm.is_mart_excluded
 from {{ ref('int_uk_senior_singles_games') }} as g
 inner join {{ ref('uk__fct_senior_singles_matches') }} as fm
     on

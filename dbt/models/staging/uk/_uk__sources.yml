@@ -4,9 +4,10 @@ sources:
   - name: uk
     schema: ingest_uk
     description: >
-      Raw British Clubs League Premier Division (british.ttleagues.com REST JSON
-      API) division targets, combined results/upcoming division fixture bundles,
-      and per-tie match card payloads (2021-2022 onward, Senior and Women).
+      Raw UK table tennis ingestion tables: British Clubs League Premier
+      Division (british.ttleagues.com REST JSON API, 2021-2022 onward) and
+      English Senior National Championships (Table Tennis England via the
+      licensed WTT Azure API Gateway, 2022 onward).
     tables:
       - name: division_targets
         description: Discovered British League Premier Division buckets (regular, top half, bottom half).
@@ -14,3 +15,11 @@ sources:
         description: Combined /divisions/{id}/matches/results and /upcoming JSONB bundles.
       - name: matches_raw
         description: Raw /matches/{id}/card JSONB payloads (tie metadata, sets/rubbers, games, players).
+      - name: nationals_event_targets
+        description: Curated English Senior National Championships EventId targets (2022 onward, excluding SIM IDs).
+      - name: nationals_events_raw
+        description: Raw /GetEventName/{eventId} JSON array payloads for English Senior National Championships.
+      - name: nationals_official_results_raw
+        description: Raw /GetOfficialResult JSON array payloads listing all published documentCodes across all disciplines.
+      - name: nationals_match_cards_raw
+        description: Raw /GetMatchCardDetails JSONB match card payloads (all disciplines kept intact for dbt filtering).

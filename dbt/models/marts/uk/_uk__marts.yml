@@ -3,8 +3,9 @@ version: 2
 models:
   - name: uk__dim_events
     description: >
-      British Clubs League Premier Division season events dimension (1
-      multi-gender event per season: 'British League Premier <season>').
+      UK competitions events dimension (1 multi-gender seasonal event per
+      British League Premier season plus 1 multi-gender edition per English
+      Senior National Championships year).
     columns:
       - name: event_sk
         description: Deterministic 60-bit surrogate key hashed from ('uk', source_event_id).
@@ -19,35 +20,35 @@ models:
               arguments:
                 values: ["uk"]
       - name: source_event_id
-        description: Natural season event identifier ('premier-' || season).
+        description: Natural event identifier ('premier-' || season or 'nationals-' || event_year).
         data_tests:
           - unique
           - not_null
       - name: event_name
-        description: Season display name (e.g. British League Premier 2025-2026).
+        description: Event display name (e.g. British League Premier 2025-2026 or English Senior National Championships 2026).
         data_tests:
           - not_null
       - name: event_type
-        description: Competition category ('National League').
+        description: Competition category ('National League' or 'National Championships').
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["National League"]
+                values: ["National League", "National Championships"]
       - name: event_tier_name
-        description: Competition tier name ('British League Premier').
+        description: Competition tier name ('British League Premier' or 'English Senior National Championships').
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["British League Premier"]
+                values: ["British League Premier", "English Senior National Championships"]
       - name: country
-        description: Host country ('United Kingdom').
+        description: Host country ('United Kingdom' for British League Premier, 'England' for English Nationals).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["United Kingdom"]
+                values: ["United Kingdom", "England"]
       - name: continent_code
         description: Host continent slug ('europe').
         data_tests:
@@ -55,12 +56,19 @@ models:
           - accepted_values:
               arguments:
                 values: ["europe"]
+      - name: competition_type
+        description: Competition discriminator ('british_league' or 'nationals').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["british_league", "nationals"]
 
   - name: uk__dim_players
     description: >
-      British Clubs League Premier Division players dimension (1 row per
-      compiled canonical UK player), keyed on unified player_sk from
-      intermediate.int_player_identity.
+      UK competitions players dimension across British League Premier and
+      English Senior National Championships (1 row per compiled canonical UK
+      player), keyed on unified player_sk from intermediate.int_player_identity.
     columns:
       - name: player_sk
         description: Unified deterministic 60-bit player surrogate key (primary key).
@@ -73,7 +81,7 @@ models:
           - unique
           - not_null
       - name: canonical_uk_player_id
-        description: Canonical intra-UK player GUID.
+        description: Canonical intra-UK player ID (British League GUID or 'tte:<membership_no>').
         data_tests:
           - unique
           - not_null
@@ -98,12 +106,18 @@ models:
           - accepted_values:
               arguments:
                 values: ["M", "F"]
+      - name: is_mart_excluded
+        description: True when player has zero Finished appearances in non-excluded round stages.
+        data_tests:
+          - not_null
 
   - name: uk__dim_matches
     description: >
-      Master UK British League Premier match dimension covering all unpacked
-      rubbers (singles and doubles, including cross-gender rubbers and team
-      forfeits). Unified marts.dim_matches filters out is_cross_gender.
+      Master UK match dimension covering British League Premier team rubbers
+      (singles and doubles, including cross-gender rubbers and team forfeits)
+      and English Senior National Championships senior singles matches
+      (including excluded 2026 open qualifying groups). Unified
+      marts.dim_matches filters out is_cross_gender and is_mart_excluded.
     columns:
       - name: match_sk
         description: Deterministic 60-bit surrogate key hashed from ('uk', source_event_id, rubber_id).
@@ -126,28 +140,37 @@ models:
               arguments:
                 values: ["uk"]
       - name: document_code
-        description: Natural rubber identifier (<tie_id>:<rubber_number>).
+        description: Natural match/rubber identifier (<tie_id>:<rubber_number> or tte:<event_id>:<document_code>).
         data_tests:
           - unique
           - not_null
+      - name: is_team_rubber
+        description: True for British League Premier team rubbers, false for standalone Nationals matches.
+        data_tests:
+          - not_null
       - name: discipline
-        description: Rubber discipline ('singles' or 'doubles').
+        description: Match discipline ('singles' or 'doubles').
         data_tests:
           - not_null
           - accepted_values:
               arguments:
                 values: ["singles", "doubles"]
+      - name: is_mart_excluded
+        description: True when round_stage is excluded from unified marts (e.g. 2026 Nationals open qualifying groups).
+        data_tests:
+          - not_null
 
   - name: uk__fct_senior_singles_matches
     description: >
-      Clean UK British League Premier senior singles match fact table (1 row
-      per Finished 2-player same-gender singles rubber).
+      Clean UK senior singles match fact table across British League Premier
+      and English Senior National Championships (1 row per Finished 2-player
+      same-gender singles match/rubber).
     data_tests:
       - senior_singles_matches_scope:
           name: assert_uk_fct_senior_singles_matches_scope
           description: >
             Assert marts_uk.fct_senior_singles_matches contains only OFFICIAL
-            same-gender senior able-bodied singles rubbers with source_system = 'uk'.
+            same-gender senior able-bodied singles matches with source_system = 'uk'.
           arguments:
             dim_matches_model: uk__dim_matches
             expected_source_system: uk
@@ -182,8 +205,12 @@ models:
               arguments:
                 to: ref('uk__dim_events')
                 field: event_sk
+      - name: is_team_rubber
+        description: True for British League Premier rubbers, false for standalone Nationals matches.
+        data_tests:
+          - not_null
       - name: p1_player_sk
-        description: Unified player_sk for side 1 (home) player.
+        description: Unified player_sk for side 1 player.
         data_tests:
           - not_null
           - relationships:
@@ -191,7 +218,7 @@ models:
                 to: ref('uk__dim_players')
                 field: player_sk
       - name: p2_player_sk
-        description: Unified player_sk for side 2 (away) player.
+        description: Unified player_sk for side 2 player.
         data_tests:
           - not_null
           - relationships:
@@ -205,9 +232,13 @@ models:
           - accepted_values:
               arguments:
                 values: ["men", "women"]
+      - name: is_mart_excluded
+        description: True when round_stage is excluded from unified marts.
+        data_tests:
+          - not_null
 
   - name: uk__fct_senior_singles_games
-    description: Clean UK British League Premier senior singles per-game fact table.
+    description: Clean UK senior singles per-game fact table across British League Premier and English Senior National Championships.
     data_tests:
       - unique_combination_of_columns:
           name: assert_uk_fct_senior_singles_games_unique_pk
@@ -226,18 +257,22 @@ models:
                 to: ref('uk__fct_senior_singles_matches')
                 field: match_sk
       - name: game_number
-        description: 1-based game number within the rubber (1..5).
+        description: 1-based game number within the match/rubber (1..5 for Bo5, 1..7 for Bo7).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: [1, 2, 3, 4, 5]
+                values: [1, 2, 3, 4, 5, 6, 7]
                 quote: false
       - name: p1_points
-        description: Home player points at game end.
+        description: Side 1 points at game end.
         data_tests:
           - not_null
       - name: p2_points
-        description: Away player points at game end.
+        description: Side 2 points at game end.
+        data_tests:
+          - not_null
+      - name: is_mart_excluded
+        description: True when the parent match round_stage is excluded from unified marts.
         data_tests:
           - not_null

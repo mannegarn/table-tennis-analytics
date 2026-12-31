@@ -16,8 +16,9 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
   ``/api/results``.
 * JTTA (All-Japan Championships): ``japantabletennis.com/AJ/`` archive index,
   edition index, and ``show.cgi`` Final match sheet.
-* UK (British Clubs League Premier): ``british.ttleagues.com`` TTLeagues API
-  competitions, division matches, and match card.
+* UK (British Clubs League Premier & English Senior National Championships):
+  ``british.ttleagues.com`` TTLeagues API competitions and match card, plus
+  licensed-results-api English Nationals match card.
 * China (Chinese domestic competitions): ``zh.wikipedia.org`` MediaWiki Parse
   API (15th National Games), ``tabletennis.media`` tournament page, and
   ``tabletennis.media`` player profile page.
@@ -127,9 +128,13 @@ from tt_stats.core.clients.ttbl_damen_api import (
 )
 from tt_stats.core.clients.uk_api import (
     UkClient,
+    UkNationalsClient,
     parse_uk_premier_competition,
 )
-from tt_stats.core.clients.uk_routes import UK_API_BASE_URL
+from tt_stats.core.clients.uk_routes import (
+    UK_API_BASE_URL,
+    UK_NATIONALS_HOST,
+)
 from tt_stats.core.clients.ukraine_api import (
     UkraineClient,
     classify_ukraine_tournament,
@@ -200,6 +205,7 @@ _PL_SUPERLIGA_HOST = urlparse(PL_SUPERLIGA_INDEX_URL).hostname or "www.pzts.pl"
 _MLTT_HOST = urlparse(MLTT_SEASONS_URL).hostname or "web.mltt.com"
 _JTTA_HOST = urlparse(JTTA_ARCHIVE_INDEX_URL).hostname or "www.japantabletennis.com"
 _UK_HOST = urlparse(UK_API_BASE_URL).hostname or "ttleagues-api"
+_UK_NATIONALS_HOST = UK_NATIONALS_HOST
 _CHINA_ZHWIKI_HOST = urlparse(ZHWIKI_API_URL).hostname or "zh.wikipedia.org"
 _CHINA_TTMEDIA_HOST = urlparse(TTMEDIA_BASE_URL).hostname or "tabletennis.media"
 _SWEDEN_TTSTAT_HOST = urlparse(TTSTAT_BASE_URL).hostname or "www.ttstat.se"
@@ -259,6 +265,10 @@ FALLBACK_JTTA_MATCH_ID = "1901"  # Men's Singles Final (MS1901)
 
 FALLBACK_UK_DIVISION_ID = 8606  # Senior British Clubs League Premier 2025/26
 FALLBACK_UK_MATCH_ID = 892922  # Verified finished Senior Premier tie (2026-04-12)
+FALLBACK_UK_NATIONALS_EVENT_ID = 6014  # English Senior National Championships 2026
+FALLBACK_UK_NATIONALS_DOCUMENT_CODE = (
+    "TTEMSINGLES-----------FNL-000100----------"  # 2026 Men's Singles Final
+)
 
 FALLBACK_CHINA_ZHWIKI_TITLE = "中华人民共和国第十五届运动会乒乓球比赛 (成年组)"
 FALLBACK_CHINA_TTMEDIA_EVENT_KEY = "2025_cttsl_men"
@@ -1397,7 +1407,7 @@ async def run_uk_checks(
     transport: httpx.AsyncBaseTransport | None = None,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run 3 read-only checks against British Clubs League (TTLeagues API)."""
+    """Run 3 read-only checks against British Clubs League and English Nationals."""
     results: list[CheckResult] = []
     async with UkClient(settings=settings, transport=transport) as client:
         r1, _ = await _run_check(
@@ -1410,28 +1420,28 @@ async def run_uk_checks(
         )
         results.append(r1)
 
-        r2, resp2 = await _run_check(
+        r2, _ = await _run_check(
             source="UK",
-            check="division_matches",
+            check="match_card",
             host=_UK_HOST,
-            call=lambda: client.fetch_division_matches(FALLBACK_UK_DIVISION_ID),
-            validate=lambda resp: _validate_uk_division_matches(
-                resp, FALLBACK_UK_DIVISION_ID
-            ),
+            call=lambda: client.fetch_match_card(FALLBACK_UK_MATCH_ID),
+            validate=lambda resp: _validate_uk_match_card(resp, FALLBACK_UK_MATCH_ID),
             pause_seconds=pause_seconds,
         )
         results.append(r2)
 
-        match_id = (
-            _extract_uk_match_id(resp2.data) if resp2 is not None else None
-        ) or FALLBACK_UK_MATCH_ID
-
+    async with UkNationalsClient(settings=settings, transport=transport) as nat_client:
         r3, _ = await _run_check(
             source="UK",
-            check="match_card",
-            host=_UK_HOST,
-            call=lambda: client.fetch_match_card(match_id),
-            validate=lambda resp: _validate_uk_match_card(resp, match_id),
+            check="nationals_match_card",
+            host=_UK_NATIONALS_HOST,
+            call=lambda: nat_client.fetch_match_card_details(
+                FALLBACK_UK_NATIONALS_EVENT_ID,
+                FALLBACK_UK_NATIONALS_DOCUMENT_CODE,
+            ),
+            validate=lambda resp: _validate_uk_nationals_match_card(
+                resp, FALLBACK_UK_NATIONALS_EVENT_ID
+            ),
             pause_seconds=0.0,
         )
         results.append(r3)
@@ -1478,6 +1488,18 @@ def _validate_uk_match_card(resp: ApiResponse, match_id: int) -> str:
     if not isinstance(sets, list):
         raise ValueError(f"missing sets list in UK match card match_id={match_id}")
     return f"match_id={match_id}, rubbers={len(sets)}"
+
+
+def _validate_uk_nationals_match_card(resp: ApiResponse, event_id: int) -> str:
+    if not isinstance(resp.data, dict):
+        raise ValueError("expected UK Nationals match card JSON object")
+    competitors = resp.data.get("competitiors")
+    if not isinstance(competitors, list) or len(competitors) < 2:
+        raise ValueError(
+            f"missing competitiors list in UK Nationals match card event_id={event_id}"
+        )
+    overall = str(resp.data.get("resultOverallScores") or "-")
+    return f"event_id={event_id}, score={overall}"
 
 
 def _extract_china_player_slug(event_html: Any) -> str | None:

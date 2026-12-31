@@ -28,7 +28,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "## Polish Superliga/Ekstraklasa Ingestion Coverage" in md
     assert "## Major League Table Tennis Ingestion Coverage" in md
     assert "## All-Japan Championships Ingestion Coverage" in md
-    assert "## British Clubs League Premier Ingestion Coverage" in md
+    assert "## UK Competitions Ingestion Coverage" in md
     assert "## Chinese Domestic Ingestion Coverage" in md
     assert "## Swedish Competitions Ingestion Coverage" in md
     assert "## ITTF Results Ingestion Coverage" in md
@@ -47,6 +47,7 @@ def test_build_summary_markdown_empty_database(db_connection: Connection[Any]) -
     assert "`ingest_mltt.matches_raw`" in md
     assert "`ingest_jtta.matches_raw`" in md
     assert "`ingest_uk.matches_raw`" in md
+    assert "`ingest_uk.nationals_match_cards_raw`" in md
     assert "`ingest_china.events_raw`" in md
     assert "`ingest_sweden.ttstat_matches_raw`" in md
     assert "`ingest_results_ittf.day_matches_raw`" in md
@@ -568,7 +569,7 @@ def test_write_summary_and_cli_with_seeded_rows(
     assert "mltt_match_result" in text
     assert "## All-Japan Championships Ingestion Run History" in text
     assert "jtta_matches" in text
-    assert "## British Clubs League Premier Ingestion Run History" in text
+    assert "## UK Competitions Ingestion Run History" in text
     assert "uk_match_card" in text
     assert "## Chinese Domestic Ingestion Run History" in text
     assert "china_zhwiki_page" in text

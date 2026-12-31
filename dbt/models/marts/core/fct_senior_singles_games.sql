@@ -140,6 +140,7 @@ select
     is_valid_game_score,
     is_rating_eligible
 from {{ ref('uk__fct_senior_singles_games') }}
+where not is_mart_excluded
 
 union all
 

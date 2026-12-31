@@ -22,7 +22,14 @@ from tt_stats.core.clients.sweden_routes import DEFAULT_SWEDEN_USER_AGENT
 from tt_stats.core.clients.tleague_routes import DEFAULT_TLEAGUE_USER_AGENT
 from tt_stats.core.clients.ttbl_damen_routes import DEFAULT_TTBL_DAMEN_USER_AGENT
 from tt_stats.core.clients.ttbl_routes import DEFAULT_TTBL_USER_AGENT
-from tt_stats.core.clients.uk_routes import DEFAULT_UK_USER_AGENT
+from tt_stats.core.clients.uk_routes import (
+    DEFAULT_UK_NATIONALS_MAX_CONCURRENT_REQUESTS,
+    DEFAULT_UK_NATIONALS_MIN_REQUEST_INTERVAL_SECONDS,
+    DEFAULT_UK_USER_AGENT,
+    UK_NATIONALS_BASE_URL,
+    UK_NATIONALS_ORIGIN,
+    UK_NATIONALS_REFERER,
+)
 from tt_stats.core.clients.ukraine_routes import DEFAULT_UKRAINE_USER_AGENT
 from tt_stats.core.clients.usa_routes import DEFAULT_USA_USER_AGENT
 from tt_stats.core.clients.utt_routes import DEFAULT_UTT_USER_AGENT
@@ -102,6 +109,12 @@ class Settings(BaseSettings):
     jtta_max_concurrent_requests: int = 2
     uk_max_concurrent_requests: int = 2
     uk_min_request_interval_seconds: float = 0.6
+    uk_nationals_max_concurrent_requests: int = (
+        DEFAULT_UK_NATIONALS_MAX_CONCURRENT_REQUESTS
+    )
+    uk_nationals_min_request_interval_seconds: float = (
+        DEFAULT_UK_NATIONALS_MIN_REQUEST_INTERVAL_SECONDS
+    )
     china_max_concurrent_requests: int = 3
     sweden_max_concurrent_requests: int = 1
     sweden_min_request_interval_seconds: float = 0.2
@@ -179,6 +192,9 @@ class Settings(BaseSettings):
     mltt_user_agent: str = DEFAULT_MLTT_USER_AGENT
     jtta_user_agent: str = DEFAULT_JTTA_USER_AGENT
     uk_user_agent: str = DEFAULT_UK_USER_AGENT
+    uk_nationals_base_url: str = UK_NATIONALS_BASE_URL
+    uk_nationals_origin: str = UK_NATIONALS_ORIGIN
+    uk_nationals_referer: str = UK_NATIONALS_REFERER
     china_user_agent: str = DEFAULT_CHINA_USER_AGENT
     sweden_user_agent: str = DEFAULT_SWEDEN_USER_AGENT
     results_ittf_user_agent: str = DEFAULT_RESULTS_ITTF_USER_AGENT

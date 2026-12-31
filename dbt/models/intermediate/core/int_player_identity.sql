@@ -1420,6 +1420,14 @@ source_mart_exclusions as (
     union all
 
     select
+        'uk'::text as source_system,
+        p.canonical_uk_player_id as canonical_source_player_id,
+        p.is_mart_excluded
+    from {{ ref('int_uk_players') }} as p
+
+    union all
+
+    select
         'ukraine'::text as source_system,
         p.canonical_ukraine_player_id as canonical_source_player_id,
         p.is_mart_excluded

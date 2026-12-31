@@ -599,6 +599,7 @@ select
     p1_card_yr2,
     p2_card_yr2
 from {{ ref('uk__fct_senior_singles_matches') }}
+where not is_mart_excluded
 
 union all
 

@@ -72,20 +72,84 @@ models:
         data_tests:
           - not_null
 
-  - name: stg_uk__players
-    description: Staged British League Premier players (1 row per unique TTLeagues player GUID userId).
+  - name: stg_uk__nationals_cards
+    description: >
+      Single-pass unpacked English Senior National Championships match cards
+      from ingest_uk.nationals_match_cards_raw across all disciplines (senior
+      singles, U21, Para, doubles) with is_senior_singles flag.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_uk_nationals_cards_unique_pk
+          description: Ensure strictly 1 row per (event_id, document_code) in stg_uk__nationals_cards.
+          arguments:
+            combination_of_columns:
+              - event_id
+              - document_code
     columns:
-      - name: player_id
-        description: Lowercased TTLeagues player GUID userId (primary key).
+      - name: rubber_id
+        description: Canonical Nationals match identifier ('tte:<event_id>:<document_code>').
         data_tests:
           - not_null
           - unique
+      - name: event_id
+        description: Licensed WTT API EventId.
+        data_tests:
+          - not_null
+      - name: event_year
+        description: Championship calendar year.
+        data_tests:
+          - not_null
+      - name: source_event_id
+        description: Event identifier ('nationals-' || event_year).
+        data_tests:
+          - not_null
+      - name: is_senior_singles
+        description: True for senior able-bodied MS/WS cards (TTEMSINGLES-----------* / TTEWSINGLES-----------*).
+        data_tests:
+          - not_null
+      - name: raw_round_token
+        description: 4-char round token from documentCode positions 23..26 (GP01..GP24 normalized to GP##).
+        data_tests:
+          - not_null:
+              config:
+                where: "is_senior_singles and result_status = 'OFFICIAL'"
+          - relationships:
+              config:
+                where: "is_senior_singles and result_status = 'OFFICIAL'"
+              arguments:
+                to: ref('round_codes')
+                field: raw_round_token
+      - name: start_date_utc
+        description: Parsed UTC match start timestamp.
+        data_tests:
+          - not_null:
+              config:
+                where: "is_senior_singles and result_status = 'OFFICIAL'"
+
+  - name: stg_uk__players
+    description: >
+      Staged UK table tennis players across British League Premier (lowercased
+      TTLeagues userId GUIDs) and English Senior National Championships senior
+      singles ('tte:<tte_membership_no>').
+    columns:
+      - name: player_id
+        description: Raw UK player identifier (British League GUID or 'tte:<tte_membership_no>', primary key).
+        data_tests:
+          - not_null
+          - unique
+      - name: player_source
+        description: Sub-source discriminator ('british_league' or 'nationals').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["british_league", "nationals"]
       - name: player_name
-        description: Clean player display name from printoutName.
+        description: Clean player display name.
         data_tests:
           - not_null
       - name: gender
-        description: Player gender ('F' if ever appeared in Women's Premier, else 'M').
+        description: Player gender ('M' or 'F').
         data_tests:
           - not_null
           - accepted_values:
@@ -93,7 +157,10 @@ models:
                 values: ["M", "F"]
 
   - name: stg_uk__rubbers
-    description: Staged British League Premier rubbers (6 singles + 1 doubles per Senior tie, 6 singles per Women tie).
+    description: >
+      Staged UK matches and team rubbers across British League Premier
+      (singles and doubles team rubbers) and English Senior National
+      Championships (senior able-bodied singles).
     data_tests:
       - unique_combination_of_columns:
           name: assert_stg_uk_rubbers_unique_pk
@@ -104,27 +171,46 @@ models:
               - rubber_number
     columns:
       - name: rubber_id
-        description: Canonical UK rubber ID (tie_id || ':' || rubber_number, primary key).
+        description: Canonical UK rubber/match ID (primary key).
         data_tests:
           - not_null
           - unique
       - name: tie_id
-        description: Parent team tie ID.
+        description: Parent team tie ID (British League) or rubber_id (standalone Nationals).
         data_tests:
           - not_null
+      - name: parent_tie_id
+        description: Parent British League tie ID referencing stg_uk__ties.tie_id (NULL for standalone Nationals).
+        data_tests:
+          - not_null:
+              config:
+                where: "is_team_rubber"
           - relationships:
+              config:
+                where: "is_team_rubber"
               arguments:
                 to: ref('stg_uk__ties')
                 field: tie_id
+      - name: is_team_rubber
+        description: True for British League Premier team rubbers, false for standalone Nationals matches.
+        data_tests:
+          - not_null
+      - name: competition_type
+        description: Competition discriminator ('british_league' or 'nationals').
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["british_league", "nationals"]
       - name: discipline
-        description: Rubber discipline ('singles' or 'doubles').
+        description: Match discipline ('singles' or 'doubles').
         data_tests:
           - not_null
           - accepted_values:
               arguments:
                 values: ["singles", "doubles"]
       - name: gender_category
-        description: Gender category ('men', 'women', or 'mixed' for cross-gender Senior rubbers).
+        description: Gender category ('men', 'women', or 'mixed' for cross-gender Senior Premier rubbers).
         data_tests:
           - not_null
           - accepted_values:
@@ -132,7 +218,9 @@ models:
                 values: ["men", "women", "mixed"]
 
   - name: stg_uk__games
-    description: Staged British League Premier per-game point scores (complete games with non-null home and away points).
+    description: >
+      Staged UK per-game point scores across British League Premier and
+      non-default English Senior National Championships senior singles.
     data_tests:
       - unique_combination_of_columns:
           name: assert_stg_uk_games_unique_pk
@@ -143,7 +231,7 @@ models:
               - game_number
     columns:
       - name: rubber_id
-        description: Parent UK rubber ID referencing stg_uk__rubbers.rubber_id.
+        description: Parent UK rubber/match ID referencing stg_uk__rubbers.rubber_id.
         data_tests:
           - not_null
           - relationships:
@@ -151,14 +239,14 @@ models:
                 to: ref('stg_uk__rubbers')
                 field: rubber_id
       - name: game_number
-        description: 1-based sequential game number within the rubber.
+        description: 1-based sequential game number within the match/rubber.
         data_tests:
           - not_null
       - name: home_points
-        description: Home side points in the game.
+        description: Side 1 (home) points in the game.
         data_tests:
           - not_null
       - name: away_points
-        description: Away side points in the game.
+        description: Side 2 (away) points in the game.
         data_tests:
           - not_null

@@ -186,7 +186,8 @@ def _create_fixture_tables(conn: Connection[Any]) -> None:
             canonical_uk_player_id text,
             uk_player_sk bigint,
             full_name text,
-            gender text
+            gender text,
+            is_mart_excluded boolean default false
         );
         create temp table pg_temp.int_china_players (
             canonical_china_player_id text,

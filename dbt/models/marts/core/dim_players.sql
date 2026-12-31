@@ -38,7 +38,9 @@ with all_keys as (
     from {{ ref('jtta__dim_players') }}
     where not is_mart_excluded
     union
-    select player_sk from {{ ref('uk__dim_players') }}
+    select player_sk
+    from {{ ref('uk__dim_players') }}
+    where not is_mart_excluded
     union
     select player_sk from {{ ref('china__dim_players') }}
     union
@@ -180,6 +182,12 @@ wtt_alias_profiles as (
 jtta_players as (
     select *
     from {{ ref('jtta__dim_players') }}
+    where not is_mart_excluded
+),
+
+uk_players as (
+    select *
+    from {{ ref('uk__dim_players') }}
     where not is_mart_excluded
 ),
 
@@ -558,7 +566,7 @@ merged as (
         on k.player_sk = ml.player_sk
     left join jtta_players as jp
         on k.player_sk = jp.player_sk
-    left join {{ ref('uk__dim_players') }} as uk
+    left join uk_players as uk
         on k.player_sk = uk.player_sk
     left join {{ ref('china__dim_players') }} as ch
         on k.player_sk = ch.player_sk

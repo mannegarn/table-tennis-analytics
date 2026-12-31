@@ -12,16 +12,26 @@ import httpx
 
 from tt_stats.core.clients.http import (
     ApiPayloadError,
+    ApiRequestError,
     ApiResponse,
     RetryingHttpClient,
 )
 from tt_stats.core.clients.uk_routes import (
+    ALLOWED_UK_NATIONALS_HOSTS,
+    UK_NATIONALS_DOCUMENT_CODE,
+    UK_NATIONALS_PATH_PREFIX,
     _build_headers,
+    _build_nationals_headers,
     get_uk_competition_divisions_route,
     get_uk_competitions_route,
     get_uk_division_matches_route,
     get_uk_division_route,
     get_uk_match_card_route,
+    get_uk_nationals_event_name_route,
+    get_uk_nationals_match_card_route,
+    get_uk_nationals_official_result_route,
+    validate_uk_nationals_base_url,
+    validate_uk_nationals_document_code,
     validate_uk_positive_id,
 )
 from tt_stats.core.config import Settings, get_settings
@@ -345,4 +355,279 @@ class UkClient(RetryingHttpClient):
         route = get_uk_match_card_route(validated_id, user_agent=self._user_agent)
         response = await self.get_json(url=route["url"], headers=route["headers"])
         _validate_match_card_payload(response, match_id=validated_id)
+        return response
+
+
+# --- English Senior National Championships (licensed-results-api) -----------
+
+
+def _matches_event_id(raw: Any, expected: int) -> bool:
+    """Return True if ``raw`` represents positive integer ``expected``."""
+    if isinstance(raw, bool):
+        return False
+    if isinstance(raw, int):
+        return raw == expected
+    if isinstance(raw, str):
+        stripped = raw.strip()
+        return stripped.isascii() and stripped.isdigit() and int(stripped) == expected
+    return False
+
+
+def _validate_nationals_event_name_payload(
+    response: ApiResponse,
+    *,
+    event_id: int,
+) -> list[dict[str, Any]]:
+    """Verify ``/GetEventName/{eventId}`` returns a JSON list of matching objects."""
+    rows = _validate_dict_list(
+        response.data,
+        endpoint=f"nationals GetEventName/{event_id}",
+        status_code=response.status_code,
+    )
+    for index, item in enumerate(rows):
+        raw_id = item.get("eventId")
+        if not _matches_event_id(raw_id, event_id):
+            raise ApiPayloadError(
+                f"Mismatched eventId at index {index} in UK Nationals "
+                f"GetEventName/{event_id}: got {raw_id!r}",
+                status_code=response.status_code,
+            )
+        raw_name = item.get("eventName")
+        if not isinstance(raw_name, str) or not raw_name.strip():
+            raise ApiPayloadError(
+                f"Missing or blank eventName at index {index} in UK Nationals "
+                f"GetEventName/{event_id}",
+                status_code=response.status_code,
+            )
+    return rows
+
+
+def _validate_nationals_official_results_payload(
+    response: ApiResponse,
+    *,
+    event_id: int,
+) -> list[dict[str, Any]]:
+    """Verify ``/GetOfficialResult`` returns a JSON list of result entries."""
+    rows = _validate_dict_list(
+        response.data,
+        endpoint=f"nationals GetOfficialResult/{event_id}",
+        status_code=response.status_code,
+    )
+    for index, item in enumerate(rows):
+        raw_id = item.get("eventId")
+        if raw_id is not None and not _matches_event_id(raw_id, event_id):
+            raise ApiPayloadError(
+                f"Mismatched eventId at index {index} in UK Nationals "
+                f"GetOfficialResult/{event_id}: got {raw_id!r}",
+                status_code=response.status_code,
+            )
+        raw_code = item.get("documentCode")
+        if not isinstance(raw_code, str) or not raw_code.strip():
+            raise ApiPayloadError(
+                f"Missing or blank documentCode at index {index} in UK Nationals "
+                f"GetOfficialResult/{event_id}",
+                status_code=response.status_code,
+            )
+    return rows
+
+
+def _validate_nationals_match_card_payload(
+    response: ApiResponse,
+    *,
+    event_id: int,
+    document_code: str,
+) -> dict[str, Any]:
+    """Verify ``/GetMatchCardDetails/{eventId}/{documentCode}`` shape and keys."""
+    payload = response.data
+    if not isinstance(payload, dict):
+        raise ApiPayloadError(
+            f"Expected JSON object from UK Nationals match card "
+            f"{event_id}/{document_code}, got {type(payload).__name__}",
+            status_code=response.status_code,
+        )
+    raw_id = payload.get("eventId")
+    if not _matches_event_id(raw_id, event_id):
+        raise ApiPayloadError(
+            f"Mismatched eventId in UK Nationals match card "
+            f"{event_id}/{document_code}: got {raw_id!r}",
+            status_code=response.status_code,
+        )
+    raw_code = payload.get("documentCode")
+    if not isinstance(raw_code, str) or raw_code.strip() != document_code:
+        raise ApiPayloadError(
+            f"Mismatched documentCode in UK Nationals match card "
+            f"{event_id}/{document_code}: got {raw_code!r}",
+            status_code=response.status_code,
+        )
+    # Upstream API spells the key ``competitiors`` (typo preserved in raw JSONB).
+    competitors = payload.get("competitiors")
+    if competitors is not None:
+        _validate_dict_list(
+            competitors,
+            endpoint=f"nationals match card {event_id}/{document_code}.competitiors",
+            status_code=response.status_code,
+        )
+    return payload
+
+
+async def _guard_outgoing_uk_nationals_request(request: httpx.Request) -> None:
+    """Block requests outside HTTPS port 443 on the allowlisted Nationals gateway."""
+    url = request.url
+    host = (url.host or "").lower()
+    if url.scheme != "https" or host not in ALLOWED_UK_NATIONALS_HOSTS:
+        raise ApiRequestError(f"Blocked disallowed UK Nationals upstream URL: {url}")
+    if url.port not in {None, 443}:
+        raise ApiRequestError(
+            f"Blocked non-standard port on UK Nationals upstream URL: {url}"
+        )
+    if not url.path.startswith(f"{UK_NATIONALS_PATH_PREFIX}/"):
+        raise ApiRequestError(
+            f"Blocked unexpected path on UK Nationals upstream URL: {url}"
+        )
+
+
+class UkNationalsClient(RetryingHttpClient):
+    """Bounded, paced, allowlisted async JSON client for English Nationals API."""
+
+    def __init__(
+        self,
+        *,
+        settings: Settings | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+        max_concurrent_requests: int | None = None,
+        min_request_interval_seconds: float | None = None,
+    ) -> None:
+        resolved_settings = settings or get_settings()
+        limit = (
+            max_concurrent_requests
+            if max_concurrent_requests is not None
+            else resolved_settings.uk_nationals_max_concurrent_requests
+        )
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ValueError("max_concurrent_requests must be a positive integer")
+
+        interval = (
+            min_request_interval_seconds
+            if min_request_interval_seconds is not None
+            else resolved_settings.uk_nationals_min_request_interval_seconds
+        )
+        if (
+            isinstance(interval, bool)
+            or not isinstance(interval, (int, float))
+            or not math.isfinite(interval)
+            or interval < 0.0
+        ):
+            raise ValueError(
+                "min_request_interval_seconds must be a finite non-negative number"
+            )
+
+        base_url = validate_uk_nationals_base_url(
+            resolved_settings.uk_nationals_base_url
+        )
+        origin = resolved_settings.uk_nationals_origin
+        referer = resolved_settings.uk_nationals_referer
+        user_agent = resolved_settings.user_agent or resolved_settings.uk_user_agent
+        # Validate headers before super().__init__ so bad settings never leak a client.
+        _build_nationals_headers(
+            origin=origin,
+            referer=referer,
+            user_agent=user_agent,
+        )
+
+        super().__init__(
+            settings=resolved_settings,
+            transport=transport,
+            max_concurrent_requests=limit,
+            follow_redirects=False,
+            verify=resolved_settings.verify_ssl,
+            persist_cookies=False,
+        )
+        self._base_url = base_url
+        self._origin = origin
+        self._referer = referer
+        self._user_agent = user_agent
+        self._min_request_interval_seconds = float(interval)
+        self._pace_lock = asyncio.Lock()
+        self._last_request_monotonic: float | None = None
+        self._http.event_hooks["request"].append(_guard_outgoing_uk_nationals_request)
+
+    @property
+    def min_request_interval_seconds(self) -> float:
+        """Minimum delay enforced between consecutive request starts."""
+        return self._min_request_interval_seconds
+
+    async def _jitter(self) -> None:
+        """Pace request starts politely across concurrent workers."""
+        if self._min_request_interval_seconds > 0.0:
+            async with self._pace_lock:
+                now = time.monotonic()
+                if self._last_request_monotonic is not None:
+                    wait = self._min_request_interval_seconds - (
+                        now - self._last_request_monotonic
+                    )
+                    if wait > 0.0:
+                        await asyncio.sleep(wait)
+                self._last_request_monotonic = time.monotonic()
+        await super()._jitter()
+
+    async def fetch_event_name(self, event_id: int | str) -> ApiResponse:
+        """Fetch ``/GetEventName/{eventId}`` metadata for one Nationals edition."""
+        validated_id = validate_uk_positive_id(event_id, name="event_id")
+        route = get_uk_nationals_event_name_route(
+            validated_id,
+            base_url=self._base_url,
+            origin=self._origin,
+            referer=self._referer,
+            user_agent=self._user_agent,
+        )
+        response = await self.get_json(url=route["url"], headers=route["headers"])
+        _validate_nationals_event_name_payload(response, event_id=validated_id)
+        return response
+
+    async def fetch_official_results(
+        self,
+        event_id: int | str,
+        *,
+        document_code: str = UK_NATIONALS_DOCUMENT_CODE,
+    ) -> ApiResponse:
+        """Fetch ``/GetOfficialResult?EventId=...&DocumentCode=TTE`` document list."""
+        validated_id = validate_uk_positive_id(event_id, name="event_id")
+        route = get_uk_nationals_official_result_route(
+            validated_id,
+            document_code=document_code,
+            base_url=self._base_url,
+            origin=self._origin,
+            referer=self._referer,
+            user_agent=self._user_agent,
+        )
+        response = await self.get_json(
+            url=route["url"],
+            params=route["params"],
+            headers=route["headers"],
+        )
+        _validate_nationals_official_results_payload(response, event_id=validated_id)
+        return response
+
+    async def fetch_match_card_details(
+        self,
+        event_id: int | str,
+        document_code: str,
+    ) -> ApiResponse:
+        """Fetch ``/GetMatchCardDetails/{eventId}/{documentCode}`` full match card."""
+        validated_id = validate_uk_positive_id(event_id, name="event_id")
+        validated_code = validate_uk_nationals_document_code(document_code)
+        route = get_uk_nationals_match_card_route(
+            validated_id,
+            validated_code,
+            base_url=self._base_url,
+            origin=self._origin,
+            referer=self._referer,
+            user_agent=self._user_agent,
+        )
+        response = await self.get_json(url=route["url"], headers=route["headers"])
+        _validate_nationals_match_card_payload(
+            response,
+            event_id=validated_id,
+            document_code=validated_code,
+        )
         return response

@@ -4,11 +4,12 @@
     post_hook="analyze {{ this }}",
 ) }}
 
--- British Clubs League Premier Division players dimension (1 row per compiled
--- canonical UK player), keyed on unified player_sk from
--- intermediate.int_player_identity (WTT ittf|<id> when matched, or anchor
--- source_player_sk otherwise). Applies anchor-keyed and self-keyed rows from
--- staging_corrections.player_profile_overrides and keeps head_shot NULL.
+-- UK table tennis players dimension across British League Premier and English
+-- Senior National Championships (1 row per compiled canonical UK player),
+-- keyed on unified player_sk from intermediate.int_player_identity (WTT
+-- ittf|<id> when matched, or anchor source_player_sk otherwise). Applies
+-- anchor-keyed and self-keyed rows from staging_corrections.player_profile_overrides
+-- and keeps head_shot NULL.
 select
     i.player_sk,
     i.source_player_sk,
@@ -38,17 +39,20 @@ select
     i.is_wtt_matched as has_wtt_profile,
     i.match_method,
     p.tte_membership_no,
+    p.latest_county_code,
     p.latest_team_id,
     p.latest_team_name,
     p.appeared_in_senior_premier,
     p.appeared_in_women_premier,
+    p.appeared_in_nationals,
     p.first_season_start_year,
     p.latest_season_start_year,
     p.latest_match_date,
     p.season_count,
     p.singles_rubbers_played,
     p.doubles_rubbers_played,
-    p.source_id_count
+    p.source_id_count,
+    p.is_mart_excluded
 from {{ ref('int_uk_players') }} as p
 inner join {{ ref('int_player_identity') }} as i
     on

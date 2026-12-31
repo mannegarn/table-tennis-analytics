@@ -11,18 +11,21 @@
     ],
 ) }}
 
--- Clean UK British League Premier senior singles match fact table (1 row per
--- Finished 2-player same-gender singles rubber; excludes cross-gender Senior
--- Premier rubbers, team-forfeit placeholders without player UUIDs, and doubles).
+-- Clean UK senior singles match fact table across British League Premier team
+-- rubbers and English Senior National Championships standalone matches (1 row
+-- per Finished 2-player same-gender singles match/rubber; excludes cross-gender
+-- Senior Premier rubbers, team-forfeit placeholders without player UUIDs, and
+-- doubles). Unified marts.fct_senior_singles_matches filters out
+-- is_mart_excluded (2026 Nationals open qualifying groups).
 select
     dm.match_sk,
     dm.event_sk,
     dm.source_system,
     s.source_event_id,
     s.rubber_id as document_code,
-    true as is_team_rubber,
-    s.tie_id as parent_document_code,
-    s.rubber_number,
+    s.is_team_rubber,
+    case when s.is_team_rubber then s.parent_tie_id end as parent_document_code,
+    case when s.is_team_rubber then s.rubber_number end as rubber_number,
     p1.player_sk as p1_player_sk,
     p1.source_player_sk as p1_source_player_sk,
     coalesce(s.p1_ittf_id, s.p1_canonical_uk_player_id) as p1_player_id,
@@ -102,14 +105,15 @@ select
     s.games_won_p2,
     s.points_won_p1,
     s.points_won_p2,
-    null::integer as p1_timeout,
-    null::integer as p2_timeout,
-    null::integer as p1_card_y,
-    null::integer as p2_card_y,
-    null::integer as p1_card_yr1,
-    null::integer as p2_card_yr1,
-    null::integer as p1_card_yr2,
-    null::integer as p2_card_yr2,
+    s.p1_timeout,
+    s.p2_timeout,
+    s.p1_card_y,
+    s.p2_card_y,
+    s.p1_card_yr1,
+    s.p2_card_yr1,
+    s.p1_card_yr2,
+    s.p2_card_yr2,
+    s.competition_type,
     s.season,
     s.competition_group,
     s.division_id,
@@ -118,7 +122,8 @@ select
     s.home_team_id,
     s.home_team_name,
     s.away_team_id,
-    s.away_team_name
+    s.away_team_name,
+    dm.is_mart_excluded
 from {{ ref('int_uk_senior_singles') }} as s
 inner join {{ ref('uk__dim_matches') }} as dm
     on

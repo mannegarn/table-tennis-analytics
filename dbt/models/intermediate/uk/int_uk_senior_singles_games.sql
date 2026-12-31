@@ -3,10 +3,11 @@
     post_hook="analyze {{ this }}",
 ) }}
 
--- Unpacked per-game scores for Finished 2-player same-gender UK British League
--- Premier senior singles rubbers (excluding cross-gender Senior Premier
--- rubbers, team-forfeit placeholders without real player UUIDs, doubles,
--- default results WO/RET/DSQ/INJ/DNS/NO_SCORE, and OMIT overrides).
+-- Unpacked per-game scores for Finished 2-player same-gender UK senior singles
+-- matches and rubbers across British League Premier (Bo5) and English Senior
+-- National Championships (Bo5 groups/R32, Bo7 R16-F). Excludes cross-gender
+-- Senior Premier rubbers, team-forfeit placeholders without real players,
+-- doubles, default results (WO/RET/DSQ/INJ/DNS/NO_SCORE), and OMIT overrides.
 with resolved_rubbers as (
     select
         r.rubber_id,
@@ -19,6 +20,8 @@ with resolved_rubbers as (
         r.rubber_number,
         r.gender_category,
         r.match_format,
+        r.best_of,
+        r.result_suffix,
         r.is_scratch,
         r.is_forfeit,
         r.is_tie_abandoned,
@@ -49,9 +52,11 @@ eligible_rubbers as (
         rubber_number,
         gender_category,
         match_format,
+        best_of,
         upper(
             coalesce(
                 override_result_code,
+                nullif(btrim(result_suffix), ''),
                 case
                     when is_scratch and has_partial_played_game then 'RET'
                     when is_scratch or is_forfeit or is_tie_abandoned then 'WO'
@@ -75,6 +80,7 @@ override_games as (
         e.rubber_number,
         e.gender_category,
         e.match_format,
+        e.best_of,
         tok.game_number::smallint as game_number,
         split_part(btrim(tok.score_token), '-', 1)::smallint as p1_points,
         split_part(btrim(tok.score_token), '-', 2)::smallint as p2_points
@@ -102,6 +108,7 @@ upstream_games as (
         e.rubber_number,
         e.gender_category,
         e.match_format,
+        e.best_of,
         sg.game_number,
         sg.home_points as p1_points,
         sg.away_points as p2_points
@@ -141,7 +148,8 @@ select
         when p2_points > p1_points then 2::smallint
     end as winner_side,
     (
-        game_number between 1 and 5
+        best_of is not null
+        and game_number between 1 and best_of
         and greatest(p1_points, p2_points) >= 11
         and (
             (

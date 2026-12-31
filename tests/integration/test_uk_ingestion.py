@@ -12,6 +12,9 @@ from tt_stats.core.collector import FetchSummary
 from tt_stats.core.ingest_runs import (
     ENDPOINT_UK_DIVISION_MATCHES,
     ENDPOINT_UK_MATCH_CARD,
+    ENDPOINT_UK_NATIONALS_EVENT_NAME,
+    ENDPOINT_UK_NATIONALS_MATCH_CARD,
+    ENDPOINT_UK_NATIONALS_OFFICIAL_RESULTS,
     STATUS_FAILED,
     RunRecord,
     record_run,
@@ -25,6 +28,18 @@ from tt_stats.uk.land import (
     land_matches_raw,
 )
 from tt_stats.uk.matches import pending_matches
+from tt_stats.uk.nationals_events import pending_nationals_events
+from tt_stats.uk.nationals_land import (
+    NationalsEventKey,
+    NationalsEventTarget,
+    NationalsMatchCardKey,
+    land_nationals_event_targets,
+    land_nationals_events_raw,
+    land_nationals_match_cards_raw,
+    land_nationals_official_results_raw,
+)
+from tt_stats.uk.nationals_matches import pending_nationals_match_cards
+from tt_stats.uk.nationals_results import pending_nationals_official_results
 
 pytestmark = pytest.mark.integration
 
@@ -319,3 +334,252 @@ def test_uk_matches_pending_excludes_withdrawn_and_tracks_updates(
         schema="ingest_uk",
     )
     assert pending_matches(db_connection) == []
+
+
+def test_uk_nationals_landing_dedup_empty_guards_and_cooldowns(
+    db_connection: Connection[Any],
+) -> None:
+    """Nationals pending views dedupe codes, guard empties, and respect cooldowns."""
+    land_nationals_event_targets(
+        db_connection,
+        [
+            NationalsEventTarget(
+                event_id=6005,
+                event_year=2023,
+                event_label="English Senior National Championships 2023",
+                is_active=False,
+            ),
+            NationalsEventTarget(
+                event_id=6014,
+                event_year=2026,
+                event_label="English Senior National Championships 2026",
+                is_active=True,
+            ),
+        ],
+    )
+
+    assert [(k.event_id, r) for k, r in pending_nationals_events(db_connection)] == [
+        (6014, "new"),
+        (6005, "new"),
+    ]
+    assert [
+        (k.event_id, r) for k, r in pending_nationals_official_results(db_connection)
+    ] == [(6014, "new"), (6005, "new")]
+
+    now = datetime.now(tz=UTC)
+    key_6005 = NationalsEventKey(event_id=6005, event_year=2023)
+    assert (
+        land_nationals_events_raw(
+            db_connection,
+            FetchSummary(
+                key=key_6005,
+                status_code=200,
+                received_count=1,
+                payload_sha256=_SHA_A,
+                fetched_at=now,
+                reason="new",
+                error=None,
+            ),
+            [{"eventId": 6005, "eventName": "Senior National Championships 2023"}],
+        )
+        == []
+    )
+    # Empty GetEventName must never overwrite existing non-empty data.
+    assert land_nationals_events_raw(
+        db_connection,
+        FetchSummary(
+            key=key_6005,
+            status_code=200,
+            received_count=0,
+            payload_sha256=_SHA_B,
+            fetched_at=now + timedelta(minutes=1),
+            reason="manual",
+            error=None,
+        ),
+        [],
+    ) == [key_6005]
+    # Settled historical 6005 leaves pending; active 6014 stays pending.
+    assert [(k.event_id, r) for k, r in pending_nationals_events(db_connection)] == [
+        (6014, "new")
+    ]
+
+    # Cooldown hides 6014 from nationals_events_pending.
+    record_run(
+        db_connection,
+        RunRecord(
+            endpoint=ENDPOINT_UK_NATIONALS_EVENT_NAME,
+            entity_key="6014",
+            status=STATUS_FAILED,
+            started_at=now,
+            http_status=500,
+            error="upstream down",
+        ),
+        schema="ingest_uk",
+    )
+    assert pending_nationals_events(db_connection) == []
+
+    # Land GetOfficialResult for 6005 containing duplicate documentCode entries.
+    doc_code = "TTEMSINGLES-----------FNL-000100----------"
+    results_payload = [
+        {
+            "id": 1001,
+            "eventId": "6005",
+            "documentCode": doc_code,
+            "subEventType": "Men Singles",
+            "fullResults": "OFFICIAL",
+        },
+        {
+            "id": 1005,
+            "eventId": "6005",
+            "documentCode": doc_code,
+            "subEventType": "Men Singles",
+            "fullResults": "OFFICIAL",
+        },
+    ]
+    assert (
+        land_nationals_official_results_raw(
+            db_connection,
+            FetchSummary(
+                key=key_6005,
+                status_code=200,
+                received_count=2,
+                payload_sha256=_SHA_A,
+                fetched_at=now,
+                reason="new",
+                error=None,
+            ),
+            results_payload,
+        )
+        == []
+    )
+    # Empty GetOfficialResult overwrite is blocked.
+    assert land_nationals_official_results_raw(
+        db_connection,
+        FetchSummary(
+            key=key_6005,
+            status_code=200,
+            received_count=0,
+            payload_sha256=_SHA_B,
+            fetched_at=now + timedelta(minutes=1),
+            reason="manual",
+            error=None,
+        ),
+        [],
+    ) == [key_6005]
+    # Cooldown hides 6014 from nationals_official_results_pending.
+    record_run(
+        db_connection,
+        RunRecord(
+            endpoint=ENDPOINT_UK_NATIONALS_OFFICIAL_RESULTS,
+            entity_key="6014",
+            status=STATUS_FAILED,
+            started_at=now,
+            http_status=503,
+            error="transient",
+        ),
+        schema="ingest_uk",
+    )
+    assert pending_nationals_official_results(db_connection) == []
+
+    # Duplicate documentCodes deduplicate to 1 pending card with max id=1005.
+    pending_cards = pending_nationals_match_cards(db_connection)
+    assert len(pending_cards) == 1
+    card_key, card_reason = pending_cards[0]
+    assert card_key.event_id == 6005
+    assert card_key.document_code == doc_code
+    assert card_key.official_result_id == 1005
+    assert card_reason == "new"
+
+    card_payload = {
+        "eventId": "6005",
+        "documentCode": doc_code,
+        "resultStatus": "OFFICIAL",
+        "resultOverallScores": "4-2",
+        "resultsGameScores": "11-8,8-11,11-6,11-7,9-11,11-5,0-0",
+        "competitiors": [
+            {"competitiorId": "9293", "competitiorName": "JARVIS Tom"},
+            {"competitiorId": "2301", "competitiorName": "WALKER Sam"},
+        ],
+    }
+    assert (
+        land_nationals_match_cards_raw(
+            db_connection,
+            FetchSummary(
+                key=card_key,
+                status_code=200,
+                received_count=1,
+                payload_sha256=_SHA_A,
+                fetched_at=now,
+                reason="new",
+                error=None,
+            ),
+            card_payload,
+        )
+        == []
+    )
+    # Landed card settles permanently out of nationals_match_cards_pending.
+    assert pending_nationals_match_cards(db_connection) == []
+
+    # Empty match card must not overwrite landed data.
+    assert land_nationals_match_cards_raw(
+        db_connection,
+        FetchSummary(
+            key=NationalsMatchCardKey(
+                event_id=6005,
+                document_code=doc_code,
+                event_year=2023,
+            ),
+            status_code=200,
+            received_count=0,
+            payload_sha256=_SHA_B,
+            fetched_at=now + timedelta(minutes=2),
+            reason="manual",
+            error=None,
+        ),
+        {},
+    ) == [NationalsMatchCardKey(event_id=6005, document_code=doc_code, event_year=2023)]
+
+    # Higher official_result_id re-queues as result_updated.
+    assert (
+        land_nationals_official_results_raw(
+            db_connection,
+            FetchSummary(
+                key=key_6005,
+                status_code=200,
+                received_count=1,
+                payload_sha256=_SHA_B,
+                fetched_at=now + timedelta(minutes=3),
+                reason="manual",
+                error=None,
+            ),
+            [
+                {
+                    "id": 2000,
+                    "eventId": "6005",
+                    "documentCode": doc_code,
+                    "subEventType": "Men Singles",
+                    "fullResults": "OFFICIAL",
+                }
+            ],
+        )
+        == []
+    )
+    requeued = pending_nationals_match_cards(db_connection)
+    assert [(k.document_code, k.official_result_id, r) for k, r in requeued] == [
+        (doc_code, 2000, "result_updated")
+    ]
+
+    # Failure cooldown suppresses re-queued match card.
+    record_run(
+        db_connection,
+        RunRecord(
+            endpoint=ENDPOINT_UK_NATIONALS_MATCH_CARD,
+            entity_key=f"6005:{doc_code}",
+            status=STATUS_FAILED,
+            started_at=now,
+            http_status=500,
+            error="transient",
+        ),
+        schema="ingest_uk",
+    )
+    assert pending_nationals_match_cards(db_connection) == []

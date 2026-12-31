@@ -3,16 +3,18 @@ version: 2
 models:
   - name: int_uk_player_id_map
     description: >
-      Crosswalk mapping every known UK British League Premier player GUID to
-      one canonical_uk_player_id and deterministic uk_player_sk.
+      Crosswalk mapping every known UK raw player ID (British League Premier
+      GUIDs and English Senior Nationals 'tte:<membership_no>' IDs) to one
+      canonical_uk_player_id and deterministic uk_player_sk via guarded exact
+      1:1 same-gender tte_membership_no matching and manual overrides.
     columns:
       - name: player_id
-        description: Raw TTLeagues player GUID (primary key).
+        description: Raw UK player ID (British League GUID or 'tte:<membership_no>', primary key).
         data_tests:
           - not_null
           - unique
       - name: canonical_uk_player_id
-        description: Canonical intra-UK player GUID after manual overrides.
+        description: Canonical intra-UK player ID after tte_membership_no links and manual overrides.
         data_tests:
           - not_null
           - relationships:
@@ -28,30 +30,31 @@ models:
                 to: ref('int_uk_players')
                 field: uk_player_sk
       - name: is_merged_player_id
-        description: True when player_id was merged into another GUID via player_identity_overrides.
+        description: True when player_id was mapped into another canonical ID via tte_membership_no or manual override.
         data_tests:
           - not_null
       - name: resolution_method
-        description: How player_id was mapped ('direct' or 'manual_override').
+        description: How player_id was mapped ('direct', 'tte_membership_no', or 'manual_override').
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["direct", "manual_override"]
+                values: ["direct", "tte_membership_no", "manual_override"]
 
   - name: int_uk_players
     description: >
       Compiled intra-UK player profile table (1 row per canonical_uk_player_id)
-      consolidating display name, gender, TTE membership number, latest team,
-      and Finished rubber/season counts.
+      consolidating display name, gender, TTE membership number, county code,
+      latest British League team, and Finished match/season counts.
     data_tests:
       - players_possible_duplicates:
           name: warn_int_uk_players_possible_duplicates
           description: >
-            Surface distinct same-gender canonical_uk_player_ids sharing folded
-            sorted name tokens for manual duplicate review.
+            Surface distinct active same-gender canonical_uk_player_ids sharing
+            folded sorted name tokens for manual duplicate review.
           config:
             severity: warn
+            where: "not is_mart_excluded"
             meta:
               review_ui:
                 tab: identity
@@ -65,7 +68,7 @@ models:
             gender_column: gender
     columns:
       - name: canonical_uk_player_id
-        description: Canonical intra-UK player GUID (primary key).
+        description: Canonical intra-UK player ID (primary key).
         data_tests:
           - not_null
           - unique
@@ -86,28 +89,33 @@ models:
               arguments:
                 values: ["M", "F"]
       - name: season_count
-        description: Distinct seasons with Finished rubbers across merged UUIDs.
+        description: Distinct seasons/editions with Finished matches across merged IDs.
         data_tests:
           - not_null
       - name: singles_rubbers_played
-        description: Count of Finished singles rubbers played across merged UUIDs.
+        description: Count of Finished singles matches/rubbers played across merged IDs.
         data_tests:
           - not_null
       - name: doubles_rubbers_played
-        description: Count of Finished doubles rubbers played across merged UUIDs.
+        description: Count of Finished British League doubles rubbers played across merged IDs.
         data_tests:
           - not_null
       - name: source_id_count
-        description: Number of raw TTLeagues UUIDs consolidated into this canonical player.
+        description: Number of raw UK player IDs consolidated into this canonical player.
+        data_tests:
+          - not_null
+      - name: is_mart_excluded
+        description: True when player has zero Finished appearances in non-excluded round stages.
         data_tests:
           - not_null
 
   - name: int_uk_senior_singles_games
     description: >
-      Per-game scores for Finished 2-player same-gender UK British League
-      Premier senior singles rubbers (excluding cross-gender Senior Premier
-      rubbers, team forfeits without real players, doubles, default results,
-      and OMIT overrides).
+      Per-game scores for Finished 2-player same-gender UK senior singles
+      matches and rubbers across British League Premier and English Senior
+      National Championships (excluding cross-gender Senior Premier rubbers,
+      team forfeits without real players, doubles, default results, and OMIT
+      overrides).
     data_tests:
       - unique_combination_of_columns:
           name: assert_int_uk_senior_singles_games_unique_pk
@@ -118,7 +126,7 @@ models:
               - game_number
     columns:
       - name: rubber_id
-        description: Parent UK rubber_id referencing int_uk_senior_singles.rubber_id.
+        description: Parent UK rubber/match ID referencing int_uk_senior_singles.rubber_id.
         data_tests:
           - not_null
           - relationships:
@@ -126,40 +134,40 @@ models:
                 to: ref('int_uk_senior_singles')
                 field: rubber_id
       - name: game_number
-        description: 1-based game number within the best-of-5 rubber (1..5).
+        description: 1-based game number within the match/rubber (1..5 for Bo5, 1..7 for Bo7).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: [1, 2, 3, 4, 5]
+                values: [1, 2, 3, 4, 5, 6, 7]
                 quote: false
       - name: p1_points
-        description: Home player points at game end.
+        description: Side 1 points at game end.
         data_tests:
           - not_null
       - name: p2_points
-        description: Away player points at game end.
+        description: Side 2 points at game end.
         data_tests:
           - not_null
       - name: winner_side
-        description: Winning side for the game (1 = home, 2 = away).
+        description: Winning side for the game (1 or 2; NULL on tied corrupted game).
         data_tests:
-          - not_null
           - accepted_values:
               arguments:
                 values: [1, 2]
                 quote: false
+              config:
+                where: "winner_side is not null"
       - name: is_valid_game_score
-        description: True for valid standard 11-point win-by-2 game scores.
+        description: True for valid standard 11-point win-by-2 game scores within best_of.
         data_tests:
           - not_null
 
   - name: int_uk_senior_singles
     description: >
-      Clean, rating-ready UK British League Premier senior singles rubbers
-      (1 row per Finished 2-player same-gender singles rubber). Excludes
-      cross-gender Senior Premier rubbers and team forfeits without player
-      UUIDs (both retained in marts_uk.dim_matches).
+      Clean, rating-ready UK senior singles matches and team rubbers across
+      British League Premier and English Senior National Championships (1 row
+      per Finished 2-player same-gender singles match/rubber).
     data_tests:
       - unique_combination_of_columns:
           name: assert_int_uk_senior_singles_unique_pk
@@ -171,8 +179,8 @@ models:
       - senior_singles_row_retention:
           name: assert_int_uk_senior_singles_row_retention
           description: >
-            Verify 100% of Finished 2-player same-gender singles rubbers from
-            stg_uk__rubbers are retained in int_uk_senior_singles.
+            Verify 100% of Finished 2-player same-gender singles matches/rubbers
+            from stg_uk__rubbers are retained in int_uk_senior_singles.
           arguments:
             staging_rubbers_model: stg_uk__rubbers
             tie_id_column: tie_id
@@ -182,7 +190,7 @@ models:
       - senior_singles_result_consistency:
           name: assert_int_uk_senior_singles_result_consistency
           description: >
-            Assert zero score anomalies, valid best-of-5 scores, full game
+            Assert zero score anomalies, valid Bo5/Bo7 scores, full game
             reconciliation, and NULL game/point totals on defaults in
             int_uk_senior_singles.
           arguments:
@@ -190,11 +198,12 @@ models:
       - senior_singles_suspected_defaults:
           name: warn_int_uk_senior_singles_suspected_defaults
           description: >
-            Surface played UK singles rubbers with two consecutive 11-0 or 0-11
-            games for walkover/retirement review in
+            Surface active played UK singles matches/rubbers with two
+            consecutive 11-0 or 0-11 games for walkover/retirement review in
             staging_corrections.uk_match_score_overrides.
           config:
             severity: warn
+            where: "not is_mart_excluded"
             meta:
               review_ui:
                 tab: scores
@@ -210,7 +219,7 @@ models:
               - results_game_scores
     columns:
       - name: rubber_id
-        description: Canonical UK rubber identifier (primary key).
+        description: Canonical UK rubber/match identifier (primary key).
         data_tests:
           - not_null
           - unique
@@ -219,13 +228,20 @@ models:
                 to: ref('stg_uk__rubbers')
                 field: rubber_id
       - name: tie_id
-        description: Parent tie ID referencing stg_uk__ties.tie_id.
+        description: Parent team tie ID (British League) or rubber_id (standalone Nationals).
         data_tests:
           - not_null
-          - relationships:
+      - name: is_team_rubber
+        description: True for British League Premier rubbers, false for standalone Nationals matches.
+        data_tests:
+          - not_null
+      - name: competition_type
+        description: Competition discriminator ('british_league' or 'nationals').
+        data_tests:
+          - not_null
+          - accepted_values:
               arguments:
-                to: ref('stg_uk__ties')
-                field: tie_id
+                values: ["british_league", "nationals"]
       - name: gender_category
         description: Single-gender pool ('men' or 'women').
         data_tests:
@@ -234,12 +250,12 @@ models:
               arguments:
                 values: ["men", "women"]
       - name: match_format
-        description: Standard best-of-5 format ('best_of_5').
+        description: Standard match format ('best_of_5' or 'best_of_7').
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["best_of_5"]
+                values: ["best_of_5", "best_of_7"]
       - name: decider_game_rule
         description: Decider game rule ('standard').
         data_tests:
@@ -248,7 +264,7 @@ models:
               arguments:
                 values: ["standard"]
       - name: p1_canonical_uk_player_id
-        description: Canonical intra-UK player GUID for side 1 (home).
+        description: Canonical intra-UK player ID for side 1.
         data_tests:
           - not_null
           - relationships:
@@ -260,7 +276,7 @@ models:
         data_tests:
           - not_null
       - name: p2_canonical_uk_player_id
-        description: Canonical intra-UK player GUID for side 2 (away).
+        description: Canonical intra-UK player ID for side 2.
         data_tests:
           - not_null
           - relationships:
@@ -281,5 +297,9 @@ models:
                 field: result_code
       - name: is_rating_eligible
         description: True when eligible for Glicko-2 ratings.
+        data_tests:
+          - not_null
+      - name: is_mart_excluded
+        description: True when round_stage is excluded from unified marts (e.g. 2026 Nationals open qualifying groups).
         data_tests:
           - not_null

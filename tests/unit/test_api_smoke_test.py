@@ -753,7 +753,7 @@ def test_mltt_smoke_helpers_edge_cases() -> None:
 
 
 def test_run_uk_checks_happy_path_and_extractors() -> None:
-    """run_uk_checks runs 3 checks and parses competitions/divisions/cards."""
+    """run_uk_checks runs 3 checks covering British League and English Nationals."""
     comps = [
         {"id": 9001, "name": "Senior British Club League 2025/26"},
         {"id": 1001, "name": "Senior British League 2019/20"},
@@ -775,15 +775,34 @@ def test_run_uk_checks_happy_path_and_extractors() -> None:
         ]
     }
     card = {"match": {"id": 892922}, "sets": [{"id": 1}, {"id": 2}], "players": []}
+    nationals_card = {
+        "eventId": "6014",
+        "documentCode": "TTEMSINGLES-----------FNL-000100----------",
+        "resultOverallScores": "4-1",
+        "competitiors": [
+            {"competitiorId": "9293", "competitiorName": "JARVIS Tom"},
+            {"competitiorId": "2301", "competitiorName": "WALKER Sam"},
+        ],
+    }
 
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path.endswith("/competitions"):
             return httpx.Response(200, json=comps)
-        if path.endswith("/divisions/8606/matches/results"):
-            return httpx.Response(200, json=div_matches)
         if path.endswith("/matches/892922/card"):
             return httpx.Response(200, json=card)
+        if path.endswith(
+            "/GetMatchCardDetails/6014/TTEMSINGLES-----------FNL-000100----------"
+        ):
+            assert (
+                request.headers["origin"]
+                == "https://wtt-event-results.azurewebsites.net"
+            )
+            assert (
+                request.headers["referer"]
+                == "https://wtt-event-results.azurewebsites.net/"
+            )
+            return httpx.Response(200, json=nationals_card)
         return httpx.Response(404, json={"error": path})
 
     results = asyncio.run(
@@ -797,8 +816,8 @@ def test_run_uk_checks_happy_path_and_extractors() -> None:
     assert all(r.ok for r in results)
     assert [r.check for r in results] == [
         "competitions",
-        "division_matches",
         "match_card",
+        "nationals_match_card",
     ]
     assert smoke._extract_uk_match_id(div_matches) == 892922
 

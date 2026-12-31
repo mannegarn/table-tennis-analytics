@@ -175,6 +175,7 @@ def test_migrations_create_the_raw_table(
         "058_ingest_germany_dm",
         "059_ingest_usa",
         "060_analytics_category_glicko",
+        "061_ingest_uk_nationals",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_china",
@@ -1772,8 +1773,78 @@ def test_migrations_create_the_uk_tables(
         "division_matches_raw_season_group_idx",
         "matches_raw_division_idx",
         "matches_raw_season_group_idx",
+        "nationals_match_cards_raw_event_idx",
+        "nationals_match_cards_raw_year_idx",
     }.issubset(index_defs)
     assert "WHERE (status = 'failed'::text)" in index_defs["ingest_runs_failures_idx"]
+
+    nat_targets = _columns(db_connection, "nationals_event_targets", schema="ingest_uk")
+    nat_events = _columns(db_connection, "nationals_events_raw", schema="ingest_uk")
+    nat_results = _columns(
+        db_connection, "nationals_official_results_raw", schema="ingest_uk"
+    )
+    nat_cards = _columns(db_connection, "nationals_match_cards_raw", schema="ingest_uk")
+
+    assert set(nat_targets) == {
+        "event_id",
+        "event_year",
+        "event_label",
+        "is_active",
+        "first_seen_at",
+        "last_seen_at",
+    }
+    assert set(nat_events) == {
+        "event_id",
+        "event_year",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(nat_results) == {
+        "event_id",
+        "event_year",
+        "payload",
+        "http_status",
+        "received_count",
+        "unique_document_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(nat_cards) == {
+        "event_id",
+        "document_code",
+        "event_year",
+        "official_result_id",
+        "sub_event_type",
+        "result_status",
+        "payload",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert nat_events["payload"]["data_type"] == "jsonb"
+    assert nat_results["payload"]["data_type"] == "jsonb"
+    assert nat_cards["payload"]["data_type"] == "jsonb"
+
+    assert _primary_key(db_connection, "ingest_uk", "nationals_event_targets") == [
+        "event_id"
+    ]
+    assert _primary_key(db_connection, "ingest_uk", "nationals_events_raw") == [
+        "event_id"
+    ]
+    assert _primary_key(
+        db_connection, "ingest_uk", "nationals_official_results_raw"
+    ) == ["event_id"]
+    assert _primary_key(db_connection, "ingest_uk", "nationals_match_cards_raw") == [
+        "event_id",
+        "document_code",
+    ]
 
     views = db_connection.execute(
         """
@@ -1787,7 +1858,48 @@ def test_migrations_create_the_uk_tables(
         "divisions_pending",
         "ingest_run_cooldowns",
         "matches_pending",
+        "nationals_events_pending",
+        "nationals_match_cards_pending",
+        "nationals_official_results_pending",
     ]
+
+    assert set(
+        _columns(db_connection, "nationals_events_pending", schema="ingest_uk")
+    ) == {
+        "event_id",
+        "event_year",
+        "event_label",
+        "is_active",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(
+            db_connection, "nationals_official_results_pending", schema="ingest_uk"
+        )
+    ) == {
+        "event_id",
+        "event_year",
+        "event_label",
+        "is_active",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
+    assert set(
+        _columns(db_connection, "nationals_match_cards_pending", schema="ingest_uk")
+    ) == {
+        "event_id",
+        "document_code",
+        "event_year",
+        "official_result_id",
+        "sub_event_type",
+        "full_results",
+        "reason",
+        "fetched_at",
+        "previous_received_count",
+    }
 
     assert set(_columns(db_connection, "divisions_pending", schema="ingest_uk")) == {
         "division_id",

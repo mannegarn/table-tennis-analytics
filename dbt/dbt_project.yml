@@ -59,6 +59,8 @@ vars:
       - qualifying            # All-Japan qualifying (1,925 matches, 764 unlinked)
     korea:
       - qualifying            # Korean qualifying rounds (1,016 matches)
+    uk:
+      - qualifying            # English Senior Nationals open qualifying groups (2026+ Friday GP* feeding R32+)
     usa:
       - qualifying            # US Nationals & US Open Stage 1 RR pools (amateur entrants)
 
