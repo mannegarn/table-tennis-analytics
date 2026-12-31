@@ -39,7 +39,6 @@ const HALVES: readonly (readonly { title: string; kinds: readonly (readonly [Kin
       title: "Against",
       kinds: [
         ["left_handers", KIND_NAMES.left_handers],
-        ["penholders", KIND_NAMES.penholders],
         ["choppers", KIND_NAMES.choppers],
         ["chinese", KIND_NAMES.chinese],
       ],
@@ -55,8 +54,11 @@ const HALVES: readonly (readonly { title: string; kinds: readonly (readonly [Kin
   ],
 ];
 
+/** The list against Chinese players starts without the Chinese players. The places here count them too. */
 const listUrl = (kind: Kind): string =>
-  kind === "match" ? import.meta.env.BASE_URL : bestUrl(LIST_ADDRESS[kind satisfies ListKey], "strongest");
+  kind === "match"
+    ? import.meta.env.BASE_URL
+    : bestUrl(LIST_ADDRESS[kind satisfies ListKey], "strongest", kind === "chinese" ? "show" : undefined);
 
 /** A number with its place below it: "2,450 ±80" and "#1 of 1,368". */
 function cell(value: string | null, extra: string, place: number | undefined, of: number | undefined): HTMLElement {
@@ -75,7 +77,7 @@ function cell(value: string | null, extra: string, place: number | undefined, of
   ]);
 }
 
-/** "±80", or how far it is from the rating it was made from: "+23". */
+/** "±80", or for serve and receive how far it is from the points-rating: "+23". */
 const besideRating = ({ rd, change }: Standing): string =>
   change !== undefined ? formatWholeSigned(change) : rd !== undefined ? `±${rd}` : "";
 
@@ -115,7 +117,7 @@ export function ranksPanel(player: PlayerEntry, standings: Standings | undefined
     infoPanel("Ratings and ranks", [
       tables.length === 2 ? infoPair(tables) : el("div", {}, tables),
       infoHint(
-        `${usual} Beside a rating is its ±, or the change from the match-rating or points-rating it is based on. Ratings of different kinds cannot be compared.`,
+        `${usual} Beside a rating is its ±, or for serve and receive the change from the points-rating. Ratings of different kinds cannot be compared.`,
       ),
     ]);
 }

@@ -105,7 +105,7 @@ def test_a_list_has_a_place_by_rating_and_one_by_win_rate() -> None:
         _row(2, 80.0, 20, rating=1900, change=-3),
         _row(3, 70.0, 30, rating=1900, change=0),
     ]
-    found = list_standings("left_handers", rows)
+    found = list_standings(rows)
     # As high a rating, but more matches.
     assert [found[player]["place"] for player in (3, 2, 1)] == [1, 2, 3]
     assert [found[player]["rate_place"] for player in (1, 2, 3)] == [1, 2, 3]
@@ -119,10 +119,9 @@ def test_a_list_has_a_place_by_rating_and_one_by_win_rate() -> None:
     }
 
 
-def test_chinese_players_have_no_place_on_the_list_against_chinese_players() -> None:
+def test_players_of_the_group_itself_have_a_place_too() -> None:
+    # Such as Chinese players on the list against Chinese players.
     rows = [_row(1, 90.0, 10, own_group=True), _row(2, 80.0, 20)]
-    found = list_standings("chinese", rows)
-    assert found[1] == {"rate": 90.0}
-    assert found[2] == {"rate": 80.0, "rate_place": 1, "of": 1}
-    # The other lists start with everyone.
-    assert list_standings("left_handers", rows)[2]["rate_place"] == 2
+    found = list_standings(rows)
+    assert found[1] == {"rate": 90.0, "rate_place": 1, "of": 2}
+    assert found[2] == {"rate": 80.0, "rate_place": 2, "of": 2}

@@ -1,12 +1,11 @@
-"""A rating the site already has, plus a learned change for one kind of match or point.
+"""A rating the site already has, plus a learned change for one kind of point.
 
-A rating treats every match alike. To see who is better or worse against left-handers
-or on their own serve, this starts from that rating and learns one number per player
+A rating treats every point alike. To see who is better or worse on their own serve or
+when receiving, this starts from that rating and learns one number per player
 and kind: the change. Doing better than expected moves it up, doing worse moves it
 down, and with little to go on it stays close to zero.
 
-Used for one kind of opponent (``matchup_ratings.py``, from the normal rating) and for
-serving and receiving (``serve_ratings.py``, from the rating by points).
+Used for serving and receiving (``serve_ratings.py``, from the rating by points).
 
 Pure Polars, no Streamlit, so it can be unit-tested directly.
 """

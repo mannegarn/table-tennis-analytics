@@ -20,7 +20,6 @@ export type UnitKind = keyof BestData["units"];
 /** The words for them, the same on every page. */
 export const KIND_NAMES: Readonly<Record<MatchKind, string>> = {
   left_handers: "Left-handers",
-  penholders: "Penholders",
   choppers: "Defenders",
   chinese: "Chinese players",
   finals: "Finals",
@@ -46,7 +45,6 @@ export type ListKey = BestKind | UnitKind;
 /** The lists in the address of that page (?list=finals), for the page itself and for links to it. */
 export const LIST_ADDRESS: Readonly<Record<ListKey, string>> = {
   left_handers: "left-handers",
-  penholders: "penholders",
   choppers: "defenders",
   chinese: "chinese-players",
   finals: "finals",
@@ -62,7 +60,7 @@ export const LIST_ADDRESS: Readonly<Record<ListKey, string>> = {
 export const isMatchKind = (kind: string): kind is MatchKind => kind in KIND_NAMES;
 
 /** The ones that say who the opponent is. */
-export const OPPONENT_KINDS = ["left_handers", "penholders", "choppers", "chinese"] as const;
+export const OPPONENT_KINDS = ["left_handers", "choppers", "chinese"] as const;
 
 const ALL_KINDS = Object.keys(KIND_NAMES) as MatchKind[];
 

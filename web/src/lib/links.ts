@@ -24,9 +24,10 @@ export function playerStatsUrl(playerSk: string): string {
 }
 
 /** Link to a list of the page "Best against", by its name in the address (pages/best/lists.ts). tab: "strongest" for
-    its ratings. Without it, the win rates. */
-export function bestUrl(list: string, tab?: "strongest"): string {
-  return `${import.meta.env.BASE_URL}best?${new URLSearchParams({ list, ...(tab && { by: tab }) }).toString()}`;
+    its ratings. Without it, the win rates. own: "show" for a list that hides the players of the group itself. */
+export function bestUrl(list: string, tab?: "strongest", own?: "show"): string {
+  const query = new URLSearchParams({ list, ...(tab && { by: tab }), ...(own && { own }) });
+  return `${import.meta.env.BASE_URL}best?${query.toString()}`;
 }
 
 /** Link to the head to head page for one or two players. */

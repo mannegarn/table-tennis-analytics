@@ -3,6 +3,8 @@
 For the panel "Ratings and ranks" on the player page of the web demo. The places are
 the ones a visitor sees on the lists: the Ratings page for the match-rating, and the
 page "Best against" for all others. So they are counted over the same players.
+Everyone on a list counts, also Chinese players against Chinese players. That list hides
+them at first, so the link on the player page (pages/player/ranks.ts) shows them.
 
 Pure Polars, no Streamlit, so it can be unit-tested directly.
 """
@@ -18,10 +20,6 @@ from .glicko import build_glicko_leaderboard
 from .other_ranks import usual_board
 
 GENDERS: tuple[Literal["men", "women"], ...] = ("men", "women")
-
-# That list starts without the players of the group itself, so its places do too.
-# The same choice as usualOwn() in web/src/pages/best/lists.ts.
-HIDES_OWN_GROUP = frozenset({"chinese"})
 
 Standing = dict[str, Any]
 
@@ -74,28 +72,25 @@ def rating_standings(
     return found
 
 
-def list_standings(kind: str, rows: list[dict[str, Any]]) -> dict[int, Standing]:
+def list_standings(rows: list[dict[str, Any]]) -> dict[int, Standing]:
     """For one list of the page "Best against", from its rows in best.json."""
-    ranked = [
-        row
-        for row in rows
-        if not (kind in HIDES_OWN_GROUP and row.get("own_group", False))
-    ]
     strength = _places(
         (int(row["player"]), row["rating"], row["played"])
-        for row in ranked
+        for row in rows
         if "rating" in row
     )
-    rates = {int(row["player"]): place for place, row in enumerate(ranked, start=1)}
+    rates = {int(row["player"]): place for place, row in enumerate(rows, start=1)}
     found: dict[int, Standing] = {}
     for row in rows:
         player = int(row["player"])
         standing: Standing = {
             key: row[key] for key in ("rating", "rd", "change") if key in row
         }
-        standing["rate"] = row["rate"]
-        if player in rates:
-            standing |= {"rate_place": rates[player], "of": len(ranked)}
+        standing |= {
+            "rate": row["rate"],
+            "rate_place": rates[player],
+            "of": len(rows),
+        }
         if player in strength:
             standing["place"] = strength[player]
         found[player] = standing

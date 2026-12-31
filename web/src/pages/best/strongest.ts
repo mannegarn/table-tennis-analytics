@@ -11,7 +11,7 @@ import { type Choice, listClass, PLAYERS, playerLine } from "./player-line";
 
 const ORDER = "strongest first";
 
-/** Below the rating: how unsure it is, or how far it is from the match-rating or points-rating. */
+/** Below the rating: how unsure it is, or how far it is from the points-rating. */
 const ratingNote = ({ rd = 0, change, change_rd = 0 }: BestRow): string =>
   change === undefined ? `±${formatWhole(rd)}` : `${formatWholeSigned(change)} ±${formatWhole(change_rd)}`;
 

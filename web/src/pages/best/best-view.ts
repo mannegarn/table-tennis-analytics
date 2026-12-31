@@ -118,6 +118,7 @@ function differences(choice: Choice, side: "better" | "worse"): PageList | null 
     line: (row, gender, index, added) =>
       playerLine(choice, row.player, gender, index, added, {
         value: formatSigned(differenceOf(row)),
+        valueNote: "%\u00a0points", // In one line, also on a phone.
         line: `${percent(row.rate)} of ${formatWhole(row.played)} ${versus(when)}`,
         notes: [`${percent(row.other_rate)} of ${formatWhole(row.other_played)} ${versus(other)}`],
       }),

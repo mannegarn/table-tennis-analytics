@@ -155,7 +155,7 @@ export const historyPointSchema = z.strictObject({
   /** Did this player's team win that team match? D is a draw, null is not known. */
   team_result: z.enum(["W", "L", "D"]).nullable().optional(),
   /** The lists of the page "Best against" that this match counts for. Left out without any. */
-  kinds: z.array(z.enum(["left_handers", "penholders", "choppers", "chinese", "finals", "deciders"])).optional(),
+  kinds: z.array(z.enum(["left_handers", "choppers", "chinese", "finals", "deciders"])).optional(),
   /** Sets that reached 10-10: how many this player won, and how many there were. Left out without any. */
   deuce: z.tuple([count, count.positive()]).optional(),
   /** The points of every set, this player's first, e.g. "11-8 9-11 11-5 11-7". Left out when not known. */
@@ -232,7 +232,6 @@ export const historySchema = z.strictObject({
         "serve",
         "receive",
         "left_handers",
-        "penholders",
         "choppers",
         "chinese",
         "finals",
@@ -563,11 +562,11 @@ export const bestRowSchema = z.strictObject({
   other_rate: percent,
   /** A left-hander on the list against left-handers, and so on. */
   own_group: z.literal(true).optional(),
-  /** Serve, receive, finals, deciding sets and deuce: the rating by only those, and its ±.
-      Against left-handers and so on: the match-rating plus the change below. */
+  /** Finals, deciding sets, deuce, and against left-handers and so on: the rating by only those,
+      and its ±. Serve and receive: the points-rating plus the change below. */
   rating: z.number().optional(),
   rd: z.number().optional(),
-  /** How far that is above or below the other rating, and its ± (app/lib/rating_change.py). */
+  /** Serve and receive: how far that is from the points-rating, and its ± (app/lib/rating_change.py). */
   change: z.number().optional(),
   change_rd: z.number().optional(),
 });
@@ -606,7 +605,6 @@ export const bestSchema = z.strictObject({
   players: z.record(playerSk, recentPlayerSchema),
   lists: z.strictObject({
     left_handers: bestListSchema,
-    penholders: bestListSchema,
     /** Playing style "Defender". */
     choppers: bestListSchema,
     chinese: bestListSchema,

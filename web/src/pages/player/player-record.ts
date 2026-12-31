@@ -103,7 +103,7 @@ export function byUnit(points: HistoryPoint[], totals: HistoryFile["totals"]): R
   ];
 }
 
-/** Against left-handers, penholders, defenders and Chinese players. Without the ones never met. */
+/** Against left-handers, defenders and Chinese players. Without the ones never met. */
 export function byKind(points: HistoryPoint[]): RateRow[] {
   return OPPONENT_KINDS.map((kind) =>
     rateRow(

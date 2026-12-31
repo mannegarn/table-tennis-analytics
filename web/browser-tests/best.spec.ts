@@ -36,12 +36,6 @@ for (const { list, address, better, worse } of [
     worse: "Worse against left-handers than right-handers",
   },
   {
-    list: "penholders",
-    address: "penholders",
-    better: "Better against penholders than shakehand players",
-    worse: "Worse against penholders than shakehand players",
-  },
-  {
     list: "choppers",
     address: "defenders",
     better: "Better against defenders than attackers",
@@ -83,7 +77,7 @@ for (const { list, address, better, worse } of [
           all
             .map(gap)
             .sort((a, b) => sign * (b - a))
-            .map(formatSigned),
+            .map((difference) => `${formatSigned(difference)}%\u00a0points`),
         );
       }
       // The switch is the same behind the other tab.
@@ -220,7 +214,7 @@ for (const width of [1280, 1024, 900, 768]) {
     await page.goto("best");
     const button = page.getByRole("button", { name: "Defenders" });
     const before = await button.boundingBox();
-    for (const name of ["Chinese players", "Deciding sets", "Penholders"]) {
+    for (const name of ["Chinese players", "Deciding sets", "Left-handers"]) {
       await page.getByRole("button", { name }).click();
       expect(await button.boundingBox()).toEqual(before);
     }
@@ -269,9 +263,9 @@ for (const [list, address, title] of [
       .filter((each) => each.other_played >= best.lists[list].minimum)
       .map((each) => Math.round((each.rate - each.other_rate) * 10) / 10);
     await listTab(page, "Better").click();
-    await expect(row.locator(".fact-value")).toHaveText(formatSigned(Math.max(...gaps)));
+    await expect(row.locator(".fact-value")).toHaveText(`${formatSigned(Math.max(...gaps))}% points`);
     await listTab(page, "Worse").click();
-    await expect(row.locator(".fact-value")).toHaveText(formatSigned(Math.min(...gaps)));
+    await expect(row.locator(".fact-value")).toHaveText(`${formatSigned(Math.min(...gaps))}% points`);
     await expect(page.locator(".board-men .count")).toContainText(`${gaps.length} players`);
     await listTab(page, "Win rate").click();
     await row.click();
@@ -308,12 +302,11 @@ for (const { list, address, value } of [
   });
 }
 
-test("Best against: the strongest against defenders, with the change from the match-rating", async ({ page }) => {
+test("Best against: the strongest against defenders, by only those matches", async ({ page }) => {
   await page.goto("best?list=defenders&by=strongest&show=women");
-  await expect(page.locator(".list-intro")).toHaveText("The match-rating, adjusted for results against defenders.");
+  await expect(page.locator(".list-intro")).toHaveText("The highest rating in matches against defenders.");
   const women = [...best.lists.choppers.women].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.played - a.played);
-  const value = ({ rating = 0, change = 0, change_rd }: (typeof women)[number]): string =>
-    `${formatWhole(rating)}${change < 0 ? "−" : "+"}${Math.abs(change)} ±${change_rd}`;
+  const value = ({ rating = 0, rd }: (typeof women)[number]): string => `${formatWhole(rating)}±${rd}`;
   const values = page.locator(".board-women .fact-value");
   await expect(values).toHaveText(women.slice(0, 50).map(value));
   // The switch works here as on the other tabs.
@@ -325,7 +318,7 @@ test("Best against: the strongest against defenders, with the change from the ma
       .map(value),
   );
   // The tab stays with another kind of opponent, and a line opens the matches.
-  await pickList(page, "Penholders", "Against penholders");
+  await pickList(page, "Left-handers", "Against left-handers");
   await expect(listTab(page, "Strongest")).toHaveAttribute("aria-pressed", "true");
   await values.first().click();
   await expect(page.getByRole("dialog")).toBeVisible();

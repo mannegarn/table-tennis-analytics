@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (December 2026). Complements ADR 0037.
+Superseded by ADR 0040 (December 2026). ADR 0039 still uses the method for serving and receiving.
 
 ## Context
 

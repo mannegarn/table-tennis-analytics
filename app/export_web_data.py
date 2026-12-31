@@ -31,7 +31,7 @@ web/public/data/:
   biggest upsets and longest streaks of wins and losses (app/lib/records.py).
 - guess.json: the matches of the game "Guess the winner" (app/lib/guess.py). Not
   written now (WITH_GUESS_GAME).
-- best.json: win rates against left-handers, penholders, choppers and Chinese
+- best.json: win rates against left-handers, choppers and Chinese
   players, and in finals, deciding sets and at deuce, of everyone with enough
   matches (app/lib/best_against.py), and the points won on serve and when receiving
   (app/lib/serve_points.py). Also who is strongest there, by rating
@@ -1166,20 +1166,15 @@ def build_best(
         how="vertical_relaxed",
     )
     strength: dict[tuple[str, str, int], dict[str, float]] = {}
+    own_ratings = [matchup_ratings(qualified, matches, players, ratings)]
     if category_ratings is not None:
-        for row in rated_categories(qualified, category_ratings, ratings).iter_rows(
-            named=True
-        ):
-            strength[row["gender_category"], row["kind"], row["player_sk"]] = {
-                name: round(row[name]) for name in ("rating", "rd")
-            }
-    adjusted = pl.concat(
-        [
-            matchup_ratings(matches, players, ratings),
-            serve_ratings(match_serves, players, unit_ratings["points"]),
-        ]
-    )
-    for row in adjusted.iter_rows(named=True):
+        own_ratings.append(rated_categories(qualified, category_ratings, ratings))
+    for row in pl.concat(own_ratings, how="vertical_relaxed").iter_rows(named=True):
+        strength[row["gender_category"], row["kind"], row["player_sk"]] = {
+            name: round(row[name]) for name in ("rating", "rd")
+        }
+    serving = serve_ratings(match_serves, players, unit_ratings["points"])
+    for row in serving.iter_rows(named=True):
         strength[row["gender_category"], row["kind"], row["player_sk"]] = {
             name: row[name] for name in ("rating", "change", "change_rd")
         }
@@ -1267,7 +1262,7 @@ def build_standings(
     for kind, lists in best["lists"].items():
         kinds[kind] = {}
         for gender in GENDERS:
-            kinds[kind] |= list_standings(kind, lists[gender])
+            kinds[kind] |= list_standings(lists[gender])
     found: dict[int, dict[str, Standing]] = {}
     for kind, standings in kinds.items():
         for player, standing in standings.items():

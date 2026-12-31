@@ -1,5 +1,5 @@
 // The ratings of this site, one tile each: what it counts, and with which rating it can be compared.
-// The decisions behind them: docs/adr/0037, 0038 and 0039.
+// The decisions behind them: docs/adr/0037, 0039 and 0040.
 
 import { el } from "@/lib/dom";
 import { bestUrl } from "@/lib/links";
@@ -80,11 +80,11 @@ const RATINGS: readonly Rating[] = [
     scale: sameScale("match"),
     url: bestUrl("left-handers", "strongest"),
     bullets: [
-      "One each for left-handers, penholders, defenders and Chinese players.",
-      "The match-rating plus a change, which starts at 0.",
-      "The change goes up with better results than the win chances said.",
-      "After only a few matches it stays close to 0.",
-      "Tested on later matches: it clearly improved the win chances only against defenders.",
+      "One each for left-handers, defenders and Chinese players.",
+      "Counts only those matches: the rating at which the win chances add up to the matches won.",
+      "All matches count the same, old or new. It shows who has done best, not who would win today.",
+      "One win and one loss against an average opponent are added, so a few wins alone do not lead the list.",
+      "The ± is large after few matches, most of all against defenders.",
     ],
   },
   {
@@ -101,7 +101,10 @@ const RATINGS: readonly Rating[] = [
 
 export function ratingsSection(): HTMLElement {
   return section("all-ratings", "The ratings", [
-    el("p", { className: "section-lead", text: "All use Glicko-2. Only compare numbers on the same scale." }),
+    el("p", {
+      className: "section-lead",
+      text: "All use the win chances of Glicko-2. Only compare numbers on the same scale.",
+    }),
     el(
       "ul",
       { className: "tiles" },

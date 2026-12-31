@@ -67,3 +67,19 @@ test("opening the menu does not draw the list again", async ({ page }) => {
   await expect(page.locator(".filter-sheet[open]")).toContainText("Men: ");
   await expect(men(page).locator("[data-same]")).toHaveCount(1);
 });
+
+for (const path of ["./", "best"]) {
+  test(`the grip is a filter, although penholders have no list of their own (${path})`, async ({ page }) => {
+    const grips = new Map(leaderboard.men.players.map((player) => [player.player_sk, player.grip]));
+    await page.goto(path);
+    await page.locator(".filter-btn").first().click();
+    await page.locator(".filter-sheet").getByRole("button", { name: "Penhold" }).click();
+    await expect(page).toHaveURL(/[?&]grip=Penhold/);
+    const links = men(page).locator(".rows a[href*='player=']");
+    await expect(links.first()).toBeVisible();
+    const shown = await links.evaluateAll((found) =>
+      found.map((link) => new URL((link as HTMLAnchorElement).href).searchParams.get("player") ?? ""),
+    );
+    expect(new Set(shown.map((sk) => grips.get(sk)))).toEqual(new Set(["Penhold"]));
+  });
+}

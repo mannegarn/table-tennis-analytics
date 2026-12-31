@@ -62,12 +62,10 @@ interface UnitText extends ListName {
   note: string;
 }
 
-/** The match-rating, moved up or down by the results against these opponents. trust: how much the
-    change is worth. It predicted later matches better against defenders. For the others the gain was
-    small enough to be chance (tried on the newest fifth of the data, December 2026). */
-const adjusted = (opponents: string, trust: string): ListText["strongest"] => ({
-  intro: `The match-rating, adjusted for results against ${opponents}.`,
-  note: `The small number is the change from the match-rating, with its ±. More wins than the win chances said move a player up, most of all against strong opponents. ${trust}`,
+/** The rating by only the matches against these opponents (app/lib/matchup_ratings.py, ADR 0040). */
+const onlyAgainst = (opponents: string, extra = ""): ListText["strongest"] => ({
+  intro: `The highest rating in matches against ${opponents}.`,
+  note: `Counts only these matches, and how strong each opponent was. All count the same, old or new, so it shows who has done best, not who would win today. The ± shows how uncertain each rating is.${extra}`,
 });
 
 /** Opponents of one kind. */
@@ -85,22 +83,7 @@ const AGAINST: readonly ListText[] = [
       better: "Better against left-handers than right-handers",
       worse: "Worse against left-handers than right-handers",
     },
-    strongest: adjusted("left-handers", "Most changes are small and can be luck."),
-  },
-  {
-    key: "penholders",
-    when: "Against penholders",
-    own: "penholders",
-    title: "Best against penholders",
-    counted: "matches against penholders",
-    other: "against shakehand players",
-    mark: "the win rate against shakehand players",
-    note: "Penholders hold the bat like a pen. There are few of them, so these win rates come from only a few matches. The ones that men meet most often are strong players, so a lower win rate is normal there.",
-    differences: {
-      better: "Better against penholders than shakehand players",
-      worse: "Worse against penholders than shakehand players",
-    },
-    strongest: adjusted("penholders", "These changes come from only a few matches and can easily be luck."),
+    strongest: onlyAgainst("left-handers"),
   },
   {
     key: "choppers",
@@ -112,10 +95,7 @@ const AGAINST: readonly ListText[] = [
     mark: "the win rate against attackers",
     note: "Defenders, also called choppers, return the ball with backspin from far behind the table. There are few of them, so these win rates come from only a few matches.",
     differences: { better: "Better against defenders than attackers", worse: "Worse against defenders than attackers" },
-    strongest: adjusted(
-      "defenders",
-      "Tested on later matches: the change made the win chances better, so some of these differences are real.",
-    ),
+    strongest: onlyAgainst("defenders", " Most players have met only a few defenders, so it is large here."),
   },
   {
     key: "chinese",
@@ -127,7 +107,7 @@ const AGAINST: readonly ListText[] = [
     mark: "the win rate against all others",
     note: "Chinese players are stronger than most opponents, so nearly everyone wins less often against them.",
     differences: { better: "Smallest drop against Chinese players", worse: "Biggest drop against Chinese players" },
-    strongest: adjusted("Chinese players", "Most changes can be luck."),
+    strongest: onlyAgainst("Chinese players"),
     drops: true,
   },
 ];
@@ -256,7 +236,6 @@ export const LIST_GROUPS: readonly ListGroup[] = [
 /** The part of the page "How the ratings work" that explains each list. */
 const EXPLAINED: Readonly<Record<ListKey, RatingPart>> = {
   left_handers: "opponents",
-  penholders: "opponents",
   choppers: "opponents",
   chinese: "opponents",
   finals: "pressure",

@@ -1,5 +1,5 @@
 """The short lists of the web page "Best against": who wins most often against
-left-handers, penholders, choppers and Chinese players, and who wins most often in
+left-handers, choppers and Chinese players, and who wins most often in
 finals, deciding sets and sets at deuce.
 
 The win rates come from ``win_rates_against.py`` (the Streamlit page) and
@@ -12,7 +12,7 @@ Pure Polars, no Streamlit, so it can be unit-tested directly.
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Literal
+from typing import Literal, get_args
 
 import polars as pl
 
@@ -25,20 +25,23 @@ from .clutch import (
 )
 from .records import ACTIVE_DAYS
 from .win_rates_against import (
-    OpponentGroup,
     build_win_rates_against_table,
     filter_win_rates_against_rows,
     opponent_group_members,
 )
 
-BestKind = OpponentGroup | ClutchKind
+# The Streamlit page has penholders too. They are left out here: there are so few of
+# them that half the players on that list had about ten matches (ADR 0040).
+ListedGroup = Literal["left_handers", "choppers", "chinese"]
+LISTED_GROUPS: tuple[ListedGroup, ...] = get_args(ListedGroup)
+
+BestKind = ListedGroup | ClutchKind
 
 # Fewest matches (sets for deuce) for a place on a list, the same for men and women.
 # High enough that well-known players lead most lists, low enough to have ten of each.
-# Penholders, choppers and finals are rare, so their lists rest on fewer matches.
+# Choppers and finals are rare, so their lists rest on fewer matches.
 MINIMUMS: dict[BestKind, int] = {
     "left_handers": 30,
-    "penholders": 8,
     "choppers": 8,
     "chinese": 15,
     "finals": 8,
@@ -65,6 +68,11 @@ def active_players(ratings: pl.DataFrame) -> pl.DataFrame:
         .select("gender_category", "player_sk")
         .unique()
     )
+
+
+def listed_group_members(players: pl.DataFrame) -> pl.DataFrame:
+    """Who is a left-hander, chopper or Chinese player: one row per player and group."""
+    return opponent_group_members(players).filter(pl.col("kind").is_in(LISTED_GROUPS))
 
 
 def _clutch_table(clutch: pl.DataFrame) -> pl.DataFrame:
@@ -161,7 +169,7 @@ def match_kinds(
         for own, other in ((1, 2), (2, 1))
     )
     against = sides.join(
-        opponent_group_members(players).rename({"player_sk": "opponent_sk"}),
+        listed_group_members(players).rename({"player_sk": "opponent_sk"}),
         on="opponent_sk",
     ).select("match_sk", "player_sk", "kind")
     clutch = clutch_matches(matches, games)

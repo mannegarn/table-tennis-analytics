@@ -11,12 +11,11 @@ from typing import Any
 import polars as pl
 import pytest
 from app.lib import best_against
-from app.lib.best_against import match_kinds, qualified_players
+from app.lib.best_against import LISTED_GROUPS, match_kinds, qualified_players
 from app.lib.other_ranks import usual_board
 from app.lib.serve_points import SERVE_KINDS, serve_points
 from app.lib.serve_receive import enrich_serve_receive_stats
 from app.lib.win_rates_against import (
-    OPPONENT_GROUP_SPECS,
     build_win_rates_against_table,
     filter_win_rates_against_rows,
 )
@@ -25,7 +24,7 @@ from tt_stats.core.config import project_root
 
 RIGHT, LEFT, CHINESE, RETIRED = 1, 2, 3, 4
 # Not on the Streamlit page (test_matchup_ratings.py).
-RATING_FIELDS = {"rating", "change", "change_rd"}
+RATING_FIELDS = {"rating", "rd"}
 
 
 def _export_module() -> ModuleType:
@@ -236,15 +235,15 @@ def test_the_web_lists_show_the_same_numbers_as_streamlit(
     snapshot: dict[str, pl.DataFrame], best: dict[str, Any]
 ) -> None:
     """Same win rates, and in the same order, as the table on the Streamlit page."""
-    for spec in OPPONENT_GROUP_SPECS:
-        listed = best["lists"][spec.key]
+    for group in LISTED_GROUPS:
+        listed = best["lists"][group]
         for gender in ("men", "women"):
             table = filter_win_rates_against_rows(
                 build_win_rates_against_table(
                     snapshot["matches"],
                     snapshot["players"],
                     gender=gender,
-                    opponent_group=spec.key,
+                    opponent_group=group,
                 ),
                 min_matches=listed["minimum"],
             )
@@ -269,14 +268,24 @@ def test_the_web_lists_show_the_same_numbers_as_streamlit(
             ]
 
 
-def test_everyone_on_these_lists_has_a_rating_with_its_change(
-    best: dict[str, Any],
-) -> None:
-    for kind in (*(spec.key for spec in OPPONENT_GROUP_SPECS), *SERVE_KINDS):
+def test_everyone_on_these_lists_has_a_rating(best: dict[str, Any]) -> None:
+    fields: dict[str, set[str]] = dict.fromkeys(LISTED_GROUPS, RATING_FIELDS)
+    # Serving and receiving: the points-rating plus a change.
+    fields |= {kind: {"rating", "change", "change_rd"} for kind in SERVE_KINDS}
+    for kind, expected in fields.items():
         for gender in ("men", "women"):
             rows = best["lists"][kind][gender]
             assert rows
-            assert all(row.keys() >= RATING_FIELDS for row in rows)
+            assert all(row.keys() >= expected for row in rows)
+
+
+def test_penholders_are_no_list_and_no_kind_of_match(
+    snapshot: dict[str, pl.DataFrame], best: dict[str, Any]
+) -> None:
+    assert "penholders" not in best["lists"]
+    tables = {key: snapshot[key] for key in ("matches", "games", "players")}
+    kinds = match_kinds(**tables)["kinds"].explode().drop_nulls().unique()
+    assert "penholders" not in kinds.to_list()
 
 
 def test_the_lists_of_points_show_the_same_numbers_as_streamlit(

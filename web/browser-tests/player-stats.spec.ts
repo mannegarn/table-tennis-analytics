@@ -1,6 +1,6 @@
 // The Stats tab: serve and receive, and the table brands. And the ratings with their places on the Overview.
 
-import type { HistoryFile } from "@/data/types";
+import type { BestData, HistoryFile } from "@/data/types";
 import { formatPercent, formatWhole } from "@/lib/format";
 import { expect, first, leaderboard, readData, test } from "./site";
 
@@ -43,6 +43,19 @@ test("the overview has every rating of the player with its place, and a name ope
   await panel.getByRole("link", { name: "Points-rating" }).click();
   const place = page.locator(".board-men .rows > li", { hasText: first.name }).locator(".rank");
   await expect(place).toHaveText(String(standings.points?.place));
+});
+
+test("a Chinese player has a place against Chinese players, and the link shows them on that list", async ({ page }) => {
+  const own = readData<BestData>("best.json").lists.chinese.men.find((row) => row.own_group && row.rating);
+  if (!own) throw new Error("No Chinese player on the list against Chinese players.");
+  const place = readData<HistoryFile>(`history/${own.player}.json`).standings?.chinese?.place;
+  expect(place).toBeGreaterThan(0);
+  await page.goto(`player?player=${own.player}`);
+  const line = page.locator(".standings tr", { has: page.getByRole("link", { name: "Chinese players" }) });
+  await expect(line).toContainText(`#${place} of `);
+  await line.getByRole("link").click();
+  const row = page.locator(".board-men .rows > li", { has: page.locator(`a[href*="${own.player}"]`) });
+  await expect(row.locator(".rank")).toHaveText(String(place));
 });
 
 test("a table brand opens the matches on it, and Back returns", async ({ page }) => {

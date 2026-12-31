@@ -1,77 +1,58 @@
-"""How strong a player is against one kind of opponent (app/lib/matchup_ratings.py)."""
+"""How well a player did against one kind of opponent (app/lib/matchup_ratings.py)."""
 
 from __future__ import annotations
 
-from typing import Any
-
 import polars as pl
-from app.lib.matchup_ratings import SPREADS, matchup_ratings, replay_changes
-from app.lib.other_ranks import usual_board
-from app.lib.win_rates_against import OPPONENT_GROUP_SPECS, OpponentGroup
+import pytest
+from app.lib.best_against import LISTED_GROUPS, qualified_players
+from app.lib.matchup_ratings import Opponent, matchup_ratings, performance
 
 from tt_stats.core.config import project_root
 
-EVEN: dict[str, float] = {
-    "rating": 1800.0,
-    "rd": 60.0,
-    "opponent_rating": 1800.0,
-    "opponent_rd": 60.0,
-}
+EVEN = Opponent(1800.0, 60.0)
 
 
-def _row(kind: OpponentGroup, *, won: bool, player_sk: int = 1) -> dict[str, Any]:
-    return {
-        "gender_category": "women",
-        "kind": kind,
-        "player_sk": player_sk,
-        **EVEN,
-        "won": won,
-    }
+def test_half_the_matches_won_is_the_level_of_the_opponents() -> None:
+    rating, _ = performance([EVEN] * 10, 5)
+    assert rating == pytest.approx(1800.0, abs=0.01)
 
 
-def test_few_matches_say_little_and_kinds_are_kept_apart() -> None:
-    once = replay_changes([_row("choppers", won=True)])
-    often = replay_changes([_row("choppers", won=True)] * 10)
-    key: tuple[str, OpponentGroup, int] = ("women", "choppers", 1)
-    assert 0.0 < once[key].points < often[key].points
-    assert set(once) == {key}
-    # Left-handers differ less, so the same results move that change less.
-    lefts = replay_changes([_row("left_handers", won=True)] * 10)
-    assert lefts["women", "left_handers", 1].points < often[key].points
+def test_the_same_wins_against_stronger_opponents_give_a_higher_rating() -> None:
+    weak, _ = performance([Opponent(1600.0, 60.0)] * 10, 7)
+    strong, _ = performance([Opponent(2000.0, 60.0)] * 10, 7)
+    assert strong == pytest.approx(weak + 400.0, abs=0.01)
 
 
-def test_every_kind_of_the_page_has_a_spread() -> None:
-    assert set(SPREADS) == {spec.key for spec in OPPONENT_GROUP_SPECS}
+def test_a_player_who_always_won_has_a_rating_and_more_wins_raise_it() -> None:
+    few, unsure = performance([EVEN] * 8, 8)
+    many, surer = performance([EVEN] * 28, 28)
+    assert 1800.0 < few < many < 3000.0
+    assert surer < unsure
+    lost, _ = performance([EVEN] * 8, 0)
+    assert lost == pytest.approx(3600.0 - few, abs=0.01)
 
 
-def test_on_the_real_data_the_change_is_the_gap_to_the_ratings_page() -> None:
+def test_more_matches_make_the_uncertainty_smaller() -> None:
+    _, few = performance([EVEN] * 10, 5)
+    _, many = performance([EVEN] * 40, 20)
+    assert many < few
+
+
+def test_on_the_real_data_every_listed_player_has_a_rating() -> None:
     data = project_root() / "app" / "data"
-    matches, players, ratings = (
+    matches, games, players, ratings = (
         pl.read_parquet(data / f"{name}.parquet")
         for name in (
             "fct_senior_singles_matches",
+            "fct_senior_singles_games",
             "dim_players",
             "fct_glicko_match_ratings",
         )
     )
-    found = matchup_ratings(matches, players, ratings)
-    assert (
-        found.select("gender_category", "kind", "player_sk").is_duplicated().sum() == 0
-    )
-    for gender in ("men", "women"):
-        normal = {
-            sk: round(rating)
-            for sk, rating in usual_board(ratings, players, gender=gender)
-            .select("player_sk", "rating")
-            .iter_rows()
-        }
-        rows = found.filter(pl.col("gender_category") == gender)
-        assert set(rows["kind"]) == set(SPREADS)
-        for sk, rating, change in rows.select(
-            "player_sk", "rating", "change"
-        ).iter_rows():
-            assert rating - change == normal[sk]
-    # The number after the ± can only shrink with matches.
-    for kind, spread in SPREADS.items():
-        unsure = found.filter(pl.col("kind") == kind)["change_rd"].to_list()
-        assert max(unsure) <= spread
+    qualified = qualified_players(matches, games, players, ratings)
+    found = matchup_ratings(qualified, matches, players, ratings)
+    keys = ["gender_category", "kind", "player_sk"]
+    listed = qualified.filter(pl.col("kind").is_in(LISTED_GROUPS))
+    assert found.height == listed.height == listed.join(found, on=keys).height
+    assert found["rating"].is_between(1000.0, 3200.0).all()
+    assert (found["rd"] > 0).all()
