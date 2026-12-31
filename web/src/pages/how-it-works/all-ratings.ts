@@ -4,15 +4,16 @@
 import { el } from "@/lib/dom";
 import { bestUrl } from "@/lib/links";
 import { POINT_DATA } from "@/stats/match-kinds";
-import { RATING_NAMES } from "@/stats/rating-names";
+import { RATING_NAMES, type RatingKind, typeOf } from "@/stats/rating-names";
 import { RATING_PARTS, type RatingPart } from "@/stats/rating-parts";
 import { linkedTile, section } from "./parts";
 
-const OWN_SCALE = "Own scale";
-const sameScale = (kind: "match" | "points"): string => `Same scale as ${RATING_NAMES[kind]}`;
+const OWN_SCALE = "own scale";
+const sameScale = (kind: "match" | "points"): string => `same scale as ${RATING_NAMES[kind]}`;
 
 interface Rating {
   part: RatingPart;
+  kind: RatingKind;
   line: string;
   scale: string;
   /** Where its list is. */
@@ -23,6 +24,7 @@ interface Rating {
 const RATINGS: readonly Rating[] = [
   {
     part: "ratings",
+    kind: "match",
     line: "Who won the match. The main rating of this site.",
     scale: OWN_SCALE,
     url: import.meta.env.BASE_URL,
@@ -34,6 +36,7 @@ const RATINGS: readonly Rating[] = [
   },
   {
     part: "set-rating",
+    kind: "sets",
     line: "The share of sets won.",
     scale: OWN_SCALE,
     url: bestUrl("sets"),
@@ -41,6 +44,7 @@ const RATINGS: readonly Rating[] = [
   },
   {
     part: "points-rating",
+    kind: "points",
     line: "The share of points won.",
     scale: OWN_SCALE,
     url: bestUrl("points"),
@@ -52,49 +56,59 @@ const RATINGS: readonly Rating[] = [
   },
   {
     part: "serve-rating",
+    kind: "serve",
     line: "Points won on the player's own serve.",
     scale: sameScale("points"),
     url: bestUrl("serving", "strongest"),
     bullets: [
       "The points-rating plus a change.",
       "The change goes up with more points on serve than expected against that opponent.",
+      "Why adjusted: on later matches it said more than a rating from only the points on serve.",
       "The usual advantage of serving is taken out first.",
       POINT_DATA,
     ],
   },
   {
     part: "receive-rating",
+    kind: "receive",
     line: "Points won on the opponent's serve.",
     scale: sameScale("points"),
     url: bestUrl("receiving", "strongest"),
     bullets: [
       "The points-rating plus a change.",
       "The change goes up with more points when receiving than expected against that opponent.",
+      "Why adjusted: on later matches it said more than a rating from only the points when receiving.",
       "The usual disadvantage of receiving is taken out first.",
       POINT_DATA,
     ],
   },
   {
     part: "opponents",
+    kind: "opponent",
     line: "Results against one kind of opponent.",
     scale: sameScale("match"),
     url: bestUrl("left-handers", "strongest"),
     bullets: [
       "One each for left-handers, defenders and Chinese players.",
       "Counts only those matches: the rating at which the win chances add up to the matches won.",
+      "Why not adjusted: the match-rating plus a change would mostly repeat the Ratings page.",
       "All matches count the same, old or new. It shows who has done best, not who would win today.",
-      "One win and one loss against an average opponent are added, so a few wins alone do not lead the list.",
+      "One win and one loss against an average opponent are added, so a player who won every match has a rating too.",
       "The ± is large after few matches, most of all against defenders.",
     ],
   },
   {
     part: "pressure",
+    kind: "finals",
     line: "Finals, deciding sets and deuce. Mostly luck.",
-    scale: "Own scale each",
+    scale: "different scales",
     url: bestUrl("finals", "strongest"),
     bullets: [
       "The finals-rating, deciding-set-rating and deuce-rating each count only those matches or sets.",
-      "Tested on later matches: their win chances were further off than a coin toss. Those of the match-rating were better.",
+      "The finals-rating works like the opponent-rating: it fits the finals won to how strong each opponent was. It is on the scale of the match-rating.",
+      "The other two start at 1,500 and move after each match, like the match-rating. Each has its own scale.",
+      "Why they are different: only close matches reach a deciding set or deuce, so strong players win fewer of those than their match-rating says. By that measure they would look weak.",
+      "Tested on later matches: the win chances of all three were no or hardly better than a coin toss. Those of the match-rating were better.",
     ],
   },
 ];
@@ -103,17 +117,17 @@ export function ratingsSection(): HTMLElement {
   return section("all-ratings", "The ratings", [
     el("p", {
       className: "section-lead",
-      text: "All use the win chances of Glicko-2. Only compare numbers on the same scale.",
+      text: "A rating comes from its own matches, sets or points alone. An adjusted rating starts from another rating and adds a change. All use the win chances of Glicko-2. Only compare numbers on the same scale.",
     }),
     el(
       "ul",
       { className: "tiles" },
-      RATINGS.map(({ part, line, scale, url, bullets }) =>
+      RATINGS.map(({ part, kind, line, scale, url, bullets }) =>
         linkedTile(part, {
           line,
           bullets,
           footer: el("p", { className: "tile-facts" }, [
-            el("span", { text: scale }),
+            el("span", { text: `${typeOf(kind)}, ${scale}` }),
             el("a", {
               text: "See the list",
               attrs: { href: url, "aria-label": `See the list: ${RATING_PARTS[part]}` },

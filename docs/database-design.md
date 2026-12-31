@@ -310,7 +310,16 @@ erDiagram
 
 *(The diagram shows the key relationships and core columns; see `dbt/models/marts/core/_core__models.yml` for the full column list of each mart.)*
 
-Downstream of `marts.*`, `tt-glicko-build` (`make glicko-run`) writes five rating tables: four with one row per match (`analytics.fct_glicko_match_ratings`, `analytics.fct_table_type_glicko_match_ratings`, `analytics.fct_glicko_set_ratings`, `analytics.fct_glicko_point_ratings`, each keyed on `match_sk` with monotonic `rating_seq`) and `analytics.fct_category_glicko_ratings` (finals, deciding sets and deuce, keyed on `category`, `match_sk`, `p1_player_sk`; see [ADR 0037](adr/0037-category-ratings.md); the ratings for serving and receiving are worked out in the web export, see [ADR 0039](adr/0039-serve-ratings.md)), plus `analytics.dim_table_brands`, and `analytics.glicko_run_metadata` (see [ADR 0015](adr/0015-glicko2-match-ratings.md) and [ADR 0016](adr/0016-ttbl-integration-and-glicko2-rd-decay.md)).
+Downstream of `marts.*`, `tt-glicko-build` (`make glicko-run`) writes five rating tables: four with one row per match (`analytics.fct_glicko_match_ratings`, `analytics.fct_table_type_glicko_match_ratings`, `analytics.fct_glicko_set_ratings`, `analytics.fct_glicko_point_ratings`, each keyed on `match_sk` with monotonic `rating_seq`) and `analytics.fct_category_glicko_ratings` (finals, deciding sets and deuce, keyed on `category`, `match_sk`, `p1_player_sk`; see [ADR 0037](adr/0037-category-ratings.md); the web export works out the adjusted ratings for serving and receiving, which are the points rating plus a change, and the ratings shown for finals and against left-handers, choppers and Chinese players, which come from only those matches, see [ADR 0039](adr/0039-serve-ratings.md) and [ADR 0040](adr/0040-performance-ratings-against-opponents.md)), plus `analytics.dim_table_brands`, and `analytics.glicko_run_metadata` (see [ADR 0015](adr/0015-glicko2-match-ratings.md) and [ADR 0016](adr/0016-ttbl-integration-and-glicko2-rd-decay.md)).
+
+The ratings the web demo shows, and how each is made. A rating comes from its own matches, sets or points alone. An adjusted rating starts from another rating and adds a change.
+
+| Rating | Type | Made from | Strength of the opponents | Reason |
+|---|---|---|---|---|
+| Match, set, points | Rating | Every match | Their rating of the same kind | ADR 0015, 0016 |
+| Left-handers, choppers, Chinese players, finals | Rating | Only those matches | Their match rating before the match | ADR 0040: shows who has done best there |
+| Deciding sets, deuce | Rating | Only those matches or sets | Their rating in the same category | ADR 0037, 0040: only close matches get that far, so with match ratings strong players would look weak |
+| Serve, receive | Adjusted rating | The points rating plus a change from the points on serve or receive | Their points rating | ADR 0039: predicted later matches better than a rating from only those points |
 
 ---
 

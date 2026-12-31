@@ -16,7 +16,7 @@ import {
   UNIT_NAMES,
   type UnitKind,
 } from "@/stats/match-kinds";
-import { RATING_NAMES, ratingTitle } from "@/stats/rating-names";
+import { RATING_NAMES, ratingTitle, typeOf } from "@/stats/rating-names";
 import type { RatingPart } from "@/stats/rating-parts";
 
 export type { ListKey };
@@ -62,10 +62,11 @@ interface UnitText extends ListName {
   note: string;
 }
 
-/** The rating by only the matches against these opponents (app/lib/matchup_ratings.py, ADR 0040). */
+/** The rating by only the matches against these opponents (app/lib/matchup_ratings.py, ADR 0040).
+    Finals have the same kind of rating. */
 const onlyAgainst = (opponents: string, extra = ""): ListText["strongest"] => ({
-  intro: `The highest rating in matches against ${opponents}.`,
-  note: `Counts only these matches, and how strong each opponent was. All count the same, old or new, so it shows who has done best, not who would win today. The ± shows how uncertain each rating is.${extra}`,
+  intro: `${typeOf("opponent")}: only matches against ${opponents}.`,
+  note: `Worked out from these matches alone, by how strong each opponent was. An adjusted match-rating would mostly repeat the Ratings page. All matches count the same, old or new, so it shows who has done best, not who would win today. The ± shows how uncertain each rating is.${extra}`,
 });
 
 /** Opponents of one kind. */
@@ -119,10 +120,10 @@ const expected = "expected";
 const LUCK =
   "The expected win rate is the average for players with the same win chances. A difference from it can easily be luck.";
 
-/** The same is true for the ratings. On later matches all three were further off than a coin toss
+/** The same is true for these two ratings. On later matches both were further off than a coin toss
     (tried on the newest fifth of the data, December 2026). */
 const luckyRating = (what: string): string =>
-  `Counts only ${what}. Mostly luck: on later matches its win chances were further off than a coin toss, and the match-rating did better. The ± shows how uncertain each rating is.`;
+  `Worked out from ${what} alone. It leaves out the match-ratings of the opponents: only close matches get this far, so with them strong players would look weak. Mostly luck: on later matches its win chances were further off than a coin toss, and the match-rating did better. The ± shows how uncertain each rating is.`;
 
 /** Where it matters most. */
 const UNDER_PRESSURE: readonly ListText[] = [
@@ -134,7 +135,11 @@ const UNDER_PRESSURE: readonly ListText[] = [
     other: expected,
     mark: "the expected win rate",
     note: `Few players reach many finals, so these win rates come from only a few matches. ${LUCK}`,
-    strongest: { intro: "The highest finals-rating. Mostly luck.", note: luckyRating("finals") },
+    // Tried on the newest 155 finals, December 2026: log loss 0.684, a coin toss 0.693, the match-rating 0.591.
+    strongest: {
+      intro: `${typeOf("finals")}: only finals. Mostly luck.`,
+      note: "Worked out from finals alone, by how strong each opponent was. All finals count the same, old or new. Mostly luck: on later finals its win chances were hardly better than a coin toss, and the match-rating did better. The ± shows how uncertain each rating is.",
+    },
   },
   {
     key: "deciders",
@@ -145,7 +150,7 @@ const UNDER_PRESSURE: readonly ListText[] = [
     mark: "the expected win rate",
     note: LUCK,
     strongest: {
-      intro: "The highest deciding-set-rating. Mostly luck.",
+      intro: `${typeOf("deciders")}: only matches that went to the last set. Mostly luck.`,
       note: luckyRating("matches that went to the last set"),
     },
   },
@@ -159,7 +164,7 @@ const UNDER_PRESSURE: readonly ListText[] = [
     note: `This list counts sets, not matches. ${LUCK}`,
     unit: "sets",
     strongest: {
-      intro: "The highest deuce-rating. Mostly luck.",
+      intro: `${typeOf("deuce")}: only sets that reached 10–10. Mostly luck.`,
       note: luckyRating("sets that reached 10–10"),
     },
   },
@@ -167,9 +172,9 @@ const UNDER_PRESSURE: readonly ListText[] = [
 
 /** The points-rating, moved up or down by the points of one kind. On later matches that said more
     than a rating from only these points (tried on the newest fifth of the data, December 2026). */
-const pointRating = (name: string, what: string, better: string): ListText["strongest"] => ({
-  intro: `The highest ${name}: the points-rating, adjusted for points ${what}.`,
-  note: `The small number is the change from the points-rating, with its ±. A plus means ${better} than the player's level. These ratings cannot be compared with match-ratings.`,
+const pointRating = (kind: "serve" | "receive", what: string, better: string): ListText["strongest"] => ({
+  intro: `${typeOf(kind)}: the points-rating, changed by the points ${what}.`,
+  note: `The ${RATING_NAMES[kind]} starts from the points-rating and moves up or down with the points ${what}. Adjusted, because on later matches this said more than a rating from only these points. The small number is the change, with its ±. A plus means ${better} than the player's level. These ratings cannot be compared with match-ratings.`,
 });
 
 /** Points won on the own serve, and on the serve of the opponent. */
@@ -185,7 +190,7 @@ const PER_POINT: readonly ListText[] = [
     unit: "points",
     gains: true,
     differences: { better: "Biggest gain when serving", worse: "Smallest gain when serving" },
-    strongest: pointRating(RATING_NAMES.serve, "on their own serve", "a better serve"),
+    strongest: pointRating("serve", "on their own serve", "a better serve"),
   },
   {
     key: "receive",
@@ -198,7 +203,7 @@ const PER_POINT: readonly ListText[] = [
     unit: "points",
     differences: { better: "Smallest drop when receiving", worse: "Biggest drop when receiving" },
     drops: true,
-    strongest: pointRating(RATING_NAMES.receive, "when receiving", "better receiving"),
+    strongest: pointRating("receive", "when receiving", "better receiving"),
   },
 ];
 
@@ -208,14 +213,14 @@ const BY_UNIT: readonly UnitText[] = [
     key: "sets",
     when: ratingTitle("sets"),
     title: "Highest set-rating",
-    intro: "Counts the share of sets won, not only who won the match.",
+    intro: `${typeOf("sets")}: the share of sets won, not only who won the match.`,
     note: "A 3–0 win counts for more than a 3–2 win, which can even lower the rating.",
   },
   {
     key: "points",
     when: ratingTitle("points"),
     title: "Highest points-rating",
-    intro: "Counts the share of points won, not only who won the match.",
+    intro: `${typeOf("points")}: the share of points won, not only who won the match.`,
     note: "A clear win raises this rating more than a close one. Even the best win only about 55 to 60% of their points, so these ratings are closer together than match-ratings. Points are not known for every match.",
   },
 ];

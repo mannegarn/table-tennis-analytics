@@ -48,4 +48,4 @@ Format: Status, Context, Decision, Consequences. Kept deliberately brief.
 | [0037](0037-category-ratings.md) | Glicko-2 ratings per category (serve, receive, finals, deciding sets, deuce) | Accepted |
 | [0038](0038-matchup-ratings.md) | Ratings against left-handers, penholders, defenders and Chinese players: the normal rating plus a change | Superseded by 0040 |
 | [0039](0039-serve-ratings.md) | Ratings for serving and receiving: the rating by points plus a change | Accepted |
-| [0040](0040-performance-ratings-against-opponents.md) | Ratings against left-handers, defenders and Chinese players count only those matches; no list for penholders | Accepted |
+| [0040](0040-performance-ratings-against-opponents.md) | Ratings against left-handers, defenders and Chinese players and in finals count only those matches; no list for penholders | Accepted |

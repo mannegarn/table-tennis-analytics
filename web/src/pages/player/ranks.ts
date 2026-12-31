@@ -27,7 +27,7 @@ const HALVES: readonly (readonly { title: string; kinds: readonly (readonly [Kin
       ],
     },
     {
-      title: "Serve and receive",
+      title: "Serve and receive (adjusted ratings)",
       kinds: [
         ["serve", ratingTitle("serve")],
         ["receive", ratingTitle("receive")],
@@ -117,7 +117,7 @@ export function ranksPanel(player: PlayerEntry, standings: Standings | undefined
     infoPanel("Ratings and ranks", [
       tables.length === 2 ? infoPair(tables) : el("div", {}, tables),
       infoHint(
-        `${usual} Beside a rating is its ±, or for serve and receive the change from the points-rating. Ratings of different kinds cannot be compared.`,
+        `${usual} Beside a rating is its ±. The serve-rating and receive-rating are adjusted: the points-rating plus the change beside them. The ratings against opponents and in finals are on the scale of the match-rating. The others cannot be compared with it.`,
       ),
     ]);
 }

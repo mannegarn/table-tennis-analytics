@@ -1,11 +1,11 @@
 """Who is strongest, for the tab "Strongest" of the web page "Best against".
 
-Against left-handers and so on is in ``matchup_ratings.py``, and serving and receiving
-in ``serve_ratings.py``.
+Against left-handers and so on and in finals is in ``matchup_ratings.py``, and serving
+and receiving in ``serve_ratings.py``.
 
 A win rate does not know who the opponents were. A rating does. Two kinds are shown:
 
-- the ratings per category (finals, deciding sets, deuce), for the same players as the
+- the ratings per category (deciding sets, deuce), for the same players as the
   win rates on that page (``best_against.py``),
 - the ratings by sets and by points, in the order of ``other_ranks.py``.
 

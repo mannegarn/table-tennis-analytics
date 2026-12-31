@@ -12,6 +12,7 @@ import polars as pl
 import pytest
 from app.lib import best_against
 from app.lib.best_against import LISTED_GROUPS, match_kinds, qualified_players
+from app.lib.matchup_ratings import PERFORMANCE_KINDS
 from app.lib.other_ranks import usual_board
 from app.lib.serve_points import SERVE_KINDS, serve_points
 from app.lib.serve_receive import enrich_serve_receive_stats
@@ -269,7 +270,8 @@ def test_the_web_lists_show_the_same_numbers_as_streamlit(
 
 
 def test_everyone_on_these_lists_has_a_rating(best: dict[str, Any]) -> None:
-    fields: dict[str, set[str]] = dict.fromkeys(LISTED_GROUPS, RATING_FIELDS)
+    # Also without the file with the ratings per category, as here.
+    fields: dict[str, set[str]] = dict.fromkeys(PERFORMANCE_KINDS, RATING_FIELDS)
     # Serving and receiving: the points-rating plus a change.
     fields |= {kind: {"rating", "change", "change_rd"} for kind in SERVE_KINDS}
     for kind, expected in fields.items():

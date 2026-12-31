@@ -62,3 +62,22 @@ it("puts the biggest difference first, without players who met too few others", 
   expect(names("better", true)).toEqual(["as much, more matches", "much better", "better", "same", "worse"]);
   expect(differenceOf(row("", 60.3, 60))).toBe(0.3);
 });
+
+it("says above every list of ratings if it is a rating or an adjusted rating", () => {
+  const types = LIST_GROUPS.flatMap(({ lists }) => lists).map((list) => {
+    const intro = "intro" in list ? list.intro : list.strongest?.intro;
+    return [list.key, intro?.split(":")[0]];
+  });
+  expect(Object.fromEntries(types)).toEqual({
+    left_handers: "Rating",
+    choppers: "Rating",
+    chinese: "Rating",
+    finals: "Rating",
+    deciders: "Rating",
+    deuce: "Rating",
+    serve: "Adjusted rating",
+    receive: "Adjusted rating",
+    sets: "Rating",
+    points: "Rating",
+  });
+});

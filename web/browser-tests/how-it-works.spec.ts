@@ -80,10 +80,10 @@ test("a tile opens its bullet points and closes them again", async ({ page }) =>
 });
 
 for (const [name, words] of [
-  ["Serve-rating", "The highest serve-rating: the points-rating, adjusted for points on their own serve."],
-  ["Receive-rating", "The highest receive-rating: the points-rating, adjusted for points when receiving."],
-  ["Opponent-rating", "The highest rating in matches against left-handers."],
-  ["Ratings under pressure", "The highest finals-rating. Mostly luck."],
+  ["Serve-rating", "Adjusted rating: the points-rating, changed by the points on their own serve."],
+  ["Receive-rating", "Adjusted rating: the points-rating, changed by the points when receiving."],
+  ["Opponent-rating", "Rating: only matches against left-handers."],
+  ["Ratings under pressure", "Rating: only finals. Mostly luck."],
 ] as const) {
   test(`${name}: "See the list" opens the ratings, not the win rates`, async ({ page }) => {
     await page.goto("how-it-works");

@@ -72,7 +72,7 @@ from lib.finals import singles_finals
 from lib.glicko import build_glicko_leaderboard, build_player_rating_history
 from lib.guess import guess_matches
 from lib.match_odds import winner_odds
-from lib.matchup_ratings import matchup_ratings
+from lib.matchup_ratings import PERFORMANCE_KINDS, matchup_ratings
 from lib.months import month_leaderboards, past_months
 from lib.other_ranks import Unit
 from lib.recent import (
@@ -1152,7 +1152,7 @@ def build_best(
     """Build the best.json payload. ``listed`` are the leaderboard rows.
 
     ``category_ratings`` is None as long as ``make app-refresh`` has not made that file.
-    The page then has no tab "Strongest" for finals, deciding sets and deuce.
+    The page then has no tab "Strongest" for deciding sets and deuce.
 
     Many players are on more than one list, so names and photos are in a list of
     their own.
@@ -1166,9 +1166,11 @@ def build_best(
         how="vertical_relaxed",
     )
     strength: dict[tuple[str, str, int], dict[str, float]] = {}
-    own_ratings = [matchup_ratings(qualified, matches, players, ratings)]
+    own_ratings = [matchup_ratings(qualified, matches, games, players, ratings)]
     if category_ratings is not None:
-        own_ratings.append(rated_categories(qualified, category_ratings, ratings))
+        # That file has finals too, by another method (ADR 0040).
+        others = qualified.filter(~pl.col("kind").is_in(PERFORMANCE_KINDS))
+        own_ratings.append(rated_categories(others, category_ratings, ratings))
     for row in pl.concat(own_ratings, how="vertical_relaxed").iter_rows(named=True):
         strength[row["gender_category"], row["kind"], row["player_sk"]] = {
             name: round(row[name]) for name in ("rating", "rd")

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (December 2026). Extends ADR 0014, ADR 0015, and ADR 0016. ADR 0039 replaces point 3: serve and receive no longer have a pool of their own.
+Accepted (December 2026). Extends ADR 0014, ADR 0015, and ADR 0016. ADR 0039 replaces point 3: serve and receive no longer have a pool of their own. ADR 0040 replaces the rating shown for finals.
 
 ## Context
 

@@ -304,7 +304,7 @@ for (const { list, address, value } of [
 
 test("Best against: the strongest against defenders, by only those matches", async ({ page }) => {
   await page.goto("best?list=defenders&by=strongest&show=women");
-  await expect(page.locator(".list-intro")).toHaveText("The highest rating in matches against defenders.");
+  await expect(page.locator(".list-intro")).toHaveText("Rating: only matches against defenders.");
   const women = [...best.lists.choppers.women].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.played - a.played);
   const value = ({ rating = 0, rd }: (typeof women)[number]): string => `${formatWhole(rating)}±${rd}`;
   const values = page.locator(".board-women .fact-value");

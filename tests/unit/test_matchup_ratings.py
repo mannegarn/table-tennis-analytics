@@ -1,11 +1,16 @@
-"""How well a player did against one kind of opponent (app/lib/matchup_ratings.py)."""
+"""How well a player did in one kind of match (app/lib/matchup_ratings.py)."""
 
 from __future__ import annotations
 
 import polars as pl
 import pytest
-from app.lib.best_against import LISTED_GROUPS, qualified_players
-from app.lib.matchup_ratings import Opponent, matchup_ratings, performance
+from app.lib.best_against import qualified_players
+from app.lib.matchup_ratings import (
+    PERFORMANCE_KINDS,
+    Opponent,
+    matchup_ratings,
+    performance,
+)
 
 from tt_stats.core.config import project_root
 
@@ -50,9 +55,10 @@ def test_on_the_real_data_every_listed_player_has_a_rating() -> None:
         )
     )
     qualified = qualified_players(matches, games, players, ratings)
-    found = matchup_ratings(qualified, matches, players, ratings)
+    found = matchup_ratings(qualified, matches, games, players, ratings)
     keys = ["gender_category", "kind", "player_sk"]
-    listed = qualified.filter(pl.col("kind").is_in(LISTED_GROUPS))
+    listed = qualified.filter(pl.col("kind").is_in(PERFORMANCE_KINDS))
+    assert set(found["kind"]) == {"left_handers", "choppers", "chinese", "finals"}
     assert found.height == listed.height == listed.join(found, on=keys).height
     assert found["rating"].is_between(1000.0, 3200.0).all()
     assert (found["rd"] > 0).all()

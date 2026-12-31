@@ -1,8 +1,8 @@
-# 0040. Ratings against one kind of opponent count only those matches
+# 0040. Ratings against one kind of opponent and in finals count only those matches
 
 ## Status
 
-Accepted (December 2026). Replaces ADR 0038. ADR 0039 still uses the method of ADR 0038 for serving and receiving.
+Accepted (December 2026). Replaces ADR 0038, and ADR 0037 for finals. ADR 0039 still uses the method of ADR 0038 for serving and receiving.
 
 ## Context
 
@@ -17,15 +17,17 @@ The list should answer: who has done best against them?
 3. **The ± comes from the same matches.** Few matches, or very one-sided ones, make it larger.
 4. **It counts the same matches as the win rate beside it.** Leaving out opponents with an RD above 150 (13 to 16% of the matches) moved a few neighbours on the lists, and the first two stayed the same.
 5. **Penholders have no list any more.** There are 41 men and 22 women with that grip to play against, and half the players on those lists had 11 matches or fewer (men) and 9 or fewer (women). The Streamlit page still has them, and the grip is still a filter.
+6. **Finals get the same rating.** Before, finals were a Glicko-2 pool of their own, where a player in a first final counted as a new player with 1,500 points, however strong. `player_category_ratings.parquet` still has that rating, but nothing shows it.
+7. **Deciding sets and deuce keep their pool (ADR 0037).** A match only gets that far when it is close, so strong players win fewer of those than the win chances say. This method would make them look weak.
 
 ## Consequences
 
 **Positive**
 
 - The order follows the results against these opponents and how strong they were. It is easy to explain.
-- Finals, deciding sets and deuce also have a rating from only those matches, so these lists now read the same way.
+- Deciding sets and deuce also have a rating from only those matches, so all these lists read the same way.
 
 **Negative**
 
-- It looks back. All matches count the same, old or new, so it is no forecast. In the test of ADR 0038 a Glicko-2 pool of only these matches predicted later matches worse than the normal rating. This version was not tested that way.
+- It looks back. All matches count the same, old or new, so it is no forecast. In the test of ADR 0038 a Glicko-2 pool of only these matches predicted later matches worse than the normal rating. This version was only tested for finals: on the newest 155 its log loss was 0.684, against 0.591 for the normal rating and 0.693 for a coin toss. So the page still says that finals are mostly luck.
 - The ± is large against defenders: the median is 120 points for men and 114 for women.
