@@ -611,11 +611,13 @@ with st.expander(
     )
     st.markdown(
         "1. **WTT commentary (`marts_wtt.fct_match_commentary`):**\n"
-        "   - Parses `PT` (point won), `SSR` (service change), and `DPT` "
-        "(umpire point deletion).\n"
-        "   - Infers the opening server before the first `SSR` by counting any "
-        "preceding `UNKNOWN PLAYER` `SSR` flips and cancels deleted points "
-        "with exact LIFO stack depth.\n"
+        "   - Parses `PT` (point won, with the score) and `SSR` (service "
+        "change).\n"
+        "   - The log only decides who served first in the match. The rules of "
+        "serving give the server of every point after that, as the log is often "
+        "late at the start of a game.\n"
+        "   - Points that the umpire took back are found by the score of the "
+        "next points.\n"
         "2. **German TTBL Men (`marts_ttbl.fct_scoring_updates`):**\n"
         "   - Uses `Point` and `DecrementPoint` events, rolling back decremented "
         "scores and deduplicating tablet retransmissions on "

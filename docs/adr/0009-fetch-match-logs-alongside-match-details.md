@@ -39,6 +39,10 @@ MPOINT Match POINT: YOVKOVA Maria, Game 5, Game Score 10-8, Match Score 2-2
 Server comes from `SSR`, winner and score from `PT`, and deuce/game-point context
 from `GPOINT`/`MPOINT`. All rows carry `SEQUENCENUMBER` and UTC/local timestamps.
 
+**Update (December 2026):** `SSR` often comes too late at the start of a game. So
+`wtt__fct_player_match_point_stats` uses it only to find who served first in the
+match. The rules of serving give the server of every point after that.
+
 ## Decision
 
 Fetch **both** documents per match and store both raw:

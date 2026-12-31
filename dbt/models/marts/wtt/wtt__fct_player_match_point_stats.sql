@@ -23,8 +23,11 @@
 -- Incremental at match grain using source_ingested_at, plus automatic diffing
 -- against match_players (so score/format corrections and undos propagate on a
 -- normal build) and post_hook deletion of matches that become ineligible.
--- Mirrors PT / SSR / DPT parsing, UNKNOWN PLAYER opening-server parity, and
--- LIFO DPT point cancellation in pure PostgreSQL window functions.
+-- The rules of serving give the server of every point once it is known who served
+-- first in the match. The log only decides that one question: it names the wrong
+-- server on the first two points of about one game in four.
+-- The log does not say which point an umpire took back, but the score in the next
+-- lines does.
 with alias_fg_names as (
     select
         {{ player_sk('wa.canonical_ittf_id') }} as player_sk,
@@ -134,6 +137,23 @@ parsed as materialized (
         c.source_ingested_at,
         mp.p1_fg_names,
         mp.p2_fg_names,
+        -- "Game 3, Game Score 2-1", and in older logs
+        -- "Game G3, Game Scores 11-9,6-11,2-1".
+        case
+            when c.action_type = 'PT'
+                then substring(c.commentary_text from 'Game G?([0-9]+), Game Score')::integer
+        end as game_number,
+        case
+            when c.action_type = 'PT'
+                then coalesce(
+                    substring(c.commentary_text from 'Game Score ([0-9]+-[0-9]+)'),
+                    split_part(
+                        substring(c.commentary_text from 'Game Scores ([0-9,-]+)'),
+                        ',',
+                        substring(c.commentary_text from 'Game G([0-9]+), Game Scores')::integer
+                    )
+                )
+        end as game_score,
         case
             when
                 c.action_type = 'PT'
@@ -163,7 +183,7 @@ parsed as materialized (
     inner join match_players as mp
         on c.match_sk = mp.match_sk
     where
-        c.action_type in ('PT', 'SSR', 'DPT')
+        c.action_type in ('PT', 'SSR', 'EXPD')
         {% if is_incremental() %}
             and (
                 c.source_ingested_at > (select w.max_ingested_at from watermark as w)
@@ -183,6 +203,9 @@ tagged as materialized (
         sequence_number,
         action_type,
         source_ingested_at,
+        game_number,
+        split_part(game_score, '-', 1)::integer as p1_score,
+        split_part(game_score, '-', 2)::integer as p2_score,
         case
             when actor_name is null then null::smallint
             when actor_name = 'UNKNOWN PLAYER' then 0::smallint
@@ -203,7 +226,8 @@ match_flags as materialized (
         max(source_ingested_at) as source_ingested_at,
         bool_or(raw_side = 1) as has_p1,
         bool_or(raw_side = 2) as has_p2,
-        bool_or(raw_side is null and action_type = 'PT') as has_null_pt
+        bool_or(raw_side is null and action_type = 'PT') as has_null_pt,
+        bool_or(action_type = 'EXPD') as has_expedite
     from tagged
     group by match_sk
 ),
@@ -213,7 +237,11 @@ resolved_actor as materialized (
         t.match_sk,
         t.sequence_number,
         t.action_type,
+        t.game_number,
+        t.p1_score,
+        t.p2_score,
         mf.source_ingested_at,
+        mf.has_expedite,
         case
             when t.raw_side in (0, 1, 2) then t.raw_side
             when t.raw_side = -1 and mf.has_p1 and not mf.has_p2 then 2::smallint
@@ -272,7 +300,11 @@ with_epochs as (
         r.sequence_number,
         r.action_type,
         r.actor_side,
+        r.game_number,
+        r.p1_score,
+        r.p2_score,
         r.source_ingested_at,
+        r.has_expedite,
         os.open_server,
         count(*) filter (
             where r.action_type = 'SSR' and r.actor_side in (1, 2)
@@ -291,7 +323,11 @@ with_server as (
         sequence_number,
         action_type,
         actor_side,
+        game_number,
+        p1_score,
+        p2_score,
         source_ingested_at,
+        has_expedite,
         case
             when
                 (
@@ -326,76 +362,110 @@ with_server as (
                         open_server
                     )
                 )::smallint
-        end as server_side
+        end as logged_server
     from with_epochs
 ),
 
-pt_dpt as (
+points_with_next_scores as (
     select
         match_sk,
         sequence_number,
-        action_type,
         actor_side,
-        server_side,
+        logged_server,
+        game_number,
         source_ingested_at,
+        has_expedite,
+        case when actor_side = 1 then p1_score else p2_score end as own_score,
+        -- The lowest score that each player still had before a later point.
         case
-            when action_type = 'PT' then 1
-            else -1
-        end as delta
+            when actor_side = 1
+                then min(p1_score - (actor_side = 1)::integer) over later_points
+            else min(p2_score - (actor_side = 2)::integer) over later_points
+        end as own_score_later
     from with_server
     where
-        (action_type = 'PT' and actor_side in (1, 2))
-        or action_type = 'DPT'
+        action_type = 'PT'
+        and actor_side in (1, 2)
+    window later_points as (
+        partition by match_sk, game_number
+        order by sequence_number
+        rows between 1 following and unbounded following
+    )
 ),
 
-with_raw_bal as (
+numbered_points as (
     select
         match_sk,
-        sequence_number,
-        action_type,
         actor_side,
-        server_side,
+        logged_server,
+        game_number,
         source_ingested_at,
-        sum(delta) over (
-            partition by match_sk
+        has_expedite,
+        row_number() over (
+            partition by match_sk, game_number
             order by sequence_number
-        ) as raw_bal
-    from pt_dpt
+        ) - 1 as points_before
+    from points_with_next_scores
+    -- A point was taken back if its winner had a lower score later.
+    where
+        own_score_later is null
+        or own_score <= own_score_later
 ),
 
-with_true_depth as (
+-- Two serves each in turn, one each from 10-10, and the other player starts the
+-- next game.
+kept_points as (
     select
         match_sk,
-        sequence_number,
-        action_type,
         actor_side,
-        server_side,
+        logged_server,
+        points_before,
         source_ingested_at,
-        raw_bal - least(
-            0,
-            min(raw_bal) over (
-                partition by match_sk
-                order by sequence_number
-                rows between unbounded preceding and current row
-            )
-        ) as stack_depth
-    from with_raw_bal
+        has_expedite,
+        case
+            when
+                (
+                    game_number - 1
+                    + case
+                        when points_before < 20 then points_before / 2
+                        else points_before - 10
+                    end
+                ) % 2 = 0
+                then 1::smallint
+            else 2::smallint
+        end as server_if_p1_opens
+    from numbered_points
 ),
 
-with_suf as (
+-- The share of the log that fits player 1 serving first. The first two points of a
+-- game do not count, as the log is often late there.
+with_opener_fit as (
     select
         match_sk,
-        action_type,
         actor_side,
-        server_side,
+        logged_server,
         source_ingested_at,
-        stack_depth,
-        min(stack_depth) over (
-            partition by match_sk
-            order by sequence_number
-            rows between current row and unbounded following
-        ) as suf_min_depth
-    from with_true_depth
+        server_if_p1_opens,
+        avg((logged_server = server_if_p1_opens)::integer)
+        filter (where points_before >= 2)
+            over (partition by match_sk) as p1_share,
+        -- With the expedite rule the serve changes after every point.
+        case when has_expedite then 0.95 else 0.75 end as least_share
+    from kept_points
+),
+
+served_points as (
+    select
+        match_sk,
+        actor_side,
+        source_ingested_at,
+        case
+            when p1_share >= least_share then server_if_p1_opens
+            when p1_share <= 1 - least_share then (3 - server_if_p1_opens)::smallint
+            -- Not clear who served first: all there is, is the log.
+            else logged_server
+        end as server_side
+    from with_opener_fit
 ),
 
 point_totals as materialized (
@@ -409,10 +479,7 @@ point_totals as materialized (
         count(*) filter (where server_side = 1 and actor_side = 1)::smallint as p1_serve_won,
         count(*) filter (where server_side = 2)::smallint as p2_serve_points,
         count(*) filter (where server_side = 2 and actor_side = 2)::smallint as p2_serve_won
-    from with_suf
-    where
-        action_type = 'PT'
-        and suf_min_depth >= stack_depth
+    from served_points
     group by match_sk
     having count(*) > 0
 ),

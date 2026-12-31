@@ -735,8 +735,10 @@ models:
     description: >
       Per-player, per-match serve and receive point totals for played WTT senior
       singles matches with commentary (2 rows per tracked match), resolved from
-      wtt__fct_match_commentary with PT/SSR/DPT parsing, opening-server
-      inference, and LIFO DPT cancellation. Incremental at match_sk grain.
+      wtt__fct_match_commentary. The rules of serving give the server of each
+      point, and the log only decides who served first in the match. Points that
+      the umpire took back are found by the score. Incremental at match_sk grain:
+      after a change of this logic, run it once with --full-refresh.
     columns:
       - name: match_sk
         description: Foreign key to wtt__fct_senior_singles_matches.match_sk.
