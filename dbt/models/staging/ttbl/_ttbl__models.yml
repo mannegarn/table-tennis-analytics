@@ -746,7 +746,7 @@ models:
       - name: bw_rating
         description: Upstream Backhand/Winner or rally quality integer rating when scored.
       - name: is_ace_point
-        description: True on service ace Point events (NULL on non-Point events).
+        description: True when the serving player won the Point event (NULL on non-Point events).
       - name: is_edge_ball
         description: True on edge-ball Point events (NULL on non-Point events).
       - name: is_lucky_shot
@@ -754,7 +754,7 @@ models:
       - name: is_net_roller
         description: True on net-roller Point events (NULL on non-Point events).
       - name: is_server_error_point
-        description: True when point ended via server error (NULL on non-Point events).
+        description: True when the receiving player won the Point event (NULL on non-Point events).
       - name: undo_id
         description: Upstream undo UUID linking tablet corrections.
       - name: submission_id
