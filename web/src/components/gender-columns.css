@@ -150,6 +150,7 @@
 }
 
 .is-deck .board-swap {
+  position: relative;
   display: block;
   grid-area: 1 / 2 / span 2;
   align-self: center;
@@ -225,6 +226,23 @@
 @media (width < 1020px) {
   .show-toggle .show-both {
     display: none;
+  }
+}
+
+/* Phones: keep the compact visual pill while giving each button a 44px tap height. */
+@media (max-width: 600px) {
+  .show-toggle .seg button {
+    position: relative;
+  }
+
+  .show-toggle .seg button:active {
+    transform: none;
+  }
+
+  .show-toggle .seg button::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
   }
 }
 
@@ -308,6 +326,17 @@
   .is-deck .board-swap {
     grid-area: 1 / 2;
     padding-block: 5px;
+  }
+
+  .is-deck .board-swap:active {
+    transform: none;
+  }
+
+  /* 44px tap height without making the sticky heading taller on phones. */
+  .is-deck .board-swap::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
   }
 
   .is-deck .count {

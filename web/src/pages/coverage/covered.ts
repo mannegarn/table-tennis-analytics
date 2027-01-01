@@ -16,11 +16,11 @@ const ARROW_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6
 /** The cells after the name: years, the button with the number of events, then matches. */
 function cells(c: Coverage, count: HTMLElement): HTMLElement[] {
   return [
-    el("td", { className: "covers" }, [
+    el("td", { className: "covers", attrs: { role: "cell" } }, [
       el("span", { text: c.covers }),
       c.laterStart ? el("small", { text: c.laterStart }) : null,
     ]),
-    el("td", { className: "count" }, [count]),
+    el("td", { className: "count", attrs: { role: "cell" } }, [count]),
     ...matchCells(c.men, c.women),
   ];
 }
@@ -31,11 +31,11 @@ function leagueGroup(row: LeagueCoverage, popup: EventsPopup): HTMLElement {
   const name = nameCell(league.flag, league.name, league.about);
   // One competition only: opening the row would just repeat it.
   if (competitions.length < 2) {
-    return el("tbody", { className: "league-group" }, [
-      el("tr", { className: "league-row" }, [
+    return el("tbody", { className: "league-group", attrs: { role: "rowgroup" } }, [
+      el("tr", { className: "league-row", attrs: { role: "row" } }, [
         name,
         ...cells(row, popup.countButton(row, null)),
-        el("td", { className: "open-cell" }),
+        el("td", { className: "open-cell", attrs: { role: "cell" } }),
       ]),
     ]);
   }
@@ -45,19 +45,19 @@ function leagueGroup(row: LeagueCoverage, popup: EventsPopup): HTMLElement {
     label,
     svgIcon("arrow", ARROW_SVG),
   ]);
-  const main = el("tr", { className: "league-row can-open" }, [
+  const main = el("tr", { className: "league-row can-open", attrs: { role: "row" } }, [
     name,
     ...cells(row, popup.countButton(row, null)),
-    el("td", { className: "open-cell" }, [button]),
+    el("td", { className: "open-cell", attrs: { role: "cell" } }, [button]),
   ]);
   const inner = competitions.map((c) =>
-    el("tr", { className: "competition-row" }, [
-      el("th", { text: c.name, attrs: { scope: "row" } }),
+    el("tr", { className: "competition-row", attrs: { role: "row" } }, [
+      el("th", { text: c.name, attrs: { scope: "row", role: "rowheader" } }),
       ...cells(c, popup.countButton(row, c)),
-      el("td", { className: "open-cell" }),
+      el("td", { className: "open-cell", attrs: { role: "cell" } }),
     ]),
   );
-  const group = el("tbody", { className: "league-group" }, [main, ...inner]);
+  const group = el("tbody", { className: "league-group", attrs: { role: "rowgroup" } }, [main, ...inner]);
 
   const setOpen = (open: boolean): void => {
     group.classList.toggle("is-open", open);
@@ -74,9 +74,9 @@ function leagueGroup(row: LeagueCoverage, popup: EventsPopup): HTMLElement {
 
 /** A league without data yet. One cell for all columns, so a screen reader finds no empty ones. */
 function comingRow({ name, about, flag }: (typeof COMING_LEAGUES)[number]): HTMLElement {
-  return el("tr", { className: "coming-row" }, [
+  return el("tr", { className: "coming-row", attrs: { role: "row" } }, [
     nameCell(flag, name, about),
-    el("td", { text: "Coming soon", attrs: { colspan: "6" } }),
+    el("td", { text: "Coming soon", attrs: { colspan: "6", role: "cell" } }),
   ]);
 }
 
@@ -130,20 +130,25 @@ export function coveredSection(
       createGlobe(hosts, leagues, "Globe showing where events and national leagues are played"),
     ]),
     el("div", { className: "panel covered-table" }, [
-      el("table", {}, [
-        el("thead", {}, [
-          el("tr", {}, [
-            columnHeading("Competition"),
-            columnHeading("Years"),
-            columnHeading("Events"),
-            columnHeading("Men's matches", "num"),
-            columnHeading("Women's matches", "num"),
-            columnHeading("Total", "num"),
-            el("td", { className: "open-cell" }),
+      // Below 860px rows become a CSS grid (event-table.css), so explicit roles keep table semantics.
+      el("table", { attrs: { role: "table" } }, [
+        el("thead", { attrs: { role: "rowgroup" } }, [
+          el("tr", { attrs: { role: "row" } }, [
+            ...["Competition", "Years", "Events"].map((text) => {
+              const heading = columnHeading(text);
+              heading.setAttribute("role", "columnheader");
+              return heading;
+            }),
+            ...["Men's matches", "Women's matches", "Total"].map((text) => {
+              const heading = columnHeading(text, "num");
+              heading.setAttribute("role", "columnheader");
+              return heading;
+            }),
+            el("td", { className: "open-cell", attrs: { role: "cell" } }),
           ]),
         ]),
         ...rows.map((row) => leagueGroup(row, popup)),
-        el("tbody", {}, COMING_LEAGUES.map(comingRow)),
+        el("tbody", { attrs: { role: "rowgroup" } }, COMING_LEAGUES.map(comingRow)),
       ]),
     ]),
     el("p", { className: "all-events" }, [

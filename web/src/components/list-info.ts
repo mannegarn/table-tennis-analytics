@@ -27,7 +27,17 @@ function explainLink(part: RatingPart): HTMLElement {
 }
 
 export function listInfo(): ListInfo {
-  const element = el("div", { className: "list-info", attrs: { popover: "auto", role: "note" } });
+  const element = el("div", {
+    className: "list-info",
+    attrs: { popover: "auto", role: "note", "aria-label": "About this list" },
+  });
+  const close = el("button", {
+    className: "list-info-close",
+    text: "×",
+    attrs: { type: "button", "aria-label": "Close" },
+  });
+  close.popoverTargetElement = element;
+  close.popoverTargetAction = "hide";
   const buttons: HTMLButtonElement[] = [];
   // The way back finds the page as it was left, which was with this open.
   addEventListener("pageshow", ({ persisted }) => {
@@ -47,7 +57,7 @@ export function listInfo(): ListInfo {
     },
     fill(parts, explained) {
       const lines = parts.flatMap((part) => (typeof part === "string" ? infoHint(part) : (part ?? [])));
-      element.replaceChildren(...lines, explainLink(explained));
+      element.replaceChildren(close, ...lines, explainLink(explained));
       for (const button of buttons) button.hidden = lines.length === 0;
     },
   };

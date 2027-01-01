@@ -4,7 +4,7 @@
 
 import type { Gender, PlayerEntry } from "@/data/types";
 import { el, opensElsewhere } from "@/lib/dom";
-import { formatWhole } from "@/lib/format";
+import { countOf, formatWhole } from "@/lib/format";
 import { GENDER_OWN } from "@/stats/players";
 import { findPlayers, indexPlayers } from "@/stats/site-search";
 import { avatar, flagInList } from "./player-ui";
@@ -130,7 +130,7 @@ export function createSearchBox(from: SearchBoxOptions): SearchBox {
       option.classList.add("suggestion");
       option.setAttribute("role", "option");
     });
-    status.textContent = empty;
+    status.textContent = empty || countOf(options.length, "result", "results");
     list.replaceChildren(
       ...(empty ? [el("div", { className: "no-match", text: empty })] : groups.flatMap(groupElement)),
     );

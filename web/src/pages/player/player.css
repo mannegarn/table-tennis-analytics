@@ -25,13 +25,13 @@
   align-items: center;
   gap: 4px 12px;
   margin: 0 0 6px;
-  font-size: clamp(24px, 2.6vw, 34px);
+  font-size: clamp(1.5rem, 2.6vw, 2.125rem);
 }
 
 .pl-who p {
   margin: 0;
   color: rgba(255, 255, 255, 0.84);
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .pl-where {
@@ -48,17 +48,36 @@
 }
 
 .pl-links a {
+  display: inline-flex;
+  align-items: center;
   padding: 6px 14px;
   border: 1px solid rgba(255, 255, 255, 0.4);
   border-radius: 999px;
   color: #fff;
-  font-size: 14px;
+  font-size: 0.875rem;
   text-decoration: none;
+  transition:
+    scale 0.12s var(--ease-out),
+    background 0.2s,
+    border-color 0.2s;
 }
 
-.pl-links a:hover {
-  border-color: #fff;
-  background: rgba(255, 255, 255, 0.12);
+@media (hover: hover) {
+  .pl-links a:hover {
+    border-color: #fff;
+    background: rgba(255, 255, 255, 0.12);
+  }
+}
+
+.pl-links a:active {
+  scale: 0.96;
+  transition-duration: 0.06s;
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  .pl-links a {
+    min-height: 44px;
+  }
 }
 
 @media (min-width: 900px) {
@@ -134,7 +153,8 @@
 .rate-note {
   order: 2;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -175,8 +195,14 @@
   content: "";
 }
 
-.rate-list :is(.rate-link, .finals-link):hover::after {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+@media (hover: hover) {
+  .rate-list :is(.rate-link, .finals-link):hover::after {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
+}
+
+.rate-list :is(.rate-link, .finals-link):active::after {
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
 }
 
 /* Room for "120 W / 12 D / 40 L" and "16,408 W / 13,202 L". */
@@ -210,7 +236,7 @@
 .pl-lead {
   margin: 0 0 10px;
   color: var(--soft);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 /* Per table brand: the expected rate under the name, and a line for it in the bar. */
@@ -221,7 +247,7 @@
 .table-rates small {
   display: block;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .rate-list .compare-bar {
@@ -230,7 +256,7 @@
 
 .pl-more {
   margin: 14px 0 0;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 /* ---------- Win rates as cards: Clutch, Serve and receive (compare-card.ts) ---------- */
@@ -261,7 +287,7 @@
 .info-panel .compare-cards h3 {
   margin: 0;
   color: var(--ink);
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: var(--strong);
 }
 
@@ -269,7 +295,7 @@
 .compare-few,
 .compare-line {
   color: var(--soft);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .compare-rate {
@@ -284,8 +310,9 @@
 }
 
 .compare-rate strong {
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: var(--strong);
+  font-variant-numeric: tabular-nums;
 }
 
 .compare-bar {
@@ -342,6 +369,7 @@
 
 .compare-line b {
   font-weight: var(--strong);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- Stand-out match-ups: good ones on top, bad ones below ---------- */
@@ -378,14 +406,22 @@
   --side: var(--red-ink);
 }
 
-.matchup:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .matchup:hover {
+    border-color: var(--accent);
+  }
+}
+
+.matchup:active {
+  background:
+    linear-gradient(var(--side), var(--side)) left / 4px 100% no-repeat,
+    color-mix(in srgb, var(--ink) 10%, var(--surface));
 }
 
 .matchup-title,
 .matchup-detail {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .matchup .flag-name {
@@ -393,7 +429,7 @@
 }
 
 .matchup strong {
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: var(--strong);
   font-variant-numeric: tabular-nums;
 }
@@ -424,7 +460,8 @@
 .rival-record {
   grid-column: 1 / -1;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- All matches ---------- */
@@ -502,8 +539,14 @@
   min-height: 32px;
 }
 
+@media (max-width: 600px), (pointer: coarse) {
+  .m-years .seg button {
+    min-height: 44px;
+  }
+}
+
 .m-chip-x {
-  font-size: 18px;
+  font-size: 1.125rem;
   line-height: 1;
 }
 
@@ -531,7 +574,7 @@
 .standings thead th,
 .standing-group th {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .standings thead th {
@@ -551,16 +594,18 @@
   flex-wrap: wrap;
   gap: 0 6px;
   align-items: baseline;
+  font-variant-numeric: tabular-nums;
 }
 
 .standing-value strong {
-  font-size: 17px;
+  font-size: 1.0625rem;
 }
 
 .standing-value small,
 .standing-place {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .standing-place b {
@@ -575,7 +620,7 @@
 /* "Receive-rating" on one line. */
 @media (max-width: 520px) {
   .standings tbody th {
-    font-size: 15px;
+    font-size: 0.9375rem;
     letter-spacing: 0;
   }
 
@@ -605,12 +650,13 @@
 .m-fact-label,
 .m-fact small {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .m-fact strong {
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: var(--strong);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
@@ -660,7 +706,7 @@
 
 .pl-table th {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 400;
 }
 
@@ -710,7 +756,7 @@
   border-radius: 50%;
   color: #fff;
   background: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
@@ -729,7 +775,8 @@
 
 .m-date {
   color: var(--soft);
-  font-size: 14px;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -738,7 +785,8 @@
 }
 
 .m-change {
-  font-size: 14px;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -752,13 +800,13 @@
 
 .m-event {
   color: var(--soft);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .m-event small {
   display: block;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* ---------- Smaller screens ---------- */
@@ -798,7 +846,7 @@
   .matchup strong {
     grid-area: 1 / 2 / span 2;
     align-self: center;
-    font-size: 20px;
+    font-size: 1.25rem;
   }
 
   /* No room for columns. Each match: badge, opponent and sets, date and change in
@@ -844,6 +892,10 @@
 
   .m-opponent a {
     grid-area: opponent;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -10px;
+    padding-block: 10px;
   }
 
   .m-opponent .match-odds {
@@ -856,13 +908,13 @@
 
   .pl-table .m-sets {
     grid-area: sets;
-    font-size: 18px;
+    font-size: 1.125rem;
     text-align: right;
   }
 
   .pl-table .m-change {
     grid-area: change;
-    font-size: 13px;
+    font-size: 0.8125rem;
     text-align: right;
   }
 
@@ -872,7 +924,7 @@
 }
 
 /* Two narrow columns, or a phone: the bar goes on its own line. */
-@media (min-width: 861px) and (max-width: 1180px), (max-width: 640px) {
+@media (width > 860px) and (width <= 1180px), (width <= 640px) {
   .rate-list li {
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 4px 10px;
@@ -895,11 +947,11 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
     margin-top: 16px;
-    padding: 12px 14px;
   }
 
   .player-page .hero-tile-note {
     line-height: 1.3;
+    text-wrap: balance;
   }
 
   /* Photo beside the text. */

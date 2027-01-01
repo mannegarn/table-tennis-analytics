@@ -18,7 +18,7 @@ export function nameCell(flag: string | null, name: string | Node, about: string
   const [title, small] = [el("b"), el("small")];
   title.append(name);
   small.append(about);
-  return el("th", { attrs: { scope: "row" } }, [
+  return el("th", { attrs: { scope: "row", role: "rowheader" } }, [
     el("span", { className: "league-name" }, [
       picture,
       el("span", { className: "league-text" }, [title, about ? small : null]),
@@ -44,7 +44,7 @@ export function genderLinks({ name, events }: Listing): string | Node {
 /** Three cells with the number of matches. On a phone the label shows in the cell. */
 export function matchCells(men: number, women: number): HTMLElement[] {
   const cell = (label: string, n: number, className = "num"): HTMLElement =>
-    el("td", { className, text: n === 0 ? "–" : formatWhole(n), attrs: { "data-label": label } });
+    el("td", { className, text: n === 0 ? "–" : formatWhole(n), attrs: { role: "cell", "data-label": label } });
   return [cell("Men", men), cell("Women", women), cell("Total", men + women, "num total")];
 }
 

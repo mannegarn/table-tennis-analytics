@@ -38,7 +38,7 @@
   --soft: #362c48;
   --muted: #564b6b;
   --line: #c8bfd3;
-  --line-strong: #9585ab;
+  --line-strong: #766590;
   /* On the top bar, which is near-black in both themes (--bar-glass). */
   --on-bar: #ffffff;
   --on-bar-soft: #cbbfe0;
@@ -48,7 +48,7 @@
   --red-ink: #b81d2e;
   --focus: #6d28d9;
   --good: #086a51;
-  --team: #c2560a; /* Team results, next to a player's own in --accent. */
+  --team: #9e4204; /* Team results, next to a player's own in --accent. */
   --warn-bg: #fff4d6;
   --warn-line: #e0b33a;
   --warn-ink: #6b4d00;
@@ -64,7 +64,7 @@
   --glass: rgba(250, 248, 245, 0.82);
   --glass-strong: rgba(248, 246, 242, 0.88);
   /* The filter panel: a shade darker than the boards it floats over. */
-  --filter-glass: rgba(234, 230, 224, 0.72);
+  --filter-glass: rgba(234, 230, 224, 0.86);
   --menu-glass: rgba(248, 246, 242, 0.78);
   --head-glass: rgba(245, 242, 238, 0.97);
   --glass-border: rgba(52, 36, 82, 0.2);
@@ -89,7 +89,7 @@
   --soft: #d4cbe2;
   --muted: #a194b6;
   --line: #2d2440;
-  --line-strong: #4a3c63;
+  --line-strong: #7e6ca0;
   --on-bar: #ffffff;
   --on-bar-soft: #b9acd0;
   --accent: #a78bfa;
@@ -192,5 +192,63 @@
     --radius: 30px;
     --radius-m: 18px;
     --radius-s: 12px;
+  }
+}
+
+/* Opaque surfaces and no blur when the system asks for less transparency.
+   Placed at the bottom so --blur: none overrides the base :root declaration above. */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  [data-theme="light"] {
+    --bar-glass: #160f22;
+    --glass: #f8f6f2;
+    --glass-strong: #f8f6f2;
+    --filter-glass: #eae6e0;
+    --menu-glass: #f8f6f2;
+    --head-glass: #f5f2ee;
+    --blur: none;
+  }
+
+  [data-theme="dark"] {
+    --bar-glass: #08060c;
+    --glass: #17121f;
+    --glass-strong: #17121f;
+    --filter-glass: #181221;
+    --menu-glass: #1e172a;
+    --head-glass: #191222;
+    --blur: none;
+  }
+}
+
+/* Stronger borders, opaque surfaces and clearer secondary text when the system asks for more contrast. */
+@media (prefers-contrast: more) {
+  :root,
+  [data-theme="light"] {
+    --soft: #221a30;
+    --muted: #3c3150;
+    --line: #8f80a6;
+    --line-strong: #584972;
+    --on-bar-soft: #ebe4f7;
+    --glass: #f8f6f2;
+    --glass-strong: #f8f6f2;
+    --filter-glass: #eae6e0;
+    --menu-glass: #f8f6f2;
+    --glass-border: rgba(20, 14, 30, 0.42);
+    --row-line: rgba(20, 14, 30, 0.28);
+  }
+
+  [data-theme="dark"] {
+    --ink: #ffffff;
+    --soft: #e6dff2;
+    --muted: #c2b6d8;
+    --line: #5a4b75;
+    --line-strong: #9f8ec0;
+    --on-bar-soft: #e5dcf5;
+    --glass: #17121f;
+    --glass-strong: #17121f;
+    --filter-glass: #181221;
+    --menu-glass: #1e172a;
+    --glass-border: rgba(255, 255, 255, 0.3);
+    --row-line: rgba(255, 255, 255, 0.22);
   }
 }

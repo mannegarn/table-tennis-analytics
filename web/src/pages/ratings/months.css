@@ -268,6 +268,7 @@
 }
 
 .month-dismiss {
+  position: relative;
   width: 32px;
   height: 32px;
   border: 0;
@@ -275,6 +276,17 @@
   background: none;
   font-size: 20px;
   line-height: 1;
+}
+
+.month-dismiss:active {
+  transform: none;
+}
+
+/* 44x44px hit area around the compact dismiss button. */
+.month-dismiss::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
 }
 
 .month-dismiss:hover {
@@ -412,6 +424,10 @@ html:has(.month-sheet:modal) {
 /* ---------- Phones: the panel is a sheet at the bottom ---------- */
 
 @media (max-width: 600px) {
+  .month-bar button {
+    height: 44px;
+  }
+
   .month-sheet {
     inset: auto 0 0 0;
     width: 100vw;
@@ -429,5 +445,23 @@ html:has(.month-sheet:modal) {
   .month-choice,
   .month-today {
     height: 46px;
+  }
+}
+
+@media (350px <= width <= 600px) {
+  .month-bar .month-step {
+    width: 44px;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .month-sheet {
+    background: var(--surface);
+  }
+}
+
+@media (prefers-contrast: more) {
+  .month-sheet {
+    border-color: var(--line-strong);
   }
 }

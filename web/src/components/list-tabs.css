@@ -76,11 +76,15 @@
   height: 14px;
 }
 
-/* For a finger: 40px high. Most of it is below, as the button to the other list is above. */
+.order-btn.is-in-head:active {
+  transform: none;
+}
+
+/* For a finger: >=44px high. Most of it is below, as the button to the other list is above. */
 .order-btn.is-in-head::after {
   content: "";
   position: absolute;
-  inset: -6px -4px -14px -10px;
+  inset: -10px -6px -14px -10px;
 }
 
 /* The space is before the button, not in it: on a line of its own it starts at the left. */
@@ -109,8 +113,19 @@
   }
 
   .list-tabs-row .seg button {
+    position: relative;
     flex: 1 0 auto;
     padding-inline: 8px;
+  }
+
+  .list-tabs-row .seg button:active {
+    transform: none;
+  }
+
+  .list-tabs-row .seg button::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
   }
 }
 

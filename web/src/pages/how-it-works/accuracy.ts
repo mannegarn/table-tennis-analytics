@@ -12,8 +12,8 @@ const percent = (n: number): string => `${formatDecimal(n)}%`;
 /** One row per band: a bar for how often favourites won, a line for what was expected. */
 function accuracyChart(accuracy: Accuracy): HTMLElement {
   const rows = accuracy.bands.map((band) =>
-    el("tr", {}, [
-      el("th", { attrs: { scope: "row" } }, [
+    el("tr", { attrs: { role: "row" } }, [
+      el("th", { attrs: { scope: "row", role: "rowheader" } }, [
         el("span", { text: `${band.from} to ${band.to}%` }),
         el("small", { text: `${formatWhole(band.matches)} matches` }),
       ]),
@@ -23,24 +23,30 @@ function accuracyChart(accuracy: Accuracy): HTMLElement {
           el("b"),
         ]),
       ]),
-      el("td", { className: "num", text: percent(band.expected) }),
-      el("td", { className: "num acc-won", text: percent(band.won) }),
+      el("td", { className: "num", text: percent(band.expected), attrs: { role: "cell" } }),
+      el("td", { className: "num acc-won", text: percent(band.won), attrs: { role: "cell" } }),
     ]),
   );
   /** A heading with the colour it has in the chart. */
   const head = (text: string, key: string): HTMLElement =>
-    el("th", { attrs: { scope: "col" } }, [el("i", { className: `acc-key ${key}` }), document.createTextNode(text)]);
+    el("th", { attrs: { scope: "col", role: "columnheader" } }, [
+      el("i", { className: `acc-key ${key}` }),
+      document.createTextNode(text),
+    ]);
+  const bandHead = columnHeading("Favourite's chance");
+  bandHead.setAttribute("role", "columnheader");
   return el("div", { className: "accuracy panel" }, [
-    el("table", {}, [
-      el("thead", {}, [
-        el("tr", {}, [
-          columnHeading("Favourite's chance"),
+    // Narrow containers lay each row out as a grid (how-it-works.css), so explicit roles keep table semantics.
+    el("table", { attrs: { role: "table" } }, [
+      el("thead", { attrs: { role: "rowgroup" } }, [
+        el("tr", { attrs: { role: "row" } }, [
+          bandHead,
           el("td", { className: "acc-plot", attrs: { "aria-hidden": "true" } }),
           head("Expected", "is-line"),
           head("Won", "is-bar"),
         ]),
       ]),
-      el("tbody", {}, rows),
+      el("tbody", { attrs: { role: "rowgroup" } }, rows),
     ]),
   ]);
 }

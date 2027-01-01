@@ -24,7 +24,7 @@
 .plain-table thead th {
   padding-top: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .plain-table tbody tr {
@@ -38,13 +38,13 @@
 .plain-table small {
   display: block;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 400;
 }
 
 @media (max-width: 520px) {
   .plain-table {
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
 
   .plain-table :is(th, td) {

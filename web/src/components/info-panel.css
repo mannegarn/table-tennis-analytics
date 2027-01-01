@@ -13,21 +13,21 @@
 
 .info-panel h2 {
   margin: 0 0 14px;
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: var(--strong);
 }
 
 .info-panel h3 {
   margin: 0 0 4px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 400;
 }
 
 .info-hint {
   margin: 14px 0 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .info-pair {
@@ -62,12 +62,21 @@
   text-decoration: none;
 }
 
-.link-list a:where(:not(.details-link, .fact-name)):hover {
-  background: var(--sunken);
+@media (hover: hover) {
+  .link-list a:where(:not(.details-link, .fact-name)):hover {
+    background: var(--sunken);
+  }
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  .link-list a:where(:not(.details-link, .fact-name)) {
+    min-height: 44px;
+    align-content: center;
+  }
 }
 
 .link-list strong {
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: var(--strong);
   font-variant-numeric: tabular-nums;
 }
@@ -88,7 +97,7 @@
 }
 
 .hero-tile strong {
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: var(--strong);
   font-variant-numeric: tabular-nums;
 }
@@ -96,12 +105,23 @@
 .hero-tile-label,
 .hero-tile-note {
   color: rgba(255, 255, 255, 0.72);
-  font-size: 13px;
+  font-size: 0.8125rem;
+}
+
+/* Short note links such as "±80" need a full tap area without shifting text. */
+.hero-tile-note a.thin-link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -13px -12px -13px -6px;
+  padding: 13px 12px 13px 6px;
+  border-radius: 6px;
 }
 
 /* ---------- Smaller screens ---------- */
 
-@media (max-width: 899px) {
+@media (width < 900px) {
   .page-head .controls.hero-tiles {
     margin-top: 20px;
   }
@@ -125,14 +145,14 @@
   }
 
   .hero-tile strong {
-    font-size: 20px;
+    font-size: 1.25rem;
   }
 }
 
 /* A name and a date on one line. */
 @media (max-width: 400px) {
   .hero-tile-note {
-    font-size: 12px;
+    font-size: 0.75rem;
     letter-spacing: 0;
   }
 }
@@ -140,7 +160,7 @@
 /* "Top women's rating" on one line, so the numbers are level. */
 @media (max-width: 370px) {
   .hero-tile-label {
-    font-size: 12px;
+    font-size: 0.75rem;
     letter-spacing: 0;
   }
 }

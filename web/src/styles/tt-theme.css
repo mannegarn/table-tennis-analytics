@@ -106,7 +106,7 @@
   color: #fff;
 }
 
-.seg button[aria-pressed="true"],
+.seg button:is([aria-pressed="true"], [aria-selected="true"]),
 .btn {
   color: #fff;
   background-color: var(--rubber-red);
@@ -115,6 +115,12 @@
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.2),
     0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+/* White focus ring inside the rubber track: legible on both black and red rubber, never clipped. */
+.seg button:focus-visible {
+  outline-color: #fff;
+  outline-offset: -3px;
 }
 
 /* The sliding pill (see base.css) is the red rubber, so the rubber glides
@@ -132,6 +138,9 @@
   border: 1px solid color-mix(in srgb, var(--wood) 60%, transparent);
 }
 
-.btn:hover {
-  border-color: #fff;
+@media (hover: hover) {
+  .btn:hover {
+    background-color: color-mix(in srgb, var(--rubber-red) 86%, #000);
+    border-color: var(--wood);
+  }
 }

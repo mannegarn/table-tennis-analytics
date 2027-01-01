@@ -42,7 +42,7 @@ export function playerLine(
     preloadOnHover(line, sk, { chart: false });
     return el("li", { className: podiumClass(place), attrs: ripple(added) }, [line]);
   }
-  const photo = photoButton(player, gender, PHOTO_SIZE);
+  const photo = photoButton(player, gender, PHOTO_SIZE, `Matches of ${player.name}`);
   const name = nameLink(player, playerUrl(sk));
   const row = el("li", { className: `row fact-row ${podiumClass(place)}`.trim(), attrs: ripple(added) }, [
     ...factParts({ player, gender, place, photo, name, ...words }),

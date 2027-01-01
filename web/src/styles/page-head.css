@@ -29,6 +29,17 @@
   text-underline-offset: 3px;
 }
 
+/* White focus rings on the dark purple or past-month green header (matches .topbar). */
+.page-head :focus-visible,
+.page-head .switch input:focus-visible + .switch-track {
+  outline-color: #fff;
+}
+
+/* The suggestions hang off the panel onto the normal page surface. */
+.page-head .suggestions :focus-visible {
+  outline-color: var(--focus);
+}
+
 .page-head .controls,
 .page-head .search {
   margin-bottom: 0;
@@ -72,19 +83,21 @@
 
 .page-head .switch {
   gap: 8px;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: rgba(255, 255, 255, 0.9);
 }
 
-/* Switch off: dim track. On: red rubber, like the chosen Top N button. */
+/* Switch off: dim track with a clear edge. On: red rubber, like the chosen Top N button. */
 .page-head .switch-track {
   background: rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.58);
 }
 
 .page-head .switch input:checked + .switch-track {
   background-color: var(--rubber-red);
   background-image: var(--pimples-light);
   background-size: 5px 5px;
+  box-shadow: none;
 }
 
 .page-head .switch input:checked + .switch-track::after {
@@ -127,7 +140,7 @@
   }
 
   .page-head .switch {
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
 }
 
@@ -140,12 +153,12 @@
 
   .page-head h1 {
     margin-bottom: 4px;
-    font-size: 24px;
+    font-size: 1.5rem;
   }
 
   .page-head .lead {
     margin-bottom: 10px;
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
 
   .page-head .lead:last-child {
@@ -156,7 +169,7 @@
 /* Narrow phones: "Ratings in September 2022" stays on one line. */
 @media (max-width: 400px) {
   .page-head h1 {
-    font-size: 22px;
+    font-size: 1.375rem;
   }
 }
 

@@ -180,4 +180,8 @@ html:has(.find-player[open]) {
     border-radius: var(--radius);
     corner-shape: var(--corner);
   }
+
+  .find-close {
+    min-height: 44px;
+  }
 }

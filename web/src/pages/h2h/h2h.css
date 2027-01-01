@@ -659,8 +659,15 @@
   }
 
   .all-match-ups {
+    position: relative;
     padding: 5px 12px;
     font-size: 14px;
+  }
+
+  .all-match-ups::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
   }
 
   /* One photo above the other, a step to the side. That leaves the room for the names. */
@@ -726,5 +733,25 @@
 
   .match-ups .ranked-picture {
     display: none;
+  }
+}
+
+/* Comfortable 44px touch targets on phones and touch screens. */
+@media (max-width: 600px), (pointer: coarse) {
+  .card-change {
+    min-height: 44px;
+  }
+
+  .card-remove {
+    width: 44px;
+    height: 44px;
+  }
+
+  .rival-row {
+    min-height: 44px;
+  }
+
+  .rival {
+    height: 44px;
   }
 }

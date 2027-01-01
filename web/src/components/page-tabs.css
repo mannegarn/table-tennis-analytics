@@ -27,6 +27,12 @@
   scroll-margin-top: var(--tabs-end);
 }
 
+@supports (height: 100dvh) {
+  .page-tabs-body {
+    min-height: calc(100dvh - var(--tabs-end) - 64px - var(--footer-h));
+  }
+}
+
 .page-tabs-body > [role="tabpanel"] > :first-child {
   margin-top: 0;
 }
@@ -39,7 +45,22 @@
 
   .page-tabs button {
     flex: 1 0 auto;
+    min-height: 44px;
     padding-inline: 6px;
+  }
+
+  .page-tabs-body {
+    --tabs-end: calc(var(--top-h) + 74px);
+  }
+}
+
+@media (pointer: coarse) {
+  .page-tabs button {
+    min-height: 44px;
+  }
+
+  .page-tabs-body {
+    --tabs-end: calc(var(--top-h) + 74px);
   }
 }
 
@@ -47,7 +68,7 @@
 @media (max-width: 360px) {
   .page-tabs button {
     padding-inline: 4px;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
 }
 

@@ -222,6 +222,11 @@ a.pop-match:hover {
   background: var(--red-ink);
 }
 
+/* The dark theme's green, red and muted backgrounds are light, so they need dark letters. */
+[data-theme="dark"] .pop-result {
+  color: #140e1e;
+}
+
 .pop-match-main {
   min-width: 0;
   display: grid;
@@ -279,6 +284,11 @@ a.pop-match:hover {
 /* ---------- Phones: a bottom sheet ---------- */
 
 @media (max-width: 600px) {
+  .pop-window:has(.player-pop) .pop-window-close {
+    width: 44px;
+    height: 44px;
+  }
+
   .player-pop {
     padding: 24px var(--pad) calc(16px + env(safe-area-inset-bottom));
   }

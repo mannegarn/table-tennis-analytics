@@ -7,13 +7,16 @@
 // its first row scrolls away. That is all this file is for.
 
 export function wireAboutPane(pane: HTMLElement, bar: HTMLElement): void {
+  const trigger = bar.querySelector<HTMLButtonElement>(".about-open");
   const place = (): void => pane.style.setProperty("--pane-top", `${bar.getBoundingClientRect().bottom}px`);
   const isOpen = (): boolean => pane.matches(":popover-open");
   const follow = (): void => {
     if (isOpen()) place();
   };
   pane.addEventListener("beforetoggle", ({ newState }) => {
-    if (newState === "open") place();
+    const opening = newState === "open";
+    trigger?.setAttribute("aria-expanded", String(opening));
+    if (opening) place();
   });
   addEventListener("scroll", follow, { passive: true });
   addEventListener("resize", follow);

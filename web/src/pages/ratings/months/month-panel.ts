@@ -28,6 +28,7 @@ export function createMonthPanel(
   months: readonly string[],
   onPick: (month: string | null) => void,
   onClosed: () => void,
+  onOpen?: () => void,
 ): MonthPanel {
   let chosen: string | null = null;
   const years = yearsOf(months);
@@ -95,6 +96,10 @@ export function createMonthPanel(
   });
   dialog.addEventListener("close", () => {
     opener?.setAttribute("aria-expanded", "false");
+    const active = document.activeElement;
+    if ((active === document.body || active === null || dialog.contains(active)) && opener?.checkVisibility()) {
+      opener.focus({ preventScroll: true });
+    }
     onClosed();
   });
 
@@ -123,6 +128,7 @@ export function createMonthPanel(
         morph.close();
         return;
       }
+      onOpen?.();
       choose(chosen); // Back to its own year, after looking at another one.
       opener = button;
       button.setAttribute("aria-expanded", "true");

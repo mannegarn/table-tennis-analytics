@@ -211,7 +211,11 @@ function show(app: HTMLElement, { today, now: start, failed }: Start): void {
       months.fail(error, () => void goTo(month));
     },
   });
-  const months = createMonthControls(today.months, (month) => void goTo(month));
+  const months = createMonthControls(
+    today.months,
+    (month) => void goTo(month),
+    () => sheet.close(),
+  );
   months.choose(view.month);
   if (failed) months.fail(failed.error, () => void goTo(failed.month));
   // A month can arrive while the pop-up is open, which has a step of its own in the history.

@@ -17,7 +17,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 400 16px / 1.5 var(--font-text);
+  font: 400 1rem / 1.5 var(--font-text);
   letter-spacing: var(--track);
 }
 
@@ -47,13 +47,19 @@ h3,
 /* Numbers of equal width already have space around them. */
 .num {
   letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 h1 {
-  font-size: clamp(28px, 4vw, 40px);
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
   font-weight: var(--strong);
   margin: 0 0 8px;
   letter-spacing: calc(var(--track-strong) - 0.01em);
+}
+
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 a {
@@ -141,6 +147,8 @@ button:not(:disabled):active {
 
 main {
   padding: 32px var(--page-side) 64px;
+  padding-left: max(var(--page-side), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--page-side), env(safe-area-inset-right, 0px));
   max-width: var(--page-w);
   /* On a short page the footer still sits at the bottom of the window. */
   min-height: calc(100vh - var(--top-h) - var(--subnav-h, 0px) - var(--footer-h));
@@ -152,6 +160,16 @@ main:has(> .loading) {
   min-height: 100vh;
 }
 
+@supports (height: 100dvh) {
+  main {
+    min-height: calc(100dvh - var(--top-h) - var(--subnav-h, 0px) - var(--footer-h));
+  }
+
+  main:has(> .loading) {
+    min-height: 100dvh;
+  }
+}
+
 @media (max-width: 520px) {
   main {
     padding-top: 16px;
@@ -159,7 +177,7 @@ main:has(> .loading) {
 }
 
 .lead {
-  font-size: 18px;
+  font-size: 1.125rem;
   color: var(--soft);
   margin: 0 0 24px;
 }
@@ -344,7 +362,7 @@ html:active-view-transition-type(table) {
   transition: none;
 }
 
-.seg.has-pill button[aria-pressed="true"] {
+.seg.has-pill button:is([aria-pressed="true"], [aria-selected="true"]) {
   background: none;
   box-shadow: none;
 }
@@ -355,7 +373,7 @@ html:active-view-transition-type(table) {
   padding: 6px 14px;
   border-radius: calc(var(--radius-m) - 5px); /* The bar's corner less its edge. */
   corner-shape: var(--corner);
-  font-size: 15px;
+  font-size: 0.9375rem;
   color: var(--soft);
 }
 
@@ -363,7 +381,7 @@ html:active-view-transition-type(table) {
   color: var(--ink);
 }
 
-.seg button[aria-pressed="true"] {
+.seg button:is([aria-pressed="true"], [aria-selected="true"]) {
   background: var(--surface);
   color: var(--ink);
   font-weight: var(--strong);
@@ -376,8 +394,15 @@ html:active-view-transition-type(table) {
   gap: 10px;
   cursor: pointer;
   color: var(--soft);
-  font-size: 15px;
+  font-size: 0.9375rem;
   user-select: none;
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  .btn,
+  .switch {
+    min-height: 44px;
+  }
 }
 
 .switch input {
@@ -457,4 +482,9 @@ html:active-view-transition-type(table) {
   background: var(--surface);
   color: var(--ink);
   font: inherit;
+}
+
+.field::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }

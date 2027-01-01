@@ -112,6 +112,8 @@ export interface FilterSheet {
   top: HTMLElement;
   /** Open the menu, growing out of origin (the Filters button), or close it if open. */
   toggle: (origin: HTMLElement) => void;
+  /** Close the menu if it is open. */
+  close: () => void;
   /** Show the filters as they are now, after a change outside the menu. */
   sync: () => void;
   /** Turn every filter off. */
@@ -244,6 +246,8 @@ export function createFilterSheet(
     const high = filters.ageMax ?? options.ageHigh;
     ageLowInput.value = String(low);
     ageHighInput.value = String(high);
+    ageLowInput.setAttribute("aria-valuetext", filters.ageMin === null ? `Any (${low})` : `${low} years`);
+    ageHighInput.setAttribute("aria-valuetext", filters.ageMax === null ? `Any (${high})` : `${high} years`);
     const span = options.ageHigh - options.ageLow || 1;
     ageFill.style.left = `${((low - options.ageLow) / span) * 100}%`;
     ageFill.style.right = `${((options.ageHigh - high) / span) * 100}%`;
@@ -365,6 +369,8 @@ export function createFilterSheet(
     const haystack = plainText(`${org.label} ${org.value}`);
     return { row, box, count, org, haystack };
   });
+  const orgEmpty = el("p", { className: "no-match", text: "No matching countries.", attrs: { role: "status" } });
+  orgEmpty.hidden = true;
   const orgList = el(
     "div",
     { className: "org-list" },
@@ -372,14 +378,20 @@ export function createFilterSheet(
   );
   orgSearch.addEventListener("input", () => {
     const query = plainText(orgSearch.value.trim());
-    for (const r of orgRows) r.row.hidden = query !== "" && !r.haystack.includes(query);
+    let visible = 0;
+    for (const r of orgRows) {
+      const hidden = query !== "" && !r.haystack.includes(query);
+      r.row.hidden = hidden;
+      if (!hidden) visible += 1;
+    }
+    orgEmpty.hidden = visible > 0;
   });
   const orgPicked = el("span", { className: "f-value" });
   syncs.push(() => {
     for (const r of orgRows) r.box.checked = filters.orgs.includes(r.org.value);
     orgPicked.textContent = filters.orgs.length > 0 ? `${filters.orgs.length} picked` : "Any country";
   });
-  const orgSection = group("Country", orgPicked, orgSearch, orgList);
+  const orgSection = group("Country", orgPicked, orgSearch, orgList, orgEmpty);
 
   // ---------- Sheet ----------
   const cross = closeButton("sheet-close", "Close filters");
@@ -421,6 +433,11 @@ export function createFilterSheet(
   dialog.addEventListener("close", () => {
     button?.setAttribute("aria-expanded", "false");
     for (const event of ["scroll", "resize"]) window.removeEventListener(event, underBar);
+    // Restore focus across browsers (including non-modal close on Safari) without stealing focus from outside clicks.
+    const active = document.activeElement;
+    if ((active === document.body || active === null || dialog.contains(active)) && button?.checkVisibility()) {
+      button.focus({ preventScroll: true });
+    }
   });
   const clear = (): void => {
     Object.assign(filters, noFilters(usualMin));
@@ -432,6 +449,7 @@ export function createFilterSheet(
 
   return {
     top,
+    close,
     toggle: (origin) => {
       if (dialog.open) {
         close();

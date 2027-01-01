@@ -7,6 +7,12 @@
   overflow-y: auto;
 }
 
+@supports (height: 100dvh) {
+  .scroll-box {
+    max-height: min(640px, 68dvh);
+  }
+}
+
 .scroll-box.can-scroll {
   overscroll-behavior: contain;
 }
@@ -30,7 +36,7 @@
 @media (max-width: 640px), (height < 500px) {
   .scroll-box {
     max-height: none;
-    overflow: visible;
+    overflow-y: visible;
   }
 
   .scroll-box thead th {
@@ -47,13 +53,21 @@
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: transparent;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: var(--strong);
   white-space: nowrap;
 }
 
-.order-btn:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .order-btn:hover {
+    border-color: var(--accent);
+  }
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  .order-btn {
+    min-height: 44px;
+  }
 }
 
 .order-icon svg {

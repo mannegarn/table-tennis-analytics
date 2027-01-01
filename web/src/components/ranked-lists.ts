@@ -53,7 +53,17 @@ function rangeLine({ lowest, average, highest }: RatingRange, [low, high]: Scale
   fill.style.right = `calc(100% - ${place(highest)})`;
   to.style.left = place(highest);
   mark.style.left = place(average);
-  return el("div", { className: "rating-range" }, [el("div", {}, [from, fill, mark, to])]);
+  return el(
+    "div",
+    {
+      className: "rating-range",
+      attrs: {
+        role: "img",
+        "aria-label": `Ratings from ${formatWhole(lowest)} to ${formatWhole(highest)}, average ${formatWhole(average)}`,
+      },
+    },
+    [el("div", { attrs: { "aria-hidden": "true" } }, [from, fill, mark, to])],
+  );
 }
 
 /** added: how many new rows come before it, for the ripple. place: undefined for none. */

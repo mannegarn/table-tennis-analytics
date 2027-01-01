@@ -16,6 +16,14 @@
     0 8px 24px rgba(0, 0, 0, 0.18);
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  .topbar {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--bar-glass);
+  }
+}
+
 .topbar-inner {
   display: flex;
   align-items: center;
@@ -24,6 +32,8 @@
   max-width: var(--page-w);
   margin: 0 auto;
   padding: 0 var(--page-side);
+  padding-left: max(var(--page-side), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--page-side), env(safe-area-inset-right, 0px));
 }
 
 .skip-link {
@@ -55,7 +65,7 @@
 .brand {
   color: var(--on-bar);
   text-decoration: none;
-  font: var(--strong) 20px var(--font-display);
+  font: var(--strong) 1.25rem var(--font-display);
 }
 
 .brand-box {
@@ -65,22 +75,32 @@
 
 /* Under the name, in line with its first letter. */
 .brand-link {
+  position: relative;
   margin-left: 24px;
   color: var(--on-bar-soft);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1.33;
   text-decoration: none;
 }
 
-.brand-link:hover {
-  color: var(--on-bar);
-  text-decoration: underline;
+/* Larger click/tap area without moving the label. */
+.brand-link::after {
+  position: absolute;
+  inset: -6px -8px;
+  content: "";
+}
+
+@media (hover: hover) {
+  .brand-link:hover {
+    color: var(--on-bar);
+    text-decoration: underline;
+  }
 }
 
 /* Its own link, to the Rally page. The room around the ball makes it easier to hit. */
 .brand-ball {
-  margin: -10px 0 -10px -10px;
-  padding: 10px;
+  margin: -14px -4px -14px -14px;
+  padding: 14px;
 }
 
 .brand-ball i {
@@ -133,23 +153,34 @@
 
 .topnav :is(a, button) {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
   color: var(--on-bar-soft);
   text-decoration: none;
   padding: 5px 18px;
   border-radius: 999px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   white-space: nowrap;
   transition:
     background 0.2s,
     color 0.2s;
 }
 
+/* Expands the vertical hit area into the pill track without growing horizontally. */
+.topnav :is(a, button)::before {
+  position: absolute;
+  inset: -3px 0;
+  content: "";
+}
+
+.topnav-about :is(a, button)::before {
+  inset: -6px 0;
+}
+
 /* A group with more pages: a button with a small arrow. */
 .topnav button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   gap: 6px;
   border: 0;
   background: none;
@@ -201,7 +232,7 @@
   content: "";
   position: absolute;
   left: 50%;
-  bottom: 2px;
+  bottom: 0;
   width: 4px;
   height: 4px;
   margin-left: -2px;
@@ -242,8 +273,17 @@
   background: rgba(255, 255, 255, 0.1);
 }
 
-.theme-switch:hover {
-  background: rgba(255, 255, 255, 0.18);
+/* A larger spot for a finger (matches .find-button::after: 32px inner + 12px = 44px). */
+.theme-switch::after {
+  position: absolute;
+  inset: -6px 0;
+  content: "";
+}
+
+@media (hover: hover) {
+  .theme-switch:hover {
+    background: rgba(255, 255, 255, 0.18);
+  }
 }
 
 .ts-thumb {
@@ -287,7 +327,7 @@
 }
 
 [data-theme="light"] .ts-sun {
-  color: #e8671b; /* Sun orange, on the white thumb. */
+  color: #c4500b; /* Sun orange, on the white thumb (4.67:1). */
   opacity: 1;
 }
 
@@ -320,6 +360,8 @@
   height: var(--subnav-h, 0);
   margin: 0 auto;
   padding: 0 var(--page-side);
+  padding-left: max(var(--page-side), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--page-side), env(safe-area-inset-right, 0px));
   /* The line goes on in the bar, which is glass. So cut off what is above. */
   clip-path: inset(0 0 -100px);
 }
@@ -409,7 +451,7 @@
   flex: none;
   padding: 6px 0;
   color: var(--on-bar-soft);
-  font-size: 15px;
+  font-size: 0.9375rem;
   text-decoration: none;
   white-space: nowrap;
 }
@@ -454,9 +496,11 @@
 .site-footer {
   max-width: var(--page-w);
   margin: 0 auto;
-  padding: 0 var(--page-side);
+  padding: 0 var(--page-side) env(safe-area-inset-bottom, 0px);
+  padding-left: max(var(--page-side), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--page-side), env(safe-area-inset-right, 0px));
   color: var(--muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .footer-inner {
@@ -477,14 +521,19 @@
 }
 
 .footer-links a {
-  padding: 8px 0;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 0;
   color: var(--soft);
   text-decoration: none;
 }
 
-.footer-links a:hover {
-  color: var(--ink);
-  text-decoration: underline;
+@media (hover: hover) {
+  .footer-links a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
 }
 
 /* ---------- Both / Men / Women (its look: gender-columns.css) ---------- */
@@ -533,6 +582,8 @@
     height: var(--show-h);
     margin: 0 auto;
     padding: 0 var(--page-side);
+    padding-left: max(var(--page-side), env(safe-area-inset-left, 0px));
+    padding-right: max(var(--page-side), env(safe-area-inset-right, 0px));
     container-type: scroll-state;
   }
 
@@ -630,8 +681,18 @@
     margin-right: auto;
   }
 
+  a.brand {
+    padding-block: 10px;
+    margin-block: -10px;
+  }
+
   .brand-link {
-    margin: 0;
+    margin: -14px -6px;
+    padding: 14px 6px;
+  }
+
+  .brand-link::after {
+    content: none;
   }
 
   .pages {
@@ -670,7 +731,7 @@
 
   .topnav :is(a, button) {
     padding-inline: 8px;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
 
   /* It does not grow into free room, as the others do. */
@@ -692,7 +753,8 @@
   }
 
   .subnav a {
-    font-size: 14px;
+    padding: 7px 0;
+    font-size: 0.875rem;
   }
 
   .subnav a > span {
@@ -720,7 +782,7 @@
 
 @media (max-width: 411px) {
   .subnav-row:has(> a:nth-child(6)) a {
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
 
   .subnav-row:has(> a:nth-child(6)) a > span {
@@ -742,7 +804,7 @@
 
   .topnav :is(a, button) {
     padding-inline: 6px;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
 }
 

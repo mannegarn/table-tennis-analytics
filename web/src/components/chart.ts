@@ -26,6 +26,7 @@ import { CanvasRenderer } from "echarts/renderers";
 import type { HistoryPoint, PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
 import { formatDate, formatScore, formatSigned, formatWhole } from "@/lib/format";
+import { lessMotion } from "@/lib/motion";
 import { eventWithRound, roundName } from "@/stats/rounds";
 import { monthlyTrend, smoothTrend } from "@/stats/trend";
 import { topEnd } from "./top-end";
@@ -186,9 +187,12 @@ function buildOption(lines: ChartLine[], container: HTMLElement, zoom: boolean):
   const font = cssVar("--font-text");
   // Small dots are lost on an almost empty chart. The same size for both players, so it means nothing.
   const fewDots = lines.every(({ points }) => points.length <= 50);
+  const comparing = lines.length > 1;
+  const calm = lessMotion().matches;
 
   const series: LineSeriesOption[] = lines.flatMap(({ player, points }, i) => {
     const colour = colours[i % colours.length] ?? ink;
+    const second = comparing && i % 2 === 1;
     const dated = datedPoints(points);
     const trend = smoothTrend(monthlyTrend(dated));
     // The same name for all four, so a click on the name in the legend hides the player as a whole.
@@ -204,10 +208,11 @@ function buildOption(lines: ChartLine[], container: HTMLElement, zoom: boolean):
     const band = { ...monthly, stack: `band-${i}`, lineStyle: { opacity: 0 } };
     return [
       // First, so the legend takes its colour and the slider under the chart its shape.
+      // With two players, the second uses a dashed line and diamond dots so colour is not the only cue.
       {
         ...monthly,
         id: `trend-${i}`,
-        lineStyle: { width: 2.4 },
+        lineStyle: { width: 2.4, type: second ? ([7, 4] as number[]) : "solid" },
         z: 3,
         data: trend.map((p) => [p.time, p.rating]),
       },
@@ -222,8 +227,8 @@ function buildOption(lines: ChartLine[], container: HTMLElement, zoom: boolean):
         ...shared,
         id: `${MATCH_PREFIX}${i}`,
         data: dated.map((p) => [Date.parse(p.date), p.rating]),
-        symbol: "circle",
-        symbolSize: fewDots ? 8 : 4,
+        symbol: second ? "diamond" : "circle",
+        symbolSize: fewDots ? (second ? 9 : 8) : second ? 5 : 4,
         showAllSymbol: true,
         lineStyle: { width: 0 },
         itemStyle: { opacity: fewDots ? 0.7 : 0.45 },
@@ -234,13 +239,16 @@ function buildOption(lines: ChartLine[], container: HTMLElement, zoom: boolean):
   });
 
   return {
-    animationDuration: 400,
+    animation: !calm,
+    animationDuration: calm ? 0 : 400,
     textStyle: { fontFamily: font, color: muted },
     legend: {
-      data: lines.map((l) => l.player.name),
+      data: lines.map((l, i) => ({
+        name: l.player.name,
+        icon: comparing && i % 2 === 1 ? "diamond" : "roundRect",
+      })),
       top: 0,
       textStyle: { color: ink, fontSize: 14 },
-      icon: "roundRect",
     },
     // Keep the axis labels inside the box (ECharts 6 name for `containLabel`).
     grid: {

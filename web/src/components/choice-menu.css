@@ -158,4 +158,18 @@
       min-height: 44px; /* For a finger. */
     }
   }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .choice-menu::picker(select) {
+      background: var(--surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    .choice-menu::picker(select) {
+      border-color: var(--line-strong);
+    }
+  }
 }

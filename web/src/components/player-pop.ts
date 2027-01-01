@@ -16,12 +16,17 @@ import "./player-pop.css";
 type Person = RecentUpset["winner"];
 
 /** The photo on a row, as the button that opens the window. */
-export function photoButton(player: Person, gender: Gender, size: number): HTMLElement {
+export function photoButton(
+  player: Person,
+  gender: Gender,
+  size: number,
+  label = `Summary of ${player.name}`,
+): HTMLElement {
   return el(
     "button",
     {
       className: "photo",
-      attrs: { type: "button", "aria-label": `Summary of ${player.name}`, "aria-haspopup": "dialog" },
+      attrs: { type: "button", "aria-label": label, "aria-haspopup": "dialog" },
     },
     [avatar(player, gender, size)],
   );
@@ -81,11 +86,18 @@ export function popStats(stats: PopStat[]): HTMLElement {
   );
 }
 
+const RESULT_LABEL: Record<HistoryPoint["result"], string> = { W: "Won", L: "Lost", D: "Draw" };
+
 /** One match. It opens all matches between the two. side: on the right, or else the change in rating. */
 export function popMatch(playerSk: string, p: HistoryPoint, side?: string): HTMLElement {
   const opponent = p.opponent_org ? `${p.opponent} (${p.opponent_org})` : p.opponent;
+  const outcome = RESULT_LABEL[p.result];
   const line = el("a", { className: "pop-match", attrs: { href: h2hUrl(playerSk, p.opponent_sk) } }, [
-    el("span", { className: `pop-result result-${p.result}`, text: p.result }),
+    el("span", {
+      className: `pop-result result-${p.result}`,
+      text: p.result === "D" ? "–" : p.result,
+      attrs: { role: "img", "aria-label": outcome, title: outcome },
+    }),
     el("div", { className: "pop-match-main" }, [
       el("span", { className: "pop-match-who", text: `${formatScore(p.score)} vs ${opponent}`.trim() }),
       el("span", { className: "pop-match-event", text: `${formatDate(p.date)} · ${eventWithRound(p)}` }),

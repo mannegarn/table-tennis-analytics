@@ -5,12 +5,55 @@
 :root {
   --about-w: 272px; /* On computers: from the ball in the logo to the end of the About button. */
   --about-button-w: 94px;
+  --pane-line: rgba(255, 255, 255, 0.14);
+}
+
+/* Standalone trigger outside .topnav (inside .topnav, shell.css styles the pill and outline). */
+.about-open:not(.topnav *) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+  color: var(--on-bar-soft);
+  font-family: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+
+/* Larger tap target on touchscreens without growing the bar height. */
+.about-open:not(.topnav *)::before {
+  position: absolute;
+  inset: -6px 0;
+  content: "";
+}
+
+@media (hover: hover) {
+  .about-open:not(.topnav *):hover {
+    color: var(--on-bar);
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+
+.about-open:not(.topnav *):focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
 }
 
 .about-panel {
   color: var(--on-bar);
   background: var(--tray-bg);
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 /* ---------- Over the page ---------- */
@@ -35,8 +78,8 @@
 .about-panel {
   position: absolute;
   inset: 0 auto 0 0;
-  width: min(300px, 84vw);
-  padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+  width: min(var(--about-sheet-w, 300px), 84vw);
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
   overflow-y: auto;
   overscroll-behavior: contain;
   border-right: 1px solid var(--tray-line);
@@ -99,8 +142,8 @@
 /* A drop-down like the others: the same distance from the bar, and the same edge and corners. */
 @media (width >= 860px) {
   .about-panel {
-    inset: var(--tray-top) auto auto calc(max(0px, (100% - var(--page-w)) / 2) + var(--page-side));
-    width: var(--about-w);
+    inset: var(--tray-top) auto auto var(--about-left, calc(max(0px, (100% - var(--page-w)) / 2) + var(--page-side)));
+    width: min(var(--about-w), calc(100vw - 2 * var(--page-side)));
     max-height: calc(100% - 2 * var(--tray-top));
     padding: 10px;
     border: 1px solid var(--tray-line);
@@ -136,12 +179,20 @@
 
 /* ---------- What is in it ---------- */
 
+.about-panel :focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
 .about-links {
   display: grid;
   gap: 2px;
 }
 
 .about-links a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
   padding: 10px 14px;
   border-radius: 999px;
   color: var(--on-bar-soft);
@@ -161,6 +212,10 @@
   }
 }
 
+.about-links a:active {
+  background: rgba(255, 255, 255, 0.12);
+}
+
 .about-links a:focus-visible {
   outline: 3px solid #fff;
   outline-offset: -3px;
@@ -171,8 +226,18 @@
   gap: 10px;
   margin: 12px 0;
   padding: 14px;
-  border-block: 1px solid rgba(255, 255, 255, 0.14);
-  font-size: 14px;
+  border-block: 1px solid var(--pane-line);
+  font-size: 0.875rem;
+}
+
+.about-dates:first-child {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.about-dates:last-child {
+  margin-bottom: 0;
+  border-bottom: 0;
 }
 
 .about-dates dt {
@@ -181,4 +246,82 @@
 
 .about-dates dd {
   margin: 0;
+}
+
+/* Optional notes or definition list inside the pane. */
+.about-notes {
+  display: grid;
+  gap: 14px;
+  margin: 12px 0;
+  padding: 14px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.about-notes:first-child {
+  margin-top: 0;
+}
+
+.about-notes:last-child {
+  margin-bottom: 0;
+}
+
+.about-notes + .about-links {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pane-line);
+}
+
+.about-notes dt {
+  color: var(--on-bar);
+  font-weight: var(--strong);
+}
+
+.about-notes dd {
+  margin: 3px 0 0;
+  color: var(--on-bar-soft);
+}
+
+.about-notes a {
+  color: var(--on-bar);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .about-notes a:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+.about-notes a:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .about-shade {
+    background: rgba(8, 6, 12, 0.72);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --pane-line: rgba(255, 255, 255, 0.34);
+  }
+
+  .about-panel {
+    border-color: var(--on-bar-soft);
+  }
+
+  .about-open:not(.topnav *) {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.68);
+  }
+
+  .about-links a[aria-current] {
+    box-shadow: inset 0 0 0 1px var(--on-bar-soft);
+  }
 }

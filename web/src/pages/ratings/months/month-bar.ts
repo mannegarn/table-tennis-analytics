@@ -28,11 +28,20 @@ export interface MonthControls {
 }
 
 /** onPick gets the month to go to. Null is today. */
-export function createMonthControls(months: readonly string[], onPick: (month: string | null) => void): MonthControls {
-  const panel = createMonthPanel(months, onPick, () => {
-    // Opened from the bar, and Today was picked: the bar is gone, so the focus needs a place.
-    if (bar.hidden && document.activeElement === document.body) button.focus({ preventScroll: true });
-  });
+export function createMonthControls(
+  months: readonly string[],
+  onPick: (month: string | null) => void,
+  onPanelOpen?: () => void,
+): MonthControls {
+  const panel = createMonthPanel(
+    months,
+    onPick,
+    () => {
+      // Opened from the bar, and Today was picked: the bar is gone, so the focus needs a place.
+      if (bar.hidden && document.activeElement === document.body) button.focus({ preventScroll: true });
+    },
+    onPanelOpen,
+  );
   const opensPanel = { type: "button", "aria-haspopup": "dialog", "aria-expanded": "false" };
 
   const buttonText = el("span", { className: "month-text" });
