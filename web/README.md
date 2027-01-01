@@ -57,7 +57,7 @@ Each rule has a check that fails if it is broken.
 
 - One page uses it: that page's CSS file.
 - One component uses it: the CSS file next to that component. The component imports it, so it comes along by itself.
-- Every page uses it: `src/styles/`. Colours, sizes and fonts are variables in `tokens.css`.
+- Every page uses it: `src/styles/`. Colours, sizes and fonts are variables in `tokens.css`, with opaque and high-contrast fallbacks for `prefers-reduced-transparency` and `prefers-contrast`. Shared styles use `rem` font sizes so browser text scaling works.
 
 A box writes its corner in two lines: `border-radius: var(--radius)` (or `-s`, `-m`, `-l`) and `corner-shape: var(--corner)`. Pills (`999px`) and circles need only the first.
 
@@ -99,7 +99,7 @@ A width that code needs too is the same in both files: `structure.test.ts` compa
 3. Add one line to `GROUPS` in `src/components/site-map.ts`: its ID (the name of its HTML file), the name on its small tab, and its address. It then has a tab under the top bar, beside the other pages of its group.
 4. Add it to `PAGES` in `browser-tests/site.ts`, with its link or drop-down in the top bar (`nav`) and its small tab (`tab`). It is then tested at computer and phone size, in light and dark. A page that needs an ID in the address, such as `event`, also has a `query` there.
 
-The top bar has one part per group, so it does not grow with every page. A group with one page, such as Head to head, is a link. A second page in it makes it a drop-down. The pages of About are not in a tray but in a pane on the left, a drop-down on computers (`about-pane.css`), which also says how new the data is. It is only there while it is open. The build reads the two dates from the data (`vite.config.ts`). A list says with `explained` which part of "How the ratings work" its small print links to. The parts are in `src/stats/rating-parts.ts`. The name of every rating is in `src/stats/rating-names.ts`: write points-rating, never rating by points. A page about one thing, such as a player or an event, gets no tab: it goes in `PART_OF`, with the page it belongs to.
+The top bar has one part per group, so it does not grow with every page. A group with one page, such as Head to head, is a link. A second page in it makes it a drop-down. The pages of About are not in a tray but in a pane on the left, a drop-down on computers (`about-pane.css`), which also says how new the data is. `about-pane.css` also styles optional `.about-notes` lists and standalone `.about-open` triggers outside `.topnav`. It is only there while it is open. The build reads the two dates from the data (`vite.config.ts`). A list says with `explained` which part of "How the ratings work" its small print links to. The parts are in `src/stats/rating-parts.ts`. The name of every rating is in `src/stats/rating-names.ts`: write points-rating, never rating by points. A page about one thing, such as a player or an event, gets no tab: it goes in `PART_OF`, with the page it belongs to.
 
 The build finds the HTML file by itself. It also writes the top bar, the small tabs and the footer into it (`src/components/shell-html.ts`), so they show before any code runs. Restart `make web-run` after a change to those two files, `tabs-tray.ts` or `show-early.ts`.
 
