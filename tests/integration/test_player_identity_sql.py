@@ -31,6 +31,7 @@ _MACRO_FILES = (
     "player_sk.sql",
     "normalize_player_name.sql",
     "player_identity.sql",
+    "unified_mart_sources.sql",
     "jsonb_field.sql",
     "transliterate_cyrillic.sql",
     "transliterate_hangul.sql",

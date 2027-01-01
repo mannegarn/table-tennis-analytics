@@ -3,389 +3,95 @@
     post_hook="analyze {{ this }}",
 ) }}
 
--- Shared cross-source player identity crosswalk mapping every compiled domestic
--- league player (1 row per source_system, canonical_source_player_id) onto one
--- unified player_sk across WTT and all national leagues.
+-- File role:
+--   Shared cross-source player identity crosswalk (`intermediate.int_player_identity`).
+--   Maps every compiled non-WTT player (1 row per `source_system`,
+--   `canonical_source_player_id`) onto one unified `player_sk` across WTT and
+--   all 19 domestic, continental, and multi-sport sources (ADR 0019).
 --
--- Anchor priority order comes from macros/player_identity.sql (lower number =
--- higher priority; WTT is rank 0):
---   1. ttbl
---   2. ttbl_damen
---   3. tleague
---   4. ettu
---   5. pl_superliga
---   6. mltt
---   7. jtta
---   8. uk
---   9. china
---   10. sweden
---   11. results_ittf
---   12. utt
---   13. ukraine
---   14. russia
---   15. korea
---   16. spain
---   17. multisport
---   18. germany_dm
---   19. usa
+-- Inputs:
+--   - `int_<source>_players` for every source in `player_identity_sources()`
+--   - `int_wtt_player_catalog` & `wtt_player_alias_overrides` (WTT profiles)
+--   - `player_identity_overrides` (`corrections.player_identity` manual rules)
+--   - `iso3_to_ioc_country_codes` (ISO-3 -> IOC country mapping for TTBL/Damen)
+--
+-- Why unrolled Jinja priority layers instead of a recursive CTE:
+--   Anchor priority order comes from `dbt/macros/player_identity.sql` (WTT is
+--   implicitly rank 0; `1 = ttbl` down to `19 = usa`). Unrolling one static CTE
+--   step per priority rank (`resolved_layer_1` .. `resolved_layer_N`) guarantees
+--   cycle-free termination, lets each lower league inherit the already-finalized
+--   root anchor and `ittf_id` of higher leagues in one hop, and enforces strict
+--   1-to-1 `(source_system, ittf_id)` and `(source_system, anchor)` uniqueness.
 --
 -- Resolution order per player:
---   A. Explicit/direct links from staging_corrections.player_identity_overrides & upstream IDs:
---      - manual_override           (target_ittf_id <> 'NONE', found in int_wtt_player_catalog)
---      - manual_block              (target_ittf_id = 'NONE'; blocks WTT only; also
---                                   used while a manual target_ittf_id is not fetched yet)
---      - manual_cross_league       (target_source_system <> source_system, <> 'NONE')
---      - manual_cross_league_block (target_source_system/player_id = 'NONE')
---      - ittf_id                   (direct upstream wtt_id valid in int_wtt_player_catalog)
---   B. Shared exact-key safety gate across WTT and all domestic leagues:
---      An exact (gender, sorted_tokens, IOC country, DOB) tuple is eligible for
---      automatic matching (WTT or cross-league) ONLY when it has <= 1 WTT player,
---      <= 1 player per domestic league, and zero proven homonym conflicts across
---      WTT, explicit overrides, direct IDs, and blocks on that tuple.
---   C. Priority-layered resolution (driven by player_identity_sources() in
---      macros/player_identity.sql, no recursive CTEs needed):
---      For each league in priority order (ttbl -> ttbl_damen -> tleague -> ...):
---        1. Resolve manual_cross_league links against already-finalized higher
---           priority leagues (inheriting their final root anchor and ittf_id).
---        2. Resolve own automatic WTT matches (exact_name_country_dob) on safe
---           tuples, requiring 1-to-1 per (source_system, ittf_id) and yielding
---           to any explicit or manual_cross_league-inherited ittf_id claim in
---           that league.
---        3. Resolve automatic cross-league links (exact_cross_league_name_country_dob)
---           against already-finalized higher-priority leagues, enforcing
---           WTT-block safety and 1-to-1 anchor/ittf_id uniqueness per league.
+--   A. Explicit/direct links from `player_identity_overrides` & upstream IDs:
+--      - `manual_override`           (`target_ittf_id <> 'NONE'`, known in WTT)
+--      - `manual_block`              (`target_ittf_id = 'NONE'`, or an unfetched
+--                                     manual `target_ittf_id` held back safely
+--                                     until `player-details-collect` runs)
+--      - `manual_cross_league`       (`target_source_system <> source_system`)
+--      - `manual_cross_league_block` (`target_source_system/player_id = 'NONE'`)
+--      - `ittf_id`                   (trusted upstream ID matching WTT gender)
+--   B. Shared exact-key safety gate (`exact_key_safety`):
+--      Never auto-merges on name alone or name + country. An exact
+--      `(gender, sorted_tokens, IOC country, DOB)` tuple can auto-match ONLY
+--      when it has `<= 1` WTT player, `<= 1` player per domestic league, and
+--      zero conflicting explicit IDs, anchors, or blocks anywhere on that key.
+--   C. Priority-layered resolution (`ttbl -> ttbl_damen -> tleague -> ...`):
+--      For each league `k` against already-finalized `resolved_layer_{k-1}`:
+--        1. Resolve `manual_cross_league` links (inheriting root anchor + ITTF).
+--        2. Resolve own automatic WTT matches (`exact_name_country_dob`) on
+--           safe keys not blocked or already claimed in league `k`.
+--        3. Resolve automatic cross-league matches
+--           (`exact_cross_league_name_country_dob`) to higher-priority anchors.
 {%- set identity_sources = player_identity_sources() %}
+{%- set identity_specs = player_identity_source_specs() %}
+{%- set excluded_sources = mart_match_exclusion_sources() %}
 with source_ranks as (
     {{ player_identity_source_ranks() }}
 ),
 
+-- Union all 19 compiled league player tables into one normalized input schema.
+-- `source_birth_year` is carried strictly for Review UI display badges and is
+-- never used for automatic matching.
 league_players_raw as (
-    select
-        'ttbl'::text as source_system,
-        p.canonical_ttbl_player_id as canonical_source_player_id,
-        p.ttbl_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        p.dob as source_dob,
-        extract(year from p.dob)::smallint as source_birth_year,
-        p.nationality as source_nationality_raw,
-        coalesce(iso.ioc_code, p.nationality) as source_country_code_ioc,
-        p.wtt_id as direct_wtt_id
-    from {{ ref('int_ttbl_players') }} as p
-    left join {{ ref('iso3_to_ioc_country_codes') }} as iso
-        on p.nationality = iso.iso3_code
-
-    union all
-
-    select
-        'ttbl_damen'::text as source_system,
-        p.canonical_ttbl_damen_player_id as canonical_source_player_id,
-        p.ttbl_damen_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        null::date as source_dob,
-        null::smallint as source_birth_year,
-        p.nationality as source_nationality_raw,
-        coalesce(iso.ioc_code, p.nationality) as source_country_code_ioc,
-        null::text as direct_wtt_id
-    from {{ ref('int_ttbl_damen_players') }} as p
-    left join {{ ref('iso3_to_ioc_country_codes') }} as iso
-        on p.nationality = iso.iso3_code
-
-    union all
-
-    select
-        'tleague'::text as source_system,
-        p.canonical_tleague_player_id as canonical_source_player_id,
-        p.tleague_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.name_en as source_match_name,
-        p.name_ja as source_name_ja,
-        p.gender,
-        p.dob as source_dob,
-        extract(year from p.dob)::smallint as source_birth_year,
-        p.country_code as source_nationality_raw,
-        p.country_code as source_country_code_ioc,
-        null::text as direct_wtt_id
-    from {{ ref('int_tleague_players') }} as p
-
-    union all
-
-    select
-        'ettu'::text as source_system,
-        p.canonical_ettu_player_id as canonical_source_player_id,
-        p.ettu_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        null::date as source_dob,
-        null::smallint as source_birth_year,
-        p.country_code as source_nationality_raw,
-        p.country_code as source_country_code_ioc,
-        p.ittf_id as direct_wtt_id
-    from {{ ref('int_ettu_players') }} as p
-
-    union all
-
-    select
-        'pl_superliga'::text as source_system,
-        p.canonical_pl_superliga_player_id as canonical_source_player_id,
-        p.pl_superliga_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        null::date as source_dob,
-        p.birth_year as source_birth_year,
-        p.country_code as source_nationality_raw,
-        p.country_code as source_country_code_ioc,
-        null::text as direct_wtt_id
-    from {{ ref('int_pl_superliga_players') }} as p
-
-    union all
-
-    select
-        'mltt'::text as source_system,
-        p.canonical_mltt_player_id as canonical_source_player_id,
-        p.mltt_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        null::date as source_dob,
-        null::smallint as source_birth_year,
-        p.country_code as source_nationality_raw,
-        p.country_code as source_country_code_ioc,
-        null::text as direct_wtt_id
-    from {{ ref('int_mltt_players') }} as p
-
-    union all
-
-    select
-        'jtta'::text as source_system,
-        p.canonical_jtta_player_id as canonical_source_player_id,
-        p.jtta_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        null::text as source_match_name,
-        p.name_ja as source_name_ja,
-        p.gender,
-        null::date as source_dob,
-        null::smallint as source_birth_year,
-        null::text as source_nationality_raw,
-        null::text as source_country_code_ioc,
-        null::text as direct_wtt_id
-    from {{ ref('int_jtta_players') }} as p
-
-    union all
-
-    select
-        'uk'::text as source_system,
-        p.canonical_uk_player_id as canonical_source_player_id,
-        p.uk_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        null::date as source_dob,
-        null::smallint as source_birth_year,
-        null::text as source_nationality_raw,
-        null::text as source_country_code_ioc,
-        null::text as direct_wtt_id
-    from {{ ref('int_uk_players') }} as p
-
-    union all
-
-    select
-        'china'::text as source_system,
-        p.canonical_china_player_id as canonical_source_player_id,
-        p.china_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.name_en as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        p.dob as source_dob,
-        extract(year from p.dob)::smallint as source_birth_year,
-        p.country_code as source_nationality_raw,
-        p.country_code as source_country_code_ioc,
-        null::text as direct_wtt_id
-    from {{ ref('int_china_players') }} as p
-
-    union all
-
-    select
-        'sweden'::text as source_system,
-        p.canonical_sweden_player_id as canonical_source_player_id,
-        p.sweden_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        p.dob as source_dob,
-        extract(year from p.dob)::smallint as source_birth_year,
-        p.country_code as source_nationality_raw,
-        p.country_code as source_country_code_ioc,
-        null::text as direct_wtt_id
-    from {{ ref('int_sweden_players') }} as p
-
-    union all
-
-    select
-        'results_ittf'::text as source_system,
-        p.canonical_results_ittf_player_id as canonical_source_player_id,
-        p.results_ittf_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        null::date as source_dob,
-        null::smallint as source_birth_year,
-        p.country_code as source_nationality_raw,
-        p.country_code as source_country_code_ioc,
-        p.ittf_id as direct_wtt_id
-    from {{ ref('int_results_ittf_players') }} as p
-
-    union all
-
-    select
-        'utt'::text as source_system,
-        p.canonical_utt_player_id as canonical_source_player_id,
-        p.utt_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        null::date as source_dob,
-        null::smallint as source_birth_year,
-        null::text as source_nationality_raw,
-        null::text as source_country_code_ioc,
-        null::text as direct_wtt_id
-    from {{ ref('int_utt_players') }} as p
-
-    union all
-
-    select
-        'ukraine'::text as source_system,
-        p.canonical_ukraine_player_id as canonical_source_player_id,
-        p.ukraine_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        null::date as source_dob,
-        p.birth_year as source_birth_year,
-        null::text as source_nationality_raw,
-        null::text as source_country_code_ioc,
-        p.ittf_id as direct_wtt_id
-    from {{ ref('int_ukraine_players') }} as p
-
-    union all
-
-    select
-        'russia'::text as source_system,
-        p.canonical_russia_player_id as canonical_source_player_id,
-        p.russia_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        p.dob as source_dob,
-        extract(year from p.dob)::smallint as source_birth_year,
-        p.country_code as source_nationality_raw,
-        p.country_code as source_country_code_ioc,
-        null::text as direct_wtt_id
-    from {{ ref('int_russia_players') }} as p
-
-    union all
-
-    select
-        'korea'::text as source_system,
-        p.canonical_korea_player_id as canonical_source_player_id,
-        p.korea_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        p.dob as source_dob,
-        p.birth_year as source_birth_year,
-        p.country_code as source_nationality_raw,
-        p.country_code as source_country_code_ioc,
-        null::text as direct_wtt_id
-    from {{ ref('int_korea_players') }} as p
-
-    union all
-
-    select
-        'spain'::text as source_system,
-        p.canonical_spain_player_id as canonical_source_player_id,
-        p.spain_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        null::date as source_dob,
-        null::smallint as source_birth_year,
-        p.country_code as source_nationality_raw,
-        p.country_code as source_country_code_ioc,
-        null::text as direct_wtt_id
-    from {{ ref('int_spain_players') }} as p
-
-    union all
-
-    select
-        'multisport'::text as source_system,
-        p.canonical_multisport_player_id as canonical_source_player_id,
-        p.multisport_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        null::date as source_dob,
-        null::smallint as source_birth_year,
-        p.country_code as source_nationality_raw,
-        p.country_code as source_country_code_ioc,
-        null::text as direct_wtt_id
-    from {{ ref('int_multisport_players') }} as p
-
-    union all
-
-    select
-        'germany_dm'::text as source_system,
-        p.canonical_germany_dm_player_id as canonical_source_player_id,
-        p.germany_dm_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        null::date as source_dob,
-        null::smallint as source_birth_year,
-        null::text as source_nationality_raw,
-        null::text as source_country_code_ioc,
-        null::text as direct_wtt_id
-    from {{ ref('int_germany_dm_players') }} as p
-
-    union all
-
-    select
-        'usa'::text as source_system,
-        p.canonical_usa_player_id as canonical_source_player_id,
-        p.usa_player_sk as source_player_sk,
-        p.full_name as source_full_name,
-        p.full_name as source_match_name,
-        null::text as source_name_ja,
-        p.gender,
-        null::date as source_dob,
-        null::smallint as source_birth_year,
-        null::text as source_nationality_raw,
-        null::text as source_country_code_ioc,
-        null::text as direct_wtt_id
-    from {{ ref('int_usa_players') }} as p
+    {% for src in identity_sources %}
+        {%- set spec = identity_specs[src] %}
+        {%- set country_mode = spec.get('country', 'ioc') %}
+        {%- set nat_expr = (
+            'p.nationality' if country_mode == 'iso3'
+            else ('p.country_code' if country_mode == 'ioc' else 'null::text')
+        ) %}
+        {%- set ioc_expr = (
+            'coalesce(iso.ioc_code, p.nationality)' if country_mode == 'iso3'
+            else ('p.country_code' if country_mode == 'ioc' else 'null::text')
+        ) %}
+        select
+            '{{ src }}'::text as source_system,
+            p.canonical_{{ src }}_player_id as canonical_source_player_id,
+            p.{{ src }}_player_sk as source_player_sk,
+            p.full_name as source_full_name,
+            {{ spec.get('match_name', 'p.full_name') }} as source_match_name,
+            {{ spec.get('name_ja', 'null::text') }} as source_name_ja,
+            p.gender,
+            {{ spec.get('dob', 'null::date') }} as source_dob,
+            {{ spec.get('birth_year', 'null::smallint') }} as source_birth_year,
+            {{ nat_expr }} as source_nationality_raw,
+            {{ ioc_expr }} as source_country_code_ioc,
+            {{ spec.get('direct_wtt_id', 'null::text') }} as direct_wtt_id
+        from {{ ref('int_' ~ src ~ '_players') }} as p
+        {% if country_mode == 'iso3' %}
+            left join {{ ref('iso3_to_ioc_country_codes') }} as iso
+                on p.nationality = iso.iso3_code
+        {% endif %}
+        {% if not loop.last %}
+            union all
+        {% endif %}
+    {% endfor %}
 ),
 
+-- Attach numeric `source_priority` and precompute accent-folded sorted Latin
+-- name tokens (`sorted_tokens`) once per compiled league player.
 league_players as materialized (
     select
         lp.source_system,
@@ -567,6 +273,9 @@ wtt_players as materialized (
     where not is_alias
 ),
 
+-- Index every WTT player on `(gender, dob, country_or_org, name_or_given_family)`
+-- so automatic matching handles both IOC country vs association codes and
+-- `FAMILY Given` vs `Given Family` name formatting.
 wtt_exact_keys as materialized (
     select
         ittf_id,
@@ -643,6 +352,8 @@ wtt_exact_key_counts as (
         dob
 ),
 
+-- Direct upstream ITTF/WTT ID links (TTBL, ETTU, ITTF Results, Ukraine),
+-- accepted only when the upstream gender agrees with the WTT catalog gender.
 direct_ittf_matches as (
     select
         lp.source_system,
@@ -1060,6 +771,9 @@ resolved_layer_1 as (
 {% for src in identity_sources[1:] %}
     {%- set k = loop.index + 1 %}
     {%- set prev = loop.index %}
+    -- Step 1 for layer k: resolve manual cross-league links pointing upward to
+    -- any already-finalized higher-priority league (`1..k-1`), inheriting that
+    -- target's root anchor and resolved `ittf_id`.
     layer_{{ k }}_mcl as (
         select
             b.canonical_source_player_id,
@@ -1091,6 +805,8 @@ resolved_layer_1 as (
         where anchor_ittf_id is not null
     ),
 
+    -- Exact keys belonging to a higher-priority cluster that carries a WTT
+    -- `'NONE'` block; prevents league k from auto-matching that key to WTT.
     layer_{{ k }}_prev_wtt_blocked_keys as (
         select distinct
             prev_k.gender,
@@ -1109,6 +825,8 @@ resolved_layer_1 as (
             and prev_k.source_dob is not null
     ),
 
+    -- Step 2 for layer k: finalize league k's own WTT link (explicit override,
+    -- direct `ittf_id`, or unique safe `exact_name_country_dob` auto-match).
     layer_{{ k }}_own_wtt as (
         select
             b.source_system,
@@ -1182,6 +900,9 @@ resolved_layer_1 as (
         where b.source_priority = {{ k }}
     ),
 
+    -- Step 3 for layer k: find automatic `exact_cross_league_name_country_dob`
+    -- matches from still-unlinked league k rows to higher-priority layers,
+    -- enforcing 1-to-1 anchor and ITTF uniqueness inside league k.
     layer_{{ k }}_ecc_matches as (
         select
             src.canonical_source_player_id,
@@ -1410,52 +1131,19 @@ resolved as (
     from resolved_layer_{{ identity_sources | length }} as rc
 ),
 
+-- Propagate `is_mart_excluded` from sources with excluded events or stages so
+-- downstream Review UI counts can distinguish active vs excluded source rows.
 source_mart_exclusions as (
-    select
-        'jtta'::text as source_system,
-        p.canonical_jtta_player_id as canonical_source_player_id,
-        p.is_mart_excluded
-    from {{ ref('int_jtta_players') }} as p
-
-    union all
-
-    select
-        'uk'::text as source_system,
-        p.canonical_uk_player_id as canonical_source_player_id,
-        p.is_mart_excluded
-    from {{ ref('int_uk_players') }} as p
-
-    union all
-
-    select
-        'ukraine'::text as source_system,
-        p.canonical_ukraine_player_id as canonical_source_player_id,
-        p.is_mart_excluded
-    from {{ ref('int_ukraine_players') }} as p
-
-    union all
-
-    select
-        'russia'::text as source_system,
-        p.canonical_russia_player_id as canonical_source_player_id,
-        p.is_mart_excluded
-    from {{ ref('int_russia_players') }} as p
-
-    union all
-
-    select
-        'korea'::text as source_system,
-        p.canonical_korea_player_id as canonical_source_player_id,
-        p.is_mart_excluded
-    from {{ ref('int_korea_players') }} as p
-
-    union all
-
-    select
-        'usa'::text as source_system,
-        p.canonical_usa_player_id as canonical_source_player_id,
-        p.is_mart_excluded
-    from {{ ref('int_usa_players') }} as p
+    {% for src in excluded_sources %}
+        select
+            '{{ src }}'::text as source_system,
+            p.canonical_{{ src }}_player_id as canonical_source_player_id,
+            p.is_mart_excluded
+        from {{ ref('int_' ~ src ~ '_players') }} as p
+        {% if not loop.last %}
+            union all
+        {% endif %}
+    {% endfor %}
 )
 
 select

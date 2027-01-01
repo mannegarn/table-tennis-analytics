@@ -1,486 +1,57 @@
+-- File role:
+--   Unified events dimension (`marts.dim_events`, 1 row per active event or
+--   league season across all 20 match sources, keyed by 60-bit `event_sk`).
+--
+-- Inputs:
+--   - `<source>__dim_events` for every source in `unified_mart_sources()`.
+--   - Unified `marts.dim_matches` and `marts.fct_senior_singles_matches` for
+--     rolled-up match counts per event.
+--
+-- Key design choices:
+--   - Sources in `mart_event_exclusion_sources()` drop `is_mart_excluded`
+--     tournaments (e.g. non-elite regional events; `docs/mart-exclusions.md`)
+--     while keeping them in `marts_<source>.dim_events`.
+--   - `total_matches` and `senior_singles_matches` are counted from the
+--     unified views rather than summed from source marts so stage-level
+--     exclusions (like USA Stage 1 RR or 2026 UK Nationals qualifying) and
+--     cross-gender filters are automatically reflected in event counts.
+{%- set sources = unified_mart_sources() %}
+{%- set excluded_sources = mart_event_exclusion_sources() %}
+
+-- Stack active events from WTT and all 19 domestic / continental sources.
 with all_events as (
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('wtt__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('ttbl__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('ttbl_damen__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('tleague__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('ettu__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('pl_superliga__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('mltt__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('jtta__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('uk__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('china__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('sweden__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('results_ittf__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('utt__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('ukraine__dim_events') }}
-    where not is_mart_excluded
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('russia__dim_events') }}
-    where not is_mart_excluded
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('korea__dim_events') }}
-    where not is_mart_excluded
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('spain__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('multisport__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('germany_dm__dim_events') }}
-
-    union all
-
-    select
-        event_sk,
-        source_system,
-        source_event_id::text as source_event_id,
-        event_name,
-        event_type,
-        event_tier_name,
-        event_year,
-        start_date,
-        end_date,
-        duration_days,
-        country,
-        city,
-        continent_code,
-        ball_sponsor,
-        table_sponsor,
-        has_matches,
-        has_match_details,
-        has_commentary,
-        has_sponsors
-    from {{ ref('usa__dim_events') }}
+    {% for src in sources %}
+        select
+            event_sk,
+            source_system,
+            source_event_id::text as source_event_id,
+            event_name,
+            event_type,
+            event_tier_name,
+            event_year,
+            start_date,
+            end_date,
+            duration_days,
+            country,
+            city,
+            continent_code,
+            ball_sponsor,
+            table_sponsor,
+            has_matches,
+            has_match_details,
+            has_commentary,
+            has_sponsors
+        from {{ ref(src ~ '__dim_events') }}
+        {% if src in excluded_sources %}
+            where not is_mart_excluded
+        {% endif %}
+        {% if not loop.last %}
+            union all
+        {% endif %}
+    {% endfor %}
 ),
 
+-- Count all catalog matches (singles, doubles, team, youth, para) in unified marts.
 catalog_match_counts as (
     select
         event_sk,
@@ -489,6 +60,7 @@ catalog_match_counts as (
     group by event_sk
 ),
 
+-- Count senior able-bodied singles matches entering unified marts.
 senior_singles_counts as (
     select
         event_sk,

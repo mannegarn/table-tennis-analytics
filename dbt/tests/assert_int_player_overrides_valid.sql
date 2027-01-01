@@ -8,14 +8,52 @@
     )
 }}) }}
 
--- Verify ALL rows in staging_corrections.player_identity_overrides (intra-source merges,
--- cross-league anchor links, cross-league 'NONE'/'NONE' blocks, manual WTT/ITTF
--- links, and explicit 'NONE' WTT blocks) have strictly canonical lowercase known
--- source systems, unique trimmed (source_system, source_player_id), clean
--- mutually exclusive target shape, valid foreign keys, strict higher-priority
--- anchor direction, no self-loops or source-to-source redirect chains, and
--- non-null matching genders. Unfetched target_ittf_id values are a warning only
--- (warn_int_player_overrides_unfetched_ittf_ids).
+-- File role:
+--   Hard dbt data test validating every active row in
+--   staging_corrections.player_identity_overrides (manual WTT/ITTF links,
+--   WTT 'NONE' blocks, cross-league anchor links, cross-league 'NONE'/'NONE'
+--   blocks, and intra-source duplicate merges). Any returned row fails the
+--   build with a named violation code.
+--
+-- Inputs:
+--   - player_identity_sources() & player_identity_source_ranks() from
+--     dbt/macros/player_identity.sql (single source of truth for all 19
+--     domestic and continental sources and their anchor priority order).
+--   - staging_corrections.player_identity_overrides (active manual rules).
+--   - stg_<source>__players (plus int_tleague_player_id_map & stg_tleague__*)
+--     for raw player IDs and genders used by intra-source merges.
+--   - int_<source>_players for compiled canonical IDs and genders used by
+--     cross-league and WTT overrides.
+--   - int_wtt_player_catalog for WTT target gender verification.
+--   - int_pl_superliga_player_id_map for Polish cross-season stitching guards.
+--
+-- Key invariants enforced:
+--   1. Canonical lowercase source names and unique (source_system, source_id).
+--   2. Mutually exclusive target columns (either target_ittf_id OR
+--      target_source_system + target_source_player_id, except dual 'NONE'
+--      blocks).
+--   3. Intra-source merges point between two distinct known raw IDs in the
+--      same source, with no A -> B -> C redirect chains and no gender mismatch.
+--   4. Cross-league links point strictly upward to a higher-priority source
+--      (target priority < source priority) on canonical IDs, with no chains
+--      and matching non-null genders.
+--   5. WTT links sit on canonical source IDs with matching gender. Unfetched
+--      numeric target_ittf_id values warn in
+--      warn_int_player_overrides_unfetched_ittf_ids instead of failing here.
+{%- set identity_sources = player_identity_sources() %}
+{%- set raw_id_columns = {
+    'ttbl': 'permanent_player_id',
+    'ttbl_damen': 'person_id',
+    'china': 'source_player_id',
+    'sweden': 'source_player_id',
+} %}
+{%- set raw_gender_exprs = {
+    'ttbl': "'M'::text",
+    'ttbl_damen': "'F'::text",
+    'pl_superliga': "case gender when 'men' then 'M' when 'women' then 'F' end",
+} %}
+{%- set distinct_raw_sources = ['ttbl', 'ttbl_damen'] %}
+
 with source_ranks as (
     {{ player_identity_source_ranks() }}
 ),
@@ -39,6 +77,9 @@ overrides as (
     from {{ ref('player_identity_overrides') }}
 ),
 
+-- T.League raw player rows do not carry a direct gender column, and some
+-- single-season players appear only in rubbers without a bio page. Derive each
+-- raw T.League ID's gender from team rosters and rubber appearances.
 tleague_raw_gender_rows as (
     select
         p.player_id,
@@ -99,313 +140,53 @@ tleague_raw_genders as (
     group by player_id
 ),
 
+-- Valid pre-merge raw player IDs per source (for intra-source merge checks).
 known_raw_ids as (
-    select distinct
-        'ttbl'::text as source_system,
-        permanent_player_id as raw_player_id,
-        'M'::text as gender
-    from {{ ref('stg_ttbl__players') }}
-
-    union all
-
-    select distinct
-        'ttbl_damen'::text as source_system,
-        person_id as raw_player_id,
-        'F'::text as gender
-    from {{ ref('stg_ttbl_damen__players') }}
-
-    union all
-
-    select
-        'tleague'::text as source_system,
-        m.player_id as raw_player_id,
-        g.gender
-    from {{ ref('int_tleague_player_id_map') }} as m
-    left join tleague_raw_genders as g
-        on m.player_id = g.player_id
-
-    union all
-
-    select
-        'ettu'::text as source_system,
-        player_id as raw_player_id,
-        gender
-    from {{ ref('stg_ettu__players') }}
-
-    union all
-
-    select
-        'pl_superliga'::text as source_system,
-        player_id as raw_player_id,
-        case gender
-            when 'men' then 'M'
-            when 'women' then 'F'
-        end as gender
-    from {{ ref('stg_pl_superliga__players') }}
-
-    union all
-
-    select
-        'mltt'::text as source_system,
-        player_id as raw_player_id,
-        gender
-    from {{ ref('stg_mltt__players') }}
-
-    union all
-
-    select
-        'jtta'::text as source_system,
-        player_id as raw_player_id,
-        gender
-    from {{ ref('stg_jtta__players') }}
-
-    union all
-
-    select
-        'uk'::text as source_system,
-        player_id as raw_player_id,
-        gender
-    from {{ ref('stg_uk__players') }}
-
-    union all
-
-    select
-        'china'::text as source_system,
-        source_player_id as raw_player_id,
-        gender
-    from {{ ref('stg_china__players') }}
-
-    union all
-
-    select
-        'sweden'::text as source_system,
-        source_player_id as raw_player_id,
-        gender
-    from {{ ref('stg_sweden__players') }}
-
-    union all
-
-    select
-        'results_ittf'::text as source_system,
-        player_id as raw_player_id,
-        gender
-    from {{ ref('stg_results_ittf__players') }}
-
-    union all
-
-    select
-        'utt'::text as source_system,
-        player_id as raw_player_id,
-        gender
-    from {{ ref('stg_utt__players') }}
-
-    union all
-
-    select
-        'ukraine'::text as source_system,
-        player_id as raw_player_id,
-        gender
-    from {{ ref('stg_ukraine__players') }}
-
-    union all
-
-    select
-        'russia'::text as source_system,
-        player_id as raw_player_id,
-        gender
-    from {{ ref('stg_russia__players') }}
-
-    union all
-
-    select
-        'korea'::text as source_system,
-        player_id as raw_player_id,
-        gender
-    from {{ ref('stg_korea__players') }}
-
-    union all
-
-    select
-        'spain'::text as source_system,
-        player_id as raw_player_id,
-        gender
-    from {{ ref('stg_spain__players') }}
-
-    union all
-
-    select
-        'multisport'::text as source_system,
-        player_id as raw_player_id,
-        gender
-    from {{ ref('stg_multisport__players') }}
-
-    union all
-
-    select
-        'germany_dm'::text as source_system,
-        player_id as raw_player_id,
-        gender
-    from {{ ref('stg_germany_dm__players') }}
-
-    union all
-
-    select
-        'usa'::text as source_system,
-        player_id as raw_player_id,
-        gender
-    from {{ ref('stg_usa__players') }}
+    {% for src in identity_sources %}
+        {% if src == 'tleague' %}
+            select
+                'tleague'::text as source_system,
+                m.player_id as raw_player_id,
+                g.gender
+            from {{ ref('int_tleague_player_id_map') }} as m
+            left join tleague_raw_genders as g
+                on m.player_id = g.player_id
+        {% elif src in distinct_raw_sources %}
+            select distinct
+                '{{ src }}'::text as source_system,
+                {{ raw_id_columns[src] }} as raw_player_id,
+                {{ raw_gender_exprs[src] }} as gender
+            from {{ ref('stg_' ~ src ~ '__players') }}
+        {% else %}
+            select
+                '{{ src }}'::text as source_system,
+                {{ raw_id_columns.get(src, 'player_id') }} as raw_player_id,
+                {{
+                    raw_gender_exprs[src] ~ ' as gender'
+                    if src in raw_gender_exprs
+                    else 'gender'
+                }}
+            from {{ ref('stg_' ~ src ~ '__players') }}
+        {% endif %}
+        {% if not loop.last %}
+            union all
+        {% endif %}
+    {% endfor %}
 ),
 
+-- Valid post-merge canonical player IDs per source (for WTT and cross-league
+-- links, which must always sit on the compiled canonical ID).
 known_canonical_ids as (
-    select
-        'ttbl'::text as source_system,
-        canonical_ttbl_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_ttbl_players') }}
-
-    union all
-
-    select
-        'ttbl_damen'::text as source_system,
-        canonical_ttbl_damen_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_ttbl_damen_players') }}
-
-    union all
-
-    select
-        'tleague'::text as source_system,
-        canonical_tleague_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_tleague_players') }}
-
-    union all
-
-    select
-        'ettu'::text as source_system,
-        canonical_ettu_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_ettu_players') }}
-
-    union all
-
-    select
-        'pl_superliga'::text as source_system,
-        canonical_pl_superliga_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_pl_superliga_players') }}
-
-    union all
-
-    select
-        'mltt'::text as source_system,
-        canonical_mltt_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_mltt_players') }}
-
-    union all
-
-    select
-        'jtta'::text as source_system,
-        canonical_jtta_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_jtta_players') }}
-
-    union all
-
-    select
-        'uk'::text as source_system,
-        canonical_uk_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_uk_players') }}
-
-    union all
-
-    select
-        'china'::text as source_system,
-        canonical_china_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_china_players') }}
-
-    union all
-
-    select
-        'sweden'::text as source_system,
-        canonical_sweden_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_sweden_players') }}
-
-    union all
-
-    select
-        'results_ittf'::text as source_system,
-        canonical_results_ittf_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_results_ittf_players') }}
-
-    union all
-
-    select
-        'utt'::text as source_system,
-        canonical_utt_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_utt_players') }}
-
-    union all
-
-    select
-        'ukraine'::text as source_system,
-        canonical_ukraine_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_ukraine_players') }}
-
-    union all
-
-    select
-        'russia'::text as source_system,
-        canonical_russia_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_russia_players') }}
-
-    union all
-
-    select
-        'korea'::text as source_system,
-        canonical_korea_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_korea_players') }}
-
-    union all
-
-    select
-        'spain'::text as source_system,
-        canonical_spain_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_spain_players') }}
-
-    union all
-
-    select
-        'multisport'::text as source_system,
-        canonical_multisport_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_multisport_players') }}
-
-    union all
-
-    select
-        'germany_dm'::text as source_system,
-        canonical_germany_dm_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_germany_dm_players') }}
-
-    union all
-
-    select
-        'usa'::text as source_system,
-        canonical_usa_player_id as canonical_player_id,
-        gender
-    from {{ ref('int_usa_players') }}
+    {% for src in identity_sources %}
+        select
+            '{{ src }}'::text as source_system,
+            canonical_{{ src }}_player_id as canonical_player_id,
+            gender
+        from {{ ref('int_' ~ src ~ '_players') }}
+        {% if not loop.last %}
+            union all
+        {% endif %}
+    {% endfor %}
 ),
 
 known_wtt_ids as (
