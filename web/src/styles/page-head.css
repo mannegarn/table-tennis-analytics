@@ -117,6 +117,11 @@
     align-items: center;
   }
 
+  /* Without controls beside them, keep the title and lead to the left half (aligned with the first column below). */
+  .page-head:where(:not(.picker):not(:has(> :is(.controls, .search)))) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
   .page-head h1 {
     grid-area: title;
     align-self: end;

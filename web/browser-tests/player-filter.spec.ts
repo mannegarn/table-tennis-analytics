@@ -103,3 +103,34 @@ test("switching to a tab without player filters hides the header button and clos
   await expect(filters(page)).toBeHidden();
   await expect(page.locator(".filter-sheet[open]")).toHaveCount(0);
 });
+
+test("headers without other controls keep lead text to the left half and place Filters under it on wide screens", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Desktop two-column header layout.");
+  for (const path of ["consistency", "finals"]) {
+    await page.goto(path);
+    await expect(filters(page)).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const rects = await page.evaluate(() => {
+      const head = document.querySelector(".page-head")?.getBoundingClientRect();
+      const lead = document.querySelector(".page-head .lead")?.getBoundingClientRect();
+      const btn = document.querySelector(".page-head .filter-btn")?.getBoundingClientRect();
+      if (!head || !lead || !btn) return null;
+      return {
+        head: { left: head.left, width: head.width },
+        lead: { left: lead.left, right: lead.right, bottom: lead.bottom, width: lead.width },
+        btn: { left: btn.left, top: btn.top },
+      };
+    });
+    expect(rects, path).not.toBeNull();
+    if (!rects) continue;
+    // Lead stays within the left half of the header, and Filters sits left-aligned below it.
+    expect(rects.lead.right, `${path} lead stays in left half`).toBeLessThanOrEqual(
+      rects.head.left + rects.head.width * 0.5,
+    );
+    expect(Math.abs(rects.btn.left - rects.lead.left), `${path} Filters left edge`).toBeLessThanOrEqual(2);
+    expect(rects.btn.top, `${path} Filters below lead`).toBeGreaterThanOrEqual(rects.lead.bottom);
+  }
+});

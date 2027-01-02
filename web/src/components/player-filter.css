@@ -10,22 +10,17 @@
   opacity: 0.6;
 }
 
-/* Wide screens: right side when the header has no other controls, or neatly under the lead on the left. */
+/* Wide screens: neatly under the lead on the left for every standard header,
+   or on the title row for the two-box Head to head picker. */
 @media (width >= 900px) {
-  .page-head:not(.picker):not(:has(> .controls)) > .head-filters {
-    grid-area: tools;
-    justify-self: end;
-    align-self: center;
-  }
-
-  .page-head:not(.picker):has(> .controls):has(> .head-filters:not([hidden])) {
+  .page-head:where(:not(.picker):has(> .head-filters:not([hidden]))) {
     grid-template-areas:
       "title tools"
       "lead tools"
       "filters tools";
   }
 
-  .page-head:not(.picker):has(> .controls) > .head-filters {
+  .page-head:where(:not(.picker)) > .head-filters {
     grid-area: filters;
     justify-self: start;
     align-self: start;
