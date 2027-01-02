@@ -1,0 +1,326 @@
+/* Rating distributions page (src/pages/distributions/). */
+
+@media (min-width: 900px) {
+  .distributions-page .page-head {
+    grid-template-areas:
+      "title tools"
+      "lead tools"
+      "picker picker";
+  }
+
+  .distributions-page .dist-picker {
+    grid-area: picker;
+  }
+}
+
+/* ---------- Series toggle panel in the header ---------- */
+
+.dist-picker {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.dist-picker-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.dist-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dist-action {
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: var(--strong);
+  transition:
+    transform 0.12s var(--ease-out),
+    background 0.15s,
+    border-color 0.15s;
+}
+
+@media (hover: hover) {
+  .dist-action:not(:disabled):hover {
+    border-color: rgba(255, 255, 255, 0.72);
+    background: rgba(255, 255, 255, 0.2);
+  }
+}
+
+.dist-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.dist-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: flex-start;
+}
+
+.dist-group {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dist-group-label {
+  color: rgba(255, 255, 255, 0.74);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.dist-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dist-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 5px 12px 5px 10px;
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 0.875rem;
+  font-weight: var(--strong);
+  line-height: 1.2;
+  transition:
+    transform 0.12s var(--ease-out),
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+
+@media (hover: hover) {
+  .dist-chip:hover {
+    border-color: rgba(255, 255, 255, 0.56);
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+  }
+}
+
+.dist-chip[aria-pressed="true"] {
+  border-color: var(--chip-color);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+@media (hover: hover) {
+  .dist-chip[aria-pressed="true"]:hover {
+    border-color: var(--chip-color);
+    background: var(--surface);
+    color: var(--ink);
+  }
+}
+
+.dist-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--chip-color);
+}
+
+/* On the dark purple header, an unselected light-mode dot needs a ring to stay visible. */
+.dist-chip[aria-pressed="false"] .dist-dot {
+  opacity: 0.72;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.75);
+}
+
+/* ---------- Column body: note, chart and summary table ---------- */
+
+.dist-pane {
+  padding: 16px var(--row-pad) 20px;
+}
+
+.dist-note {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--warn-line);
+  border-radius: var(--radius-m);
+  corner-shape: var(--corner);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.dist-chart {
+  width: 100%;
+  height: 300px;
+}
+
+.dist-empty {
+  margin: 0;
+  padding: 40px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-m);
+  corner-shape: var(--corner);
+  color: var(--muted);
+  font-size: 0.9375rem;
+  text-align: center;
+}
+
+.dist-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.dist-summary-wrap {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--row-line);
+}
+
+.dist-summary {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.dist-summary th,
+.dist-summary td {
+  padding: 7px 6px;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.dist-summary th:first-child,
+.dist-summary td:first-child {
+  padding-left: 0;
+}
+
+.dist-summary th:last-child,
+.dist-summary td:last-child {
+  padding-right: 0;
+}
+
+.dist-summary thead th {
+  padding-top: 0;
+  padding-bottom: 8px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.dist-summary tbody tr {
+  border-top: 1px solid var(--row-line);
+}
+
+.dist-summary .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dist-summary tbody td.num {
+  color: var(--soft);
+}
+
+.dist-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-weight: var(--strong);
+}
+
+.dist-summary .dist-dot {
+  width: 8px;
+  height: 8px;
+}
+
+/* ---------- Smaller screens ---------- */
+
+@media (max-width: 600px), (pointer: coarse) {
+  .dist-action {
+    min-height: 36px;
+  }
+
+  .dist-chip {
+    min-height: 36px;
+    padding: 5px 10px 5px 9px;
+    font-size: 0.8125rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .dist-chart {
+    height: 240px;
+  }
+}
+
+@media (max-width: 520px) {
+  .dist-picker {
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+
+  .dist-groups {
+    gap: 10px 16px;
+  }
+
+  .dist-pane {
+    padding: 12px var(--row-pad) 16px;
+  }
+
+  .dist-summary {
+    font-size: 0.8125rem;
+  }
+
+  .dist-summary th,
+  .dist-summary td {
+    padding: 6px 4px;
+  }
+
+  .dist-name {
+    gap: 6px;
+  }
+}
+
+@media (max-width: 400px) {
+  .distributions-page .control-row .seg button {
+    padding-inline: 7px;
+    font-size: 0.8125rem;
+  }
+
+  .dist-summary {
+    font-size: 0.75rem;
+  }
+
+  .dist-summary thead th {
+    font-size: 0.6875rem;
+    letter-spacing: 0.02em;
+  }
+
+  .dist-summary th,
+  .dist-summary td {
+    padding: 6px 3px;
+  }
+}

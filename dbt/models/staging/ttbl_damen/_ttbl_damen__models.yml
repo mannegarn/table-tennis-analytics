@@ -301,6 +301,15 @@ models:
           - accepted_values:
               arguments:
                 values: ["Home", "Away"]
+      - name: rubber_source
+        description: >
+          Raw source table for this rubber: 'mytischtennis' (legacy matches_raw)
+          or 'clicktt' (dttb.click-tt.de clicktt_matches_raw).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["mytischtennis", "clicktt"]
 
   - name: stg_ttbl_damen__sets
     description: >
@@ -447,7 +456,63 @@ models:
         description: Click-TT German-equivalent eligibility flag.
       - name: foreigner_type
         description: Click-TT foreign player classification (e.g. FOREIGNER, EUROPEAN_FOREIGNER).
+      - name: latest_match_start_utc
+        description: >
+          True latest tie start timestamp in UTC across all appearances for this
+          (season, competition_type, person_id, team_id) group.
       - name: fetched_at
-        description: Timestamp of the matches_raw payload selected for this player-team row.
+        description: Timestamp of the matches_raw or clicktt_matches_raw payload selected for this player-team row.
         data_tests:
           - not_null
+
+  - name: stg_ttbl_damen__clicktt_player_bridge
+    description: >
+      Deterministic 1:1 crosswalk from dttb.click-tt.de ('clicktt:<person_id>')
+      to legacy mytischtennis.de ('NU...') player IDs, built from overlapping
+      Finished singles slots (meeting_id, rubber_index, side) across matches_raw
+      and clicktt_matches_raw and guarded by folded sorted-token name equality.
+    data_tests:
+      - unique_combination_of_columns:
+          name: assert_stg_ttbl_damen_clicktt_player_bridge_unique_pk
+          description: Ensure strictly 1 bridge row per (clicktt_person_id, nu_person_id).
+          arguments:
+            combination_of_columns:
+              - clicktt_person_id
+              - nu_person_id
+    columns:
+      - name: clicktt_person_id
+        description: Prefixed dttb.click-tt.de player ID ('clicktt:<person_id>').
+        data_tests:
+          - not_null
+      - name: nu_person_id
+        description: Legacy mytischtennis.de permanent Click-TT person_id ('NU...').
+        data_tests:
+          - not_null
+      - name: overlap_slot_count
+        description: Number of overlapping Finished singles slots pairing these two IDs.
+        data_tests:
+          - not_null
+      - name: overlap_meeting_count
+        description: Number of distinct overlapping ties pairing these two IDs.
+        data_tests:
+          - not_null
+      - name: all_slots_name_matched
+        description: True when every overlapping slot matches on normalize_player_name_tokens.
+        data_tests:
+          - not_null
+      - name: nu_ids_per_clicktt
+        description: Number of distinct NU IDs observed for this clicktt_person_id.
+        data_tests:
+          - not_null
+      - name: clicktt_ids_per_nu
+        description: Number of distinct clicktt IDs observed for this nu_person_id.
+        data_tests:
+          - not_null
+      - name: is_valid_1to1_bridge
+        description: True when the pairing is strictly 1:1 and name-matched on every overlapping slot.
+        data_tests:
+          - not_null
+      - name: sample_clicktt_name
+        description: Sample player display name from clicktt_matches_raw.
+      - name: sample_nu_name
+        description: Sample player display name from legacy matches_raw.

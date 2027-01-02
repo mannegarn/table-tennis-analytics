@@ -38,12 +38,14 @@ models:
         data_tests:
           - not_null
       - name: resolution_method
-        description: How canonical_ttbl_damen_player_id was resolved (direct or manual_override).
+        description: >
+          How canonical_ttbl_damen_player_id was resolved (direct,
+          clicktt_overlap_bridge, or manual_override).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["direct", "manual_override"]
+                values: ["direct", "clicktt_overlap_bridge", "manual_override"]
 
   - name: int_ttbl_damen_players
     description: >

@@ -11,16 +11,19 @@ import pytest
 from tt_stats.core.clients.china_api import ChinaClient
 from tt_stats.core.clients.china_routes import (
     DEFAULT_CHINA_USER_AGENT,
+    ELEVEN_BASE_URL,
     TAKKYU_TOPIC_BASE_URL,
     TTMEDIA_BASE_URL,
     XAVIRU_BASE_URL,
     ZHWIKI_API_URL,
+    get_china_eleven_route,
     get_china_takkyu_topic_cttsl_route,
     get_china_ttmedia_event_route,
     get_china_ttmedia_player_route,
     get_china_xaviru_event_route,
     get_china_zhwiki_parse_route,
     parse_china_slug_list,
+    parse_eleven_source_identifier,
 )
 from tt_stats.core.clients.http import ApiRequestError
 from tt_stats.core.config import Settings
@@ -183,5 +186,55 @@ def test_jp_routes_slug_lists_and_cms_wp_admin_guard() -> None:
 
             with pytest.raises(ApiRequestError, match="non-standard port"):
                 await client.fetch_xaviru_event("port-redirect")
+
+    asyncio.run(_run())
+
+
+def test_eleven_routes_identifier_parsing_and_client_guards() -> None:
+    route = get_china_eleven_route("events/chinese-national-championships-2026")
+    assert (
+        route["url"] == f"{ELEVEN_BASE_URL}/events/chinese-national-championships-2026"
+    )
+
+    assert parse_eleven_source_identifier("singles:events/cnc-2026") == (
+        "singles",
+        ("events/cnc-2026",),
+    )
+    assert parse_eleven_source_identifier("cttsl_finals:news/day-1|news/day-3") == (
+        "cttsl_finals",
+        ("news/day-1", "news/day-3"),
+    )
+    for bad in (
+        "events/cnc-2026",
+        "badmode:events/cnc-2026",
+        "singles:admin/cnc-2026",
+        "team:events/cnc-2026|events/cnc-2026",
+        "team:events/../secret",
+    ):
+        with pytest.raises(ValueError, match=r"Invalid|Duplicate"):
+            parse_eleven_source_identifier(bad)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "eleventabletennis.com":
+            if "evil" in request.url.path:
+                return httpx.Response(
+                    302, headers={"location": "https://evil.example.com/x"}
+                )
+            return httpx.Response(200, text="<html>eleven-ok</html>")
+        return httpx.Response(404)
+
+    async def _run() -> None:
+        async with ChinaClient(
+            settings=_test_settings(),
+            transport=httpx.MockTransport(handler),
+        ) as client:
+            resp = await client.fetch_eleven_page(
+                "events/chinese-national-championships-2026"
+            )
+            assert resp.status_code == 200
+            assert "eleven-ok" in resp.data
+
+            with pytest.raises(ApiRequestError, match="disallowed China upstream URL"):
+                await client.fetch_eleven_page("events/evil-redirect")
 
     asyncio.run(_run())

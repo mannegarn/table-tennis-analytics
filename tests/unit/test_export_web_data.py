@@ -687,3 +687,139 @@ def test_build_series_has_the_winner_and_everyone_who_played() -> None:
     ]
     assert series["wtt-feeder"]["men"] == {"titles": [], "players": []}
     assert set(series["wtt-feeder"]["players"]) == {str(BIG_SK), "2"}
+
+
+def test_build_consistency_exports_leaderboard_and_players() -> None:
+    module = _export_module()
+    base = _ratings().with_columns(
+        p1_pre_rd=pl.lit(60.0),
+        p2_pre_rd=pl.lit(60.0),
+        p1_expected_win_prob=pl.lit(0.75),
+        p1_actual_score=pl.lit(1.0),
+    )
+    ratings = pl.concat(
+        [
+            base.with_columns(match_sk=pl.lit(i), rating_seq=pl.lit(i))
+            for i in range(1, 31)
+        ]
+    )
+    listed = module.leaderboard_rows(
+        build_glicko_leaderboard(ratings, _players(), gender="women", min_matches=1)
+    )
+
+    payload = module.build_consistency(ratings, _players(), listed)
+
+    json.dumps(payload)
+    assert payload["active_days"] == 365
+    assert payload["min_matches"] == 30
+    assert payload["max_rd"] == 100
+    assert isinstance(payload["max_rd"], int)
+    assert payload["prior_variance"] == 10.0
+    assert payload["men"] == []
+    assert len(payload["women"]) == 2
+    assert set(payload["players"]) == {str(BIG_SK), "2"}
+    assert payload["players"][str(BIG_SK)]["name"] == "Alice CHEN"
+    assert [row["ratio"] for row in payload["women"]] == sorted(
+        row["ratio"] for row in payload["women"]
+    )
+    first = payload["women"][0]
+    assert set(first) == {
+        "player",
+        "ratio",
+        "raw_ratio",
+        "rmse",
+        "expected_rmse",
+        "matches",
+        "fav_won",
+        "fav_played",
+        "fav_expected",
+        "dog_won",
+        "dog_played",
+        "dog_expected",
+    }
+
+
+def test_write_histories_includes_consistency_when_present(tmp_path: Path) -> None:
+    module = _export_module()
+    entry = {
+        "ratio": 0.85,
+        "raw_ratio": 0.8,
+        "rmse": 0.25,
+        "expected_rmse": 0.312,
+        "matches": 30,
+        "fav_won": 20,
+        "fav_played": 20,
+        "fav_expected": 16.0,
+        "dog_won": 0,
+        "dog_played": 10,
+        "dog_expected": 2.5,
+        "place": 1,
+        "of": 2,
+    }
+    module.write_histories(
+        {str(BIG_SK): [], "2": []},
+        consistency={BIG_SK: entry},
+        output_dir=tmp_path,
+    )
+    alice = json.loads((tmp_path / "history" / f"{BIG_SK}.json").read_text("utf-8"))
+    cara = json.loads((tmp_path / "history" / "2.json").read_text("utf-8"))
+    assert alice["consistency"] == entry
+    assert "consistency" not in cara
+
+
+def test_build_distributions_exports_all_twelve_kinds() -> None:
+    module = _export_module()
+    from app.lib.consistency import player_consistency
+    from app.lib.distributions import DISTRIBUTION_KINDS
+
+    base = _ratings().with_columns(
+        p1_pre_rd=pl.lit(60.0),
+        p2_pre_rd=pl.lit(60.0),
+        p1_expected_win_prob=pl.lit(0.75),
+        p1_actual_score=pl.lit(1.0),
+    )
+    ratings = pl.concat(
+        [
+            base.with_columns(match_sk=pl.lit(i), rating_seq=pl.lit(i))
+            for i in range(1, 31)
+        ]
+    )
+    stats = player_consistency(ratings, _players())
+    best = {"lists": {"serve": {"men": [], "women": [{"player": "2", "rating": 1400}]}}}
+    payload = module.build_distributions(
+        ratings,
+        _players(),
+        {"sets": ratings, "points": ratings},
+        best,
+        stats,
+    )
+
+    json.dumps(payload)
+    assert payload["active_days"] == 365
+    for gender in ("men", "women"):
+        assert tuple(payload[gender]) == DISTRIBUTION_KINDS
+    assert payload["women"]["match"]["n"] == 2
+    assert payload["women"]["serve"]["values"] == [1400.0]
+    assert payload["women"]["consistency"]["n"] == 2
+
+
+def test_consistency_matches_history_map_in_the_snapshot() -> None:
+    module = _export_module()
+    from app.lib.consistency import player_consistency, player_consistency_map
+
+    ratings = pl.read_parquet(module.DATA_DIR / "fct_glicko_match_ratings.parquet")
+    players = pl.read_parquet(module.DATA_DIR / "dim_players.parquet")
+    stats = player_consistency(ratings, players)
+    pmap = player_consistency_map(stats)
+    board = module.build_consistency(ratings, players, [], stats)
+
+    for gender in ("men", "women"):
+        rows = board[gender]
+        assert len(rows) > 0
+        for place, row in enumerate(rows, start=1):
+            expected = {k: v for k, v in row.items() if k != "player"}
+            assert pmap[int(row["player"])] == {
+                **expected,
+                "place": place,
+                "of": len(rows),
+            }

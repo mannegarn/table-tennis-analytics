@@ -1,4 +1,4 @@
-"""Curated Wave 1 + Wave 2 catalog discovery for ``ingest_china.event_targets``."""
+"""Curated Wave 1 to Wave 3 catalog discovery for ``ingest_china.event_targets``."""
 
 from __future__ import annotations
 
@@ -365,15 +365,13 @@ WAVE2_EVENT_TARGETS: tuple[EventTarget, ...] = (
         season=2026,
         event_name="2026 Chinese Super League (Women)",
         gender_scope="F",
-        source_identifier=(
-            "chinasuper2026-result1|chinasuper2026-result2|chinafinal2026-result"
-        ),
+        source_identifier="chinasuper2026-result1|chinasuper2026-result2",
         start_date=date(2026, 7, 23),
-        end_date=date(2026, 12, 27),
+        end_date=date(2026, 8, 1),
         country="CHN",
-        city="Dalian / Xiong'an / Guangzhou",
+        city="Dalian / Xiong'an",
         is_first_to_8_games=True,
-        is_current_season=True,
+        is_current_season=False,
         is_active=True,
         stage_dates={
             "RR-R01": "2026-07-23",
@@ -392,6 +390,82 @@ WAVE2_EVENT_TARGETS: tuple[EventTarget, ...] = (
             "RR-R14": "2026-07-31",
             "RR-R15": "2026-08-01",
             "RR-R16": "2026-08-01",
+        },
+    ),
+)
+
+# Verified Wave 3 Chinese domestic additions from eleventabletennis.com:
+# 2026 All-China Championships (Men's & Women's Team and Women's Singles)
+# and 2026 Women's CTTSL Finals (replacing the blank xaviru Finals template).
+WAVE3_EVENT_TARGETS: tuple[EventTarget, ...] = (
+    EventTarget(
+        event_key="2026_all_china_women",
+        upstream_source="eleven",
+        competition_type="national_championships",
+        season=2026,
+        event_name="2026 All-China Table Tennis Championships (Women)",
+        gender_scope="F",
+        source_identifier="singles:events/chinese-national-championships-2026",
+        start_date=date(2026, 12, 16),
+        end_date=date(2026, 12, 23),
+        country="CHN",
+        city="Fuzhou",
+        is_first_to_8_games=False,
+        is_current_season=True,
+        is_active=True,
+        stage_dates={
+            "R128": "2026-12-19",
+            "R64": "2026-12-21",
+            "R32": "2026-12-21",
+            "R16": "2026-12-22",
+            "QF": "2026-12-22",
+            "SF": "2026-12-23",
+            "F": "2026-12-23",
+        },
+    ),
+    EventTarget(
+        event_key="2026_all_china_team",
+        upstream_source="eleven",
+        competition_type="national_championships",
+        season=2026,
+        event_name="2026 All-China Table Tennis Championships (Team)",
+        gender_scope="BOTH",
+        source_identifier="team:events/chinese-national-championships-2026",
+        start_date=date(2026, 12, 16),
+        end_date=date(2026, 12, 20),
+        country="CHN",
+        city="Fuzhou",
+        is_first_to_8_games=False,
+        is_current_season=True,
+        is_active=True,
+        stage_dates={
+            "GROUP": "2026-12-16",
+            "R16": "2026-12-18",
+            "QF": "2026-12-18",
+            "SF": "2026-12-19",
+            "F": "2026-12-20",
+        },
+    ),
+    EventTarget(
+        event_key="2026_cttsl_women_finals",  # gitleaks:allow
+        upstream_source="eleven",
+        competition_type="cttsl",
+        season=2026,
+        event_name="2026 Chinese Super League Finals (Women)",
+        gender_scope="F",
+        source_identifier=(
+            "cttsl_finals:"
+            "news/china-super-league-finals-2026-day-one-review-results-highlights|"
+            "news/china-super-league-finals-2026-finals-day-review-results-highlights"
+        ),
+        start_date=date(2026, 12, 25),
+        end_date=date(2026, 12, 27),
+        country="CHN",
+        city="Guangzhou",
+        is_first_to_8_games=True,
+        is_current_season=True,
+        is_active=True,
+        stage_dates={
             "SF": "2026-12-25",
             "F": "2026-12-27",
         },
@@ -401,6 +475,7 @@ WAVE2_EVENT_TARGETS: tuple[EventTarget, ...] = (
 CHINA_EVENT_TARGETS: tuple[EventTarget, ...] = (
     *WAVE1_EVENT_TARGETS,
     *WAVE2_EVENT_TARGETS,
+    *WAVE3_EVENT_TARGETS,
 )
 
 

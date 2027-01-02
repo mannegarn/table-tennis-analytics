@@ -27,6 +27,9 @@ from tenacity import (
 )
 
 from tt_stats.core.config import Settings, get_settings
+from tt_stats.core.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 
 class ApiError(RuntimeError):
@@ -240,6 +243,8 @@ class RetryingHttpClient:
     async def _send_with_retries(
         self,
         send: Callable[[], Awaitable[ApiResponse]],
+        *,
+        max_attempts: int | None = None,
     ) -> ApiResponse:
         """Run ``send`` under the retry policy and map failures to ``ApiError``.
 
@@ -247,10 +252,56 @@ class RetryingHttpClient:
         errors such as 400 or 403 are raised immediately, because repeating
         them cannot change the outcome.
         """
+        attempts = (
+            self._settings.max_retry_attempts if max_attempts is None else max_attempts
+        )
+        if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts < 1:
+            raise ValueError(
+                f"max_attempts must be a positive integer, got {attempts!r}"
+            )
+
+        def _log_retry(retry_state: RetryCallState) -> None:
+            outcome = retry_state.outcome
+            error = outcome.exception() if outcome is not None else None
+            wait_seconds = (
+                round(retry_state.next_action.sleep, 1)
+                if retry_state.next_action is not None
+                else 0.0
+            )
+            status = (
+                error.response.status_code
+                if isinstance(error, httpx.HTTPStatusError)
+                else None
+            )
+            url_str = ""
+            if isinstance(error, (httpx.HTTPStatusError, httpx.RequestError)):
+                try:
+                    req = error.request
+                    url_str = f"{req.method} {req.url}"
+                except RuntimeError:
+                    url_str = ""
+            err_label = (
+                (str(error).strip() or type(error).__name__)
+                if error is not None
+                else "unknown"
+            )
+            logger.warning(
+                "http_retry",
+                extra={
+                    "attempt": retry_state.attempt_number,
+                    "max_attempts": attempts,
+                    "wait_seconds": wait_seconds,
+                    "status_code": status,
+                    "error": err_label,
+                    "request": url_str,
+                },
+            )
+
         retrying = AsyncRetrying(
-            stop=stop_after_attempt(self._settings.max_retry_attempts),
+            stop=stop_after_attempt(attempts),
             wait=self._wait_strategy(),
             retry=retry_if_exception(_is_retryable),
+            before_sleep=_log_retry,
             reraise=True,
         )
 

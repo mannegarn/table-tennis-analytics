@@ -18,10 +18,25 @@ with directory_only as (
         d.player_name,
         d.player_given_name,
         d.player_family_name,
-        d.country_code,
-        d.country_name,
-        d.organization_code,
-        d.organization_name,
+        coalesce(nullif(btrim(o.country_code), ''), d.country_code) as country_code,
+        case
+            when
+                nullif(btrim(o.country_code), '') is not null
+                and nullif(btrim(o.country_code), '') is distinct from d.country_code
+                then null::text
+            else d.country_name
+        end as country_name,
+        coalesce(
+            nullif(btrim(o.country_code), ''), d.organization_code
+        ) as organization_code,
+        case
+            when
+                nullif(btrim(o.country_code), '') is not null
+                and nullif(btrim(o.country_code), '')
+                is distinct from d.organization_code
+                then null::text
+            else d.organization_name
+        end as organization_name,
         coalesce(o.dob, d.dob) as dob,
         d.gender,
         coalesce(nullif(btrim(o.hand), ''), d.normalized_hand, i.hand) as hand,

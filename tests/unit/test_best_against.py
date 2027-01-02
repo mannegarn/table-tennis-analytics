@@ -281,6 +281,96 @@ def test_everyone_on_these_lists_has_a_rating(best: dict[str, Any]) -> None:
             assert all(row.keys() >= expected for row in rows)
 
 
+def test_serve_lists_require_point_rating_activity_not_only_match_activity() -> None:
+    """A player active only via Tier B matches stays off serve and receive lists."""
+    module = _export_module()
+    now, old = date(2026, 12, 21), date(2025, 11, 9)
+    players = _players().with_columns(
+        country_code=pl.Series(["GER", "FRA", "CHN", "SWE"]),
+        country_name=pl.Series(["Germany", "France", "China", "Sweden"]),
+        continent=pl.Series(["Europe", "Europe", "Asia", "Europe"]),
+        age=pl.Series([25, 24, 23, 30], dtype=pl.Int64),
+        gender=pl.Series(["F", "F", "F", "F"]),
+        head_shot=pl.Series([None, None, None, None], dtype=pl.String),
+    )
+    matches, games, base_ratings = _tables(
+        [
+            (RIGHT, LEFT, old),
+            (RIGHT, LEFT, old),
+            (RIGHT, LEFT, old),
+            (RIGHT, LEFT, old),
+            (RIGHT, LEFT, old),
+            (RIGHT, LEFT, now),
+            (LEFT, CHINESE, now),
+            (LEFT, CHINESE, now),
+            (LEFT, CHINESE, now),
+            (LEFT, CHINESE, now),
+            (LEFT, CHINESE, now),
+        ]
+    )
+    match_ratings = base_ratings.with_columns(
+        event_sk=pl.lit(1, dtype=pl.Int64),
+        rating_seq=pl.arange(1, base_ratings.height + 1, dtype=pl.Int64),
+        p1_pre_rating=pl.lit(1500.0),
+        p1_pre_rd=pl.lit(50.0),
+        p1_pre_vol=pl.lit(0.06),
+        p1_post_rating=pl.lit(1505.0),
+        p1_post_rd=pl.lit(48.0),
+        p1_post_vol=pl.lit(0.06),
+        p2_pre_rating=pl.lit(1500.0),
+        p2_pre_rd=pl.lit(50.0),
+        p2_pre_vol=pl.lit(0.06),
+        p2_post_rating=pl.lit(1495.0),
+        p2_post_rd=pl.lit(48.0),
+        p2_post_vol=pl.lit(0.06),
+        p1_actual_score=pl.lit(1.0),
+        games_won_p1=pl.lit(3, dtype=pl.Int64),
+        games_won_p2=pl.lit(2, dtype=pl.Int64),
+        points_won_p1=pl.lit(55, dtype=pl.Int64),
+        points_won_p2=pl.lit(50, dtype=pl.Int64),
+    )
+    # RIGHT played a Tier B match on `now` (match_sk=5) so has no recent point rating.
+    point_ratings = match_ratings.filter(pl.col("match_sk") != 5)
+    serves = pl.DataFrame(
+        {
+            "gender_category": ["women", "women"],
+            "player_sk": [RIGHT, LEFT],
+            "matches": [35, 35],
+            "serve_won": [600, 620],
+            "serve_played": [1100, 1100],
+            "receive_won": [500, 520],
+            "receive_played": [1100, 1100],
+        }
+    )
+    match_serves = pl.DataFrame(
+        {
+            "match_sk": [0, 0, 6, 6],
+            "server_sk": [RIGHT, LEFT, LEFT, CHINESE],
+            "serve_won": [25, 22, 26, 20],
+            "serve_lost": [20, 23, 19, 25],
+        }
+    )
+    payload = module.build_best(
+        ratings=match_ratings,
+        players=players,
+        matches=matches,
+        games=games,
+        serves=serves,
+        match_serves=match_serves,
+        category_ratings=None,
+        unit_ratings={"sets": match_ratings, "points": point_ratings},
+        listed=[],
+    )
+    for kind in SERVE_KINDS:
+        women_rows = payload["lists"][kind]["women"]
+        listed_ids = [row["player"] for row in women_rows]
+        assert str(LEFT) in listed_ids
+        assert str(RIGHT) not in listed_ids
+        assert all(
+            row.keys() >= {"rating", "change", "change_rd"} for row in women_rows
+        )
+
+
 def test_penholders_are_no_list_and_no_kind_of_match(
     snapshot: dict[str, pl.DataFrame], best: dict[str, Any]
 ) -> None:

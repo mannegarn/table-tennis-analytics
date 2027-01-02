@@ -38,6 +38,6 @@ Split the responsibility cleanly:
 
 **Negative**
 
-- Most `dbt staging` models that unpack JSONB are materialized as `table`s rather than `view`s (large play-by-play logs like `stg_match_commentary` and `stg_ttbl__scoring_updates` override to `view` so they do not duplicate multi-GB raw data).
+- Most `dbt staging` models that unpack JSONB are materialized as `table`s rather than `view`s (large multi-GB play-by-play logs like `stg_match_commentary` override to `view` to avoid duplicating raw data, while `stg_ttbl__scoring_updates` is an incremental table at `match_id` grain so downstream joins get accurate table statistics).
 - Protection against upstream key renames shifts from `ingest` `NOT NULL` constraints to
   dbt schema tests (`not_null`, `unique`, `accepted_values`).

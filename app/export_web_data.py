@@ -17,10 +17,11 @@ web/public/data/:
   after every match, built with ``build_player_rating_history``, and their record
   in finals, deciding games and games at deuce (app/lib/clutch.py). Each match
   has the points of its sets (app/lib/set_scores.py), and says which lists of
-  best.json it counts for. Also their points on serve (app/lib/serve_points.py) and
-  every rating they have with its place on the list (app/lib/standings.py), and all
-  sets and points they won and lost (app/lib/unit_totals.py). A page downloads a file
-  only when you open or pick that player.
+  best.json it counts for. Also their points on serve (app/lib/serve_points.py),
+  every rating they have with its place on the list (app/lib/standings.py), all
+  sets and points they won and lost (app/lib/unit_totals.py), and their match
+  consistency (app/lib/consistency.py). A page downloads a file only when you
+  open or pick that player.
 - surprises.json: the pairs whose record is furthest from what Glicko-2
   expected, built with ``pair_surprises`` (app/lib/surprises.py).
 - about.json: match counts per league, per event and per year for the About pages
@@ -45,6 +46,10 @@ web/public/data/:
   when you pick that series.
 - leagues.json: how strong each competition was in the last 365 days
   (app/lib/strength.py).
+- consistency.json: how steadily active players match their Glicko-2 win chances
+  (app/lib/consistency.py).
+- distributions.json: sorted active-player distributions and summary stats for
+  all 12 rating and consistency metrics (app/lib/distributions.py).
 - events/<event_sk>.json: one file per event in about.json with its players,
   singles winners and every rated match (app/lib/events.py). A page downloads a
   file only when you open that event.
@@ -66,7 +71,18 @@ from typing import Any, Literal
 import polars as pl
 from lib.best_against import MINIMUMS, match_kinds, qualified_players
 from lib.clutch import clutch_expected, clutch_records
+from lib.consistency import (
+    MIN_MATCHES as MIN_CONSISTENCY_MATCHES,
+)
+from lib.consistency import (
+    PRIOR_VARIANCE,
+    consistency_leaderboard,
+    consistency_row,
+    player_consistency,
+    player_consistency_map,
+)
 from lib.coverage import yearly_coverage
+from lib.distributions import build_rating_distributions
 from lib.events import all_singles_titles, event_matches, sure_players
 from lib.finals import singles_finals
 from lib.glicko import build_glicko_leaderboard, build_player_rating_history
@@ -1161,7 +1177,7 @@ def build_best(
     qualified = pl.concat(
         [
             qualified_players(matches, games, players, ratings),
-            qualified_servers(serves, ratings),
+            qualified_servers(serves, unit_ratings["points"]),
         ],
         how="vertical_relaxed",
     )
@@ -1546,12 +1562,61 @@ def write_folder(
     )
 
 
+def build_consistency(
+    ratings: pl.DataFrame,
+    players: pl.DataFrame,
+    listed: list[dict[str, Any]],
+    consistency_stats: pl.DataFrame | None = None,
+) -> dict[str, Any]:
+    """Build the consistency.json payload. ``listed`` are the leaderboard rows.
+
+    Only active players with enough sure matches appear, steadiest first.
+    """
+    stats = (
+        player_consistency(ratings, players)
+        if consistency_stats is None
+        else consistency_stats
+    )
+    person = _person_lookup(players, listed)
+    shown: set[int] = set()
+    boards: dict[str, list[dict[str, Any]]] = {}
+    for gender in GENDERS:
+        board = consistency_leaderboard(stats, gender=gender)
+        shown.update(int(sk) for sk in board["player_sk"].to_list())
+        boards[gender] = [
+            {"player": str(row["player_sk"]), **consistency_row(row)}
+            for row in board.iter_rows(named=True)
+        ]
+    return {
+        "active_days": ACTIVE_DAYS,
+        "min_matches": MIN_CONSISTENCY_MATCHES,
+        "max_rd": int(MAX_RD),
+        "prior_variance": PRIOR_VARIANCE,
+        "players": {str(sk): person(sk) for sk in sorted(shown)},
+        **boards,
+    }
+
+
+def build_distributions(
+    ratings: pl.DataFrame,
+    players: pl.DataFrame,
+    unit_ratings: dict[Unit, pl.DataFrame],
+    best: dict[str, Any],
+    consistency_stats: pl.DataFrame,
+) -> dict[str, Any]:
+    """Build the distributions.json payload for all 12 metrics per gender."""
+    return build_rating_distributions(
+        ratings, players, unit_ratings, best, consistency_stats
+    )
+
+
 def write_histories(
     histories: dict[str, list[dict[str, Any]]],
     clutch: dict[str, dict[str, dict[str, Any]]] | None = None,
     serves: dict[str, dict[str, Any]] | None = None,
     standings: dict[int, dict[str, Standing]] | None = None,
     totals: dict[int, dict[Unit, dict[str, int]]] | None = None,
+    consistency: dict[int, dict[str, Any]] | None = None,
     *,
     output_dir: Path | None = None,
 ) -> None:
@@ -1576,6 +1641,8 @@ def write_histories(
             history["standings"] = standings[int(player_sk)]
         if totals and int(player_sk) in totals:
             history["totals"] = totals[int(player_sk)]
+        if consistency and int(player_sk) in consistency:
+            history["consistency"] = consistency[int(player_sk)]
         path.write_text(
             json.dumps(
                 history,
@@ -1635,6 +1702,7 @@ def main() -> None:
         listed,
     )
     totals = unit_totals(unit_ratings)
+    consistency_stats = player_consistency(ratings, players)
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     write_histories(
@@ -1652,6 +1720,7 @@ def main() -> None:
         build_serves(serves),
         build_standings(ratings, players, unit_ratings, totals, listed, best),
         totals,
+        player_consistency_map(consistency_stats),
     )
 
     # Before leaderboard.json, which says which months there are.
@@ -1793,6 +1862,34 @@ def main() -> None:
         len(years["years"]),
         len(years["players"]),
         years_path.stat().st_size / 1024,
+    )
+
+    consistency = build_consistency(ratings, players, listed, consistency_stats)
+    consistency_path = OUTPUT_DIR / "consistency.json"
+    consistency_path.write_text(
+        json.dumps(consistency, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    logger.info(
+        "Wrote %s (%d men, %d women, %.0f KB)",
+        consistency_path.relative_to(APP_DIR.parent),
+        len(consistency["men"]),
+        len(consistency["women"]),
+        consistency_path.stat().st_size / 1024,
+    )
+
+    distributions = build_distributions(
+        ratings, players, unit_ratings, best, consistency_stats
+    )
+    distributions_path = OUTPUT_DIR / "distributions.json"
+    distributions_path.write_text(
+        json.dumps(distributions, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    logger.info(
+        "Wrote %s (%.0f KB)",
+        distributions_path.relative_to(APP_DIR.parent),
+        distributions_path.stat().st_size / 1024,
     )
 
     write_folder("series", build_series(ratings, players, events, matches, listed))

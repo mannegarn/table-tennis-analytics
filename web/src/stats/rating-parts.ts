@@ -14,6 +14,7 @@ export const RATING_PARTS = {
   "receive-rating": ratingTitle("receive"),
   opponents: ratingTitle("opponent"),
   pressure: "Ratings under pressure",
+  consistency: "Consistency",
 } as const;
 
 export type RatingPart = keyof typeof RATING_PARTS;

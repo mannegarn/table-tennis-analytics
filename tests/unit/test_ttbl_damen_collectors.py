@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import json
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -16,13 +16,23 @@ from tt_stats.core.clients.ttbl_damen_api import (
 from tt_stats.core.collector import PayloadShapeError, collect
 from tt_stats.core.config import Settings
 from tt_stats.core.ingest_runs import (
-    ENDPOINT_TTBL_DAMEN_GROUP,
-    ENDPOINT_TTBL_DAMEN_MATCH,
+    ENDPOINT_TTBL_DAMEN_CLICKTT_GROUP,
+    ENDPOINT_TTBL_DAMEN_CLICKTT_MATCH,
     RunRecord,
 )
 from tt_stats.ttbl_damen import discover, matches, schedule
 from tt_stats.ttbl_damen.discover import discover_groups, merge_championships
-from tt_stats.ttbl_damen.land import GroupKey, GroupTarget, MatchKey
+from tt_stats.ttbl_damen.land import (
+    ClickTtGroupKey,
+    ClickTtMatchKey,
+    GroupTarget,
+)
+
+FIXTURES_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "ttbl_damen"
+
+
+def _fixture(name: str) -> str:
+    return (FIXTURES_DIR / name).read_text(encoding="utf-8")
 
 
 def _settings(**overrides: Any) -> Settings:
@@ -320,140 +330,156 @@ def test_discover_main_handles_errors_and_happy_path(
 # --- schedule & matches check_payload ---------------------------------------
 
 
-def test_schedule_check_payload_validates_date_and_round_buckets() -> None:
-    key = GroupKey(
-        "2025-2026",
-        "492634",
-        "25-26",
+def test_schedule_check_payload_parses_clicktt_group_pages() -> None:
+    key = ClickTtGroupKey(
+        "2026-2027",
+        "518223",
         "ligen",
-        "1-bundesliga-damen",
+        "DTTB 26/27",
+        "1. Bundesliga",
         "RegularSeason",
     )
 
-    ok_date = schedule.check_payload(
-        key,
-        {
-            "data": {
-                "meetings": [
-                    {
-                        "2025-09-21": [
-                            {"meeting_id": "101", "state": "done"},
-                            {"meeting_id": 102, "state": None},
-                        ]
-                    }
-                ]
-            }
-        },
-    )
-    assert (ok_date.received_count, ok_date.error) == (2, None)
+    group_html = _fixture("group_page_518223_2026_2027_regular.html")
+    ok = schedule.check_payload(key, group_html)
+    assert (ok.received_count, ok.error) == (56, None)
+    assert isinstance(ok.payload, tuple)
+    parsed_dict, stored_html = ok.payload
+    assert parsed_dict["group_id"] == "518223"
+    assert len(parsed_dict["meetings"]) == 56
+    assert stored_html == group_html
 
-    ok_empty = schedule.check_payload(key, {"data": {"meetings": []}})
+    empty_key = ClickTtGroupKey(
+        "2026-2027",
+        "518229",
+        "pokalspiele",
+        "DTTB Pokal 26/27",
+        "Qualifikationsturnier FF Gr A",
+        "PokalQuali",
+    )
+    ok_empty = schedule.check_payload(
+        empty_key, _fixture("group_page_518229_2026_2027_pokal_quali_empty.html")
+    )
     assert (ok_empty.received_count, ok_empty.error) == (0, None)
 
-    for bad in [
-        ["not-dict"],
-        {"data": None},
-        {"data": {"meetings": "not-list"}},
-        {"data": {"meetings": ["not-bucket-dict"]}},
-        {"data": {"meetings": [{"2025-09-21": "not-list"}]}},
-        {"data": {"meetings": [{"2025-09-21": [123]}]}},
-    ]:
+    for bad in [None, "", "   ", 123, "<html><body>No content</body></html>"]:
         with pytest.raises(PayloadShapeError):
             schedule.check_payload(key, bad)
 
-    bad_fields = schedule.check_payload(
-        key,
-        {
-            "data": {
-                "meetings": [
-                    {
-                        "3": [
-                            {"meeting_id": True, "state": 123},
-                            {"meeting_id": "  ", "state": "done"},
-                        ]
-                    }
-                ]
-            }
-        },
-    )
-    assert bad_fields.received_count == 2
-    assert bad_fields.error is not None
-    assert "missing valid 'meeting_id'" in bad_fields.error
-    assert "invalid 'state'" in bad_fields.error
 
-
-def test_matches_check_payload_validates_report_and_allows_null_state() -> None:
-    key = MatchKey(
-        "14900123",
-        "2025-2026",
-        "492634",
-        "25-26",
+def test_matches_check_payload_accepts_full_and_rejects_stub_or_gated() -> None:
+    key = ClickTtMatchKey(
+        "16050605",
+        "2026-2027",
+        "518223",
         "ligen",
-        "1-bundesliga-damen",
+        "DTTB 26/27",
         "RegularSeason",
         "done",
     )
 
-    ok = matches.check_payload(
-        key,
-        {
-            "meetingId": 14900123,
-            "meetingReport": {
-                "meeting_state": None,
-                "match": [{"match_uuid": "r1"}, {"match_uuid": "r2"}],
-            },
-        },
-    )
-    assert (ok.received_count, ok.error) == (2, None)
+    ok_html = _fixture("meeting_report_16050605_liga.html")
+    ok = matches.check_payload(key, ok_html)
+    assert (ok.received_count, ok.error) == (10, None)
+    assert isinstance(ok.payload, tuple)
+    parsed_dict, stored_html = ok.payload
+    assert parsed_dict["meeting_id"] == "16050605"
+    assert len(parsed_dict["rubbers"]) == 10
+    assert stored_html == ok_html
 
-    for bad in [
-        ["not-dict"],
-        {"meetingReport": None},
-        {"meetingReport": {"match": None}},
-    ]:
+    stub_key = ClickTtMatchKey(
+        "16391166",
+        "2026-2027",
+        "518223",
+        "ligen",
+        "DTTB 26/27",
+        "RegularSeason",
+        "done",
+    )
+    stub = matches.check_payload(
+        stub_key, _fixture("meeting_report_16391166_future_stub.html")
+    )
+    assert stub.received_count == 0
+    assert stub.error is not None
+    assert "unplayed stub" in stub.error
+
+    gated_key = ClickTtMatchKey(
+        "14907212",
+        "2024-2025",
+        "466540",
+        "ligen",
+        "DTTB 24/25",
+        "RegularSeason",
+        "done",
+    )
+    gated = matches.check_payload(
+        gated_key, _fixture("meeting_report_14907212_login_gated.html")
+    )
+    assert gated.received_count == 0
+    assert gated.error is not None
+    assert "login-gated" in gated.error
+
+    for bad in [None, "", "   ", 123, "<html><body>No content</body></html>"]:
         with pytest.raises(PayloadShapeError):
             matches.check_payload(key, bad)
-
-    mismatch = matches.check_payload(
-        key,
-        {"meetingId": "999", "meetingReport": {"match": []}},
-    )
-    assert mismatch.error is not None
-    assert "meetingId mismatch" in mismatch.error
 
 
 # --- async collect & CLI wiring ---------------------------------------------
 
 
 async def test_schedule_and_matches_collect_land_valid_and_fail_fast_on_403() -> None:
-    schedule_payload = {
-        "data": {"meetings": [{"2025-09-21": [{"meeting_id": "101", "state": "done"}]}]}
-    }
-    match_payload = {
-        "meetingId": "101",
-        "meetingReport": {"meeting_state": None, "match": [{"match_uuid": "r1"}]},
-    }
+    group_html = _fixture("group_page_493100_2025_2026_pokal_ff.html")
+    report_html = _fixture("meeting_report_15808425_pokal_doubles.html")
     group_records: list[RunRecord] = []
     match_records: list[RunRecord] = []
     landed_groups: list[str] = []
     landed_matches: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        if "gruppe/492634/spielplan" in request.url.path:
-            return httpx.Response(200, content=json.dumps(schedule_payload).encode())
-        if "gruppe/492999/spielplan" in request.url.path:
+        assert request.headers["user-agent"].startswith("python-httpx/")
+        if request.url.path.endswith("/groupPage"):
+            if request.url.params.get("group") == "493100":
+                return httpx.Response(200, content=group_html.encode("utf-8"))
             return httpx.Response(403, text="Forbidden")
-        if "spielbericht/101/" in request.url.path:
-            return httpx.Response(200, content=json.dumps(match_payload).encode())
-        return httpx.Response(403, text="Forbidden")
+        if request.url.path.endswith("/groupMeetingReport"):
+            if request.url.params.get("meeting") == "15808425":
+                return httpx.Response(200, content=report_html.encode("utf-8"))
+            return httpx.Response(403, text="Forbidden")
+        return httpx.Response(404)
 
-    g_ok = GroupKey("2025-2026", "492634", "25-26", "ligen", "1-bl", "RegularSeason")
-    g_403 = GroupKey("2025-2026", "492999", "25-26", "ligen", "1-bl-po", "PlayOff")
-    m_ok = MatchKey(
-        "101", "2025-2026", "492634", "25-26", "ligen", "1-bl", "RegularSeason", "done"
+    g_ok = ClickTtGroupKey(
+        "2025-2026",
+        "493100",
+        "pokalspiele",
+        "DTTB Pokal 25/26",
+        "Final Four",
+        "PokalFinalFour",
     )
-    m_403 = MatchKey(
-        "102", "2025-2026", "492634", "25-26", "ligen", "1-bl", "RegularSeason", "done"
+    g_403 = ClickTtGroupKey(
+        "2025-2026",
+        "493999",
+        "pokalspiele",
+        "DTTB Pokal 25/26",
+        "Forbidden",
+        "PokalQuali",
+    )
+    m_ok = ClickTtMatchKey(
+        "15808425",
+        "2025-2026",
+        "493100",
+        "pokalspiele",
+        "DTTB Pokal 25/26",
+        "PokalFinalFour",
+        "done",
+    )
+    m_403 = ClickTtMatchKey(
+        "15809999",
+        "2025-2026",
+        "493100",
+        "pokalspiele",
+        "DTTB Pokal 25/26",
+        "PokalFinalFour",
+        "done",
     )
 
     async with TtblDamenClient(
@@ -479,27 +505,27 @@ async def test_schedule_and_matches_collect_land_valid_and_fail_fast_on_403() ->
         )
 
     assert [r.error is None for r in g_results] == [True, False]
-    assert landed_groups == ["492634"]
+    assert landed_groups == ["493100"]
     assert [
         (r.endpoint, r.entity_key, r.status, r.http_status) for r in group_records
     ] == [
-        (ENDPOINT_TTBL_DAMEN_GROUP, "2025-2026:492634", "succeeded", 200),
-        (ENDPOINT_TTBL_DAMEN_GROUP, "2025-2026:492999", "failed", 403),
+        (ENDPOINT_TTBL_DAMEN_CLICKTT_GROUP, "2025-2026:493100", "succeeded", 200),
+        (ENDPOINT_TTBL_DAMEN_CLICKTT_GROUP, "2025-2026:493999", "failed", 403),
     ]
-    assert group_records[0].received_count == 1
+    assert group_records[0].received_count == 3
 
     assert [r.error is None for r in m_results] == [True, False]
-    assert landed_matches == ["101"]
+    assert landed_matches == ["15808425"]
     assert [
         (r.endpoint, r.entity_key, r.status, r.http_status) for r in match_records
     ] == [
-        (ENDPOINT_TTBL_DAMEN_MATCH, "101", "succeeded", 200),
-        (ENDPOINT_TTBL_DAMEN_MATCH, "102", "failed", 403),
+        (ENDPOINT_TTBL_DAMEN_CLICKTT_MATCH, "15808425", "succeeded", 200),
+        (ENDPOINT_TTBL_DAMEN_CLICKTT_MATCH, "15809999", "failed", 403),
     ]
-    assert match_records[0].received_count == 1
+    assert match_records[0].received_count == 5
 
 
-def test_schedule_and_matches_main_limit_validation_and_concurrency(
+def test_schedule_and_matches_main_limit_validation_and_backfill_flag(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     with pytest.raises(SystemExit) as sched_exit:
@@ -511,16 +537,35 @@ def test_schedule_and_matches_main_limit_validation_and_concurrency(
     assert match_exit.value.code == 2
 
     seen_concurrency: list[int] = []
+    seen_forwarded: list[Any] = []
+    seen_backfill: list[bool] = []
 
-    def _fake_collector_main(*_args: Any, **kwargs: Any) -> int:
+    def _fake_pending(
+        _conn: Any,
+        *,
+        seasons: Any = None,
+        backfill_bridge: bool = False,
+    ) -> list[Any]:
+        _ = seasons
+        seen_backfill.append(backfill_bridge)
+        return []
+
+    def _fake_collector_main(*args: Any, **kwargs: Any) -> int:
         seen_concurrency.append(kwargs["concurrency"](_settings()))
+        seen_forwarded.append(args[1] if len(args) > 1 else None)
         assert kwargs["ingest_schema"] == "ingest_ttbl_damen"
         assert kwargs["ids_flag"] == "--seasons"
+        if "queue" in kwargs and args[0] is matches.MATCHES:
+            kwargs["queue"](None, _settings(), None)
         return 0
 
     monkeypatch.setattr(schedule, "collector_main", _fake_collector_main)
     monkeypatch.setattr(matches, "collector_main", _fake_collector_main)
+    monkeypatch.setattr(matches, "pending_clicktt_matches", _fake_pending)
 
     assert schedule.main([]) == 0
     assert matches.main([]) == 0
-    assert seen_concurrency == [3, 3]
+    assert matches.main(["--backfill-bridge", "--seasons", "2025-2026"]) == 0
+    assert seen_concurrency == [3, 3, 3]
+    assert seen_backfill == [False, True]
+    assert seen_forwarded[2] == ["--seasons", "2025-2026"]

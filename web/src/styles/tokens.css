@@ -77,6 +77,19 @@
   /* Chart line colours: player 1, player 2. */
   --series-1: #6d28d9;
   --series-2: #d62839;
+  /* Twelve colourblind-friendly curve colours for the distributions page (6-digit hex, contrast >= 4.8 on --surface). */
+  --dist-1: #6d28d9;
+  --dist-2: #0066b2;
+  --dist-3: #086a51;
+  --dist-4: #b84a00;
+  --dist-5: #c81e3a;
+  --dist-6: #a82476;
+  --dist-7: #5a6b00;
+  --dist-8: #3545a8;
+  --dist-9: #8c5c00;
+  --dist-10: #0e6b7a;
+  --dist-11: #7a3b1e;
+  --dist-12: #475569;
 }
 
 [data-theme="dark"] {
@@ -120,6 +133,18 @@
   --glow-past: rgba(20, 140, 96, 0.26);
   --series-1: #a78bfa;
   --series-2: #f0444f;
+  --dist-1: #a78bfa;
+  --dist-2: #58a6ff;
+  --dist-3: #4ccf9f;
+  --dist-4: #f59338;
+  --dist-5: #ff6b74;
+  --dist-6: #f472b6;
+  --dist-7: #b5d448;
+  --dist-8: #818cf8;
+  --dist-9: #f2c14e;
+  --dist-10: #38d9e8;
+  --dist-11: #d49a6a;
+  --dist-12: #94a3b8;
 }
 
 /* Table tennis kit colours, the same in both themes (used by tt-theme.css and page-head.css). */

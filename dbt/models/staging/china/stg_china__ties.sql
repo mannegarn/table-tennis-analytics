@@ -3,7 +3,7 @@
     post_hook="analyze {{ this }}",
 ) }}
 
--- Staged Chinese domestic team ties (1 row per CTTSL team tie).
+-- Staged Chinese domestic team ties (1 row per CTTSL or All-China Team tie).
 with source_payloads as (
     select
         r.event_key,
@@ -36,6 +36,7 @@ unpacked as (
         {{ jsonb_text('t.value', 'round_label') }} as round_label,
         {{ jsonb_safe_int('t.value', 'round_number', sql_type='smallint', positive_only=true) }}
             as round_number,
+        {{ jsonb_safe_iso_date('t.value', 'tie_date') }} as explicit_tie_date,
         {{ jsonb_text('t.value', 'gender_category') }} as gender,
         {{ jsonb_text('t.value', 'team_a_name') }} as team_a_name,
         {{ jsonb_text('t.value', 'team_b_name') }} as team_b_name,
@@ -100,6 +101,7 @@ with_dates as (
             when 'F' then 'women'
         end as gender_category,
         coalesce(
+            u.explicit_tie_date,
             sd_rr.stage_date,
             sd_round.stage_date,
             u.event_start_date

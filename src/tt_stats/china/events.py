@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from tt_stats.china.discover import check_known_event_keys, parse_event_key_arg
 from tt_stats.china.land import EventKey, land_events_chunk
+from tt_stats.china.parse_eleven import parse_eleven_cttsl_finals, parse_eleven_event
 from tt_stats.china.parse_takkyu_topic import parse_takkyu_topic_cttsl
 from tt_stats.china.parse_ttmedia import parse_ttmedia_event
 from tt_stats.china.parse_xaviru import parse_xaviru_cttsl
@@ -23,7 +24,10 @@ from tt_stats.core.cli import (
     run_with_progress,
 )
 from tt_stats.core.clients.china_api import ChinaClient
-from tt_stats.core.clients.china_routes import parse_china_slug_list
+from tt_stats.core.clients.china_routes import (
+    parse_china_slug_list,
+    parse_eleven_source_identifier,
+)
 from tt_stats.core.clients.http import ApiPayloadError, ApiResponse
 from tt_stats.core.collector import (
     Checked,
@@ -37,6 +41,7 @@ from tt_stats.core.collector import (
 from tt_stats.core.config import Settings, get_settings
 from tt_stats.core.db import get_connection
 from tt_stats.core.ingest_runs import (
+    ENDPOINT_CHINA_ELEVEN,
     ENDPOINT_CHINA_TAKKYU_TOPIC,
     ENDPOINT_CHINA_TTMEDIA_EVENT,
     ENDPOINT_CHINA_XAVIRU,
@@ -218,6 +223,45 @@ async def _fetch_xaviru_event(client: ChinaClient, key: EventKey) -> ApiResponse
     )
 
 
+async def _fetch_eleven_event(client: ChinaClient, key: EventKey) -> ApiResponse:
+    mode, paths = parse_eleven_source_identifier(key.source_identifier)
+    pages: list[str] = []
+    contents: list[bytes] = []
+    last_status = 200
+    for page_path in paths:
+        response = await client.fetch_eleven_page(page_path)
+        last_status = response.status_code
+        pages.append(str(response.data))
+        contents.append(response.content)
+    try:
+        if mode == "cttsl_finals":
+            parsed = parse_eleven_cttsl_finals(
+                pages,
+                event_key=key.event_key,
+                gender_scope=key.gender_scope,
+                is_first_to_8_games=key.is_first_to_8_games,
+            )
+        else:
+            if len(pages) != 1:
+                raise ValueError(
+                    f"eleven mode {mode!r} expects exactly 1 event page, "
+                    f"got {len(pages)}"
+                )
+            parsed = parse_eleven_event(
+                pages[0],
+                event_key=key.event_key,
+                mode=mode,
+                gender_scope=key.gender_scope,
+            )
+    except ValueError as error:
+        raise ApiPayloadError(str(error), status_code=last_status) from error
+    return ApiResponse(
+        status_code=last_status,
+        content=b"\n<!--PAGE_SPLIT-->\n".join(contents),
+        data=parsed,
+    )
+
+
 def check_event_payload(key: EventKey, payload: object) -> Checked:
     """Validate one parsed China event payload before landing."""
     if not isinstance(payload, dict):
@@ -340,6 +384,17 @@ XAVIRU_EVENTS = Endpoint[EventKey, ChinaClient](
     entity_key=lambda key: key.event_key,
 )
 
+ELEVEN_EVENTS = Endpoint[EventKey, ChinaClient](
+    name="china_eleven_events",
+    endpoint=ENDPOINT_CHINA_ELEVEN,
+    unit="event",
+    found_label="matches",
+    fetch=_fetch_eleven_event,
+    check=check_event_payload,
+    raw_table="ingest_china.events_raw",
+    entity_key=lambda key: key.event_key,
+)
+
 
 def _endpoint_for_upstream(upstream_source: str) -> Endpoint[EventKey, ChinaClient]:
     if upstream_source == "zh_wikipedia":
@@ -350,6 +405,8 @@ def _endpoint_for_upstream(upstream_source: str) -> Endpoint[EventKey, ChinaClie
         return TAKKYU_TOPIC_EVENTS
     if upstream_source == "xaviru":
         return XAVIRU_EVENTS
+    if upstream_source == "eleven":
+        return ELEVEN_EVENTS
     raise ValueError(f"Unsupported China event upstream_source: {upstream_source!r}")
 
 

@@ -11,7 +11,7 @@ sources:
       - name: player_identity
         description: Manual player identity links, intra-league merges, cross-league anchor links, and NONE blocks.
       - name: player_profile
-        description: Manual player dob, hand, grip, and style overrides keyed by ittf_id or (source_system, source_player_id).
+        description: Manual player dob, hand, grip, style, and country_code overrides keyed by ittf_id or (source_system, source_player_id).
       - name: event_sponsor
         description: Verified table and ball sponsor overrides per WTT event_id (manual or gemini_youtube).
       - name: league_match_score

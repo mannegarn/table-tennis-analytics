@@ -221,7 +221,7 @@ models:
               arguments:
                 values: ["singles", "doubles", "mixed_doubles"]
       - name: is_team_rubber
-        description: True for CTTSL club-tie rubbers; false for standalone singles brackets.
+        description: True for CTTSL and All-China Team tie rubbers; false for standalone singles brackets.
         data_tests:
           - not_null
       - name: gender_category
@@ -252,14 +252,14 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ["LEAGUE", "R64", "R32", "R16", "QF", "SF", "BRONZE", "F"]
+                values: ["LEAGUE", "GROUP", "R128", "R64", "R32", "R16", "QF", "SF", "BRONZE", "F"]
       - name: round_stage
-        description: Canonical round stage ('league' or 'knockout').
+        description: Canonical round stage ('league', 'group', or 'knockout').
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["league", "knockout"]
+                values: ["league", "group", "knockout"]
       - name: round_order
         description: Numeric round progression order.
         data_tests:

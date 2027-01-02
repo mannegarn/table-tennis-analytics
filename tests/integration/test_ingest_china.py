@@ -20,6 +20,7 @@ from tt_stats.china.land import (
 from tt_stats.china.players import pending_players
 from tt_stats.core.collector import FetchSummary
 from tt_stats.core.ingest_runs import (
+    ENDPOINT_CHINA_ELEVEN,
     ENDPOINT_CHINA_TAKKYU_TOPIC,
     ENDPOINT_CHINA_TTMEDIA_EVENT,
     ENDPOINT_CHINA_TTMEDIA_PLAYER,
@@ -435,3 +436,83 @@ def test_china_wave2_jp_upstreams_pending_and_cooldown(
             "upstream_source": "xaviru",
         },
     ]
+
+
+def test_china_wave3_eleven_upstream_pending_cooldown_and_empty_guard(
+    db_connection: Connection[Any],
+) -> None:
+    """Verify migration 063 admits eleven, wires china_eleven cooldowns,
+    and protects landed data from empty overwrites.
+    """
+    targets = select_catalog_targets(["2026_all_china_team", "2026_cttsl_women_finals"])
+    assert land_event_targets(db_connection, targets) == 2
+
+    ev_map = {
+        k.event_key: (k.upstream_source, r) for k, r in pending_events(db_connection)
+    }
+    assert ev_map == {
+        "2026_all_china_team": ("eleven", "new"),
+        "2026_cttsl_women_finals": ("eleven", "new"),
+    }
+
+    now = datetime.now(UTC)
+    team_key = EventKey(
+        event_key="2026_all_china_team",
+        upstream_source="eleven",
+        competition_type="national_championships",
+        gender_scope="BOTH",
+        source_identifier="team:events/chinese-national-championships-2026",
+        is_first_to_8_games=False,
+    )
+    assert (
+        land_events_raw(
+            db_connection,
+            FetchSummary(
+                key=team_key,
+                status_code=200,
+                received_count=1,
+                payload_sha256=_SHA_A,
+                fetched_at=now,
+                error=None,
+            ),
+            {"upstream_source": "eleven", "matches": [{"id": 1}], "players": []},
+        )
+        == []
+    )
+    assert land_events_raw(
+        db_connection,
+        FetchSummary(
+            key=team_key,
+            status_code=200,
+            received_count=0,
+            payload_sha256=_SHA_B,
+            fetched_at=now + timedelta(minutes=5),
+            error=None,
+        ),
+        {"upstream_source": "eleven", "matches": [], "players": []},
+    ) == [team_key]
+
+    record_runs(
+        db_connection,
+        [
+            RunRecord(
+                endpoint=ENDPOINT_CHINA_ELEVEN,
+                entity_key="2026_all_china_team",
+                status=STATUS_FAILED,
+                started_at=now - timedelta(seconds=5),
+                http_status=503,
+                error="upstream busy",
+            ),
+            RunRecord(
+                endpoint=ENDPOINT_CHINA_ELEVEN,
+                entity_key="2026_cttsl_women_finals",  # gitleaks:allow
+                status=STATUS_FAILED,
+                started_at=now - timedelta(seconds=5),
+                http_status=503,
+                error="upstream busy",
+            ),
+        ],
+        schema="ingest_china",
+    )
+    assert pending_events(db_connection) == []
+    assert pending_players(db_connection) == []

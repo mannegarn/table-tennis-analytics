@@ -7,6 +7,8 @@ import { readLeaderboardFile } from "./leaderboard-file";
 import type {
   AboutData,
   BestData,
+  ConsistencyData,
+  DistributionsData,
   EventData,
   FinalsData,
   GuessData,
@@ -146,6 +148,22 @@ export function loadFinals(): Promise<FinalsData> {
 /** The best of each year. */
 export function loadYears(): Promise<YearsData> {
   return fetchJson<YearsData>(dataUrl("years.json"), "Could not load the years right now. Please try again.");
+}
+
+/** How closely active players' results follow the win chances before their matches. */
+export function loadConsistency(): Promise<ConsistencyData> {
+  return fetchJson<ConsistencyData>(
+    dataUrl("consistency.json"),
+    "Could not load consistency right now. Please try again.",
+  );
+}
+
+/** Distributions of ratings and consistency for men and women. */
+export function loadDistributions(): Promise<DistributionsData> {
+  return fetchJson<DistributionsData>(
+    dataUrl("distributions.json"),
+    "Could not load the distributions right now. Please try again.",
+  );
 }
 
 /** The best players of one tournament series. file: its name in about.json. */

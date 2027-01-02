@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (December 2026). Extends ADR 0012, ADR 0013, ADR 0014, and ADR 0016. Extended by ADR 0018; per-league `int_ttbl_damen_player_identity` superseded by ADR 0019 (`intermediate.int_player_identity`).
+Accepted (December 2026). Extends ADR 0012, ADR 0013, ADR 0014, and ADR 0016. Extended by ADR 0018; per-league `int_ttbl_damen_player_identity` superseded by ADR 0019 (`intermediate.int_player_identity`). Addendum (2027-01-02): migration `064` moves schedule and match-report collection from `mytischtennis.de` to `dttb.click-tt.de` HTML while preserving historical raw tables.
 
 ## Context
 
@@ -45,3 +45,33 @@ Unlike Men's TTBL (`ttbl.de` Next.js JSON), women's German league results are pu
 - **Finished ties are downloaded once:** `ingest_ttbl_damen.matches_pending` excludes any `meeting_id` already landed in `matches_raw`. If Click-TT edits a match report after it is marked finished (for example, a late administrative penalty or score correction), the collector will not re-download it automatically; fixes must be applied in `dbt/seeds/ttbl_damen_match_score_overrides.csv` or by manually refreshing that tie.
 - **Manual review overhead:** New women appearing in future seasons must be reviewed against WTT candidates and added to `player_identity_overrides.csv` by hand.
 - **Rate-limit window:** Full historical backfills require splitting requests across `360-in-30min` windows (`LIMIT=300`), though incremental season updates need only a handful of requests.
+
+## Addendum (2027-01-02): Migration from `mytischtennis.de` to `dttb.click-tt.de` (Migration `064`)
+
+### Context
+
+Cloud probes from GCP `europe-west2` showed that `www.mytischtennis.de` returns HTTP `429` on Remix `_data` routes, blocking cloud-hosted collection. In contrast, `dttb.click-tt.de` returns HTTP `200` for group schedules (`groupPage?displayTyp=gesamt`) and tie sheets (`groupMeetingReport`) when fetched with the default `python-httpx` user-agent (`user_agent=None`; Akamai returns HTTP `403` for spoofed Chrome user-agents over HTTP/1.1).
+
+Two upstream limits shape the design on `dttb.click-tt.de`:
+
+1. **2-season GDPR archive gate:** Anonymous requests return full `groupMeetingReport` rubber tables only for the current (`2026-2027`) and immediately prior (`2025-2026`) seasons. Older seasons (`2024-2025` and earlier) return login-gated header pages only.
+2. **Different player IDs and sparser attributes:** `dttb.click-tt.de` exposes permanent numeric `person=<id>` and `club=<id>` parameters, but no `NU...` IDs, nationalities, or birth dates. Q-TTR `groupPools` collection is skipped, so `qttr_value` stays `NULL` on click-TT-only rows.
+
+### Decision
+
+1. **Additive sibling raw tables and pending views (Migration `064_ingest_ttbl_damen_clicktt.sql`):**
+   - Adds `ingest_ttbl_damen.clicktt_groups_raw` and `ingest_ttbl_damen.clicktt_matches_raw` storing parsed JSONB `payload` plus TOASTed `raw_html`, guarded against empty-payload overwrites.
+   - Adds raw-only views `ingest_ttbl_damen.clicktt_groups_pending` (`reason` in `'current'`, `'new'`, `'bridge_backfill'`) and `ingest_ttbl_damen.clicktt_matches_pending` (`reason` in `'new'`, `'overlap'`), backed by `ingest_runs` endpoints `ttbl_damen_clicktt_group` and `ttbl_damen_clicktt_match`.
+   - Leaves legacy `groups_raw`, `matches_raw`, `groups_pending`, `matches_pending`, and `TtblDamenClient.fetch_group_schedule` / `fetch_match_report` untouched so `2021-2022` through `2024-2025` archive rows and Men's `src/tt_stats/ttbl/clicktt_fallback.py` keep working.
+2. **HTML parsers (BeautifulSoup), collectors, and smoke tests:**
+   - `src/tt_stats/core/clients/ttbl_damen_clicktt_parser.py` parses `groupPage?displayTyp=gesamt` and `groupMeetingReport` HTML (covering RegularSeason, PlayOff, PokalQuali, PokalFinalFour, neutral venues, carried-forward dates, doubles/singles `nicht anwesend` slots, stubs, and login-gated responses).
+   - `tt-ttbl-damen-schedule-collect` reads `clicktt_groups_pending` and lands `clicktt_groups_raw`. `tt-ttbl-damen-matches-collect` reads `clicktt_matches_pending` (`reason = 'new'` by default; `--backfill-bridge` includes `reason = 'overlap'`), rejects login-gated, unplayed-stub, and 0-rubber responses before landing, and keeps concurrency capped at `3`.
+   - `vm_tests/api_smoke_test.py` (`run_ttbl_damen_checks`) checks `dttb.click-tt.de` for home, schedule, and match report.
+3. **Dual-source dbt staging and deterministic 1:1 player bridge:**
+   - `stg_ttbl_damen__clicktt_player_bridge` maps `clicktt:<person_id> -> NU...` strictly from overlapping Finished singles slots `(meeting_id, rubber_index, side)` across `matches_raw` and `clicktt_matches_raw`, requiring folded sorted-token name equality (`normalize_player_name_tokens`) and strict 1:1 cardinality enforced by `assert_stg_ttbl_damen_clicktt_player_bridge_valid`.
+   - `stg_ttbl_damen__ties`, `stg_ttbl_damen__rubbers`, `stg_ttbl_damen__teams`, and `stg_ttbl_damen__players` combine legacy `matches_raw` (preferred on overlap for richer attributes) with non-overlapping valid `clicktt_matches_raw` rows (retaining `'clicktt:<person_id>'` IDs in staging).
+   - `int_ttbl_damen_player_id_map` applies a 2-stage composition (`clicktt_overlap_bridge` -> `NU...`, then manual `player_identity_overrides`), leaving unbridged debutants as `clicktt:<person_id>` for manual triage in `corrections.player_identity`, while `int_ttbl_damen_players` preserves historical non-null `nationality`, `fed_rank`, `like_native`, and `foreigner_type` when compiling across both sources. All data in `marts_ttbl_damen` is preserved; normalization stays in unified marts.
+
+### Current Status
+
+Live click-TT collection completed on `2027-01-02`: `clicktt_groups_raw` holds `13` groups (`119` ties across `2025-2026` and `2026-2027`: `8` groups with ties and `5` unscheduled `2026-2027` Pokal shells publishing `12` new Pokal Quali team entries), and `clicktt_matches_raw` holds all `91/91` overlapping ties (`835` rubbers with `0` score or set parity mismatches against `matches_raw`, `0` pending, and `0` active failed fetches). `stg_ttbl_damen__clicktt_player_bridge` bridges `82/82` (`100%`) of active `2025-2026` and `2026-2027` `NU...` players across `1,082` Finished singles slots (`50/50` in `2026-2027`), and `make dbt-ttbl-damen` passes (`PASS=2763 WARN=1 ERROR=0`, `0` `ttbl_damen` warnings).

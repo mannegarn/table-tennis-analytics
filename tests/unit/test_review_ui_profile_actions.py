@@ -3,14 +3,25 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
 from tt_stats.corrections.schema import CorrectionValidationError, clean_optional_date
+from tt_stats.review_ui import profile_actions
 from tt_stats.review_ui.profile_actions import (
+    COUNTRY_CODE_RE,
+    ProfileBatchRow,
     _note_contains_dob,
+    _row_matches_saved_fix,
+    _validate_player_profile_payload,
+    edit_player_profile_correction,
     format_profile_summary,
     parse_dob_strict,
+    save_player_profile_action,
+    save_player_profiles_batch,
 )
 
 
@@ -92,3 +103,125 @@ def test_format_profile_summary_redacts_exact_dob() -> None:
 
     no_dob = format_profile_summary(hand="Right", dob=None)
     assert no_dob == "hand=Right"
+
+    with_country = format_profile_summary(hand="Left", country_code="jam", dob=None)
+    assert with_country == "hand=Left, country_code=JAM"
+    assert format_profile_summary(country_code="kor") == "country_code=KOR"
+
+
+def test_country_code_validation_batch_and_additive_edit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Validate 3-letter IOC codes, country-only saves, additive edits, and batches."""
+    assert COUNTRY_CODE_RE.fullmatch("JAM") is not None
+    assert COUNTRY_CODE_RE.fullmatch("jam") is None
+    assert COUNTRY_CODE_RE.fullmatch("JA") is None
+
+    conn = MagicMock()
+    monkeypatch.setattr(
+        profile_actions,
+        "_resolve_player_sk_and_keys",
+        lambda *_a, **_kw: (
+            1001,
+            ("ittf", "210921"),
+            frozenset({("ittf", "210921")}),
+            None,
+        ),
+    )
+    active_rows: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        profile_actions, "list_corrections", lambda *_a, **_kw: list(active_rows)
+    )
+
+    # Valid lowercase IOC code normalizes to uppercase and allows country-only override.
+    payload, errs = _validate_player_profile_payload(
+        conn, ittf_id_raw="210921", country_code_raw=" jam "
+    )
+    assert errs == ()
+    assert payload is not None
+    assert payload["country_code"] == "JAM"
+    assert payload["hand"] is None
+
+    # Invalid codes return the clear IOC error.
+    for bad_cc in ("JA", "JAMA", "123", "J1M"):
+        bad_payload, bad_errs = _validate_player_profile_payload(
+            conn, ittf_id_raw="210921", country_code_raw=bad_cc
+        )
+        assert bad_payload is None
+        assert len(bad_errs) == 1
+        assert "Invalid country_code" in bad_errs[0]
+        assert "expected 3-letter uppercase IOC code" in bad_errs[0]
+
+    # Empty override requires at least one of the 5 profile fields.
+    empty_payload, empty_errs = _validate_player_profile_payload(
+        conn, ittf_id_raw="210921"
+    )
+    assert empty_payload is None
+    assert "hand, grip, style, country_code, or dob" in empty_errs[0]
+
+    # Save + additive edit carry country_code cleanly.
+    saved_payloads: list[dict[str, Any]] = []
+
+    def _fake_save(
+        _conn: object, _tbl: str, p: dict[str, Any], **_kw: object
+    ) -> object:
+        saved_payloads.append(dict(p))
+        active_rows[:] = [{"correction_id": 7, "status": "active", **p}]
+        return SimpleNamespace(correction_id=7, changed=True, action="inserted")
+
+    monkeypatch.setattr(profile_actions, "save_correction", _fake_save)
+    save_res = save_player_profile_action(conn, ittf_id="210921", country_code="eng")
+    assert save_res.ok
+    assert "country_code=ENG" in save_res.message
+    assert saved_payloads[-1]["country_code"] == "ENG"
+
+    monkeypatch.setattr(
+        profile_actions,
+        "get_correction",
+        lambda _c, _t, cid: dict(active_rows[0]) if cid == 7 else None,
+    )
+    edit_res = edit_player_profile_correction(
+        conn, correction_id=7, hand="Left", country_code="kor"
+    )
+    assert edit_res.ok
+    assert "hand=Left, country_code=KOR" in edit_res.message
+    assert saved_payloads[-1]["country_code"] == "KOR"
+
+    # Batch matching treats normalized country_code as unchanged and saves updates.
+    existing = dict(active_rows[0])
+    assert _row_matches_saved_fix(
+        existing, ProfileBatchRow(correction_id=7, hand="Left", country_code="kor")
+    )
+    assert not _row_matches_saved_fix(
+        existing, ProfileBatchRow(correction_id=7, hand="Left", country_code="jpn")
+    )
+    monkeypatch.setattr(profile_actions, "export_snapshot", lambda *_a, **_kw: None)
+    batch_res, changed = save_player_profiles_batch(
+        conn,
+        [
+            ProfileBatchRow(
+                label="Test Player",
+                correction_id=7,
+                hand="Left",
+                country_code="jpn",
+            )
+        ],
+    )
+    assert batch_res.ok
+    assert changed == ()
+    assert saved_payloads[-1]["country_code"] == "JPN"
+
+    bad_batch_res, bad_changed = save_player_profiles_batch(
+        conn,
+        [
+            ProfileBatchRow(
+                label="Test Player",
+                correction_id=7,
+                hand="Left",
+                country_code="12",
+            )
+        ],
+    )
+    assert not bad_batch_res.ok
+    assert bad_changed == (0,)
+    assert "Invalid country_code" in bad_batch_res.message

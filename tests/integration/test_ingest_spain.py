@@ -15,6 +15,7 @@ from tt_stats.core.ingest_runs import (
     ENDPOINT_SPAIN_PLAYER_HISTORY,
     ENDPOINT_SPAIN_TEAM,
 )
+from tt_stats.spain.discover import load_discovery_state
 from tt_stats.spain.jornadas import pending_jornadas
 from tt_stats.spain.land import (
     SpainDivisionTarget,
@@ -76,6 +77,10 @@ def test_discovery_preserves_current_season_flag_and_validates_guards(
     db_connection: Connection[Any],
 ) -> None:
     """Filtered discovery preserves ``is_current_season`` and validates consistency."""
+    assert load_discovery_state(db_connection, today=date(2027, 1, 2)) == (
+        None,
+        frozenset(),
+    )
     now = datetime.now(tz=UTC)
     div_current = SpainDivisionTarget(
         season="2026-2027",
@@ -181,6 +186,181 @@ def test_discovery_preserves_current_season_flag_and_validates_guards(
         ("2021-2022", False),
         ("2026-2027", True),
     ]
+
+    # Empty DB state check (before landing): verified on a clean season check below.
+    # load_discovery_state only marks completed seasons as skippable when:
+    # - standings_raw exists for every active division,
+    # - today & fetched_at are strictly past the July 15 post-season grace boundary,
+    # - player_reconstruct seasons have active listapar_week_targets, and
+    # - is_current_season is FALSE across all active divisions.
+    known_cur, completed = load_discovery_state(db_connection, today=date(2027, 1, 2))
+    assert known_cur == "2026-2027"
+    assert completed == frozenset()
+
+    # Land standings for 2021-2022 (past 2022-07-15) -> settled and skippable.
+    land_discovery_targets(
+        db_connection,
+        [div_hist],
+        [
+            SpainStandingsRecord(
+                season="2021-2022",
+                liga_id=11,
+                grupo=0,
+                subgrupo="S",
+                sexo="M",
+                payload={"teams": [{"team_id": 24, "played_ties": 10}]},
+                payload_sha256=_SHA_B,
+                received_count=1,
+                fetched_at=datetime(2026, 12, 27, 12, 0, tzinfo=UTC),
+            )
+        ],
+        current_season="2026-2027",
+        clear_other_current_seasons=False,
+    )
+    known_cur_2, completed_2 = load_discovery_state(
+        db_connection, today=date(2027, 1, 2)
+    )
+    assert known_cur_2 == "2026-2027"
+    assert completed_2 == frozenset({"2021-2022"})
+
+    # A completed player_reconstruct season without active listapar_week_targets
+    # is NOT skippable until its weeks are landed.
+    div_recon = SpainDivisionTarget(
+        season="2025-2026",
+        season_start_year=2025,
+        liga_id=1,
+        liga_code="MQ==",
+        grupo=0,
+        subgrupo="S",
+        sexo="M",
+        tempo_b64="MTE=",
+        division_name="SUPERDIVISIÓN MASCULINA",
+        collection_mode="player_reconstruct",
+        jornada_numbers=(1, 2),
+        is_current_season=False,
+    )
+    land_discovery_targets(
+        db_connection,
+        [div_recon],
+        [
+            SpainStandingsRecord(
+                season="2025-2026",
+                liga_id=1,
+                grupo=0,
+                subgrupo="S",
+                sexo="M",
+                payload={"teams": [{"team_id": 24, "played_ties": 22}]},
+                payload_sha256=_SHA_B,
+                received_count=1,
+                fetched_at=datetime(2026, 12, 27, 12, 0, tzinfo=UTC),
+            )
+        ],
+        current_season="2026-2027",
+        clear_other_current_seasons=False,
+    )
+    _, completed_no_weeks = load_discovery_state(db_connection, today=date(2027, 1, 2))
+    assert "2025-2026" not in completed_no_weeks
+
+    land_discovery_targets(
+        db_connection,
+        [div_recon],
+        listapar_weeks=[
+            SpainListaparWeekTarget(
+                season="2025-2026",
+                lunes_semana=date(2025, 9, 22),
+                season_start_year=2025,
+                is_current_season=False,
+            )
+        ],
+        current_season="2026-2027",
+        clear_other_current_seasons=False,
+    )
+    _, completed_with_weeks = load_discovery_state(
+        db_connection, today=date(2027, 1, 2)
+    )
+    assert completed_with_weeks == frozenset({"2021-2022", "2025-2026"})
+
+    # Rollover to 2027-2028 on July 1, 2027 clears 2026-2027's is_current_season,
+    # but 2026-2027 stays unskipped until after July 15, 2027 AND fetched after.
+    div_next = SpainDivisionTarget(
+        season="2027-2028",
+        season_start_year=2027,
+        liga_id=1,
+        liga_code="MQ==",
+        grupo=0,
+        subgrupo="S",
+        sexo="M",
+        tempo_b64="MTM=",
+        division_name="SUPERDIVISIÓN MASCULINA",
+        collection_mode="jornada",
+        jornada_numbers=(1,),
+        is_current_season=True,
+    )
+    land_discovery_targets(
+        db_connection,
+        [div_next],
+        [
+            SpainStandingsRecord(
+                season="2027-2028",
+                liga_id=1,
+                grupo=0,
+                subgrupo="S",
+                sexo="M",
+                payload={"teams": [{"team_id": 24, "played_ties": 0}]},
+                payload_sha256=_SHA_A,
+                received_count=1,
+                fetched_at=datetime(2027, 7, 1, 12, 0, tzinfo=UTC),
+            )
+        ],
+        current_season="2027-2028",
+        clear_other_current_seasons=True,
+    )
+    known_cur_july1, completed_july1 = load_discovery_state(
+        db_connection, today=date(2027, 7, 1)
+    )
+    assert known_cur_july1 == "2027-2028"
+    assert "2026-2027" not in completed_july1
+
+    # Once 2026-2027 standings are fetched after 2027-07-15, it becomes settled.
+    land_discovery_targets(
+        db_connection,
+        [
+            SpainDivisionTarget(
+                season="2026-2027",
+                season_start_year=2026,
+                liga_id=1,
+                liga_code="MQ==",
+                grupo=0,
+                subgrupo="S",
+                sexo="M",
+                tempo_b64="MTI=",
+                division_name="SUPERDIVISIÓN MASCULINA",
+                collection_mode="jornada",
+                jornada_numbers=(1, 2),
+                is_current_season=False,
+            )
+        ],
+        [
+            SpainStandingsRecord(
+                season="2026-2027",
+                liga_id=1,
+                grupo=0,
+                subgrupo="S",
+                sexo="M",
+                payload={"teams": [{"team_id": 24, "played_ties": 22}]},
+                payload_sha256=_SHA_B,
+                received_count=1,
+                fetched_at=datetime(2027, 7, 16, 12, 0, tzinfo=UTC),
+            )
+        ],
+        current_season="2027-2028",
+        clear_other_current_seasons=False,
+    )
+    known_cur_post, completed_post = load_discovery_state(
+        db_connection, today=date(2027, 7, 16)
+    )
+    assert known_cur_post == "2027-2028"
+    assert completed_post == frozenset({"2021-2022", "2025-2026", "2026-2027"})
 
 
 def test_jornadas_pending_utc_boundaries_dual_guards_and_mixed_chunks(

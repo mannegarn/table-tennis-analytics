@@ -64,8 +64,38 @@ class MatchKey:
     meeting_state: str
 
 
+@dataclass(frozen=True, slots=True)
+class ClickTtGroupKey:
+    """Natural key and routing metadata for one click-TT group schedule."""
+
+    season: str
+    group_id: str
+    competition_type: str
+    championship: str
+    group_name: str
+    group_type: str
+
+
+@dataclass(frozen=True, slots=True)
+class ClickTtMatchKey:
+    """Natural key and routing metadata for one finished click-TT tie."""
+
+    meeting_id: str
+    season: str
+    group_id: str
+    competition_type: str
+    championship: str
+    group_type: str
+    meeting_state: str
+
+
 def group_entity_key(key: GroupKey) -> str:
     """Return the ``ingest_runs.entity_key`` representation for a group."""
+    return f"{key.season}:{key.group_id}"
+
+
+def clicktt_group_entity_key(key: ClickTtGroupKey) -> str:
+    """Return the ``ingest_runs.entity_key`` representation for a click-TT group."""
     return f"{key.season}:{key.group_id}"
 
 
@@ -379,6 +409,229 @@ def land_matches_chunk(
 
     logger.debug(
         "ttbl_damen_matches_chunk_landed",
+        extra={"matches": len(items) - len(blocked), "blocked": len(blocked)},
+    )
+    return [summary.key for summary in blocked]
+
+
+def _unpack_clicktt_payload(value: object, *, what: str) -> tuple[dict[str, Any], str]:
+    """Validate and unpack ``(parsed_payload_dict, raw_html)`` for click-TT landers."""
+    if not isinstance(value, tuple) or len(value) != 2:
+        raise ValueError(
+            f"expected (payload, raw_html) tuple for {what}, got {type(value).__name__}"
+        )
+    payload, raw_html = value
+    if not isinstance(payload, dict):
+        raise ValueError(
+            f"expected dict payload for {what}, got {type(payload).__name__}"
+        )
+    _validate_non_blank(raw_html, name=f"{what} raw_html")
+    return payload, raw_html
+
+
+def land_clicktt_group_raw(
+    connection: Connection[Any],
+    summary: FetchSummary[ClickTtGroupKey],
+    payload_and_html: tuple[dict[str, Any], str],
+) -> list[ClickTtGroupKey]:
+    """Upsert one click-TT schedule into ``ingest_ttbl_damen.clicktt_groups_raw``."""
+    return land_clicktt_groups_chunk(connection, [(summary, payload_and_html)])
+
+
+def land_clicktt_groups_chunk(
+    connection: Connection[Any],
+    items: Sequence[tuple[FetchSummary[ClickTtGroupKey], Any]],
+) -> list[ClickTtGroupKey]:
+    """Upsert a chunk of click-TT group schedule payloads in one transaction.
+
+    Uses a ``received_count`` empty-overwrite guard so an empty upstream
+    response cannot clobber a previously populated group schedule.
+    """
+    if not items:
+        return []
+
+    raw_params: list[tuple[Any, ...]] = []
+    for summary, payload_and_html in items:
+        _validate_summary(summary, what="clicktt_group")
+        _validate_non_blank(summary.key.season, name="season")
+        _validate_non_blank(summary.key.group_id, name="group_id")
+        _validate_competition_type(summary.key.competition_type)
+        _validate_non_blank(summary.key.championship, name="championship")
+        payload, raw_html = _unpack_clicktt_payload(
+            payload_and_html, what="clicktt_group"
+        )
+        raw_params.append(
+            (
+                summary.key.season,
+                summary.key.group_id,
+                summary.key.competition_type,
+                summary.key.championship,
+                Jsonb(payload),
+                raw_html,
+                summary.status_code,
+                summary.received_count,
+                summary.payload_sha256,
+                summary.fetched_at,
+            )
+        )
+
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.executemany(
+            """
+            INSERT INTO ingest_ttbl_damen.clicktt_groups_raw (
+                season,
+                group_id,
+                competition_type,
+                championship,
+                payload,
+                raw_html,
+                http_status,
+                received_count,
+                payload_sha256,
+                fetched_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (season, group_id) DO UPDATE SET
+                competition_type = EXCLUDED.competition_type,
+                championship = EXCLUDED.championship,
+                payload = EXCLUDED.payload,
+                raw_html = EXCLUDED.raw_html,
+                http_status = EXCLUDED.http_status,
+                received_count = EXCLUDED.received_count,
+                payload_sha256 = EXCLUDED.payload_sha256,
+                fetched_at = EXCLUDED.fetched_at,
+                ingested_at = now()
+            WHERE ingest_ttbl_damen.clicktt_groups_raw.received_count = 0
+               OR EXCLUDED.received_count > 0
+            RETURNING 1;
+            """,
+            raw_params,
+            returning=True,
+        )
+        blocked = _collect_blocked(cursor, items)
+
+    for summary in blocked:
+        logger.warning(
+            "ttbl_damen_clicktt_group_empty_overwrite_blocked",
+            extra={
+                "season": summary.key.season,
+                "group_id": summary.key.group_id,
+                "competition_type": summary.key.competition_type,
+                "championship": summary.key.championship,
+                "http_status": summary.status_code,
+                "reason": summary.reason,
+            },
+        )
+
+    logger.debug(
+        "ttbl_damen_clicktt_groups_chunk_landed",
+        extra={"groups": len(items) - len(blocked), "blocked": len(blocked)},
+    )
+    return [summary.key for summary in blocked]
+
+
+def land_clicktt_match_raw(
+    connection: Connection[Any],
+    summary: FetchSummary[ClickTtMatchKey],
+    payload_and_html: tuple[dict[str, Any], str],
+) -> list[ClickTtMatchKey]:
+    """Upsert one click-TT tie report into ``clicktt_matches_raw``."""
+    return land_clicktt_matches_chunk(connection, [(summary, payload_and_html)])
+
+
+def land_clicktt_matches_chunk(
+    connection: Connection[Any],
+    items: Sequence[tuple[FetchSummary[ClickTtMatchKey], Any]],
+) -> list[ClickTtMatchKey]:
+    """Upsert a chunk of click-TT tie match reports in one transaction."""
+    if not items:
+        return []
+
+    raw_params: list[tuple[Any, ...]] = []
+    for summary, payload_and_html in items:
+        _validate_summary(summary, what="clicktt_match")
+        _validate_non_blank(summary.key.meeting_id, name="meeting_id")
+        _validate_non_blank(summary.key.season, name="season")
+        _validate_non_blank(summary.key.group_id, name="group_id")
+        _validate_competition_type(summary.key.competition_type)
+        _validate_non_blank(summary.key.championship, name="championship")
+        _validate_non_blank(summary.key.meeting_state, name="meeting_state")
+        payload, raw_html = _unpack_clicktt_payload(
+            payload_and_html, what="clicktt_match"
+        )
+        raw_params.append(
+            (
+                summary.key.meeting_id,
+                summary.key.season,
+                summary.key.group_id,
+                summary.key.competition_type,
+                summary.key.championship,
+                summary.key.meeting_state,
+                Jsonb(payload),
+                raw_html,
+                summary.status_code,
+                summary.received_count,
+                summary.payload_sha256,
+                summary.fetched_at,
+            )
+        )
+
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.executemany(
+            """
+            INSERT INTO ingest_ttbl_damen.clicktt_matches_raw (
+                meeting_id,
+                season,
+                group_id,
+                competition_type,
+                championship,
+                meeting_state,
+                payload,
+                raw_html,
+                http_status,
+                received_count,
+                payload_sha256,
+                fetched_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (meeting_id) DO UPDATE SET
+                season = EXCLUDED.season,
+                group_id = EXCLUDED.group_id,
+                competition_type = EXCLUDED.competition_type,
+                championship = EXCLUDED.championship,
+                meeting_state = EXCLUDED.meeting_state,
+                payload = EXCLUDED.payload,
+                raw_html = EXCLUDED.raw_html,
+                http_status = EXCLUDED.http_status,
+                received_count = EXCLUDED.received_count,
+                payload_sha256 = EXCLUDED.payload_sha256,
+                fetched_at = EXCLUDED.fetched_at,
+                ingested_at = now()
+            WHERE ingest_ttbl_damen.clicktt_matches_raw.received_count = 0
+               OR EXCLUDED.received_count > 0
+            RETURNING 1;
+            """,
+            raw_params,
+            returning=True,
+        )
+        blocked = _collect_blocked(cursor, items)
+
+    for summary in blocked:
+        logger.warning(
+            "ttbl_damen_clicktt_match_empty_overwrite_blocked",
+            extra={
+                "meeting_id": summary.key.meeting_id,
+                "season": summary.key.season,
+                "group_id": summary.key.group_id,
+                "competition_type": summary.key.competition_type,
+                "championship": summary.key.championship,
+                "http_status": summary.status_code,
+                "reason": summary.reason,
+            },
+        )
+
+    logger.debug(
+        "ttbl_damen_clicktt_matches_chunk_landed",
         extra={"matches": len(items) - len(blocked), "blocked": len(blocked)},
     )
     return [summary.key for summary in blocked]

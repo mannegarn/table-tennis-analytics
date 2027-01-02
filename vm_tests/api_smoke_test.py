@@ -1,13 +1,15 @@
-"""Read-only API smoke test for all 20 PingPongStats upstream sources.
+"""Read-only API smoke test for all 20 PingPongStats sources plus YouTube.
 
 Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
-``.env`` file. Makes 3 polite read-only checks per source (60 total):
+``.env`` file. Makes 68 polite read-only checks across every scraped host:
 
-* WTT: calendar (current year), match entries, and TTU Connect player details.
+* WTT (5 checks across all 4 Azure Frontdoor hosts): calendar (current year),
+  match entries, matchcentre details, archived minimal match list fallback,
+  and TTU Connect player details.
 * TTBL: Bundesliga schedule HTML (``__NEXT_DATA__``), match detail, and player
   ``_next/data`` profile.
-* TTBL Damen: ``dttb.click-tt.de`` home page, ``mytischtennis.de`` group
-  schedule, and ``mytischtennis.de`` match report.
+* TTBL Damen: ``dttb.click-tt.de`` home page, ``groupPage?displayTyp=gesamt``
+  schedule, and ``groupMeetingReport`` match report.
 * T.League: schedule HTML, match detail HTML, and players roster HTML.
 * ETTU: Stupa OTT ``get_events``, ``get_events_categories``, and ``matches``.
 * PL Superliga: ``pzts.pl`` league index HTML, league schedule HTML, and match
@@ -19,9 +21,10 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
 * UK (British Clubs League Premier & English Senior National Championships):
   ``british.ttleagues.com`` TTLeagues API competitions and match card, plus
   licensed-results-api English Nationals match card.
-* China (Chinese domestic competitions): ``zh.wikipedia.org`` MediaWiki Parse
-  API (15th National Games), ``tabletennis.media`` tournament page, and
-  ``tabletennis.media`` player profile page.
+* China (6 checks across all 5 hosts): ``zh.wikipedia.org`` MediaWiki Parse API
+  (15th National Games), ``tabletennis.media`` tournament and player profile
+  pages, ``takkyu-topic.com`` Women's CTTSL HTML, ``www.xaviru.com`` Women's
+  CTTSL HTML, and ``eleventabletennis.com`` 2026 All-China HTML.
 * Sweden (Pingisligan & Bordtennis-SM): ``ttstat.se`` season schedule HTML,
   ``ttstat.se`` player profile HTML, and SBTF Stupa OTT ``get_events``.
 * ITTF Results (Continental & Regional Championships, Cups & Multi-Sport
@@ -49,6 +52,9 @@ Designed to run on a fresh machine or cloud VPS without PostgreSQL or a local
   ``index.php``, ``getSubdir.php``, and ``turnierinfo.xml``.
 * USA (US Nationals & US Open on Omnipong): ``www.omnipong.com``
   ``T-tourney.asp`` index, ``t=103`` summary, and ``t=100`` roster.
+* YouTube (event-sponsors video lookup): ``yt-dlp`` flat search, ``yt-dlp``
+  ``<=720p`` stream URL resolution, and a 1 KiB HTTP range fetch from the
+  resolved stream host.
 
 Prints a pass/fail table to stdout, saves a copy under ``vm_tests/output/``,
 and exits non-zero if any check fails.
@@ -63,7 +69,7 @@ import re
 import socket
 import sys
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -71,12 +77,22 @@ from typing import Any
 from urllib.parse import urlparse
 
 import httpx
+import yt_dlp
 
+from tt_stats.china.parse_eleven import parse_eleven_event
+from tt_stats.china.parse_takkyu_topic import parse_takkyu_topic_cttsl
 from tt_stats.china.parse_ttmedia import parse_ttmedia_event
 from tt_stats.china.parse_ttmedia_player import parse_ttmedia_player_profile
+from tt_stats.china.parse_xaviru import parse_xaviru_cttsl
 from tt_stats.china.parse_zhwiki import parse_zhwiki_national_games
 from tt_stats.core.clients.china_api import ChinaClient
-from tt_stats.core.clients.china_routes import TTMEDIA_BASE_URL, ZHWIKI_API_URL
+from tt_stats.core.clients.china_routes import (
+    ELEVEN_BASE_URL,
+    TAKKYU_TOPIC_BASE_URL,
+    TTMEDIA_BASE_URL,
+    XAVIRU_BASE_URL,
+    ZHWIKI_API_URL,
+)
 from tt_stats.core.clients.ettu_api import (
     ETTU_EVENT_STATUS_COMPLETED,
     EttuClient,
@@ -126,6 +142,14 @@ from tt_stats.core.clients.ttbl_damen_api import (
     TtblDamenClient,
     parse_dttb_championships,
 )
+from tt_stats.core.clients.ttbl_damen_clicktt_parser import (
+    parse_clicktt_group_page,
+    parse_clicktt_meeting_report,
+)
+from tt_stats.core.clients.ttbl_damen_routes import (
+    CLICK_TT_BASE_URL,
+    clicktt_championship_name,
+)
 from tt_stats.core.clients.uk_api import (
     UkClient,
     UkNationalsClient,
@@ -154,10 +178,13 @@ from tt_stats.core.clients.utt_routes import UTT_SEASONS_URL, validate_utt_slug
 from tt_stats.core.clients.wtt_api import WttClient
 from tt_stats.core.clients.wtt_routes import (
     WTT_CALENDAR_URL,
+    WTT_MATCH_DETAILS_URL_PREFIX,
+    WTT_MATCH_ENTRIES_MINIMAL_URL_PREFIX,
     WTT_MATCH_ENTRIES_URL,
     WTT_PLAYER_DETAILS_URL,
 )
 from tt_stats.core.config import Settings, project_root
+from tt_stats.event_sponsors.video_identify import DEFAULT_FORMAT_SELECTOR
 from tt_stats.germany_dm.parse import (
     parse_archive_index as parse_germany_dm_archive_index,
 )
@@ -199,7 +226,15 @@ from tt_stats.usa.parse import (
 
 _WTT_CALENDAR_HOST = urlparse(WTT_CALENDAR_URL).hostname or "wtt-calendar"
 _WTT_MATCH_ENTRIES_HOST = urlparse(WTT_MATCH_ENTRIES_URL).hostname or "wtt-liveevents"
+_WTT_MATCH_DETAILS_HOST = (
+    urlparse(WTT_MATCH_DETAILS_URL_PREFIX).hostname or "wtt-web-frontdoor"
+)
+_WTT_MATCH_ENTRIES_MINIMAL_HOST = (
+    urlparse(WTT_MATCH_ENTRIES_MINIMAL_URL_PREFIX).hostname
+    or "wtt-web-frontdoor-withoutcache"
+)
 _WTT_PLAYER_HOST = urlparse(WTT_PLAYER_DETAILS_URL).hostname or "wtt-ttu-connect"
+_CLICK_TT_HOST = urlparse(CLICK_TT_BASE_URL).hostname or "dttb.click-tt.de"
 _ETTU_HOST = urlparse(ETTU_EVENTS_URL).hostname or "api-eu.stupaevents.com"
 _PL_SUPERLIGA_HOST = urlparse(PL_SUPERLIGA_INDEX_URL).hostname or "www.pzts.pl"
 _MLTT_HOST = urlparse(MLTT_SEASONS_URL).hostname or "web.mltt.com"
@@ -208,6 +243,11 @@ _UK_HOST = urlparse(UK_API_BASE_URL).hostname or "ttleagues-api"
 _UK_NATIONALS_HOST = UK_NATIONALS_HOST
 _CHINA_ZHWIKI_HOST = urlparse(ZHWIKI_API_URL).hostname or "zh.wikipedia.org"
 _CHINA_TTMEDIA_HOST = urlparse(TTMEDIA_BASE_URL).hostname or "tabletennis.media"
+_CHINA_TAKKYU_TOPIC_HOST = (
+    urlparse(TAKKYU_TOPIC_BASE_URL).hostname or "takkyu-topic.com"
+)
+_CHINA_XAVIRU_HOST = urlparse(XAVIRU_BASE_URL).hostname or "www.xaviru.com"
+_CHINA_ELEVEN_HOST = urlparse(ELEVEN_BASE_URL).hostname or "eleventabletennis.com"
 _SWEDEN_TTSTAT_HOST = urlparse(TTSTAT_BASE_URL).hostname or "www.ttstat.se"
 _SWEDEN_SBTF_HOST = urlparse(SBTF_EVENTS_URL).hostname or "api-eu.stupaevents.com"
 _RESULTS_ITTF_HOST = urlparse(RESULTS_ITTF_BASE_URL).hostname or "results.ittf.com"
@@ -222,6 +262,7 @@ _KOREA_KTTP_HOST = urlparse(_KOREA_KTTP_BASE_URL).hostname or "www.kttp.kr"
 _SPAIN_HOST = SPAIN_HOST
 _MULTISPORT_EN_HOST = MULTISPORT_HOSTS["en"]
 _MULTISPORT_DE_HOST = MULTISPORT_HOSTS["de"]
+_YOUTUBE_HOST = "www.youtube.com"
 _KOREA_SMOKE_USER_AGENT = (
     "PingPongStats/1.0 (+https://github.com/mdannegarn/table-tennis-analytics)"
 )
@@ -232,14 +273,17 @@ _KTTP_DOB_ROW_RE = re.compile(r"생년월일.*?\b\d{4}[-.]\d{2}[-.]\d{2}\b", re.
 # Verified fallback IDs used only if dynamic extraction from an earlier step
 # fails or yields no usable ID.
 FALLBACK_WTT_EVENT_ID = 3256  # WTT Star Contender Muscat 2026
+FALLBACK_WTT_DOCUMENT_CODE = "TTEMSINGLES-----------8FNL000100----------"
 FALLBACK_WTT_PLAYER_ID = 100271334
 
 FALLBACK_TTBL_MATCH_ID = "008c09e9-a01d-46ee-a2d5-1ff881fd62aa"
 FALLBACK_TTBL_PLAYER_ID = "a37d0eee-533a-49b0-8f2f-fffe679320fa"
 
-FALLBACK_DAMEN_SEASON_SLUG = "26--27"
+FALLBACK_DAMEN_SEASON = "2026-2027"
 FALLBACK_DAMEN_COMP_TYPE = "ligen"
-FALLBACK_DAMEN_GROUP_SLUG = "1._Bundesliga"
+FALLBACK_DAMEN_CHAMPIONSHIP = clicktt_championship_name(
+    FALLBACK_DAMEN_SEASON, FALLBACK_DAMEN_COMP_TYPE
+)
 FALLBACK_DAMEN_GROUP_ID = "518223"
 FALLBACK_DAMEN_MEETING_ID = "16050605"
 
@@ -274,6 +318,9 @@ FALLBACK_CHINA_ZHWIKI_TITLE = "中华人民共和国第十五届运动会乒乓�
 FALLBACK_CHINA_TTMEDIA_EVENT_KEY = "2025_cttsl_men"
 FALLBACK_CHINA_TTMEDIA_EVENT_SLUG = "2025-chinese-super-league"
 FALLBACK_CHINA_TTMEDIA_PLAYER_SLUG = "fan-zhendong"
+FALLBACK_CHINA_TAKKYU_TOPIC_SLUG = "2024-first-stage-result"
+FALLBACK_CHINA_XAVIRU_SLUG = "superleague2025-result"
+FALLBACK_CHINA_ELEVEN_PATH = "events/chinese-national-championships-2026"
 
 FALLBACK_SWEDEN_TTSTAT_SEASON_ID = 773  # 2026-2027 Pingisligan Herrar Grundserien
 FALLBACK_SWEDEN_TTSTAT_PLAYER_ID = 24790  # Nomin Baasan (verified ttstat bio)
@@ -314,6 +361,7 @@ FALLBACK_MULTISPORT_QUERY_TITLES: tuple[str, ...] = (
 
 FALLBACK_GERMANY_DM_MKTT_ID = "9bcfb68a"  # 94th Deutsche Meisterschaften 2026 Erfurt
 FALLBACK_USA_TOURNAMENT_ID = 4625  # 2025 US National Championships
+FALLBACK_YOUTUBE_SEARCH_QUERY = "WTT Star Contender Muscat 2026 table tennis"
 
 DEFAULT_OUTPUT_DIR = project_root() / "vm_tests" / "output"
 DEFAULT_REQUEST_PAUSE_SECONDS = 0.25
@@ -370,6 +418,42 @@ def _extract_wtt_event_id(calendar_payload: Any) -> int | None:
         return None
     candidates.sort(reverse=True)
     return candidates[0][3]
+
+
+_WTT_DOCUMENT_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$", re.ASCII)
+_YOUTUBE_VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$", re.ASCII)
+_HOSTNAME_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$",
+    re.ASCII,
+)
+_YOUTUBE_STREAM_MAX_BYTES = 1024
+
+
+def _extract_wtt_document_code(entries_payload: Any) -> str | None:
+    """Pick a safe match ``documentCode``, preferring ``OFFICIAL`` matches."""
+    if not isinstance(entries_payload, list):
+        return None
+    fallback_code: str | None = None
+    for entry in entries_payload:
+        if not isinstance(entry, dict):
+            continue
+        raw_code = entry.get("documentCode") or entry.get("DocumentCode")
+        if not isinstance(raw_code, str):
+            continue
+        code = raw_code.strip()
+        if not _WTT_DOCUMENT_CODE_RE.fullmatch(code):
+            continue
+        status = str(
+            entry.get("resultStatus")
+            or entry.get("fullResults")
+            or entry.get("ResultStatus")
+            or ""
+        ).upper()
+        if status == "OFFICIAL":
+            return code
+        if fallback_code is None:
+            fallback_code = code
+    return fallback_code
 
 
 def _extract_wtt_player_id(entries_payload: Any) -> int | None:
@@ -440,35 +524,26 @@ def _extract_ttbl_player_id(match_payload: Any) -> str | None:
 
 
 def _extract_damen_meeting_id(schedule_payload: Any) -> str | None:
-    """Pick a finished meeting ID from a mytischtennis.de schedule payload."""
+    """Pick a finished meeting ID from a parsed click-TT schedule payload."""
     if not isinstance(schedule_payload, dict):
         return None
-    data = schedule_payload.get("data")
-    if not isinstance(data, dict):
-        return None
-    meetings = data.get("meetings")
+    meetings = schedule_payload.get("meetings")
     if not isinstance(meetings, list):
         return None
     first_id: str | None = None
-    for bucket in meetings:
-        if not isinstance(bucket, dict):
+    for meeting in meetings:
+        if not isinstance(meeting, dict):
             continue
-        for entries in bucket.values():
-            if not isinstance(entries, list):
-                continue
-            for meeting in entries:
-                if not isinstance(meeting, dict):
-                    continue
-                raw_id = meeting.get("meetingId")
-                if raw_id is None or isinstance(raw_id, bool):
-                    continue
-                meeting_id = str(raw_id).strip()
-                if not meeting_id:
-                    continue
-                if first_id is None:
-                    first_id = meeting_id
-                if meeting.get("matchesHome") is not None:
-                    return meeting_id
+        raw_id = meeting.get("meeting_id")
+        if not isinstance(raw_id, str):
+            continue
+        meeting_id = raw_id.strip()
+        if not meeting_id:
+            continue
+        if first_id is None:
+            first_id = meeting_id
+        if meeting.get("state") == "done":
+            return meeting_id
     return first_id
 
 
@@ -625,7 +700,7 @@ async def run_wtt_checks(
     transport: httpx.AsyncBaseTransport | None = None,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run 3 read-only checks against WTT / ITTF endpoints."""
+    """Run 5 read-only checks covering all 4 WTT Azure Frontdoor hosts."""
     year = datetime.now(UTC).year
     results: list[CheckResult] = []
     async with WttClient(settings=settings, transport=transport) as client:
@@ -653,11 +728,45 @@ async def run_wtt_checks(
         )
         results.append(r2)
 
+        extracted_doc_code = (
+            _extract_wtt_document_code(resp2.data) if resp2 is not None else None
+        )
+        if extracted_doc_code is not None:
+            details_event_id = event_id
+            details_doc_code = extracted_doc_code
+        else:
+            details_event_id = FALLBACK_WTT_EVENT_ID
+            details_doc_code = FALLBACK_WTT_DOCUMENT_CODE
+
+        r3, _ = await _run_check(
+            source="WTT",
+            check="match_details",
+            host=_WTT_MATCH_DETAILS_HOST,
+            call=lambda: client.fetch_match_details(details_event_id, details_doc_code),
+            validate=lambda resp: _validate_wtt_match_details(
+                resp, details_event_id, details_doc_code
+            ),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r3)
+
+        r4, _ = await _run_check(
+            source="WTT",
+            check="match_entries_minimal",
+            host=_WTT_MATCH_ENTRIES_MINIMAL_HOST,
+            call=lambda: client.fetch_match_entries_minimal(FALLBACK_WTT_EVENT_ID),
+            validate=lambda resp: _validate_wtt_minimal_entries(
+                resp, FALLBACK_WTT_EVENT_ID
+            ),
+            pause_seconds=pause_seconds,
+        )
+        results.append(r4)
+
         player_id = (
             _extract_wtt_player_id(resp2.data) if resp2 is not None else None
         ) or FALLBACK_WTT_PLAYER_ID
 
-        r3, _ = await _run_check(
+        r5, _ = await _run_check(
             source="WTT",
             check="player_details",
             host=_WTT_PLAYER_HOST,
@@ -667,7 +776,7 @@ async def run_wtt_checks(
             ),
             pause_seconds=0.0,
         )
-        results.append(r3)
+        results.append(r5)
     return results
 
 
@@ -680,9 +789,23 @@ def _validate_wtt_calendar(resp: ApiResponse, year: int) -> str:
     return f"year={year}, events={len(rows)}"
 
 
+def _validate_wtt_match_details(
+    resp: ApiResponse, event_id: int, document_code: str
+) -> str:
+    if not isinstance(resp.data, dict) or not resp.data:
+        raise ValueError(f"empty match details payload for {event_id}/{document_code}")
+    return f"event_id={event_id}, doc={document_code.rstrip('-')}"
+
+
 def _validate_wtt_entries(resp: ApiResponse, event_id: int) -> str:
     if not isinstance(resp.data, list):
         raise ValueError(f"expected list, got {type(resp.data).__name__}")
+    return f"event_id={event_id}, entries={len(resp.data)}"
+
+
+def _validate_wtt_minimal_entries(resp: ApiResponse, event_id: int) -> str:
+    if not isinstance(resp.data, list) or not resp.data:
+        raise ValueError(f"empty archived minimal entries list for event_id={event_id}")
     return f"event_id={event_id}, entries={len(resp.data)}"
 
 
@@ -792,46 +915,43 @@ async def run_ttbl_damen_checks(
     transport: httpx.AsyncBaseTransport | None = None,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run 3 read-only checks against TTBL Damen (click-tt.de + mytischtennis.de)."""
+    """Run 3 read-only checks against TTBL Damen on ``dttb.click-tt.de``."""
     results: list[CheckResult] = []
+    parsed_schedules: list[dict[str, Any]] = []
     async with TtblDamenClient(settings=settings, transport=transport) as client:
         r1, _ = await _run_check(
             source="TTBL Damen",
             check="click_tt_home",
-            host="dttb.click-tt.de",
+            host=_CLICK_TT_HOST,
             call=client.fetch_click_tt_home,
             validate=_validate_click_tt_home,
             pause_seconds=pause_seconds,
         )
         results.append(r1)
 
-        r2, resp2 = await _run_check(
+        r2, _ = await _run_check(
             source="TTBL Damen",
             check="group_schedule",
-            host="www.mytischtennis.de",
-            call=lambda: client.fetch_group_schedule(
-                FALLBACK_DAMEN_SEASON_SLUG,
-                FALLBACK_DAMEN_COMP_TYPE,
-                FALLBACK_DAMEN_GROUP_SLUG,
+            host=_CLICK_TT_HOST,
+            call=lambda: client.fetch_clicktt_group_page(
+                FALLBACK_DAMEN_CHAMPIONSHIP,
                 FALLBACK_DAMEN_GROUP_ID,
             ),
-            validate=_validate_damen_schedule,
+            validate=lambda resp: _validate_damen_schedule(resp, parsed_schedules),
             pause_seconds=pause_seconds,
         )
         results.append(r2)
 
         meeting_id = (
-            _extract_damen_meeting_id(resp2.data) if resp2 is not None else None
+            _extract_damen_meeting_id(parsed_schedules[0]) if parsed_schedules else None
         ) or FALLBACK_DAMEN_MEETING_ID
 
         r3, _ = await _run_check(
             source="TTBL Damen",
             check="match_report",
-            host="www.mytischtennis.de",
-            call=lambda: client.fetch_match_report(
-                FALLBACK_DAMEN_SEASON_SLUG,
-                FALLBACK_DAMEN_COMP_TYPE,
-                FALLBACK_DAMEN_GROUP_SLUG,
+            host=_CLICK_TT_HOST,
+            call=lambda: client.fetch_clicktt_meeting_report(
+                FALLBACK_DAMEN_CHAMPIONSHIP,
                 FALLBACK_DAMEN_GROUP_ID,
                 meeting_id,
             ),
@@ -851,25 +971,50 @@ def _validate_click_tt_home(resp: ApiResponse) -> str:
     return f"championships={len(champs)}"
 
 
-def _validate_damen_schedule(resp: ApiResponse) -> str:
-    if not isinstance(resp.data, dict):
-        raise ValueError("expected Remix schedule object")
-    data = resp.data.get("data")
-    meetings = data.get("meetings") if isinstance(data, dict) else None
-    if not isinstance(meetings, list):
-        raise ValueError("missing data.meetings in schedule payload")
-    return f"group={FALLBACK_DAMEN_GROUP_ID}, buckets={len(meetings)}"
+def _validate_damen_schedule(
+    resp: ApiResponse,
+    parsed_out: list[dict[str, Any]],
+) -> str:
+    if not isinstance(resp.data, str) or not resp.data.strip():
+        raise ValueError("empty click-TT groupPage HTML")
+    parsed = parse_clicktt_group_page(
+        resp.data,
+        season=FALLBACK_DAMEN_SEASON,
+        competition_type=FALLBACK_DAMEN_COMP_TYPE,
+        group_id=FALLBACK_DAMEN_GROUP_ID,
+        championship=FALLBACK_DAMEN_CHAMPIONSHIP,
+    )
+    meetings = parsed.get("meetings")
+    if not isinstance(meetings, list) or not meetings:
+        raise ValueError("no ties parsed from click-TT groupPage")
+    parsed_out.append(parsed)
+    done_count = sum(
+        1 for m in meetings if isinstance(m, dict) and m.get("state") == "done"
+    )
+    return f"group={FALLBACK_DAMEN_GROUP_ID}, ties={len(meetings)}, done={done_count}"
 
 
 def _validate_damen_match(resp: ApiResponse, meeting_id: str) -> str:
-    if not isinstance(resp.data, dict):
-        raise ValueError("expected Remix match report object")
-    report = resp.data.get("meetingReport")
-    if not isinstance(report, dict):
-        raise ValueError("missing meetingReport in match report")
-    matches = report.get("match")
-    count = len(matches) if isinstance(matches, list) else 0
-    return f"meeting={meeting_id}, rubbers={count}"
+    if not isinstance(resp.data, str) or not resp.data.strip():
+        raise ValueError("empty click-TT groupMeetingReport HTML")
+    parsed = parse_clicktt_meeting_report(
+        resp.data,
+        meeting_id=meeting_id,
+        season=FALLBACK_DAMEN_SEASON,
+        competition_type=FALLBACK_DAMEN_COMP_TYPE,
+        group_id=FALLBACK_DAMEN_GROUP_ID,
+        championship=FALLBACK_DAMEN_CHAMPIONSHIP,
+    )
+    if parsed.get("is_login_gated"):
+        raise ValueError("click-TT match report is login-gated")
+    if parsed.get("is_stub_unplayed"):
+        raise ValueError("click-TT match report is an unplayed stub")
+    if not parsed.get("has_rubber_table"):
+        raise ValueError("click-TT match report missing rubber table")
+    rubbers = parsed.get("rubbers")
+    if not isinstance(rubbers, list) or not rubbers:
+        raise ValueError("click-TT match report has 0 rubbers")
+    return f"meeting={meeting_id}, rubbers={len(rubbers)}"
 
 
 async def run_tleague_checks(
@@ -1244,7 +1389,7 @@ def _validate_mltt_seasons(resp: ApiResponse) -> str:
         item
         for item in resp.data
         if isinstance(item, dict)
-        and (parse_mltt_season_number(item.get("name")) or 0) >= 2
+        and (parse_mltt_season_number(item.get("seasonName")) or 0) >= 2
     ]
     if not in_scope:
         raise ValueError("no in-scope MLTT seasons (Season 2+) found")
@@ -1530,7 +1675,7 @@ async def run_china_checks(
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> list[CheckResult]:
-    """Run the 3 China domestic smoke checks (zh.wikipedia + tabletennis.media)."""
+    """Run 6 China checks covering all 5 hosts."""
     results: list[CheckResult] = []
     async with ChinaClient(settings=settings, transport=transport) as client:
         r1, _ = await _run_check(
@@ -1563,9 +1708,41 @@ async def run_china_checks(
             host=_CHINA_TTMEDIA_HOST,
             call=lambda: client.fetch_ttmedia_player(player_slug),
             validate=lambda resp: _validate_china_ttmedia_player(resp, player_slug),
-            pause_seconds=0.0,
+            pause_seconds=pause_seconds,
         )
         results.append(r3)
+
+        r4, _ = await _run_check(
+            source="China",
+            check="takkyu_topic_event",
+            host=_CHINA_TAKKYU_TOPIC_HOST,
+            call=lambda: client.fetch_takkyu_topic_cttsl(
+                FALLBACK_CHINA_TAKKYU_TOPIC_SLUG
+            ),
+            validate=_validate_china_takkyu_topic_event,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r4)
+
+        r5, _ = await _run_check(
+            source="China",
+            check="xaviru_event",
+            host=_CHINA_XAVIRU_HOST,
+            call=lambda: client.fetch_xaviru_event(FALLBACK_CHINA_XAVIRU_SLUG),
+            validate=_validate_china_xaviru_event,
+            pause_seconds=pause_seconds,
+        )
+        results.append(r5)
+
+        r6, _ = await _run_check(
+            source="China",
+            check="eleven_event",
+            host=_CHINA_ELEVEN_HOST,
+            call=lambda: client.fetch_eleven_page(FALLBACK_CHINA_ELEVEN_PATH),
+            validate=_validate_china_eleven_event,
+            pause_seconds=0.0,
+        )
+        results.append(r6)
     return results
 
 
@@ -1614,6 +1791,66 @@ def _validate_china_ttmedia_player(resp: ApiResponse, player_slug: str) -> str:
         f"slug={player_slug}, name={name}, "
         f"country={parsed.get('country_code') or '-'}, "
         f"has_dob={bool(parsed.get('dob'))}"
+    )
+
+
+def _validate_china_takkyu_topic_event(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, str) or not resp.data:
+        raise ValueError("empty takkyu-topic.com HTML")
+    parsed = parse_takkyu_topic_cttsl(
+        [resp.data],
+        event_key="2024_cttsl_women",  # gitleaks:allow
+        gender_category="F",
+    )
+    matches = parsed.get("matches") or []
+    if not matches:
+        raise ValueError(
+            "no matches parsed from takkyu-topic.com/"
+            f"{FALLBACK_CHINA_TAKKYU_TOPIC_SLUG}"
+        )
+    return (
+        f"slug={FALLBACK_CHINA_TAKKYU_TOPIC_SLUG}, "
+        f"ties={len(parsed.get('ties') or [])}, matches={len(matches)}"
+    )
+
+
+def _validate_china_xaviru_event(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, str) or not resp.data:
+        raise ValueError("empty xaviru.com HTML")
+    parsed = parse_xaviru_cttsl(
+        [resp.data],
+        event_key="2025_cttsl_women",  # gitleaks:allow
+        gender_category="F",
+    )
+    matches = parsed.get("matches") or []
+    if not matches:
+        raise ValueError(
+            f"no matches parsed from xaviru.com/{FALLBACK_CHINA_XAVIRU_SLUG}"
+        )
+    return (
+        f"slug={FALLBACK_CHINA_XAVIRU_SLUG}, "
+        f"ties={len(parsed.get('ties') or [])}, matches={len(matches)}"
+    )
+
+
+def _validate_china_eleven_event(resp: ApiResponse) -> str:
+    if not isinstance(resp.data, str) or not resp.data:
+        raise ValueError("empty eleventabletennis.com HTML")
+    parsed = parse_eleven_event(
+        resp.data,
+        event_key="2026_all_china_team",
+        mode="team",
+        gender_scope="BOTH",
+    )
+    matches = parsed.get("matches") or []
+    if not matches:
+        raise ValueError(
+            "no team matches parsed from eleventabletennis.com/"
+            f"{FALLBACK_CHINA_ELEVEN_PATH}"
+        )
+    return (
+        f"path={FALLBACK_CHINA_ELEVEN_PATH}, "
+        f"ties={len(parsed.get('ties') or [])}, matches={len(matches)}"
     )
 
 
@@ -3092,12 +3329,301 @@ def _validate_usa_roster(resp: ApiResponse) -> str:
     return f"r={FALLBACK_USA_TOURNAMENT_ID}, players={len(players)}, chars={len(html)}"
 
 
+def _is_allowed_youtube_stream_url(url: str) -> bool:
+    """Allow only strict HTTPS ``googlevideo.com`` media stream URLs."""
+    parsed = urlparse(url)
+    if (
+        parsed.scheme != "https"
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        return False
+    try:
+        port = parsed.port
+    except ValueError:
+        return False
+    if port not in {None, 443}:
+        return False
+    host = (parsed.hostname or "").lower()
+    if not host or not _HOSTNAME_RE.fullmatch(host):
+        return False
+    return host == "googlevideo.com" or host.endswith(".googlevideo.com")
+
+
+async def _guard_youtube_stream_request(request: httpx.Request) -> None:
+    """Block redirects or requests to any host outside HTTPS ``googlevideo.com``."""
+    if not _is_allowed_youtube_stream_url(str(request.url)):
+        raise ApiRequestError(f"Blocked disallowed YouTube stream URL: {request.url}")
+
+
+def _extract_youtube_candidate_id(search_info: Any) -> tuple[str | None, int]:
+    """Return the first valid video ID and candidate count from flat search."""
+    entries = search_info.get("entries") if isinstance(search_info, Mapping) else None
+    if not isinstance(entries, list):
+        return None, 0
+    count = 0
+    first_id: str | None = None
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            continue
+        if entry.get("_type") == "playlist":
+            continue
+        raw_url = str(entry.get("url") or "")
+        if "/channel/" in raw_url or "/@" in raw_url:
+            continue
+        vid = str(entry.get("id") or "").strip()
+        if not _YOUTUBE_VIDEO_ID_RE.fullmatch(vid):
+            continue
+        count += 1
+        if first_id is None:
+            first_id = vid
+    return first_id, count
+
+
+async def run_youtube_sponsor_checks(
+    settings: Settings,
+    *,
+    ydl_factory: Callable[[dict[str, Any]], Any] = yt_dlp.YoutubeDL,
+    transport: httpx.AsyncBaseTransport | None = None,
+    pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
+) -> list[CheckResult]:
+    """Run 3 read-only YouTube checks mirroring ``event-sponsors-identify``."""
+    results: list[CheckResult] = []
+    video_id: str | None = None
+
+    started = time.perf_counter()
+    try:
+
+        def _search() -> Any:
+            flat_opts: dict[str, Any] = {
+                "quiet": True,
+                "no_warnings": True,
+                "extract_flat": True,
+                "skip_download": True,
+            }
+            with ydl_factory(flat_opts) as ydl:
+                return ydl.extract_info(
+                    f"ytsearch3:{FALLBACK_YOUTUBE_SEARCH_QUERY}",
+                    download=False,
+                )
+
+        search_info = await asyncio.to_thread(_search)
+        elapsed_ms = round((time.perf_counter() - started) * 1000)
+        video_id, entry_count = _extract_youtube_candidate_id(search_info)
+        if not video_id:
+            raise ValueError("yt-dlp search returned 0 video entries")
+        search_bytes = len(json.dumps(search_info, default=str).encode("utf-8"))
+        results.append(
+            CheckResult(
+                source="YouTube",
+                check="yt_dlp_search",
+                host=_YOUTUBE_HOST,
+                ok=True,
+                status_code=200,
+                response_bytes=search_bytes,
+                elapsed_ms=elapsed_ms,
+                detail=f"entries={entry_count}, first_id={video_id}",
+            )
+        )
+    except Exception as error:
+        elapsed_ms = round((time.perf_counter() - started) * 1000)
+        results.append(
+            CheckResult(
+                source="YouTube",
+                check="yt_dlp_search",
+                host=_YOUTUBE_HOST,
+                ok=False,
+                status_code=None,
+                response_bytes=0,
+                elapsed_ms=elapsed_ms,
+                detail=_truncate(f"{type(error).__name__}: {error}", 70),
+            )
+        )
+
+    if pause_seconds > 0:
+        await asyncio.sleep(pause_seconds)
+
+    stream_url: str | None = None
+    stream_headers: dict[str, str] = {}
+    if video_id is None:
+        results.append(
+            CheckResult(
+                source="YouTube",
+                check="yt_dlp_stream_resolve",
+                host=_YOUTUBE_HOST,
+                ok=False,
+                status_code=None,
+                response_bytes=0,
+                elapsed_ms=0,
+                detail="skipped: no video_id from yt_dlp_search",
+            )
+        )
+    else:
+        watch_url = f"https://www.youtube.com/watch?v={video_id}"
+        started = time.perf_counter()
+        try:
+
+            def _resolve() -> Any:
+                resolve_opts: dict[str, Any] = {
+                    "quiet": True,
+                    "no_warnings": True,
+                    "skip_download": True,
+                    "noplaylist": True,
+                    "format": DEFAULT_FORMAT_SELECTOR,
+                }
+                with ydl_factory(resolve_opts) as ydl:
+                    return ydl.extract_info(watch_url, download=False)
+
+            info = await asyncio.to_thread(_resolve)
+            elapsed_ms = round((time.perf_counter() - started) * 1000)
+            if not isinstance(info, Mapping):
+                raise ValueError("yt-dlp stream resolve returned non-mapping info")
+            resolved_url = str(info.get("url") or "").strip()
+            if not resolved_url:
+                raise ValueError("yt-dlp stream resolve returned empty stream url")
+            if not _is_allowed_youtube_stream_url(resolved_url):
+                raise ValueError("yt-dlp resolved unexpected non-YouTube stream host")
+            stream_url = resolved_url
+            raw_headers = info.get("http_headers")
+            if isinstance(raw_headers, Mapping):
+                stream_headers = {str(k): str(v) for k, v in raw_headers.items()}
+            fmt_id = str(info.get("format_id") or "-")
+            height = info.get("height")
+            results.append(
+                CheckResult(
+                    source="YouTube",
+                    check="yt_dlp_stream_resolve",
+                    host=_YOUTUBE_HOST,
+                    ok=True,
+                    status_code=200,
+                    response_bytes=len(resolved_url.encode("utf-8")),
+                    elapsed_ms=elapsed_ms,
+                    detail=f"id={video_id}, fmt={fmt_id}, h={height or '-'}",
+                )
+            )
+        except Exception as error:
+            elapsed_ms = round((time.perf_counter() - started) * 1000)
+            results.append(
+                CheckResult(
+                    source="YouTube",
+                    check="yt_dlp_stream_resolve",
+                    host=_YOUTUBE_HOST,
+                    ok=False,
+                    status_code=None,
+                    response_bytes=0,
+                    elapsed_ms=elapsed_ms,
+                    detail=_truncate(f"{type(error).__name__}: {error}", 70),
+                )
+            )
+
+    if pause_seconds > 0:
+        await asyncio.sleep(pause_seconds)
+
+    if stream_url is None:
+        results.append(
+            CheckResult(
+                source="YouTube",
+                check="stream_range_fetch",
+                host="googlevideo.com",
+                ok=False,
+                status_code=None,
+                response_bytes=0,
+                elapsed_ms=0,
+                detail="skipped: no stream_url from yt_dlp_stream_resolve",
+            )
+        )
+    else:
+        stream_host = urlparse(stream_url).hostname or "googlevideo.com"
+        started = time.perf_counter()
+        try:
+            headers = {k: v for k, v in stream_headers.items() if k.lower() != "range"}
+            headers["Range"] = f"bytes=0-{_YOUTUBE_STREAM_MAX_BYTES - 1}"
+            async with (
+                httpx.AsyncClient(
+                    transport=transport,
+                    timeout=settings.request_timeout_seconds,
+                    follow_redirects=True,
+                    verify=settings.verify_ssl,
+                    event_hooks={"request": [_guard_youtube_stream_request]},
+                ) as http_client,
+                http_client.stream("GET", stream_url, headers=headers) as resp,
+            ):
+                if resp.status_code not in {200, 206}:
+                    raise ApiRequestError(
+                        f"HTTP {resp.status_code} fetching stream bytes",
+                        status_code=resp.status_code,
+                    )
+                chunks: list[bytes] = []
+                total_read = 0
+                async for chunk in resp.aiter_bytes():
+                    if not chunk:
+                        continue
+                    remaining = _YOUTUBE_STREAM_MAX_BYTES - total_read
+                    if remaining <= 0:
+                        break
+                    chunks.append(chunk[:remaining])
+                    total_read += len(chunks[-1])
+                    if total_read >= _YOUTUBE_STREAM_MAX_BYTES:
+                        break
+                content = b"".join(chunks)
+                status_code = resp.status_code
+            elapsed_ms = round((time.perf_counter() - started) * 1000)
+            if not content:
+                raise ApiPayloadError(
+                    "empty response body from stream range request",
+                    status_code=status_code,
+                )
+            results.append(
+                CheckResult(
+                    source="YouTube",
+                    check="stream_range_fetch",
+                    host=stream_host,
+                    ok=True,
+                    status_code=status_code,
+                    response_bytes=len(content),
+                    elapsed_ms=elapsed_ms,
+                    detail=f"range_bytes={len(content)}",
+                )
+            )
+        except ApiError as error:
+            elapsed_ms = round((time.perf_counter() - started) * 1000)
+            raw_status = getattr(error, "status_code", None)
+            results.append(
+                CheckResult(
+                    source="YouTube",
+                    check="stream_range_fetch",
+                    host=stream_host,
+                    ok=False,
+                    status_code=raw_status if isinstance(raw_status, int) else None,
+                    response_bytes=0,
+                    elapsed_ms=elapsed_ms,
+                    detail=_truncate(str(error), 70),
+                )
+            )
+        except Exception as error:
+            elapsed_ms = round((time.perf_counter() - started) * 1000)
+            results.append(
+                CheckResult(
+                    source="YouTube",
+                    check="stream_range_fetch",
+                    host=stream_host,
+                    ok=False,
+                    status_code=None,
+                    response_bytes=0,
+                    elapsed_ms=elapsed_ms,
+                    detail=_truncate(f"{type(error).__name__}: {error}", 70),
+                )
+            )
+
+    return results
+
+
 async def run_all_checks(
     settings: Settings | None = None,
     *,
     pause_seconds: float = DEFAULT_REQUEST_PAUSE_SECONDS,
 ) -> list[CheckResult]:
-    """Run all 60 read-only smoke checks sequentially across all 20 sources."""
+    """Run all 68 read-only smoke checks sequentially across all sources."""
     resolved = settings or build_dummy_settings()
     results: list[CheckResult] = []
     results.extend(await run_wtt_checks(resolved, pause_seconds=pause_seconds))
@@ -3120,6 +3646,9 @@ async def run_all_checks(
     results.extend(await run_multisport_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_germany_dm_checks(resolved, pause_seconds=pause_seconds))
     results.extend(await run_usa_checks(resolved, pause_seconds=pause_seconds))
+    results.extend(
+        await run_youtube_sponsor_checks(resolved, pause_seconds=pause_seconds)
+    )
     return results
 
 
@@ -3136,7 +3665,7 @@ def format_report(
         (
             r.source,
             r.check,
-            r.host,
+            _truncate(r.host, 120),
             "PASS" if r.ok else "FAIL",
             str(r.status_code) if r.status_code is not None else "-",
             f"{r.response_bytes:,}",
@@ -3214,7 +3743,10 @@ def save_outputs(
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run read-only API smoke tests across all 18 PingPongStats sources."
+        description=(
+            "Run read-only API smoke tests across all 20 PingPongStats match "
+            "sources plus YouTube event-sponsor lookup."
+        )
     )
     parser.add_argument(
         "--output-dir",

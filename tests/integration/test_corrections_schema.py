@@ -354,10 +354,41 @@ def test_player_profile_constraints_uniqueness_and_dob_redaction(
             "VALUES ('100001', %s);",
             (date(1850, 1, 1),),
         ),
+        (
+            "INSERT INTO corrections.player_profile (ittf_id, country_code) "
+            "VALUES ('100001', 'jam');",
+            (),
+        ),
+        (
+            "INSERT INTO corrections.player_profile (ittf_id, country_code) "
+            "VALUES ('100001', 'JA');",
+            (),
+        ),
+        (
+            "INSERT INTO corrections.player_profile (ittf_id, country_code) "
+            "VALUES ('100001', 'JAMA');",
+            (),
+        ),
+        (
+            "INSERT INTO corrections.player_profile (ittf_id, country_code) "
+            "VALUES ('100001', '123');",
+            (),
+        ),
     ]
     for sql_stmt, params in invalid_cases:
         with pytest.raises(CheckViolation), db_connection.transaction():
             db_connection.execute(sql_stmt, params)
+
+    # Country-code-only override satisfies player_profile_has_override_check.
+    cc_row = db_connection.execute(
+        """
+        INSERT INTO corrections.player_profile (ittf_id, country_code)
+        VALUES ('100002', 'JAM')
+        RETURNING country_code;
+        """
+    ).fetchone()
+    assert cc_row is not None
+    assert cc_row["country_code"] == "JAM"
 
 
 def test_event_sponsor_constraints_and_uniqueness(

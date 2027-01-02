@@ -2,7 +2,7 @@
 // The decisions behind them: docs/adr/0037, 0039 and 0040.
 
 import { el } from "@/lib/dom";
-import { bestUrl } from "@/lib/links";
+import { bestUrl, consistencyUrl } from "@/lib/links";
 import { POINT_DATA } from "@/stats/match-kinds";
 import { RATING_NAMES, type RatingKind, typeOf } from "@/stats/rating-names";
 import { RATING_PARTS, type RatingPart } from "@/stats/rating-parts";
@@ -119,10 +119,8 @@ export function ratingsSection(): HTMLElement {
       className: "section-lead",
       text: "A rating comes from its own matches, sets or points alone. An adjusted rating starts from another rating and adds a change. All use the win chances of Glicko-2. Only compare numbers on the same scale.",
     }),
-    el(
-      "ul",
-      { className: "tiles" },
-      RATINGS.map(({ part, kind, line, scale, url, bullets }) =>
+    el("ul", { className: "tiles" }, [
+      ...RATINGS.map(({ part, kind, line, scale, url, bullets }) =>
         linkedTile(part, {
           line,
           bullets,
@@ -135,6 +133,22 @@ export function ratingsSection(): HTMLElement {
           ]),
         }),
       ),
-    ),
+      linkedTile("consistency", {
+        line: "How closely a player's results follow the win chances before each match.",
+        bullets: [
+          "Compares the player's actual match error against the expected error from the win chances of Glicko-2.",
+          "1.00 matches what the win chances expect. Under 1.00 is more consistent: the player wins the matches they should and loses the ones they should. Over 1.00 is more streaky, with more upsets both ways.",
+          "Counts decided matches where both players had a ± of 100 or less before the match.",
+          "The list needs at least 30 counted matches and an active player, with a light pull toward 1.00 so short runs do not distort it.",
+        ],
+        footer: el("p", { className: "tile-facts" }, [
+          el("span", { text: "Ratio, 1.00 is expected" }),
+          el("a", {
+            text: "See the list",
+            attrs: { href: consistencyUrl(), "aria-label": `See the list: ${RATING_PARTS.consistency}` },
+          }),
+        ]),
+      }),
+    ]),
   ]);
 }

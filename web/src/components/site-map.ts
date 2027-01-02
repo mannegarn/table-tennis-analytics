@@ -39,6 +39,22 @@ export const GROUPS: readonly Group[] = [
       { id: "ratings", label: "Players", path: "", called: "the ratings", lists: true },
       { id: "countries", label: "Countries", path: "countries", lists: true },
       { id: "leagues", label: "Leagues", path: "leagues", lists: true },
+      {
+        id: "consistency",
+        label: "Consistency",
+        short: "Steady",
+        path: "consistency",
+        called: "consistency",
+        lists: true,
+      },
+      {
+        id: "distributions",
+        label: "Distributions",
+        short: "Spread",
+        path: "distributions",
+        called: "distributions",
+        lists: true,
+      },
     ],
   },
   {

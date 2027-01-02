@@ -216,6 +216,7 @@ async def handle_profile_edit(deps: RouteDeps, request: Request) -> Response:
                 hand=_form_str(form, "hand"),
                 grip=_form_str(form, "grip"),
                 style=_form_str(form, "style"),
+                country_code=_form_str(form, "country_code"),
                 note=_form_str(form, "note"),
                 snapshot_path=deps.cfg.snapshot_path,
             )

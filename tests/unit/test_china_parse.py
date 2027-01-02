@@ -331,6 +331,123 @@ def test_parse_ttmedia_2026_all_china_playoff_bo5_and_bo7() -> None:
     assert r32_m["games"] == []
 
 
+def test_parse_ttmedia_2026_cttsl_finals_tt_team_game_blocks() -> None:
+    html_finals = """
+    <div class="entry-content">
+      <div class="tt-playoff"><h2 class="playoff-title">FINAL</h2></div>
+      <div class="tt-team-game">
+        <div class="tt-game-row tt-teams">
+          <div class="tt-side-left">
+            <span class="tt-game-name">SHANDONG WEIQIAO</span>
+          </div>
+          <span class="tt-game-score win">8</span>
+          <span class="tt-game-score">5</span>
+          <div class="tt-side-right">
+            <span class="tt-game-name">SHANGHAI ZHONGXING</span>
+          </div>
+        </div>
+        <div class="tt-game-row tt-player-row tt-doubles-row">
+          <div class="tt-side-left tt-doubles-names">
+            <span class="tt-game-name">
+              <a href="/players/zhou-qihao/">Zhou Qihao</a>
+            </span>
+            <span class="tt-game-name">
+              <a href="/players/li-hechen/">Li Hechen</a>
+            </span>
+          </div>
+          <span class="tt-game-score">0</span>
+          <span class="tt-game-score win">3</span>
+          <div class="tt-side-right tt-doubles-names">
+            <span class="tt-game-name">
+              <a href="/players/zhou-kai/">Zhou Kai</a>
+            </span>
+            <span class="tt-game-name">
+              <a href="/players/yuan-licen/">Yuan Licen</a>
+            </span>
+          </div>
+        </div>
+        <div class="tt-set-row">
+          <span class="tt-set-scores tt-set-left">(8, 5, 5)</span>
+          <span class="tt-set-scores tt-set-right">(11, 11, 11)</span>
+        </div>
+        <div class="tt-game-row tt-player-row">
+          <div class="tt-side-left">
+            <span class="tt-game-name">
+              <a href="/players/wang-chuqin">Wang Chuqin</a>
+            </span>
+          </div>
+          <span class="tt-game-score win">2</span>
+          <span class="tt-game-score">1</span>
+          <div class="tt-side-right">
+            <span class="tt-game-name"><a href="/players/">Zhou Guanhong</a></span>
+          </div>
+        </div>
+        <div class="tt-set-row">
+          <span class="tt-set-scores tt-set-left">(11, 6, 11)</span>
+          <span class="tt-set-scores tt-set-right">(9, 11, 6)</span>
+        </div>
+      </div>
+      <div class="tt-playoff"><h2 class="playoff-title">1/2 FINALS</h2></div>
+      <div class="tt-team-game">
+        <div class="tt-game-row tt-teams">
+          <div class="tt-side-left">
+            <span class="tt-game-name">SHANDONG WEIQIAO</span>
+          </div>
+          <span class="tt-game-score win">8</span>
+          <span class="tt-game-score">4</span>
+          <div class="tt-side-right">
+            <span class="tt-game-name">HUANGSHI TTC</span>
+          </div>
+        </div>
+        <div class="tt-game-row tt-player-row">
+          <div class="tt-side-left">
+            <span class="tt-game-name">
+              <a href="/players/liang-jingkun/">Liang Jingkun</a>
+            </span>
+          </div>
+          <span class="tt-game-score">1</span>
+          <span class="tt-game-score win">2</span>
+          <div class="tt-side-right">
+            <span class="tt-game-name">
+              <a href="/players/wen-ruibo/">Wen Ruibo</a>
+            </span>
+          </div>
+        </div>
+        <div class="tt-set-row">
+          <span class="tt-set-scores tt-set-left">(12, 9, 9)</span>
+          <span class="tt-set-scores tt-set-right">(10, 11, 11)</span>
+        </div>
+      </div>
+    </div>
+    """
+    parsed = parse_ttmedia_event(
+        html_finals,
+        event_key="2026_cttsl_men",
+        competition_type="cttsl",
+        gender_category="M",
+        is_first_to_8_games=True,
+    )
+    assert len(parsed["ties"]) == 2
+    assert [t["round_code"] for t in parsed["ties"]] == ["F", "SF"]
+    assert len(parsed["matches"]) == 3
+
+    doubles_m, singles_f, singles_sf = parsed["matches"]
+    assert doubles_m["discipline"] == "doubles"
+    assert doubles_m["p1_partner_name"] == "Li Hechen"
+    assert len(doubles_m["games"]) == 3
+
+    assert singles_f["round_code"] == "F"
+    assert singles_f["p1_source_player_id"] == "ttm:wang-chuqin"
+    # Empty /players/ href must fall back to ttm_name (never empty slug).
+    assert singles_f["p2_source_player_id"] == "ttm_name:2026_cttsl_men:M:zhou-guanhong"
+    assert singles_f["p2_player_slug"] is None
+    assert singles_f["games"][1] == {"game_number": 2, "p1_points": 6, "p2_points": 11}
+
+    assert singles_sf["round_code"] == "SF"
+    assert singles_sf["match_format"] == "fixed_3_games"
+    assert singles_sf["p2_source_player_id"] == "ttm:wen-ruibo"
+
+
 def test_parse_ttmedia_player_profile_extracts_dob_and_simplified_zh() -> None:
     html_prof = """
     <html><body>

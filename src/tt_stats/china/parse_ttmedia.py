@@ -1,10 +1,12 @@
 """Parser for ``tabletennis.media`` Chinese domestic tournament pages.
 
-Supports all three HTML layouts verified live on ``tabletennis.media``:
+Supports all four HTML layouts verified live on ``tabletennis.media``:
 1. ``div.tt-playoff`` bracket blocks (2026 All-China Men's Singles, Tier A).
-2. ``<p>`` blocks using ``img[data-image-title="Set-*-W/L"]`` and optional
+2. ``div.tt-team-game`` structured team cards with ``.tt-set-row`` game scores
+   (2026 CTTSL Men's Finals, Tier A).
+3. ``<p>`` blocks using ``img[data-image-title="Set-*-W/L"]`` and optional
    ``Points-*-W/L`` icons (2025 CTTSL Finals Tier A; 2026 CTTSL 15-game Tier B).
-3. ``<p>`` blocks using ``<br>``-separated club tie lines and rubber lines with
+4. ``<p>`` blocks using ``<br>``-separated club tie lines and rubber lines with
    optional inline ``(11-8, ...)`` game scores (2025 CTTSL Regular Season Tier A;
    2021-2024 CTTSL Tier B).
 """
@@ -44,6 +46,10 @@ _RUBBER_SCORE_RE = re.compile(
 )
 _GAME_PAIR_RE = re.compile(r"(\d{1,2})\s*[-\u2013:]\s*(\d{1,2})")
 _ROUND_NUM_RE = re.compile(r"\bROUND\s+(\d+)\b", re.I)
+_STAGE_HDR_RE = re.compile(
+    r"\b(FINALS?|1/2\s+FINALS?|SEMI-?FINALS?|ROUND\s+\d+|ROUND ROBIN)\b",
+    re.I,
+)
 _INLINE_DEFAULT_RE = re.compile(
     r"\(\s*(W/?O|WALKOVER|INJ|INJURY|RET|RETIRED|DNS|DSQ)\s*\)",
     re.I,
@@ -539,11 +545,7 @@ def _parse_img_set_paragraph(
         )
         if not _SET_IMG_RE.search(line) and not is_header_pair:
             clean_hdr = _ANY_IMG_RE.sub(" ", line).strip()
-            if re.search(
-                r"\b(FINAL|1/2 FINAL|SEMI-?FINALS?|ROUND\s+\d+|ROUND ROBIN)\b",
-                clean_hdr,
-                re.I,
-            ):
+            if _STAGE_HDR_RE.search(clean_hdr):
                 current_round_label = clean_hdr
                 current_round_code, current_round_num = _normalize_round(clean_hdr)
                 state["round_label"] = current_round_label
@@ -898,6 +900,250 @@ def _parse_inline_text_paragraph(
         idx += 1
 
 
+def _extract_tt_game_side(
+    side_el: Tag | None,
+) -> tuple[str, str | None, str | None]:
+    """Extract ``(p1_name, p1_slug, partner_name)`` from one ``tt-team-game`` side."""
+    if side_el is None:
+        return "", None, None
+    name_spans = side_el.select("span.tt-game-name")
+    if not name_spans:
+        return "", None, None
+
+    names: list[str] = []
+    slugs: list[str | None] = []
+    for sp in name_spans:
+        txt = " ".join(sp.get_text(" ", strip=True).split())
+        if not txt:
+            continue
+        link = sp.select_one("a[href*='/players/']")
+        slug: str | None = None
+        if link is not None:
+            href = str(link.get("href") or "")
+            sm = re.search(r"/players/([a-z0-9]+(?:-[a-z0-9]+)*)/?$", href, re.I)
+            if sm is not None:
+                slug = sm.group(1).lower()
+        names.append(txt)
+        slugs.append(slug)
+
+    if not names:
+        return "", None, None
+    if len(names) >= 2:
+        return names[0], slugs[0], names[1]
+    return names[0], slugs[0], None
+
+
+def _parse_tt_team_game_div(
+    card: Tag,
+    *,
+    event_key: str,
+    gender_category: str,
+    is_first_to_8_games: bool,
+    ties: list[dict[str, Any]],
+    matches: list[dict[str, Any]],
+    players_by_id: dict[str, dict[str, Any]],
+    seen_tie_keys: set[str],
+    state: dict[str, Any],
+) -> None:
+    """Parse one ``div.tt-team-game`` card (e.g. 2026 CTTSL Finals, Tier A)."""
+    team_row = card.select_one("div.tt-game-row.tt-teams")
+    if team_row is None:
+        return
+    left_team_el = team_row.select_one(".tt-side-left .tt-game-name")
+    right_team_el = team_row.select_one(".tt-side-right .tt-game-name")
+    score_els = team_row.select("span.tt-game-score")
+    if left_team_el is None or right_team_el is None or len(score_els) != 2:
+        return
+    s1_txt = score_els[0].get_text("", strip=True)
+    s2_txt = score_els[1].get_text("", strip=True)
+    if not (
+        s1_txt.isascii() and s1_txt.isdigit() and s2_txt.isascii() and s2_txt.isdigit()
+    ):
+        return
+
+    team_a = " ".join(left_team_el.get_text(" ", strip=True).split())
+    team_b = " ".join(right_team_el.get_text(" ", strip=True).split())
+    t_score_a, t_score_b = int(s1_txt), int(s2_txt)
+    if not team_a or not team_b:
+        return
+
+    r_code = str(state["round_code"])
+    r_label = str(state["round_label"])
+    r_num: int | None = state["round_number"]
+    base_key = (
+        f"{event_key}:{r_code}"
+        f"{f'-R{r_num:02d}' if r_num else ''}"
+        f":{_slugify_name(team_a)}_vs_{_slugify_name(team_b)}"
+    )
+    tie_key = base_key
+    suffix_n = 2
+    while tie_key in seen_tie_keys:
+        tie_key = f"{base_key}_{suffix_n}"
+        suffix_n += 1
+
+    children = [ch for ch in card.children if isinstance(ch, Tag)]
+    rubber_num = 0
+    tie_matches: list[dict[str, Any]] = []
+    idx = 0
+    while idx < len(children):
+        child = children[idx]
+        cls = set(child.get("class") or [])
+        if "tt-player-row" not in cls:
+            idx += 1
+            continue
+
+        set_row: Tag | None = None
+        if idx + 1 < len(children) and "tt-set-row" in set(
+            children[idx + 1].get("class") or []
+        ):
+            set_row = children[idx + 1]
+            idx += 2
+        else:
+            idx += 1
+
+        p1_raw, p1_slug, p1_partner = _extract_tt_game_side(
+            child.select_one(".tt-side-left")
+        )
+        p2_raw, p2_slug, p2_partner = _extract_tt_game_side(
+            child.select_one(".tt-side-right")
+        )
+        r_scores = child.select("span.tt-game-score")
+        if not p1_raw or not p2_raw or len(r_scores) != 2:
+            continue
+        rs1_txt = r_scores[0].get_text("", strip=True)
+        rs2_txt = r_scores[1].get_text("", strip=True)
+        if not (
+            rs1_txt.isascii()
+            and rs1_txt.isdigit()
+            and rs2_txt.isascii()
+            and rs2_txt.isdigit()
+        ):
+            continue
+
+        p1_name, sfx1 = _strip_inline_default(p1_raw)
+        p2_name, sfx2 = _strip_inline_default(p2_raw)
+        result_suffix = sfx1 or sfx2
+        g1_won, g2_won = int(rs1_txt), int(rs2_txt)
+
+        games: list[dict[str, int]] = []
+        if result_suffix is None and set_row is not None:
+            left_pts_el = set_row.select_one(".tt-set-left")
+            right_pts_el = set_row.select_one(".tt-set-right")
+            pts1 = (
+                [
+                    int(x)
+                    for x in re.findall(
+                        r"\d+", left_pts_el.get_text(" ", strip=True), re.ASCII
+                    )
+                ]
+                if left_pts_el is not None
+                else []
+            )
+            pts2 = (
+                [
+                    int(x)
+                    for x in re.findall(
+                        r"\d+", right_pts_el.get_text(" ", strip=True), re.ASCII
+                    )
+                ]
+                if right_pts_el is not None
+                else []
+            )
+            if pts1 and len(pts1) == len(pts2):
+                for gidx, (a, b) in enumerate(zip(pts1, pts2, strict=True), start=1):
+                    games.append({"game_number": gidx, "p1_points": a, "p2_points": b})
+
+        rubber_num += 1
+        is_doubles = (
+            "tt-doubles-row" in cls or p1_partner is not None or p2_partner is not None
+        )
+        discipline = "doubles" if is_doubles else "singles"
+        p1_id = _make_player_id(
+            p1_name, p1_slug, event_key=event_key, gender_category=gender_category
+        )
+        p2_id = _make_player_id(
+            p2_name, p2_slug, event_key=event_key, gender_category=gender_category
+        )
+        if not is_doubles:
+            _register_player(
+                players_by_id,
+                source_player_id=p1_id,
+                player_name=p1_name,
+                player_slug=p1_slug,
+                gender_category=gender_category,
+                country_code=None,
+                team_name=team_a,
+            )
+            _register_player(
+                players_by_id,
+                source_player_id=p2_id,
+                player_name=p2_name,
+                player_slug=p2_slug,
+                gender_category=gender_category,
+                country_code=None,
+                team_name=team_b,
+            )
+
+        overall_raw = (
+            f"{g1_won}-{g2_won} {result_suffix}"
+            if result_suffix
+            else f"{g1_won}-{g2_won}"
+        )
+        tie_matches.append(
+            {
+                "source_match_id": f"{tie_key}:R{rubber_num}",
+                "tie_key": tie_key,
+                "is_team_rubber": True,
+                "rubber_number": rubber_num,
+                "discipline": discipline,
+                "gender_category": gender_category,
+                "round_code": r_code,
+                "round_label": r_label,
+                "round_number": r_num,
+                "match_format": "fixed_3_games" if is_first_to_8_games else "best_of_5",
+                "best_of": None if is_first_to_8_games else 5,
+                "scheduled_games": 3 if is_first_to_8_games else None,
+                "p1_source_player_id": p1_id,
+                "p1_player_name": p1_name,
+                "p1_player_slug": p1_slug,
+                "p1_country_code": None,
+                "p1_team_name": team_a,
+                "p2_source_player_id": p2_id,
+                "p2_player_name": p2_name,
+                "p2_player_slug": p2_slug,
+                "p2_country_code": None,
+                "p2_team_name": team_b,
+                "p1_partner_name": p1_partner,
+                "p2_partner_name": p2_partner,
+                "games_won_p1": g1_won,
+                "games_won_p2": g2_won,
+                "overall_score_raw": overall_raw,
+                "result_suffix": result_suffix,
+                "games": games,
+            }
+        )
+
+    if not tie_matches:
+        return
+    seen_tie_keys.add(tie_key)
+    ties.append(
+        {
+            "tie_key": tie_key,
+            "stage_label": r_label,
+            "round_code": r_code,
+            "round_label": r_label,
+            "round_number": r_num,
+            "gender_category": gender_category,
+            "team_a_name": team_a,
+            "team_b_name": team_b,
+            "team_a_score": t_score_a,
+            "team_b_score": t_score_b,
+            "is_first_to_8_games": is_first_to_8_games,
+        }
+    )
+    matches.extend(tie_matches)
+
+
 def parse_ttmedia_event(
     html_text: str,
     *,
@@ -952,14 +1198,40 @@ def parse_ttmedia_event(
             "round_number": 1,
         }
         set_title_re = re.compile(r"^Set-")
-        for node in content.find_all(["h2", "h3", "h4", "p"]):
+        for node in content.find_all(["h2", "h3", "h4", "p", "div"]):
+            if node.name == "div":
+                raw_cls = node.get("class")
+                cls_set = set(raw_cls) if isinstance(raw_cls, list) else set()
+                if "tt-playoff" in cls_set:
+                    title_el = node.select_one(".playoff-title")
+                    hdr_txt = (
+                        " ".join(title_el.get_text(" ", strip=True).split())
+                        if title_el is not None
+                        else ""
+                    )
+                    if hdr_txt and _STAGE_HDR_RE.search(hdr_txt):
+                        r_code, r_num = _normalize_round(hdr_txt)
+                        state["round_label"] = hdr_txt
+                        state["round_code"] = r_code
+                        state["round_number"] = r_num
+                elif "tt-team-game" in cls_set:
+                    _parse_tt_team_game_div(
+                        node,
+                        event_key=event_key,
+                        gender_category=gender_category,
+                        is_first_to_8_games=is_first_to_8_games,
+                        ties=ties,
+                        matches=matches,
+                        players_by_id=players_by_id,
+                        seen_tie_keys=seen_tie_keys,
+                        state=state,
+                    )
+                continue
+            if node.find_parent("div", class_="tt-team-game") is not None:
+                continue
             if node.name in {"h2", "h3", "h4"}:
                 hdr_txt = " ".join(node.get_text(" ", strip=True).split())
-                if re.search(
-                    r"\b(FINAL|1/2 FINAL|SEMI-?FINALS?|ROUND\s+\d+|ROUND ROBIN)\b",
-                    hdr_txt,
-                    re.I,
-                ):
+                if _STAGE_HDR_RE.search(hdr_txt):
                     r_code, r_num = _normalize_round(hdr_txt)
                     state["round_label"] = hdr_txt
                     state["round_code"] = r_code

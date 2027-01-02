@@ -563,6 +563,20 @@ def restore_snapshot(
     )
 
 
+def _normalize_snapshot_rows_for_lineage(
+    snap_tables: Mapping[str, Sequence[Mapping[str, Any]]],
+) -> dict[str, list[dict[str, Any]]]:
+    """Backfill schema-default None for columns missing in older snapshots."""
+    normalized: dict[str, list[dict[str, Any]]] = {}
+    for table_name in CORRECTION_TABLES:
+        spec = get_table_spec(table_name)
+        normalized[table_name] = [
+            {col: row.get(col) for col in spec.columns}
+            for row in snap_tables.get(table_name, ())
+        ]
+    return normalized
+
+
 def _verify_lineage_against_snapshot(
     db_tables: Mapping[str, list[dict[str, Any]]],
     db_logs: Sequence[Mapping[str, Any]],
@@ -574,7 +588,7 @@ def _verify_lineage_against_snapshot(
     Returns True when the only changes since ``snapshot`` are ``restore`` log
     entries (so sync logging can stay at INFO rather than WARNING).
     """
-    snap_tables: Mapping[str, list[dict[str, Any]]] = snapshot["tables"]
+    snap_tables = _normalize_snapshot_rows_for_lineage(snapshot["tables"])
     snap_logs: Sequence[Mapping[str, Any]] = snapshot["change_log"]
     snap_max_log_id, snap_tip = _tip_entry_from_list(snap_logs)
     db_max_log_id, _ = _tip_entry_from_list(db_logs)

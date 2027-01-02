@@ -335,14 +335,38 @@ class SpainClient(RetryingHttpClient):
             )
         )
 
-    async def fetch_current_season(self) -> ApiResponse:
+    async def fetch_current_season(
+        self,
+        *,
+        timeout: float | None = None,
+        max_attempts: int | None = None,
+    ) -> ApiResponse:
         """Resolve ``GET https://resultados.rfetm.es/`` -> current ``YYYY-YYYY``."""
+        if timeout is not None and (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or timeout <= 0.0
+        ):
+            raise ValueError(
+                f"timeout must be a positive finite number, got {timeout!r}"
+            )
         route = get_spain_root_route(user_agent=self._user_agent)
+        req_timeout = (
+            min(float(timeout), self._settings.request_timeout_seconds)
+            if timeout is not None
+            else httpx.USE_CLIENT_DEFAULT
+        )
         return await self._send_with_retries(
             lambda: self._request_once(
-                send=lambda: self._http.get(route["url"], headers=route["headers"]),
+                send=lambda: self._http.get(
+                    route["url"],
+                    headers=route["headers"],
+                    timeout=req_timeout,
+                ),
                 parse=self._parse_root_redirect,
-            )
+            ),
+            max_attempts=max_attempts,
         )
 
     async def fetch_season_landing(self, season: str) -> ApiResponse:

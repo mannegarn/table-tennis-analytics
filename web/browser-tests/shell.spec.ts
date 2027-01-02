@@ -313,7 +313,20 @@ test("the drop-downs work with the keyboard", async ({ page, isMobile }) => {
 });
 
 /** The pages with lists of men and women. */
-const WITH_SWITCH = ["", "countries", "leagues", "h2h", "records", "years", "recent", "best", "finals", "events"];
+const WITH_SWITCH = [
+  "",
+  "countries",
+  "leagues",
+  "consistency",
+  "distributions",
+  "h2h",
+  "records",
+  "years",
+  "recent",
+  "best",
+  "finals",
+  "events",
+];
 
 test("Both / Men / Women is there before the data, in the same place and with the same choice", async ({ page }) => {
   test.slow(); // It opens ten pages twice.

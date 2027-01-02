@@ -34,8 +34,9 @@ models:
       Compiled intra-China player table (1 row per canonical_china_player_id).
       Exposes tabletennis.media bio attributes (exact DOB, height, IOC country,
       hand, grip, style, Simplified Chinese name) for safe exact_name_country_dob
-      WTT matching while keeping Chinese-only Wikipedia, takkyu-topic.com, and
-      xaviru.com players unlinked until manually reviewed.
+      WTT matching while keeping Chinese-only Wikipedia, takkyu-topic.com,
+      xaviru.com, and DOB-less eleventabletennis.com players unlinked until
+      manually reviewed.
     data_tests:
       - players_possible_duplicates:
           name: warn_int_china_players_possible_duplicates
@@ -59,6 +60,7 @@ models:
             dob_column: dob
             country_column: country_code
             extra_exact_name_column: name_zh
+            include_linked_wtt_name: true
     columns:
       - name: canonical_china_player_id
         description: Canonical intra-China player identifier (primary key).
@@ -217,12 +219,12 @@ models:
               arguments:
                 values: ["men", "women"]
       - name: round_code
-        description: Canonical round code (LEAGUE for CTTSL round-robin, R64..F for knockouts).
+        description: Canonical round code (LEAGUE for CTTSL round-robin, GROUP for team groups, R128..F for knockouts).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["LEAGUE", "R64", "R32", "R16", "QF", "SF", "BRONZE", "F"]
+                values: ["LEAGUE", "GROUP", "R128", "R64", "R32", "R16", "QF", "SF", "BRONZE", "F"]
       - name: match_format
         description: Canonical match format ('best_of_5', 'best_of_7', or 'fixed_3_games').
         data_tests:

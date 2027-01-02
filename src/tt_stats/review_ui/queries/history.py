@@ -239,9 +239,10 @@ def _format_player_done_details(
             "hand": str(row.get("hand") or ""),
             "grip": str(row.get("grip") or ""),
             "style": str(row.get("style") or ""),
+            "country_code": str(row.get("country_code") or ""),
             "note": str(row.get("note") or ""),
         }
-        for col in ("dob", "hand", "grip", "style"):
+        for col in ("dob", "hand", "grip", "style", "country_code"):
             val = row.get(col)
             if val is not None:
                 val_str = val.isoformat() if hasattr(val, "isoformat") else str(val)
@@ -611,7 +612,7 @@ def fetch_done_page(
                 searchable_val = (
                     " ".join(
                         v.raw_fields.get(k, "")
-                        for k in ("hand", "grip", "style")
+                        for k in ("hand", "grip", "style", "country_code")
                         if v.raw_fields.get(k)
                     ).lower()
                     if v.table_name == "player_profile"

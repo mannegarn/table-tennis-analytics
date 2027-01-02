@@ -10,6 +10,8 @@ import { readLeaderboardFile } from "./leaderboard-file";
 import {
   aboutSchema,
   bestSchema,
+  consistencySchema,
+  distributionsSchema,
   eventSchema,
   finalsSchema,
   guessSchema,
@@ -231,6 +233,53 @@ describe.skipIf(!present && !process.env.CI)("the files from make web-data", () 
     for (const { winner, loser } of finals) {
       expect(players[winner]?.player_sk).toBe(winner);
       expect(players[loser]?.player_sk).toBe(loser);
+    }
+  });
+
+  it("consistency.json is ordered most consistent first and matches the player histories", () => {
+    const data = read("consistency.json", consistencySchema);
+    for (const gender of ["men", "women"] as const) {
+      const rows = data[gender];
+      expect(rows.length).toBeGreaterThan(0);
+      const ratios = rows.map((row) => row.ratio);
+      expect(ratios).toEqual([...ratios].sort((a, b) => a - b));
+      for (const row of rows) {
+        expect(data.players[row.player]?.player_sk).toBe(row.player);
+        expect(row.matches).toBeGreaterThanOrEqual(data.min_matches);
+        expect(row.fav_won).toBeLessThanOrEqual(row.fav_played);
+        expect(row.dog_won).toBeLessThanOrEqual(row.dog_played);
+        expect(row.fav_played + row.dog_played).toBeLessThanOrEqual(row.matches);
+      }
+      // Top rows must agree with the summary written into each player's history file.
+      for (const [index, row] of rows.slice(0, 5).entries()) {
+        const { player, ...stats } = row;
+        const history = read(`history/${player}.json`, historySchema);
+        expect(history.consistency, `consistency of ${player}`).toEqual({
+          ...stats,
+          place: index + 1,
+          of: rows.length,
+        });
+      }
+    }
+  });
+
+  it("distributions.json has sorted values and matching counts for every series", () => {
+    const data = read("distributions.json", distributionsSchema);
+    for (const gender of ["men", "women"] as const) {
+      for (const [kind, series] of Object.entries(data[gender])) {
+        expect(series.values.length, `${gender}.${kind}`).toBe(series.n);
+        expect(series.n, `${gender}.${kind}`).toBeGreaterThan(0);
+        expect(
+          series.values.every((value, i) => i === 0 || value >= (series.values[i - 1] ?? Number.NEGATIVE_INFINITY)),
+          `${gender}.${kind} sorted`,
+        ).toBe(true);
+        expect(series.min, `${gender}.${kind} min`).toBeLessThanOrEqual(series.median);
+        expect(series.median, `${gender}.${kind} max`).toBeLessThanOrEqual(series.max);
+        expect(series.min).toBeLessThanOrEqual(series.mean);
+        expect(series.mean).toBeLessThanOrEqual(series.max);
+        expect(series.min).toBeCloseTo(series.values[0] ?? 0, 3);
+        expect(series.max).toBeCloseTo(series.values.at(-1) ?? 0, 3);
+      }
     }
   });
 

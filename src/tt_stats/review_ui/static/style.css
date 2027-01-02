@@ -1580,3 +1580,7 @@ form.has-error {
     min-width: 0;
   }
 }
+
+.input-ioc {
+  text-transform: uppercase;
+}

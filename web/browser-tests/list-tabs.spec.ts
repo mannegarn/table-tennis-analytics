@@ -13,7 +13,7 @@ const teams = events.find(({ event_sk, men }) => {
 /** With the tabs of one tournament series. */
 const SERIES = "events?league=WTT+%2B+ITTF&in=WTT+Champions";
 const TABBED = ["records", "years", "recent", "best", "finals", "h2h", SERIES, `event?id=${smash.event_sk}`];
-const LONG = ["countries", "leagues", "events"];
+const LONG = ["countries", "leagues", "events", "consistency"];
 const address = (path: string, query: string): string => `${path}${path.includes("?") ? "&" : "?"}${query}`;
 
 for (const path of [...TABBED, ...LONG]) {
@@ -117,7 +117,7 @@ test("a tab is in the address, more lines come as you scroll, and Back finds the
   await expect(page).not.toHaveURL(/list=/);
 });
 
-const FIRST = ["countries", "leagues", "years", "recent", "best", "finals", "events", "h2h", SERIES];
+const FIRST = ["countries", "leagues", "consistency", "years", "recent", "best", "finals", "events", "h2h", SERIES];
 for (const path of [...FIRST, "records?list=titles", "records?list=upsets", "records?list=streaks"]) {
   test(`${path}: the first line is on the first screen of a small phone`, async ({ page, isMobile }) => {
     test.skip(!isMobile, "Only on a phone.");

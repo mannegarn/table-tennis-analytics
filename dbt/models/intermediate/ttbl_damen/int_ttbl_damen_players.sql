@@ -5,8 +5,10 @@
 
 -- Compiled intra-source TTBL Damen player profile table (1 row per unique
 -- canonical_ttbl_damen_player_id). Consolidates latest club, Q-TTR, and
--- nationality across seasons, preferring League ('ligen') over Pokal within
--- the player's latest season.
+-- nationality across seasons, preferring League ('ligen') over Pokal and
+-- true latest_match_start_utc within the player's latest season while
+-- preserving non-null historical nationality/Q-TTR when newer click-TT rows
+-- have NULL.
 with joined as (
     select
         m.canonical_ttbl_damen_player_id,
@@ -23,6 +25,7 @@ with joined as (
         p.fed_rank,
         p.like_native,
         p.foreigner_type,
+        p.latest_match_start_utc,
         p.fetched_at
     from {{ ref('int_ttbl_damen_player_id_map') }} as m
     inner join {{ ref('stg_ttbl_damen__players') }} as p
@@ -44,6 +47,7 @@ latest_row as (
         canonical_ttbl_damen_player_id asc,
         season desc,
         (competition_type = 'ligen') desc,
+        latest_match_start_utc desc nulls last,
         (person_id = canonical_ttbl_damen_player_id) desc,
         fetched_at desc,
         team_id asc,
@@ -59,6 +63,7 @@ consolidated as (
                 order by
                     season desc,
                     (competition_type = 'ligen') desc,
+                    latest_match_start_utc desc nulls last,
                     (person_id = canonical_ttbl_damen_player_id) desc,
                     fetched_at desc,
                     team_id asc,
@@ -71,6 +76,7 @@ consolidated as (
                 order by
                     season desc,
                     (competition_type = 'ligen') desc,
+                    latest_match_start_utc desc nulls last,
                     (person_id = canonical_ttbl_damen_player_id) desc,
                     fetched_at desc,
                     team_id asc,
@@ -83,6 +89,7 @@ consolidated as (
                 order by
                     season desc,
                     (competition_type = 'ligen') desc,
+                    latest_match_start_utc desc nulls last,
                     (person_id = canonical_ttbl_damen_player_id) desc,
                     fetched_at desc,
                     team_id asc,
@@ -95,6 +102,7 @@ consolidated as (
                 order by
                     season desc,
                     (competition_type = 'ligen') desc,
+                    latest_match_start_utc desc nulls last,
                     (person_id = canonical_ttbl_damen_player_id) desc,
                     fetched_at desc,
                     team_id asc,

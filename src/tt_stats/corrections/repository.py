@@ -154,6 +154,8 @@ def _normalize_row_data(
         out["hand"] = clean_optional_text(raw.get("hand"))
         out["grip"] = clean_optional_text(raw.get("grip"))
         out["style"] = clean_optional_text(raw.get("style"))
+        cc = clean_optional_text(raw.get("country_code"))
+        out["country_code"] = cc.upper() if cc is not None else None
     elif table_name == "event_sponsor":
         out["event_id"] = clean_optional_int(raw.get("event_id"), field_name="event_id")
         out["ball_sponsor"] = clean_optional_text(raw.get("ball_sponsor"))

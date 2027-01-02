@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -21,10 +22,15 @@ from tt_stats.corrections.schema import (
     clean_optional_bool,
     clean_optional_date,
     clean_optional_int,
+    get_table_spec,
     validate_audit_action,
     validate_status,
 )
-from tt_stats.corrections.snapshot import _read_snapshot_file
+from tt_stats.corrections.snapshot import (
+    _deserialize_row,
+    _read_snapshot_file,
+    _verify_lineage_against_snapshot,
+)
 
 
 def test_clean_optional_date_validates_iso_and_hides_raw_value() -> None:
@@ -229,3 +235,54 @@ def test_read_seed_csv_rejects_bom_and_wrong_header(tmp_path: Path) -> None:
     bad_hdr.write_text("x,y\n1,2\n", encoding="utf-8")
     with pytest.raises(CorrectionValidationError, match="Unexpected header"):
         _read_seed_csv(bad_hdr, ("a", "b"))
+
+
+def test_player_profile_country_code_schema_and_pre062_snapshot_compat(
+    tmp_path: Path,
+) -> None:
+    """Older snapshot rows missing country_code deserialize and verify cleanly."""
+    spec = get_table_spec("player_profile")
+    assert "country_code" in spec.columns
+    assert "country_code" in spec.payload_columns
+
+    legacy_row = {
+        "correction_id": 1,
+        "ittf_id": "210921",
+        "source_system": None,
+        "source_player_id": None,
+        "dob": None,
+        "hand": "Left",
+        "grip": None,
+        "style": "Attacker",
+        "status": "active",
+        "note": "legacy export",
+        "created_at": "2026-01-01T00:00:00+00:00",
+        "updated_at": "2026-01-01T00:00:00+00:00",
+    }
+    deserialized = _deserialize_row(spec, legacy_row)
+    assert deserialized["country_code"] is None
+
+    db_tables: dict[str, list[dict[str, Any]]] = {t: [] for t in CORRECTION_TABLES}
+    db_tables["player_profile"] = [{**legacy_row, "country_code": None}]
+    db_logs: list[dict[str, Any]] = [
+        {
+            "log_id": 1,
+            "table_name": "player_profile",
+            "action": "insert",
+            "row_key": "ittf|210921",
+        }
+    ]
+    snap: dict[str, Any] = {
+        "format_version": SNAPSHOT_FORMAT_VERSION,
+        "tables": {
+            t: ([dict(legacy_row)] if t == "player_profile" else [])
+            for t in CORRECTION_TABLES
+        },
+        "change_log": db_logs,
+    }
+    assert (
+        _verify_lineage_against_snapshot(
+            db_tables, db_logs, snap, tmp_path / "snapshot.json"
+        )
+        is False
+    )

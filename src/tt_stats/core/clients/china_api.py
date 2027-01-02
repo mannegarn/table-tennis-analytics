@@ -5,6 +5,7 @@ from __future__ import annotations
 import httpx
 
 from tt_stats.core.clients.china_routes import (
+    get_china_eleven_route,
     get_china_takkyu_topic_cttsl_route,
     get_china_ttmedia_event_route,
     get_china_ttmedia_player_route,
@@ -28,6 +29,8 @@ _ALLOWED_CHINA_HOSTS = frozenset(
         "www.takkyu-topic.com",
         "xaviru.com",
         "www.xaviru.com",
+        "eleventabletennis.com",
+        "www.eleventabletennis.com",
     }
 )
 
@@ -50,7 +53,7 @@ class ChinaClient(RetryingHttpClient):
     """Bounded async client for China domestic upstream archives.
 
     Covers ``zh.wikipedia.org``, ``tabletennis.media``, ``takkyu-topic.com``,
-    and ``xaviru.com``.
+    ``xaviru.com``, and ``eleventabletennis.com``.
     """
 
     def __init__(
@@ -123,6 +126,14 @@ class ChinaClient(RetryingHttpClient):
         """Fetch one ``xaviru.com`` CTTSL results HTML page."""
         route = get_china_xaviru_event_route(
             page_slug,
+            user_agent=self._user_agent,
+        )
+        return await self.get_text(url=route["url"], headers=route["headers"])
+
+    async def fetch_eleven_page(self, page_path: str) -> ApiResponse:
+        """Fetch one ``eleventabletennis.com`` tournament or finals HTML page."""
+        route = get_china_eleven_route(
+            page_path,
             user_agent=self._user_agent,
         )
         return await self.get_text(url=route["url"], headers=route["headers"])

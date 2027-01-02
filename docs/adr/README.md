@@ -34,7 +34,7 @@ Format: Status, Context, Decision, Consequences. Kept deliberately brief.
 | [0023](0023-mltt-integration.md) | Major League Table Tennis (`mltt`) integration via `web.mltt.com` | Accepted |
 | [0024](0024-jtta-all-japan-integration.md) | All-Japan Table Tennis Championships (`jtta`) integration via `japantabletennis.com/AJ/` | Accepted |
 | [0025](0025-uk-british-league-integration.md) | British Clubs League Premier Division (`uk`) integration via `british.ttleagues.com` | Accepted (extended by 0041) |
-| [0026](0026-china-domestic-integration.md) | Chinese domestic competitions (`china`) integration via `zh.wikipedia.org`, `tabletennis.media`, `takkyu-topic.com`, and `xaviru.com` | Accepted |
+| [0026](0026-china-domestic-integration.md) | Chinese domestic competitions (`china`) integration via `zh.wikipedia.org`, `tabletennis.media`, `takkyu-topic.com`, `xaviru.com`, and `eleventabletennis.com` | Accepted |
 | [0027](0027-sweden-integration.md) | Swedish competitions (`sweden`: Pingisligan & Bordtennis-SM) integration via `ttstat.se` and SBTF Stupa OTT API | Accepted |
 | [0028](0028-results-ittf-integration.md) | ITTF tournament results (`results_ittf`) integration via `results.ittf.com` (Bornan static JSON) | Accepted |
 | [0029](0029-utt-integration.md) | India Ultimate Table Tennis (`utt`) integration via `ultimatetabletennis.in` | Accepted |
@@ -50,3 +50,4 @@ Format: Status, Context, Decision, Consequences. Kept deliberately brief.
 | [0039](0039-serve-ratings.md) | Ratings for serving and receiving: the rating by points plus a change | Accepted |
 | [0040](0040-performance-ratings-against-opponents.md) | Ratings against left-handers, defenders and Chinese players and in finals count only those matches; no list for penholders | Accepted |
 | [0041](0041-uk-english-nationals-integration.md) | English Senior National Championships (`uk`, 2022-2026) integration via Table Tennis England's licensed WTT Azure API Gateway | Accepted |
+| [0042](0042-player-consistency-and-rating-distributions.md) | Expected-adjusted player consistency with Empirical Bayes shrinkage and client-side rating distributions | Accepted |

@@ -80,6 +80,7 @@ class FindPlayerResult:
     override_hand: str = ""
     override_grip: str = ""
     override_style: str = ""
+    override_country_code: str = ""
     override_note: str = ""
 
 
@@ -654,6 +655,7 @@ def _search_players(
         prof_hand = ""
         prof_grip = ""
         prof_style = ""
+        prof_country_code = ""
         prof_note = ""
         if prof_row is not None:
             prof_cid = int(prof_row["correction_id"])
@@ -668,6 +670,7 @@ def _search_players(
             prof_hand = str(prof_row.get("hand") or "")
             prof_grip = str(prof_row.get("grip") or "")
             prof_style = str(prof_row.get("style") or "")
+            prof_country_code = str(prof_row.get("country_code") or "")
             prof_note = str(prof_row.get("note") or "")
 
         player_hits.append(
@@ -700,6 +703,7 @@ def _search_players(
                 override_hand=prof_hand,
                 override_grip=prof_grip,
                 override_style=prof_style,
+                override_country_code=prof_country_code,
                 override_note=prof_note,
             )
         )

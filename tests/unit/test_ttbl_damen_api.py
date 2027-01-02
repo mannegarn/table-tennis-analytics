@@ -529,3 +529,90 @@ async def test_client_does_not_fall_back_on_403_and_retries_429_503() -> None:
 
     assert attempts == 3
     assert response.data == {"data": {"meetings": []}}
+
+
+async def test_client_fetches_clicktt_pages_with_default_ua() -> None:
+    seen_requests: list[tuple[str, dict[str, str], str]] = []
+    group_html = (
+        b"<html><body><div id='content'><h1>Test Group</h1></div></body></html>"
+    )
+    report_html = (
+        b"<html><body><div id='content-row1'><h1>Test Report</h1></div></body></html>"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append(
+            (
+                request.url.path,
+                dict(request.url.params),
+                request.headers["user-agent"],
+            )
+        )
+        if request.url.path.endswith("/groupPage"):
+            return httpx.Response(200, content=group_html)
+        return httpx.Response(200, content=report_html)
+
+    # Even when global settings.user_agent is customized, click-TT calls must use
+    # default python-httpx UA to avoid Akamai 403 on spoofed Chrome UAs.
+    async with TtblDamenClient(
+        settings=_settings(user_agent="custom-chrome-agent"),
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        gp_resp = await client.fetch_clicktt_group_page("DTTB 26/27", "518223")
+        mr_resp = await client.fetch_clicktt_meeting_report(
+            "DTTB 26/27", "518223", "16050605"
+        )
+
+    assert len(seen_requests) == 2
+    assert seen_requests[0][0].endswith("/groupPage")
+    assert seen_requests[0][1] == {
+        "displayTyp": "gesamt",
+        "championship": "DTTB 26/27",
+        "group": "518223",
+    }
+    assert seen_requests[0][2].startswith("python-httpx/")
+    assert gp_resp.status_code == 200
+    assert gp_resp.content == group_html
+    assert gp_resp.data == group_html.decode("utf-8")
+
+    assert seen_requests[1][0].endswith("/groupMeetingReport")
+    assert seen_requests[1][1] == {
+        "meeting": "16050605",
+        "championship": "DTTB 26/27",
+        "group": "518223",
+    }
+    assert seen_requests[1][2].startswith("python-httpx/")
+    assert mr_resp.status_code == 200
+    assert mr_resp.content == report_html
+    assert mr_resp.data == report_html.decode("utf-8")
+
+
+async def test_client_clicktt_respects_concurrency_cap_and_error_handling() -> None:
+    in_flight = 0
+    peak = 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal in_flight, peak
+        if request.url.params.get("meeting") == "404":
+            return httpx.Response(404, text="Not Found")
+        in_flight += 1
+        peak = max(peak, in_flight)
+        await asyncio.sleep(0.01)
+        in_flight -= 1
+        return httpx.Response(200, text="<html>ok</html>")
+
+    async with TtblDamenClient(
+        settings=_settings(),
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        await asyncio.gather(
+            *(
+                client.fetch_clicktt_meeting_report("DTTB 26/27", "518223", str(i))
+                for i in range(9)
+            )
+        )
+        with pytest.raises(ApiRequestError) as err:
+            await client.fetch_clicktt_meeting_report("DTTB 26/27", "518223", "404")
+
+    assert peak <= 3
+    assert err.value.status_code == 404

@@ -45,6 +45,7 @@ unpacked as materialized (
         {{ jsonb_text('m.value', 'round_label') }} as round_label,
         {{ jsonb_safe_int('m.value', 'round_number', sql_type='smallint', positive_only=true) }}
             as round_number,
+        {{ jsonb_safe_iso_date('m.value', 'match_date') }} as explicit_match_date,
         {{ jsonb_text('m.value', 'match_format') }} as match_format,
         {{ jsonb_safe_int('m.value', 'best_of', sql_type='smallint', positive_only=true) }}
             as best_of,
@@ -182,6 +183,8 @@ enriched as (
         u.round_number,
         case u.round_code
             when 'RR' then 'league'
+            when 'GROUP' then 'group'
+            when 'R128' then 'knockout'
             when 'R64' then 'knockout'
             when 'R32' then 'knockout'
             when 'R16' then 'knockout'
@@ -193,6 +196,8 @@ enriched as (
         end as round_stage,
         case u.round_code
             when 'RR' then least(10 + coalesce(u.round_number, 0), 39)::smallint
+            when 'GROUP' then least(10 + coalesce(u.round_number, 0), 29)::smallint
+            when 'R128' then 30::smallint
             when 'R64' then 40::smallint
             when 'R32' then 50::smallint
             when 'R16' then 60::smallint
@@ -235,6 +240,7 @@ enriched as (
         gs.derived_away_games_won,
         gs.results_game_scores_raw,
         coalesce(
+            u.explicit_match_date,
             sd_rr.stage_date,
             sd_round.stage_date,
             u.event_start_date

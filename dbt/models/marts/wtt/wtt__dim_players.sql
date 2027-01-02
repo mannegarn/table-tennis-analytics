@@ -187,10 +187,24 @@ select
     p.player_name,
     p.player_given_name,
     p.player_family_name,
-    p.country_code,
-    p.country_name,
-    p.organization_code,
-    p.organization_name,
+    coalesce(nullif(btrim(o.country_code), ''), p.country_code) as country_code,
+    case
+        when
+            nullif(btrim(o.country_code), '') is not null
+            and nullif(btrim(o.country_code), '') is distinct from p.country_code
+            then null::text
+        else p.country_name
+    end as country_name,
+    coalesce(
+        nullif(btrim(o.country_code), ''), p.organization_code
+    ) as organization_code,
+    case
+        when
+            nullif(btrim(o.country_code), '') is not null
+            and nullif(btrim(o.country_code), '') is distinct from p.organization_code
+            then null::text
+        else p.organization_name
+    end as organization_name,
     coalesce(o.dob, p.dob) as dob,
     p.gender,
     coalesce(nullif(btrim(o.hand), ''), p.normalized_hand, i.hand) as hand,

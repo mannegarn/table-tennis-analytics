@@ -34,7 +34,7 @@ logger = get_logger(__name__)
 
 _ID_MAP_TABLE_RE = re.compile(r"^int_([a-z0-9_]+)_player_id_map$")
 _SAFE_IDENT_RE = re.compile(r"^[a-z][a-z0-9_]*$")
-_PROFILE_FIELDS: tuple[str, ...] = ("dob", "hand", "grip", "style")
+_PROFILE_FIELDS: tuple[str, ...] = ("dob", "hand", "grip", "style", "country_code")
 _PREFERRED_RAW_ID_COLS: tuple[str, ...] = (
     "permanent_player_id",
     "person_id",

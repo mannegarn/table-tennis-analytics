@@ -26,7 +26,10 @@ from tt_stats.summary_sections import (
     render_source_coverage,
 )
 from tt_stats.summary_sections.sources_asia_americas import build_usa_section
-from tt_stats.summary_sections.sources_europe import build_germany_dm_section
+from tt_stats.summary_sections.sources_europe import (
+    build_germany_dm_section,
+    build_ttbl_damen_section,
+)
 
 
 class _FakeResult:
@@ -201,6 +204,52 @@ def test_optional_sections_return_none_when_unmigrated_or_unbuilt() -> None:
 
     conn_marts = _QueuedFakeConnection([[{"exists": False}], [{"exists": False}]])
     assert build_marts_and_ratings_section(conn_marts) is None  # type: ignore[arg-type]
+
+
+def test_ttbl_damen_section_guards_clicktt_tables_with_regclass() -> None:
+    """TTBL Damen coverage renders cleanly before and after migration 064."""
+    base_stats = {
+        "seasons_discovered": 6,
+        "min_season": "2021-2022",
+        "max_season": "2026-2027",
+        "group_targets": 41,
+        "groups_fetched": 41,
+        "groups_pending": 6,
+        "matches_fetched": 399,
+        "matches_pending": 0,
+    }
+    conn_pre064 = _QueuedFakeConnection(
+        [
+            [base_stats],
+            [{"exists": False}],
+        ]
+    )
+    pre_md = build_ttbl_damen_section(conn_pre064)  # type: ignore[arg-type]
+    assert "TTBL Damen" in pre_md
+    assert "clicktt_groups_raw" not in pre_md
+
+    conn_post064 = _QueuedFakeConnection(
+        [
+            [base_stats],
+            [{"exists": True}],
+            [{"exists": True}],
+            [{"exists": True}],
+            [{"exists": True}],
+            [
+                {
+                    "clicktt_groups_fetched": 13,
+                    "clicktt_groups_pending": 6,
+                    "clicktt_matches_fetched": 91,
+                    "clicktt_matches_pending_new": 2,
+                    "clicktt_matches_pending_overlap": 4,
+                }
+            ],
+        ]
+    )
+    post_md = build_ttbl_damen_section(conn_post064)  # type: ignore[arg-type]
+    assert "`ingest_ttbl_damen.clicktt_groups_raw`" in post_md
+    assert "`ingest_ttbl_damen.clicktt_matches_raw`" in post_md
+    assert "2 pending (+4 overlap)" in post_md
 
 
 def test_marts_and_ratings_handles_missing_glicko_config_fields() -> None:

@@ -12,6 +12,7 @@ const LISTS = [
   ["", "ratings", "the ratings"],
   ["countries", "ratings", "Countries"],
   ["leagues", "ratings", "Leagues"],
+  ["consistency", "consistency", "consistency"],
   ["records?list=upsets", "win-chance", "the records"],
   ["years?list=titles", "matches", "the best of the year"],
   ["years?list=fallers", "ratings", "the best of the year"],

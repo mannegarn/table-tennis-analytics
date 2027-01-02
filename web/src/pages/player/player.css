@@ -372,6 +372,80 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- Consistency (consistency.ts) ---------- */
+
+.consistency-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 20px;
+  align-items: baseline;
+}
+
+.consistency-head + .compare-cards {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--row-line);
+}
+
+.consistency-ratio {
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-size: 2rem;
+  font-weight: var(--strong);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+
+.consistency-ratio.is-steady {
+  color: var(--good);
+}
+
+.consistency-ratio.is-streaky {
+  color: var(--red-ink);
+}
+
+.consistency-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: baseline;
+  margin: 0;
+}
+
+.consistency-verdict strong {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: var(--strong);
+}
+
+.consistency-rank {
+  color: var(--soft);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.consistency-rank.is-top {
+  color: var(--good);
+  font-weight: var(--strong);
+}
+
+.consistency-rank.is-unranked {
+  color: var(--muted);
+}
+
+.consistency-error {
+  margin: 2px 0 0;
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+
+.consistency-expected {
+  padding-top: 2px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- Stand-out match-ups: good ones on top, bad ones below ---------- */
 
 .matchup-row {
@@ -938,6 +1012,21 @@
 }
 
 @media (max-width: 520px) {
+  .consistency-head {
+    gap: 6px 14px;
+  }
+
+  .consistency-ratio {
+    grid-row: 1;
+    align-self: baseline;
+    font-size: 1.75rem;
+  }
+
+  .consistency-error {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+
   .pl-links a {
     padding-block: 8px;
   }

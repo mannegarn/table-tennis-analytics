@@ -47,6 +47,8 @@ select
     r.round_code,
     case r.round_code
         when 'LEAGUE' then coalesce(r.round_label, 'Regular Season'::text)
+        when 'GROUP' then coalesce(r.round_label, 'Group Stage'::text)
+        when 'R128' then 'Round of 128'::text
         when 'R64' then 'Round of 64'::text
         when 'R32' then 'Round of 32'::text
         when 'R16' then 'Round of 16'::text

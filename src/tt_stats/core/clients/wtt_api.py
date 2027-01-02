@@ -94,18 +94,22 @@ class WttClient(RetryingHttpClient):
                 "wtt_match_entries_fallback_minimal",
                 extra={"event_id": event_id, "status_code": primary_error.status_code},
             )
-            fallback_route = get_match_entries_minimal_route(
-                event_id,
-                api_key=self._settings.wtt_api_key,
-                user_agent=self._user_agent,
-            )
             try:
-                return await self.get_json(
-                    url=fallback_route["url"],
-                    headers=fallback_route["headers"],
-                )
+                return await self.fetch_match_entries_minimal(event_id)
             except ApiError as fallback_error:
                 raise primary_error from fallback_error
+
+    async def fetch_match_entries_minimal(self, event_id: int) -> WttResponse:
+        """Fetch one event's cached minimal match list JSON."""
+        route = get_match_entries_minimal_route(
+            event_id,
+            api_key=self._settings.wtt_api_key,
+            user_agent=self._user_agent,
+        )
+        return await self.get_json(
+            url=route["url"],
+            headers=route["headers"],
+        )
 
     async def fetch_archived_results(self, event_id: int) -> WttResponse:
         """Fetch one event's archived ``officialresult.json`` payload."""

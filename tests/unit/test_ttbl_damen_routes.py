@@ -5,15 +5,22 @@ import pytest
 from tt_stats.core.clients.ttbl_damen_routes import (
     CLICK_TT_ARCHIVE_URL,
     CLICK_TT_BASE_URL,
+    CLICK_TT_GROUP_PAGE_URL,
     CLICK_TT_HOME_URL,
     CLICK_TT_LEAGUE_PAGE_URL,
+    CLICK_TT_MEETING_REPORT_URL,
     DEFAULT_TTBL_DAMEN_USER_AGENT,
     MYTISCHTENNIS_BASE_URL,
     REMIX_MATCH_ROUTE_ID,
     REMIX_SCHEDULE_ROUTE_ID,
+    clicktt_championship_name,
+    clicktt_group_page_url,
+    clicktt_meeting_report_url,
     get_click_tt_archive_route,
+    get_click_tt_group_page_route,
     get_click_tt_home_route,
     get_click_tt_league_page_route,
+    get_click_tt_meeting_report_route,
     get_ttbl_damen_match_route,
     get_ttbl_damen_schedule_route,
 )
@@ -162,3 +169,97 @@ def test_click_tt_routes_reject_invalid_query_params(bad_param: str) -> None:
 def test_archive_route_rejects_spaces_in_federation() -> None:
     with pytest.raises(ValueError, match="Invalid federation query parameter"):
         get_click_tt_archive_route(federation="DTTB 1")
+
+
+@pytest.mark.parametrize(
+    ("season", "competition_type", "expected"),
+    [
+        ("2026-2027", "ligen", "DTTB 26/27"),
+        ("2025-2026", "pokalspiele", "DTTB Pokal 25/26"),
+        ("1999-2000", "ligen", "DTTB 99/00"),
+        ("2000-2001", "pokalspiele", "DTTB Pokal 00/01"),
+    ],
+)
+def test_clicktt_championship_name_maps_valid_seasons(
+    season: str, competition_type: str, expected: str
+) -> None:
+    assert clicktt_championship_name(season, competition_type) == expected
+
+
+@pytest.mark.parametrize(
+    ("season", "competition_type", "match"),
+    [
+        ("2026-2028", "ligen", "Invalid season span"),
+        ("26-27", "ligen", "Invalid season format"),
+        ("2026/2027", "ligen", "Invalid season format"),
+        ("", "ligen", "Invalid season format"),
+        ("2026-2027", "herren", "Invalid competition_type"),
+    ],
+)
+def test_clicktt_championship_name_rejects_invalid_inputs(
+    season: str, competition_type: str, match: str
+) -> None:
+    with pytest.raises(ValueError, match=match):
+        clicktt_championship_name(season, competition_type)
+
+
+def test_clicktt_group_page_and_meeting_report_routes_and_urls() -> None:
+    gp_route = get_click_tt_group_page_route("DTTB 26/27", "518223")
+    assert gp_route["method"] == "GET"
+    assert gp_route["url"] == CLICK_TT_GROUP_PAGE_URL
+    assert gp_route["params"] == {
+        "displayTyp": "gesamt",
+        "championship": "DTTB 26/27",
+        "group": "518223",
+    }
+    assert "user-agent" not in gp_route["headers"]
+
+    gp_meetings = get_click_tt_group_page_route(
+        "DTTB Pokal 25/26",
+        "493100",
+        display_typ="vorrunde",
+        display_detail="meetings",
+        user_agent="test-agent",
+    )
+    assert gp_meetings["params"] == {
+        "displayTyp": "vorrunde",
+        "displayDetail": "meetings",
+        "championship": "DTTB Pokal 25/26",
+        "group": "493100",
+    }
+    assert gp_meetings["headers"]["user-agent"] == "test-agent"
+
+    gp_url = clicktt_group_page_url("DTTB 26/27", "518223")
+    assert gp_url == (
+        f"{CLICK_TT_GROUP_PAGE_URL}?displayTyp=gesamt"
+        "&championship=DTTB+26%2F27&group=518223"
+    )
+
+    mr_route = get_click_tt_meeting_report_route("DTTB 26/27", "518223", "16050605")
+    assert mr_route["method"] == "GET"
+    assert mr_route["url"] == CLICK_TT_MEETING_REPORT_URL
+    assert mr_route["params"] == {
+        "meeting": "16050605",
+        "championship": "DTTB 26/27",
+        "group": "518223",
+    }
+    assert "user-agent" not in mr_route["headers"]
+
+    mr_url = clicktt_meeting_report_url("DTTB 26/27", "518223", "16050605")
+    assert mr_url == (
+        f"{CLICK_TT_MEETING_REPORT_URL}?meeting=16050605"
+        "&championship=DTTB+26%2F27&group=518223"
+    )
+
+
+def test_clicktt_group_and_report_routes_reject_invalid_params() -> None:
+    with pytest.raises(ValueError, match="Invalid display_typ"):
+        get_click_tt_group_page_route("DTTB 26/27", "518223", display_typ="all")
+    with pytest.raises(ValueError, match="Invalid display_detail"):
+        get_click_tt_group_page_route("DTTB 26/27", "518223", display_detail="other")
+    with pytest.raises(ValueError, match="Invalid group_id"):
+        clicktt_group_page_url("DTTB 26/27", "518 223")
+    with pytest.raises(ValueError, match="Invalid meeting_id"):
+        clicktt_meeting_report_url("DTTB 26/27", "518223", "")
+    with pytest.raises(ValueError, match="Invalid championship"):
+        clicktt_meeting_report_url("", "518223", "16050605")

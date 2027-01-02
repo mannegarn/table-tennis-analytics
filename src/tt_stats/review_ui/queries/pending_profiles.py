@@ -106,6 +106,7 @@ class PendingProfileItem:
     override_hand: str = ""
     override_grip: str = ""
     override_style: str = ""
+    override_country_code: str = ""
     override_note: str = ""
     is_wtt_blocked: bool = False
     active_identity_id: int | None = None
@@ -435,6 +436,7 @@ def _fetch_pending_profiles(
         ov_hand = ""
         ov_grip = ""
         ov_style = ""
+        ov_country_code = ""
         ov_note = ""
         if matched is not None:
             ov_cid = int(matched["correction_id"])
@@ -449,6 +451,7 @@ def _fetch_pending_profiles(
             ov_hand = str(matched.get("hand") or "")
             ov_grip = str(matched.get("grip") or "")
             ov_style = str(matched.get("style") or "")
+            ov_country_code = str(matched.get("country_code") or "")
             ov_note = str(matched.get("note") or "")
             ov_fills = bool(
                 (ov_hand or p_hand) and (ov_grip or p_grip) and (ov_style or p_style)
@@ -492,6 +495,7 @@ def _fetch_pending_profiles(
                 override_hand=ov_hand,
                 override_grip=ov_grip,
                 override_style=ov_style,
+                override_country_code=ov_country_code,
                 override_note=ov_note,
                 is_wtt_blocked=psk in blocked_sks,
                 active_identity_id=active_id_cid,

@@ -313,7 +313,7 @@ def test_step7_profile_saves_edits_undo_redo_and_dob_privacy(
         },
     )
     assert (
-        "Provide at least one of hand, grip, style, or dob"
+        "Provide at least one of hand, grip, style, country_code, or dob"
         in client.get(r_empty.headers["location"]).text
     )
 
@@ -1410,3 +1410,107 @@ def test_save_all_saves_changed_rows_together_or_none(
     ).fetchall():
         assert typed_dob not in str(cl["b"] or "")
         assert typed_dob not in str(cl["a"] or "")
+
+
+@pytest.mark.usefixtures("_step7_schemas")
+def test_step7_player_profile_country_code_flow(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+) -> None:
+    """Save, edit, batch-save, and display country_code overrides end-to-end."""
+    built_at = datetime.now(UTC) - timedelta(minutes=10)
+    _seed_step7_warehouse(db_connection, built_at=built_at)
+
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps({"nodes": {}}), encoding="utf-8")
+    run_results_path = tmp_path / "run_results.json"
+    run_results_path.write_text(
+        json.dumps({"metadata": {"generated_at": built_at.isoformat()}, "results": []}),
+        encoding="utf-8",
+    )
+    snap = tmp_path / "snapshot_cc_ui.json"
+    client, sec = _make_client(
+        db_connection,
+        manifest_path=manifest_path,
+        run_results_path=run_results_path,
+        snapshot_path=snap,
+    )
+
+    # Save country_code-only override (lowercase normalized to JAM).
+    r_save = _post(
+        client,
+        sec,
+        "/actions/profile/save",
+        {
+            "ittf_id": "210921",
+            "country_code": "jam",
+            "note": "Jamaica entry",
+            "next": "/?section=profiles",
+        },
+    )
+    assert r_save.status_code == 303
+    after_save = client.get(r_save.headers["location"])
+    assert (
+        "Saved profile override for ittf:210921 (country_code=JAM)." in after_save.text
+    )
+    assert 'JAM <span class="pill pill-good">saved</span>' in after_save.text
+
+    # Find page shows the saved country pill too.
+    find_resp = client.get("/find?scope=players&q=Wang")
+    assert find_resp.status_code == 200
+    assert 'JAM <span class="pill pill-good">saved</span>' in find_resp.text
+
+    # Saved fixes page renders country_code=JAM and editable input.
+    done_resp = client.get("/done?table=player_profile&q=JAM")
+    assert done_resp.status_code == 200
+    assert "country_code=JAM" in done_resp.text
+    assert 'name="country_code"' in done_resp.text
+
+    cid = int(_active_profiles(db_connection)[0]["correction_id"])
+
+    # Invalid country code fails cleanly without modifying the row.
+    r_bad = _post(
+        client,
+        sec,
+        "/actions/profile/edit",
+        {
+            "correction_id": str(cid),
+            "country_code": "12",
+            "next": "/done?table=player_profile",
+        },
+    )
+    assert "Invalid country_code" in client.get(r_bad.headers["location"]).text
+
+    # Valid edit via /actions/profile/edit updates to KOR.
+    r_edit = _post(
+        client,
+        sec,
+        "/actions/profile/edit",
+        {
+            "correction_id": str(cid),
+            "country_code": "kor",
+            "next": "/done?table=player_profile",
+        },
+    )
+    assert "Updated profile override for ittf:210921 (country_code=KOR)." in (
+        client.get(r_edit.headers["location"]).text
+    )
+
+    new_cid = int(_active_profiles(db_connection)[0]["correction_id"])
+
+    # Batch Save all updates country_code to ENG.
+    r_batch = _post(
+        client,
+        sec,
+        "/actions/profile/save-all",
+        {
+            "p0-name": "Wang Chuqin",
+            "p0-correction_id": str(new_cid),
+            "p0-country_code": "eng",
+            "next": "/?section=profiles",
+        },
+    )
+    assert "Saved details for 1 player: Wang Chuqin." in (
+        client.get(r_batch.headers["location"]).text
+    )
+    assert _active_profiles(db_connection)[0]["country_code"] == "ENG"

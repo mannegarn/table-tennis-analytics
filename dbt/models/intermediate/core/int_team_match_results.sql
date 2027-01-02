@@ -185,7 +185,8 @@ where tie_state = 'Finished'
 
 union all
 
--- Official CTTSL team score (best-of-5 rubbers in 2021-2025; first to 8 games in 2026).
+-- Official China team tie score (CTTSL best-of-5 rubbers in 2021-2025,
+-- CTTSL first to 8 games in 2026, and All-China Team best-of-5 rubbers).
 select
     'china'::text as source_system,
     event_key::text as source_event_id,

@@ -57,6 +57,16 @@ export function eventsUrl(league?: string, competition?: string): string {
   return `${import.meta.env.BASE_URL}events?${params.toString()}`;
 }
 
+/** Link to the player consistency list. */
+export function consistencyUrl(): string {
+  return `${import.meta.env.BASE_URL}consistency`;
+}
+
+/** Link to the rating distributions page. */
+export function distributionsUrl(): string {
+  return `${import.meta.env.BASE_URL}distributions`;
+}
+
 /** Link to the page that says how the ratings work, or to one part of it: a key of RATING_PARTS (stats/rating-parts.ts). */
 export function howItWorksUrl(part?: string): string {
   return `${import.meta.env.BASE_URL}how-it-works${part ? `#${part}` : ""}`;

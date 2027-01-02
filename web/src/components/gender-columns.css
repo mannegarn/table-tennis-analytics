@@ -358,6 +358,17 @@
   }
 }
 
+/* Very narrow phones: keep count and order on two lines so Men and Women match height. */
+@media (width < 360px) {
+  .is-deck .count > span:first-child {
+    display: block;
+  }
+
+  .is-deck .count-order::before {
+    content: none;
+  }
+}
+
 .rows {
   list-style: none;
   margin: 0;

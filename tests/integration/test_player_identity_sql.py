@@ -1424,6 +1424,64 @@ def test_fuzzy_and_subset_identity_warning_candidates(
             ("20001", "20002", "fuzzy_name"),
         }
 
+        # Verify include_linked_wtt_name surfaces Latin-script rows against
+        # non-Latin rows already linked to WTT via player_identity_overrides,
+        # coalesces WTT country for fuzzy matching, and still preserves native
+        # non-Latin matching even without extra_exact_name_column.
+        conn.execute(
+            """
+            create temp table pg_temp.sample_china_dup_players (
+                canonical_china_player_id text,
+                full_name text,
+                name_zh text,
+                gender text,
+                dob date,
+                country_code text
+            );
+            insert into pg_temp.sample_china_dup_players values
+                ('zhw:2025:F:kuai', '蒯曼', '蒯曼', 'F', null, 'CHN'),
+                ('xvr:2026:F:kuai', '蒯曼', '蒯曼', 'F', null, 'CHN'),
+                ('elv:2026:F:kuai-man', 'Kuai Man', null, 'F', null, 'CHN'),
+                ('tkt:2024:F:zang', '臧小桐', '臧小桐', 'F', null, null),
+                ('elv:2026:F:wang-xiaotong', 'Wang Xiaotong', null, 'F', null, 'CHN'),
+                ('elv:2026:M:other', 'Other Player', null, 'M', null, 'CHN');
+            insert into pg_temp.int_wtt_player_catalog (
+                ittf_id, player_name, player_given_name, player_family_name,
+                gender, dob, country_code, organization_code
+            ) values
+                ('135049', 'KUAI Man', 'Man', 'KUAI', 'F', '2004-02-07', 'CHN', 'CHN'),
+                (
+                    '200999', 'ZANG Xiaotong', 'Xiaotong', 'ZANG',
+                    'F', '2003-01-01', 'CHN', 'CHN'
+                );
+            insert into pg_temp.player_identity_overrides (
+                source_system, source_player_id, target_ittf_id
+            ) values
+                ('china', 'zhw:2025:F:kuai', '135049'),
+                ('china', 'tkt:2024:F:zang', '200999');
+            """
+        )
+        china_dup_sql = dup_mod.players_possible_duplicates(  # type: ignore[attr-defined]
+            model="pg_temp.sample_china_dup_players",
+            source_system="china",
+            id_column="canonical_china_player_id",
+            name_column="full_name",
+            gender_column="gender",
+            dob_column="dob",
+            country_column="country_code",
+            extra_exact_name_column=None,
+            include_linked_wtt_name=True,
+        )
+        china_dup_rows = conn.execute(china_dup_sql).fetchall()
+        assert {
+            (r["player_1_id"], r["player_2_id"], r["fuzzy_match_reason"])
+            for r in china_dup_rows
+        } == {
+            ("elv:2026:F:kuai-man", "zhw:2025:F:kuai", None),
+            ("xvr:2026:F:kuai", "zhw:2025:F:kuai", None),
+            ("elv:2026:F:wang-xiaotong", "tkt:2024:F:zang", "fuzzy_name"),
+        }
+
 
 def test_int_pl_superliga_player_id_map_stitching_splits_and_overrides(
     test_settings: Settings,
@@ -5619,7 +5677,8 @@ def test_ukraine_staging_intermediate_and_priority_13_identity(
                 dob date,
                 hand text,
                 grip text,
-                style text
+                style text,
+                country_code text
             );
             create temp table pg_temp.round_codes (
                 round_code text,
@@ -6183,7 +6242,8 @@ def test_russia_staging_intermediate_marts_and_identity_sql(
                 dob date,
                 hand text,
                 grip text,
-                style text
+                style text,
+                country_code text
             );
             create temp table pg_temp.russia_match_score_overrides (
                 rubber_id text,
@@ -7488,7 +7548,8 @@ def test_korea_models_and_identity_priority_sql(
                 dob date,
                 hand text,
                 grip text,
-                style text
+                style text,
+                country_code text
             );
             create temp table pg_temp.korea_match_score_overrides (
                 rubber_id text,
@@ -8245,7 +8306,8 @@ def test_spain_models_and_identity_priority_sql(
                 dob date,
                 hand text,
                 grip text,
-                style text
+                style text,
+                country_code text
             );
             create temp table pg_temp.spain_match_score_overrides (
                 rubber_id text,
@@ -9315,7 +9377,8 @@ def test_multisport_models_and_identity_priority_sql(
                 dob date,
                 hand text,
                 grip text,
-                style text
+                style text,
+                country_code text
             );
             create temp table pg_temp.multisport_match_score_overrides (
                 rubber_id text,

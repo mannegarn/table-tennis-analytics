@@ -1,0 +1,17 @@
+/* Player consistency page (src/pages/consistency/main.ts). The columns and lines come from
+   src/components/ (gender-columns.css, list-tabs.css, fact-rows.css). */
+
+.consistency-page .is-steady .fact-value {
+  color: var(--good);
+}
+
+.consistency-page .is-streaky .fact-value {
+  color: var(--red-ink);
+}
+
+/* Narrow phones: keep the error notes compact beside the ratio. */
+@media (max-width: 400px) {
+  .consistency-page .fact-row small {
+    letter-spacing: 0;
+  }
+}

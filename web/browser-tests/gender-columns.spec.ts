@@ -100,7 +100,18 @@ test("the choice goes along to other pages, an address with a choice wins, and B
 }) => {
   await page.goto("records");
   await button(page, "Women").click();
-  for (const path of ["recent", "years", "best", "finals", "events", "countries", "leagues", ""]) {
+  for (const path of [
+    "recent",
+    "years",
+    "best",
+    "finals",
+    "events",
+    "countries",
+    "leagues",
+    "consistency",
+    "distributions",
+    "",
+  ]) {
     await page.goto(path);
     await expect(button(page, "Women"), path).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator(".board-men").first(), path).toHaveClass(/is-back/);

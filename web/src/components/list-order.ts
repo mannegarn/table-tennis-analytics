@@ -3,6 +3,8 @@
 const OPPOSITE: Record<string, string> = {
   most: "fewest",
   "most one-sided": "least one-sided",
+  "most consistent": "most streaky",
+  "most streaky": "most consistent",
   highest: "lowest",
   lowest: "highest",
   biggest: "smallest",

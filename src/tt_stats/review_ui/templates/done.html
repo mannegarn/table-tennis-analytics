@@ -453,6 +453,10 @@
                     </select>
                   </label>
                   <label class="mini-field">
+                    <span>Country (IOC code, e.g. JAM)</span>
+                    <input type="text" name="country_code" value="{{ row.raw_fields.country_code }}" maxlength="3" pattern="[A-Za-z]{3}" class="input-ioc" placeholder="e.g. JAM" autocomplete="off">
+                  </label>
+                  <label class="mini-field">
                     <span>Birth date (YYYY-MM-DD)</span>
                     <input type="date" name="dob" min="1900-01-01" max="{{ today_iso }}" value="{{ row.raw_fields.dob }}" autocomplete="off">
                   </label>

@@ -72,6 +72,7 @@ const onePlayer = {
 };
 
 const RATINGS_PAGE = "How the ratings work";
+const spread = { heading: "Rating distributions", data: "distributions.json" };
 
 /**
  * The pages, with the file each one cannot do without. nav is the link or drop-down in the top bar, and tab
@@ -93,6 +94,8 @@ export const PAGES: {
   { path: "", nav: "Ratings", tab: "Players", heading: "Table tennis player ratings", data: "leaderboard.json" },
   { path: "countries", nav: "Ratings", tab: "Countries", heading: "Countries by strength", data: "leaderboard.json" },
   { path: "leagues", nav: "Ratings", tab: "Leagues", heading: "Leagues by strength", data: "leagues.json" },
+  { path: "consistency", nav: "Ratings", tab: "Consistency", heading: "Player consistency", data: "consistency.json" },
+  { path: "distributions", nav: "Ratings", tab: "Distributions", ...spread },
   { path: "player", nav: "Ratings", tab: "Players", ...onePlayer },
   { path: "h2h", nav: "Head to head", heading: "Head to head", data: "leaderboard.json" },
   { path: "records", nav: "Stats", tab: "All time", heading: "Records", data: "records.json" },

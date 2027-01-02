@@ -176,6 +176,9 @@ def test_migrations_create_the_raw_table(
         "059_ingest_usa",
         "060_analytics_category_glicko",
         "061_ingest_uk_nationals",
+        "062_player_profile_country_code",
+        "063_ingest_china_eleven",
+        "064_ingest_ttbl_damen_clicktt",
     }
     assert [row["schema_name"] for row in schemas] == [
         "ingest_china",
@@ -627,10 +630,95 @@ def test_migrations_create_the_ttbl_damen_tables(
         """
     ).fetchall()
     assert [row["table_name"] for row in views] == [
+        "clicktt_groups_pending",
+        "clicktt_matches_pending",
         "groups_pending",
         "ingest_run_cooldowns",
         "matches_pending",
     ]
+
+    clicktt_groups = _columns(
+        db_connection, "clicktt_groups_raw", schema="ingest_ttbl_damen"
+    )
+    clicktt_matches = _columns(
+        db_connection, "clicktt_matches_raw", schema="ingest_ttbl_damen"
+    )
+    assert set(clicktt_groups) == {
+        "season",
+        "group_id",
+        "competition_type",
+        "championship",
+        "payload",
+        "raw_html",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert set(clicktt_matches) == {
+        "meeting_id",
+        "season",
+        "group_id",
+        "competition_type",
+        "championship",
+        "meeting_state",
+        "payload",
+        "raw_html",
+        "http_status",
+        "received_count",
+        "payload_sha256",
+        "fetched_at",
+        "ingested_at",
+    }
+    assert clicktt_groups["payload"]["data_type"] == "jsonb"
+    assert clicktt_groups["raw_html"]["data_type"] == "text"
+    assert clicktt_groups["raw_html"]["is_nullable"] == "NO"
+    assert clicktt_matches["payload"]["data_type"] == "jsonb"
+    assert clicktt_matches["raw_html"]["data_type"] == "text"
+    assert clicktt_matches["raw_html"]["is_nullable"] == "NO"
+    assert _primary_key(db_connection, "ingest_ttbl_damen", "clicktt_groups_raw") == [
+        "season",
+        "group_id",
+    ]
+    assert _primary_key(db_connection, "ingest_ttbl_damen", "clicktt_matches_raw") == [
+        "meeting_id"
+    ]
+    clicktt_indexes = db_connection.execute(
+        """
+        SELECT indexname
+        FROM pg_indexes
+        WHERE schemaname = 'ingest_ttbl_damen'
+          AND tablename = 'clicktt_matches_raw';
+        """
+    ).fetchall()
+    assert "clicktt_matches_raw_season_group_idx" in {
+        row["indexname"] for row in clicktt_indexes
+    }
+    assert set(
+        _columns(db_connection, "clicktt_groups_pending", schema="ingest_ttbl_damen")
+    ) == {
+        "season",
+        "group_id",
+        "competition_type",
+        "championship",
+        "group_name",
+        "group_type",
+        "reason",
+        "fetched_at",
+    }
+    assert set(
+        _columns(db_connection, "clicktt_matches_pending", schema="ingest_ttbl_damen")
+    ) == {
+        "meeting_id",
+        "season",
+        "group_id",
+        "competition_type",
+        "championship",
+        "group_type",
+        "meeting_state",
+        "reason",
+    }
 
 
 def test_migrations_create_the_archived_results_objects(

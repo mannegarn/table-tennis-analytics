@@ -4,7 +4,7 @@ select
     source_system,
     source_player_id,
     null::text as player_name,
-    null::text as country_code,
+    country_code,
     dob,
     hand,
     grip,

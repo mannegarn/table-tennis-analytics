@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <!-- shared head -->
+    <title>Player consistency · PingPongStats</title>
+    <meta name="description" content="Which table tennis players win the matches they should, and which are streaky." />
+    <!-- Open the connections to the photo and flag servers early, while the page loads. -->
+    <link rel="preconnect" href="https://wttsimfiles.blob.core.windows.net" crossorigin />
+    <link rel="preconnect" href="https://flagcdn.com" crossorigin />
+    <!-- Fetch the data at the same time as the code, not after it. -->
+    <link rel="preload" href="/data/consistency.json" as="fetch" crossorigin />
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/pages/consistency/main.ts"></script>
+  </body>
+</html>

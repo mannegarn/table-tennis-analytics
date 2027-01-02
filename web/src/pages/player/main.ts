@@ -18,6 +18,7 @@ import { lessMotion } from "@/lib/motion";
 import { opponents } from "@/stats/opponents";
 import { allPlayers } from "@/stats/players";
 import { clutchPanel } from "./clutch";
+import { consistencyPanel } from "./consistency";
 import { playerHeader } from "./header";
 import { lastMatches } from "./last-matches";
 import { ANY_MATCH, filterToQuery, type MatchFilter } from "./match-filter";
@@ -41,12 +42,12 @@ function panelsOf(
   matches: MatchList,
   openMatches: OpenMatches,
 ): Record<PlayerTab, Panel[]> {
-  const { points, clutch, serves, standings } = file;
+  const { points, clutch, serves, standings, consistency } = file;
   const list = opponents(points);
   return {
     overview: [
       ratingChart(player, points),
-      ranksPanel(player, standings),
+      ranksPanel(player, standings, consistency),
       singlesRates(file, openMatches),
       lastMatches(players, player, points, () => openMatches({})),
     ],
@@ -58,6 +59,7 @@ function panelsOf(
     ],
     stats: [
       clutchPanel(player.player_sk, clutch, openMatches),
+      consistencyPanel(player, consistency),
       servePanel(serves, player.gender),
       teamRates(points),
       tableRates(points, openMatches),

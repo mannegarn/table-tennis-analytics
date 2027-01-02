@@ -48,7 +48,7 @@ _SCORE_BATCH_FIELD_RE = re.compile(
 # Save all on Player details: row fields are named p<row>-<field>.
 _BATCH_FIELD_RE = re.compile(
     r"p(\d{1,3})-(correction_id|ittf_id|source_system|source_player_id|name"
-    r"|dob|hand|grip|style|note)"
+    r"|dob|hand|grip|style|country_code|note)"
 )
 
 
@@ -116,6 +116,7 @@ def _parse_profile_batch(
                 hand=f.get("hand", ""),
                 grip=f.get("grip", ""),
                 style=f.get("style", ""),
+                country_code=f.get("country_code", ""),
                 note=f.get("note", ""),
             )
         )
@@ -296,6 +297,7 @@ async def handle_profile_save(deps: RouteDeps, request: Request) -> Response:
                 hand=_form_str(form, "hand"),
                 grip=_form_str(form, "grip"),
                 style=_form_str(form, "style"),
+                country_code=_form_str(form, "country_code"),
                 note=_form_str(form, "note"),
                 snapshot_path=deps.cfg.snapshot_path,
             )
@@ -325,7 +327,7 @@ async def handle_profile_save_all(deps: RouteDeps, request: Request) -> Response
     restore = restore_fn(
         form,
         keep=lambda key: key.startswith(changed_prefixes),
-        max_fields=8 * profile_actions.MAX_PROFILE_BATCH_ROWS,
+        max_fields=10 * profile_actions.MAX_PROFILE_BATCH_ROWS,
     )
     return deps.redirect_with_result(result, target, request, form, restore)
 

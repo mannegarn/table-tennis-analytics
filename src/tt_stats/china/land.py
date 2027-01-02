@@ -30,6 +30,7 @@ VALID_UPSTREAM_SOURCES = frozenset(
         "tabletennis_media",
         "takkyu_topic",
         "xaviru",
+        "eleven",
         "ctta_scorecard",
         "chinese_archive",
     }

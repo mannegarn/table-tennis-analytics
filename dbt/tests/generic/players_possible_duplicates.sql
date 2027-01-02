@@ -6,7 +6,8 @@
     gender_column=none,
     dob_column=none,
     country_column=none,
-    extra_exact_name_column=none
+    extra_exact_name_column=none,
+    include_linked_wtt_name=false
 ) %}
     {%- if not source_system or source_system is not string -%}
         {{ exceptions.raise_compiler_error(
@@ -27,29 +28,76 @@
         {{ exceptions.raise_compiler_error(
             "players_possible_duplicates requires country_column when dob_column is set."
         ) }}
-    {%- endif -%}
+    {%- endif %}
 
-with normalized_base as materialized (
+with source_rows as (
+    select *
+    from {{ model }}
+),
+
+{% if include_linked_wtt_name -%}
+linked_wtt_names as materialized (
     select
-        {{ id_column }} as player_id,
-        {{ name_column }} as player_name,
+        nullif(btrim(ov.source_player_id), '') as player_id,
+        min(w.player_name) as linked_wtt_name,
+        min(w.country_code) as linked_wtt_country
+    from {{ ref('player_identity_overrides') }} as ov
+    inner join {{ ref('int_wtt_player_catalog') }} as w
+        on nullif(btrim(ov.target_ittf_id), '') = w.ittf_id
+    where
+        ov.source_system = '{{ source_system }}'
+        and nullif(btrim(ov.source_player_id), '') is not null
+        and nullif(btrim(ov.target_ittf_id), '') ~ '^[0-9]+$'
+    group by nullif(btrim(ov.source_player_id), '')
+),
+
+{% endif -%}
+normalized_base as materialized (
+    select
+        src.{{ id_column }} as player_id,
+        src.{{ name_column }} as player_name,
     {%- if gender_column is not none %}
-        {{ gender_column }} as player_gender,
+        src.{{ gender_column }} as player_gender,
         {%- endif %}
     {%- if dob_column is not none %}
-        {{ dob_column }} as player_dob,
+        src.{{ dob_column }} as player_dob,
         {%- endif %}
     {%- if country_column is not none %}
-        {{ country_column }} as player_country,
+        {%- if include_linked_wtt_name %}
+        coalesce(src.{{ country_column }}, lw.linked_wtt_country) as player_country,
+        {%- else %}
+        src.{{ country_column }} as player_country,
+        {%- endif %}
         {%- endif %}
     {%- if extra_exact_name_column is not none %}
-        {{ extra_exact_name_column }} as player_extra_name,
+        src.{{ extra_exact_name_column }} as player_extra_name,
         {%- endif %}
         case
-            when {{ name_column }} is not null
-                then {{ normalize_player_name_tokens(name_column) }}
+            when src.{{ name_column }} is not null
+                then {{ normalize_player_name_tokens('src.' ~ name_column) }}
+        end as native_name_tokens,
+    {%- if include_linked_wtt_name %}
+        case
+            when
+                src.{{ name_column }} is not null
+                and src.{{ name_column }} ~ '[A-Za-z]'
+                then {{ normalize_player_name_tokens('src.' ~ name_column) }}
+            when lw.linked_wtt_name is not null
+                then {{ normalize_player_name_tokens('lw.linked_wtt_name') }}
+            when src.{{ name_column }} is not null
+                then {{ normalize_player_name_tokens('src.' ~ name_column) }}
         end as sorted_name_tokens
-    from {{ model }}
+    {%- else %}
+        case
+            when src.{{ name_column }} is not null
+                then {{ normalize_player_name_tokens('src.' ~ name_column) }}
+        end as sorted_name_tokens
+    {%- endif %}
+    from source_rows as src
+    {%- if include_linked_wtt_name %}
+    left join linked_wtt_names as lw
+        on src.{{ id_column }}::text = lw.player_id
+    {%- endif %}
 ),
 
 normalized as materialized (
@@ -88,6 +136,10 @@ candidate_pairs as (
             (
                 p1.sorted_name_tokens is not null
                 and p1.sorted_name_tokens = p2.sorted_name_tokens
+            )
+            or (
+                p1.native_name_tokens is not null
+                and p1.native_name_tokens = p2.native_name_tokens
             )
     {%- if extra_exact_name_column is not none %}
             or (
@@ -128,6 +180,10 @@ candidate_pairs as (
         (
             p1.sorted_name_tokens is not null
             and p1.sorted_name_tokens = p2.sorted_name_tokens
+        )
+        or (
+            p1.native_name_tokens is not null
+            and p1.native_name_tokens = p2.native_name_tokens
         )
     {%- if extra_exact_name_column is not none %}
         or (

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <!-- shared head -->
+    <title>Rating distributions · PingPongStats</title>
+    <meta name="description" content="How table tennis players are spread across every rating on PingPongStats." />
+    <!-- Fetch the data at the same time as the code, not after it. -->
+    <link rel="preload" href="/data/distributions.json" as="fetch" crossorigin />
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/pages/distributions/main.ts"></script>
+  </body>
+</html>

@@ -72,7 +72,7 @@ endef
 define sync_profile_keys_and_refresh
 	@uv run tt-corrections-sync-profile-keys --exit-code-promoted; sync_rc=$$?; \
 	if [ "$$sync_rc" -eq 10 ]; then \
-		uv run dbt build --no-write-json --project-dir dbt --profiles-dir dbt --select "wtt__dim_players int_wtt_player_catalog int_player_identity *__dim_players dim_players mart_metadata" --indirect-selection=cautious; \
+		uv run tt-dbt-run -- build --no-write-json --project-dir dbt --profiles-dir dbt --select "wtt__dim_players int_wtt_player_catalog int_player_identity *__dim_players dim_players mart_metadata" --indirect-selection=cautious; \
 	elif [ "$$sync_rc" -ne 0 ]; then \
 		exit "$$sync_rc"; \
 	fi
@@ -245,10 +245,10 @@ ttbl-collect-all: collect-ttbl ## Alias for collect-ttbl
 ttbl-damen-discover: ## Discover TTBL Damen league and cup groups into ingest_ttbl_damen.group_targets
 	uv run tt-ttbl-damen-discover $(ARGS_seasons)
 
-ttbl-damen-schedule-collect: ## Collect pending TTBL Damen league and cup schedules into ingest_ttbl_damen.groups_raw
+ttbl-damen-schedule-collect: ## Collect pending TTBL Damen league and cup schedules into ingest_ttbl_damen.clicktt_groups_raw
 	uv run tt-ttbl-damen-schedule-collect $(strip $(ARGS_seasons) $(ARGS_limit))
 
-ttbl-damen-matches-collect: ## Collect pending finished TTBL Damen match reports into ingest_ttbl_damen.matches_raw
+ttbl-damen-matches-collect: ## Collect pending finished TTBL Damen match reports into ingest_ttbl_damen.clicktt_matches_raw
 	uv run tt-ttbl-damen-matches-collect $(strip $(ARGS_seasons) $(ARGS_limit))
 
 collect-ttbl-damen: ## Run the TTBL Damen ingestion pipeline (discover -> schedule -> matches)
@@ -538,8 +538,8 @@ collect-korea: ## Run the Korea (KSOC + KTTP) ingestion pipeline in dependency o
 
 korea-collect-all: collect-korea ## Alias for collect-korea
 
-spain-discover: ## Discover Spanish RFETM Superdivision seasons, divisions, clubs, and listapar weeks into ingest_spain
-	uv run tt-spain-discover $(ARGS_seasons)
+spain-discover: ## Discover Spanish RFETM Superdivision seasons, divisions, clubs, and listapar weeks into ingest_spain (skips settled historical seasons; FORCE=1 to refresh all)
+	uv run tt-spain-discover $(strip $(ARGS_seasons) $(if $(filter 1 true yes,$(FORCE)),--force))
 
 spain-jornadas-collect: ## Collect pending Spanish RFETM jornada match sheets into ingest_spain.jornadas_raw
 	uv run tt-spain-jornadas-collect $(strip $(ARGS_seasons) $(ARGS_limit))
@@ -557,7 +557,7 @@ spain-player-histories-collect: ## Collect pending Spanish RFETM jugador= single
 	uv run tt-spain-player-histories-collect $(strip $(ARGS_seasons) $(ARGS_limit))
 
 collect-spain: ## Run the Spain RFETM Superdivision ingestion pipeline in dependency order
-	uv run tt-spain-discover $(ARGS_seasons)
+	uv run tt-spain-discover $(strip $(ARGS_seasons) $(if $(filter 1 true yes,$(FORCE)),--force))
 	uv run tt-spain-jornadas-collect $(strip $(ARGS_seasons) $(ARGS_limit))
 	uv run tt-spain-teams-collect $(strip $(ARGS_seasons) $(ARGS_limit))
 	uv run tt-spain-rankings-collect $(strip $(ARGS_seasons) $(ARGS_limit))
@@ -688,7 +688,7 @@ test-cov: ## Run the test suite with branch coverage report (optional: TT_LIVE_A
 test-integration: ## Run only integration tests (optional: TT_LIVE_API_TESTS=1)
 	TT_LIVE_API_TESTS=$(TT_LIVE_API_TESTS) uv run pytest -m integration
 
-api-smoke-test: ## Run read-only API smoke tests (3 requests per source, no Postgres required)
+api-smoke-test: ## Run read-only API and YouTube smoke tests (68 checks across all 20 sources + YouTube, no Postgres required)
 	uv run python vm_tests/api_smoke_test.py
 
 dbt-debug: ## Verify dbt can reach the warehouse
@@ -699,18 +699,18 @@ event-sponsors-identify: ## Identify missing table_sponsor values via YouTube + 
 
 event-sponsors-refresh: ## Refresh event models and identify missing table sponsors into corrections.event_sponsor
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "+wtt__dim_events stg_match_details"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "+wtt__dim_events stg_match_details"
 	uv run tt-event-sponsors-identify $(strip $(ARGS_events) $(ARGS_limit))
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "int_event_equipment_sponsors wtt__dim_events" --indirect-selection=cautious
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "int_event_equipment_sponsors wtt__dim_events" --indirect-selection=cautious
 
 dbt-build: ## Seed, build and test ALL dbt models across all sources into unified marts (optional: SELECT=model+)
 	uv run tt-corrections-guard
 	@rc=0; \
-	uv run dbt build --project-dir dbt --profiles-dir dbt $(ARGS_select) || rc=$$?; \
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt $(ARGS_select) || rc=$$?; \
 	if [ "$$rc" -eq 0 ] && [ -z "$(SELECT)" ]; then \
 		uv run tt-corrections-sync-profile-keys --exit-code-promoted; sync_rc=$$?; \
 		if [ "$$sync_rc" -eq 10 ]; then \
-			uv run dbt build --no-write-json --project-dir dbt --profiles-dir dbt --select "wtt__dim_players int_wtt_player_catalog int_player_identity *__dim_players dim_players mart_metadata" --indirect-selection=cautious || rc=$$?; \
+			uv run tt-dbt-run -- build --no-write-json --project-dir dbt --profiles-dir dbt --select "wtt__dim_players int_wtt_player_catalog int_player_identity *__dim_players dim_players mart_metadata" --indirect-selection=cautious || rc=$$?; \
 		elif [ "$$sync_rc" -ne 0 ]; then \
 			rc=$$sync_rc; \
 		fi; \
@@ -718,7 +718,7 @@ dbt-build: ## Seed, build and test ALL dbt models across all sources into unifie
 			uv run tt-player-identity-review --include-unmatched || printf 'Warning: failed to refresh logs/player_identity_review.csv\n' >&2; \
 		fi; \
 	fi; \
-	if [ -z "$(SELECT)" ] || [ "$$rc" -ne 0 ]; then \
+	if [ "$$rc" -ne 75 ] && { [ -z "$(SELECT)" ] || [ "$$rc" -ne 0 ]; }; then \
 		uv run tt-health-report || printf 'Warning: failed to refresh logs/health-report.md\n' >&2; \
 	fi; \
 	exit "$$rc"
@@ -727,113 +727,113 @@ dbt-run: dbt-build ## Alias for dbt-build
 
 dbt-wtt: ## Seed, build and test WTT/ITTF models, shared player identity, and downstream league/unified marts
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections +path:models/marts/wtt +path:models/marts/ittf +int_wtt_player_catalog int_player_identity+ path:models/marts/core"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections +path:models/marts/wtt +path:models/marts/ittf +int_wtt_player_catalog int_player_identity+ path:models/marts/core"
 	$(sync_profile_keys_and_refresh)
 
 dbt-ttbl: ## Seed, build and test TTBL models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/ttbl+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/ttbl+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-ttbl-damen: ## Seed, build and test TTBL Damen models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/ttbl_damen+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/ttbl_damen+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-tleague: ## Seed, build and test T.League models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/tleague+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/tleague+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-ettu: ## Seed, build and test ETTU models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/ettu+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/ettu+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-pl-superliga: ## Seed, build and test Polish Superliga/Ekstraklasa models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/pl_superliga+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/pl_superliga+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-mltt: ## Seed, build and test MLTT models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/mltt+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/mltt+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-jtta: ## Seed, build and test JTTA All-Japan models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/jtta+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/jtta+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-uk: ## Seed, build and test UK models (British League Premier + English Senior National Championships), shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/uk+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/uk+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-china: ## Seed, build and test China domestic models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/china+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/china+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-sweden: ## Seed, build and test Sweden models, shared player identity, and downstream league/unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/sweden+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/sweden+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-results-ittf: ## Seed, build and test results.ittf.com models, shared player identity, and downstream unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/results_ittf+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/results_ittf+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-utt: ## Seed, build and test India UTT models, shared player identity, and downstream unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/utt+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/utt+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-ukraine: ## Seed, build and test Ukraine models, shared player identity, and downstream unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/ukraine+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/ukraine+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-russia: ## Seed, build and test Russia models, shared player identity, and downstream unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/russia+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/russia+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-korea: ## Seed, build and test Korea models, shared player identity, and downstream unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/korea+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/korea+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-spain: ## Seed, build and test Spain models, shared player identity, and downstream unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/spain+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/spain+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-multisport: ## Seed, build and test Multisport models, shared player identity, and downstream unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/multisport+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/multisport+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-germany-dm: ## Seed, build and test Germany DM models, shared player identity, and downstream unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/germany_dm+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/germany_dm+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-usa: ## Seed, build and test USA Omnipong models, shared player identity, and downstream unified marts (skips heavy WTT staging)
 	uv run tt-corrections-guard
-	uv run dbt build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/usa+"
+	uv run tt-dbt-run -- build --project-dir dbt --profiles-dir dbt --select "path:seeds path:models/staging/corrections path:models/staging/usa+"
 	$(sync_profile_keys_and_refresh)
 
 dbt-test: ## Run dbt data tests (optional: SELECT=model+)
 	uv run tt-corrections-guard
-	uv run dbt test --project-dir dbt --profiles-dir dbt $(ARGS_select)
+	uv run tt-dbt-run -- test --project-dir dbt --profiles-dir dbt $(ARGS_select)
 
 dbt-clean: ## Remove dbt compiled artifacts and logs (dbt/target, dbt/logs)
-	uv run dbt clean --project-dir dbt --profiles-dir dbt
+	uv run tt-dbt-run -- clean --project-dir dbt --profiles-dir dbt
 
 dbt-docs-serve: ## Generate and serve the dbt docs website locally (http://127.0.0.1:8080)
-	uv run dbt docs generate --project-dir dbt --profiles-dir dbt
+	uv run tt-dbt-run -- docs generate --project-dir dbt --profiles-dir dbt
 	uv run dbt docs serve --project-dir dbt --profiles-dir dbt
 
 lint: ## Lint with ruff

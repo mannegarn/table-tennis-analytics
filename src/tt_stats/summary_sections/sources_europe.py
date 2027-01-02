@@ -146,6 +146,56 @@ def build_ttbl_damen_section(conn: Connection[Any]) -> str:
             f"{_fmt_int(stats.get('matches_pending'))} pending",
         ],
     ]
+    if (
+        _regclass_exists(conn, "ingest_ttbl_damen.clicktt_groups_raw")
+        and _regclass_exists(conn, "ingest_ttbl_damen.clicktt_matches_raw")
+        and _regclass_exists(conn, "ingest_ttbl_damen.clicktt_groups_pending")
+        and _regclass_exists(conn, "ingest_ttbl_damen.clicktt_matches_pending")
+    ):
+        clicktt = _fetch_one(
+            conn,
+            """
+            SELECT
+                (SELECT COUNT(*) FROM ingest_ttbl_damen.clicktt_groups_raw)
+                    AS clicktt_groups_fetched,
+                (SELECT COUNT(*) FROM ingest_ttbl_damen.clicktt_groups_pending)
+                    AS clicktt_groups_pending,
+                (SELECT COUNT(*) FROM ingest_ttbl_damen.clicktt_matches_raw)
+                    AS clicktt_matches_fetched,
+                (
+                    SELECT COUNT(*)
+                    FROM ingest_ttbl_damen.clicktt_matches_pending
+                    WHERE reason = 'new'
+                ) AS clicktt_matches_pending_new,
+                (
+                    SELECT COUNT(*)
+                    FROM ingest_ttbl_damen.clicktt_matches_pending
+                    WHERE reason = 'overlap'
+                ) AS clicktt_matches_pending_overlap
+            ;
+            """,
+        )
+        overlap_pending = int(clicktt.get("clicktt_matches_pending_overlap", 0))
+        new_pending = _fmt_int(clicktt.get("clicktt_matches_pending_new"))
+        match_pending_note = f"{new_pending} pending"
+        if overlap_pending > 0:
+            match_pending_note += f" (+{_fmt_int(overlap_pending)} overlap)"
+        rows.extend(
+            [
+                [
+                    "Click-TT schedules fetched "
+                    "(`ingest_ttbl_damen.clicktt_groups_raw`)",
+                    _fmt_int(int(clicktt.get("clicktt_groups_fetched", 0))),
+                    f"{_fmt_int(clicktt.get('clicktt_groups_pending'))} pending",
+                ],
+                [
+                    "Click-TT match reports fetched "
+                    "(`ingest_ttbl_damen.clicktt_matches_raw`)",
+                    _fmt_int(int(clicktt.get("clicktt_matches_fetched", 0))),
+                    match_pending_note,
+                ],
+            ]
+        )
     return render_source_coverage("TTBL Damen", "ingest_ttbl_damen", rows)
 
 

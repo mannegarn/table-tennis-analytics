@@ -894,7 +894,14 @@
               {% endif %}
             {% endif %}
           </td>
-          <td>{{ p.country_code or '-' }} · {{ p.gender or '-' }}</td>
+          <td>
+            {% if p.override_country_code %}
+              {{ p.override_country_code }} <span class="pill pill-good">saved</span>
+            {% else %}
+              {{ p.country_code or '-' }}
+            {% endif %}
+            · {{ p.gender or '-' }}
+          </td>
           <td class="cell-mono">
             {% if p.override_dob %}
               {{ p.override_dob }} <span class="pill pill-good">saved</span>
@@ -994,6 +1001,10 @@
                     <option value="{{ s }}"{% if p.override_style == s %} selected{% endif %}>{{ s }}</option>
                     {% endfor %}
                   </select>
+                </label>
+                <label class="mini-field">
+                  <span>Country (IOC code, e.g. JAM){% if p.override_country_code %} (clear to use source value){% elif p.country_code %} (current: {{ p.country_code }}){% endif %}</span>
+                  <input type="text" form="profiles-save-all" name="{{ pf }}country_code" value="{{ p.override_country_code }}" maxlength="3" pattern="[A-Za-z]{3}" class="input-ioc" placeholder="e.g. JAM" autocomplete="off">
                 </label>
                 <label class="mini-field">
                   <span>Birth date{% if p.override_dob %} (clear to use source value){% elif p.dob %} (current: {{ p.dob }}){% endif %}</span>

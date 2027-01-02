@@ -30,6 +30,7 @@ export type HistoryFile = z.infer<typeof schema.historySchema>;
 export type Standing = z.infer<typeof schema.standingSchema>;
 export type ClutchCount = z.infer<typeof schema.clutchCountSchema>;
 export type ServePoints = z.infer<typeof schema.servePointsSchema>;
+export type PlayerConsistency = z.infer<typeof schema.playerConsistencySchema>;
 
 export type SurpriseRow = z.infer<typeof schema.surpriseRowSchema>;
 export type SurprisesData = z.infer<typeof schema.surprisesSchema>;
@@ -71,3 +72,10 @@ export type SeriesPlayer = z.infer<typeof schema.seriesPlayerSchema>;
 
 /** One event with its matches. AboutEvent is one line of the list of all events. */
 export type EventData = z.infer<typeof schema.eventSchema>;
+
+export type ConsistencyRow = z.infer<typeof schema.consistencyRowSchema>;
+export type ConsistencyData = z.infer<typeof schema.consistencySchema>;
+
+export type DistributionKind = z.infer<typeof schema.distributionKindSchema>;
+export type DistributionSeries = z.infer<typeof schema.distributionSeriesSchema>;
+export type DistributionsData = z.infer<typeof schema.distributionsSchema>;

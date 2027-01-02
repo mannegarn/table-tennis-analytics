@@ -831,3 +831,45 @@ def test_wtt_player_alias_lifecycle_and_validation(
 
     restored = restore_snapshot(db_connection, snapshot_path=snap, force=True)
     assert restored.table_counts["wtt_player_alias"] == 1
+
+
+def test_player_profile_country_code_and_pre062_snapshot_guard(
+    db_connection: Connection[Any],
+    tmp_path: Path,
+) -> None:
+    """Repository normalizes country_code and guard accepts pre-062 snapshots."""
+    snap = tmp_path / "snapshot_cc.json"
+    saved = save_correction(
+        db_connection,
+        "player_profile",
+        {
+            "ittf_id": "210921",
+            "hand": "Left",
+            "country_code": " jam ",
+            "note": "Jamaica federation entry",
+        },
+        snapshot_path=snap,
+    )
+    row = get_correction(db_connection, "player_profile", saved.correction_id)
+    assert row is not None
+    assert row["country_code"] == "JAM"
+
+    # Simulate a pre-062 snapshot missing country_code when DB country_code is NULL.
+    db_connection.execute(
+        "UPDATE corrections.player_profile "
+        "SET country_code = NULL WHERE correction_id = %s;",
+        (saved.correction_id,),
+    )
+    export_snapshot(db_connection, snapshot_path=snap)
+    data = json.loads(snap.read_text(encoding="utf-8"))
+    data["tables"]["player_profile"][0].pop("country_code", None)
+    snap.write_text(json.dumps(data), encoding="utf-8")
+
+    guard_res = guard_corrections(db_connection, snapshot_path=snap)
+    assert guard_res.status == "ok"
+
+    restored = restore_snapshot(db_connection, snapshot_path=snap, force=True)
+    assert restored.table_counts["player_profile"] == 1
+    restored_row = get_correction(db_connection, "player_profile", saved.correction_id)
+    assert restored_row is not None
+    assert restored_row["country_code"] is None

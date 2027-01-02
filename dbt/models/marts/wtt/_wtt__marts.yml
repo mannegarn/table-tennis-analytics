@@ -119,29 +119,29 @@ models:
               config:
                 where: "has_wtt_profile"
       - name: country_code
-        description: Three-letter country/nationality code from WTT (or match organization fallback for stub rows).
+        description: Three-letter country/nationality code (preferring player_profile_overrides, then WTT or stub match organization).
         data_tests:
           - not_null:
               config:
                 where: "has_wtt_profile"
       - name: country_name
-        description: Country/nationality display name from WTT (NULL for stub rows without a WTT profile).
+        description: Country/nationality display name from WTT (NULL for stub rows or when country_code override differs from WTT).
         data_tests:
           - not_null:
               config:
-                where: "has_wtt_profile"
+                where: "has_wtt_profile and not exists (select 1 from staging_corrections.player_profile_overrides as o where nullif(btrim(o.ittf_id), '') = ittf_id and nullif(btrim(o.country_code), '') is not null)"
       - name: organization_code
-        description: Three-letter represented member association code.
+        description: Three-letter represented member association code (preferring player_profile_overrides, then WTT).
         data_tests:
           - not_null:
               config:
                 where: "has_wtt_profile"
       - name: organization_name
-        description: Member association display name from WTT (NULL for stub rows without a WTT profile).
+        description: Member association display name from WTT (NULL for stub rows or when country_code override differs from WTT).
         data_tests:
           - not_null:
               config:
-                where: "has_wtt_profile"
+                where: "has_wtt_profile and not exists (select 1 from staging_corrections.player_profile_overrides as o where nullif(btrim(o.ittf_id), '') = ittf_id and nullif(btrim(o.country_code), '') is not null)"
       - name: dob
         description: Player date of birth from WTT (nullable for stub rows and some Para profiles).
       - name: gender

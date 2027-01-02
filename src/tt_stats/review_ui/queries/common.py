@@ -422,7 +422,7 @@ def _format_wtt_score_summary(rec: Mapping[str, Any]) -> str:
 def _format_profile_override_summary(rec: Mapping[str, Any]) -> str:
     """Return a DOB-free summary of populated fields on one profile override."""
     bits: list[str] = []
-    for col in ("hand", "grip", "style"):
+    for col in ("hand", "grip", "style", "country_code"):
         val = str(rec.get(col) or "").strip()
         if val:
             bits.append(f"{col}={val}")

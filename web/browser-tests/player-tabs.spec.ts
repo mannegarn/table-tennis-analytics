@@ -190,6 +190,7 @@ test("a tab without anything in it is not there, and its address opens Overview"
   const history = readData<HistoryFile>(`history/${first.player_sk}.json`);
   delete history.clutch;
   delete history.serves;
+  delete history.consistency;
   history.points = history.points.map(({ table: _, ...point }) => ({ ...point, team: false }));
   await page.route(`**/data/history/${first.player_sk}.json*`, (route) => route.fulfill({ json: history }));
   await openPlayer(page, "&tab=stats");

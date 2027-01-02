@@ -1,7 +1,7 @@
-// The Stats tab: serve and receive, and the table brands. And the ratings with their places on the Overview.
+// The Stats tab: consistency, serve and receive, and the table brands. And the ratings with their places on the Overview.
 
 import type { BestData, HistoryFile } from "@/data/types";
-import { formatPercent, formatWhole } from "@/lib/format";
+import { countOf, formatPercent, formatWhole } from "@/lib/format";
 import { expect, first, leaderboard, readData, test } from "./site";
 
 const history = readData<HistoryFile>(`history/${first.player_sk}.json`);
@@ -25,9 +25,11 @@ test("serve and receive say how many points were won, next to the average", asyn
 test("the overview has every rating of the player with its place, and a name opens its list", async ({ page }) => {
   await page.goto(`player?player=${first.player_sk}`);
   const panel = page.locator(".info-panel", { hasText: "Ratings and ranks" });
-  const { standings } = history;
+  const { standings, consistency } = history;
   if (!standings) throw new Error(`No ratings for ${first.name}.`);
-  await expect(panel.locator("tbody tr:not(.standing-group)")).toHaveCount(Object.keys(standings).length);
+  await expect(panel.locator("tbody tr:not(.standing-group)")).toHaveCount(
+    Object.keys(standings).length + (consistency ? 1 : 0),
+  );
   for (const [name, standing] of [
     ["Match-rating", standings.match],
     ["Set-rating", standings.sets],
@@ -85,4 +87,101 @@ test("a player without those numbers has none of the panels", async ({ page }) =
   await expect(page.locator(".pl-matches, .info-panel").first()).toBeVisible();
   await expect(page.getByText("Serve and receive")).toHaveCount(0);
   await expect(page.getByText("Win rate by table brand")).toHaveCount(0);
+});
+
+test("consistency shows in Ratings and ranks on Overview and as a panel on Stats", async ({ page }) => {
+  const { consistency } = history;
+  if (!consistency?.place || !consistency.of) {
+    throw new Error(`No ranked consistency for ${first.name}.`);
+  }
+
+  await page.goto(`player?player=${first.player_sk}`);
+  const ranks = page.locator(".info-panel", { hasText: "Ratings and ranks" });
+  const row = ranks.locator("tr", { has: page.getByRole("link", { name: "Consistency", exact: true }) });
+  await expect(row).toContainText(consistency.ratio.toFixed(2));
+  await expect(row).toContainText(`#${formatWhole(consistency.place)} of ${formatWhole(consistency.of)}`);
+  await expect(row.locator("td").last()).toHaveText("–");
+  await expect(row.getByRole("link", { name: "Consistency", exact: true })).toHaveAttribute("href", /consistency$/);
+
+  await page.goto(`player?player=${first.player_sk}&tab=stats`);
+  const panel = page.locator(".info-panel", {
+    has: page.getByRole("heading", { level: 2, name: "Consistency", exact: true }),
+  });
+  await expect(panel.locator(".consistency-ratio")).toHaveText(consistency.ratio.toFixed(2));
+  await expect(panel).toContainText(
+    `Match error ${consistency.rmse.toFixed(2)} vs ${consistency.expected_rmse.toFixed(2)} expected over ${countOf(consistency.matches, "match", "matches")} (both ±100 or less).`,
+  );
+  const rankLink = panel.getByRole("link", {
+    name: `#${formatWhole(consistency.place)} of ${formatWhole(consistency.of)} men`,
+  });
+  await expect(rankLink).toHaveAttribute("href", /consistency$/);
+  await expect(panel.getByRole("link", { name: "How consistency works" })).toHaveAttribute(
+    "href",
+    /how-it-works#consistency$/,
+  );
+
+  const cards = panel.locator(".compare-cards li");
+  await expect(cards).toHaveCount(2);
+  const favCard = cards.first();
+  await expect(favCard).toContainText("As favourite");
+  await expect(favCard).toContainText(formatPercent((100 * consistency.fav_won) / consistency.fav_played));
+  await expect(favCard).toContainText(`${consistency.fav_won} W / ${consistency.fav_played - consistency.fav_won} L`);
+  await expect(favCard).toContainText(`Expected ${consistency.fav_expected.toFixed(1)} wins`);
+
+  const dogCard = cards.last();
+  await expect(dogCard).toContainText("As underdog");
+  if (consistency.dog_played >= 5) {
+    await expect(dogCard).toContainText(formatPercent((100 * consistency.dog_won) / consistency.dog_played));
+    await expect(dogCard).toContainText(`${consistency.dog_won} W / ${consistency.dog_played - consistency.dog_won} L`);
+    await expect(dogCard).toContainText(`Expected ${consistency.dog_expected.toFixed(1)} wins`);
+  } else {
+    await expect(dogCard).toContainText(`${consistency.dog_won} of ${consistency.dog_played} won`);
+    await expect(dogCard).toContainText("Too few to compare.");
+  }
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("consistency handles unranked players, small role samples, and steady/streaky verdicts", async ({ page }) => {
+  const mocked: HistoryFile = {
+    player_sk: first.player_sk,
+    points: [],
+    consistency: {
+      ratio: 0.91,
+      raw_ratio: 0.89,
+      rmse: 0.31,
+      expected_rmse: 0.35,
+      matches: 18,
+      fav_won: 13,
+      fav_played: 15,
+      fav_expected: 11.8,
+      dog_won: 1,
+      dog_played: 3,
+      dog_expected: 0.9,
+    },
+  };
+  await page.route(`**/data/history/${first.player_sk}.json*`, (route) => route.fulfill({ json: mocked }));
+  await page.goto(`player?player=${first.player_sk}`);
+  const ranks = page.locator(".info-panel", { hasText: "Ratings and ranks" });
+  const row = ranks.locator("tr", { has: page.getByRole("link", { name: "Consistency", exact: true }) });
+  await expect(row).toContainText("0.91");
+  await expect(row).toContainText("No rank");
+
+  await page.goto(`player?player=${first.player_sk}&tab=stats`);
+  const panel = page.locator(".info-panel", {
+    has: page.getByRole("heading", { level: 2, name: "Consistency", exact: true }),
+  });
+  await expect(panel.locator(".consistency-ratio")).toHaveClass(/is-steady/);
+  await expect(panel).toContainText("More consistent than expected");
+  await expect(panel).toContainText("Unranked (needs 30 matches and activity in the last year)");
+  await expect(panel.locator(".compare-cards li").last()).toContainText("1 of 3 won");
+  await expect(panel.locator(".compare-cards li").last()).toContainText("Too few to compare.");
+
+  mocked.consistency = { ...mocked.consistency!, ratio: 1.09 };
+  await page.reload();
+  await expect(panel.locator(".consistency-ratio")).toHaveClass(/is-streaky/);
+  await expect(panel).toContainText("More streaky than expected");
 });

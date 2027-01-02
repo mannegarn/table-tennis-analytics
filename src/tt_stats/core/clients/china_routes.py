@@ -6,6 +6,8 @@ Supports open upstream websites behind one ``china`` ingestion slice:
   2026 All-China Men's Singles, and linked player profiles)
 - ``takkyu-topic.com`` WordPress HTML pages (Women's CTTSL 2023-2024, Tier A)
 - ``xaviru.com`` WordPress HTML pages (Women's CTTSL 2025-2026, Tier B)
+- ``eleventabletennis.com`` static HTML pages (2026 All-China Team & Women's
+  Singles, 2026 Women's CTTSL Finals)
 """
 
 from __future__ import annotations
@@ -17,15 +19,18 @@ ZHWIKI_API_URL = "https://zh.wikipedia.org/w/api.php"
 TTMEDIA_BASE_URL = "https://tabletennis.media"
 TAKKYU_TOPIC_BASE_URL = "https://takkyu-topic.com"
 XAVIRU_BASE_URL = "https://www.xaviru.com"
+ELEVEN_BASE_URL = "https://eleventabletennis.com"
 
 # MediaWiki API requires a descriptive User-Agent (generic browser UAs can be
 # throttled or rejected). This UA is accepted cleanly by zh.wikipedia.org,
-# tabletennis.media, takkyu-topic.com, and xaviru.com.
+# tabletennis.media, takkyu-topic.com, xaviru.com, and eleventabletennis.com.
 DEFAULT_CHINA_USER_AGENT = (
     "PingPongStats/1.0 (non-commercial table tennis research; python httpx)"
 )
 
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$", re.ASCII)
+_ELEVEN_PATH_RE = re.compile(r"^(?:events|news)/[a-z0-9]+(?:-[a-z0-9]+)*$", re.ASCII)
+VALID_ELEVEN_MODES = frozenset({"singles", "team", "cttsl_finals"})
 
 _ZHWIKI_JSON_HEADERS = {
     "accept": "application/json",
@@ -172,5 +177,57 @@ def get_china_xaviru_event_route(
     return {
         "method": "GET",
         "url": f"{XAVIRU_BASE_URL}/{slug}/",
+        "headers": _build_ttmedia_headers(user_agent),
+    }
+
+
+def validate_eleven_path(value: str) -> str:
+    """Validate an allowlisted ``eleventabletennis.com`` relative page path."""
+    if (
+        not isinstance(value, str)
+        or not value
+        or value != value.strip()
+        or _ELEVEN_PATH_RE.fullmatch(value) is None
+    ):
+        raise ValueError(f"Invalid eleven_path: {value!r}")
+    return value
+
+
+def parse_eleven_source_identifier(
+    source_identifier: str,
+) -> tuple[str, tuple[str, ...]]:
+    """Split ``<mode>:<path1>[|<path2>...]`` for an ``eleven`` event target."""
+    if not isinstance(source_identifier, str) or ":" not in source_identifier:
+        raise ValueError(
+            f"Invalid eleven source_identifier (expected '<mode>:<path>'): "
+            f"{source_identifier!r}"
+        )
+    mode_raw, paths_raw = source_identifier.split(":", maxsplit=1)
+    mode = mode_raw.strip()
+    if mode not in VALID_ELEVEN_MODES:
+        raise ValueError(
+            f"Invalid eleven mode {mode!r}; expected one of "
+            f"{sorted(VALID_ELEVEN_MODES)}"
+        )
+    parts = [part.strip() for part in paths_raw.split("|")]
+    paths = tuple(validate_eleven_path(part) for part in parts)
+    if not paths or len(set(paths)) != len(paths):
+        raise ValueError(
+            f"Duplicate or empty path list in eleven source_identifier: "
+            f"{source_identifier!r}"
+        )
+    return mode, paths
+
+
+def get_china_eleven_route(
+    page_path: str,
+    *,
+    user_agent: str = DEFAULT_CHINA_USER_AGENT,
+) -> dict[str, Any]:
+    """Build the GET request for one ``eleventabletennis.com`` HTML page."""
+    validated = validate_eleven_path(page_path)
+    return {
+        "method": "GET",
+        "url": f"{ELEVEN_BASE_URL}/{validated}",
         "headers": _build_ttmedia_headers(user_agent),
     }

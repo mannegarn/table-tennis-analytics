@@ -1,7 +1,8 @@
 """Route builders for DTTB click-TT discovery and mytischtennis.de endpoints."""
 
+import re
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 CLICK_TT_BASE_URL = "https://dttb.click-tt.de"
 MYTISCHTENNIS_BASE_URL = "https://www.mytischtennis.de"
@@ -13,6 +14,12 @@ CLICK_TT_ARCHIVE_URL = (
 CLICK_TT_LEAGUE_PAGE_URL = (
     f"{CLICK_TT_BASE_URL}/cgi-bin/WebObjects/nuLigaTTDE.woa/wa/leaguePage"
 )
+CLICK_TT_GROUP_PAGE_URL = (
+    f"{CLICK_TT_BASE_URL}/cgi-bin/WebObjects/nuLigaTTDE.woa/wa/groupPage"
+)
+CLICK_TT_MEETING_REPORT_URL = (
+    f"{CLICK_TT_BASE_URL}/cgi-bin/WebObjects/nuLigaTTDE.woa/wa/groupMeetingReport"
+)
 
 # Full Chrome User-Agent required by mytischtennis.de to avoid HTTP 403.
 DEFAULT_TTBL_DAMEN_USER_AGENT = (
@@ -22,6 +29,10 @@ DEFAULT_TTBL_DAMEN_USER_AGENT = (
 )
 
 VALID_COMPETITION_TYPES = frozenset({"ligen", "pokalspiele"})
+VALID_CLICK_TT_DISPLAY_TYPES = frozenset({"gesamt", "vorrunde", "rueckrunde"})
+VALID_CLICK_TT_DISPLAY_DETAILS = frozenset({"meetings", "table"})
+
+_SEASON_RE = re.compile(r"^(\d{4})-(\d{4})$")
 
 REMIX_SCHEDULE_ROUTE_ID = (
     "routes/click-tt+/$association+/$season+/$type+/$groupname.gruppe.$urlid+"
@@ -159,6 +170,145 @@ def get_click_tt_league_page_route(
         "method": "GET",
         "url": CLICK_TT_LEAGUE_PAGE_URL,
         "params": {"championship": validated_championship},
+        "headers": _build_click_tt_headers(user_agent),
+    }
+
+
+def clicktt_championship_name(season: str, competition_type: str) -> str:
+    """Derive the DTTB click-TT ``championship`` parameter for a season and type.
+
+    Maps ``("2026-2027", "ligen")`` -> ``"DTTB 26/27"`` and
+    ``("2025-2026", "pokalspiele")`` -> ``"DTTB Pokal 25/26"``.
+    """
+    comp = _validate_competition_type(competition_type)
+    if not isinstance(season, str):
+        raise ValueError(f"Invalid season: {season!r}")
+    match = _SEASON_RE.match(season)
+    if match is None:
+        raise ValueError(f"Invalid season format {season!r}; expected 'YYYY-YYYY'")
+    start_year = int(match.group(1))
+    end_year = int(match.group(2))
+    if end_year != start_year + 1:
+        raise ValueError(
+            f"Invalid season span {season!r}; end year must be start year + 1"
+        )
+    span = f"{start_year % 100:02d}/{end_year % 100:02d}"
+    if comp == "ligen":
+        return f"DTTB {span}"
+    return f"DTTB Pokal {span}"
+
+
+def _build_click_tt_group_page_params(
+    championship: str,
+    group_id: str,
+    *,
+    display_typ: str | None = "gesamt",
+    display_detail: str | None = None,
+) -> dict[str, str]:
+    validated_championship = _validate_query_param(
+        championship, name="championship", allow_spaces=True
+    )
+    validated_group = _validate_query_param(group_id, name="group_id")
+    params: dict[str, str] = {}
+    if display_typ is not None:
+        if display_typ not in VALID_CLICK_TT_DISPLAY_TYPES:
+            raise ValueError(
+                f"Invalid display_typ {display_typ!r}; "
+                f"expected one of {sorted(VALID_CLICK_TT_DISPLAY_TYPES)}"
+            )
+        params["displayTyp"] = display_typ
+    if display_detail is not None:
+        if display_detail not in VALID_CLICK_TT_DISPLAY_DETAILS:
+            raise ValueError(
+                f"Invalid display_detail {display_detail!r}; "
+                f"expected one of {sorted(VALID_CLICK_TT_DISPLAY_DETAILS)}"
+            )
+        params["displayDetail"] = display_detail
+    params["championship"] = validated_championship
+    params["group"] = validated_group
+    return params
+
+
+def clicktt_group_page_url(
+    championship: str,
+    group_id: str,
+    *,
+    display_typ: str | None = "gesamt",
+    display_detail: str | None = None,
+) -> str:
+    """Build the full ``dttb.click-tt.de`` ``groupPage`` URL."""
+    params = _build_click_tt_group_page_params(
+        championship,
+        group_id,
+        display_typ=display_typ,
+        display_detail=display_detail,
+    )
+    return f"{CLICK_TT_GROUP_PAGE_URL}?{urlencode(params)}"
+
+
+def get_click_tt_group_page_route(
+    championship: str,
+    group_id: str,
+    *,
+    display_typ: str | None = "gesamt",
+    display_detail: str | None = None,
+    user_agent: str | None = None,
+) -> dict[str, Any]:
+    """Build the GET request for one DTTB click-TT ``groupPage`` HTML page."""
+    params = _build_click_tt_group_page_params(
+        championship,
+        group_id,
+        display_typ=display_typ,
+        display_detail=display_detail,
+    )
+    return {
+        "method": "GET",
+        "url": CLICK_TT_GROUP_PAGE_URL,
+        "params": params,
+        "headers": _build_click_tt_headers(user_agent),
+    }
+
+
+def _build_click_tt_meeting_report_params(
+    championship: str,
+    group_id: str,
+    meeting_id: str,
+) -> dict[str, str]:
+    validated_meeting = _validate_query_param(meeting_id, name="meeting_id")
+    validated_championship = _validate_query_param(
+        championship, name="championship", allow_spaces=True
+    )
+    validated_group = _validate_query_param(group_id, name="group_id")
+    return {
+        "meeting": validated_meeting,
+        "championship": validated_championship,
+        "group": validated_group,
+    }
+
+
+def clicktt_meeting_report_url(
+    championship: str,
+    group_id: str,
+    meeting_id: str,
+) -> str:
+    """Build the full ``dttb.click-tt.de`` ``groupMeetingReport`` URL."""
+    params = _build_click_tt_meeting_report_params(championship, group_id, meeting_id)
+    return f"{CLICK_TT_MEETING_REPORT_URL}?{urlencode(params)}"
+
+
+def get_click_tt_meeting_report_route(
+    championship: str,
+    group_id: str,
+    meeting_id: str,
+    *,
+    user_agent: str | None = None,
+) -> dict[str, Any]:
+    """Build the GET request for one DTTB click-TT ``groupMeetingReport`` page."""
+    params = _build_click_tt_meeting_report_params(championship, group_id, meeting_id)
+    return {
+        "method": "GET",
+        "url": CLICK_TT_MEETING_REPORT_URL,
+        "params": params,
         "headers": _build_click_tt_headers(user_agent),
     }
 

@@ -284,3 +284,44 @@ async def test_request_error_with_empty_message_includes_type_and_request() -> N
 
     assert str(caught_no_req.value) == "HTTP request failed: ReadTimeout"
     assert caught_no_req.value.status_code is None
+
+
+async def test_retry_logs_warning_and_respects_max_attempts_override(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return httpx.Response(503, text="busy", request=request)
+        return httpx.Response(200, text="ok", request=request)
+
+    with caplog.at_level("WARNING", logger="tt_stats.core.clients.http"):
+        async with RetryingHttpClient(
+            settings=_settings(max_retry_attempts=4),
+            transport=httpx.MockTransport(handler),
+        ) as client:
+            resp = await client.get_text(url="https://example.test/retry")
+            assert resp.data == "ok"
+            assert calls == 2
+
+            calls = 0
+            with pytest.raises(ApiRequestError) as caught:
+                await client._send_with_retries(
+                    lambda: client._request_once(
+                        send=lambda: client._http.get("https://example.test/retry"),
+                        parse=client._parse_text,
+                    ),
+                    max_attempts=1,
+                )
+            assert caught.value.status_code == 503
+            assert calls == 1
+
+    retry_records = [r for r in caplog.records if r.getMessage() == "http_retry"]
+    assert len(retry_records) == 1
+    assert retry_records[0].__dict__["attempt"] == 1
+    assert retry_records[0].__dict__["max_attempts"] == 4
+    assert retry_records[0].__dict__["status_code"] == 503
+    assert "https://example.test/retry" in retry_records[0].__dict__["request"]

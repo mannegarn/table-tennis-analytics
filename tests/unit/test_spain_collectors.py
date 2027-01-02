@@ -7,12 +7,15 @@ from datetime import date
 import httpx
 import pytest
 
-from tt_stats.core.clients.http import ApiPayloadError
+from tt_stats.core.clients.http import ApiPayloadError, ApiRequestError
 from tt_stats.core.clients.spain_api import SpainClient
 from tt_stats.core.clients.spain_routes import DEFAULT_SPAIN_USER_AGENT
 from tt_stats.core.collector import PayloadShapeError
 from tt_stats.core.config import Settings
-from tt_stats.spain.discover import discover_spain
+from tt_stats.spain.discover import (
+    _candidate_fallback_seasons,
+    discover_spain,
+)
 from tt_stats.spain.jornadas import check_payload as check_jornada_payload
 from tt_stats.spain.land import (
     SpainJornadaKey,
@@ -392,3 +395,347 @@ def test_collector_check_payload_validators() -> None:
     )
     assert pchk.error is None
     assert pchk.received_count == 1
+
+
+def _spain_season_html(
+    *,
+    dropdown_seasons: list[str],
+    has_divisions: bool = True,
+) -> str:
+    links = "".join(
+        f'<a class="dropdown-item" href="../{s}">{s}</a>' for s in dropdown_seasons
+    )
+    div_link = (
+        '<a href="view.php?liga=MQ==&amp;grupo=0&amp;subgrupo=S'
+        '&amp;jornada=0&amp;sexo=M">SUPERDIVISIÓN MASCULINA</a>'
+        if has_divisions
+        else ""
+    )
+    return (
+        f'<html><body><nav class="navbar">{links}</nav>'
+        '<div class="col-12 col-md-9"><div class="container principal">'
+        f"{div_link}</div></div></body></html>"
+    )
+
+
+def _spain_overview_html(season: str, *, tempo_b64: str = "MTI=") -> str:
+    return (
+        '<html><body><div class="col-12 col-md-9">'
+        f"<h3>SUPERDIVISIÓN MASCULINA - Temporada {season}</h3>"
+        '<table class="table table-striped">'
+        "<tr><th></th><th>EQUIPO</th><th>EJ</th></tr>"
+        f'<tr><td>1</td><td><a href="view.php?eqdat=24&amp;tempo={tempo_b64}">'
+        "PRIEGO</a></td><td>10</td></tr></table>"
+        '<table class="table table-sm">'
+        '<tr><td>JORNADAS</td><td><a href="#">1</a></td></tr></table>'
+        "</div></body></html>"
+    )
+
+
+def _spain_jornada_with_tie_html() -> str:
+    return (
+        '<html><body><div class="col-12 col-md-9">'
+        '<table class="table table-sm"><tr>'
+        '<td colspan="2">25/02/2026<br/>17:30</td>'
+        '<td><a href="?eqdat=1348">SANSE</a></td><td>0</td><td>4</td>'
+        '<td><a href="?eqdat=24">PRIEGO</a></td>'
+        "</tr></table></div></body></html>"
+    )
+
+
+def test_candidate_fallback_seasons_orders_known_and_calendar() -> None:
+    """Fallback seed ordering puts known_current first and never regresses below it."""
+    assert _candidate_fallback_seasons(
+        start_season=2021,
+        known_current_season="2026-2027",
+        today=date(2027, 1, 2),
+    ) == ["2026-2027", "2027-2028"]
+    assert _candidate_fallback_seasons(
+        start_season=2021,
+        known_current_season=None,
+        today=date(2026, 9, 15),
+    ) == ["2026-2027", "2025-2026", "2024-2025"]
+    assert _candidate_fallback_seasons(
+        start_season=2026,
+        known_current_season="2025-2026",
+        today=date(2027, 1, 2),
+    ) == ["2026-2027", "2027-2028"]
+
+
+@pytest.mark.parametrize("root_mode", ["503", "timeout", "200_error_html"])
+async def test_discover_spain_root_fallback_and_rollover_promotion(
+    root_mode: str,
+) -> None:
+    """When root ``/`` fails with 503, timeout, or 200 HTML, probe and promote newer."""
+    headers = {"Content-Type": "text/html; charset=utf-8"}
+    seen_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        params = request.url.params
+        seen_paths.append(path)
+
+        if path == "/":
+            if root_mode == "timeout":
+                raise httpx.ReadTimeout("timed out", request=request)
+            if root_mode == "200_error_html":
+                return httpx.Response(
+                    200, text="<html><body>Maintenance</body></html>", headers=headers
+                )
+            return httpx.Response(
+                503, text="Backend fetch failed", headers={"Retry-After": "0"}
+            )
+        if path == "/2025-2026/":
+            # Seed landing page shows 2026-2027 is now live in the dropdown.
+            return httpx.Response(
+                200,
+                text=_spain_season_html(
+                    dropdown_seasons=["2024-2025", "2025-2026", "2026-2027"]
+                ),
+                headers=headers,
+            )
+        if path == "/2026-2027/":
+            return httpx.Response(
+                200,
+                text=_spain_season_html(
+                    dropdown_seasons=["2024-2025", "2025-2026", "2026-2027"]
+                ),
+                headers=headers,
+            )
+        if path == "/2025-2026/view.php" and params.get("jornada") == "0":
+            return httpx.Response(
+                200, text=_spain_overview_html("2025-2026"), headers=headers
+            )
+        if path == "/2026-2027/view.php" and params.get("jornada") == "0":
+            return httpx.Response(
+                200, text=_spain_overview_html("2026-2027"), headers=headers
+            )
+        if path.endswith("/view.php") and params.get("jornada") == "1":
+            return httpx.Response(
+                200, text=_spain_jornada_with_tie_html(), headers=headers
+            )
+        return httpx.Response(404, text=f"Not Found: {request.url}")
+
+    progress_lines: list[str] = []
+    async with SpainClient(
+        settings=_test_settings(),
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        res = await discover_spain(
+            client,
+            start_season=2024,
+            known_current_season="2025-2026",
+            skip_seasons={"2024-2025"},
+            today=date(2026, 9, 10),
+            on_progress=progress_lines.append,
+        )
+
+    assert res.current_season == "2026-2027"
+    assert res.discovered_seasons == ("2025-2026", "2026-2027")
+    assert res.skipped_seasons == ("2024-2025",)
+    assert "/2024-2025/" not in seen_paths
+    assert any("Root redirect unavailable" in line for line in progress_lines)
+    assert any("discovering 2 seasons" in line for line in progress_lines)
+    assert seen_paths.count("/") == 1
+    by_season = {d.season: d for d in res.divisions}
+    assert by_season["2025-2026"].is_current_season is False
+    assert by_season["2026-2027"].is_current_season is True
+
+
+async def test_discover_spain_skip_never_skips_current_or_explicit_seasons() -> None:
+    """Current season and explicit ``--seasons`` are never skipped."""
+    headers = {"Content-Type": "text/html; charset=utf-8"}
+    seen_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        params = request.url.params
+        seen_paths.append(path)
+        if path == "/":
+            return httpx.Response(302, headers={"Location": "/2026-2027/"})
+        if path in {"/2024-2025/", "/2025-2026/", "/2026-2027/"}:
+            return httpx.Response(
+                200,
+                text=_spain_season_html(
+                    dropdown_seasons=["2024-2025", "2025-2026", "2026-2027"]
+                ),
+                headers=headers,
+            )
+        if path.endswith("/view.php") and params.get("jornada") == "0":
+            season = path.strip("/").split("/")[0]
+            return httpx.Response(
+                200, text=_spain_overview_html(season), headers=headers
+            )
+        if path.endswith("/view.php") and params.get("jornada") == "1":
+            return httpx.Response(
+                200, text=_spain_jornada_with_tie_html(), headers=headers
+            )
+        return httpx.Response(404, text="Not Found")
+
+    async with SpainClient(
+        settings=_test_settings(),
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        # Even if 2026-2027 is in skip_seasons, current_season is still fetched.
+        res_all = await discover_spain(
+            client,
+            start_season=2024,
+            skip_seasons={"2024-2025", "2025-2026", "2026-2027"},
+        )
+        assert res_all.discovered_seasons == ("2026-2027",)
+        assert res_all.skipped_seasons == ("2024-2025", "2025-2026")
+        assert "/2024-2025/" not in seen_paths
+        assert "/2025-2026/" not in seen_paths
+
+        # Explicit --seasons ignores skip_seasons.
+        res_explicit = await discover_spain(
+            client,
+            seasons=["2024-2025"],
+            start_season=2024,
+            skip_seasons={"2024-2025"},
+        )
+        assert res_explicit.discovered_seasons == ("2024-2025",)
+        assert res_explicit.skipped_seasons == ()
+        assert "/2024-2025/" in seen_paths
+
+
+async def test_discover_spain_root_fallback_errors_and_unready_newest() -> None:
+    """4xx root errors are not swallowed; unready newest season keeps seed."""
+    headers = {"Content-Type": "text/html; charset=utf-8"}
+
+    def handler_403(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, text="Forbidden")
+
+    async with SpainClient(
+        settings=_test_settings(),
+        transport=httpx.MockTransport(handler_403),
+    ) as client:
+        with pytest.raises(ApiRequestError) as caught:
+            await discover_spain(client, known_current_season="2026-2027")
+        assert caught.value.status_code == 403
+
+    def handler_all_503(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, text="Down", headers={"Retry-After": "0"})
+
+    async with SpainClient(
+        settings=_test_settings(),
+        transport=httpx.MockTransport(handler_all_503),
+    ) as client:
+        with pytest.raises(ApiRequestError) as caught_503:
+            await discover_spain(
+                client,
+                known_current_season="2026-2027",
+                today=date(2027, 1, 2),
+            )
+        assert caught_503.value.status_code == 503
+
+    # Healthy root 302 followed by landing 503 must NOT fall back to older season.
+    seen_after_302: list[str] = []
+
+    def handler_302_then_503(request: httpx.Request) -> httpx.Response:
+        seen_after_302.append(request.url.path)
+        if request.url.path == "/":
+            return httpx.Response(302, headers={"Location": "/2027-2028/"})
+        return httpx.Response(503, text="Down", headers={"Retry-After": "0"})
+
+    async with SpainClient(
+        settings=_test_settings(),
+        transport=httpx.MockTransport(handler_302_then_503),
+    ) as client:
+        with pytest.raises(ApiRequestError) as caught_landing:
+            await discover_spain(
+                client,
+                known_current_season="2026-2027",
+                today=date(2027, 9, 10),
+            )
+        assert caught_landing.value.status_code == 503
+    assert "/2026-2027/" not in seen_after_302
+
+    # Root 503 + known_current 503 must NOT regress backwards to 2025-2026.
+    seen_no_regress: list[str] = []
+
+    def handler_no_regress(request: httpx.Request) -> httpx.Response:
+        seen_no_regress.append(request.url.path)
+        if request.url.path == "/2025-2026/":
+            return httpx.Response(
+                200,
+                text=_spain_season_html(dropdown_seasons=["2025-2026", "2026-2027"]),
+                headers=headers,
+            )
+        return httpx.Response(503, text="Down", headers={"Retry-After": "0"})
+
+    async with SpainClient(
+        settings=_test_settings(),
+        transport=httpx.MockTransport(handler_no_regress),
+    ) as client:
+        with pytest.raises(ApiRequestError) as caught_no_reg:
+            await discover_spain(
+                client,
+                known_current_season="2026-2027",
+                today=date(2027, 1, 2),
+            )
+        assert caught_no_reg.value.status_code == 503
+    assert "/2025-2026/" not in seen_no_regress
+
+    # Unfiltered run (seasons=None): newest 2027-2028 returns 404 or 0 divisions
+    # -> keep 2026-2027 and drop unready 2027-2028 from all_seasons cleanly.
+    for unready_mode in ("404", "empty_divs"):
+
+        def handler_unready_newest(
+            request: httpx.Request, *, _mode: str = unready_mode
+        ) -> httpx.Response:
+            path = request.url.path
+            params = request.url.params
+            if path == "/":
+                return httpx.Response(503, text="Down", headers={"Retry-After": "0"})
+            if path == "/2026-2027/":
+                return httpx.Response(
+                    200,
+                    text=_spain_season_html(
+                        dropdown_seasons=["2026-2027", "2027-2028"]
+                    ),
+                    headers=headers,
+                )
+            if path == "/2027-2028/":
+                if _mode == "empty_divs":
+                    return httpx.Response(
+                        200,
+                        text=_spain_season_html(
+                            dropdown_seasons=["2026-2027", "2027-2028"],
+                            has_divisions=False,
+                        ),
+                        headers=headers,
+                    )
+                return httpx.Response(404, text="Not ready")
+            if path == "/2026-2027/view.php" and params.get("jornada") == "0":
+                return httpx.Response(
+                    200, text=_spain_overview_html("2026-2027"), headers=headers
+                )
+            if path == "/2026-2027/view.php" and params.get("jornada") == "1":
+                return httpx.Response(
+                    200, text=_spain_jornada_with_tie_html(), headers=headers
+                )
+            return httpx.Response(404, text="Not Found")
+
+        async with SpainClient(
+            settings=_test_settings(),
+            transport=httpx.MockTransport(handler_unready_newest),
+        ) as client:
+            res = await discover_spain(
+                client,
+                start_season=2026,
+                known_current_season="2026-2027",
+                today=date(2027, 1, 2),
+            )
+        assert res.current_season == "2026-2027"
+        assert res.discovered_seasons == ("2026-2027",)
+
+    # Invalid known_current_season / skip_seasons fail fast with ValueError.
+    async with SpainClient(
+        settings=_test_settings(),
+        transport=httpx.MockTransport(handler_403),
+    ) as client:
+        with pytest.raises(ValueError, match="season"):
+            await discover_spain(client, known_current_season="not-a-season")
+        with pytest.raises(ValueError, match="season"):
+            await discover_spain(client, skip_seasons={"2025-2027"})

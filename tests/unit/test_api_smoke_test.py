@@ -12,7 +12,13 @@ import pytest
 from vm_tests import api_smoke_test as smoke
 
 
-def _wtt_transport(*, fail_player: bool = False) -> httpx.MockTransport:
+def _wtt_transport(
+    *,
+    fail_player: bool = False,
+    empty_entries: bool = False,
+    empty_details: bool = False,
+    fail_minimal: bool = False,
+) -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         if "/api/eventcalendar" in url:
@@ -28,13 +34,37 @@ def _wtt_transport(*, fail_player: bool = False) -> httpx.MockTransport:
             ]
             return httpx.Response(200, json=payload)
         if "GetOfficialResult" in url:
+            if empty_entries:
+                return httpx.Response(200, json=[])
             payload_list = [
                 {
+                    "documentCode": "TTEMSINGLES-----------RND1000100--",
+                    "resultStatus": "SCHEDULED",
+                },
+                {
                     "documentCode": "TTEMSINGLES-----------FNL-000100--",
+                    "resultStatus": "OFFICIAL",
                     "competitior": [{"competitiorId": "123456"}],
-                }
+                },
             ]
             return httpx.Response(200, json=payload_list)
+        if "/matchdata/matchcentre/" in url:
+            if empty_details:
+                return httpx.Response(200, json={})
+            return httpx.Response(
+                200,
+                json={
+                    "documentCode": "TTEMSINGLES-----------FNL-000100--",
+                    "resultStatus": "OFFICIAL",
+                },
+            )
+        if "officialresult_minimal.json" in url:
+            if fail_minimal:
+                return httpx.Response(200, json=[])
+            return httpx.Response(
+                200,
+                json=[{"documentCode": "TTEMSINGLES-----------8FNL000100----------"}],
+            )
         if "Players" in url:
             if fail_player:
                 return httpx.Response(403, text="Forbidden")
@@ -83,10 +113,16 @@ def _ttbl_transport(*, fail_schedule: bool = False) -> httpx.MockTransport:
     return httpx.MockTransport(handler)
 
 
-def _damen_transport(*, fail_click_tt: bool = False) -> httpx.MockTransport:
+def _damen_transport(
+    *,
+    fail_click_tt: bool = False,
+    fail_schedule: bool = False,
+    gated_report: bool = False,
+) -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
-        url = str(request.url)
-        if "dttb.click-tt.de" in url:
+        assert request.headers["user-agent"].startswith("python-httpx/")
+        path = request.url.path
+        if path.endswith("/home"):
             if fail_click_tt:
                 return httpx.Response(403, text="Blocked")
             html = (
@@ -96,25 +132,65 @@ def _damen_transport(*, fail_click_tt: bool = False) -> httpx.MockTransport:
                 "</body></html>"
             )
             return httpx.Response(200, text=html)
-        if "spielplan/gesamt" in url:
-            return httpx.Response(
-                200,
-                json={
-                    "data": {
-                        "meetings": [
-                            {"2026-09-01": [{"meetingId": 16050605, "matchesHome": 6}]}
-                        ]
-                    }
-                },
+        if path.endswith("/groupPage"):
+            if fail_schedule:
+                return httpx.Response(503, text="Unavailable")
+            html = (
+                '<html><body><div id="content">'
+                "<h1>Deutscher Tischtennis-Bund 2026/27 1. Bundesliga Damen</h1>"
+                '<table class="result-set">'
+                "<tr><th></th><th>Rang</th><th>Mannschaft</th></tr>"
+                "<tr><td></td><td>1</td><td>"
+                '<a href="/wa/teamPortrait?teamtable=1">Team A</a></td></tr>'
+                "<tr><td></td><td>2</td><td>"
+                '<a href="/wa/teamPortrait?teamtable=2">Team B</a></td></tr>'
+                "</table>"
+                '<table class="result-set">'
+                "<tr><th>Tag</th><th>Datum</th><th>Zeit</th><th>Ort</th>"
+                "<th>Heimmannschaft</th><th>Gastmannschaft</th><th>Spiele</th>"
+                "<th></th><th></th><th></th></tr>"
+                "<tr><td>So</td><td>20.09.2026</td><td>14:00</td>"
+                '<td><a href="/wa/clubInfoDisplay?club=10">(1)</a></td>'
+                "<td>Team A</td><td>Team B</td>"
+                '<td><a href="/wa/groupMeetingReport?meeting=16050606'
+                '&amp;championship=DTTB+26%2F27&amp;group=518223">6:4</a></td>'
+                "<td></td><td></td><td></td></tr>"
+                "</table></div></body></html>"
             )
-        if "spielbericht" in url:
-            return httpx.Response(
-                200,
-                json={
-                    "meetingId": 16050605,
-                    "meetingReport": {"match": [{"id": 1}]},
-                },
+            return httpx.Response(200, text=html)
+        if path.endswith("/groupMeetingReport"):
+            if gated_report:
+                html = (
+                    '<html><body><div id="content-row1">'
+                    "<h1>Deutscher Tischtennis-Bund 2024/25<br/>"
+                    "1. Bundesliga Damen<br/>"
+                    "Team A - Team B , 20.09.2024, 14:00 Uhr</h1>"
+                    "</div></body></html>"
+                )
+                return httpx.Response(200, text=html)
+            html = (
+                '<html><body><div id="content-row1">'
+                "<h1>Deutscher Tischtennis-Bund 2026/27<br/>"
+                "1. Bundesliga Damen<br/>"
+                "Team A - Team B , 20.09.2026, 14:00 Uhr</h1>"
+                "<h2>Spielbericht</h2>"
+                '<table class="result-set">'
+                "<tr><th></th><th>Team A</th><th>Team B</th>"
+                "<th>1. Satz</th><th>2. Satz</th><th>3. Satz</th>"
+                "<th>4. Satz</th><th>5. Satz</th><th>Sätze</th><th>Spiele</th></tr>"
+                "<tr><td>1-2</td>"
+                '<td><a href="/wa/playerPortrait?person=101&amp;club=10">'
+                "Alpha, One</a></td>"
+                '<td><a href="/wa/playerPortrait?person=202&amp;club=20">'
+                "Beta, Two</a></td>"
+                "<td>11:5</td><td>11:6</td><td>11:7</td><td></td><td></td>"
+                "<td>3:0</td><td>1:0</td></tr>"
+                '<tr><td colspan="3">&nbsp;</td>'
+                '<td colspan="5">Bälle:&nbsp;33:18</td>'
+                "<td><b>3:0</b></td><td><b>1:0</b></td></tr>"
+                "</table></div></body></html>"
             )
+            return httpx.Response(200, text=html)
         return httpx.Response(404, text="Not Found")
 
     return httpx.MockTransport(handler)
@@ -266,7 +342,7 @@ def _mltt_transport(*, fail_results: bool = False) -> httpx.MockTransport:
                 json=[
                     {
                         "id": "0e4e3575-5ac3-4afc-ba87-3930103569f0",
-                        "name": "Season 3",
+                        "seasonName": "Season 3",
                         "startDate": "2025-09-05",
                         "endDate": "2026-04-25",
                     }
@@ -383,7 +459,15 @@ def _jtta_transport(
 
 
 def _china_transport(
-    *, fail_player: bool = False, empty_event: bool = False
+    *,
+    fail_player: bool = False,
+    empty_event: bool = False,
+    fail_takkyu: bool = False,
+    empty_takkyu: bool = False,
+    fail_xaviru: bool = False,
+    empty_xaviru: bool = False,
+    fail_eleven: bool = False,
+    empty_eleven: bool = False,
 ) -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
@@ -458,12 +542,68 @@ def _china_transport(
                 "</div></body></html>"
             )
             return httpx.Response(200, text=html)
+        if "takkyu-topic.com" in url:
+            if fail_takkyu:
+                return httpx.Response(503, text="Service Unavailable")
+            if empty_takkyu:
+                return httpx.Response(200, text="<html><body>Empty</body></html>")
+            html = (
+                "<html><head><title>卓球 中国超級リーグ 2024 第1ステージ 試合結果"
+                "</title></head><body><article>"
+                "<h2>女子試合結果\uff06アーカイブ動画</h2><h3>第1試合</h3>"
+                "<p>・<strong>山東魯能</strong> 3-1 深圳大学</p>"
+                "<ol><li><strong>王曼昱</strong> 3-1 孫穎莎"
+                "\uff0810-12,11-8,11-9,11-7\uff09</li></ol>"
+                "</article></body></html>"
+            )
+            return httpx.Response(200, text=html)
+        if "xaviru.com" in url:
+            if fail_xaviru:
+                return httpx.Response(403, text="Forbidden")
+            if empty_xaviru:
+                return httpx.Response(200, text="<html><body>Empty</body></html>")
+            html = (
+                "<html><head><title>中国･卓球 超級リーグ2025\uff08第1ラウンド\uff09"
+                "</title></head><body><article>"
+                "<h2>女子【試合結果】</h2><h3>6月9日(月)12:00〜</h3>"
+                "<table><thead><tr><th>/</th><th>深圳大学</th>"
+                "<th>⭕️ 3 -0 ⚫︎</th><th>上海龍騰</th></tr></thead>"
+                "<tbody><tr><td>第2ﾏｯﾁ</td><td>🇨🇳孫穎莎</td>"
+                "<td>3 \u2013 0</td><td>🇨🇳楊屹韵</td></tr></tbody></table>"
+                "</article></body></html>"
+            )
+            return httpx.Response(200, text=html)
+        if "eleventabletennis.com" in url:
+            if fail_eleven:
+                return httpx.Response(403, text="Forbidden")
+            if empty_eleven:
+                return httpx.Response(200, text="<html><body>Empty</body></html>")
+            html = (
+                "<html><head><title>Chinese National Championships 2026</title></head>"
+                "<body><ul>"
+                '<li class="mc-row done mc-team" data-g="men-s-team">'
+                '<span class="mc-time">'
+                '<time datetime="2026-12-20T09:00:00Z">Result</time></span>'
+                '<span class="mc-main">'
+                '<span class="mc-label">Men\'s team, final</span>'
+                '<span class="mc-p won"><span class="nm">Zhejiang</span></span>'
+                '<span class="mc-p"><span class="nm">Guangdong</span></span>'
+                '</span><span class="mc-sets"><b class="won">3</b><b>0</b></span></li>'
+                '<li class="mc-rubs-wrap" data-g="men-s-team">'
+                "<details><summary>1 of 3 matches known</summary><ol>"
+                '<li class="mc-rub"><span class="mc-main">'
+                '<span class="mc-p won"><span class="nm">Yu Jining</span></span>'
+                '<span class="mc-p"><span class="nm">Zhou Qihao</span></span>'
+                '</span><span class="mc-sets"><b class="won">3</b><b>0</b></span>'
+                "</li></ol></details></li></ul></body></html>"
+            )
+            return httpx.Response(200, text=html)
         return httpx.Response(404, text="Not Found")
 
     return httpx.MockTransport(handler)
 
 
-async def test_all_nine_sources_make_three_requests_each_and_pass() -> None:
+async def test_core_sources_pass() -> None:
     settings = smoke.build_dummy_settings()
     assert settings.postgres_password == "dummy"  # noqa: S105
     assert settings.log_to_file is False
@@ -496,7 +636,7 @@ async def test_all_nine_sources_make_three_requests_each_and_pass() -> None:
         settings, transport=_china_transport(), pause_seconds=0.0
     )
 
-    assert len(wtt) == 3
+    assert len(wtt) == 5
     assert len(ttbl) == 3
     assert len(damen) == 3
     assert len(tleague) == 3
@@ -504,7 +644,7 @@ async def test_all_nine_sources_make_three_requests_each_and_pass() -> None:
     assert len(pl_superliga) == 3
     assert len(mltt) == 3
     assert len(jtta) == 3
-    assert len(china) == 3
+    assert len(china) == 6
     assert all(
         r.ok and r.status_code == 200
         for r in (
@@ -520,13 +660,21 @@ async def test_all_nine_sources_make_three_requests_each_and_pass() -> None:
         )
     )
 
-    # Verify TTBL Damen covers both click-tt.de and mytischtennis.de.
-    assert {r.host for r in damen} == {"dttb.click-tt.de", "www.mytischtennis.de"}
+    # Verify WTT covers all 4 Frontdoor hosts and TTBL Damen/China cover all hosts.
+    assert len({r.host for r in wtt}) == 4
+    assert {r.host for r in damen} == {"dttb.click-tt.de"}
+    assert "meeting=16050606" in damen[2].detail
     assert {r.host for r in ettu} == {"api-eu.stupaevents.com"}
     assert {r.host for r in pl_superliga} == {"www.pzts.pl"}
     assert {r.host for r in mltt} == {"web.mltt.com"}
     assert {r.host for r in jtta} == {"www.japantabletennis.com"}
-    assert {r.host for r in china} == {"zh.wikipedia.org", "tabletennis.media"}
+    assert {r.host for r in china} == {
+        "zh.wikipedia.org",
+        "tabletennis.media",
+        "takkyu-topic.com",
+        "www.xaviru.com",
+        "eleventabletennis.com",
+    }
 
 
 async def test_failures_are_captured_with_status_code_and_do_not_abort() -> None:
@@ -535,15 +683,46 @@ async def test_failures_are_captured_with_status_code_and_do_not_abort() -> None
     wtt = await smoke.run_wtt_checks(
         settings, transport=_wtt_transport(fail_player=True), pause_seconds=0.0
     )
-    assert [r.ok for r in wtt] == [True, True, False]
-    assert wtt[2].status_code == 403
+    assert [r.ok for r in wtt] == [True, True, True, True, False]
+    assert wtt[4].status_code == 403
+    assert "FNL-000100" in wtt[2].detail
 
-    # When click-tt.de fails, mytischtennis.de checks still execute and pass.
+    # Empty match_entries falls back to FALLBACK_WTT_EVENT_ID for match_details;
+    # empty match_details and empty minimal archive both fail explicitly.
+    wtt_edge = await smoke.run_wtt_checks(
+        settings,
+        transport=_wtt_transport(
+            empty_entries=True, empty_details=True, fail_minimal=True
+        ),
+        pause_seconds=0.0,
+    )
+    assert [r.ok for r in wtt_edge] == [True, True, False, False, True]
+    assert str(smoke.FALLBACK_WTT_EVENT_ID) in wtt_edge[2].detail
+    assert "empty archived minimal" in wtt_edge[3].detail
+
+    # When click-TT home fails, groupPage and groupMeetingReport checks still run.
     damen = await smoke.run_ttbl_damen_checks(
         settings, transport=_damen_transport(fail_click_tt=True), pause_seconds=0.0
     )
     assert [r.ok for r in damen] == [False, True, True]
     assert damen[0].status_code == 403
+
+    # Failed schedule falls back to FALLBACK_DAMEN_MEETING_ID; gated report fails.
+    damen_fallback = await smoke.run_ttbl_damen_checks(
+        settings,
+        transport=_damen_transport(fail_schedule=True),
+        pause_seconds=0.0,
+    )
+    assert [r.ok for r in damen_fallback] == [True, False, True]
+    assert f"meeting={smoke.FALLBACK_DAMEN_MEETING_ID}" in damen_fallback[2].detail
+
+    damen_gated = await smoke.run_ttbl_damen_checks(
+        settings,
+        transport=_damen_transport(gated_report=True),
+        pause_seconds=0.0,
+    )
+    assert [r.ok for r in damen_gated] == [True, True, False]
+    assert "login-gated" in damen_gated[2].detail
 
     # When TTBL schedule fails, match_detail still runs using fallback ID, and
     # player_profile cleanly reports missing buildId.
@@ -594,19 +773,29 @@ async def test_failures_are_captured_with_status_code_and_do_not_abort() -> None
 
     china_fail = await smoke.run_china_checks(
         settings,
-        transport=_china_transport(fail_player=True),
+        transport=_china_transport(
+            fail_player=True, fail_takkyu=True, fail_xaviru=True, fail_eleven=True
+        ),
         pause_seconds=0.0,
     )
-    assert [r.ok for r in china_fail] == [True, True, False]
+    assert [r.ok for r in china_fail] == [True, True, False, False, False, False]
     assert china_fail[2].status_code == 503
+    assert china_fail[3].status_code == 503
+    assert china_fail[4].status_code == 403
+    assert china_fail[5].status_code == 403
 
     china_empty = await smoke.run_china_checks(
         settings,
-        transport=_china_transport(empty_event=True),
+        transport=_china_transport(
+            empty_event=True, empty_takkyu=True, empty_xaviru=True, empty_eleven=True
+        ),
         pause_seconds=0.0,
     )
-    assert [r.ok for r in china_empty] == [True, False, True]
+    assert [r.ok for r in china_empty] == [True, False, True, False, False, False]
     assert "no matches parsed" in china_empty[1].detail
+    assert "yielded 0" in china_empty[3].detail
+    assert "missing the" in china_empty[4].detail
+    assert "no team matches parsed" in china_empty[5].detail
 
 
 def test_format_report_and_save_outputs_and_exit_code(
@@ -745,11 +934,19 @@ def test_mltt_smoke_helpers_edge_cases() -> None:
 
     s1_resp = smoke.ApiResponse(
         status_code=200,
-        content=b'[{"name":"Season 1"}]',
-        data=[{"id": m1, "name": "Season 1"}],
+        content=b'[{"seasonName":"Season 1"}]',
+        data=[{"id": m1, "seasonName": "Season 1"}],
     )
     with pytest.raises(ValueError, match="no in-scope MLTT seasons"):
         smoke._validate_mltt_seasons(s1_resp)
+
+    legacy_name_resp = smoke.ApiResponse(
+        status_code=200,
+        content=b'[{"name":"Season 3"}]',
+        data=[{"id": m1, "name": "Season 3"}],
+    )
+    with pytest.raises(ValueError, match="no in-scope MLTT seasons"):
+        smoke._validate_mltt_seasons(legacy_name_resp)
 
 
 def test_run_uk_checks_happy_path_and_extractors() -> None:
@@ -2196,42 +2393,248 @@ def test_run_usa_checks_happy_path_and_failure() -> None:
     assert [r.ok for r in fail_res] == [True, True, False]
 
 
-def test_run_all_checks_covers_all_twenty_sources(
+class _FakeYdl:
+    def __init__(
+        self,
+        opts: dict[str, object],
+        *,
+        fail_search: bool = False,
+        fail_resolve: bool = False,
+        stream_url: str = "https://rr1---sn-test.googlevideo.com/videoplayback?id=1",
+        entries: list[dict[str, object]] | None = None,
+    ) -> None:
+        self._opts = opts
+        self._fail_search = fail_search
+        self._fail_resolve = fail_resolve
+        self._stream_url = stream_url
+        self._entries = entries
+
+    def __enter__(self) -> _FakeYdl:
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        return None
+
+    def extract_info(self, url: str, *, download: bool = False) -> dict[str, object]:
+        assert download is False
+        if url.startswith("ytsearch"):
+            if self._fail_search:
+                raise RuntimeError("HTTP Error 429: Too Many Requests")
+            if self._entries is not None:
+                return {"entries": self._entries}
+            return {
+                "entries": [
+                    {
+                        "_type": "playlist",
+                        "id": "PL1234567890",
+                        "url": "https://www.youtube.com/playlist?list=PL1234567890",
+                    },
+                    {
+                        "id": "UC123456789",
+                        "url": "https://www.youtube.com/channel/UC123456789",
+                    },
+                    {"id": "dQw4w9WgXcQ", "title": "WTT Match"},
+                ]
+            }
+        if self._fail_resolve:
+            raise RuntimeError("Sign in to confirm you're not a bot")
+        return {
+            "url": self._stream_url,
+            "format_id": "18",
+            "height": 360,
+            "http_headers": {
+                "User-Agent": "TestAgent/1.0",
+                "range": "bytes=0-999999",
+            },
+        }
+
+
+def test_youtube_stream_url_allowlist() -> None:
+    """_is_allowed_youtube_stream_url accepts only strict HTTPS googlevideo hosts."""
+    assert smoke._is_allowed_youtube_stream_url(
+        "https://rr1---sn-test.googlevideo.com/videoplayback"
+    )
+    assert smoke._is_allowed_youtube_stream_url(
+        "https://googlevideo.com:443/videoplayback"
+    )
+    for bad_url in (
+        "http://rr1.googlevideo.com/videoplayback",
+        "https://rr1.googlevideo.com:8443/videoplayback",
+        "https://rr1.googlevideo.com:badport/videoplayback",
+        "https://user:pass@rr1.googlevideo.com/videoplayback",
+        "https://.googlevideo.com/videoplayback",
+        "https://a|b.googlevideo.com/videoplayback",
+        "https://evilgooglevideo.com/videoplayback",
+        "https://googlevideo.com.evil.com/videoplayback",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "http://169.254.169.254/computeMetadata/v1/",
+    ):
+        assert not smoke._is_allowed_youtube_stream_url(bad_url), bad_url
+
+
+def test_run_youtube_sponsor_checks_happy_path_and_failures() -> None:
+    """run_youtube_sponsor_checks verifies search, resolve, SSRF guards, and reads."""
+    settings = smoke.build_dummy_settings()
+
+    def _stream_handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers.get("range") == "bytes=0-1023"
+        assert request.headers.get("user-agent") == "TestAgent/1.0"
+        return httpx.Response(206, content=b"x" * 1024)
+
+    ok_res = asyncio.run(
+        smoke.run_youtube_sponsor_checks(
+            settings,
+            ydl_factory=lambda opts: _FakeYdl(opts),
+            transport=httpx.MockTransport(_stream_handler),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in ok_res] == [True, True, True]
+    assert [r.check for r in ok_res] == [
+        "yt_dlp_search",
+        "yt_dlp_stream_resolve",
+        "stream_range_fetch",
+    ]
+    assert "entries=1, first_id=dQw4w9WgXcQ" in ok_res[0].detail
+    assert ok_res[2].status_code == 206
+    assert ok_res[2].response_bytes == 1024
+
+    # HTTP 200 full-video response is strictly capped at 1,024 bytes.
+    bounded_200 = asyncio.run(
+        smoke.run_youtube_sponsor_checks(
+            settings,
+            ydl_factory=lambda opts: _FakeYdl(opts),
+            transport=httpx.MockTransport(
+                lambda _req: httpx.Response(200, content=b"y" * 10_000)
+            ),
+            pause_seconds=0.0,
+        )
+    )
+    assert bounded_200[2].ok is True
+    assert bounded_200[2].status_code == 200
+    assert bounded_200[2].response_bytes == 1024
+
+    # HTTP 403 preserves status_code; empty body fails cleanly.
+    forbidden = asyncio.run(
+        smoke.run_youtube_sponsor_checks(
+            settings,
+            ydl_factory=lambda opts: _FakeYdl(opts),
+            transport=httpx.MockTransport(lambda _req: httpx.Response(403, text="no")),
+            pause_seconds=0.0,
+        )
+    )
+    assert forbidden[2].ok is False
+    assert forbidden[2].status_code == 403
+
+    empty_stream = asyncio.run(
+        smoke.run_youtube_sponsor_checks(
+            settings,
+            ydl_factory=lambda opts: _FakeYdl(opts),
+            transport=httpx.MockTransport(
+                lambda _req: httpx.Response(206, content=b"")
+            ),
+            pause_seconds=0.0,
+        )
+    )
+    assert empty_stream[2].ok is False
+    assert empty_stream[2].status_code == 206
+
+    # Redirect to a non-googlevideo host is blocked by the request guard hook.
+    def _ssrf_redirect(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "rr1---sn-test.googlevideo.com":
+            return httpx.Response(
+                302, headers={"location": "http://169.254.169.254/latest/meta-data/"}
+            )
+        raise AssertionError("Guard failed to block SSRF redirect")
+
+    blocked_redirect = asyncio.run(
+        smoke.run_youtube_sponsor_checks(
+            settings,
+            ydl_factory=lambda opts: _FakeYdl(opts),
+            transport=httpx.MockTransport(_ssrf_redirect),
+            pause_seconds=0.0,
+        )
+    )
+    assert blocked_redirect[2].ok is False
+    assert "Blocked disallowed YouTube stream URL" in blocked_redirect[2].detail
+
+    # Disallowed initial stream URL from yt-dlp is rejected before fetching.
+    bad_host = asyncio.run(
+        smoke.run_youtube_sponsor_checks(
+            settings,
+            ydl_factory=lambda opts: _FakeYdl(
+                opts, stream_url="https://evil.example/video.mp4"
+            ),
+            transport=httpx.MockTransport(_stream_handler),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in bad_host] == [True, False, False]
+    assert "unexpected non-YouTube stream host" in bad_host[1].detail
+
+    bot_block = asyncio.run(
+        smoke.run_youtube_sponsor_checks(
+            settings,
+            ydl_factory=lambda opts: _FakeYdl(opts, fail_resolve=True),
+            transport=httpx.MockTransport(_stream_handler),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in bot_block] == [True, False, False]
+    assert "not a bot" in bot_block[1].detail
+    assert "skipped" in bot_block[2].detail
+
+    search_fail = asyncio.run(
+        smoke.run_youtube_sponsor_checks(
+            settings,
+            ydl_factory=lambda opts: _FakeYdl(opts, fail_search=True),
+            transport=httpx.MockTransport(_stream_handler),
+            pause_seconds=0.0,
+        )
+    )
+    assert [r.ok for r in search_fail] == [False, False, False]
+    assert "skipped" in search_fail[1].detail
+    assert "skipped" in search_fail[2].detail
+
+
+def test_run_all_checks_covers_all_twenty_sources_and_youtube(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """run_all_checks invokes all 20 source suites (60 checks total)."""
-    runners = (
-        "run_wtt_checks",
-        "run_ttbl_checks",
-        "run_ttbl_damen_checks",
-        "run_tleague_checks",
-        "run_ettu_checks",
-        "run_pl_superliga_checks",
-        "run_mltt_checks",
-        "run_jtta_checks",
-        "run_uk_checks",
-        "run_china_checks",
-        "run_sweden_checks",
-        "run_results_ittf_checks",
-        "run_utt_checks",
-        "run_ukraine_checks",
-        "run_russia_checks",
-        "run_korea_checks",
-        "run_spain_checks",
-        "run_multisport_checks",
-        "run_germany_dm_checks",
-        "run_usa_checks",
+    """run_all_checks invokes all 20 match sources plus YouTube (68 checks total)."""
+    runner_counts: tuple[tuple[str, int], ...] = (
+        ("run_wtt_checks", 5),
+        ("run_ttbl_checks", 3),
+        ("run_ttbl_damen_checks", 3),
+        ("run_tleague_checks", 3),
+        ("run_ettu_checks", 3),
+        ("run_pl_superliga_checks", 3),
+        ("run_mltt_checks", 3),
+        ("run_jtta_checks", 3),
+        ("run_uk_checks", 3),
+        ("run_china_checks", 6),
+        ("run_sweden_checks", 3),
+        ("run_results_ittf_checks", 3),
+        ("run_utt_checks", 3),
+        ("run_ukraine_checks", 3),
+        ("run_russia_checks", 3),
+        ("run_korea_checks", 3),
+        ("run_spain_checks", 3),
+        ("run_multisport_checks", 3),
+        ("run_germany_dm_checks", 3),
+        ("run_usa_checks", 3),
+        ("run_youtube_sponsor_checks", 3),
     )
-    assert len(runners) == 20
+    assert len(runner_counts) == 21
     called: list[str] = []
 
-    for name in runners:
+    for name, count in runner_counts:
 
         async def _fake(
             settings: object,
             *,
             pause_seconds: float = 0.0,
             _name: str = name,
+            _count: int = count,
         ) -> list[smoke.CheckResult]:
             _ = (settings, pause_seconds)
             called.append(_name)
@@ -2246,11 +2649,11 @@ def test_run_all_checks_covers_all_twenty_sources(
                     elapsed_ms=1,
                     detail="ok",
                 )
-                for i in range(3)
+                for i in range(_count)
             ]
 
         monkeypatch.setattr(smoke, name, _fake)
 
     results = asyncio.run(smoke.run_all_checks(pause_seconds=0.0))
-    assert called == list(runners)
-    assert len(results) == 60
+    assert called == [name for name, _ in runner_counts]
+    assert len(results) == 68

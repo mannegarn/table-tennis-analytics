@@ -1170,9 +1170,9 @@ models:
 
   - name: player_profile_overrides
     description: >
-      Active manual player dob, hand, grip, and style overrides from
+      Active manual player dob, hand, grip, style, and country_code overrides from
       corrections.player_profile across ITTF-keyed and non-ITTF league-only
-      players (takes precedence over upstream values including dob).
+      players (takes precedence over upstream values including dob and country_code).
     meta:
       review_ui:
         kind: profile
@@ -1191,7 +1191,7 @@ models:
       - name: player_name
         description: Legacy compatibility column (always NULL; live names come from dim_players).
       - name: country_code
-        description: Legacy compatibility column (always NULL; live country codes come from dim_players).
+        description: Manual 3-letter uppercase IOC country/nationality code override (nullable; e.g. JAM, ENG, KOR).
       - name: dob
         description: Manual player date of birth override (nullable; local-only, never exported to app/data/ or web/public/data/).
       - name: hand

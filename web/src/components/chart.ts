@@ -25,8 +25,9 @@ import { CanvasRenderer } from "echarts/renderers";
 
 import type { HistoryPoint, PlayerEntry } from "@/data/types";
 import { el } from "@/lib/dom";
-import { formatDate, formatScore, formatSigned, formatWhole } from "@/lib/format";
+import { formatDate, formatDecimal, formatScore, formatSigned, formatWhole, formatWholeSigned } from "@/lib/format";
 import { lessMotion } from "@/lib/motion";
+import type { ScaleMode } from "@/stats/density";
 import { eventWithRound, roundName } from "@/stats/rounds";
 import { monthlyTrend, smoothTrend } from "@/stats/trend";
 import { topEnd } from "./top-end";
@@ -43,6 +44,18 @@ export interface ChartLine {
   points: HistoryPoint[];
 }
 
+export interface DistributionSeriesInput {
+  id: string;
+  label: string;
+  colorVar: string;
+  points: readonly [number, number][];
+}
+
+export interface DistributionChartOptions {
+  mode: ScaleMode;
+  xLabel: string;
+}
+
 const MATCH_PREFIX = "match-";
 
 function cssVar(name: string): string {
@@ -51,7 +64,9 @@ function cssVar(name: string): string {
 
 /** "#1f66c7" + 0.15 -> "rgba(31, 102, 199, 0.15)". */
 function withAlpha(hex: string, alpha: number): string {
-  const value = Number.parseInt(hex.replace("#", ""), 16);
+  const clean = hex.trim().replace("#", "");
+  if (!/^[0-9a-f]{6}$/i.test(clean)) return hex;
+  const value = Number.parseInt(clean, 16);
   return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
 }
 
@@ -375,5 +390,214 @@ export class RatingChart {
   /** Re-read the colours after a theme change. */
   refreshTheme(): void {
     if (this.lines.length > 0) this.show(this.lines, this.zoom);
+  }
+}
+
+// ---------- Distribution curves chart ----------
+
+/** True when the x-axis spans a small unit scale like consistency ratios rather than Glicko ratings. */
+function isSmallXScale(seriesList: readonly DistributionSeriesInput[]): boolean {
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  for (const series of seriesList) {
+    for (const [x] of series.points) {
+      if (x < min) min = x;
+      if (x > max) max = x;
+    }
+  }
+  return Number.isFinite(min) && Number.isFinite(max) && max - min < 10;
+}
+
+function formatDistTick(value: number, mode: ScaleMode, smallScale: boolean): string {
+  if (mode === "standard") {
+    if (Math.abs(value) < 1e-9) return "0";
+    const sign = value > 0 ? "+" : "−";
+    const abs = Math.abs(value);
+    const num = Math.abs(abs - Math.round(abs)) < 1e-6 ? String(Math.round(abs)) : formatDecimal(abs);
+    return `${sign}${num}σ`;
+  }
+  if (mode === "mean") {
+    if (Math.abs(value) < 1e-9) return "0";
+    if (smallScale) return `${value > 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}`;
+    return formatWholeSigned(Math.round(value));
+  }
+  return smallScale ? value.toFixed(2) : formatWhole(value);
+}
+
+function formatDistX(value: number, mode: ScaleMode, smallScale: boolean): string {
+  if (mode === "standard") {
+    if (Math.abs(value) < 0.005) return "0σ";
+    return `${value > 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}σ`;
+  }
+  if (mode === "mean") {
+    if (smallScale) {
+      if (Math.abs(value) < 0.0005) return "0.00";
+      return `${value > 0 ? "+" : "−"}${Math.abs(value).toFixed(3)}`;
+    }
+    if (Math.abs(value) < 0.5) return "0";
+    return formatWholeSigned(Math.round(value));
+  }
+  return smallScale ? value.toFixed(3) : formatWhole(value);
+}
+
+function formatDensity(value: number): string {
+  if (value <= 0) return "0";
+  if (value >= 0.1) return value.toFixed(3);
+  if (value >= 0.001) return value.toFixed(4);
+  return value.toFixed(5);
+}
+
+interface AxisTooltipItem {
+  seriesName?: string;
+  color?: unknown;
+  value?: unknown;
+}
+
+function buildDistributionOption(
+  seriesList: readonly DistributionSeriesInput[],
+  options: DistributionChartOptions,
+  container: HTMLElement,
+): ChartOption {
+  const ink = cssVar("--ink");
+  const muted = cssVar("--muted");
+  const line = cssVar("--line");
+  const surface = cssVar("--surface");
+  const font = cssVar("--font-text");
+  const calm = lessMotion().matches;
+  const smallScale = options.mode !== "standard" && isSmallXScale(seriesList);
+
+  const series: LineSeriesOption[] = seriesList.map((item) => {
+    const colour = cssVar(item.colorVar) || ink;
+    return {
+      type: "line",
+      id: item.id,
+      name: item.label,
+      color: colour,
+      smooth: 0.25,
+      showSymbol: false,
+      symbol: "circle",
+      symbolSize: 6,
+      lineStyle: { width: 2.2 },
+      areaStyle: { color: withAlpha(colour, 0.1) },
+      data: item.points.map(([x, y]) => [x, y]),
+    };
+  });
+
+  return {
+    animation: !calm,
+    animationDuration: calm ? 0 : 400,
+    textStyle: { fontFamily: font, color: muted },
+    grid: {
+      left: 16,
+      right: 16,
+      top: 32,
+      bottom: 42,
+      outerBoundsMode: "same",
+      outerBoundsContain: "axisLabel",
+    },
+    xAxis: {
+      type: "value",
+      scale: true,
+      name: options.xLabel,
+      nameLocation: "middle",
+      nameGap: 28,
+      nameTextStyle: { color: muted, fontSize: 13 },
+      axisLine: { lineStyle: { color: line } },
+      axisLabel: {
+        color: muted,
+        hideOverlap: true,
+        formatter: (value: number) => formatDistTick(value, options.mode, smallScale),
+      },
+      splitLine: { show: false },
+    },
+    yAxis: {
+      type: "value",
+      min: 0,
+      name: "Density",
+      nameTextStyle: { color: muted, align: "left" },
+      axisLabel: { show: false },
+      axisTick: { show: false },
+      splitNumber: 4,
+      splitLine: { lineStyle: { color: line, opacity: 0.6 } },
+    },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "line", lineStyle: { color: muted } },
+      backgroundColor: surface,
+      borderColor: line,
+      textStyle: { color: ink, fontSize: 13 },
+      extraCssText:
+        "box-shadow: var(--shadow); border-radius: var(--radius-s); corner-shape: var(--corner); max-width: min(360px, 100%); white-space: normal; z-index: 2;",
+      position: (mouse, _params, _box, _rect, size) => boxPlace(container, mouse, size.contentSize),
+      formatter: (raw) => {
+        const items = (Array.isArray(raw) ? raw : [raw]) as AxisTooltipItem[];
+        const rows = items
+          .flatMap((item) => {
+            if (!Array.isArray(item.value) || item.value.length < 2) return [];
+            const x = Number(item.value[0]);
+            const y = Number(item.value[1]);
+            if (!Number.isFinite(x) || !Number.isFinite(y)) return [];
+            return [{ label: item.seriesName ?? "", colour: typeof item.color === "string" ? item.color : ink, x, y }];
+          })
+          .sort((a, b) => b.y - a.y);
+
+        const first = rows[0];
+        if (!first) return "";
+
+        return el("div", { className: "tt tt-dist" }, [
+          el("div", {
+            className: "tt-dist-x",
+            text: `${options.xLabel}: ${formatDistX(first.x, options.mode, smallScale)}`,
+          }),
+          ...rows.map((row) =>
+            el("div", { className: "tt-dist-row" }, [
+              el("span", { className: "tt-dist-dot", attrs: { style: `background: ${row.colour}` } }),
+              el("span", { className: "tt-dist-name", text: row.label }),
+              el("span", { className: "tt-dist-val", text: formatDensity(row.y) }),
+            ]),
+          ),
+        ]);
+      },
+    },
+    series,
+  };
+}
+
+/** A density-curves chart in container that redraws for new series or a new theme. */
+export class DistributionChart {
+  private readonly chart: ECharts;
+  private series: readonly DistributionSeriesInput[] = [];
+  private options: DistributionChartOptions = { mode: "raw", xLabel: "Rating" };
+  private readonly resizeObserver: ResizeObserver;
+
+  constructor(private readonly container: HTMLElement) {
+    this.chart = init(container, undefined, { renderer: "canvas" });
+    this.resizeObserver = new ResizeObserver(() => {
+      const { clientWidth: width, clientHeight: height } = container;
+      const same = width === this.chart.getWidth() && height === this.chart.getHeight();
+      if (width > 0 && !same) this.chart.resize();
+    });
+    this.resizeObserver.observe(container);
+  }
+
+  show(series: readonly DistributionSeriesInput[], options: DistributionChartOptions): void {
+    this.series = series;
+    this.options = options;
+    if (series.length === 0) {
+      this.chart.clear();
+      return;
+    }
+    this.chart.setOption(buildDistributionOption(series, options, this.container), { notMerge: true });
+  }
+
+  /** Clear the canvas so an old chart never stays behind an empty or error state. */
+  clear(): void {
+    this.series = [];
+    this.chart.clear();
+  }
+
+  /** Re-read the colours after a theme change. */
+  refreshTheme(): void {
+    if (this.series.length > 0) this.show(this.series, this.options);
   }
 }

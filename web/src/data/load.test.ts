@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  loadConsistency,
+  loadDistributions,
   loadEvent,
   loadHistory,
   loadLeaderboard,
@@ -140,5 +142,22 @@ describe("data loaders and cache-busting", () => {
     await expect(loadLeaderboard()).rejects.not.toThrow("make web-data");
     await expect(loadSurprises()).rejects.not.toThrow("make web-data");
     await expect(loadHistory("123")).rejects.toThrow("Could not load the matches right now");
+    await expect(loadConsistency()).rejects.toThrow("Could not load consistency right now. Please try again.");
+    await expect(loadDistributions()).rejects.toThrow("Could not load the distributions right now. Please try again.");
+  });
+
+  it("loads consistency.json and distributions.json from /data/", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ active_days: 365, men: [], women: [] }))
+      .mockResolvedValueOnce(jsonResponse({ active_days: 365, men: {}, women: {} }));
+
+    await loadConsistency();
+    await loadDistributions();
+
+    expect(fetchMock.mock.calls.map(([arg]) => String(arg))).toEqual([
+      "/data/consistency.json",
+      "/data/distributions.json",
+    ]);
   });
 });

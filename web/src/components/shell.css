@@ -773,25 +773,25 @@
   }
 }
 
-/* Six tabs in a group (Stats) only fit closer together. */
+/* Five or more tabs in a group (Ratings, Stats) only fit closer together. */
 @media (max-width: 440px) {
-  .subnav-row:has(> a:nth-child(6)) a > span {
+  .subnav-row:has(> a:nth-child(5)) a > span {
     padding-inline: 6px;
   }
 }
 
 @media (max-width: 411px) {
-  .subnav-row:has(> a:nth-child(6)) a {
+  .subnav-row:has(> a:nth-child(5)) a {
     font-size: 0.8125rem;
   }
 
-  .subnav-row:has(> a:nth-child(6)) a > span {
+  .subnav-row:has(> a:nth-child(5)) a > span {
     padding-inline: 5px;
   }
 }
 
 @media (max-width: 374px) {
-  .subnav-row:has(> a:nth-child(6)) a > span {
+  .subnav-row:has(> a:nth-child(5)) a > span {
     padding-inline: 4px;
   }
 }

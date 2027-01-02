@@ -196,6 +196,23 @@ const unitTotalSchema = z.strictObject({
   lost: count,
 });
 
+/** How closely one player's results follow the win chances before their matches (app/lib/consistency.py). */
+export const playerConsistencySchema = z.strictObject({
+  ratio: z.number().nonnegative(),
+  raw_ratio: z.number().nonnegative(),
+  rmse: z.number().nonnegative(),
+  expected_rmse: z.number().nonnegative(),
+  matches: count.positive(),
+  fav_won: count,
+  fav_played: count,
+  fav_expected: z.number().nonnegative(),
+  dog_won: count,
+  dog_played: count,
+  dog_expected: z.number().nonnegative(),
+  place: count.positive().optional(),
+  of: count.positive().optional(),
+});
+
 /** One rating or win rate of a player, and the place on its list (app/lib/standings.py). */
 export const standingSchema = z.strictObject({
   /** Left out if there is no rating of this kind yet. */
@@ -242,6 +259,8 @@ export const historySchema = z.strictObject({
     )
     .optional(),
   totals: z.strictObject({ sets: unitTotalSchema, points: unitTotalSchema }).partial().optional(),
+  /** Left out with too few counted matches. */
+  consistency: playerConsistencySchema.optional(),
 });
 
 // ---------- surprises.json ----------
@@ -791,4 +810,81 @@ export const eventSchema = aboutEventSchema.omit({ men: true, women: true }).ext
   /** Every rated match, the first one first. */
   men: z.array(eventMatchSchema),
   women: z.array(eventMatchSchema),
+});
+
+// ---------- consistency.json ----------
+
+/** One active player with enough counted matches on the consistency list (app/lib/consistency.py). */
+export const consistencyRowSchema = z.strictObject({
+  player: playerSk,
+  ratio: z.number().nonnegative(),
+  raw_ratio: z.number().nonnegative(),
+  rmse: z.number().nonnegative(),
+  expected_rmse: z.number().nonnegative(),
+  matches: count.positive(),
+  fav_won: count,
+  fav_played: count,
+  fav_expected: z.number().nonnegative(),
+  dog_won: count,
+  dog_played: count,
+  dog_expected: z.number().nonnegative(),
+});
+
+export const consistencySchema = z.strictObject({
+  active_days: count,
+  min_matches: count.positive(),
+  max_rd: z.number().positive(),
+  prior_variance: z.number().nonnegative(),
+  players: z.record(playerSk, recentPlayerSchema),
+  men: z.array(consistencyRowSchema),
+  women: z.array(consistencyRowSchema),
+});
+
+// ---------- distributions.json ----------
+
+export const distributionKindSchema = z.enum([
+  "match",
+  "sets",
+  "points",
+  "serve",
+  "receive",
+  "left_handers",
+  "choppers",
+  "chinese",
+  "finals",
+  "deciders",
+  "deuce",
+  "consistency",
+]);
+
+/** Sorted values and summary stats of one rating or consistency distribution (app/lib/distributions.py). */
+export const distributionSeriesSchema = z.strictObject({
+  values: z.array(z.number()),
+  n: count,
+  mean: z.number(),
+  median: z.number(),
+  sd: z.number().nonnegative(),
+  min: z.number(),
+  max: z.number(),
+});
+
+const genderDistributionsSchema = z.strictObject({
+  match: distributionSeriesSchema,
+  sets: distributionSeriesSchema,
+  points: distributionSeriesSchema,
+  serve: distributionSeriesSchema,
+  receive: distributionSeriesSchema,
+  left_handers: distributionSeriesSchema,
+  choppers: distributionSeriesSchema,
+  chinese: distributionSeriesSchema,
+  finals: distributionSeriesSchema,
+  deciders: distributionSeriesSchema,
+  deuce: distributionSeriesSchema,
+  consistency: distributionSeriesSchema,
+});
+
+export const distributionsSchema = z.strictObject({
+  active_days: count,
+  men: genderDistributionsSchema,
+  women: genderDistributionsSchema,
 });

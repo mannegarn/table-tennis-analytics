@@ -46,6 +46,7 @@ _MIN_DOB = date(1900, 1, 1)
 VALID_HANDS: tuple[str, ...] = ("Left", "Right")
 VALID_GRIPS: tuple[str, ...] = ("Shakehand", "Penhold")
 VALID_STYLES: tuple[str, ...] = ("Attacker", "Defender")
+COUNTRY_CODE_RE = re.compile(r"^[A-Z]{3}$")
 
 ProfileKey = tuple[str, str]  # ("ittf", ittf_id) or (source_system, source_player_id)
 
@@ -65,6 +66,7 @@ def format_profile_summary(
     hand: Any = None,
     grip: Any = None,
     style: Any = None,
+    country_code: Any = None,
     dob: Any = None,
 ) -> str:
     """Return a DOB-free summary of populated profile override fields."""
@@ -75,6 +77,8 @@ def format_profile_summary(
         parts.append(f"grip={_clean(grip)}")
     if _clean(style):
         parts.append(f"style={_clean(style)}")
+    if _clean(country_code):
+        parts.append(f"country_code={_clean(country_code).upper()}")
     if dob is not None and (not isinstance(dob, str) or bool(dob.strip())):
         parts.append("dob=set")
     return ", ".join(parts)
@@ -386,6 +390,7 @@ def _validate_player_profile_payload(
     hand_raw: Any = None,
     grip_raw: Any = None,
     style_raw: Any = None,
+    country_code_raw: Any = None,
     note_raw: Any = None,
     require_canonical_key: bool = True,
     allow_same_key_replace: bool = True,
@@ -435,6 +440,14 @@ def _validate_player_profile_payload(
             f"Invalid style {style!r} (expected one of {', '.join(VALID_STYLES)})."
         )
 
+    raw_country_code = _clean(country_code_raw)
+    country_code = raw_country_code.upper() if raw_country_code else None
+    if country_code is not None and not COUNTRY_CODE_RE.fullmatch(country_code):
+        errors.append(
+            f"Invalid country_code {country_code!r} "
+            "(expected 3-letter uppercase IOC code, e.g. JAM, ENG, KOR)."
+        )
+
     dob_val, dob_err = parse_dob_strict(dob_raw)
     if dob_err:
         errors.append(dob_err)
@@ -448,9 +461,15 @@ def _validate_player_profile_payload(
             "(notes are stored in the change log)."
         )
 
-    if dob_val is None and hand is None and grip is None and style is None:
+    if (
+        dob_val is None
+        and hand is None
+        and grip is None
+        and style is None
+        and country_code is None
+    ):
         errors.append(
-            "Provide at least one of hand, grip, style, or dob "
+            "Provide at least one of hand, grip, style, country_code, or dob "
             "(or click Undo to remove an existing override)."
         )
 
@@ -494,6 +513,7 @@ def _validate_player_profile_payload(
                     and active.get("hand") == hand
                     and active.get("grip") == grip
                     and active.get("style") == style
+                    and active.get("country_code") == country_code
                     and active.get("note") == note
                 )
                 if exclude_correction_id is None and same_vals:
@@ -527,6 +547,7 @@ def _validate_player_profile_payload(
         "hand": hand,
         "grip": grip,
         "style": style,
+        "country_code": country_code,
         "note": note,
     }
     return payload, ()
@@ -542,6 +563,7 @@ def save_player_profile_action(
     hand: str = "",
     grip: str = "",
     style: str = "",
+    country_code: str = "",
     note: str = "",
     snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
 ) -> IdentityActionResult:
@@ -555,6 +577,7 @@ def save_player_profile_action(
         hand_raw=hand,
         grip_raw=grip,
         style_raw=style,
+        country_code_raw=country_code,
         note_raw=note,
         require_canonical_key=True,
         allow_same_key_replace=False,
@@ -591,6 +614,7 @@ def save_player_profile_action(
         hand=payload["hand"],
         grip=payload["grip"],
         style=payload["style"],
+        country_code=payload["country_code"],
         dob=payload["dob"],
     )
     verb = "Updated" if saved.action == "replaced" else "Saved"
@@ -627,6 +651,7 @@ class ProfileBatchRow:
     hand: str = ""
     grip: str = ""
     style: str = ""
+    country_code: str = ""
     note: str = ""
 
 
@@ -639,6 +664,8 @@ def _row_matches_saved_fix(existing: Mapping[str, Any], row: ProfileBatchRow) ->
         (_clean(existing.get("hand")) or None) == (_clean(row.hand) or None)
         and (_clean(existing.get("grip")) or None) == (_clean(row.grip) or None)
         and (_clean(existing.get("style")) or None) == (_clean(row.style) or None)
+        and (_clean(existing.get("country_code")) or None)
+        == (_clean(row.country_code).upper() or None)
         and (_clean(existing.get("note")) or None) == (_clean(row.note) or None)
         and existing.get("dob") == dob_val
     )
@@ -685,7 +712,15 @@ def save_player_profiles_batch(
             continue
         if row.correction_id is None:
             if not any(
-                _clean(v) for v in (row.hand, row.grip, row.style, row.dob, row.note)
+                _clean(v)
+                for v in (
+                    row.hand,
+                    row.grip,
+                    row.style,
+                    row.country_code,
+                    row.dob,
+                    row.note,
+                )
             ):
                 continue
             changed.append(i)
@@ -698,6 +733,7 @@ def save_player_profiles_batch(
                 hand_raw=row.hand,
                 grip_raw=row.grip,
                 style_raw=row.style,
+                country_code_raw=row.country_code,
                 note_raw=row.note,
                 require_canonical_key=True,
                 allow_same_key_replace=False,
@@ -725,6 +761,7 @@ def save_player_profiles_batch(
                 hand_raw=row.hand,
                 grip_raw=row.grip,
                 style_raw=row.style,
+                country_code_raw=row.country_code,
                 note_raw=row.note,
                 require_canonical_key=False,
                 allow_same_key_replace=True,
@@ -811,6 +848,7 @@ def edit_player_profile_correction(
     hand: str = "",
     grip: str = "",
     style: str = "",
+    country_code: str = "",
     note: str = "",
     snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
 ) -> IdentityActionResult:
@@ -838,6 +876,7 @@ def edit_player_profile_correction(
         hand_raw=hand,
         grip_raw=grip,
         style_raw=style,
+        country_code_raw=country_code,
         note_raw=note,
         require_canonical_key=False,
         allow_same_key_replace=True,
@@ -877,6 +916,7 @@ def edit_player_profile_correction(
         hand=payload["hand"],
         grip=payload["grip"],
         style=payload["style"],
+        country_code=payload["country_code"],
         dob=payload["dob"],
     )
     return IdentityActionResult(
@@ -922,6 +962,7 @@ def redo_player_profile_correction(
         hand_raw=row.get("hand"),
         grip_raw=row.get("grip"),
         style_raw=row.get("style"),
+        country_code_raw=row.get("country_code"),
         note_raw=row.get("note"),
         require_canonical_key=True,
         allow_same_key_replace=False,

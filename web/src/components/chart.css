@@ -73,3 +73,35 @@
 .tt-L {
   color: var(--red-ink);
 }
+
+/* Distribution chart tooltip: x-value header and one row per curve. */
+.tt-dist-x {
+  margin-bottom: 4px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tt-dist-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.tt-dist-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.tt-dist-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tt-dist-val {
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

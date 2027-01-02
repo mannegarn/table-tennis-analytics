@@ -20,12 +20,16 @@ select
     null::text as player_given_name,
     null::text as player_family_name,
     coalesce(
+        nullif(btrim(o_anchor.country_code), ''),
+        nullif(btrim(o_self.country_code), ''),
         i.wtt_country_code,
         i.anchor_country_code_ioc,
         i.source_country_code_ioc
     ) as country_code,
     null::text as country_name,
     coalesce(
+        nullif(btrim(o_anchor.country_code), ''),
+        nullif(btrim(o_self.country_code), ''),
         i.wtt_organization_code,
         i.anchor_country_code_ioc,
         i.source_country_code_ioc

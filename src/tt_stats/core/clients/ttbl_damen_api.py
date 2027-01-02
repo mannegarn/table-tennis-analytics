@@ -23,8 +23,10 @@ from tt_stats.core.clients.ttbl_damen_routes import (
     REMIX_SCHEDULE_ROUTE_ID,
     _validate_competition_type,
     get_click_tt_archive_route,
+    get_click_tt_group_page_route,
     get_click_tt_home_route,
     get_click_tt_league_page_route,
+    get_click_tt_meeting_report_route,
     get_ttbl_damen_match_route,
     get_ttbl_damen_schedule_route,
 )
@@ -383,6 +385,47 @@ class TtblDamenClient(RetryingHttpClient):
     async def fetch_click_tt_league_page(self, championship: str) -> ApiResponse:
         """Fetch one championship's ``leaguePage`` HTML from ``dttb.click-tt.de``."""
         route = get_click_tt_league_page_route(championship, user_agent=None)
+        return await self.get_text(
+            url=route["url"],
+            params=route["params"],
+            headers=route["headers"],
+        )
+
+    async def fetch_clicktt_group_page(
+        self,
+        championship: str,
+        group_id: str,
+        *,
+        display_typ: str | None = "gesamt",
+        display_detail: str | None = None,
+    ) -> ApiResponse:
+        """Fetch one group's ``groupPage`` HTML from ``dttb.click-tt.de``."""
+        route = get_click_tt_group_page_route(
+            championship,
+            group_id,
+            display_typ=display_typ,
+            display_detail=display_detail,
+            user_agent=None,
+        )
+        return await self.get_text(
+            url=route["url"],
+            params=route["params"],
+            headers=route["headers"],
+        )
+
+    async def fetch_clicktt_meeting_report(
+        self,
+        championship: str,
+        group_id: str,
+        meeting_id: str,
+    ) -> ApiResponse:
+        """Fetch one tie's ``groupMeetingReport`` HTML from ``dttb.click-tt.de``."""
+        route = get_click_tt_meeting_report_route(
+            championship,
+            group_id,
+            meeting_id,
+            user_agent=None,
+        )
         return await self.get_text(
             url=route["url"],
             params=route["params"],
