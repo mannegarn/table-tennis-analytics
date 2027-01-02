@@ -1,9 +1,11 @@
-// The Filters of the Ratings page for the lists of the other pages: hand, style, country, age and so on.
-// list-tabs.ts puts the button in the heading of every list that says which players its lines are about.
+// The Filters of the Ratings page for the lists of the other pages: hand, style, country, age,
+// minimum rating and so on. list-tabs.ts places one button in the page header (.page-head) so
+// Filters lives in the header on every page of the site, never inside a column heading.
 //
-// The filters are in the address, like those of Ratings (?hand=Left&org=JPN), and stay for all tabs of a page.
-// What is known about a player (hand, age, …) is in leaderboard.json. That is large, so it is only loaded for
-// a visitor who opens the menu, or whose address has filters.
+// The filters are in the address, like those of Ratings (?hand=Left&org=JPN&rating=2000), and
+// stay for all tabs of a page. What is known about a player (hand, age, rating, ...) is in
+// leaderboard.json. That is large, so it is only loaded for a visitor who opens the menu, or
+// whose address has filters.
 
 import { loadLeaderboard } from "@/data/load";
 import type { Player } from "@/data/types";
@@ -17,7 +19,7 @@ import {
   matchesFilters,
 } from "@/stats/player-filters";
 import { allPlayers } from "@/stats/players";
-import { createFilterSheet, type FilterButton, type FilterSheet, filterButton, filterOptions } from "./filter-sheet";
+import { createFilterSheet, type FilterSheet, filterButton, filterOptions } from "./filter-sheet";
 import "./player-filter.css";
 
 /** A list here has a limit of its own, so the filter starts with everyone. On Ratings it is 5. */
@@ -28,8 +30,8 @@ export type LinePlayers = readonly string[];
 export type LineTest = (players: LinePlayers) => boolean;
 
 export interface PlayerFilter {
-  /** A new button: the men and the women each have one in their heading. */
-  button: () => HTMLButtonElement;
+  /** One Filters button for the page header. */
+  readonly button: HTMLButtonElement;
   /** Which lines stay. Null: all of them. */
   test: () => LineTest | null;
   /** The address has filters, but the players are still on their way. */
@@ -37,6 +39,8 @@ export interface PlayerFilter {
   /** For the numbers in the menu. lines: all lines there are. summary: what shows now. */
   update: (lines: () => readonly LinePlayers[], summary: string) => void;
   clear: () => void;
+  /** Close the open filter panel when switching to a tab or view without player filters. */
+  close: () => void;
 }
 
 interface Ready {
@@ -44,17 +48,28 @@ interface Ready {
   sheet: FilterSheet;
 }
 
+/** Place the shared Filters button in a page header (.page-head), using the shared header layout. */
+export function placeHeadFilters(head: HTMLElement, button: HTMLButtonElement): void {
+  button.classList.add("head-filters");
+  head.append(button);
+}
+
 /** onChange: draw the list again. onError: the players did not come. */
 export function playerFilter(onChange: () => void, onError: (error: unknown, retry: () => void) => void): PlayerFilter {
   const filters: Filters = filtersFromQuery(new URLSearchParams(location.search), USUAL_MIN);
-  const buttons: FilterButton[] = [];
   let ready: Ready | null = null;
   let isWaiting = false;
   /** Fills in the numbers of the menu, for the list on the page now. */
   let showNumbers = (): void => {};
   const count = (): number => activeFilterCount(filters, USUAL_MIN);
+
+  const made = filterButton((button) => void open(button));
+  made.setCount(count());
+  // On its way before the tap is over.
+  made.button.addEventListener("pointerdown", () => void loadLeaderboard().catch(() => undefined), { once: true });
+
   const showCount = (): void => {
-    for (const { setCount } of buttons) setCount(count());
+    made.setCount(count());
   };
 
   function save(): void {
@@ -129,14 +144,7 @@ export function playerFilter(onChange: () => void, onError: (error: unknown, ret
       });
 
   return {
-    button() {
-      const made = filterButton((button) => void open(button));
-      made.setCount(count());
-      // On its way before the tap is over.
-      made.button.addEventListener("pointerdown", () => void loadLeaderboard().catch(() => undefined), { once: true });
-      buttons.push(made);
-      return made.button;
-    },
+    button: made.button,
     test: () => (ready && count() > 0 ? testWith(filters, ready) : null),
     waiting: () => isWaiting,
     update(lines, summary) {
@@ -157,7 +165,10 @@ export function playerFilter(onChange: () => void, onError: (error: unknown, ret
     },
     clear: () => {
       ready?.sheet.clear();
-      buttons.find(({ button }) => button.checkVisibility())?.button.focus({ preventScroll: true });
+      if (made.button.checkVisibility()) made.button.focus({ preventScroll: true });
+    },
+    close: () => {
+      ready?.sheet.close();
     },
   };
 }

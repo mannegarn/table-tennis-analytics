@@ -1,24 +1,28 @@
-// The Filters of the Ratings page on the lists of the other pages.
+// The Filters of the Ratings page in the header (.page-head) of every page with player lists.
 
 import type { Page } from "@playwright/test";
-import { expect, leaderboard, test } from "./site";
+import { expect, leaderboard, listTab, smash, test } from "./site";
 
 const LISTS = [
+  "",
+  "consistency",
   "records",
   "years",
   "recent",
   "best",
   "finals",
   "events?league=WTT+%2B+ITTF&in=WTT+Champions&list=titles",
+  `event?id=${smash.event_sk}&list=upsets`,
   "h2h",
 ];
 const men = (page: Page) => page.locator(".board-men");
-const filters = (page: Page) => men(page).locator(".filter-btn");
+const filters = (page: Page) => page.locator(".page-head .filter-btn").first();
 
 for (const path of LISTS) {
-  test(`${path} has the button above its lists of players`, async ({ page }) => {
+  test(`${path || "ratings"} puts Filters in the page header, never in a column heading`, async ({ page }) => {
     await page.goto(path);
     await expect(filters(page)).toBeVisible();
+    await expect(page.locator(".board-head .filter-btn")).toHaveCount(0);
   });
 }
 
@@ -72,7 +76,7 @@ for (const path of ["./", "best"]) {
   test(`the grip is a filter, although penholders have no list of their own (${path})`, async ({ page }) => {
     const grips = new Map(leaderboard.men.players.map((player) => [player.player_sk, player.grip]));
     await page.goto(path);
-    await page.locator(".filter-btn").first().click();
+    await filters(page).click();
     await page.locator(".filter-sheet").getByRole("button", { name: "Penhold" }).click();
     await expect(page).toHaveURL(/[?&]grip=Penhold/);
     const links = men(page).locator(".rows a[href*='player=']");
@@ -83,3 +87,19 @@ for (const path of ["./", "best"]) {
     expect(new Set(shown.map((sk) => grips.get(sk)))).toEqual(new Set(["Penhold"]));
   });
 }
+
+test("switching to a tab without player filters hides the header button and closes the sheet", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto(`event?id=${smash.event_sk}&list=upsets`);
+  await expect(filters(page)).toBeVisible();
+  if (!isMobile) {
+    // On desktop the filter panel is non-modal, so visitors can switch tabs while it is open.
+    await filters(page).click();
+    await expect(page.locator(".filter-sheet[open]")).toBeVisible();
+  }
+  await listTab(page, "Singles").click();
+  await expect(filters(page)).toBeHidden();
+  await expect(page.locator(".filter-sheet[open]")).toHaveCount(0);
+});

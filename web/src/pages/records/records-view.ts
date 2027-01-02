@@ -135,6 +135,7 @@ export function recordsPage(data: RecordsData, columns: GenderSwitch): HTMLEleme
     upsets(data),
     streaks(data, streakKind, streakKinds),
   ];
-  const lists = listTabs(columns, pageLists());
-  return [hero(data), lists.element];
+  const head = hero(data);
+  const lists = listTabs(columns, pageLists(), { head });
+  return [head, lists.element];
 }

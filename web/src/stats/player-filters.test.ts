@@ -23,4 +23,16 @@ describe("filters in an address that has other things too", () => {
     filtersToQuery(q, five, EVERYONE);
     expect(filtersFromQuery(q, EVERYONE)).toEqual(five);
   });
+
+  it("round-trips minimum rating in the address and ignores broken values", () => {
+    const strong = { ...noFilters(EVERYONE), minRating: 2000 };
+    expect(activeFilterCount(strong, EVERYONE)).toBe(1);
+    const q = new URLSearchParams("dir=up");
+    filtersToQuery(q, strong, EVERYONE);
+    expect(Object.fromEntries(q)).toEqual({ dir: "up", rating: "2000" });
+    expect(filtersFromQuery(q, EVERYONE)).toEqual(strong);
+    for (const bad of ["0", "-100", "2000.5", "high", ""]) {
+      expect(filtersFromQuery(new URLSearchParams(`rating=${bad}`), EVERYONE)).toEqual(noFilters(EVERYONE));
+    }
+  });
 });

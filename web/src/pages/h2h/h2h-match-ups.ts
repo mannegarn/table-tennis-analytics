@@ -76,7 +76,7 @@ function pairItem(pair: MatchUp, line: string, gender: Gender, players: Players)
   };
 }
 
-export function matchUpLists(data: SurprisesData, players: Players): HTMLElement {
+export function matchUpLists(data: SurprisesData, players: Players, head: HTMLElement): HTMLElement {
   const lists = MATCH_UP_LISTS.map((id) => {
     const { label, intro, plainIntro = false, line, order, note } = LISTS[id];
     return rankedList({
@@ -94,5 +94,5 @@ export function matchUpLists(data: SurprisesData, players: Players): HTMLElement
       pick: (gender) => matchUps(id, data[gender]).map((pair) => pairItem(pair, line(pair), gender, players)),
     });
   });
-  return el("div", { className: "match-ups" }, [listTabs(genderSwitch(), lists).element]);
+  return el("div", { className: "match-ups" }, [listTabs(genderSwitch(), lists, { head }).element]);
 }

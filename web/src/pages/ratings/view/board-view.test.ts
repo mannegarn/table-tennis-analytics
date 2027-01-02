@@ -149,6 +149,18 @@ describe("filters", () => {
     expect(activeFilterCount(filters({ maxRd: 80 }))).toBe(1);
   });
 
+  it("filters by minimum rating (rounded whole number) and keeps the real rating rank", () => {
+    const rated = {
+      ...board,
+      players: board.players.map((p, i) => ({ ...p, rating: [2400, 2350, 2199.6, 2250, 2199.4, 2100][i] ?? 2000 })),
+    };
+    const shown = boardView(rated, view({ filters: filters({ minRating: 2200 }) }));
+    // B rounds to 2200 (kept); C rounds to 2199 (dropped).
+    expect(names(shown)).toEqual(["A", "B"]);
+    expect(shown.map((s) => s.ratingRank)).toEqual([1, 2]);
+    expect(activeFilterCount(filters({ minRating: 2200 }))).toBe(1);
+  });
+
   it("combines filters with AND, and values in one list with OR", () => {
     const f = filters({ orgs: ["GER", "JPN"], hands: ["Left"] });
     expect(matchesFilters(player("x", { org: "JPN", hand: "Left" }), f)).toBe(true);

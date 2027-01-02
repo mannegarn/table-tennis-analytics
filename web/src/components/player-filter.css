@@ -1,72 +1,136 @@
-/* The Filters button in the heading of a list (player-filter.ts). The button and the menu themselves:
-   filter-sheet.css. */
+/* The shared Filters button in the page header (.page-head, player-filter.ts).
+   The button look and the filter menu itself live in filter-sheet.css. */
 
-.board-head .filter-btn {
-  align-self: center;
-  gap: 6px;
-  min-height: 0;
-  padding: 5px 13px 5px 10px;
-  border-color: var(--line-strong);
-  background: none;
-  color: var(--ink);
-  font-size: 14px;
-  box-shadow: none;
+/* Explicit display: none because .filter-btn sets display: inline-flex. */
+.page-head > .head-filters[hidden] {
+  display: none;
 }
 
-.board-head .filter-btn:hover {
-  border-color: var(--accent);
-}
-
-/* For a finger: 44px high. */
-.board-head .filter-btn::after {
-  content: "";
-  position: absolute;
-  inset: -7px 0;
-}
-
-.board-head .filter-btn[aria-busy] {
+.page-head > .head-filters[aria-busy] {
   opacity: 0.6;
 }
 
-.board-head .filter-icon svg {
-  width: 15px;
-  height: 15px;
-}
-
-/* Both lists, or only one: how many there are stands beside the title, and the order below that. In one
-   line it would only sometimes fit, and then the "i" alone went to the next one. */
-:is(.deck:not(.is-deck), .is-alone) .board-head:has(> .filter-btn:not([hidden])) > .count {
-  flex: 1;
-}
-
-:is(.deck:not(.is-deck), .is-alone) .board-head:has(> .filter-btn:not([hidden])) > .count > span:first-child {
-  display: block;
-}
-
-:is(.deck:not(.is-deck), .is-alone) .board-head:has(> .filter-btn:not([hidden])) .count-order::before {
-  content: none;
-}
-
-/* One list: between the title and the button to the other list. */
-.is-deck .board-head:has(> .filter-btn:not([hidden])) {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-}
-
-.is-deck .board-head > .filter-btn {
-  grid-area: 1 / 2 / span 2;
-}
-
-.is-deck .board-head:has(> .filter-btn:not([hidden])) > .board-swap {
-  grid-column: 3;
-}
-
-@media (width <= 520px) {
-  .is-deck .board-head > .filter-btn {
-    grid-area: 1 / 2;
+/* Wide screens: right side when the header has no other controls, or neatly under the lead on the left. */
+@media (width >= 900px) {
+  .page-head:not(.picker):not(:has(> .controls)) > .head-filters {
+    grid-area: tools;
+    justify-self: end;
+    align-self: center;
   }
 
-  .is-deck .board-head:has(> .filter-btn:not([hidden])) {
-    column-gap: 8px;
+  .page-head:not(.picker):has(> .controls):has(> .head-filters:not([hidden])) {
+    grid-template-areas:
+      "title tools"
+      "lead tools"
+      "filters tools";
+  }
+
+  .page-head:not(.picker):has(> .controls) > .head-filters {
+    grid-area: filters;
+    justify-self: start;
+    align-self: start;
+    margin-top: 8px;
+  }
+
+  .page-head.picker:has(> .head-filters:not([hidden])) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "title beside filters"
+      "boxes boxes boxes";
+  }
+
+  .page-head.picker > .head-filters {
+    grid-area: filters;
+    justify-self: end;
+    align-self: center;
+  }
+}
+
+/* Narrow screens: beside the title so the header never grows taller on phones. */
+@media (width < 900px) {
+  .page-head:not(.picker):has(> .head-filters:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    align-items: center;
+  }
+
+  .page-head:not(.picker):has(> .head-filters:not([hidden])) > :not(h1):not(.head-filters) {
+    grid-column: 1 / -1;
+  }
+
+  .page-head:not(.picker) > .head-filters {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    align-self: center;
+  }
+
+  .page-head.picker > .head-filters {
+    order: 1;
+  }
+
+  .page-head.picker:has(> .head-filters:not([hidden])) > :is(.lead, .sides) {
+    order: 2;
+  }
+}
+
+/* Tablets: grid stops margin collapsing between .lead (24px) and .hero-tiles (20px); match the 24px gap
+   so switching between tabs with and without Filters (e.g. Event > Singles vs Upsets) never shifts tiles. */
+@media (520px < width < 900px) {
+  .page-head:not(.picker):has(> .head-filters:not([hidden])) > .lead:has(+ .controls.hero-tiles) {
+    margin-bottom: 4px;
+  }
+}
+
+/* Phones: compact pill with a 44px+ touch target (and no shrink on press so edge taps stay inside it). */
+@media (max-width: 600px) {
+  .page-head > .head-filters {
+    min-height: 0;
+    padding: 6px 12px 6px 10px;
+    font-size: 13px;
+  }
+
+  .page-head > .head-filters:active {
+    transform: none;
+  }
+
+  .page-head > .head-filters::after {
+    content: "";
+    position: absolute;
+    inset: -7px 0;
+  }
+}
+
+/* Phones: keep zero trailing margin under .lead when .head-filters is the only sibling after it. */
+@media (max-width: 520px) {
+  .page-head:not(.picker) > .lead:has(+ .head-filters) {
+    margin-bottom: 0;
+  }
+}
+
+/* On phones, headers whose controls collapse to a single choice-menu keep both the title and
+   the menu full width (so options never wrap or shift) and place Filters beside the lead line. */
+@media (max-width: 520px) {
+  .page-head:not(.picker):has(> .controls .choice-menu):has(> .head-filters:not([hidden])) {
+    padding-block: 14px;
+  }
+
+  .page-head:not(.picker):has(> .controls .choice-menu):has(> .head-filters:not([hidden])) > h1 {
+    grid-column: 1 / -1;
+  }
+
+  .page-head:not(.picker):has(> .controls .choice-menu):has(> .head-filters:not([hidden])) > .lead {
+    grid-column: 1;
+    grid-row: 2;
+    margin-bottom: 8px;
+    line-height: 1.25;
+  }
+
+  .page-head:not(.picker):has(> .controls .choice-menu):has(> .head-filters:not([hidden])) > .head-filters {
+    grid-column: 2;
+    grid-row: 2;
+    margin-bottom: 8px;
   }
 }
 

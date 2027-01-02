@@ -15,7 +15,7 @@ const SHEETS = [
   { name: "player window", path: "", opener: ".board-men .opens-pop .photo", sheet: ".pop-window" },
   { name: "matches window", path: "best", opener: ".board-men .opens-pop .photo", sheet: ".pop-window" },
   { name: "filters", path: "", opener: ".filter-btn", sheet: ".filter-sheet" },
-  { name: "filters of a list", path: "recent", opener: ".board-men .filter-btn", sheet: ".filter-sheet" },
+  { name: "filters of a list", path: "recent", opener: ".page-head .filter-btn", sheet: ".filter-sheet" },
   {
     name: "months",
     path: "",

@@ -21,6 +21,8 @@ export interface Filters {
   ageMax: number | null;
   /** Fewest rated matches. What is usual depends on the page: 5 on Ratings, 1 on the lists of Stats. */
   minMatches: number;
+  /** Lowest match-rating allowed (rounded whole number), or null for any. */
+  minRating: number | null;
   /** The highest ± allowed, as shown on the row, or null for any. */
   maxRd: number | null;
 }
@@ -49,6 +51,7 @@ export function noFilters(usualMin = DEFAULT_MIN_MATCHES): Filters {
     ageMin: null,
     ageMax: null,
     minMatches: usualMin,
+    minRating: null,
     maxRd: null,
   };
 }
@@ -57,7 +60,8 @@ export function noFilters(usualMin = DEFAULT_MIN_MATCHES): Filters {
 export function activeFilterCount(f: Filters, usualMin = DEFAULT_MIN_MATCHES): number {
   const lists = [f.styles, f.hands, f.grips, f.continents, f.orgs].filter((l) => l.length > 0).length;
   const age = f.ageMin !== null || f.ageMax !== null ? 1 : 0;
-  return lists + age + (f.minMatches !== usualMin ? 1 : 0) + (f.maxRd !== null ? 1 : 0);
+  const rating = f.minRating !== null ? 1 : 0;
+  return lists + age + rating + (f.minMatches !== usualMin ? 1 : 0) + (f.maxRd !== null ? 1 : 0);
 }
 
 /** True when the player passes every filter that is on. */
@@ -76,11 +80,12 @@ export function matchesFilters(p: Player, f: Filters): boolean {
   }
   // As the row shows it: a player with ±80 on their row passes "± 80 or less".
   if (f.maxRd !== null && Math.round(p.rd) > f.maxRd) return false;
+  if (f.minRating !== null && Math.round(p.rating) < f.minRating) return false;
   return p.matches >= f.minMatches;
 }
 
 // ---------- In the address ----------
-// Example: ?hand=Left&org=JPN,CHN&age=18-25&min=20&rd=80
+// Example: ?hand=Left&org=JPN,CHN&age=18-25&min=20&rating=2000&rd=80
 
 const LIST_KEYS = { styles: "style", hands: "hand", grips: "grip", continents: "cont", orgs: "org" } as const;
 
@@ -90,6 +95,7 @@ export function filtersToQuery(q: URLSearchParams, f: Filters, usualMin = DEFAUL
   for (const key of LIST_FILTERS) set(LIST_KEYS[key], f[key].length > 0 ? f[key].join(",") : null);
   set("age", f.ageMin === null && f.ageMax === null ? null : `${f.ageMin ?? ""}-${f.ageMax ?? ""}`);
   set("min", f.minMatches === usualMin ? null : String(f.minMatches));
+  set("rating", f.minRating === null ? null : String(f.minRating));
   set("rd", f.maxRd === null ? null : String(f.maxRd));
 }
 
@@ -107,6 +113,8 @@ export function filtersFromQuery(q: URLSearchParams, usualMin = DEFAULT_MIN_MATC
   }
   const min = Number(q.get("min"));
   if (Number.isInteger(min) && min >= 1) f.minMatches = min;
+  const rating = Number(q.get("rating"));
+  if (Number.isInteger(rating) && rating >= 1) f.minRating = rating;
   const rd = Number(q.get("rd"));
   if (Number.isInteger(rd) && rd >= 1) f.maxRd = rd;
   return f;

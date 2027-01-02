@@ -62,11 +62,12 @@ const newest = (data: FinalsData): PageList =>
 /** unknown: the address has a player without a final. */
 export function allFinals(data: FinalsData, unknown: boolean): HTMLElement[] {
   const lead = `${countOf(data.finals.length, "singles final", "singles finals")} since ${formatMonth(data.from)}.`;
+  const head = el("section", { className: "page-head" }, [
+    el("h1", { text: "Winners" }),
+    el("p", { className: "lead", text: unknown ? `That player has no singles final. Here are all ${lead}` : lead }),
+  ]);
   return [
-    el("section", { className: "page-head" }, [
-      el("h1", { text: "Winners" }),
-      el("p", { className: "lead", text: unknown ? `That player has no singles final. Here are all ${lead}` : lead }),
-    ]),
-    listTabs(genderSwitch(), [counted(data, "won"), counted(data, "lost"), newest(data)]).element,
+    head,
+    listTabs(genderSwitch(), [counted(data, "won"), counted(data, "lost"), newest(data)], { head }).element,
   ];
 }

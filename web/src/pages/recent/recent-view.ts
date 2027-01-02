@@ -130,5 +130,6 @@ const upsets = (data: RecentData): PageList =>
   });
 
 export function recentPage(data: RecentData, columns: GenderSwitch): HTMLElement[] {
-  return [hero(data), listTabs(columns, [titles(data), wins(data), ...changes(data), upsets(data)]).element];
+  const head = hero(data);
+  return [head, listTabs(columns, [titles(data), wins(data), ...changes(data), upsets(data)], { head }).element];
 }

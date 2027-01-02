@@ -14,7 +14,7 @@
 
 import type { LeaderboardData, Player } from "@/data/types";
 import { el, svgIcon } from "@/lib/dom";
-import { plainText, titleCase } from "@/lib/format";
+import { formatWhole, plainText, titleCase } from "@/lib/format";
 import { type Filters, noFilters } from "@/stats/player-filters";
 import { DEFAULT_MIN_MATCHES, isActive } from "@/stats/players";
 import type { Snapshot } from "@/stats/snapshot";
@@ -43,6 +43,9 @@ export interface FilterOptions {
   orgs: OrgChoice[];
   ageLow: number;
   ageHigh: number;
+  /** The ends of the minimum rating slider. The low one means "any". */
+  ratingLow: number;
+  ratingHigh: number;
   matchesHigh: number;
   /** The ends of the ± slider. The high one means "any". */
   rdLow: number;
@@ -52,9 +55,11 @@ export interface FilterOptions {
 // The same width as the phone breakpoint in filter-sheet.css.
 export const phone = (): MediaQueryList => matchMedia("(max-width: 600px)");
 
-/** Steps of the ± slider. */
+/** Steps of the rating and ± sliders. */
+const RATING_STEP = 50;
 const RD_STEP = 5;
 const roundUp = (rd: number): number => Math.ceil(rd / RD_STEP) * RD_STEP;
+const roundRatingDown = (rating: number): number => Math.floor(rating / RATING_STEP) * RATING_STEP;
 
 const HAND_LABELS: Record<string, string> = { Right: "Right-handed", Left: "Left-handed" };
 
@@ -84,6 +89,7 @@ export function filterOptions({ men, women }: LeaderboardData): FilterOptions {
   );
   // Only of them: someone with a few matches long ago has ±350, and the slider would be mostly empty.
   const rds = usual.map((p) => p.rd);
+  const ratings = usual.map((p) => p.rating);
   const usualCounts = countPerOrg(usual);
   const orgs = new Map<string, OrgChoice>();
   for (const p of players) {
@@ -100,6 +106,8 @@ export function filterOptions({ men, women }: LeaderboardData): FilterOptions {
     orgs: [...orgs.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
     ageLow: Math.min(...ages),
     ageHigh: Math.max(...ages),
+    ratingLow: roundRatingDown(Math.min(...ratings)),
+    ratingHigh: roundRatingDown(Math.max(...ratings)),
     // A slider up to the busiest player would make the useful low end tiny.
     matchesHigh: 150,
     rdLow: roundUp(Math.min(...rds)),
@@ -317,6 +325,20 @@ export function createFilterSheet(
       help ? el("p", { className: "f-help", text: help }) : null,
     );
   };
+  const ratingSection = sliderSection(
+    "Minimum rating",
+    "Minimum match-rating",
+    { min: options.ratingLow, max: options.ratingHigh, step: RATING_STEP },
+    () => ({
+      value: filters.minRating ?? options.ratingLow,
+      text: filters.minRating === null ? "Any" : `${formatWhole(filters.minRating)}+`,
+    }),
+    (value) => {
+      // At the low end it is off, so players below the active floor still show.
+      filters.minRating = value <= options.ratingLow ? null : value;
+    },
+    "Based on match-rating.",
+  );
   const matchesSection = sliderSection(
     "Matches played",
     "Fewest matches played",
@@ -408,6 +430,7 @@ export function createFilterSheet(
       chipSection("Hand", options.hands, "hands"),
       chipSection("Grip", options.grips, "grips"),
       ageSection,
+      ratingSection,
       matchesSection,
       rdSection,
       chipSection("Continent", options.continents, "continents"),

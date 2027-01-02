@@ -191,19 +191,20 @@ export function eventsPage({ about: data, listings, series: firstSeries }: Event
       empty: noneText,
     });
   };
+  const title = el("h1");
+  const lead = el("p", { attrs: { "aria-live": "polite" } });
+  const head = el("section", { className: "page-head" }, [title, lead, el("div", { className: "controls" }, [menu])]);
   const allLists = (): PageList[] => [
     list(),
     ...(series ? seriesLists(series, typeNow() === "season" ? ["season", "seasons"] : words.event) : []),
   ];
-  const lists = listTabs(columns, allLists());
+  const lists = listTabs(columns, allLists(), { head });
 
   function changed(): void {
     lists.redraw(allLists());
     saveView();
   }
 
-  const title = el("h1");
-  const lead = el("p", { attrs: { "aria-live": "polite" } });
   /** The title says which league or series was chosen. */
   function describe(): void {
     const league = rows.find((row) => row.league.name === view.league);
@@ -257,9 +258,5 @@ export function eventsPage({ about: data, listings, series: firstSeries }: Event
   describe();
   const missing = fileOf(data, view, listings);
   if (missing && !series) void loadBest(missing);
-  return [
-    el("section", { className: "page-head" }, [title, lead, el("div", { className: "controls" }, [menu])]),
-    problem,
-    lists.element,
-  ];
+  return [head, problem, lists.element];
 }

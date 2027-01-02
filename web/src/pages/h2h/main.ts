@@ -78,7 +78,9 @@ function show(app: HTMLElement, { leaderboard, surprises }: PageData): void {
   });
   app.replaceChildren(
     picker.element,
-    typeof surprises === "string" ? el("p", { className: "note", text: surprises }) : matchUpLists(surprises, players),
+    typeof surprises === "string"
+      ? el("p", { className: "note", text: surprises })
+      : matchUpLists(surprises, players, picker.element),
   );
 }
 

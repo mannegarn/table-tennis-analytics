@@ -7,8 +7,8 @@
 //        [ Men        ] [ Women      ]      the columns of the Ratings page (gender-columns.ts)
 //
 // In the heading of a column: how many lines there are, the order as a button that turns it round
-// (?dir=up), the small print behind an "i" (list-info.ts), and the Filters of the Ratings page for a list
-// that says which players its lines are about (playersOf, player-filter.ts).
+// (?dir=up), and the small print behind an "i" (list-info.ts). When a page passes its header
+// (.page-head) in options, lists with players get the shared Filters button there (player-filter.ts).
 //
 // There is no choice of how many lines: more come as you scroll (lazy.ts). So little stands above a
 // list that it starts on the first screen of a phone. list-tabs.spec.ts checks that.
@@ -37,7 +37,7 @@ import { type GenderPanel, type GenderSwitch, genderPanel, setCount } from "./ge
 import { listInfo } from "./list-info";
 import { turnedOrder } from "./list-order";
 import { showErrorIn } from "./notice";
-import { type LinePlayers, type LineTest, nobodyFits, playerFilter } from "./player-filter";
+import { type LinePlayers, type LineTest, nobodyFits, placeHeadFilters, playerFilter } from "./player-filter";
 import { fadeWhileMore } from "./scroll-row";
 import { type OrderWords, orderButton } from "./scroll-table";
 import { scrollToLists } from "./top-end";
@@ -212,12 +212,14 @@ interface Options {
   key?: string;
   /** For a page about only the men or only the women. Then columns is null: there is nothing to slide. */
   genders?: readonly Gender[];
+  /** The page header (.page-head) where the shared Filters button sits whenever a list has players. */
+  head?: HTMLElement;
 }
 
 export function listTabs(
   columns: GenderSwitch | null,
   lists: PageList[],
-  { key = "list", genders = GENDERS }: Options = {},
+  { key = "list", genders = GENDERS, head }: Options = {},
 ): ListTabs {
   let all = lists;
   const ids = lists.map(({ id }) => id);
@@ -246,6 +248,7 @@ export function listTabs(
       });
     },
   );
+  if (head) placeHeadFilters(head, filter.button);
   /** Goes along to the other tabs. */
   let turned = readChoice("dir", ["down", "up"], "down") === "up";
   const turn = (next: boolean): void => {
@@ -284,9 +287,7 @@ export function listTabs(
     });
     order.element.classList.add("is-in-head");
     panel.count.append(order.element, info.button());
-    const filters = filter.button();
-    panel.swap.before(filters);
-    return { gender, panel, order, filters, column: null as Column | null, element };
+    return { gender, panel, order, column: null as Column | null, element };
   });
   const panelOf = (gender: Gender): GenderPanel | undefined => boards.find((board) => board.gender === gender)?.panel;
   const [men, women] = [panelOf("men"), panelOf("women")];
@@ -326,9 +327,11 @@ export function listTabs(
     isFirst = filter.waiting();
     pair.classList.toggle("is-waiting", filter.waiting());
     const { people } = list;
+    const hasFilters = Boolean(people && head);
+    filter.button.hidden = !hasFilters;
+    if (!hasFilters) filter.close();
     const filtering: Filtering = { fits: filter.test(), clear: filter.clear };
     for (const board of boards) {
-      board.filters.hidden = !people;
       board.column?.leave();
       const column = list.column(board.gender, turned, filtering);
       board.element.replaceWith(column.element);

@@ -141,8 +141,9 @@ export function eventPage(event: EventData): HTMLElement[] {
       ...ratingChanges(sideOf, event.max_rd),
       matches(),
     ].filter((list) => list !== null);
-  const lists = listTabs(columns, pageLists(), { genders });
-  return [hero(event, sides), lists.element, allEvents()];
+  const head = hero(event, sides);
+  const lists = listTabs(columns, pageLists(), { genders, head });
+  return [head, lists.element, allEvents()];
 }
 
 export function unknownEvent(): HTMLElement[] {

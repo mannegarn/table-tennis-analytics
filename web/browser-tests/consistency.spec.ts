@@ -47,7 +47,7 @@ test("turning the order shows the most streaky players first with true ranks and
   if (streakiest.ratio > 1.05) await expect(top.locator("a.fact-row")).toHaveClass(/\bis-streaky\b/);
 });
 
-test("filters in the heading work and preserve original ranks", async ({ page }) => {
+test("filters in the header work and preserve original ranks", async ({ page }) => {
   const hands = new Map(leaderboard.men.players.map((player) => [player.player_sk, player.hand]));
   const expected = data.men
     .map((row, index) => ({ player: row.player, rank: String(index + 1) }))
@@ -55,7 +55,8 @@ test("filters in the heading work and preserve original ranks", async ({ page })
   expect(expected.length).toBeGreaterThan(3);
 
   await page.goto("consistency?show=men");
-  await page.locator(".board-men .filter-btn").click();
+  await expect(page.locator(".board-head .filter-btn")).toHaveCount(0);
+  await page.locator(".page-head .filter-btn").click();
   await page.locator(".filter-sheet").getByRole("button", { name: "Left-handed" }).click();
 
   await expect(page).toHaveURL(/[?&]hand=Left/);
@@ -66,6 +67,31 @@ test("filters in the heading work and preserve original ranks", async ({ page })
   const lines = page.locator(".board-men .rows > li");
   await expect(lines.locator(".flag-name")).toHaveText(expected.slice(0, 50).map(({ player }) => nameOf(player)));
   await expect(lines.locator(".rank")).toHaveText(expected.slice(0, 50).map(({ rank }) => rank));
+});
+
+test("minimum rating filter lets visitors view top streaky players", async ({ page }) => {
+  const ratings = new Map(leaderboard.men.players.map((player) => [player.player_sk, Math.round(player.rating)]));
+  const eliteStreaky = [...data.men]
+    .map((row, index) => ({ player: row.player, rank: String(index + 1) }))
+    .reverse()
+    .filter(({ player }) => (ratings.get(player) ?? 0) >= 2000);
+  expect(eliteStreaky.length).toBeGreaterThan(3);
+
+  await page.goto("consistency?show=men&dir=up");
+  await page.locator(".page-head .filter-btn").click();
+  const slider = page.locator(".filter-sheet").getByRole("slider", { name: "Minimum match-rating" });
+  await slider.fill("2000");
+  await slider.dispatchEvent("input");
+
+  await expect(page).toHaveURL(/[?&]rating=2000/);
+  await expect(page.locator(".page-head .filter-btn")).toHaveAccessibleName("Filters, 1 on");
+  await expect(page.locator(".board-men .count > span").first()).toHaveText(
+    `${eliteStreaky.length} of ${data.men.length} players`,
+  );
+
+  const lines = page.locator(".board-men .rows > li");
+  await expect(lines.locator(".flag-name")).toHaveText(eliteStreaky.slice(0, 50).map(({ player }) => nameOf(player)));
+  await expect(lines.locator(".rank")).toHaveText(eliteStreaky.slice(0, 50).map(({ rank }) => rank));
 });
 
 test("clicking a player row opens their player page", async ({ page }) => {

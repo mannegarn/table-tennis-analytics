@@ -200,15 +200,13 @@ export function bestPage(app: HTMLElement, data: BestData): void {
 
   describe();
   makeSwitch();
+  const head = el("section", { className: "page-head" }, [
+    title,
+    el("p", { className: "lead", text: `Rated singles matches since ${formatMonth(data.from)}.` }),
+    el("div", { className: "controls" }, [...LIST_GROUPS.map(choices), menu]),
+  ]);
   // "list" in the address is the choice in the header here.
-  const lists = listTabs(genderSwitch(), pageLists(), { key: "by" });
-  app.replaceChildren(
-    el("section", { className: "page-head" }, [
-      title,
-      el("p", { className: "lead", text: `Rated singles matches since ${formatMonth(data.from)}.` }),
-      el("div", { className: "controls" }, [...LIST_GROUPS.map(choices), menu]),
-    ]),
-    lists.element,
-  );
+  const lists = listTabs(genderSwitch(), pageLists(), { key: "by", head });
+  app.replaceChildren(head, lists.element);
   popup.restore();
 }

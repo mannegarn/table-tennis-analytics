@@ -25,13 +25,14 @@ describe("view in the address bar", () => {
         ageMin: 18,
         ageMax: null,
         minMatches: 20,
+        minRating: 2000,
         maxRd: 80,
       },
       month: "2024-05",
     };
     const query = viewToQuery(view);
     expect(query).toBe(
-      "show=women&inactive=show&sort=age&dir=desc&style=Defender&hand=Left&cont=Asia&org=JPN,CHN&age=18-&min=20&rd=80&month=2024-05",
+      "show=women&inactive=show&sort=age&dir=desc&style=Defender&hand=Left&cont=Asia&org=JPN,CHN&age=18-&min=20&rating=2000&rd=80&month=2024-05",
     );
     expect(viewFromQuery(`?${query}`)).toEqual(view);
   });

@@ -162,6 +162,26 @@ describe("men and women", () => {
     // The month stands beside "Men" and "Women" there.
     expect(changed.filter((file) => !file.startsWith("pages/ratings/"))).toEqual([]);
   });
+
+  it("Filters always live in the page header, never inside a column heading", () => {
+    const cssFiles = globSync("**/*.css", { cwd: SRC }).map((file) => file.replaceAll("\\", "/"));
+    expect(cssFiles.filter((file) => /\.board-head\b[^{}]*\.filter-btn/.test(read(file)))).toEqual([]);
+    expect(filesWith(/\bplaceHeadFilters\(/).sort()).toEqual([
+      "components/list-tabs.ts",
+      "components/player-filter.ts",
+    ]);
+    // Every page directory with player filters (playersOf / people) must pass `head` to listTabs().
+    const dirsWithFilters = new Set(
+      filesWith(/\b(?:playersOf|people)\s*:/)
+        .filter((file) => file.startsWith("pages/"))
+        .map((file) => file.split("/")[1]),
+    );
+    const listTabFiles = filesWith(/\blistTabs\(/).filter((file) => file.startsWith("pages/"));
+    const missingHead = listTabFiles.filter(
+      (file) => dirsWithFilters.has(file.split("/")[1]) && !/\blistTabs\([\s\S]*?\bhead\b/.test(read(file)),
+    );
+    expect(missingHead, "Pass { head } to listTabs() so Filters sits in .page-head").toEqual([]);
+  });
 });
 
 describe("a list and its opposite", () => {

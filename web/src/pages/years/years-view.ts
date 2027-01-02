@@ -114,7 +114,6 @@ export function yearsPage(data: YearsData, columns: GenderSwitch): HTMLElement[]
     lead.textContent = `${formatWhole(year.matches)} rated matches, ${formatWhole(year.players)} players and ${countOf(year.finals, "singles final", "singles finals")}${until}.`;
   };
   describe(start);
-  const lists = listTabs(columns, listsOf(start));
   const choice = choiceGroup(
     "Year",
     names.map((year) => ({ value: year, label: year })),
@@ -125,12 +124,11 @@ export function yearsPage(data: YearsData, columns: GenderSwitch): HTMLElement[]
       lists.redraw(listsOf(year));
     },
   );
-  return [
-    el("section", { className: "page-head" }, [
-      title,
-      lead,
-      el("div", { className: "controls" }, [controlRow("Year", choice.element)]),
-    ]),
-    lists.element,
-  ];
+  const head = el("section", { className: "page-head" }, [
+    title,
+    lead,
+    el("div", { className: "controls" }, [controlRow("Year", choice.element)]),
+  ]);
+  const lists = listTabs(columns, listsOf(start), { head });
+  return [head, lists.element];
 }
